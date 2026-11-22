@@ -1,0 +1,2159 @@
+{
+  "core": [
+    "array",
+    [
+      [
+        "object",
+        [
+          ["kind", "feed"],
+          [
+            "held",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "update",
+                            "sub",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    ["array", ["status", "checking"]],
+                                    [
+                                      "array",
+                                      [
+                                        "lastCheckedAt",
+                                        ["array", ["number", "1000"]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      ["lastError", ["array", ["undefined"]]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "complete",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "update",
+                            "sub",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    ["array", ["status", "checking"]],
+                                    [
+                                      "array",
+                                      [
+                                        "lastCheckedAt",
+                                        ["array", ["number", "1000"]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      ["lastError", ["array", ["undefined"]]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "replace",
+                            "sub",
+                            ["array", ["array", ["array", []]]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "update",
+                            "sub",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    ["array", ["status", "up-to-date"]],
+                                    [
+                                      "array",
+                                      [
+                                        "lastSuccessAt",
+                                        ["array", ["number", "1000"]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      ["lastError", ["array", ["undefined"]]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["array", ["array", ["array", ["changed", "changed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["kind", "profile"],
+          [
+            "held",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "update",
+                            "sub",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    ["array", ["status", "checking"]],
+                                    [
+                                      "array",
+                                      [
+                                        "lastCheckedAt",
+                                        ["array", ["number", "1000"]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      ["lastError", ["array", ["undefined"]]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["array", ["array", ["array", ["changed", "changed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "complete",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "update",
+                            "sub",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    ["array", ["status", "checking"]],
+                                    [
+                                      "array",
+                                      [
+                                        "lastCheckedAt",
+                                        ["array", ["number", "1000"]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      ["lastError", ["array", ["undefined"]]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["array", ["array", ["array", ["changed", "changed"]]]],
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          ["merge", "sub", ["array", ["array", ["array", []]]]]
+                        ]
+                      ]
+                    ],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "update",
+                            "sub",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    ["array", ["status", "up-to-date"]],
+                                    [
+                                      "array",
+                                      ["lastError", ["array", ["undefined"]]]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "nextCheckAt",
+                                        ["array", ["number", "10801000"]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "lastSuccessAt",
+                                        ["array", ["number", "1000"]]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["array", ["array", ["array", ["changed", "changed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "queue"],
+          ["link", ["undefined"]],
+          ["admission", null],
+          ["result", ["object", [["queued", false], ["taskId", null]]]],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "admission",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "subscription",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "sub"]],
+                                                ["array", ["title", "Fixture"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "sourceUrl",
+                                                    "https://fixture.invalid/page"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "feedUrl",
+                                                    "https://fixture.invalid/feed"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["platform", "custom"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "keywords",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "tags",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["onlyDownloadLatest", false]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["autoDownload", true]
+                                                ],
+                                                ["array", ["enabled", true]],
+                                                ["array", ["status", "idle"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "createdAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "updatedAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["sourceKind", "feed"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "categories",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "items",
+                                                    [
+                                                      "array",
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "array",
+                                                          [
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "object",
+                                                                [
+                                                                  "array",
+                                                                  [
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "id",
+                                                                        "item"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "url",
+                                                                        "url"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "title",
+                                                                        "Title"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "publishedAt",
+                                                                        [
+                                                                          "array",
+                                                                          [
+                                                                            "number",
+                                                                            "0"
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "addedToQueue",
+                                                                        false
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "taskId",
+                                                                        [
+                                                                          "array",
+                                                                          [
+                                                                            "undefined"
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "item",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "item"]],
+                                                ["array", ["url", "url"]],
+                                                ["array", ["title", "Title"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "publishedAt",
+                                                    ["array", ["number", "0"]]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    ["array", ["trigger", "manual"]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["array", ["array", ["array", ["changed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "queue"],
+          ["link", ["undefined"]],
+          ["admission", "task"],
+          ["result", ["object", [["queued", true], ["taskId", "task"]]]],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "admission",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "subscription",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "sub"]],
+                                                ["array", ["title", "Fixture"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "sourceUrl",
+                                                    "https://fixture.invalid/page"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "feedUrl",
+                                                    "https://fixture.invalid/feed"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["platform", "custom"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "keywords",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "tags",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["onlyDownloadLatest", false]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["autoDownload", true]
+                                                ],
+                                                ["array", ["enabled", true]],
+                                                ["array", ["status", "idle"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "createdAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "updatedAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["sourceKind", "feed"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "categories",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "items",
+                                                    [
+                                                      "array",
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "array",
+                                                          [
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "object",
+                                                                [
+                                                                  "array",
+                                                                  [
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "id",
+                                                                        "item"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "url",
+                                                                        "url"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "title",
+                                                                        "Title"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "publishedAt",
+                                                                        [
+                                                                          "array",
+                                                                          [
+                                                                            "number",
+                                                                            "0"
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "addedToQueue",
+                                                                        false
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "taskId",
+                                                                        [
+                                                                          "array",
+                                                                          [
+                                                                            "undefined"
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "item",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "item"]],
+                                                ["array", ["url", "url"]],
+                                                ["array", ["title", "Title"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "publishedAt",
+                                                    ["array", ["number", "0"]]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    ["array", ["trigger", "manual"]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "array",
+                      ["array", ["array", ["mark", "sub", "item", "task"]]]
+                    ],
+                    ["array", ["array", ["array", ["changed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "queue"],
+          ["link", ["undefined"]],
+          ["admission", ""],
+          ["result", ["object", [["queued", true], ["taskId", ""]]]],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "admission",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "subscription",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "sub"]],
+                                                ["array", ["title", "Fixture"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "sourceUrl",
+                                                    "https://fixture.invalid/page"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "feedUrl",
+                                                    "https://fixture.invalid/feed"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["platform", "custom"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "keywords",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "tags",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["onlyDownloadLatest", false]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["autoDownload", true]
+                                                ],
+                                                ["array", ["enabled", true]],
+                                                ["array", ["status", "idle"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "createdAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "updatedAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["sourceKind", "feed"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "categories",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "items",
+                                                    [
+                                                      "array",
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "array",
+                                                          [
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "object",
+                                                                [
+                                                                  "array",
+                                                                  [
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "id",
+                                                                        "item"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "url",
+                                                                        "url"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "title",
+                                                                        "Title"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "publishedAt",
+                                                                        [
+                                                                          "array",
+                                                                          [
+                                                                            "number",
+                                                                            "0"
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "addedToQueue",
+                                                                        false
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "taskId",
+                                                                        [
+                                                                          "array",
+                                                                          [
+                                                                            "undefined"
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "item",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "item"]],
+                                                ["array", ["url", "url"]],
+                                                ["array", ["title", "Title"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "publishedAt",
+                                                    ["array", ["number", "0"]]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    ["array", ["trigger", "manual"]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["array", ["array", ["array", ["changed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "queue"],
+          ["link", "live"],
+          ["admission", null],
+          ["result", ["object", [["queued", false], ["taskId", "live"]]]],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                ["array", [["array", ["array", ["array", ["get", "sub"]]]]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "queue"],
+          ["link", "live"],
+          ["admission", "task"],
+          ["result", ["object", [["queued", false], ["taskId", "live"]]]],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                ["array", [["array", ["array", ["array", ["get", "sub"]]]]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "queue"],
+          ["link", "live"],
+          ["admission", ""],
+          ["result", ["object", [["queued", false], ["taskId", "live"]]]],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                ["array", [["array", ["array", ["array", ["get", "sub"]]]]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "queue"],
+          ["link", "stale"],
+          ["admission", null],
+          ["result", ["object", [["queued", false], ["taskId", null]]]],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "clear",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "items",
+                                        [
+                                          "array",
+                                          [
+                                            "array",
+                                            [
+                                              "array",
+                                              [
+                                                [
+                                                  "array",
+                                                  [
+                                                    "object",
+                                                    [
+                                                      "array",
+                                                      [
+                                                        [
+                                                          "array",
+                                                          [
+                                                            "subscriptionId",
+                                                            "sub"
+                                                          ]
+                                                        ],
+                                                        [
+                                                          "array",
+                                                          ["itemId", "item"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "admission",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "subscription",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "sub"]],
+                                                ["array", ["title", "Fixture"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "sourceUrl",
+                                                    "https://fixture.invalid/page"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "feedUrl",
+                                                    "https://fixture.invalid/feed"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["platform", "custom"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "keywords",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "tags",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["onlyDownloadLatest", false]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["autoDownload", true]
+                                                ],
+                                                ["array", ["enabled", true]],
+                                                ["array", ["status", "idle"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "createdAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "updatedAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["sourceKind", "feed"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "categories",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "items",
+                                                    [
+                                                      "array",
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "array",
+                                                          [
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "object",
+                                                                [
+                                                                  "array",
+                                                                  [
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "id",
+                                                                        "item"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "url",
+                                                                        "url"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "title",
+                                                                        "Title"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "publishedAt",
+                                                                        [
+                                                                          "array",
+                                                                          [
+                                                                            "number",
+                                                                            "0"
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "addedToQueue",
+                                                                        true
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "taskId",
+                                                                        "stale"
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "item",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "item"]],
+                                                ["array", ["url", "url"]],
+                                                ["array", ["title", "Title"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "publishedAt",
+                                                    ["array", ["number", "0"]]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    ["array", ["trigger", "manual"]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["array", ["array", ["array", ["changed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "queue"],
+          ["link", "stale"],
+          ["admission", "task"],
+          ["result", ["object", [["queued", true], ["taskId", "task"]]]],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "clear",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "items",
+                                        [
+                                          "array",
+                                          [
+                                            "array",
+                                            [
+                                              "array",
+                                              [
+                                                [
+                                                  "array",
+                                                  [
+                                                    "object",
+                                                    [
+                                                      "array",
+                                                      [
+                                                        [
+                                                          "array",
+                                                          [
+                                                            "subscriptionId",
+                                                            "sub"
+                                                          ]
+                                                        ],
+                                                        [
+                                                          "array",
+                                                          ["itemId", "item"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "admission",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "subscription",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "sub"]],
+                                                ["array", ["title", "Fixture"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "sourceUrl",
+                                                    "https://fixture.invalid/page"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "feedUrl",
+                                                    "https://fixture.invalid/feed"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["platform", "custom"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "keywords",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "tags",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["onlyDownloadLatest", false]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["autoDownload", true]
+                                                ],
+                                                ["array", ["enabled", true]],
+                                                ["array", ["status", "idle"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "createdAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "updatedAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["sourceKind", "feed"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "categories",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "items",
+                                                    [
+                                                      "array",
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "array",
+                                                          [
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "object",
+                                                                [
+                                                                  "array",
+                                                                  [
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "id",
+                                                                        "item"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "url",
+                                                                        "url"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "title",
+                                                                        "Title"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "publishedAt",
+                                                                        [
+                                                                          "array",
+                                                                          [
+                                                                            "number",
+                                                                            "0"
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "addedToQueue",
+                                                                        true
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "taskId",
+                                                                        "stale"
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "item",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "item"]],
+                                                ["array", ["url", "url"]],
+                                                ["array", ["title", "Title"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "publishedAt",
+                                                    ["array", ["number", "0"]]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    ["array", ["trigger", "manual"]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "array",
+                      ["array", ["array", ["mark", "sub", "item", "task"]]]
+                    ],
+                    ["array", ["array", ["array", ["changed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "queue"],
+          ["link", "stale"],
+          ["admission", ""],
+          ["result", ["object", [["queued", true], ["taskId", ""]]]],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "clear",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "items",
+                                        [
+                                          "array",
+                                          [
+                                            "array",
+                                            [
+                                              "array",
+                                              [
+                                                [
+                                                  "array",
+                                                  [
+                                                    "object",
+                                                    [
+                                                      "array",
+                                                      [
+                                                        [
+                                                          "array",
+                                                          [
+                                                            "subscriptionId",
+                                                            "sub"
+                                                          ]
+                                                        ],
+                                                        [
+                                                          "array",
+                                                          ["itemId", "item"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "admission",
+                            [
+                              "array",
+                              [
+                                "object",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "subscription",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "sub"]],
+                                                ["array", ["title", "Fixture"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "sourceUrl",
+                                                    "https://fixture.invalid/page"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "feedUrl",
+                                                    "https://fixture.invalid/feed"
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["platform", "custom"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "keywords",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "tags",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["onlyDownloadLatest", false]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["autoDownload", true]
+                                                ],
+                                                ["array", ["enabled", true]],
+                                                ["array", ["status", "idle"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "createdAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "updatedAt",
+                                                    ["array", ["number", "10"]]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  ["sourceKind", "feed"]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "categories",
+                                                    [
+                                                      "array",
+                                                      ["array", ["array", []]]
+                                                    ]
+                                                  ]
+                                                ],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "items",
+                                                    [
+                                                      "array",
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "array",
+                                                          [
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "object",
+                                                                [
+                                                                  "array",
+                                                                  [
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "id",
+                                                                        "item"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "url",
+                                                                        "url"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "title",
+                                                                        "Title"
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "publishedAt",
+                                                                        [
+                                                                          "array",
+                                                                          [
+                                                                            "number",
+                                                                            "0"
+                                                                          ]
+                                                                        ]
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "addedToQueue",
+                                                                        true
+                                                                      ]
+                                                                    ],
+                                                                    [
+                                                                      "array",
+                                                                      [
+                                                                        "taskId",
+                                                                        "stale"
+                                                                      ]
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "item",
+                                        [
+                                          "array",
+                                          [
+                                            "object",
+                                            [
+                                              "array",
+                                              [
+                                                ["array", ["id", "item"]],
+                                                ["array", ["url", "url"]],
+                                                ["array", ["title", "Title"]],
+                                                [
+                                                  "array",
+                                                  [
+                                                    "publishedAt",
+                                                    ["array", ["number", "0"]]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    ["array", ["trigger", "manual"]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["array", ["array", ["array", ["changed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "object",
+        [
+          ["case", "admission-before-link-failure"],
+          [
+            "error",
+            ["array", ["error", "Error", "mark failed", ["array", []]]]
+          ],
+          [
+            "trace",
+            [
+              "array",
+              [
+                "array",
+                [
+                  "array",
+                  [
+                    ["array", ["array", ["array", ["get", "sub"]]]],
+                    ["array", ["array", ["array", ["admitted"]]]],
+                    ["array", ["array", ["array", ["mark-failed"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "pending": [
+    "array",
+    [
+      ["array", ["subscribe", "changed"]],
+      ["array", ["read", ["number", "1"]]],
+      ["array", ["read", ["number", "2"]]]
+    ]
+  ],
+  "complete": [
+    "array",
+    [
+      ["array", ["subscribe", "changed"]],
+      ["array", ["read", ["number", "1"]]],
+      ["array", ["read", ["number", "2"]]],
+      [
+        "array",
+        [
+          "send",
+          "subscriptions:updated",
+          ["array", [["object", [["id", "new"]]]]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "send",
+          "subscriptions:updated",
+          ["array", [["object", [["id", "old"]]]]]
+        ]
+      ],
+      ["array", ["read", ["number", "3"]]],
+      [
+        "array",
+        [
+          "warn",
+          "Failed to broadcast subscriptions:updated:",
+          ["error", "Error", "read failed", []]
+        ]
+      ],
+      ["array", ["read", ["number", "4"]]],
+      ["array", ["read", ["number", "5"]]],
+      [
+        "array",
+        [
+          "warn",
+          "Failed to send message to renderer:",
+          "subscriptions:updated",
+          ["error", "Error", "recipient closed", []]
+        ]
+      ]
+    ]
+  ]
+}

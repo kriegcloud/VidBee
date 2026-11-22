@@ -1,0 +1,830 @@
+[
+  {
+    "op": "list",
+    "body": {},
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"list\"}",
+    "trace": ["array", [["array", ["list", ["undefined"]]]]]
+  },
+  {
+    "op": "list",
+    "body": null,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"list\"}",
+    "trace": ["array", [["array", ["list", ["undefined"]]]]]
+  },
+  {
+    "op": "list",
+    "body": false,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"list\"}",
+    "trace": ["array", [["array", ["list", ["undefined"]]]]]
+  },
+  {
+    "op": "list",
+    "body": 0,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"list\"}",
+    "trace": ["array", [["array", ["list", ["undefined"]]]]]
+  },
+  {
+    "op": "list",
+    "body": "text",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"list\"}",
+    "trace": ["array", [["array", ["list", ["undefined"]]]]]
+  },
+  {
+    "op": "list",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"list\"}",
+    "trace": ["array", [["array", ["list", ["undefined"]]]]]
+  },
+  {
+    "op": "get",
+    "body": {},
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"get\",\"input\":{\"id\":\"\"}}",
+    "trace": ["array", [["array", ["get", ["object", [["id", ""]]]]]]]
+  },
+  {
+    "op": "get",
+    "body": null,
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Subscriptions handler failed\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "get",
+    "body": false,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"get\",\"input\":{\"id\":\"\"}}",
+    "trace": ["array", [["array", ["get", ["object", [["id", ""]]]]]]]
+  },
+  {
+    "op": "get",
+    "body": 0,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"get\",\"input\":{\"id\":\"\"}}",
+    "trace": ["array", [["array", ["get", ["object", [["id", ""]]]]]]]
+  },
+  {
+    "op": "get",
+    "body": "text",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"get\",\"input\":{\"id\":\"\"}}",
+    "trace": ["array", [["array", ["get", ["object", [["id", ""]]]]]]]
+  },
+  {
+    "op": "get",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"get\",\"input\":{\"id\":\"0\"}}",
+    "trace": ["array", [["array", ["get", ["object", [["id", "0"]]]]]]]
+  },
+  {
+    "op": "resolve",
+    "body": {},
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"resolved\":{\"rawUrl\":\"\"}}",
+    "trace": ["array", [["array", ["resolve", ["object", [["rawUrl", ""]]]]]]]
+  },
+  {
+    "op": "resolve",
+    "body": null,
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Subscriptions handler failed\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "resolve",
+    "body": false,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"resolved\":{\"rawUrl\":\"\"}}",
+    "trace": ["array", [["array", ["resolve", ["object", [["rawUrl", ""]]]]]]]
+  },
+  {
+    "op": "resolve",
+    "body": 0,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"resolved\":{\"rawUrl\":\"\"}}",
+    "trace": ["array", [["array", ["resolve", ["object", [["rawUrl", ""]]]]]]]
+  },
+  {
+    "op": "resolve",
+    "body": "text",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"resolved\":{\"rawUrl\":\"\"}}",
+    "trace": ["array", [["array", ["resolve", ["object", [["rawUrl", ""]]]]]]]
+  },
+  {
+    "op": "resolve",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"resolved\":{\"rawUrl\":\"false\"}}",
+    "trace": [
+      "array",
+      [["array", ["resolve", ["object", [["rawUrl", "false"]]]]]]
+    ]
+  },
+  {
+    "op": "add",
+    "body": {},
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"add\",\"input\":{}}",
+    "trace": ["array", [["array", ["add", ["object", []]]]]]
+  },
+  {
+    "op": "add",
+    "body": null,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"add\",\"input\":null}",
+    "trace": ["array", [["array", ["add", null]]]]
+  },
+  {
+    "op": "add",
+    "body": false,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"add\",\"input\":false}",
+    "trace": ["array", [["array", ["add", false]]]]
+  },
+  {
+    "op": "add",
+    "body": 0,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"add\",\"input\":0}",
+    "trace": ["array", [["array", ["add", ["number", "0"]]]]]
+  },
+  {
+    "op": "add",
+    "body": "text",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"add\",\"input\":\"text\"}",
+    "trace": ["array", [["array", ["add", "text"]]]]
+  },
+  {
+    "op": "add",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"add\",\"input\":{\"id\":0,\"rawUrl\":false,\"subscriptionId\":null,\"itemId\":true}}",
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "add",
+            [
+              "object",
+              [
+                ["id", ["number", "0"]],
+                ["rawUrl", false],
+                ["subscriptionId", null],
+                ["itemId", true]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "op": "update",
+    "body": {},
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"update\",\"input\":{}}",
+    "trace": ["array", [["array", ["update", ["object", []]]]]]
+  },
+  {
+    "op": "update",
+    "body": null,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"update\",\"input\":null}",
+    "trace": ["array", [["array", ["update", null]]]]
+  },
+  {
+    "op": "update",
+    "body": false,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"update\",\"input\":false}",
+    "trace": ["array", [["array", ["update", false]]]]
+  },
+  {
+    "op": "update",
+    "body": 0,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"update\",\"input\":0}",
+    "trace": ["array", [["array", ["update", ["number", "0"]]]]]
+  },
+  {
+    "op": "update",
+    "body": "text",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"update\",\"input\":\"text\"}",
+    "trace": ["array", [["array", ["update", "text"]]]]
+  },
+  {
+    "op": "update",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"update\",\"input\":{\"id\":0,\"rawUrl\":false,\"subscriptionId\":null,\"itemId\":true}}",
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "update",
+            [
+              "object",
+              [
+                ["id", ["number", "0"]],
+                ["rawUrl", false],
+                ["subscriptionId", null],
+                ["itemId", true]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "op": "remove",
+    "body": {},
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{}",
+    "trace": ["array", [["array", ["remove", ""]]]]
+  },
+  {
+    "op": "remove",
+    "body": null,
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Subscriptions handler failed\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "remove",
+    "body": false,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{}",
+    "trace": ["array", [["array", ["remove", ""]]]]
+  },
+  {
+    "op": "remove",
+    "body": 0,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{}",
+    "trace": ["array", [["array", ["remove", ""]]]]
+  },
+  {
+    "op": "remove",
+    "body": "text",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{}",
+    "trace": ["array", [["array", ["remove", ""]]]]
+  },
+  {
+    "op": "remove",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{}",
+    "trace": ["array", [["array", ["remove", "0"]]]]
+  },
+  {
+    "op": "refresh",
+    "body": {},
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"refresh\",\"input\":{\"id\":\"\"}}",
+    "trace": ["array", [["array", ["refresh", ["object", [["id", ""]]]]]]]
+  },
+  {
+    "op": "refresh",
+    "body": null,
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Subscriptions handler failed\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "refresh",
+    "body": false,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"refresh\",\"input\":{\"id\":\"\"}}",
+    "trace": ["array", [["array", ["refresh", ["object", [["id", ""]]]]]]]
+  },
+  {
+    "op": "refresh",
+    "body": 0,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"refresh\",\"input\":{\"id\":\"\"}}",
+    "trace": ["array", [["array", ["refresh", ["object", [["id", ""]]]]]]]
+  },
+  {
+    "op": "refresh",
+    "body": "text",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"refresh\",\"input\":{\"id\":\"\"}}",
+    "trace": ["array", [["array", ["refresh", ["object", [["id", ""]]]]]]]
+  },
+  {
+    "op": "refresh",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"refresh\",\"input\":{\"id\":\"0\"}}",
+    "trace": ["array", [["array", ["refresh", ["object", [["id", "0"]]]]]]]
+  },
+  {
+    "op": "itemsList",
+    "body": {},
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsList\",\"input\":{}}",
+    "trace": ["array", [["array", ["itemsList", ["object", []]]]]]
+  },
+  {
+    "op": "itemsList",
+    "body": null,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsList\",\"input\":null}",
+    "trace": ["array", [["array", ["itemsList", null]]]]
+  },
+  {
+    "op": "itemsList",
+    "body": false,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsList\",\"input\":false}",
+    "trace": ["array", [["array", ["itemsList", false]]]]
+  },
+  {
+    "op": "itemsList",
+    "body": 0,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsList\",\"input\":0}",
+    "trace": ["array", [["array", ["itemsList", ["number", "0"]]]]]
+  },
+  {
+    "op": "itemsList",
+    "body": "text",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsList\",\"input\":\"text\"}",
+    "trace": ["array", [["array", ["itemsList", "text"]]]]
+  },
+  {
+    "op": "itemsList",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsList\",\"input\":{\"id\":0,\"rawUrl\":false,\"subscriptionId\":null,\"itemId\":true}}",
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "itemsList",
+            [
+              "object",
+              [
+                ["id", ["number", "0"]],
+                ["rawUrl", false],
+                ["subscriptionId", null],
+                ["itemId", true]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "op": "itemsQueue",
+    "body": {},
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsQueue\",\"input\":{\"subscriptionId\":\"\",\"itemId\":\"\"}}",
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          ["itemsQueue", ["object", [["subscriptionId", ""], ["itemId", ""]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "op": "itemsQueue",
+    "body": null,
+    "status": 500,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Subscriptions handler failed\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "itemsQueue",
+    "body": false,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsQueue\",\"input\":{\"subscriptionId\":\"\",\"itemId\":\"\"}}",
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          ["itemsQueue", ["object", [["subscriptionId", ""], ["itemId", ""]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "op": "itemsQueue",
+    "body": 0,
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsQueue\",\"input\":{\"subscriptionId\":\"\",\"itemId\":\"\"}}",
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          ["itemsQueue", ["object", [["subscriptionId", ""], ["itemId", ""]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "op": "itemsQueue",
+    "body": "text",
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsQueue\",\"input\":{\"subscriptionId\":\"\",\"itemId\":\"\"}}",
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          ["itemsQueue", ["object", [["subscriptionId", ""], ["itemId", ""]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "op": "itemsQueue",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 200,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"method\":\"itemsQueue\",\"input\":{\"subscriptionId\":\"\",\"itemId\":\"true\"}}",
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "itemsQueue",
+            ["object", [["subscriptionId", ""], ["itemId", "true"]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "op": "unknown",
+    "body": {},
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Unknown subscriptions op: unknown\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "unknown",
+    "body": null,
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Unknown subscriptions op: unknown\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "unknown",
+    "body": false,
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Unknown subscriptions op: unknown\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "unknown",
+    "body": 0,
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Unknown subscriptions op: unknown\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "unknown",
+    "body": "text",
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Unknown subscriptions op: unknown\"}",
+    "trace": ["array", []]
+  },
+  {
+    "op": "unknown",
+    "body": {
+      "id": 0,
+      "rawUrl": false,
+      "subscriptionId": null,
+      "itemId": true
+    },
+    "status": 404,
+    "headers": {
+      "Content-Type": "application/json; charset=utf-8",
+      "Cache-Control": "no-store"
+    },
+    "result": "{\"error\":\"Unknown subscriptions op: unknown\"}",
+    "trace": ["array", []]
+  },
+  {
+    "failure": ["error", "Error", "delegated", []],
+    "status": 500,
+    "result": "{\"error\":\"delegated\"}"
+  },
+  {
+    "failure": false,
+    "status": 500,
+    "result": "{\"error\":\"Subscriptions handler failed\"}"
+  },
+  {
+    "failure": "failure",
+    "status": 500,
+    "result": "{\"error\":\"Subscriptions handler failed\"}"
+  }
+]

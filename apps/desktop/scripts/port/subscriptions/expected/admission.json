@@ -1,0 +1,485 @@
+[
+  {
+    "failure": "none",
+    "before": [
+      "array",
+      [
+        ["array", ["migrate"]],
+        ["array", ["settings"]],
+        [
+          "array",
+          [
+            "hydrate",
+            ["object", [["id", "item"], ["url", "url"], ["title", "Title"]]]
+          ]
+        ]
+      ]
+    ],
+    "result": {
+      "value": "task"
+    },
+    "after": [
+      "array",
+      [
+        ["array", ["migrate"]],
+        ["array", ["settings"]],
+        [
+          "array",
+          [
+            "hydrate",
+            ["object", [["id", "item"], ["url", "url"], ["title", "Title"]]]
+          ]
+        ],
+        [
+          "array",
+          [
+            "builder",
+            [
+              "object",
+              [
+                [
+                  "settings",
+                  [
+                    "object",
+                    [
+                      ["downloadPath", "/fixture/downloads"],
+                      ["subtitleLanguages", ["array", ["fr"]]],
+                      ["language", "en"]
+                    ]
+                  ]
+                ],
+                [
+                  "subscription",
+                  [
+                    "object",
+                    [
+                      ["id", "sub"],
+                      ["title", "Fixture"],
+                      ["sourceUrl", "https://fixture.invalid/page"],
+                      ["feedUrl", "https://fixture.invalid/feed"],
+                      ["platform", "custom"],
+                      ["keywords", ["array", []]],
+                      ["tags", ["array", []]],
+                      ["onlyDownloadLatest", false],
+                      ["autoDownload", true],
+                      ["enabled", true],
+                      ["status", "idle"],
+                      ["createdAt", ["number", "10"]],
+                      ["updatedAt", ["number", "11"]],
+                      ["sourceKind", "feed"],
+                      ["categories", ["array", []]],
+                      [
+                        "items",
+                        [
+                          "array",
+                          [
+                            [
+                              "object",
+                              [
+                                ["id", "item"],
+                                ["url", "https://fixture.invalid/item"],
+                                ["title", "Item"],
+                                ["publishedAt", ["number", "-0"]],
+                                ["addedToQueue", true],
+                                ["thumbnail", ""],
+                                ["taskId", "task"]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "item",
+                  [
+                    "object",
+                    [["id", "item"], ["url", "hydrated"], ["title", "Hydrated"]]
+                  ]
+                ],
+                ["trigger", "manual"],
+                ["creation", ["object", [["origin", "agent"]]]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          ["mkdir", "/fixture/output", ["object", [["recursive", true]]]]
+        ],
+        [
+          "array",
+          [
+            "admitted",
+            [
+              "object",
+              [
+                [
+                  "input",
+                  [
+                    "object",
+                    [
+                      [
+                        "settings",
+                        [
+                          "object",
+                          [
+                            ["downloadPath", "/fixture/downloads"],
+                            ["subtitleLanguages", ["array", ["fr"]]],
+                            ["language", "en"]
+                          ]
+                        ]
+                      ],
+                      [
+                        "subscription",
+                        [
+                          "object",
+                          [
+                            ["id", "sub"],
+                            ["title", "Fixture"],
+                            ["sourceUrl", "https://fixture.invalid/page"],
+                            ["feedUrl", "https://fixture.invalid/feed"],
+                            ["platform", "custom"],
+                            ["keywords", ["array", []]],
+                            ["tags", ["array", []]],
+                            ["onlyDownloadLatest", false],
+                            ["autoDownload", true],
+                            ["enabled", true],
+                            ["status", "idle"],
+                            ["createdAt", ["number", "10"]],
+                            ["updatedAt", ["number", "11"]],
+                            ["sourceKind", "feed"],
+                            ["categories", ["array", []]],
+                            [
+                              "items",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "object",
+                                    [
+                                      ["id", "item"],
+                                      ["url", "https://fixture.invalid/item"],
+                                      ["title", "Item"],
+                                      ["publishedAt", ["number", "-0"]],
+                                      ["addedToQueue", true],
+                                      ["thumbnail", ""],
+                                      ["taskId", "task"]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "item",
+                        [
+                          "object",
+                          [
+                            ["id", "item"],
+                            ["url", "hydrated"],
+                            ["title", "Hydrated"]
+                          ]
+                        ]
+                      ],
+                      ["trigger", "manual"],
+                      ["creation", ["object", [["origin", "agent"]]]]
+                    ]
+                  ]
+                ],
+                ["priority", ["number", "10"]],
+                ["groupKey", "sub"]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "failure": "settings",
+    "before": ["array", [["array", ["migrate"]], ["array", ["settings"]]]],
+    "result": {
+      "error": "settings"
+    },
+    "after": ["array", [["array", ["migrate"]], ["array", ["settings"]]]]
+  },
+  {
+    "failure": "mkdir",
+    "before": [
+      "array",
+      [
+        ["array", ["migrate"]],
+        ["array", ["settings"]],
+        [
+          "array",
+          [
+            "hydrate",
+            ["object", [["id", "item"], ["url", "url"], ["title", "Title"]]]
+          ]
+        ]
+      ]
+    ],
+    "result": {
+      "value": "task"
+    },
+    "after": [
+      "array",
+      [
+        ["array", ["migrate"]],
+        ["array", ["settings"]],
+        [
+          "array",
+          [
+            "hydrate",
+            ["object", [["id", "item"], ["url", "url"], ["title", "Title"]]]
+          ]
+        ],
+        [
+          "array",
+          [
+            "builder",
+            [
+              "object",
+              [
+                [
+                  "settings",
+                  [
+                    "object",
+                    [
+                      ["downloadPath", "/fixture/downloads"],
+                      ["subtitleLanguages", ["array", ["fr"]]],
+                      ["language", "en"]
+                    ]
+                  ]
+                ],
+                [
+                  "subscription",
+                  [
+                    "object",
+                    [
+                      ["id", "sub"],
+                      ["title", "Fixture"],
+                      ["sourceUrl", "https://fixture.invalid/page"],
+                      ["feedUrl", "https://fixture.invalid/feed"],
+                      ["platform", "custom"],
+                      ["keywords", ["array", []]],
+                      ["tags", ["array", []]],
+                      ["onlyDownloadLatest", false],
+                      ["autoDownload", true],
+                      ["enabled", true],
+                      ["status", "idle"],
+                      ["createdAt", ["number", "10"]],
+                      ["updatedAt", ["number", "11"]],
+                      ["sourceKind", "feed"],
+                      ["categories", ["array", []]],
+                      [
+                        "items",
+                        [
+                          "array",
+                          [
+                            [
+                              "object",
+                              [
+                                ["id", "item"],
+                                ["url", "https://fixture.invalid/item"],
+                                ["title", "Item"],
+                                ["publishedAt", ["number", "-0"]],
+                                ["addedToQueue", true],
+                                ["thumbnail", ""],
+                                ["taskId", "task"]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "item",
+                  [
+                    "object",
+                    [["id", "item"], ["url", "hydrated"], ["title", "Hydrated"]]
+                  ]
+                ],
+                ["trigger", "manual"],
+                ["creation", ["object", [["origin", "agent"]]]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          ["mkdir", "/fixture/output", ["object", [["recursive", true]]]]
+        ],
+        [
+          "array",
+          [
+            "warn",
+            "subscriptions: failed to ensure subscription download directory",
+            ["error", "Error", "mkdir", []]
+          ]
+        ],
+        [
+          "array",
+          [
+            "admitted",
+            [
+              "object",
+              [
+                [
+                  "input",
+                  [
+                    "object",
+                    [
+                      [
+                        "settings",
+                        [
+                          "object",
+                          [
+                            ["downloadPath", "/fixture/downloads"],
+                            ["subtitleLanguages", ["array", ["fr"]]],
+                            ["language", "en"]
+                          ]
+                        ]
+                      ],
+                      [
+                        "subscription",
+                        [
+                          "object",
+                          [
+                            ["id", "sub"],
+                            ["title", "Fixture"],
+                            ["sourceUrl", "https://fixture.invalid/page"],
+                            ["feedUrl", "https://fixture.invalid/feed"],
+                            ["platform", "custom"],
+                            ["keywords", ["array", []]],
+                            ["tags", ["array", []]],
+                            ["onlyDownloadLatest", false],
+                            ["autoDownload", true],
+                            ["enabled", true],
+                            ["status", "idle"],
+                            ["createdAt", ["number", "10"]],
+                            ["updatedAt", ["number", "11"]],
+                            ["sourceKind", "feed"],
+                            ["categories", ["array", []]],
+                            [
+                              "items",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "object",
+                                    [
+                                      ["id", "item"],
+                                      ["url", "https://fixture.invalid/item"],
+                                      ["title", "Item"],
+                                      ["publishedAt", ["number", "-0"]],
+                                      ["addedToQueue", true],
+                                      ["thumbnail", ""],
+                                      ["taskId", "task"]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "item",
+                        [
+                          "object",
+                          [
+                            ["id", "item"],
+                            ["url", "hydrated"],
+                            ["title", "Hydrated"]
+                          ]
+                        ]
+                      ],
+                      ["trigger", "manual"],
+                      ["creation", ["object", [["origin", "agent"]]]]
+                    ]
+                  ]
+                ],
+                ["priority", ["number", "10"]],
+                ["groupKey", "sub"]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "profile": "profile-task",
+    "trace": [
+      "array",
+      [
+        ["array", ["migrate"]],
+        ["array", ["mkdir", "/profile", ["object", [["recursive", true]]]]],
+        [
+          "array",
+          [
+            "profile-enqueue",
+            [
+              "object",
+              [
+                [
+                  "subscription",
+                  [
+                    "object",
+                    [
+                      ["id", "sub"],
+                      ["title", "Fixture"],
+                      ["sourceUrl", "https://fixture.invalid/page"],
+                      ["feedUrl", "https://fixture.invalid/feed"],
+                      ["platform", "custom"],
+                      ["keywords", ["array", []]],
+                      ["tags", ["array", []]],
+                      ["onlyDownloadLatest", false],
+                      ["autoDownload", true],
+                      ["enabled", true],
+                      ["status", "idle"],
+                      ["createdAt", ["number", "10"]],
+                      ["updatedAt", ["number", "11"]],
+                      ["sourceKind", "profile"],
+                      ["categories", ["array", []]],
+                      [
+                        "items",
+                        [
+                          "array",
+                          [
+                            [
+                              "object",
+                              [
+                                ["id", "item"],
+                                ["url", "https://fixture.invalid/item"],
+                                ["title", "Item"],
+                                ["publishedAt", ["number", "-0"]],
+                                ["addedToQueue", true],
+                                ["thumbnail", ""],
+                                ["taskId", "task"]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      ["downloadDirectory", "/profile"]
+                    ]
+                  ]
+                ],
+                ["item", ["object", []]],
+                ["trigger", "auto"]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  }
+]

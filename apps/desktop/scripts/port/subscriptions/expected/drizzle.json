@@ -1,0 +1,496 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        ["patch", ["object", []]],
+        [
+          "immediate",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "1000"]],
+              ["downloadType", ["undefined"]],
+              ["downloadQuality", ["undefined"]],
+              ["downloadContainer", ["undefined"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "read",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "1000"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "raw",
+          [
+            "object",
+            [
+              ["check_interval_ms", ["number", "1000"]],
+              ["download_directory", null],
+              ["last_error", null]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["patch", ["object", [["checkIntervalMs", ["undefined"]]]]],
+        [
+          "immediate",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["undefined"]],
+              ["downloadType", ["undefined"]],
+              ["downloadQuality", ["undefined"]],
+              ["downloadContainer", ["undefined"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "read",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "raw",
+          [
+            "object",
+            [
+              ["check_interval_ms", null],
+              ["download_directory", null],
+              ["last_error", null]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["patch", ["object", [["checkIntervalMs", null]]]],
+        [
+          "immediate",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", null],
+              ["downloadType", ["undefined"]],
+              ["downloadQuality", ["undefined"]],
+              ["downloadContainer", ["undefined"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "read",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "raw",
+          [
+            "object",
+            [
+              ["check_interval_ms", null],
+              ["download_directory", null],
+              ["last_error", null]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["patch", ["object", [["checkIntervalMs", ["number", "-0"]]]]],
+        [
+          "immediate",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "-0"]],
+              ["downloadType", ["undefined"]],
+              ["downloadQuality", ["undefined"]],
+              ["downloadContainer", ["undefined"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "read",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "0"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "raw",
+          [
+            "object",
+            [
+              ["check_interval_ms", ["number", "0"]],
+              ["download_directory", null],
+              ["last_error", null]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["patch", ["object", [["downloadDirectory", null]]]],
+        [
+          "immediate",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "1000"]],
+              ["downloadDirectory", null],
+              ["downloadType", ["undefined"]],
+              ["downloadQuality", ["undefined"]],
+              ["downloadContainer", ["undefined"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "read",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "1000"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "raw",
+          [
+            "object",
+            [
+              ["check_interval_ms", ["number", "1000"]],
+              ["download_directory", null],
+              ["last_error", null]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["patch", ["object", [["downloadQuality", "future-quality"]]]],
+        [
+          "immediate",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "1000"]],
+              ["downloadQuality", "future-quality"],
+              ["downloadType", ["undefined"]],
+              ["downloadContainer", ["undefined"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "read",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "1000"]],
+              ["downloadQuality", "future-quality"],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "raw",
+          [
+            "object",
+            [
+              ["check_interval_ms", ["number", "1000"]],
+              ["download_directory", null],
+              ["last_error", null]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["patch", ["object", [["lastError", ["undefined"]]]]],
+        [
+          "immediate",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "1000"]],
+              ["lastError", ["undefined"]],
+              ["downloadType", ["undefined"]],
+              ["downloadQuality", ["undefined"]],
+              ["downloadContainer", ["undefined"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "read",
+          [
+            "object",
+            [
+              ["id", "<created-id>"],
+              ["title", "https://fixture.invalid/source"],
+              ["sourceUrl", "https://fixture.invalid/source"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", true],
+              ["autoDownload", true],
+              ["enabled", true],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "102"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "1000"]],
+              ["items", ["array", []]]
+            ]
+          ]
+        ],
+        [
+          "raw",
+          [
+            "object",
+            [
+              ["check_interval_ms", ["number", "1000"]],
+              ["download_directory", null],
+              ["last_error", null]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]

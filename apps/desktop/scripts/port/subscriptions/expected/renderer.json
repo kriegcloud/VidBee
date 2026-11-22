@@ -1,0 +1,188 @@
+{
+  "trace": [
+    "array",
+    [
+      [
+        "array",
+        [
+          "view",
+          [
+            "array",
+            [
+              [
+                "object",
+                [["id", "sub"], ["title", "new"], ["items", ["array", []]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "view",
+          [
+            "array",
+            [
+              [
+                "object",
+                [["id", "sub"], ["title", "old"], ["items", ["array", []]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "view",
+          [
+            "array",
+            [
+              [
+                "object",
+                [["title", "old"], ["id", "sub"], ["items", ["array", []]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "error",
+          "Failed to load subscriptions:",
+          ["error", "Error", "list failed", []]
+        ]
+      ],
+      [
+        "array",
+        [
+          "view",
+          [
+            "array",
+            [
+              [
+                "object",
+                [["id", "sub"], ["title", "event"], ["items", ["array", []]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "view",
+          [
+            "array",
+            [
+              [
+                "object",
+                [["id", "sub"], ["title", "poll"], ["items", ["array", []]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "view",
+          [
+            "array",
+            [
+              [
+                "object",
+                [["id", "sub"], ["title", "edited"], ["items", ["array", []]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "update-ack",
+          [
+            "array",
+            [
+              [
+                "object",
+                [["id", "sub"], ["title", "edited"], ["items", ["array", []]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "view",
+          [
+            "array",
+            [
+              [
+                "object",
+                [["id", "sub"], ["title", "edited"], ["items", ["array", []]]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "calls": [
+    "array",
+    [
+      ["array", ["list"]],
+      ["array", ["list"]],
+      ["array", ["list"]],
+      ["array", ["list"]],
+      ["array", ["update", "sub", ["object", [["title", "edited"]]]]],
+      ["array", ["update", "missing", ["object", [["title", "absent"]]]]],
+      ["array", ["update", "sub", ["object", []]]],
+      [
+        "array",
+        [
+          "create",
+          [
+            "object",
+            [
+              ["url", "url"],
+              ["keywords", ["array", ["a", "b", "B"]]],
+              ["tags", ["array", ["x", "y"]]],
+              ["onlyDownloadLatest", ["undefined"]],
+              ["autoDownload", ["undefined"]],
+              ["downloadType", ["undefined"]],
+              ["downloadQuality", ["undefined"]],
+              ["downloadContainer", ["undefined"]],
+              ["downloadDirectory", ["undefined"]],
+              ["namingTemplate", ["undefined"]],
+              ["enabled", false],
+              ["categories", ["undefined"]],
+              ["checkIntervalMs", ["undefined"]]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["remove", "sub"]],
+      ["array", ["refresh", "sub"]],
+      ["array", ["resolve", " url "]]
+    ]
+  ],
+  "equalitySuppressed": true,
+  "keyOrderPublished": true,
+  "beforeCreate": [
+    "array",
+    [["object", [["id", "sub"], ["title", "edited"], ["items", ["array", []]]]]]
+  ],
+  "beforeRemove": [
+    "array",
+    [["object", [["id", "sub"], ["title", "edited"], ["items", ["array", []]]]]]
+  ],
+  "final": [
+    "array",
+    [["object", [["id", "sub"], ["title", "edited"], ["items", ["array", []]]]]]
+  ]
+}

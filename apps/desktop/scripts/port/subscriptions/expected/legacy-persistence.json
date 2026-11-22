@@ -1,0 +1,1170 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        [
+          "options",
+          ["object", [["enabled", false], ["autoDownload", ["number", "0"]]]]
+        ],
+        [
+          "created",
+          [
+            "object",
+            [
+              ["id", "sub-1"],
+              ["title", "https://fixture.invalid/feed"],
+              ["sourceUrl", "https://fixture.invalid/feed"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", false],
+              ["autoDownload", ["number", "0"]],
+              ["enabled", false],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "101"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["items", ["array", []]],
+              ["downloadDirectory", "/fixture/downloads/Subscriptions"],
+              ["namingTemplate", "safe:%(title)s"]
+            ]
+          ]
+        ],
+        [
+          "updated",
+          [
+            "object",
+            [
+              ["id", "sub-1"],
+              ["title", "https://fixture.invalid/feed"],
+              ["sourceUrl", "https://fixture.invalid/feed"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", false],
+              ["autoDownload", false],
+              ["enabled", false],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "104"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              [
+                "items",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["id", "child"],
+                        ["url", "https://fixture.invalid/item"],
+                        ["title", "Child"],
+                        ["publishedAt", ["number", "0"]],
+                        ["addedToQueue", true],
+                        ["downloadId", "task"]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["downloadDirectory", null],
+              ["namingTemplate", "safe:%(title)s"],
+              ["downloadQuality", "future-quality"]
+            ]
+          ]
+        ],
+        [
+          "stored",
+          [
+            "object",
+            [
+              ["id", "sub-1"],
+              ["title", "https://fixture.invalid/feed"],
+              ["sourceUrl", "https://fixture.invalid/feed"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", false],
+              ["autoDownload", false],
+              ["enabled", false],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "104"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["namingTemplate", "safe:%(title)s"],
+              ["downloadQuality", "future-quality"],
+              [
+                "items",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["id", "child"],
+                        ["url", "https://fixture.invalid/item"],
+                        ["title", "Child"],
+                        ["publishedAt", ["number", "0"]],
+                        ["addedToQueue", true],
+                        ["taskId", "task"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["missing", ["undefined"]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              ["array", ["settings"]],
+              ["array", ["sanitize", "%(title)s"]],
+              ["array", ["refresh", ["object", [["id", "sub-1"]]]]],
+              ["array", ["list"]]
+            ]
+          ]
+        ],
+        [
+          "queries",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["sql", "select \"id\", \"feed_url\" from \"subscriptions\""],
+                  ["params", ["array", []]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, ?, ?, null, null, null, ?, ?, ?, ?, ?)"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        "sub-1",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "custom",
+                        "[]",
+                        "[]",
+                        ["number", "0"],
+                        ["number", "0"],
+                        ["number", "0"],
+                        "idle",
+                        ["number", "101"],
+                        ["number", "101"],
+                        "/fixture/downloads/Subscriptions",
+                        "safe:%(title)s",
+                        "feed",
+                        null,
+                        "[]",
+                        null,
+                        null
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "delete from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "insert into \"subscription_items\" (\"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\") values (?, ?, ?, ?, ?, null, ?, null, ?, ?)"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        "sub-1",
+                        "child",
+                        "Child",
+                        "https://fixture.invalid/item",
+                        ["number", "0"],
+                        ["number", "0"],
+                        ["number", "0"],
+                        ["number", "102"]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "update \"subscription_items\" set \"added\" = ?, \"task_id\" = ?, \"updated_at\" = ? where ((\"subscription_items\".\"subscription_id\" = ?) and (\"subscription_items\".\"item_id\" = ?))"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        ["number", "1"],
+                        "task",
+                        ["number", "103"],
+                        "sub-1",
+                        "child"
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, ?, ?, null, ?, null, ?, ?, ?, ?, ?) on conflict (\"subscriptions\".\"id\") do update set \"id\" = ?, \"title\" = ?, \"source_url\" = ?, \"feed_url\" = ?, \"platform\" = ?, \"keywords\" = ?, \"tags\" = ?, \"only_latest\" = ?, \"auto_download\" = ?, \"enabled\" = ?, \"status\" = ?, \"created_at\" = ?, \"updated_at\" = ?, \"download_directory\" = ?, \"naming_template\" = ?, \"download_quality\" = ?, \"source_kind\" = ?, \"profile_owner\" = ?, \"categories\" = ?, \"check_interval_ms\" = ?, \"next_check_at\" = ?"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        "sub-1",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "custom",
+                        "[]",
+                        "[]",
+                        ["number", "0"],
+                        ["number", "0"],
+                        ["number", "0"],
+                        "idle",
+                        ["number", "101"],
+                        ["number", "104"],
+                        null,
+                        "safe:%(title)s",
+                        "future-quality",
+                        "feed",
+                        null,
+                        "[]",
+                        null,
+                        null,
+                        "sub-1",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "custom",
+                        "[]",
+                        "[]",
+                        ["number", "0"],
+                        ["number", "0"],
+                        ["number", "0"],
+                        "idle",
+                        ["number", "101"],
+                        ["number", "104"],
+                        null,
+                        "safe:%(title)s",
+                        "future-quality",
+                        "feed",
+                        null,
+                        "[]",
+                        null,
+                        null
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["absent"]]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        [
+          "options",
+          [
+            "object",
+            [["enabled", false], ["checkIntervalMs", ["number", "NaN"]]]
+          ]
+        ],
+        [
+          "created",
+          [
+            "object",
+            [
+              ["id", "sub-1"],
+              ["title", "https://fixture.invalid/feed"],
+              ["sourceUrl", "https://fixture.invalid/feed"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", false],
+              ["autoDownload", true],
+              ["enabled", false],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "101"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["items", ["array", []]],
+              ["checkIntervalMs", ["number", "NaN"]],
+              ["downloadDirectory", "/fixture/downloads/Subscriptions"],
+              ["namingTemplate", "safe:%(title)s"]
+            ]
+          ]
+        ],
+        [
+          "updated",
+          [
+            "object",
+            [
+              ["id", "sub-1"],
+              ["title", "https://fixture.invalid/feed"],
+              ["sourceUrl", "https://fixture.invalid/feed"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", false],
+              ["autoDownload", true],
+              ["enabled", false],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "104"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              [
+                "items",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["id", "child"],
+                        ["url", "https://fixture.invalid/item"],
+                        ["title", "Child"],
+                        ["publishedAt", ["number", "0"]],
+                        ["addedToQueue", true],
+                        ["downloadId", "task"]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["downloadDirectory", null],
+              ["namingTemplate", "safe:%(title)s"],
+              ["downloadQuality", "future-quality"]
+            ]
+          ]
+        ],
+        [
+          "stored",
+          [
+            "object",
+            [
+              ["id", "sub-1"],
+              ["title", "https://fixture.invalid/feed"],
+              ["sourceUrl", "https://fixture.invalid/feed"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", false],
+              ["autoDownload", true],
+              ["enabled", false],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "104"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["namingTemplate", "safe:%(title)s"],
+              ["downloadQuality", "future-quality"],
+              [
+                "items",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["id", "child"],
+                        ["url", "https://fixture.invalid/item"],
+                        ["title", "Child"],
+                        ["publishedAt", ["number", "0"]],
+                        ["addedToQueue", true],
+                        ["taskId", "task"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["missing", ["undefined"]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              ["array", ["settings"]],
+              ["array", ["sanitize", "%(title)s"]],
+              ["array", ["refresh", ["object", [["id", "sub-1"]]]]],
+              ["array", ["list"]]
+            ]
+          ]
+        ],
+        [
+          "queries",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["sql", "select \"id\", \"feed_url\" from \"subscriptions\""],
+                  ["params", ["array", []]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, ?, ?, null, null, null, ?, ?, ?, ?, ?)"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        "sub-1",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "custom",
+                        "[]",
+                        "[]",
+                        ["number", "0"],
+                        ["number", "1"],
+                        ["number", "0"],
+                        "idle",
+                        ["number", "101"],
+                        ["number", "101"],
+                        "/fixture/downloads/Subscriptions",
+                        "safe:%(title)s",
+                        "feed",
+                        null,
+                        "[]",
+                        ["number", "NaN"],
+                        null
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "delete from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "insert into \"subscription_items\" (\"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\") values (?, ?, ?, ?, ?, null, ?, null, ?, ?)"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        "sub-1",
+                        "child",
+                        "Child",
+                        "https://fixture.invalid/item",
+                        ["number", "0"],
+                        ["number", "0"],
+                        ["number", "0"],
+                        ["number", "102"]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "update \"subscription_items\" set \"added\" = ?, \"task_id\" = ?, \"updated_at\" = ? where ((\"subscription_items\".\"subscription_id\" = ?) and (\"subscription_items\".\"item_id\" = ?))"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        ["number", "1"],
+                        "task",
+                        ["number", "103"],
+                        "sub-1",
+                        "child"
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, ?, ?, null, ?, null, ?, ?, ?, ?, ?) on conflict (\"subscriptions\".\"id\") do update set \"id\" = ?, \"title\" = ?, \"source_url\" = ?, \"feed_url\" = ?, \"platform\" = ?, \"keywords\" = ?, \"tags\" = ?, \"only_latest\" = ?, \"auto_download\" = ?, \"enabled\" = ?, \"status\" = ?, \"created_at\" = ?, \"updated_at\" = ?, \"download_directory\" = ?, \"naming_template\" = ?, \"download_quality\" = ?, \"source_kind\" = ?, \"profile_owner\" = ?, \"categories\" = ?, \"check_interval_ms\" = ?, \"next_check_at\" = ?"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        "sub-1",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "custom",
+                        "[]",
+                        "[]",
+                        ["number", "0"],
+                        ["number", "1"],
+                        ["number", "0"],
+                        "idle",
+                        ["number", "101"],
+                        ["number", "104"],
+                        null,
+                        "safe:%(title)s",
+                        "future-quality",
+                        "feed",
+                        null,
+                        "[]",
+                        null,
+                        null,
+                        "sub-1",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "custom",
+                        "[]",
+                        "[]",
+                        ["number", "0"],
+                        ["number", "1"],
+                        ["number", "0"],
+                        "idle",
+                        ["number", "101"],
+                        ["number", "104"],
+                        null,
+                        "safe:%(title)s",
+                        "future-quality",
+                        "feed",
+                        null,
+                        "[]",
+                        null,
+                        null
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["absent"]]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        [
+          "options",
+          [
+            "object",
+            [["enabled", false], ["checkIntervalMs", ["number", "-0"]]]
+          ]
+        ],
+        [
+          "created",
+          [
+            "object",
+            [
+              ["id", "sub-1"],
+              ["title", "https://fixture.invalid/feed"],
+              ["sourceUrl", "https://fixture.invalid/feed"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", false],
+              ["autoDownload", true],
+              ["enabled", false],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "101"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["items", ["array", []]],
+              ["checkIntervalMs", ["number", "-0"]],
+              ["downloadDirectory", "/fixture/downloads/Subscriptions"],
+              ["namingTemplate", "safe:%(title)s"]
+            ]
+          ]
+        ],
+        [
+          "updated",
+          [
+            "object",
+            [
+              ["id", "sub-1"],
+              ["title", "https://fixture.invalid/feed"],
+              ["sourceUrl", "https://fixture.invalid/feed"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", false],
+              ["autoDownload", true],
+              ["enabled", false],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "104"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              [
+                "items",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["id", "child"],
+                        ["url", "https://fixture.invalid/item"],
+                        ["title", "Child"],
+                        ["publishedAt", ["number", "0"]],
+                        ["addedToQueue", true],
+                        ["downloadId", "task"]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["checkIntervalMs", ["number", "0"]],
+              ["downloadDirectory", null],
+              ["namingTemplate", "safe:%(title)s"],
+              ["downloadQuality", "future-quality"]
+            ]
+          ]
+        ],
+        [
+          "stored",
+          [
+            "object",
+            [
+              ["id", "sub-1"],
+              ["title", "https://fixture.invalid/feed"],
+              ["sourceUrl", "https://fixture.invalid/feed"],
+              ["feedUrl", "https://fixture.invalid/feed"],
+              ["platform", "custom"],
+              ["keywords", ["array", []]],
+              ["tags", ["array", []]],
+              ["onlyDownloadLatest", false],
+              ["autoDownload", true],
+              ["enabled", false],
+              ["status", "idle"],
+              ["createdAt", ["number", "101"]],
+              ["updatedAt", ["number", "104"]],
+              ["sourceKind", "feed"],
+              ["categories", ["array", []]],
+              ["checkIntervalMs", ["number", "0"]],
+              ["namingTemplate", "safe:%(title)s"],
+              ["downloadQuality", "future-quality"],
+              [
+                "items",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["id", "child"],
+                        ["url", "https://fixture.invalid/item"],
+                        ["title", "Child"],
+                        ["publishedAt", ["number", "0"]],
+                        ["addedToQueue", true],
+                        ["taskId", "task"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["missing", ["undefined"]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              ["array", ["settings"]],
+              ["array", ["sanitize", "%(title)s"]],
+              ["array", ["refresh", ["object", [["id", "sub-1"]]]]],
+              ["array", ["list"]]
+            ]
+          ]
+        ],
+        [
+          "queries",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["sql", "select \"id\", \"feed_url\" from \"subscriptions\""],
+                  ["params", ["array", []]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, ?, ?, null, null, null, ?, ?, ?, ?, ?)"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        "sub-1",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "custom",
+                        "[]",
+                        "[]",
+                        ["number", "0"],
+                        ["number", "1"],
+                        ["number", "0"],
+                        "idle",
+                        ["number", "101"],
+                        ["number", "101"],
+                        "/fixture/downloads/Subscriptions",
+                        "safe:%(title)s",
+                        "feed",
+                        null,
+                        "[]",
+                        ["number", "-0"],
+                        null
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "delete from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "insert into \"subscription_items\" (\"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\") values (?, ?, ?, ?, ?, null, ?, null, ?, ?)"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        "sub-1",
+                        "child",
+                        "Child",
+                        "https://fixture.invalid/item",
+                        ["number", "0"],
+                        ["number", "0"],
+                        ["number", "0"],
+                        ["number", "102"]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "update \"subscription_items\" set \"added\" = ?, \"task_id\" = ?, \"updated_at\" = ? where ((\"subscription_items\".\"subscription_id\" = ?) and (\"subscription_items\".\"item_id\" = ?))"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        ["number", "1"],
+                        "task",
+                        ["number", "103"],
+                        "sub-1",
+                        "child"
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, ?, ?, null, ?, null, ?, ?, ?, ?, ?) on conflict (\"subscriptions\".\"id\") do update set \"id\" = ?, \"title\" = ?, \"source_url\" = ?, \"feed_url\" = ?, \"platform\" = ?, \"keywords\" = ?, \"tags\" = ?, \"only_latest\" = ?, \"auto_download\" = ?, \"enabled\" = ?, \"status\" = ?, \"created_at\" = ?, \"updated_at\" = ?, \"download_directory\" = ?, \"naming_template\" = ?, \"download_quality\" = ?, \"source_kind\" = ?, \"profile_owner\" = ?, \"categories\" = ?, \"check_interval_ms\" = ?, \"next_check_at\" = ?"
+                  ],
+                  [
+                    "params",
+                    [
+                      "array",
+                      [
+                        "sub-1",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "custom",
+                        "[]",
+                        "[]",
+                        ["number", "0"],
+                        ["number", "1"],
+                        ["number", "0"],
+                        "idle",
+                        ["number", "101"],
+                        ["number", "104"],
+                        null,
+                        "safe:%(title)s",
+                        "future-quality",
+                        "feed",
+                        null,
+                        "[]",
+                        ["number", "0"],
+                        null,
+                        "sub-1",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "https://fixture.invalid/feed",
+                        "custom",
+                        "[]",
+                        "[]",
+                        ["number", "0"],
+                        ["number", "1"],
+                        ["number", "0"],
+                        "idle",
+                        ["number", "101"],
+                        ["number", "104"],
+                        null,
+                        "safe:%(title)s",
+                        "future-quality",
+                        "feed",
+                        null,
+                        "[]",
+                        ["number", "0"],
+                        null
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc"
+                  ],
+                  ["params", ["array", ["sub-1"]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "sql",
+                    "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?"
+                  ],
+                  ["params", ["array", ["absent"]]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]
