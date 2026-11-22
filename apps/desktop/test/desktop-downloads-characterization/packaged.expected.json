@@ -1,0 +1,182 @@
+[
+  {
+    "channel": "download.getQueueStatus",
+    "args": [],
+    "value": [
+      "object",
+      ["active", ["number", "0"]],
+      ["pending", ["number", "0"]]
+    ]
+  },
+  {
+    "channel": "download.getActiveDownloads",
+    "args": [],
+    "value": ["array"]
+  },
+  {
+    "channel": "history.getHistory",
+    "args": [],
+    "value": ["array"]
+  },
+  {
+    "channel": "history.getHistoryById",
+    "args": ["missing"],
+    "value": ["undefined"]
+  },
+  {
+    "channel": "history.getHistoryCount",
+    "args": [],
+    "value": [
+      "object",
+      ["active", ["number", "0"]],
+      ["completed", ["number", "0"]],
+      ["error", ["number", "0"]],
+      ["cancelled", ["number", "0"]],
+      ["total", ["number", "0"]]
+    ]
+  },
+  {
+    "channel": "download.pauseDownload",
+    "args": ["missing"],
+    "value": ["boolean", false]
+  },
+  {
+    "channel": "download.resumeDownload",
+    "args": ["missing"],
+    "value": ["boolean", false]
+  },
+  {
+    "channel": "download.cancelDownload",
+    "args": ["missing"],
+    "value": ["boolean", false]
+  },
+  {
+    "channel": "download.retryDownload",
+    "args": ["missing"],
+    "value": ["boolean", false]
+  },
+  {
+    "channel": "download.updateDownloadInfo",
+    "args": [
+      "missing",
+      {
+        "title": "ignored"
+      }
+    ],
+    "value": ["undefined"]
+  },
+  {
+    "channel": "thumbnail.getThumbnailPath",
+    "args": [null],
+    "value": ["null"]
+  },
+  {
+    "channel": "thumbnail.getThumbnailPath",
+    "args": [""],
+    "value": ["null"]
+  },
+  {
+    "channel": "thumbnail.getLocalPoster",
+    "args": [null],
+    "value": ["null"]
+  },
+  {
+    "channel": "thumbnail.getLocalPoster",
+    "args": [{}],
+    "value": ["null"]
+  },
+  {
+    "channel": "player.detach",
+    "args": [],
+    "value": ["undefined"]
+  },
+  {
+    "channel": "fs.fileExists",
+    "args": [""],
+    "value": ["boolean", false]
+  },
+  {
+    "channel": "fs.deleteFile",
+    "args": [""],
+    "value": ["boolean", false]
+  },
+  {
+    "channel": "fs.deleteFile",
+    "args": ["<run>/missing", true],
+    "value": ["boolean", true]
+  },
+  {
+    "channel": "fs.openExternal",
+    "args": ["file:///fixture"],
+    "value": ["boolean", false]
+  },
+  {
+    "channel": "browserCookies.getExtensionConnection",
+    "args": [],
+    "value": [
+      "object",
+      ["activeSourceId", ["undefined"]],
+      ["browser", ["undefined"]],
+      ["connected", ["boolean", false]],
+      ["lastSeenAt", ["undefined"]],
+      ["sites", ["array"]],
+      ["sources", ["array"]]
+    ]
+  },
+  {
+    "channel": "browserCookies.getBrowserProfilePath",
+    "args": ["none"],
+    "value": ["string", ""]
+  },
+  {
+    "channel": "browserCookies.validateBrowserProfilePath",
+    "args": ["none", ""],
+    "value": [
+      "object",
+      ["valid", ["boolean", false]],
+      ["reason", ["string", "browserUnsupported"]]
+    ]
+  },
+  {
+    "channel": "browserCookies.inspectCookieHealth",
+    "args": [
+      {
+        "browser": "none",
+        "profile": "",
+        "cookiesPath": ""
+      }
+    ],
+    "value": [
+      "object",
+      ["source", ["string", "none"]],
+      ["status", ["string", "unconfigured"]],
+      ["sites", ["array"]]
+    ]
+  },
+  {
+    "channel": "download.fanslyProfileCommand",
+    "args": [
+      {
+        "url": "invalid",
+        "action": "invalid"
+      }
+    ],
+    "error": {
+      "name": "Error",
+      "message": "Error invoking remote method 'download.fanslyProfileCommand': [\n  {\n    \"code\": \"invalid_format\",\n    \"format\": \"url\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid URL\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"get\",\n      \"open\",\n      \"map\",\n      \"stop\"\n    ],\n    \"path\": [\n      \"action\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"get\\\"|\\\"open\\\"|\\\"map\\\"|\\\"stop\\\"\"\n  }\n]"
+    }
+  },
+  {
+    "channel": "download.onlyFansProfileCommand",
+    "args": [
+      {
+        "url": "invalid",
+        "action": "invalid"
+      }
+    ],
+    "error": {
+      "name": "Error",
+      "message": "Error invoking remote method 'download.onlyFansProfileCommand': [\n  {\n    \"code\": \"invalid_format\",\n    \"format\": \"url\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid URL\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"get\",\n      \"open\",\n      \"map\",\n      \"stop\"\n    ],\n    \"path\": [\n      \"action\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"get\\\"|\\\"open\\\"|\\\"map\\\"|\\\"stop\\\"\"\n  }\n]"
+    }
+  }
+]

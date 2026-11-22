@@ -34657,6 +34657,90 @@
       "classification": "active",
       "reason": "Executable new-path packaged foundation probes under the existing owned isolation and build-admission harness.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/README.md",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 immutable observations, provenance and coverage guidance.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/boundaries.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 characterization expectations and provenance.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/lifetimes.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/mutations.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 immutable observations, provenance and coverage guidance.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 characterization expectations and provenance.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/run.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/views.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/resources.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
     }
   ]
 }
