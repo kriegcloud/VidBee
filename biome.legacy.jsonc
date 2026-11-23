@@ -222,6 +222,8 @@
       "!**/src/renderer/src/logging/**",
       "!**/desktop-logging.spec.ts",
       "!**/desktop-otlp.spec.ts",
+      "!**/src/main/lib/bounded-output-buffer.ts",
+      "!**/test/bounded-output-buffer.spec.ts",
       "!out",
       "!build"
     ]

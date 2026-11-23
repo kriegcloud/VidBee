@@ -18,18 +18,22 @@
     "./process": "./src/process/index.ts",
     "./projection": "./src/projection/index.ts",
     "./complete": "./src/complete.ts",
-    "./download-identity": "./src/download-identity.ts"
+    "./download-identity": "./src/download-identity.ts",
+    "./QueueAttachment.service": "./src/QueueAttachment.service.ts",
+    "./QueueAttachment.layer": "./src/QueueAttachment.layer.ts"
   },
   "types": "./src/index.ts",
   "scripts": {
     "check": "tsc --noEmit",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "test:attachment": "bunx --bun vitest run test/queue-attachment.spec.ts"
   },
   "dependencies": {
     "@vidbee/logger": "workspace:^",
     "zod": "catalog:",
     "@vidbee/task-queue": "workspace:^",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "@vidbee/identity": "workspace:^"
   },
   "peerDependencies": {
     "@vidbee/db": "workspace:^"

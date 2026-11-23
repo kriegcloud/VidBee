@@ -119,7 +119,9 @@
     "src/renderer/src/runtime/SettingsPanels.ts",
     "src/renderer/src/runtime/FoundationFailures.service.ts",
     "src/renderer/src/components/kernel/kernel-error-report.ts",
-    "src/renderer/src/env.d.ts"
+    "src/renderer/src/env.d.ts",
+    "src/main/lib/bounded-output-buffer.ts",
+    "test/bounded-output-buffer.spec.ts"
   ],
   "include": [],
   "compilerOptions": {

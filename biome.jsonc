@@ -8,6 +8,12 @@
   "root": true,
   "files": {
     "includes": [
+      "apps/desktop/src/main/lib/bounded-output-buffer.ts",
+      "apps/desktop/test/bounded-output-buffer.spec.ts",
+      "packages/task-queue-legacy/src/QueueAttachment.service.ts",
+      "packages/task-queue-legacy/src/QueueAttachment.layer.ts",
+      "packages/task-queue-legacy/test/QueueAttachment.entry.ts",
+      "packages/task-queue-legacy/test/queue-attachment.spec.ts",
       "apps/desktop/src/renderer/src/env.d.ts",
       "apps/desktop/src/renderer/src/components/kernel/kernel-error-report.ts",
       "apps/desktop/src/renderer/src/runtime/FoundationFailures.service.ts",

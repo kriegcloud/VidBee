@@ -21,6 +21,7 @@ import { layerFromShared, makeState } from '@vidbee/task-queue/SourceAdmission.l
 import { HostFailure } from '@vidbee/task-queue/TaskQueue.errors'
 import { legacyError } from '../bridge/errors.js'
 import { runLegacyPromise, runLegacySync } from '../bridge/runtime.js'
+import type { LegacyQueueRunners } from '../bridge/runtime.js'
 import type { Executor } from '../executor/index.js'
 import type { PersistAdapter } from '../persist/adapter.js'
 import { isPidAlive, readPidStartTime } from '../process/pid-start-time.js'
@@ -105,11 +106,40 @@ export interface ListOptions {
 }
 
 
+const attachedQueue = Symbol("AttachedTaskQueue")
+
 export class TaskQueueAPI {
  private readonly service:typeof TaskQueue.Service
  private readonly sync:<A,E>(effect:Effect.Effect<A,E>)=>A
  private readonly promise:<A,E>(effect:Effect.Effect<A,E>)=>Promise<A>
- constructor(opts:TaskQueueAPIOptions) {
+ /**
+  * Attach the old callable surface to an already acquired queue and warmed runners.
+  * No runtime, store, scheduler, persistence or admission owner is constructed.
+  *
+  * **Example** (Attach an existing queue)
+  *
+  * ```ts
+  * import { TaskQueueAPI } from "@vidbee/task-queue-legacy"
+  * const attach = TaskQueueAPI.attach
+  * attach.name // => "attach"
+  * ```
+  *
+  * @category constructors
+  * @since 0.0.0
+  */
+ static attach(service: typeof TaskQueue.Service, runners: LegacyQueueRunners): TaskQueueAPI {
+  return new TaskQueueAPI({ [attachedQueue]: service, runners })
+ }
+ constructor(attachment: { readonly [attachedQueue]: typeof TaskQueue.Service; readonly runners: LegacyQueueRunners })
+ constructor(opts: TaskQueueAPIOptions)
+ constructor(opts: TaskQueueAPIOptions | { readonly [attachedQueue]: typeof TaskQueue.Service; readonly runners: LegacyQueueRunners }) {
+  if (attachedQueue in opts) {
+   this.service = opts[attachedQueue]
+   this.sync = opts.runners.sync
+   this.promise = opts.runners.promise
+   return
+  }
+
   const host=(original:unknown)=>HostFailure.make({original,legacyMessage:String(original)})
   const call=<A>(fn:()=>PromiseLike<A>)=>Effect.tryPromise({try:fn,catch:host})
   const persist=TaskPersistence.of({

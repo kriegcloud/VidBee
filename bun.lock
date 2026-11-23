@@ -458,6 +458,7 @@
       "name": "@vidbee/task-queue-legacy",
       "version": "0.1.0",
       "dependencies": {
+        "@vidbee/identity": "workspace:^",
         "@vidbee/logger": "workspace:^",
         "@vidbee/task-queue": "workspace:^",
         "effect": "catalog:",

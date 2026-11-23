@@ -34937,6 +34937,41 @@
       "classification": "active",
       "reason": "Phase 9.1 FIX2 native diagnostics and independent audit regression characterization.",
       "executable": true
+    },
+    {
+      "file": "packages/task-queue-legacy/src/QueueAttachment.layer.ts",
+      "package": "@vidbee/task-queue-legacy",
+      "classification": "compatibility-owner",
+      "reason": "Lane K queue attachment boundary; borrows acquired services and captured owner runners without allocating state.",
+      "executable": true
+    },
+    {
+      "file": "packages/task-queue-legacy/src/QueueAttachment.service.ts",
+      "package": "@vidbee/task-queue-legacy",
+      "classification": "compatibility-owner",
+      "reason": "Lane K queue attachment boundary; borrows acquired services and captured owner runners without allocating state.",
+      "executable": true
+    },
+    {
+      "file": "packages/task-queue-legacy/test/QueueAttachment.entry.ts",
+      "package": "@vidbee/task-queue-legacy",
+      "classification": "active",
+      "reason": "Lane K test entrypoint owns one real strict queue runtime for the attachment oracle.",
+      "executable": true
+    },
+    {
+      "file": "packages/task-queue-legacy/test/queue-attachment.spec.ts",
+      "package": "@vidbee/task-queue-legacy",
+      "classification": "active",
+      "reason": "Lane K queue attachment boundary; borrows acquired services and captured owner runners without allocating state.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/bounded-output-buffer.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Lane K strict bounded-output parity test; pins UTF-16 cap units and first-content truncation behavior.",
+      "executable": true
     }
   ]
 }

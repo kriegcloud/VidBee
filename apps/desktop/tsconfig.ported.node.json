@@ -111,7 +111,8 @@
     "src/renderer/src/runtime/FoundationStorage.service.ts",
     "src/renderer/src/runtime/About.atoms.ts",
     "src/renderer/src/runtime/SettingsPanels.ts",
-    "src/renderer/src/runtime/FoundationFailures.service.ts"
+    "src/renderer/src/runtime/FoundationFailures.service.ts",
+    "src/main/lib/bounded-output-buffer.ts"
   ],
   "include": [],
   "compilerOptions": {
