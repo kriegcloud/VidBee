@@ -35518,6 +35518,104 @@
       "classification": "pending-port",
       "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCookieFiles.driver.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C browser cookie file observations. Node fs stays in the legacy factory.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCookies.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C browser cookie owner. Extension health still wins over a cookies file.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DedicatedSession.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C dedicated X and TikTok login session. The layer allocates no source-admission owner.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopCapture.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C share capture owner. Ready admission calls the document subscription owner before the prefix.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ExtensionCookies.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C extension cookie bridge. HTTP envelopes stay in the legacy adapter.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ProfileLease.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C profile lease. It requires the shared SourceAdmission owner and does not allocate one.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ShareCapture.driver.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C capture driver contract. Electron stays outside this file.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ShareImage.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C share image page breaks. The characterized splitter stays at share-image-split.ts.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/BrowserCookies.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C legacy re-export of the characterized browser cookie channels.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/browser-cookie-files.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C Node filesystem factory for browser cookie files.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/extension-cookies-http.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C Node HTTP adapter for the extension cookie bridge.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/share-capture-window.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C legacy re-export of the characterized share capture host.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/cookies-capture.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C cookie, session and capture proofs, including IR-2 and IR-3.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/cookies-capture.node.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C differential against the frozen cookie and capture modules under fixture fakes.",
+      "executable": true
     }
   ]
 }

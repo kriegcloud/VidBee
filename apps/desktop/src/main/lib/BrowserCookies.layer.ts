@@ -1,0 +1,90 @@
+import { unconfiguredCookieHealth } from "@vidbee/downloader-core/cookie-setup";
+import * as Effect from "effect/Effect";
+import * as Layer from "effect/Layer";
+import * as Str from "effect/String";
+import { Validation } from "../../shared/Downloads.model.js";
+import {
+  browserProfilePath,
+  inspectBrowserCookieAccess,
+  inspectCookiesFileHealth,
+  listInstalledBrowsers,
+  validateBrowserProfile,
+} from "./BrowserCookieFiles.driver.js";
+import { BrowserCookies } from "./BrowserCookies.service.js";
+import { ExtensionCookies } from "./ExtensionCookies.service.js";
+import { MainFailure } from "./MainFailure.errors.js";
+import type { CookieHealth } from "@vidbee/downloader-core/Cookie.model";
+import type { ExtensionConnection } from "../../shared/Downloads.model.js";
+import type { BrowserCookieFiles } from "./BrowserCookieFiles.driver.js";
+
+const carry = (operation: string, original: unknown): MainFailure =>
+  MainFailure.make({
+    operation,
+    legacyMessage: original instanceof Error ? original.message : String(original),
+    original,
+  });
+const attempt =
+  (operation: string) =>
+  <A>(run: () => A): Effect.Effect<A, MainFailure> =>
+    Effect.try({ try: run, catch: (original) => carry(operation, original) });
+const validationOf = (result: { readonly reason?: string; readonly valid: boolean }) =>
+  result.reason === undefined ? Validation.make({ valid: result.valid }) : Validation.make(result);
+
+/**
+ * Browser cookie owner. Profile reads come from the injected file driver, and extension health comes from the shared cookie bridge.
+ *
+ * **Example** (Build the browser cookie layer)
+ *
+ * ```ts
+ * import { browserCookiesLayer } from "./BrowserCookies.layer.js"
+ * browserCookiesLayer.name // => "browserCookiesLayer"
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+export const browserCookiesLayer = (files: BrowserCookieFiles) =>
+  Layer.effect(
+    BrowserCookies,
+    Effect.gen(function* () {
+      const extension = yield* ExtensionCookies;
+      const inspect = Effect.fn("BrowserCookies.inspectCookieHealth")(function* (input: {
+        readonly browser: string;
+        readonly cookiesPath: string;
+        readonly profile: string;
+      }) {
+        const extensionHealth = yield* extension.health;
+        if (extensionHealth !== null) return extensionHealth;
+        const cookiesPath = Str.trim(input.cookiesPath);
+        if (cookiesPath.length > 0)
+          return yield* attempt("inspectCookieHealth")(() => inspectCookiesFileHealth(files, cookiesPath));
+        const browser = Str.trim(input.browser);
+        if (browser.length === 0 || browser === "none") return unconfiguredCookieHealth();
+        return yield* attempt("inspectCookieHealth")(() => inspectBrowserCookieAccess(files, browser, input.profile));
+      });
+      return BrowserCookies.of({
+        getBrowserProfilePath: Effect.fn("BrowserCookies.getBrowserProfilePath")((browser: string) =>
+          attempt("getBrowserProfilePath")(() => browserProfilePath(files, browser))
+        ),
+        getExtensionConnection: extension.connection,
+        inspectCookieHealth: inspect,
+        listInstalledBrowsers: attempt("listInstalledBrowsers")(() => listInstalledBrowsers(files)),
+        removeExtensionSource: extension.remove,
+        setExtensionSourceOrder: extension.setOrder,
+        validateBrowserProfilePath: Effect.fn("BrowserCookies.validateBrowserProfilePath")(
+          (browser: string, profilePath: string) =>
+            attempt("validateBrowserProfilePath")(() =>
+              validationOf(validateBrowserProfile(files, browser, profilePath))
+            )
+        ),
+      });
+    })
+  );
+
+/**
+ * Empty profile paths remain successful strings. This alias keeps the health result visible to callers.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type BrowserCookieHealth = CookieHealth | ExtensionConnection;

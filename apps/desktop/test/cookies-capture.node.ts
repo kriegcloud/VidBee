@@ -1,0 +1,588 @@
+import assert from 'node:assert/strict'
+import { EventEmitter } from 'node:events'
+import test from 'node:test'
+import { VIDBEE_EXTENSION_ORIGIN } from '@vidbee/downloader-core/cookie-setup'
+import * as Duration from 'effect/Duration'
+import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
+import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness.mjs'
+import {
+  browserProfilePath,
+  inspectBrowserCookieAccess,
+  listInstalledBrowsers
+} from '../src/main/lib/BrowserCookieFiles.driver.ts'
+import { dedicatedSessionLayer } from '../src/main/lib/DedicatedSession.layer.ts'
+import { DedicatedSession } from '../src/main/lib/DedicatedSession.service.ts'
+import { desktopCaptureLayer } from '../src/main/lib/DesktopCapture.layer.ts'
+import { makeExtensionCookieHost } from '../src/main/lib/ExtensionCookies.layer.ts'
+import { ExtensionCookies } from '../src/main/lib/ExtensionCookies.service.ts'
+import { ShareCapture } from '../src/main/lib/ShareCapture.service.ts'
+import { shareImageSlices } from '../src/main/lib/ShareImage.model.ts'
+
+const devOrigin = 'chrome-extension://gidnfopabhandhndkgihfbnegphbeadp'
+
+const messageOf = (error: unknown): string =>
+  error instanceof Error ? error.message : String(error)
+const plain = (value: unknown): unknown => JSON.parse(JSON.stringify(value))
+interface SliceOutcome {
+  error?: string
+  name?: string
+  slices?: readonly unknown[]
+}
+
+test('share image slices match the frozen splitter on the characterization grid', () => {
+  const original = sourceLoader({ electron: { nativeImage: {} } })(
+    'apps/desktop/src/main/lib/share-image-split.ts'
+  )
+  const rows: Array<{
+    count: number | undefined
+    frozen: SliceOutcome
+    height: number
+    ported: SliceOutcome
+  }> = []
+  for (const count of [undefined, 1, 2, 3, 0, -1, 1.5, Number.NaN]) {
+    for (const height of [0, 100, 1500]) {
+      const layout = {
+        footerTop: height - 30,
+        height,
+        padding: 20,
+        preferredBreaks: [300, 700, 1100],
+        safeBreaks: [100, 300, 500, 700, 900, 1100, 1300],
+        width: 300
+      }
+      let frozen: SliceOutcome
+      let ported: SliceOutcome
+      try {
+        frozen = { slices: original.shareImageSlices(600, height * 2, layout, count) }
+      } catch (error) {
+        frozen = { error: messageOf(error), name: error instanceof Error ? error.name : '' }
+      }
+      try {
+        ported = { slices: shareImageSlices(600, height * 2, layout, count) }
+      } catch (error) {
+        ported = { error: messageOf(error), name: error instanceof Error ? error.name : '' }
+      }
+      rows.push({ count, frozen, height, ported })
+    }
+  }
+  for (const row of rows) {
+    assert.deepEqual(
+      plain(row.ported),
+      plain(row.frozen),
+      JSON.stringify({ count: row.count, height: row.height })
+    )
+  }
+})
+
+test('profile probes walk the same directories and extension order keeps unlisted sources', async () => {
+  const home = '/fixture/home'
+  const probed: string[] = []
+  const load = sourceLoader({
+    '../settings.compatibility': {
+      settingsManager: {
+        get: () => sources,
+        set: (_key, value) => {
+          sources = value
+        }
+      }
+    },
+    '../utils/logger': {
+      scopedLoggers: { system: { debug() {}, error() {}, info() {}, warn() {} } }
+    },
+    'electron-ipc-decorator': {
+      IpcMethod: () => () => {},
+      IpcService: class {}
+    },
+    'node:fs': {
+      promises: { unlink: async () => undefined, writeFile: async () => undefined },
+      statSync: (target) => {
+        probed.push(target)
+        return { isDirectory: () => false }
+      }
+    },
+    'node:os': { homedir: () => home, platform: () => 'linux', tmpdir: () => '/fixture/tmp' }
+  })
+  let sources = [
+    { browser: 'chrome', id: 'one' },
+    { browser: 'firefox', id: 'two' },
+    { browser: 'safari', id: 'three' }
+  ]
+  const service = new (load(
+    'apps/desktop/src/main/ipc/services/browser-cookies-service.ts'
+  ).BrowserCookiesService)()
+  const installed = service.listInstalledBrowsers({})
+  const emptyProfile = service.getBrowserProfilePath({}, '')
+  const portedProbes: string[] = []
+  const files = {
+    exists: () => false,
+    home,
+    includesSeparator: (target) => target.includes('/'),
+    isAbsolute: (target) => target.startsWith('/'),
+    isDirectory: (target) => {
+      portedProbes.push(target)
+      return false
+    },
+    join: (...parts) => parts.join('/'),
+    listDirectories: () => [],
+    now: () => 1000,
+    openRead: () => 'missing',
+    platform: 'linux',
+    readSample: () => undefined,
+    readText: () => undefined
+  }
+  assert.deepEqual(plain(listInstalledBrowsers(files)), plain(installed))
+  assert.deepEqual(plain(portedProbes), plain(probed))
+  assert.equal(browserProfilePath(files, ''), emptyProfile)
+  assert.equal(inspectBrowserCookieAccess(files, 'safari', '').reason, 'unsupported-browser')
+  const extension = load('apps/desktop/src/main/lib/extension-cookies.ts')
+  const frozenOrder = extension
+    .setExtensionCookieSourceOrder(['two'])
+    .sources.map((source) => source.id)
+  let portedSources = [
+    { browser: 'chrome', id: 'one' },
+    { browser: 'firefox', id: 'two' },
+    { browser: 'safari', id: 'three' }
+  ]
+  const host = makeExtensionCookieHost({
+    connectBody: () => ({ browser: 'chrome', sites: [] }),
+    consumeToken: (token) => token === 'start',
+    devOrigin,
+    digest: (text) => text,
+    log: () => undefined,
+    now: () => 1000,
+    random: (size) => new Uint8Array(size).fill(4),
+    readSources: () => portedSources,
+    storeOrigin: VIDBEE_EXTENSION_ORIGIN,
+    writeNetscape: () => '/fixture/cookies.txt',
+    writeSources: (next) => {
+      portedSources = [...next]
+    }
+  })
+  const ordered = await Effect.runPromise(
+    Effect.gen(function* () {
+      const cookies = yield* ExtensionCookies
+      return yield* cookies.setOrder(['two'])
+    }).pipe(Effect.provide(host.layer))
+  )
+  assert.deepEqual(plain(ordered.sources.map((source) => source.id)), plain(frozenOrder))
+  assert.throws(
+    () => extension.setExtensionCookieSourceOrder(['two', 'two']),
+    /Invalid extension cookie source order/
+  )
+  const duplicate = await Effect.runPromise(
+    Effect.exit(
+      Effect.gen(function* () {
+        const cookies = yield* ExtensionCookies
+        return yield* cookies.setOrder(['two', 'two'])
+      }).pipe(Effect.provide(host.layer))
+    )
+  )
+  assert.equal(Exit.isFailure(duplicate), true)
+  if (Exit.isFailure(duplicate)) {
+    const failure = duplicate.cause
+    const original = failure.reasons?.[0]?.error?.original ?? failure
+    const text = original instanceof Error ? original.message : messageOf(original)
+    assert.match(JSON.stringify(failure), /Invalid extension cookie source order/)
+    assert.equal(
+      text.includes('Invalid extension cookie source order') ||
+        JSON.stringify(failure).includes('Invalid extension cookie source order'),
+      true
+    )
+  }
+})
+
+const httpResult = async (api, method, path, body, token, origin) => {
+  const req = new EventEmitter()
+  Object.assign(req, {
+    destroyed: false,
+    headers: { authorization: `Bearer ${token ?? 'start'}`, origin },
+    method
+  })
+  req[Symbol.asyncIterator] = async function* () {
+    if (body !== undefined) {
+      yield Buffer.from(typeof body === 'string' ? body : JSON.stringify(body))
+    }
+  }
+  const result = { headers: {} }
+  const res = {
+    end: (bytes) => {
+      result.body = bytes ? JSON.parse(bytes) : undefined
+    },
+    setHeader: (key, value) => {
+      result.headers[key] = value
+    },
+    writeHead: (status, headers) => {
+      result.status = status
+      Object.assign(result.headers, headers ?? {})
+    }
+  }
+  await api.handleExtensionCookies(req, res, `/extension/v1/${path}`, (value) => value === 'start')
+  return result
+}
+
+test('extension HTTP status and error text match the frozen handler', async () => {
+  const load = sourceLoader({
+    '../settings.compatibility': { settingsManager: { get: () => [], set: () => undefined } },
+    '../utils/logger': {
+      scopedLoggers: { system: { debug() {}, error() {}, info() {}, warn() {} } }
+    },
+    'node:crypto': {
+      createHash: () => ({ digest: () => 'digest', update: () => ({ digest: () => 'digest' }) }),
+      randomBytes: (size) => Buffer.alloc(size, 4)
+    },
+    'node:fs': { promises: { unlink: async () => undefined, writeFile: async () => undefined } },
+    'node:os': { tmpdir: () => '/fixture/tmp' }
+  })
+  const api = load('apps/desktop/src/main/lib/extension-cookies.ts')
+  const host = makeExtensionCookieHost({
+    connectBody: () => ({ browser: 'chrome', sites: [] }),
+    consumeToken: (token) => token === 'start',
+    devOrigin,
+    digest: () => 'digest',
+    log: () => undefined,
+    now: () => 1000,
+    random: (size) => new Uint8Array(size).fill(4),
+    readSources: () => [],
+    storeOrigin: VIDBEE_EXTENSION_ORIGIN,
+    writeNetscape: () => '/fixture/cookies.txt',
+    writeSources: () => undefined
+  })
+  const dispatch = (method, path, body, token, origin) =>
+    Effect.runPromise(
+      host.dispatch({
+        authorization: `Bearer ${token ?? 'start'}`,
+        body,
+        destroyed: false,
+        method,
+        origin,
+        pathname: `/extension/v1/${path}`
+      })
+    )
+  const cases = [
+    ['POST', 'connect', {}, 'start', 'https://untrusted.invalid', null],
+    ['OPTIONS', 'connect', undefined, 'start', VIDBEE_EXTENSION_ORIGIN, VIDBEE_EXTENSION_ORIGIN],
+    [
+      'POST',
+      'connect',
+      { browser: 'chrome' },
+      'bad',
+      VIDBEE_EXTENSION_ORIGIN,
+      VIDBEE_EXTENSION_ORIGIN
+    ],
+    [
+      'POST',
+      'connect',
+      { browser: 'other' },
+      'start',
+      VIDBEE_EXTENSION_ORIGIN,
+      VIDBEE_EXTENSION_ORIGIN
+    ],
+    ['PUT', 'wait', undefined, 'start', VIDBEE_EXTENSION_ORIGIN, VIDBEE_EXTENSION_ORIGIN],
+    [
+      'POST',
+      'cookies',
+      { cookies: [], id: 'a'.repeat(32) },
+      'start',
+      VIDBEE_EXTENSION_ORIGIN,
+      VIDBEE_EXTENSION_ORIGIN
+    ]
+  ]
+  for (const [method, path, body, token, origin, portedOrigin] of cases) {
+    const frozen = await httpResult(api, method, path, body, token, origin)
+    const ported = await dispatch(method, path, body, token, portedOrigin)
+    assert.equal(ported.status, frozen.status, `${method} ${path}`)
+    assert.equal(ported.body?.error, frozen.body?.error, `${method} ${path}`)
+    if (method === 'OPTIONS') {
+      assert.equal(
+        ported.headers['Access-Control-Allow-Origin'],
+        frozen.headers['Access-Control-Allow-Origin']
+      )
+      assert.equal(ported.headers['Access-Control-Allow-Methods'], 'GET, POST, OPTIONS')
+    }
+  }
+  const frozenConnect = await httpResult(
+    api,
+    'POST',
+    'connect',
+    { browser: 'chrome', sites: [] },
+    'start',
+    VIDBEE_EXTENSION_ORIGIN
+  )
+  const portedConnect = await dispatch(
+    'POST',
+    'connect',
+    { browser: 'chrome', sites: [] },
+    'start',
+    VIDBEE_EXTENSION_ORIGIN
+  )
+  assert.equal(frozenConnect.status, 200)
+  assert.equal(portedConnect.status, 200)
+  assert.equal(typeof frozenConnect.body.session, 'string')
+  assert.equal(typeof portedConnect.body.session, 'string')
+})
+
+test('dedicated session open and cookie arguments match the frozen manager', async () => {
+  const trace: Array<['mkdir', string] | ['spawn', string, readonly string[]]> = []
+  const directories = new Set<string>()
+  let child: { exitCode: number | null } | undefined
+  const load = sourceLoader({
+    $process: { env: { XDG_CURRENT_DESKTOP: 'KDE' }, platform: 'linux' },
+    '@vidbee/browser-capture-legacy': { resolveBrowserExecutable: () => '/fixture/chrome' },
+    electron: { app: { getPath: () => '/fixture/profile' } },
+    'node:child_process': {
+      spawn: (executable, args) => {
+        trace.push(['spawn', executable, args])
+        child = {
+          exitCode: null,
+          once: (event, fn) => {
+            if (event === 'spawn') {
+              fn()
+            }
+          },
+          signalCode: null
+        }
+        return child
+      },
+      spawnSync: () => ({ status: 0 })
+    },
+    'node:fs': {
+      existsSync: (target) => directories.has(target),
+      mkdirSync: (target) => {
+        trace.push(['mkdir', target])
+        directories.add(target)
+      }
+    }
+  })
+  const manager = load('apps/desktop/src/main/lib/social-session-manager.ts').socialSessionManager
+  await assert.rejects(
+    () => manager.open('https://example.invalid'),
+    /A dedicated browser session is available for X and TikTok profiles/
+  )
+  await manager.open('https://x.com/fixture')
+  await assert.rejects(
+    () => manager.open('https://x.com/fixture'),
+    /The dedicated login window is already open/
+  )
+  assert.throws(
+    () => manager.cookieArgs('https://x.com/fixture'),
+    /Close the dedicated login window before mapping or downloading/
+  )
+  child.exitCode = 0
+  const frozenArgs = manager.cookieArgs('https://x.com/fixture')
+  let running = true
+  const spawned: [string, readonly string[]][] = []
+  const made: string[] = []
+  const session = await Effect.runPromise(
+    Effect.gen(function* () {
+      const dedicated = yield* DedicatedSession
+      const refused = yield* Effect.exit(dedicated.open('https://example.invalid'))
+      yield* dedicated.open('https://x.com/fixture')
+      const second = yield* Effect.exit(dedicated.open('https://x.com/fixture'))
+      const blocked = yield* Effect.exit(dedicated.cookieArgs('https://x.com/fixture'))
+      running = false
+      const args = yield* dedicated.cookieArgs('https://x.com/fixture')
+      return { args, blocked, refused, second }
+    }).pipe(
+      Effect.provide(
+        dedicatedSessionLayer({
+          directoryExists: (directory) => made.includes(directory),
+          executable: () => '/fixture/chrome',
+          join: (...parts) => parts.join('/'),
+          keyring: () => 'kwallet',
+          mkdir: (directory) => {
+            made.push(directory)
+          },
+          spawn: (executable, args) =>
+            Effect.sync(() => {
+              spawned.push([executable, args])
+              return { running: () => running }
+            }),
+          userData: '/fixture/profile'
+        })
+      )
+    )
+  )
+  const failureMessage = (exit) => {
+    if (!Exit.isFailure(exit)) {
+      return ''
+    }
+    return JSON.stringify(exit.cause)
+  }
+  assert.match(
+    failureMessage(session.refused),
+    /A dedicated browser session is available for X and TikTok profiles/
+  )
+  assert.match(failureMessage(session.second), /The dedicated login window is already open/)
+  assert.match(
+    failureMessage(session.blocked),
+    /Close the dedicated login window before mapping or downloading/
+  )
+  assert.deepEqual(plain(session.args), plain(frozenArgs))
+  assert.deepEqual(plain(spawned[0][1]), plain(trace.find((entry) => entry[0] === 'spawn')[2]))
+  assert.deepEqual(
+    made,
+    trace.filter((entry) => entry[0] === 'mkdir').map((entry) => entry[1])
+  )
+})
+
+test('empty capture rect and layout timeout match the frozen host', async () => {
+  const captureOnce = async (mode: string) => {
+    const timers: Array<{ fn: () => void; ms: number }> = []
+    const trace: Array<string | [string, number]> = []
+    let ready: (
+      event: { sender: object },
+      message: { height: number; requestId: number; width: number }
+    ) => void
+    let contents: { id: number }
+    const Window = class {
+      destroyed = false
+      constructor() {
+        contents = {
+          executeJavaScript: async () => 1,
+          id: 7,
+          invalidate: () => trace.push('invalidate'),
+          isDestroyed: () => false,
+          on: (event) => {
+            if (event === 'paint') {
+              trace.push('paint-listen')
+            }
+          },
+          removeListener: () => trace.push('paint-remove'),
+          send: (_channel, message) => {
+            trace.push(['send', message.requestId])
+            if (mode === 'empty') {
+              queueMicrotask(() =>
+                ready({ sender: contents }, { height: 0, requestId: message.requestId, width: 0 })
+              )
+            }
+          },
+          setBackgroundThrottling: () => undefined
+        }
+        this.webContents = contents
+        trace.push('create')
+      }
+      destroy() {
+        this.destroyed = true
+        trace.push('destroy')
+      }
+      isDestroyed() {
+        return this.destroyed
+      }
+      loadURL() {
+        queueMicrotask(() => ready({ sender: contents }, { height: 8, requestId: 0, width: 8 }))
+        return Promise.resolve()
+      }
+      on() {}
+      setContentSize() {}
+    }
+    const load = sourceLoader({
+      $setTimeout: (fn, ms) => {
+        const timer = { fn, ms }
+        timers.push(timer)
+        return timer
+      },
+      electron: {
+        BrowserWindow: Window,
+        clipboard: { writeImage() {} },
+        ipcMain: {
+          on: (_channel, handler) => {
+            ready = handler
+            trace.push('listen-ready')
+          }
+        },
+        nativeImage: { createFromBuffer: () => ({ isEmpty: () => false }) }
+      }
+    })
+    const host = load('apps/desktop/src/main/lib/share-capture-window.ts').createShareCaptureHost({
+      BrowserWindow: Window,
+      clipboard: { writeImage() {} },
+      ipcMain: {
+        on: (_channel, handler) => {
+          ready = handler
+          trace.push('listen-ready')
+        }
+      },
+      nativeImage: { createFromBuffer: () => ({ isEmpty: () => false }) }
+    })
+    const pending = host.captureShareCardPng({ caption: 'fixture' })
+    const settled = pending.then(
+      () => ({ ok: true }),
+      (error) => ({ message: messageOf(error), name: error instanceof Error ? error.name : '' })
+    )
+    if (mode === 'timeout') {
+      await new Promise((resolve) => setImmediate(resolve))
+      const timer = timers.findLast((entry) => entry.ms === 20_000)
+      timer?.fn()
+    }
+    return { frozen: await settled, trace }
+  }
+  const effectOnce = async (mode: string) => {
+    const trace: Array<string | [string, number]> = []
+    let handler: (
+      sender: { id: number },
+      message: { height: number; requestId: number; width: number }
+    ) => void
+    const driver = {
+      create: () => ({
+        destroy: () => trace.push('destroy'),
+        destroyed: () => false,
+        execute: () => Effect.void,
+        id: 7,
+        invalidate: () => trace.push('invalidate'),
+        listenPaint: () => () => trace.push('paint-remove'),
+        load: () => Effect.void,
+        send: (_channel, message) => {
+          trace.push(['send', message.requestId])
+          if (mode === 'empty' && handler) {
+            handler({ id: 7 }, { height: 0, requestId: message.requestId, width: 0 })
+          }
+        },
+        sender: { id: 7 },
+        setContentSize: () => undefined
+      }),
+      listenReady: (next) => {
+        handler = next
+        trace.push('listen-ready')
+        return () => trace.push('unlisten-ready')
+      },
+      stitch: () => new Uint8Array(),
+      writeImage: () => undefined
+    }
+    const exit = await Effect.runPromise(
+      Effect.exit(
+        Effect.gen(function* () {
+          const capture = yield* ShareCapture
+          return yield* capture.captureCardPng({ caption: 'fixture' })
+        })
+      ).pipe(Effect.provide(desktopCaptureLayer(driver, { timeout: Duration.millis(20) })))
+    )
+    return { exit, trace }
+  }
+  const empty = await captureOnce('empty')
+  assert.equal(empty.frozen.message, 'Share card capture rect is empty')
+  assert.equal(empty.frozen.name, 'Error')
+  assert.equal(empty.trace.includes('listen-ready'), true)
+  assert.deepEqual(
+    empty.trace.filter((entry) => Array.isArray(entry) && entry[0] === 'send'),
+    [['send', 1]]
+  )
+  const portedEmpty = await effectOnce('empty')
+  assert.equal(Exit.isFailure(portedEmpty.exit), true)
+  if (Exit.isFailure(portedEmpty.exit)) {
+    assert.match(JSON.stringify(portedEmpty.exit.cause), /Share card capture rect is empty/)
+  }
+  assert.deepEqual(
+    portedEmpty.trace.filter((entry) => Array.isArray(entry) && entry[0] === 'send'),
+    [['send', 1]]
+  )
+  assert.equal(portedEmpty.trace.includes('destroy'), true)
+  assert.equal(empty.trace.includes('destroy'), true)
+  const timed = await captureOnce('timeout')
+  assert.equal(timed.frozen.message, 'Share card layout timed out')
+  assert.equal(timed.frozen.name, 'Error')
+  const portedTimeout = await effectOnce('timeout')
+  assert.equal(Exit.isFailure(portedTimeout.exit), true)
+  if (Exit.isFailure(portedTimeout.exit)) {
+    assert.match(JSON.stringify(portedTimeout.exit.cause), /Share card layout timed out/)
+  }
+})
