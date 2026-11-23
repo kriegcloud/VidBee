@@ -94,6 +94,14 @@
     "../../apps/desktop/src/shared/DesktopOperation.errors.ts",
     "../../apps/desktop/src/shared/App.rpc.ts",
     "../../apps/desktop/src/shared/Window.rpc.ts",
-    "../../apps/desktop/src/shared/Desktop.rpc.ts"
+    "../../apps/desktop/src/shared/Desktop.rpc.ts",
+    "../../apps/desktop/src/shared/subscriptions/Subscription.model.ts",
+    "../../apps/desktop/src/shared/subscriptions/Subscription.errors.ts",
+    "../../apps/desktop/src/shared/subscriptions/Subscription.rpc.ts",
+    "../../apps/desktop/src/shared/subscriptions/SubscriptionLegacy.model.ts",
+    "../../apps/desktop/src/shared/DocumentDelivery.model.ts",
+    "../../apps/desktop/src/shared/DocumentDelivery.errors.ts",
+    "../../apps/desktop/src/shared/RpcField.model.ts",
+    "../../apps/desktop/src/shared/RpcObservation.model.ts"
   ]
 }

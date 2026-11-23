@@ -35672,6 +35672,90 @@
       "classification": "data",
       "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
       "executable": false
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopSubscriptions.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopSubscriptions.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/SubscriptionCapabilities.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/DocumentDelivery.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/DocumentDelivery.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/RpcField.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/RpcObservation.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/subscriptions/Subscription.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/subscriptions/Subscription.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/subscriptions/Subscription.rpc.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/subscriptions/SubscriptionLegacy.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/Subscription.model.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Subscription contract and declaration proof.",
+      "executable": true
     }
   ]
 }

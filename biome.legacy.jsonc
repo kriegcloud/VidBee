@@ -84,12 +84,20 @@
   "files": {
     "ignoreUnknown": false,
     "includes": [
-
       "**/*.ts",
       "**/*.tsx",
       "**/*.js",
       "**/*.jsx",
       "**/*.json",
+      "!**/src/shared/subscriptions/**",
+      "!**/src/shared/RpcField.model.ts",
+      "!**/src/shared/RpcObservation.model.ts",
+      "!**/src/shared/DocumentDelivery.model.ts",
+      "!**/src/shared/DocumentDelivery.errors.ts",
+      "!**/src/main/lib/DesktopSubscriptions.service.ts",
+      "!**/src/main/lib/DesktopSubscriptions.errors.ts",
+      "!**/src/renderer/src/runtime/SubscriptionCapabilities.service.ts",
+      "!**/test/subscriptions/**",
       "!**/src/shared/Settings.model.ts",
       "!**/src/shared/Settings.errors.ts",
       "!**/src/shared/Settings.rpc.ts",

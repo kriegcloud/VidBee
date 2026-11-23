@@ -67,7 +67,16 @@
     "src/renderer/src/runtime/SettingsPanels.ts",
     "src/renderer/src/runtime/FoundationFailures.service.ts",
     "src/renderer/src/components/kernel/kernel-error-report.ts",
-    "src/renderer/src/env.d.ts"
+    "src/renderer/src/env.d.ts",
+    "src/shared/subscriptions/Subscription.model.ts",
+    "src/shared/subscriptions/Subscription.errors.ts",
+    "src/shared/subscriptions/Subscription.rpc.ts",
+    "src/shared/subscriptions/SubscriptionLegacy.model.ts",
+    "src/shared/DocumentDelivery.model.ts",
+    "src/shared/DocumentDelivery.errors.ts",
+    "src/shared/RpcField.model.ts",
+    "src/shared/RpcObservation.model.ts",
+    "src/renderer/src/runtime/SubscriptionCapabilities.service.ts"
   ],
   "include": [],
   "compilerOptions": {

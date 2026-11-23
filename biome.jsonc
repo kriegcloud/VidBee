@@ -8,6 +8,16 @@
   "root": true,
   "files": {
     "includes": [
+      "apps/desktop/src/shared/subscriptions/**",
+      "apps/desktop/src/shared/RpcField.model.ts",
+      "apps/desktop/src/shared/RpcObservation.model.ts",
+      "apps/desktop/src/shared/DocumentDelivery.model.ts",
+      "apps/desktop/src/shared/DocumentDelivery.errors.ts",
+      "apps/desktop/src/main/lib/DesktopSubscriptions.service.ts",
+      "apps/desktop/src/main/lib/DesktopSubscriptions.errors.ts",
+      "apps/desktop/src/renderer/src/runtime/SubscriptionCapabilities.service.ts",
+      "apps/desktop/test/subscriptions/**",
+
       "apps/desktop/src/renderer/src/env.d.ts",
       "apps/desktop/src/renderer/src/components/kernel/kernel-error-report.ts",
       "apps/desktop/src/renderer/src/runtime/FoundationFailures.service.ts",
