@@ -188,22 +188,15 @@ type ReturnsBoolean<T> = T extends (...args: never[]) => infer R
       : never
     : never
   : never;
-type EffectProperty<T> = T extends (...args: never[]) => unknown
-  ? never
-  : T extends Effect.Effect<unknown, MainFailure, unknown>
-    ? true
-    : never;
 type PublicFailureExcluded<T> = [DownloadsFailure] extends [EffectErrorOf<T>] ? never : true;
 type Expectation<K extends string, M> = And<
   K extends "registerRaw"
     ? ReturnsUnsubscribe<M>
     : K extends "isAppWindow" | "isShareCaptureWindow"
       ? ReturnsBoolean<M>
-      : K extends "getActiveDownloads" | "getHistory"
-        ? EffectProperty<M>
-        : K extends "applyConcurrency" | "persistent" | "dbPath"
-          ? ExactError<M, never>
-          : ExactError<M, MainFailure>,
+      : K extends "applyConcurrency" | "persistent" | "dbPath"
+        ? ExactError<M, never>
+        : ExactError<M, MainFailure>,
   And<NoDeliveryToken<M>, PublicFailureExcluded<M>>
 >;
 type SignalParam<T, I extends number, Required extends boolean> = T extends (...args: infer P) => unknown
@@ -434,6 +427,10 @@ const wireFiles = {
   BrowserCookies: "apps/desktop/src/shared/BrowserCookies.rpc.ts",
   ShareCapture: "apps/desktop/src/shared/ShareCapture.rpc.ts",
 } as const;
+const wireFileByOwner = HashMap.fromIterable<string, string>(Record.toEntries(wireFiles));
+const ipcServiceByOwner = HashMap.fromIterable<string, (typeof ipcServices)[keyof typeof ipcServices]>(
+  Record.toEntries(ipcServices)
+);
 
 const repoPath = (relative: string) => new URL(`../../../${relative}`, import.meta.url).pathname;
 const sourcePath = (prefix: string, name: string) =>
@@ -721,7 +718,9 @@ export const deriveCensus = (input: {
   }
   return A.map(input.procedures, (item) => {
     const owner = groupOf(item.procedure);
-    const wireFile = wireFiles[owner as keyof typeof wireFiles];
+    const wireFileFound = HashMap.get(wireFileByOwner, owner);
+    if (Option.isNone(wireFileFound)) throw new Error(`no wire file for ${owner}`);
+    const wireFile = wireFileFound.value;
     const wireText = textOf(stripped, wireFile);
     const wireLines = matchLines(wireText, new RegExp(`Rpc\\.make\\("${item.procedure}"`));
     const wire = anchor(wireFile, wireLines[0] ?? 0, "rpc-make");
@@ -731,8 +730,9 @@ export const deriveCensus = (input: {
     const producer: CensusAnchor[] = [];
     const renderer: CensusAnchor[] = [];
     const preload: CensusAnchor[] = [];
-    if (!item.stream && owner in ipcServices) {
-      const service = ipcServices[owner as keyof typeof ipcServices];
+    const serviceFound = HashMap.get(ipcServiceByOwner, owner);
+    if (!item.stream && Option.isSome(serviceFound)) {
+      const service = serviceFound.value;
       const method = camel(localOf(item.procedure));
       for (const line of ipcMethodLines(textOf(input.sources, service.file), method)) {
         producer.push(anchor(service.file, line, "ipc-method"));
@@ -942,7 +942,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
           families: [...row.families],
           requiredTokens: [...row.requiredTokens],
         }));
-        const streams = A.map(streamDependencies, (row) => ({ procedure: row.procedure }));
+        const streams = A.map(streamDependencies, (row) => ({ ...row }));
         const fixtureText = yield* fs.readFileString(
           repoPath("apps/desktop/test/downloads-contract-census.fixture.json")
         );
