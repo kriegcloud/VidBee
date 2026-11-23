@@ -3,7 +3,11 @@ import * as Registry from "effect/reactivity/AtomRegistry";
 import type * as Atom from "effect/reactivity/Atom";
 
 /**
- * Runs one invocation in a fresh private result atom and releases that atom when the invocation settles.
+ * Runs one call on a fresh private result atom and releases that atom when the call settles.
+ *
+ * **Details**
+ *
+ * This helper is a separate proof. Production `invoke` stays in the unedited `RendererInvocation.entry.ts` and does not call this helper, so the helper does not isolate production invocation results.
  *
  * **Example** (Use invokePrivateAtom with its owner)
  *
@@ -17,7 +21,7 @@ import type * as Atom from "effect/reactivity/Atom";
  *   make: () => Atom.fn((input: string) => Effect.succeed(input)),
  *   input: "ready"
  * });
- * // Run inside a scope; the private atom is released when the invocation settles.
+ * // Run inside a scope; the private atom is released when the call settles.
  * ```
  *
  * @category utilities

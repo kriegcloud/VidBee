@@ -1,4 +1,5 @@
 import { it } from "@effect/vitest";
+import * as Arr from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -15,6 +16,7 @@ import {
   CaptureMermaidFamily,
   CaptureReadyFamilies,
   DownloadsFamily,
+  exactFamilySelection,
 } from "../src/main/ipc/RegistrationPolicy.model.js";
 import { makeJsonSyntax } from "../src/main/lib/JsonSyntax.driver.js";
 import { JsonSyntaxFailure } from "../src/main/lib/JsonSyntax.errors.js";
@@ -34,27 +36,84 @@ const guarded = <A, E>(effect: Effect.Effect<A, E>, application: Effect.Effect<u
     Effect.tap(() => application),
     Effect.exit
   );
+const registrationClosed = (exit: Exit.Exit<unknown, unknown>) => {
+  expect(Exit.isFailure(exit)).toBe(true);
+  if (!Exit.isFailure(exit)) return;
+  const error = Cause.squash(exit.cause);
+  expect(S.is(DeliveryError)(error)).toBe(true);
+  if (S.is(DeliveryError)(error)) expect(error.reason).toBe("RegistrationClosed");
+};
+const namedFamilies = (count: number) => Array.from({ length: count }, (_item, index) => `family-${index}`);
 
 it.effect("registration barrier rejects invalid families before any application prefix", () =>
   Effect.scoped(
     Effect.gen(function* () {
+      const managed = yield* runtime;
       const owner = ownerOf();
       let prefixes = 0;
       const application = Effect.sync(() => {
         prefixes++;
         return false;
       });
+      const sixteen = namedFamilies(16);
+      const seventeen = namedFamilies(17);
+      expect(exactFamilySelection([], [])).toBe(true);
+      expect(
+        exactFamilySelection(
+          [{ family: DownloadsFamily }, { family: "transcript" }],
+          [DownloadsFamily, DownloadsFamily]
+        )
+      ).toBe(false);
+      expect(
+        exactFamilySelection(
+          Arr.map(sixteen, (family) => ({ family })),
+          sixteen
+        )
+      ).toBe(true);
+      expect(
+        exactFamilySelection(
+          Arr.map(seventeen, (family) => ({ family })),
+          seventeen
+        )
+      ).toBe(false);
+      expect(
+        exactFamilySelection([CaptureCardFamily, CaptureMermaidFamily])([
+          { family: CaptureCardFamily },
+          { family: CaptureMermaidFamily },
+        ])
+      ).toBe(true);
+      const emptyReady = yield* guarded(owner.requireExactFamilies([], CaptureReadyFamilies), application);
+      registrationClosed(emptyReady);
       expect(prefixes).toBe(0);
       let suspended = false;
+      let duringInstalling = false;
+      let duringPrefixes = -1;
+      let duringFamily: Exit.Exit<unknown, unknown> | undefined;
+      let duringActive: Exit.Exit<unknown, unknown> | undefined;
+      const installingToken = { ...identity, family: DownloadsFamily, serial: 1 };
       const downloads = yield* owner.acquire(
         DownloadsFamily,
         () => {
           suspended = owner.installing(DownloadsFamily);
+          duringInstalling = owner.installing(DownloadsFamily);
+          duringFamily = managed.runSync(guarded(owner.requireFamily(installingToken, DownloadsFamily), application));
+          duringActive = managed.runSync(guarded(owner.requireActive(installingToken), application));
+          duringPrefixes = prefixes;
         },
         () => ({ value: 1, bytes: 1 })
       );
       expect(suspended).toBe(true);
+      expect(duringInstalling).toBe(true);
+      expect(duringPrefixes).toBe(0);
+      if (duringFamily === undefined || duringActive === undefined)
+        return yield* Effect.die("install did not read the guards");
+      registrationClosed(duringFamily);
+      registrationClosed(duringActive);
+      expect(downloads.token).toEqual(installingToken);
       expect(owner.installing(DownloadsFamily)).toBe(false);
+      const admitted = yield* guarded(owner.requireFamily(downloads.token, DownloadsFamily), application);
+      expect(Exit.isSuccess(admitted)).toBe(true);
+      expect(prefixes).toBe(1);
       const card = yield* owner.acquire(
         CaptureCardFamily,
         () => {},
@@ -79,34 +138,45 @@ it.effect("registration barrier rejects invalid families before any application 
         owner.requireFamily({ ...downloads.token, generation: 0 }, DownloadsFamily),
         application
       );
-      expect(prefixes).toBe(0);
-      expect(Exit.isFailure(unrelated)).toBe(true);
-      expect(Exit.isFailure(duplicate)).toBe(true);
-      expect(Exit.isFailure(missing)).toBe(true);
-      expect(Exit.isFailure(foreign)).toBe(true);
-      expect(Exit.isFailure(stale)).toBe(true);
-      const acknowledged = yield* owner.requireFamily(downloads.token, DownloadsFamily).pipe(
-        Effect.as(false),
-        Effect.tap(() => application)
-      );
-      expect(acknowledged).toBe(false);
       expect(prefixes).toBe(1);
+      registrationClosed(unrelated);
+      registrationClosed(duplicate);
+      registrationClosed(missing);
+      registrationClosed(foreign);
+      registrationClosed(stale);
       const ready = yield* owner.requireExactFamilies([card.token, mermaid.token], CaptureReadyFamilies).pipe(
         Effect.asVoid,
         Effect.tap(() => application)
       );
       expect(ready).toBeUndefined();
       expect(prefixes).toBe(2);
+      const foreignPair = yield* guarded(
+        owner.requireExactFamilies([{ ...card.token, client: "other" }, mermaid.token], CaptureReadyFamilies),
+        application
+      );
+      const stalePair = yield* guarded(
+        owner.requireExactFamilies([{ ...card.token, generation: 0 }, mermaid.token], CaptureReadyFamilies),
+        application
+      );
+      expect(prefixes).toBe(2);
+      registrationClosed(foreignPair);
+      registrationClosed(stalePair);
+      yield* card.close;
+      const closedPair = yield* guarded(
+        owner.requireExactFamilies([card.token, mermaid.token], CaptureReadyFamilies),
+        application
+      );
+      registrationClosed(closedPair);
       const replacement = yield* owner.acquire(
         DownloadsFamily,
         () => {},
         () => ({ value: 2, bytes: 1 })
       );
       const replaced = yield* guarded(owner.requireFamily(downloads.token, DownloadsFamily), application);
-      expect(Exit.isFailure(replaced)).toBe(true);
+      registrationClosed(replaced);
       yield* replacement.close;
       const closed = yield* guarded(owner.requireFamily(replacement.token, DownloadsFamily), application);
-      expect(Exit.isFailure(closed)).toBe(true);
+      registrationClosed(closed);
       expect(prefixes).toBe(2);
       yield* owner.disconnect;
     })
@@ -157,10 +227,23 @@ it.effect("completion waits for its cut while detached reads settle in reverse",
       const cut = cuts[0];
       if (cut === undefined) return yield* Effect.die("capture produced no cut");
       gate.end(cut);
-      const ended = yield* Effect.exit(
+      const managed = yield* runtime;
+      const endedFiber = managed.runFork(
         gate.awaitCuts([{ token: cut.token, epoch: cut.epoch, through: cut.through + 1 }])
       );
-      expect(Exit.isFailure(ended)).toBe(true);
+      if (endedFiber.pollUnsafe() === undefined) {
+        yield* Effect.callback<void>((resume) => {
+          setImmediate(() => {
+            resume(Effect.void);
+          });
+        });
+      }
+      const ended = endedFiber.pollUnsafe();
+      expect(ended !== undefined && Exit.isFailure(ended)).toBe(true);
+      if (ended !== undefined && Exit.isFailure(ended)) {
+        const error = Cause.squash(ended.cause);
+        expect(S.is(DeliveryError)(error) && error.reason === "DeliveryLost").toBe(true);
+      }
     })
   )
 );
@@ -233,25 +316,58 @@ it.effect("syntax driver retains the thrown parser value and completion JSON kee
   })
 );
 
-it.effect("private invocation atoms isolate results and teardown rejects a late call", () =>
+it.effect("private atom helper keeps one atom per call and production close settles before dispose", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const registry = Registry.make();
-      const make = () => Atom.fn((input: string) => Effect.succeed(input));
-      const first = yield* invokePrivateAtom({ registry, make, input: "A" });
-      const second = yield* invokePrivateAtom({ registry, make, input: "B" });
-      expect(first).toBe("A");
-      expect(second).toBe("B");
+      const release = yield* Deferred.make<void>();
+      let makes = 0;
+      const seen: Array<{ readonly make: number; readonly input: string }> = [];
+      const atoms: Array<Atom.Atom<unknown>> = [];
+      const make = () => {
+        const makeId = ++makes;
+        const atom = Atom.fn((input: string) =>
+          Effect.gen(function* () {
+            seen.push({ make: makeId, input });
+            yield* Deferred.await(release);
+            return input;
+          })
+        );
+        atoms.push(atom);
+        return atom;
+      };
+      const firstFiber = yield* invokePrivateAtom({ registry, make, input: "A" }).pipe(Effect.forkScoped);
+      const secondFiber = yield* invokePrivateAtom({ registry, make, input: "B" }).pipe(Effect.forkScoped);
+      yield* Effect.yieldNow;
+      expect(makes).toBe(2);
+      expect(seen).toContainEqual({ make: 1, input: "A" });
+      expect(seen).toContainEqual({ make: 2, input: "B" });
+      yield* Deferred.succeed(release, undefined);
+      const firstResult = yield* Fiber.join(firstFiber);
+      const secondResult = yield* Fiber.join(secondFiber);
+      expect(firstResult).toBe("A");
+      expect(secondResult).toBe("B");
+      yield* Effect.callback<void>((resume) => {
+        setImmediate(() => {
+          resume(Effect.void);
+        });
+      });
+      for (const atom of atoms) expect(registry.getNodes().has(atom)).toBe(false);
       const managed = yield* runtime;
       const invocation = makeInvocationOwner({ runtime: managed });
       const departed: Array<Exit.Exit<unknown, DeliveryError>> = [];
+      const closeOrder: Array<string> = [];
       invocation.invoke({
         effect: Effect.never,
         settle: (exit) => {
+          closeOrder.push("settle");
           departed.push(exit);
         },
       });
-      invocation.close(() => {});
+      invocation.close(() => {
+        closeOrder.push("dispose");
+        expect(closeOrder).toEqual(["settle", "dispose"]);
+      });
       const closedExit = departed[0];
       expect(closedExit !== undefined && Exit.isFailure(closedExit)).toBe(true);
       if (closedExit !== undefined && Exit.isFailure(closedExit)) {

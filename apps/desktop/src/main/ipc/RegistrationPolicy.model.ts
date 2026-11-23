@@ -85,7 +85,7 @@ export const CaptureReadyFamilies = [CaptureCardFamily, CaptureMermaidFamily] as
  *
  * **Details**
  *
- * The example handles a non-JSON value at the boundary; decoding fails before a capability handler receives a value.
+ * The admitted names are `downloads`, `transcript`, `capture-card` and `capture-mermaid`.
  *
  * **Example** (Handle invalid boundary input)
  *
@@ -119,9 +119,15 @@ export const RegistrationFamily = LiteralKit([
 export type RegistrationFamily = typeof RegistrationFamily.Type;
 
 /**
- * Reports whether tokens contain each expected family once, so a duplicate or a missing family fails before subscription lookup.
+ * Reports whether the token family multiset equals the expected names.
  *
- * **Example** (Reject a duplicate card token)
+ * **Details**
+ *
+ * An empty token list and an empty expected list is an exact selection and returns true.
+ * A duplicated expected name returns false. More than 16 expected names returns false.
+ * Every other call is true only when each expected family occurs once and no token carries an extra family.
+ *
+ * **Example** (Accept one card token and one Mermaid token)
  *
  * ```ts
  * import { exactFamilySelection, CaptureCardFamily, CaptureMermaidFamily } from "./RegistrationPolicy.model.js"
@@ -139,8 +145,12 @@ export const exactFamilySelection: {
   (families: ReadonlyArray<string>): (tokens: ReadonlyArray<{ readonly family: string }>) => boolean;
   (tokens: ReadonlyArray<{ readonly family: string }>, families: ReadonlyArray<string>): boolean;
 } = dual(2, (tokens: ReadonlyArray<{ readonly family: string }>, families: ReadonlyArray<string>): boolean => {
-  if (tokens.length !== families.length || families.length > 16) return false;
+  if (families.length > 16) return false;
+  if (tokens.length !== families.length) return false;
   for (const family of families) {
+    let expected = 0;
+    for (const name of families) if (name === family) expected++;
+    if (expected !== 1) return false;
     let count = 0;
     for (const token of tokens) if (token.family === family) count++;
     if (count !== 1) return false;
