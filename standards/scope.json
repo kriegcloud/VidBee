@@ -10796,6 +10796,13 @@
       "executable": false
     },
     {
+      "file": "docs/effect-port/reports/9.1-allocation.md",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable architecture/report metadata; inherited inventory omission or new shared correction evidence.",
+      "executable": false
+    },
+    {
       "file": "docs/effect-port/reports/review-fixes.md",
       "package": "vidbee-workspace",
       "classification": "data",
