@@ -1,7 +1,42 @@
 import { useVirtualizer } from '@tanstack/react-virtual'
 import type { SubscriptionFeedEntry } from '@vidbee/subscriptions-core/feed-items'
 import type { SubscriptionFeedItem } from '@vidbee/subscriptions-core/types'
+import * as A from 'effect/Array'
+import * as O from 'effect/Option'
+import * as Str from 'effect/String'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+
+const hex4 = (code: number): string => {
+  const hex = code.toString(16)
+  if (hex.length === 1) return `000${hex}`
+  if (hex.length === 2) return `00${hex}`
+  if (hex.length === 3) return `0${hex}`
+  return hex
+}
+
+/** Quote one row-key part the way a JSON string would, including an absent id. */
+const jsonKeyPart = (value: string | undefined): string => {
+  if (value === undefined) return 'null'
+  let encoded = '"'
+  for (const char of value) {
+    const codeOption = Str.charCodeAt(char, 0)
+    if (O.isNone(codeOption)) continue
+    const code = codeOption.value
+    if (char === '"') encoded += '\\"'
+    else if (char === '\\') encoded += '\\\\'
+    else if (char === '\b') encoded += '\\b'
+    else if (char === '\f') encoded += '\\f'
+    else if (char === '\n') encoded += '\\n'
+    else if (char === '\r') encoded += '\\r'
+    else if (char === '\t') encoded += '\\t'
+    else if (code < 32) encoded += `\\u${hex4(code)}`
+    else encoded += char
+  }
+  return `${encoded}"`
+}
+
+const rowKey = (columns: number, subscriptionId: string | undefined, itemId: string | undefined): string =>
+  `[${columns},${jsonKeyPart(subscriptionId)},${jsonKeyPart(itemId)}]`
 
 const GRID_GAP = 16
 const TITLE_HEIGHT_ESTIMATE = 64
@@ -38,7 +73,7 @@ export function SubscriptionVirtualGrid<TSubscription extends SubscriptionSource
   const getRowKey = useCallback(
     (index: number) => {
       const entry = entries[index * columns]
-      return JSON.stringify([columns, entry?.subscription.id, entry?.item.id])
+      return rowKey(columns, entry?.subscription.id, entry?.item.id)
     },
     [columns, entries]
   )
@@ -56,7 +91,7 @@ export function SubscriptionVirtualGrid<TSubscription extends SubscriptionSource
 
   useLayoutEffect(() => {
     const grid = gridRef.current
-    if (!(grid && viewport)) {
+    if (grid === null || viewport === null) {
       return
     }
     /** Read the CSS breakpoint and content offset from this grid's own scroll viewport. */
@@ -108,7 +143,7 @@ export function SubscriptionVirtualGrid<TSubscription extends SubscriptionSource
       ref={gridRef}
       style={{ height: virtualizer.getTotalSize() }}
     >
-      {rows.map((row) => (
+      {A.map(rows, (row) => (
         <div
           data-index={row.index}
           key={row.key}
@@ -124,7 +159,7 @@ export function SubscriptionVirtualGrid<TSubscription extends SubscriptionSource
             width: '100%'
           }}
         >
-          {entries.slice(row.index * columns, (row.index + 1) * columns).map(renderEntry)}
+          {A.map(entries.slice(row.index * columns, (row.index + 1) * columns), renderEntry)}
         </div>
       ))}
     </div>

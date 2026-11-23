@@ -86,6 +86,7 @@
     "@tanstack/react-virtual": "catalog:",
     "@vidbee/downloader-core": "workspace:^",
     "@vidbee/subscriptions-core": "workspace:^",
+    "effect": "catalog:",
     "class-variance-authority": "catalog:",
     "clsx": "catalog:",
     "framer-motion": "catalog:",

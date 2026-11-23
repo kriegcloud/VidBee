@@ -121,7 +121,7 @@ const Switch = forwardRef<HTMLDivElement, SwitchProps>(
 
     const handlePointerMove = useCallback(
       (e: React.PointerEvent<HTMLDivElement>) => {
-        if (!pointerStart.current) return;
+        if (pointerStart.current === null) return;
         const delta = e.clientX - pointerStart.current.clientX;
 
         if (!dragging.current) {
@@ -140,7 +140,7 @@ const Switch = forwardRef<HTMLDivElement, SwitchProps>(
 
     const handlePointerUp = useCallback(
       () => {
-        if (!pointerStart.current) return;
+        if (pointerStart.current === null) return;
         setPressed(false);
 
         if (dragging.current) {
@@ -176,7 +176,7 @@ const Switch = forwardRef<HTMLDivElement, SwitchProps>(
 
     const handlePointerCancel = useCallback(
       () => {
-        if (!pointerStart.current) return;
+        if (pointerStart.current === null) return;
         setPressed(false);
 
         if (dragging.current) {

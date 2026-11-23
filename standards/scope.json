@@ -18356,6 +18356,13 @@
       "executable": true
     },
     {
+      "file": "packages/subscriptions-core/src/SubscriptionRules.model.ts",
+      "package": "@vidbee/subscriptions-core",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
       "file": "packages/subscriptions-core/src/SubscriptionScheduler.layer.ts",
       "package": "@vidbee/subscriptions-core",
       "classification": "active",
@@ -18539,6 +18546,13 @@
     },
     {
       "file": "packages/subscriptions-core/test/native-persistence.test.ts",
+      "package": "@vidbee/subscriptions-core",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/subscriptions-core/test/subscription-rules.test.ts",
       "package": "@vidbee/subscriptions-core",
       "classification": "active",
       "reason": "Executable source subject to applicable compiler and standards stages.",
@@ -25014,6 +25028,13 @@
     },
     {
       "file": "packages/ui/src/theme.css",
+      "package": "@vidbee/ui",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "packages/ui/strict/tsconfig.json",
       "package": "@vidbee/ui",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",

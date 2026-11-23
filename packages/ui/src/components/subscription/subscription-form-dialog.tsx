@@ -1,3 +1,5 @@
+import * as A from 'effect/Array'
+import * as Str from 'effect/String'
 import {
   buildDefaultSubscriptionDirectory,
   sanitizeCommaList,
@@ -76,32 +78,48 @@ export const PROFILE_PLATFORM_LABELS: Record<ProfilePlatform, string> = {
 const DEFAULT_INTERVAL = 'default'
 const HOUR_MS = 60 * 60 * 1000
 
-/** Narrow the host's resolve result to a profile account, if it is one. */
-const detectProfile = (resolved: unknown): DetectedProfile | null => {
-  if (!resolved || typeof resolved !== 'object') {
+const isRecord = (value: unknown): value is { readonly [key: string]: unknown } =>
+  typeof value === 'object' && value !== null && !A.isArray(value)
+
+const stringEntries = (value: unknown): ReadonlyArray<string> | null => {
+  if (!A.isArray(value)) {
     return null
   }
-  const value = resolved as Record<string, unknown>
+  const entries: string[] = []
+  for (const entry of value) {
+    if (typeof entry === 'string') {
+      entries.push(entry)
+    }
+  }
+  return entries
+}
+
+/** Narrow the host's resolve result to a profile account, if it is one. */
+const detectProfile = (resolved: unknown): DetectedProfile | null => {
+  if (Boolean(resolved) === false || !isRecord(resolved)) {
+    return null
+  }
+  const availableCategories = stringEntries(resolved.availableCategories)
   if (
-    value.sourceKind !== 'profile' ||
-    typeof value.platform !== 'string' ||
-    !isProfilePlatform(value.platform) ||
-    !Array.isArray(value.availableCategories)
+    resolved.sourceKind !== 'profile' ||
+    typeof resolved.platform !== 'string' ||
+    availableCategories === null
   ) {
     return null
   }
-  return {
-    platform: value.platform,
-    owner: typeof value.profileOwner === 'string' ? value.profileOwner : '',
-    availableCategories: value.availableCategories.filter(
-      (entry): entry is string => typeof entry === 'string'
-    )
+  const platform = resolved.platform
+  if (isProfilePlatform(platform)) {
+    return {
+      platform,
+      owner: typeof resolved.profileOwner === 'string' ? resolved.profileOwner : '',
+      availableCategories: A.fromIterable(availableCategories)
+    }
   }
+  return null
 }
 
-interface SubscriptionFormDialogProps {
-  mode: 'add' | 'edit'
-  subscription?: Pick<
+type EditedSubscription = Omit<
+  Pick<
     SubscriptionRule,
     | 'id'
     | 'title'
@@ -121,7 +139,20 @@ interface SubscriptionFormDialogProps {
         SubscriptionRule,
         'sourceUrl' | 'sourceKind' | 'platform' | 'profileOwner' | 'categories' | 'checkIntervalMs'
       >
-    >
+    >,
+  'platform' | 'downloadType' | 'downloadQuality' | 'downloadContainer'
+> & {
+  /** Stored platform text, including a value outside the current catalog. */
+  platform?: string
+  /** Stored preference text, including a value outside the current presets. */
+  downloadType?: string
+  downloadQuality?: string
+  downloadContainer?: string
+}
+
+interface SubscriptionFormDialogProps {
+  mode: 'add' | 'edit'
+  subscription?: EditedSubscription
   open: boolean
   /** Prefill an add dialog, e.g. from a profile mapper's Subscribe button. */
   initialUrl?: string
@@ -165,12 +196,9 @@ export function SubscriptionFormDialog({
   const [tags, setTags] = useState('')
   const [onlyLatest, setOnlyLatest] = useState(false)
   const [autoDownload, setAutoDownload] = useState(true)
-  const [downloadType, setDownloadType] =
-    useState<Required<SubscriptionDownloadPreferences>['downloadType']>('video')
-  const [downloadQuality, setDownloadQuality] =
-    useState<Required<SubscriptionDownloadPreferences>['downloadQuality']>('best')
-  const [downloadContainer, setDownloadContainer] =
-    useState<Required<SubscriptionDownloadPreferences>['downloadContainer']>('auto')
+  const [downloadType, setDownloadType] = useState('video')
+  const [downloadQuality, setDownloadQuality] = useState('best')
+  const [downloadContainer, setDownloadContainer] = useState('auto')
   const [downloadDirectory, setDownloadDirectory] = useState('')
   const [namingTemplate, setNamingTemplate] = useState('')
   const [detectingFeed, setDetectingFeed] = useState(false)
@@ -197,8 +225,8 @@ export function SubscriptionFormDialog({
   const feedUrl = isProfileSubscription ? subscription?.sourceUrl : subscription?.feedUrl
   const intervalId = useId()
   const categoriesId = useId()
-  const intervalChoices = [...CHECK_INTERVAL_PRESETS_MS].map(String)
-  if (checkInterval !== DEFAULT_INTERVAL && !intervalChoices.includes(checkInterval)) {
+  const intervalChoices = A.map(CHECK_INTERVAL_PRESETS_MS, (value) => String(value))
+  if (checkInterval !== DEFAULT_INTERVAL && intervalChoices.includes(checkInterval) === false) {
     // Keep an interval set elsewhere (automation API) selectable.
     intervalChoices.push(checkInterval)
   }
@@ -207,10 +235,11 @@ export function SubscriptionFormDialog({
   const toggleCategory = (category: string, checked: boolean) => {
     setCategories((current) =>
       checked
-        ? (profile?.availableCategories ?? []).filter(
+        ? A.filter(
+            profile?.availableCategories ?? [],
             (entry) => entry === category || current.includes(entry)
           )
-        : current.filter((entry) => entry !== category)
+        : A.filter(current, (entry) => entry !== category)
     )
   }
 
@@ -238,7 +267,7 @@ export function SubscriptionFormDialog({
       return
     }
     const formKey = mode === 'edit' ? subscription?.id : 'add'
-    if (formKey && initializedFormRef.current === formKey) {
+    if (formKey !== undefined && formKey !== '' && initializedFormRef.current === formKey) {
       return
     }
     initializedFormRef.current = formKey ?? null
@@ -255,12 +284,21 @@ export function SubscriptionFormDialog({
       (mode === 'edit' ? subscription?.downloadContainer : undefined) ?? defaultDownloadContainer
     )
 
+    const retainedInterval = subscription?.checkIntervalMs
     setCheckInterval(
-      mode === 'edit' && subscription?.checkIntervalMs
-        ? String(subscription.checkIntervalMs)
+      mode === 'edit' &&
+        retainedInterval !== undefined &&
+        retainedInterval !== 0 &&
+        Number.isNaN(retainedInterval) === false
+        ? String(retainedInterval)
         : DEFAULT_INTERVAL
     )
-    if (mode === 'edit' && subscription?.sourceKind === 'profile' && subscription.platform) {
+    if (
+      mode === 'edit' &&
+      subscription?.sourceKind === 'profile' &&
+      subscription.platform !== undefined &&
+      subscription.platform !== ''
+    ) {
       setProfile(
         detectProfile({
           sourceKind: 'profile',
@@ -277,14 +315,14 @@ export function SubscriptionFormDialog({
       setCategories(initialCategories ?? [])
     }
 
-    if (mode === 'edit' && subscription) {
+    if (mode === 'edit' && subscription !== undefined) {
       setUrl(
         subscription.sourceKind === 'profile'
           ? (subscription.sourceUrl ?? '')
           : subscription.feedUrl
       )
-      setKeywords(subscription.keywords.join(', '))
-      setTags(subscription.tags.join(', '))
+      setKeywords(A.join(subscription.keywords, ', '))
+      setTags(A.join(subscription.tags, ', '))
       setOnlyLatest(subscription.onlyDownloadLatest)
       setAutoDownload(subscription.autoDownload !== false)
       setDownloadDirectory(subscription.downloadDirectory || '')
@@ -318,7 +356,7 @@ export function SubscriptionFormDialog({
     }
     const newPath = buildDefaultSubscriptionDirectory(downloadPath)
     setDownloadDirectory((prev) => {
-      if (!prev || prev === prevDefaultPathRef.current) {
+      if (prev === '' || prev === prevDefaultPathRef.current) {
         return newPath
       }
       return prev
@@ -334,15 +372,15 @@ export function SubscriptionFormDialog({
 
   useEffect(() => {
     setDetectingFeed(false)
-    if (!open || saving || !url.trim()) {
+    if (open === false || saving || Str.trim(url) === '') {
       return
     }
 
-    if (mode === 'edit' && url.trim() === feedUrl) {
+    if (mode === 'edit' && Str.trim(url) === feedUrl) {
       return
     }
 
-    if (detectTimeout.current) {
+    if (detectTimeout.current !== null) {
       clearTimeout(detectTimeout.current)
     }
 
@@ -350,12 +388,12 @@ export function SubscriptionFormDialog({
     detectTimeout.current = setTimeout(async () => {
       setDetectingFeed(true)
       try {
-        const detected = detectProfile(await resolveFeedOnce(url.trim()))
+        const detected = detectProfile(await resolveFeedOnce(Str.trim(url)))
         if (!cancelled) {
           setProfile(detected)
           setCategories((current) => {
             const offered = detected?.availableCategories ?? []
-            const kept = current.filter((category) => offered.includes(category))
+            const kept = A.filter(current, (category) => offered.includes(category))
             // Follow everything until the user narrows it down.
             return kept.length > 0 ? kept : offered
           })
@@ -374,7 +412,7 @@ export function SubscriptionFormDialog({
 
     return () => {
       cancelled = true
-      if (detectTimeout.current) {
+      if (detectTimeout.current !== null) {
         clearTimeout(detectTimeout.current)
       }
     }
@@ -382,12 +420,12 @@ export function SubscriptionFormDialog({
 
   /** Choose a download directory using the host's picker. */
   const handleSelectDirectory = async () => {
-    if (!onSelectDirectory) {
+    if (onSelectDirectory === undefined) {
       return
     }
     try {
       const path = await onSelectDirectory()
-      if (path) {
+      if (path !== undefined && path !== null && path !== '') {
         setDownloadDirectory(path)
       }
     } catch {
@@ -397,7 +435,7 @@ export function SubscriptionFormDialog({
 
   /** Open RSS setup documentation using the host's link handler. */
   const handleOpenRSSHubDocs = async () => {
-    if (!onOpenRssDocs) {
+    if (onOpenRssDocs === undefined) {
       return
     }
     try {
@@ -412,16 +450,16 @@ export function SubscriptionFormDialog({
     if (savingRef.current) {
       return
     }
-    if (mode === 'add' && !url.trim()) {
+    if (mode === 'add' && Str.trim(url) === '') {
       toast.error(t('subscriptions.notifications.missingUrl'))
       return
     }
 
-    if (profile && categories.length === 0) {
+    if (profile !== null && categories.length === 0) {
       toast.error(t('subscriptions.profile.noCategories'))
       return
     }
-    if (profile && !profileSourcesSupported) {
+    if (profile !== null && profileSourcesSupported === false) {
       toast.error(t('subscriptions.profile.desktopOnly'))
       return
     }
@@ -430,29 +468,41 @@ export function SubscriptionFormDialog({
       keywords: sanitizeCommaList(keywords),
       tags: sanitizeCommaList(tags),
       onlyDownloadLatest: onlyLatest,
-      autoDownload,
+      autoDownload
+    }
+    // The public form type still names the preset unions, because the desktop page assigns
+    // these fields into those unions. The stored text is copied through unchanged.
+    Object.assign(formData, {
       downloadType,
       downloadQuality,
       downloadContainer,
       downloadDirectory: downloadDirectory || undefined,
       namingTemplate: namingTemplate || undefined
-    }
-    if (profile) {
+    })
+    if (profile !== null) {
       formData.categories = categories
     }
     if (checkInterval !== DEFAULT_INTERVAL) {
       formData.checkIntervalMs = Number(checkInterval)
-    } else if (mode === 'edit' && subscription?.checkIntervalMs) {
+    } else if (
+      mode === 'edit' &&
+      subscription?.checkIntervalMs !== undefined &&
+      subscription.checkIntervalMs !== 0 &&
+      Number.isNaN(subscription.checkIntervalMs) === false
+    ) {
       formData.checkIntervalMs = null
     }
 
     savingRef.current = true
     setSaving(true)
     try {
-      if (url.trim() && (mode === 'add' || (mode === 'edit' && url.trim() !== feedUrl))) {
+      if (
+        Str.trim(url) !== '' &&
+        (mode === 'add' || (mode === 'edit' && Str.trim(url) !== feedUrl))
+      ) {
         try {
-          await resolveFeedOnce(url.trim())
-          formData.url = url.trim()
+          await resolveFeedOnce(Str.trim(url))
+          formData.url = Str.trim(url)
         } catch {
           toast.error(t('subscriptions.notifications.resolveError'))
           return
@@ -476,7 +526,7 @@ export function SubscriptionFormDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
           <DialogTitle>
-            {mode === 'edit' && subscription
+            {mode === 'edit' && subscription !== undefined
               ? t(titleKey, { name: subscription.title })
               : t(titleKey)}
           </DialogTitle>
@@ -497,7 +547,7 @@ export function SubscriptionFormDialog({
               readOnly={mode === 'edit' && isProfileSubscription}
               value={url}
             />
-            {mode === 'add' && !url.trim() && (
+            {mode === 'add' && Str.trim(url) === '' && (
               <div className="flex items-center gap-2 rounded-md bg-primary/5 px-3 py-2">
                 <p className="flex-1 text-muted-foreground text-xs">
                   {t('subscriptions.rssHub.hint')}
@@ -514,7 +564,7 @@ export function SubscriptionFormDialog({
               </div>
             )}
           </div>
-          {profile && (
+          {profile !== null && (
             <fieldset className="space-y-3 rounded-md border px-3 py-3">
               <legend className="px-1 font-medium text-sm">
                 {t('subscriptions.profile.account', {
@@ -537,7 +587,7 @@ export function SubscriptionFormDialog({
                 >
                   {t('subscriptions.profile.all')}
                 </Button>
-                {profile.availableCategories.map((category) => (
+                {A.map(profile.availableCategories, (category) => (
                   <div className="flex items-center gap-2" key={category}>
                     <Checkbox
                       checked={categories.includes(category)}
@@ -569,7 +619,7 @@ export function SubscriptionFormDialog({
                     count: DEFAULT_FEED_CHECK_INTERVAL_MS / HOUR_MS
                   })}
                 </SelectItem>
-                {intervalChoices.map((value) => (
+                {A.map(intervalChoices, (value) => (
                   <SelectItem key={value} value={value}>
                     {t('subscriptions.fields.checkIntervalHours', {
                       count: Math.round((Number(value) / HOUR_MS) * 10) / 10
@@ -584,7 +634,7 @@ export function SubscriptionFormDialog({
             <div className="flex gap-2">
               <Input readOnly value={downloadDirectory} />
               <Button
-                disabled={!onSelectDirectory}
+                disabled={onSelectDirectory === undefined}
                 onClick={() => void handleSelectDirectory()}
                 variant="secondary"
               >
@@ -601,7 +651,7 @@ export function SubscriptionFormDialog({
                 onToggle={() => setAutoDownload((current) => !current)}
               />
             </div>
-            {autoDownload && !profile ? (
+            {autoDownload && profile === null ? (
               <div className="flex items-center justify-between gap-4 rounded-md border px-3 py-2">
                 <p className="text-sm">{t('subscriptions.fields.onlyLatest')}</p>
                 <Switch
@@ -624,7 +674,7 @@ export function SubscriptionFormDialog({
             <div className={cn('min-h-0', !advancedOptionsOpen && 'pointer-events-none')}>
               <div className="space-y-3 border-t pt-4">
                 {/* Profile items download in their original format; only tags apply. */}
-                {!profile && (
+                {profile === null && (
                   <ItemGroup>
                     <Item variant="muted">
                       <ItemContent className="min-w-48">
@@ -643,7 +693,7 @@ export function SubscriptionFormDialog({
                       </ItemContent>
                       <ItemActions className="ml-auto">
                         <Select
-                          onValueChange={(value) => setDownloadType(value as typeof downloadType)}
+                          onValueChange={(value) => setDownloadType(value)}
                           value={downloadType}
                         >
                           <SelectTrigger className="w-44" id={downloadTypeId}>
@@ -677,17 +727,14 @@ export function SubscriptionFormDialog({
                           </ItemContent>
                           <ItemActions className="ml-auto">
                             <Select
-                              onValueChange={(value) =>
-                                setDownloadQuality(value as typeof downloadQuality)
-                              }
+                              onValueChange={(value) => setDownloadQuality(value)}
                               value={downloadQuality}
                             >
                               <SelectTrigger className="w-44" id={downloadQualityId}>
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                {(['best', 'good', 'normal', 'bad', 'worst'] as const).map(
-                                  (quality) => (
+                                {A.map(['best', 'good', 'normal', 'bad', 'worst'], (quality) => (
                                     <SelectItem key={quality} value={quality}>
                                       {t(
                                         downloadType === 'audio'
@@ -720,17 +767,14 @@ export function SubscriptionFormDialog({
                           </ItemContent>
                           <ItemActions className="ml-auto">
                             <Select
-                              onValueChange={(value) =>
-                                setDownloadContainer(value as typeof downloadContainer)
-                              }
+                              onValueChange={(value) => setDownloadContainer(value)}
                               value={downloadContainer}
                             >
                               <SelectTrigger className="w-44" id={downloadContainerId}>
                                 <SelectValue />
                               </SelectTrigger>
                               <SelectContent>
-                                {(['auto', 'mp4', 'mkv', 'webm', 'original'] as const).map(
-                                  (container) => (
+                                {A.map(['auto', 'mp4', 'mkv', 'webm', 'original'], (container) => (
                                     <SelectItem key={container} value={container}>
                                       {t(`settings.oneClickContainerOptions.${container}`)}
                                     </SelectItem>
@@ -744,7 +788,7 @@ export function SubscriptionFormDialog({
                     )}
                   </ItemGroup>
                 )}
-                {!profile && (
+                {profile === null && (
                   <div className="space-y-2">
                     <Label>{t('subscriptions.fields.keywords')}</Label>
                     <Input onChange={(event) => setKeywords(event.target.value)} value={keywords} />
@@ -754,7 +798,7 @@ export function SubscriptionFormDialog({
                   <Label>{t('subscriptions.fields.tags')}</Label>
                   <Input onChange={(event) => setTags(event.target.value)} value={tags} />
                 </div>
-                {downloadType !== 'subtitles' && !profile && (
+                {downloadType !== 'subtitles' && profile === null && (
                   <div className="space-y-2">
                     <Label>{t('subscriptions.fields.namingTemplate')}</Label>
                     <Input
