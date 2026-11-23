@@ -60,6 +60,12 @@ export const makeSubscriptionHistory = () => {
           )
       ),
       Effect.tap((value) => Deferred.succeed(slot, value)),
+      Effect.onInterrupt(() =>
+        Effect.sync(() => {
+          const current = HashMap.get(entries, input.id);
+          if (current._tag === "Some" && current.value === slot) entries = HashMap.remove(entries, input.id);
+        })
+      ),
       Effect.map((value): SubscriptionHistoryRead => ({ value, publish: captured === generation }))
     );
   });

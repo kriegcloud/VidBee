@@ -6,6 +6,7 @@ import * as Effect from "effect/Effect";
 import * as O from "effect/Option";
 import * as Str from "effect/String";
 import { vi } from "vitest";
+import { SubscriptionOperationError } from "../../src/shared/subscriptions/Subscription.errors.js";
 import { fromPromise } from "./SubscriptionRenderer.driver.js";
 import { runEffect } from "./SubscriptionRenderer.entry.js";
 import type * as React from "react";
@@ -36,6 +37,13 @@ const row = {
   sourceKind: "feed",
   categories: [],
   items: [],
+};
+
+const rowTitle = (value: unknown): string | undefined => {
+  if (A.isArray(value) === false) return undefined;
+  const first: unknown = value[0];
+  if (typeof first !== "object" || first === null || !("title" in first)) return undefined;
+  return typeof first.title === "string" ? first.title : undefined;
 };
 
 interface Counts {
@@ -69,6 +77,55 @@ const installWindow = () => {
   Reflect.defineProperty(window, "electron", { configurable: true, value: { ipcRenderer } });
   Reflect.defineProperty(window, "api", { configurable: true, value: api });
   Reflect.defineProperty(window, "vidbeeRpc", { configurable: true, value: bridge });
+};
+
+const installLegacyIpc = () => {
+  const counts: Counts = { list: 0, create: 0, update: 0, remove: 0, refresh: 0, resolve: 0 };
+  const ipcRenderer = {
+    send: () => undefined,
+    invoke: (channel: string) => {
+      if (channel === "subscriptions.list") {
+        counts.list += 1;
+        return Promise.reject(new Error("list"));
+      }
+      if (channel === "subscriptions.resolve") {
+        counts.resolve += 1;
+        return Promise.resolve({
+          sourceUrl: "https://fixture.invalid/feed",
+          feedUrl: "https://fixture.invalid/feed",
+          platform: "custom",
+          sourceKind: "feed",
+          availableCategories: [],
+        });
+      }
+      if (channel === "subscriptions.create") counts.create += 1;
+      else if (channel === "subscriptions.update") counts.update += 1;
+      else if (channel === "subscriptions.remove") counts.remove += 1;
+      else if (channel === "subscriptions.refresh") counts.refresh += 1;
+      if (Str.startsWith("subscriptions.")(channel)) return Promise.resolve(undefined);
+      return Promise.reject(new Error(channel));
+    },
+    on: () => () => undefined,
+    removeListener: () => undefined,
+  };
+  const api = {
+    on: () => () => undefined,
+    removeListener: () => undefined,
+    send: () => undefined,
+    getPathForFile: () => null,
+  };
+  Reflect.defineProperty(window, "electron", { configurable: true, value: { ipcRenderer } });
+  Reflect.defineProperty(window, "api", { configurable: true, value: api });
+  Reflect.defineProperty(window, "vidbeeRpc", {
+    configurable: true,
+    value: {
+      connect: () => Promise.resolve({ session: "proof", generation: 1, version: 1 }),
+      disconnect: () => undefined,
+      send: () => undefined,
+      subscribe: () => () => undefined,
+    },
+  });
+  return counts;
 };
 
 const loadReact = () =>
@@ -174,6 +231,40 @@ const openMenu = () => {
   return true;
 };
 
+const drivePage = (seen: () => { readonly create: number; readonly resolve: number }) => {
+  const choose = (text: string) => {
+    if (openMenu() === false) throw new Error("subscription menu trigger is missing");
+    return waitFor(text).then(() => {
+      if (clickText(text) === false) throw new Error(`${text} action is missing`);
+    });
+  };
+  return choose("Refresh")
+    .then(() => choose("Disable"))
+    .then(() => choose("Remove"))
+    .then(() => {
+      if (clickText("Add subscription") === false) throw new Error("add action is missing");
+      return waitFor("Feed URL");
+    })
+    .then(() => {
+      const input = document.body.querySelector("input");
+      if (input === null) throw new Error("feed url input is missing");
+      const descriptor = Reflect.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+      descriptor?.set?.call(input, "https://fixture.invalid/feed");
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+      return waitUntil(
+        () => seen().resolve === 1,
+        () => `resolve ${seen().resolve} ${document.body.textContent ?? ""}`
+      );
+    })
+    .then(() => {
+      if (clickText("Add") === false) throw new Error(`save action is missing: ${document.body.textContent ?? ""}`);
+      return waitUntil(
+        () => seen().create === 1,
+        () => `create ${seen().create} resolve ${seen().resolve}`
+      ).then(() => runEffect(Effect.sleep("700 millis")));
+    });
+};
+
 const normalize = (html: string) =>
   Str.replace(
     /:r[0-9a-z]+:/g,
@@ -206,7 +297,7 @@ const normalize = (html: string) =>
   );
 
 const renderLegacy = () => {
-  installWindow();
+  const counts = installLegacyIpc();
   return loadReact().then((react) =>
     import(storeSpecifier).then((store) =>
       writeRows(store).then(() =>
@@ -216,10 +307,13 @@ const renderLegacy = () => {
           const view = mount(react, () => react.createElement(Page, {}));
           return waitFor("Alpha Channel")
             .then(() => waitFor("Add subscription"))
-            .then(() => view.html())
-            .finally(() => {
-              view.root.unmount();
-              view.node.remove();
+            .then(() => {
+              const html = view.html();
+              return drivePage(() => counts).then(() => {
+                view.root.unmount();
+                view.node.remove();
+                return { counts: { ...counts }, html };
+              });
             });
         })
       )
@@ -232,6 +326,8 @@ const renderStrict = () => {
   vi.doMock(storeSpecifier, () => import(projectionSpecifier));
   installWindow();
   const counts: Counts = { list: 0, create: 0, update: 0, remove: 0, refresh: 0, resolve: 0 };
+  let failCreate = false;
+  let rejectCreate: (() => Promise<boolean>) | undefined;
   return loadReact().then((react) =>
     import("effect/Effect").then((EffectNs) =>
       import("effect/Stream").then((StreamNs) =>
@@ -281,6 +377,18 @@ const renderStrict = () => {
                     },
                     create: () => {
                       counts.create += 1;
+                      if (failCreate) {
+                        return EffectNs.succeed({
+                          exit: {
+                            _tag: "Failure" as const,
+                            error: SubscriptionOperationError.make({
+                              operation: "create",
+                              legacyMessage: "rejected",
+                            }),
+                          },
+                          cuts: [],
+                        });
+                      }
                       return EffectNs.succeed(done({ ...row, id: "created" }));
                     },
                     update: () => {
@@ -308,155 +416,153 @@ const renderStrict = () => {
                   });
                   projection.bindSubscriptionProjection({
                     atoms,
-                    invoke: <A, E>(effect: Effect.Effect<A, E>) => EffectNs.runPromise(effect),
+                    invoke: <A, E>(effect: Effect.Effect<A, E>) => runEffect(effect),
                     registry,
                     session,
                   });
-                  return writeRows(projection).then(() =>
-                    import(pageSpecifier).then((page) => {
-                      const Page = readComponent(page, "Subscriptions");
-                      if (Page === undefined) throw new Error("Subscriptions page export is missing");
-                      const view = mount(react, () => react.createElement(Page, {}));
-                      return waitFor("Alpha Channel")
-                        .then(() => waitFor("Add subscription"))
-                        .then(() => {
-                          const html = view.html();
-                          const choose = (text: string) => {
-                            if (openMenu() === false) throw new Error("subscription menu trigger is missing");
-                            return waitFor(text).then(() => {
-                              if (clickText(text) === false) throw new Error(`${text} action is missing`);
-                            });
-                          };
-                          return choose("Refresh")
-                            .then(() => choose("Disable"))
-                            .then(() => choose("Remove"))
-                            .then(() => {
-                              if (clickText("Add subscription") === false) throw new Error("add action is missing");
-                              return waitFor("Feed URL").then(() => html);
-                            });
-                        })
-                        .then((html) => {
-                          const input = document.body.querySelector("input");
-                          if (input === null) throw new Error("feed url input is missing");
-                          const descriptor = Reflect.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
-                          descriptor?.set?.call(input, "https://fixture.invalid/feed");
-                          input.dispatchEvent(new Event("input", { bubbles: true }));
-                          // Detection resolves the typed URL once. Save reuses that attempt.
-                          return waitUntil(
-                            () => counts.resolve === 1,
-                            () => `resolve ${counts.resolve} ${document.body.textContent ?? ""}`
-                          ).then(() => {
-                            if (clickText("Add") === false) {
-                              throw new Error(`save action is missing: ${document.body.textContent ?? ""}`);
-                            }
-                            return waitUntil(
-                              () => counts.create === 1,
-                              () => `create ${counts.create} resolve ${counts.resolve}`
-                            )
-                              .then(() => runEffect(Effect.sleep("700 millis")))
-                              .then(() => {
-                                if (counts.create !== 1 || counts.resolve !== 1) {
-                                  throw new Error(`create ${counts.create} resolve ${counts.resolve}`);
-                                }
-                                return { html, actions: { ...counts } };
-                              });
-                          });
-                        })
-                        .then((captured) =>
-                          import(hookSpecifier).then((hookModule) => {
-                            const candidate = Reflect.get(hookModule, "useProfileSubscribe");
-                            if (typeof candidate !== "function")
-                              throw new Error("useProfileSubscribe export is missing");
-                            const Sites = () => {
-                              const value: unknown = candidate();
-                              if (typeof value !== "object" || value === null)
-                                throw new Error("profile subscribe hook returned no api");
-                              const isSubscribed = Reflect.get(value, "isSubscribed");
-                              const openSubscribe = Reflect.get(value, "openSubscribe");
-                              if (typeof isSubscribed !== "function" || typeof openSubscribe !== "function") {
-                                throw new Error("profile subscribe hook is missing its actions");
-                              }
-                              return react.createElement(
-                                "div",
-                                null,
-                                react.createElement(
-                                  "button",
-                                  {
-                                    onClick: () => {
-                                      openSubscribe("https://instagram.example/alice");
-                                    },
-                                    type: "button",
-                                  },
-                                  "instagram-site"
-                                ),
-                                react.createElement(
-                                  "button",
-                                  {
-                                    onClick: () => {
-                                      openSubscribe("https://social.example/bob");
-                                    },
-                                    type: "button",
-                                  },
-                                  "social-site"
-                                ),
-                                isSubscribed("instagram", "owner") === true ? "subscribed" : "open",
-                                asNode(react, Reflect.get(value, "dialog"))
-                              );
-                            };
-                            const sites = mount(react, () => react.createElement(Sites));
-                            return waitFor("instagram-site")
-                              .then(() => {
-                                if (clickText("instagram-site") === false)
-                                  throw new Error("instagram mount is missing");
-                              })
-                              .then(() => waitFor("Feed URL"))
-                              .then(() => {
-                                if (clickText("Cancel") === false) throw new Error("instagram dialog did not open");
-                                if (clickText("social-site") === false) throw new Error("social mount is missing");
-                                return waitFor("Feed URL");
-                              })
-                              .then(() => import(dialogSpecifier))
-                              .then((dialogModule) =>
-                                import("@tanstack/react-router").then((router) => {
-                                  const Dialog = readComponent(dialogModule, "DownloadDialog");
-                                  if (Dialog === undefined) throw new Error("DownloadDialog export is missing");
-                                  const rootRoute = router.createRootRoute({
-                                    component: () => react.createElement(Dialog, {}),
-                                  });
-                                  const indexRoute = router.createRoute({
-                                    getParentRoute: () => rootRoute,
-                                    path: "/",
-                                    component: () => null,
-                                  });
-                                  const instance = router.createRouter({
-                                    history: router.createMemoryHistory({ initialEntries: ["/"] }),
-                                    routeTree: rootRoute.addChildren([indexRoute]),
-                                  });
-                                  const dialog = mount(react, () =>
-                                    react.createElement(router.RouterProvider, { router: instance })
-                                  );
-                                  return waitUntil(
-                                    () => Str.trim(dialog.node.textContent ?? "").length > 0,
-                                    () => dialog.node.innerHTML
-                                  ).then(() => dialog);
-                                })
-                              )
-                              .then((dialog) => {
-                                sites.root.unmount();
-                                sites.node.remove();
-                                dialog.root.unmount();
-                                dialog.node.remove();
-                                view.root.unmount();
-                                view.node.remove();
-                                return EffectNs.runPromise(session.close()).then(() => ({
-                                  counts: captured.actions,
-                                  html: captured.html,
-                                }));
-                              });
-                          })
+                  let registryWrites = 0;
+                  const stopWrites = registry.subscribe(atoms.view, () => {
+                    registryWrites += 1;
+                  });
+                  const beta = { ...row, id: "beta", title: "Beta" };
+                  return import("jotai")
+                    .then((jotai) => {
+                      const store = jotai.getDefaultStore();
+                      store.set(projection.setSubscriptionsAtom, [beta]);
+                      store.set(projection.setSubscriptionsAtom, [{ ...beta }]);
+                      const betaTitle = rowTitle(store.get(projection.subscriptionsAtom));
+                      const seenWrites = registryWrites;
+                      rejectCreate = () =>
+                        Promise.resolve(
+                          store.set(projection.createSubscriptionAtom, { url: "https://fixture.invalid/reject" })
+                        ).then(
+                          () => false,
+                          () => true
                         );
+                      runtime
+                        .subscriptionState({ registry, atoms })
+                        .writeView([{ ...row, id: "gamma", title: "Gamma" }]);
+                      return Promise.resolve().then(() => {
+                        const registryTitle = rowTitle(store.get(projection.subscriptionsAtom));
+                        stopWrites();
+                        registry.set(atoms.view, []);
+                        return writeRows(projection).then(() => ({ betaTitle, registryTitle, seenWrites }));
+                      });
                     })
-                  );
+                    .then((projectionProof) =>
+                      import(pageSpecifier).then((page) => {
+                        const Page = readComponent(page, "Subscriptions");
+                        if (Page === undefined) throw new Error("Subscriptions page export is missing");
+                        const view = mount(react, () => react.createElement(Page, {}));
+                        return waitFor("Alpha Channel")
+                          .then(() => waitFor("Add subscription"))
+                          .then(() => {
+                            const html = view.html();
+                            return drivePage(() => counts).then(() => ({ actions: { ...counts }, html }));
+                          })
+                          .then((captured) =>
+                            import(hookSpecifier).then((hookModule) => {
+                              const candidate = Reflect.get(hookModule, "useProfileSubscribe");
+                              if (typeof candidate !== "function")
+                                throw new Error("useProfileSubscribe export is missing");
+                              const Sites = () => {
+                                const value: unknown = candidate();
+                                if (typeof value !== "object" || value === null)
+                                  throw new Error("profile subscribe hook returned no api");
+                                const isSubscribed = Reflect.get(value, "isSubscribed");
+                                const openSubscribe = Reflect.get(value, "openSubscribe");
+                                if (typeof isSubscribed !== "function" || typeof openSubscribe !== "function") {
+                                  throw new Error("profile subscribe hook is missing its actions");
+                                }
+                                return react.createElement(
+                                  "div",
+                                  null,
+                                  react.createElement(
+                                    "button",
+                                    {
+                                      onClick: () => {
+                                        openSubscribe("https://instagram.example/alice");
+                                      },
+                                      type: "button",
+                                    },
+                                    "instagram-site"
+                                  ),
+                                  react.createElement(
+                                    "button",
+                                    {
+                                      onClick: () => {
+                                        openSubscribe("https://social.example/bob");
+                                      },
+                                      type: "button",
+                                    },
+                                    "social-site"
+                                  ),
+                                  isSubscribed("instagram", "owner") === true ? "subscribed" : "open",
+                                  asNode(react, Reflect.get(value, "dialog"))
+                                );
+                              };
+                              const sites = mount(react, () => react.createElement(Sites));
+                              return waitFor("instagram-site")
+                                .then(() => {
+                                  if (clickText("instagram-site") === false)
+                                    throw new Error("instagram mount is missing");
+                                })
+                                .then(() => waitFor("Feed URL"))
+                                .then(() => {
+                                  if (clickText("Cancel") === false) throw new Error("instagram dialog did not open");
+                                  if (clickText("social-site") === false) throw new Error("social mount is missing");
+                                  return waitFor("Feed URL");
+                                })
+                                .then(() => import(dialogSpecifier))
+                                .then((dialogModule) =>
+                                  import("@tanstack/react-router").then((router) => {
+                                    const Dialog = readComponent(dialogModule, "DownloadDialog");
+                                    if (Dialog === undefined) throw new Error("DownloadDialog export is missing");
+                                    const rootRoute = router.createRootRoute({
+                                      component: () => react.createElement(Dialog, {}),
+                                    });
+                                    const indexRoute = router.createRoute({
+                                      getParentRoute: () => rootRoute,
+                                      path: "/",
+                                      component: () => null,
+                                    });
+                                    const instance = router.createRouter({
+                                      history: router.createMemoryHistory({ initialEntries: ["/"] }),
+                                      routeTree: rootRoute.addChildren([indexRoute]),
+                                    });
+                                    const dialog = mount(react, () =>
+                                      react.createElement(router.RouterProvider, { router: instance })
+                                    );
+                                    return waitUntil(
+                                      () => Str.trim(dialog.node.textContent ?? "").length > 0,
+                                      () => dialog.node.innerHTML
+                                    ).then(() => dialog);
+                                  })
+                                )
+                                .then((dialog) => {
+                                  sites.root.unmount();
+                                  sites.node.remove();
+                                  dialog.root.unmount();
+                                  dialog.node.remove();
+                                  view.root.unmount();
+                                  view.node.remove();
+                                  failCreate = true;
+                                  if (rejectCreate === undefined) throw new Error("projection store is missing");
+                                  return rejectCreate().then((createRejected) =>
+                                    runEffect(session.close()).then(() => ({
+                                      betaTitle: projectionProof.betaTitle,
+                                      counts: captured.actions,
+                                      createRejected,
+                                      html: captured.html,
+                                      registryTitle: projectionProof.registryTitle,
+                                      registryWrites: projectionProof.seenWrites,
+                                    }))
+                                  );
+                                });
+                            })
+                          );
+                      })
+                    );
                 })
               )
             )
@@ -473,18 +579,23 @@ it.effect(
     fromPromise(
       renderLegacy().then((legacy) =>
         renderStrict().then((strict) => {
-          strictEqual(normalize(strict.html), normalize(legacy));
-          strictEqual(strict.counts.list, 1);
-          strictEqual(strict.counts.create, 1);
-          strictEqual(strict.counts.update, 1);
-          strictEqual(strict.counts.remove, 1);
-          // The refresh control calls refresh once. Saving an update also refreshes that row once.
-          strictEqual(strict.counts.refresh, 2);
-          // Detection resolves the new URL once. Save reuses that attempt, so resolve stays at one.
-          strictEqual(strict.counts.resolve, 1);
-          vi.doUnmock(storeSpecifier);
+          try {
+            strictEqual(normalize(strict.html), normalize(legacy.html));
+            strictEqual(strict.counts.list, legacy.counts.list);
+            strictEqual(strict.counts.create, legacy.counts.create);
+            strictEqual(strict.counts.update, legacy.counts.update);
+            strictEqual(strict.counts.remove, legacy.counts.remove);
+            strictEqual(strict.counts.refresh, legacy.counts.refresh);
+            strictEqual(strict.counts.resolve, legacy.counts.resolve);
+            strictEqual(strict.registryWrites, 1);
+            strictEqual(strict.betaTitle, "Beta");
+            strictEqual(strict.registryTitle, "Gamma");
+            strictEqual(strict.createRejected, true);
+          } finally {
+            vi.doUnmock(storeSpecifier);
+          }
         })
       )
     ),
-  20000
+  30000
 );

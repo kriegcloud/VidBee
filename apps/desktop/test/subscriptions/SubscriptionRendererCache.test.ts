@@ -3,6 +3,7 @@ import { it } from "@effect/vitest";
 import * as A from "effect/Array";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Logger from "effect/Logger";
 import * as Str from "effect/String";
@@ -80,6 +81,7 @@ it.effect("cleanup suppresses late publication and a new cache reads again", () 
       strictEqual(preferLiveStatus({ live: undefined, cached: "late" }), "late");
       strictEqual(preferLiveStatus({ live: undefined, cached: null }), undefined);
       strictEqual(preferLiveStatus({ live: "", cached: "late" }), undefined);
+      strictEqual(preferLiveStatus({ live: " ", cached: "late" }), " ");
       strictEqual(preferLiveStatus({ live: undefined, cached: "" }), undefined);
     })
   )
@@ -105,11 +107,49 @@ it.effect("a history read logs the page failure and an interrupt stays quiet", (
       const interruptLog = Logger.make((entry) => {
         quiet.push(logged(entry.message));
       });
+      let reads = 0;
       const fiber = yield* Effect.forkScoped(
-        cache.lookup({ id: "wait", read: Effect.never }).pipe(Effect.withLogger(interruptLog))
+        cache
+          .lookup({
+            id: "wait",
+            read: Effect.never.pipe(
+              Effect.tap(() =>
+                Effect.sync(() => {
+                  reads += 1;
+                })
+              )
+            ),
+          })
+          .pipe(Effect.withLogger(interruptLog))
       );
       yield* Effect.yieldNow;
       yield* Fiber.interrupt(fiber);
+      strictEqual(quiet.length, 0);
+      const again = yield* cache.lookup({
+        id: "wait",
+        read: Effect.sync(() => {
+          reads += 1;
+          return "again";
+        }),
+      });
+      strictEqual(again.value, "again");
+      strictEqual(again.publish, true);
+      strictEqual(reads, 1);
+      let cutReads = 0;
+      const cut = yield* cache
+        .lookup({ id: "cut", read: Effect.interrupt })
+        .pipe(Effect.withLogger(interruptLog), Effect.exit);
+      strictEqual(Exit.isFailure(cut), true);
+      const reread = yield* cache.lookup({
+        id: "cut",
+        read: Effect.sync(() => {
+          cutReads += 1;
+          return "reread";
+        }),
+      });
+      strictEqual(reread.value, "reread");
+      strictEqual(reread.publish, true);
+      strictEqual(cutReads, 1);
       strictEqual(quiet.length, 0);
     })
   )

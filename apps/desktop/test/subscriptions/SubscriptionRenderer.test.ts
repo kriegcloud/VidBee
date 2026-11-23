@@ -19,6 +19,7 @@ import { makeDesktopDocument } from "../../src/renderer/src/runtime/DesktopAtomR
 import { makeInvocationOwner } from "../../src/renderer/src/runtime/RendererInvocation.entry.js";
 import { makeRecovery } from "../../src/renderer/src/runtime/StreamRecovery.atoms.js";
 import { DownloadRegistration, makeSubscriptionSession } from "../../src/renderer/src/runtime/Subscription.atoms.js";
+import { subscriptionCommands } from "../../src/renderer/src/runtime/SubscriptionClient.service.js";
 import { retainSelectedId, sameSubscriptionList } from "../../src/renderer/src/runtime/SubscriptionList.model.js";
 import {
   DeliveryError,
@@ -26,6 +27,7 @@ import {
   failure,
 } from "../../src/renderer/src/transport/DocumentDelivery.errors.js";
 import { makeDeliveryGate } from "../../src/renderer/src/transport/DocumentDelivery.service.js";
+import { Input, Output } from "../../src/renderer/src/transport/ElectronRpc.model.js";
 import { SubscriptionOperationError } from "../../src/shared/subscriptions/Subscription.errors.js";
 import {
   DesktopSubscription,
@@ -104,6 +106,7 @@ const harness = () => {
   let viewReads = 0;
   let registrationReads = 0;
   let viewWrites = 0;
+  let acknowledgements = 0;
   const pendingLists: Array<(completion: SubscriptionListResult) => void> = [];
   let created: CreateSubscription | undefined;
   let refreshed:
@@ -193,6 +196,10 @@ const harness = () => {
     ),
   };
   const session = makeSubscriptionSession({
+    acknowledge: (effect) => {
+      acknowledgements += 1;
+      return effect;
+    },
     client,
     delivery: {
       awaitCuts: (cuts) => {
@@ -253,6 +260,7 @@ const harness = () => {
       return holdResolve;
     },
     read: () => ({ view, registration, viewReads, registrationReads, viewWrites, created, refreshed, resolved }),
+    acknowledgements: () => acknowledgements,
   };
 };
 
@@ -265,6 +273,10 @@ it.effect("initial view is empty and serialized equality keeps key order", () =>
     strictEqual(sameSubscriptionList({ current: [{ id: "a" }], next: [{ id: "a" }] }), true);
     strictEqual(sameSubscriptionList({ current: [Object("a")], next: ["a"] }), true);
     strictEqual(sameSubscriptionList({ current: ["\u2028"], next: ["\u2028"] }), true);
+    const circular: Array<unknown> = [];
+    circular.push(circular);
+    strictEqual(sameSubscriptionList({ current: circular, next: circular }), false);
+    strictEqual(sameSubscriptionList({ current: circular, next: [{ id: "a" }] }), false);
   })
 );
 
@@ -301,6 +313,7 @@ it.effect("load waits for registration and its own cut before one publication", 
         ["applied:0", "applied:1"]
       );
       strictEqual(A.filter(world.calls, (call) => call === "list").length, 1);
+      strictEqual(world.acknowledgements(), 1);
       strictEqual(world.calls.includes("resolve"), false);
     })
   )
@@ -498,6 +511,15 @@ it.effect("one repair replaces the token and a second end settles without anothe
       yield* Effect.yieldNow;
       yield* Effect.yieldNow;
       strictEqual(A.filter(world.calls, (call) => call === "changes").length, 2);
+      const reloaded = yield* Effect.forkScoped(world.session.load());
+      yield* spin(() => world.emitters.length === 3);
+      world.emitters[2]?.offer({ _tag: "Registered", token: token(3), epoch: "epoch-3" });
+      yield* spin(() => world.pendingLists.length === 2);
+      world.pendingLists[1]?.(done([]));
+      yield* Fiber.join(reloaded);
+      world.emitters[2]?.fail(failure("ended"));
+      yield* spin(() => world.emitters.length === 4);
+      strictEqual(A.filter(world.calls, (call) => call === "changes").length, 4);
     })
   )
 );
@@ -656,6 +678,25 @@ it.effect("a url-only create owns the same keys as the legacy create atom", () =
         strictEqual(A.isArray(keywords) && keywords.length === 0, true);
         strictEqual(A.isArray(tags) && tags.length === 0, true);
         strictEqual(Reflect.getOwnPropertyDescriptor(created, "onlyDownloadLatest")?.value, undefined);
+        strictEqual(Reflect.getOwnPropertyDescriptor(created, "onlyDownloadLatest")?.enumerable, true);
+        deepStrictEqual(Object.getOwnPropertyNames(created), [
+          "url",
+          "keywords",
+          "tags",
+          "onlyDownloadLatest",
+          "autoDownload",
+          "downloadType",
+          "downloadQuality",
+          "downloadContainer",
+          "downloadDirectory",
+          "namingTemplate",
+          "enabled",
+          "categories",
+          "checkIntervalMs",
+        ]);
+        for (const key of Object.getOwnPropertyNames(created)) {
+          strictEqual(Reflect.getOwnPropertyDescriptor(created, key)?.enumerable, true);
+        }
       }
     })
   )
@@ -766,6 +807,14 @@ it.effect("close interrupts the drain, publishes nothing afterwards, and repeats
       strictEqual(A.filter(world.calls, (call) => call === "released").length, 1);
       strictEqual(A.filter(world.calls, (call) => call === "changes").length, 1);
       strictEqual(messages.includes("Subscription changes ended"), false);
+      const changes = A.filter(world.calls, (call) => call === "changes").length;
+      const loaded = yield* world.session.load().pipe(Effect.timeout("1 second"), Effect.result);
+      strictEqual(Result.isFailure(loaded), true);
+      if (Result.isFailure(loaded)) {
+        strictEqual(S.is(DeliveryError)(loaded.failure), true);
+        if (S.is(DeliveryError)(loaded.failure)) strictEqual(loaded.failure.reason, "DocumentClosed");
+      }
+      strictEqual(A.filter(world.calls, (call) => call === "changes").length, changes);
     })
   )
 );
@@ -856,6 +905,115 @@ it.effect("the document subscription service is the AtomRpc client on the docume
     const result = document.registry.get(probe);
     strictEqual(connects, 1);
     strictEqual(AsyncResult.isSuccess(result) && result.value === "function", true);
+    const closed = document.close();
+    if (closed !== undefined) yield* fromPromise(closed);
+  })
+);
+
+it.effect("document subscription commands list with Subscriptions.List and consume one Changes element", () =>
+  Effect.gen(function* () {
+    const sent: Array<string> = [];
+    let receive: ((frame: unknown) => void) | undefined;
+    const connected = Deferred.makeUnsafe<void>();
+    const bridge = {
+      connect: () => {
+        Deferred.doneUnsafe(connected, Effect.void);
+        return Promise.resolve({ session: "proof", generation: 1, version: 1 });
+      },
+      disconnect: () => {},
+      send: (frame: string) => {
+        sent.push(frame);
+      },
+      subscribe: (listener: (frame: unknown) => void) => {
+        receive = listener;
+        return () => {
+          if (receive === listener) receive = undefined;
+        };
+      },
+    };
+    const document = makeDesktopDocument({ bridge, sendLog: () => {} });
+    const requests = () => {
+      const found: Array<{ readonly client: number; readonly id: string | number; readonly tag: string }> = [];
+      for (const frame of sent) {
+        const parsed = S.decodeResult(S.fromJsonString(Input))(frame);
+        if (Result.isFailure(parsed) || parsed.success.message._tag !== "Request") continue;
+        found.push({
+          client: parsed.success.client,
+          id: parsed.success.message.id,
+          tag: parsed.success.message.tag,
+        });
+      }
+      return found;
+    };
+    const probe = document.subscriptions.runtime.atom(
+      Effect.gen(function* () {
+        const client = yield* document.subscriptions;
+        const commands = subscriptionCommands(client);
+        yield* Effect.forkScoped(commands.list(token(1)));
+        let consumed = 0;
+        let elementTag = "";
+        yield* commands.changes.pipe(
+          Stream.take(1),
+          Stream.runForEach((element) =>
+            Effect.sync(() => {
+              consumed += 1;
+              elementTag = element._tag;
+            })
+          )
+        );
+        return { consumed, elementTag };
+      })
+    );
+    document.registry.mount(probe);
+    yield* Deferred.await(connected);
+    for (let index = 0; index < 200; index++) {
+      const tags = A.map(requests(), (entry) => entry.tag);
+      if (A.contains(tags, "Subscriptions.List") && A.contains(tags, "Subscriptions.Changes")) break;
+      yield* Effect.yieldNow;
+    }
+    const listed = A.filter(requests(), (entry) => entry.tag === "Subscriptions.List");
+    const watched = A.filter(requests(), (entry) => entry.tag === "Subscriptions.Changes");
+    strictEqual(listed.length > 0, true);
+    strictEqual(watched.length, 1);
+    const listener = receive;
+    const request = watched[0];
+    if (listener !== undefined && request !== undefined) {
+      const encoded = S.encodeResult(S.fromJsonString(Output))({
+        version: 1,
+        session: "proof",
+        client: request.client,
+        message: {
+          _tag: "Chunk",
+          requestId: request.id,
+          values: [
+            {
+              _tag: "Registered",
+              token: token(1),
+              epoch: "epoch-1",
+            },
+          ],
+        },
+      });
+      if (Result.isSuccess(encoded)) listener(encoded.success);
+    }
+    for (let index = 0; index < 200 && AsyncResult.isSuccess(document.registry.get(probe)) === false; index++) {
+      yield* Effect.yieldNow;
+    }
+    const result = document.registry.get(probe);
+    strictEqual(
+      AsyncResult.isSuccess(result),
+      true,
+      AsyncResult.isFailure(result)
+        ? Cause.pretty(result.cause)
+        : `pending requests ${A.join(
+            A.map(requests(), (entry) => entry.tag),
+            ","
+          )}`
+    );
+    if (AsyncResult.isSuccess(result)) {
+      strictEqual(result.value.consumed, 1);
+      strictEqual(result.value.elementTag, "Registered");
+    }
     const closed = document.close();
     if (closed !== undefined) yield* fromPromise(closed);
   })

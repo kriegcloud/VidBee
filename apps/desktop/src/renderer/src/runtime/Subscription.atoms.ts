@@ -418,6 +418,7 @@ export const makeSubscriptionSession = ({
     yield* startWatch(false);
     const registered = yield* awaitRegistration.pipe(Effect.result);
     if (registered._tag === "Failure") {
+      if (registered.failure.reason === "DocumentClosed") return yield* registered.failure;
       yield* Effect.logError("Failed to load subscriptions:");
       return;
     }

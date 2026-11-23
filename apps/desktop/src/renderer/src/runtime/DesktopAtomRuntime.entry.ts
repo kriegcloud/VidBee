@@ -10,7 +10,11 @@ import { SubscriptionRpcs } from "../../../shared/subscriptions/Subscription.rpc
 import { makeBridgeConnection } from "../transport/DesktopRpcConnection.driver.js";
 import { ElectronRpcTransportError } from "../transport/DocumentDelivery.errors.js";
 import { makeResourceBudget, makeRetentionLedger } from "../transport/ElectronRpc.model.js";
-import { DesktopRpcConnection, layer as transportLayer } from "../transport/ElectronRpcClient.layer.js";
+import {
+  DesktopRpcClient,
+  DesktopRpcConnection,
+  layer as transportLayer,
+} from "../transport/ElectronRpcClient.layer.js";
 import { aboutLayer } from "./About.atoms.js";
 import { makeFoundationAtoms } from "./Foundation.atoms.js";
 import { makeFoundationCalls } from "./FoundationCalls.service.js";
@@ -88,6 +92,7 @@ export const makeDesktopDocument = ({
     group: SubscriptionRpcs,
     protocol,
     runtime: factory,
+    makeEffect: DesktopRpcClient.use((owner) => owner.makeClient(SubscriptionRpcs, { flatten: true })),
   });
   const clientLive = FoundationClientLive.pipe(
     Layer.provide(Layer.succeed(FoundationFailures, { report: failure.report })),

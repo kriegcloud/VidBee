@@ -1,5 +1,6 @@
 import { atom, getDefaultStore } from "jotai";
 import { subscriptionState } from "./Subscription.atoms.js";
+import { sameSubscriptionList } from "./SubscriptionList.model.js";
 import type * as Effect from "effect/Effect";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { UpdateSubscription } from "../../../shared/subscriptions/Subscription.model.js";
@@ -80,7 +81,7 @@ export const subscriptionsAtom = atom((get): ReadonlyArray<SubscriptionView> => 
   return [...view];
 });
 
-/** Replace the strict view. The registry remains the only stored list.
+/** Replace the strict view when the serialized list changed. The registry remains the only stored list.
  *
  * **Example** (Write through the projection)
  *
@@ -93,6 +94,8 @@ export const subscriptionsAtom = atom((get): ReadonlyArray<SubscriptionView> => 
  * @since 0.0.0
  */
 export const setSubscriptionsAtom = atom(null, (_get, _set, subscriptions: ReadonlyArray<SubscriptionView>) => {
+  const current = bound?.state.readView() ?? [];
+  if (sameSubscriptionList({ current, next: subscriptions })) return;
   bound?.state.writeView(subscriptions);
 });
 
