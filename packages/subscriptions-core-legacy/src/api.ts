@@ -93,13 +93,39 @@ export const SUBSCRIPTION_PROFILE_DESKTOP_ONLY_ERROR = 'SUBSCRIPTION_PROFILE_DES
 export type SubscriptionsApiEvent = 'changed'
 export type SubscriptionsApiListener = (kind: SubscriptionsApiEvent) => void
 
+const ownerBinding = Symbol("SubscriptionOwnerBinding")
+
 export class SubscriptionsApi {
  private readonly runtime:ManagedRuntime.ManagedRuntime<NativeApi,never>
  private readonly sinks:Array<{listener:SubscriptionsApiListener;sink:SubscriptionChangedSink}>=[]
- constructor(opts:{ readonly runtime: ManagedRuntime.ManagedRuntime<NativeApi,never> })
+ /**
+  * Binds a facade through an internal capability without inspecting legacy options.
+  *
+  * **Example** (Bind an existing execution owner)
+  *
+  * ```ts
+  * import type * as ManagedRuntime from "effect/ManagedRuntime"
+  * import type { Subscriptions } from "@vidbee/subscriptions-core/Subscriptions.service"
+  * import { SubscriptionsApi } from "@vidbee/subscriptions-core-legacy/api"
+  * const bind = (runtime: ManagedRuntime.ManagedRuntime<Subscriptions, never>) => SubscriptionsApi.bindOwner(runtime)
+  * ```
+  *
+  * @internal
+  * @category factories
+  * @since 0.0.0
+  */
+ static bindOwner(runtime:ManagedRuntime.ManagedRuntime<NativeApi,never>){
+  const legacy = new SubscriptionsApi(ownerBinding,runtime)
+  return {legacy,release:Effect.sync(()=>{legacy.sinks.length=0})}
+ }
+ constructor(opts:typeof ownerBinding,runtime:ManagedRuntime.ManagedRuntime<NativeApi,never>)
  constructor(opts:SubscriptionsApiOptions)
- constructor(opts:SubscriptionsApiOptions | { readonly runtime: ManagedRuntime.ManagedRuntime<NativeApi,never> }){
-  if ('runtime' in opts) { this.runtime=opts.runtime; return }
+ constructor(opts:SubscriptionsApiOptions | typeof ownerBinding,runtime:ManagedRuntime.ManagedRuntime<NativeApi,never> | undefined=undefined){
+  if (opts === ownerBinding) {
+   if (runtime === undefined) throw new TypeError('Missing bound subscriptions runtime')
+   this.runtime=runtime
+   return
+  }
 
   const dispatch=(operation:Operation<void>)=>{void runLegacyPromise(this.runtime,operation,legacyError)}
   const enter=(operation:Effect.Effect<void,HostFailure>)=>{runLegacySync(this.runtime,operation,legacyError)}

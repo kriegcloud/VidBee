@@ -1,4 +1,7 @@
 import { Subscriptions, SubscriptionMethodDispatch } from '@vidbee/subscriptions-core/Subscriptions.service'
+import * as Cause from 'effect/Cause'
+import * as References from 'effect/References'
+import * as Tracer from 'effect/Tracer'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
@@ -53,7 +56,7 @@ export interface DesktopSubscriptionOwner extends SubscriptionOwnerHandle {
  * import { createDesktopSubscriptionOwner } from "@vidbee/subscriptions-core-legacy/SubscriptionOwner.entry"
  * const borrow = (native: Subscriptions["Service"]) => {
  *   const owner = createDesktopSubscriptionOwner({ layer: Layer.succeed(Subscriptions, native) })
- *   return Effect.as(owner.dispose, owner.native === native)
+ *   return owner.native.list.pipe(Effect.ensuring(owner.dispose))
  * }
  * ```
  *
@@ -64,8 +67,35 @@ export const createDesktopSubscriptionOwner = (
   options: DesktopSubscriptionOwnerOptions,
 ): DesktopSubscriptionOwner => {
   // These closures cannot execute until warm-up, after the facade is bound.
-  const runtime: ManagedRuntime.ManagedRuntime<Subscriptions, never> = ManagedRuntime.make(options.layer.pipe(
-    Layer.tap(context => Effect.addFinalizer(() => Context.get(context, Subscriptions).stop.pipe(Effect.orDie))),
+  const boundLayer = Layer.effect(Subscriptions, Effect.gen(function* () {
+    const raw = yield* Subscriptions
+    const captured = yield* Effect.context<Subscriptions>()
+    // Policies belong to the execution owner; active spans and log annotations
+    // belong to each invocation, including through ordinary Layer.provide.
+    const execution = Context.omit(Subscriptions, Tracer.ParentSpan, References.CurrentLogAnnotations, References.CurrentLogSpans, References.TracerSpanLinks)(captured)
+    const bind = <A, E>(operation: Effect.Effect<A, E>) => Effect.provideContext(operation, execution)
+    return Subscriptions.of({
+      start: bind(raw.start), stop: bind(raw.stop), dispose: bind(raw.dispose),
+      isLeader: bind(raw.isLeader), observeLeader: bind(raw.observeLeader),
+      resolve: input => bind(raw.resolve(input)), list: bind(raw.list),
+      get: input => bind(raw.get(input)), add: input => bind(raw.add(input)),
+      update: input => bind(raw.update(input)), updateDesktop: input => bind(raw.updateDesktop(input)),
+      remove: input => bind(raw.remove(input)), refresh: input => bind(raw.refresh(input)),
+      itemsList: input => bind(raw.itemsList(input)), itemsQueue: (input, creation) => bind(raw.itemsQueue(input, creation)),
+      releaseRemovedTasks: ids => bind(raw.releaseRemovedTasks(ids)),
+      reconcileOrphanedTasks: bind(raw.reconcileOrphanedTasks),
+      refreshAll: options => bind(raw.refreshAll(options)), refreshOne: id => bind(raw.refreshOne(id)),
+      noteTaskRemoved: id => bind(raw.noteTaskRemoved(id)),
+      on: sink => bind(raw.on(sink)).pipe(Effect.map(unsubscribe => bind(unsubscribe))),
+    })
+  })).pipe(Layer.provideMerge(options.layer))
+  const runtime: ManagedRuntime.ManagedRuntime<Subscriptions, never> = ManagedRuntime.make(boundLayer.pipe(
+    Layer.tap(context => Effect.addFinalizer(() => Context.get(context, Subscriptions).dispose.pipe(
+      Effect.catchCause(cause => Effect.failCause(Cause.fromReasons<never>(cause.reasons.flatMap(reason =>
+        Cause.isFailReason(reason) ? Cause.die(legacyError(Cause.fail(reason.error))).reasons : [reason]
+      )))),
+      Effect.onExit(() => release)
+    ))),
     Layer.provideMerge(Layer.mergeAll(
     Layer.succeed(Scheduler.PreventSchedulerYield, true),
     Layer.succeed(SubscriptionMethodDispatch, {
@@ -79,7 +109,7 @@ export const createDesktopSubscriptionOwner = (
         ? fallback : promise(() => legacy.refreshOne(id)),
     }),
   ))))
-  const legacy: SubscriptionsApi = new SubscriptionsApi({ runtime })
+  const { legacy, release } = SubscriptionsApi.bindOwner(runtime)
   const context = runLegacySync(runtime, Effect.context<Subscriptions>(), legacyError)
   const native = Context.get(context, Subscriptions)
   return {

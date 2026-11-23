@@ -120,6 +120,28 @@ export const layer = (options: LeaderOptions) =>
           snapshot = after;
           yield* sink.emit(after, false);
         }),
+        dispose: Effect.uninterruptible(
+          Effect.gen(function* () {
+            const capturedLease = leaseId;
+            const cancel = heartbeatCancel;
+            leaseId = null;
+            heartbeatCancel = null;
+            const relinquish = Effect.gen(function* () {
+              if (capturedLease === null) return;
+              const now = yield* timers.now;
+              const ok = yield* meta.casLeader({
+                expectedLeaseId: capturedLease,
+                now,
+                next: { kind: null, pid: null, startedAt: null, heartbeatAt: null, lockExpiresAt: null, leaseId: null },
+              });
+              if (!ok) yield* log.write("warn", "leader: release CAS failed; lease already moved on");
+              const after = yield* meta.readLeader;
+              snapshot = after;
+              yield* sink.emit(after, false);
+            });
+            yield* relinquish.pipe(Effect.onExit(() => cancel ?? Effect.void));
+          })
+        ),
         observe: Effect.gen(function* () {
           const state = yield* meta.readLeader;
           snapshot = state;

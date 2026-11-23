@@ -465,6 +465,12 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           yield* scheduler.stop;
           yield* election.release.pipe(withLegacyFinally(timing.turn("api:stop:release")));
         }),
+        dispose: Effect.uninterruptible(
+          scheduler.stop.pipe(
+            Effect.onExit(() => election.dispose),
+            Effect.onExit(() => events.dispose)
+          )
+        ),
         isLeader: election.isLeader,
         observeLeader: Effect.gen(function* () {
           const state = yield* election.observe.pipe(withLegacyFinally(timing.turn("api:observeLeader:adopt")));

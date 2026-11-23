@@ -9,6 +9,8 @@ export interface SubscriptionChangedSink {
 export class SubscriptionEvents extends Context.Service<
   SubscriptionEvents,
   {
+    /** Retires all listeners and closes further registration. */
+    readonly dispose: Effect.Effect<void>;
     readonly emit: (event: ChangedEvent) => Effect.Effect<void, HostFailure>;
     readonly subscribe: (sink: SubscriptionChangedSink) => Effect.Effect<Unsubscribe>;
   }

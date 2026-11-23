@@ -1,9 +1,22 @@
+import { execFileSync } from 'node:child_process'
+import { fileURLToPath } from 'node:url'
+import { NODE } from './fixtures/node-runtime.js'
 import { assert, expect, it } from '@effect/vitest'
 import * as Cause from 'effect/Cause'
 import * as Exit from 'effect/Exit'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
+import * as Logger from 'effect/Logger'
+import * as Tracer from 'effect/Tracer'
+import { SubscriptionsApi, type SubscriptionsApiOptions } from '../src/api.js'
+import { host } from './fixtures/api-host.js'
+import { InMemoryMetaStore } from '../src/store.js'
+import { layer as leaderLayer } from '@vidbee/subscriptions-core/SubscriptionLeader.layer'
+import { SubscriptionMeta } from '@vidbee/subscriptions-core/SubscriptionMeta.service'
+import { LeaderStateSink } from '@vidbee/subscriptions-core/SubscriptionLeader.service'
+import { LeaderState } from '@vidbee/subscriptions-core/Subscription.model'
+import { HostFailure } from '@vidbee/subscriptions-core/Subscriptions.errors'
 import * as S from 'effect/Schema'
 import * as Scheduler from 'effect/Scheduler'
 import { LegacyTiming } from '@vidbee/task-queue/LegacyTiming.service'
@@ -31,7 +44,7 @@ import { hostLayers } from '@vidbee/subscriptions-core-legacy/Host.driver'
 
 const OwnerContext = Context.Reference<string>('test/subscription-owner/context', { defaultValue: () => 'caller' })
 
-const fixture = () => {
+const fixture = (options: { leader?: Layer.Layer<SubscriptionLeader>; probe?: Effect.Effect<void>; timers?: SubscriptionTimers['Service'] } = {}) => {
   let row = StoredSubscriptionWithItems.make({ id: 'sub', title: 'Feed', sourceUrl: 'https://fixture.invalid',
     feedUrl: 'https://fixture.invalid/feed', platform: 'custom', keywords: [], tags: [], onlyDownloadLatest: true,
     autoDownload: false, enabled: false, status: 'idle', createdAt: 0, updatedAt: 0, sourceKind: 'feed', categories: [],
@@ -41,7 +54,7 @@ const fixture = () => {
   let releases = 0
   const base = Layer.mergeAll(
     Layer.succeed(LegacyTiming, { turn: () => Effect.void }),
-    Layer.succeed(SubscriptionTimers, { now: Effect.succeed(1000), after: () => Effect.succeed(Effect.void), every: () => Effect.succeed(Effect.void) }),
+    Layer.succeed(SubscriptionTimers, options.timers ?? { now: Effect.succeed(1000), after: () => Effect.succeed(Effect.void), every: () => Effect.succeed(Effect.void) }),
     Layer.succeed(SubscriptionEntropy, { subscriptionId: Effect.succeed('id'), leaseId: Effect.succeed('lease'), next: Effect.succeed(0.5) }),
     Layer.succeed(SubscriptionLog, { write: () => Effect.void }),
     Layer.succeed(SubscriptionDates, { parse: () => Effect.succeed(null) }),
@@ -51,13 +64,14 @@ const fixture = () => {
       historyContains: () => Effect.succeed(false), taskLookupAvailable: true, taskExists: () => Effect.succeed(false) }),
     Layer.succeed(SubscriptionFeed, { fetch: () => Effect.succeed({ items: [] }), probe: () => Effect.die('unused probe') }),
     Layer.succeed(ProfileFeed, { configured: true, available: true, fetch: () => Effect.succeed({ items: [], categoryErrors: {} }) }),
-    Layer.succeed(SubscriptionLeader, { isLeader: Effect.gen(function* () {
+    options.leader ?? Layer.succeed(SubscriptionLeader, { isLeader: Effect.gen(function* () {
+      yield* options.probe ?? Effect.void
       const context = yield* OwnerContext
       const prevent = yield* Scheduler.PreventSchedulerYield
       trace.push(`context:${context}:${prevent}`)
       return false
     }), tryAcquire: Effect.die('unused acquire'), heartbeat: Effect.succeed(false),
-      release: Effect.sync(() => { trace.push('stop') }), observe: Effect.die('unused observe') }),
+      release: Effect.sync(() => { trace.push('stop') }), dispose: Effect.sync(() => { trace.push('stop') }), observe: Effect.die('unused observe') }),
     CheckCancellationLive.pipe(Layer.provide(FeedCancellationLive)),
     Layer.succeed(SubscriptionStore, {
       list: Effect.sync(() => [row]), get: id => Effect.sync(() => { trace.push('get'); return id === row.id ? row : null }),
@@ -112,6 +126,8 @@ it.effect('shares update ordering and presence interpretation without widening t
   const owner = createDesktopSubscriptionOwner(input)
   const first = yield* owner.native.update({ id: 'sub', checkIntervalMs: -0 })
   assert.strictEqual(Object.is(first.checkIntervalMs, -0), true)
+  assert.strictEqual(Object.hasOwn(first, 'nextCheckAt'), true)
+  assert.strictEqual(first.nextCheckAt, undefined)
   const second = yield* owner.native.updateDesktop({ id: 'sub', checkIntervalMs: undefined, title: 'Edited' })
   assert.strictEqual(Object.is(second.checkIntervalMs, -0), true)
   const cleared = yield* owner.native.updateDesktop({ id: 'sub', checkIntervalMs: null })
@@ -163,13 +179,157 @@ it('retains public-method dispatch for native refresh and exact missing errors',
 })
 
 
-it.effect('releases the graph even when disposal stop fails', Effect.fnUntraced(function* () {
+it.effect('releases the graph even when native disposal defects', Effect.fnUntraced(function* () {
   const input = fixture()
   const sentinel = new Error('stop-finalizer')
-  const failing = Layer.effect(Subscriptions, Effect.map(Subscriptions, native => ({ ...native, stop: Effect.die(sentinel) }))).pipe(Layer.provide(input.layer))
+  const failing = Layer.effect(Subscriptions, Effect.map(Subscriptions, native => ({ ...native, dispose: Effect.die(sentinel) }))).pipe(Layer.provide(input.layer))
   const owner = createDesktopSubscriptionOwner({ layer: failing })
   const exit = yield* Effect.exit(owner.dispose)
   assert.strictEqual(Exit.isFailure(exit), true)
   if (Exit.isFailure(exit)) assert.strictEqual(Cause.squash(exit.cause), sentinel)
   assert.strictEqual(input.releases(), 1)
+}))
+
+
+class OwnerConsumer extends Context.Service<OwnerConsumer, { readonly api: Subscriptions['Service'] }>()('test/OwnerConsumer') {}
+const consumerLayer = Layer.effect(OwnerConsumer, Effect.map(Subscriptions, api => ({ api })))
+
+it.effect('FIX1 captures owner policy across consuming layers while preserving invocation spans', Effect.fnUntraced(function* () {
+  const ownerLogs: unknown[] = []
+  const callerLogs: unknown[] = []
+  const observations: Array<{ context: string; prevent: boolean; span: string | undefined }> = []
+  const input = fixture({ probe: Effect.gen(function* () {
+    const context = yield* OwnerContext
+    const prevent = yield* Scheduler.PreventSchedulerYield
+    const span = yield* Effect.serviceOption(Tracer.ParentSpan)
+    observations.push({ context, prevent, span: span._tag === 'Some' && span.value._tag === 'Span' ? span.value.name : undefined })
+    yield* Effect.logInfo('owner-check')
+  }) })
+  const owner = createDesktopSubscriptionOwner({ layer: input.layer.pipe(Layer.provideMerge(Logger.layer([Logger.make(options => { ownerLogs.push(options.message) })]))) })
+  const consumer = yield* OwnerConsumer.pipe(Effect.provide(consumerLayer.pipe(Layer.provide(owner.layer))))
+  assert.strictEqual(consumer.api, owner.native)
+  owner.legacy.on('changed', () => { assert.strictEqual(owner.legacy.isLeader(), false) })
+  yield* Effect.gen(function* () {
+    yield* consumer.api.isLeader
+    yield* consumer.api.updateDesktop({ id: 'sub', title: 'through consumer' })
+  }).pipe(Effect.withSpan('invocation'), Effect.provide(Logger.layer([Logger.make(options => { callerLogs.push(options.message) })])))
+  assert.deepStrictEqual(observations.map(value => [value.context, value.prevent]), [['owner', true], ['owner', true]])
+  assert.strictEqual(observations[0]?.span, 'invocation')
+  assert.strictEqual(ownerLogs.length, 2)
+  assert.strictEqual(callerLogs.length, 0)
+  assert.strictEqual((yield* owner.native.get({ id: 'sub' })).title, 'through consumer')
+  assert.strictEqual(input.builds(), 1)
+  yield* owner.dispose
+}))
+
+it.effect('FIX1 disposal retires every native and legacy registration and refuses later registration', Effect.fnUntraced(function* () {
+  const owner = createDesktopSubscriptionOwner(fixture())
+  let nativeCalls = 0
+  let legacyCalls = 0
+  yield* owner.native.on({ emit: () => Effect.sync(() => { nativeCalls++ }) })
+  owner.legacy.on('changed', () => { legacyCalls++ })
+  yield* owner.native.updateDesktop({ id: 'sub' })
+  yield* owner.dispose
+  yield* owner.dispose
+  yield* owner.native.on({ emit: () => Effect.sync(() => { nativeCalls++ }) })
+  yield* owner.native.updateDesktop({ id: 'sub' })
+  assert.strictEqual(nativeCalls, 1)
+  assert.strictEqual(legacyCalls, 1)
+}))
+
+for (const schedulerFails of [false, true]) {
+it.effect(`FIX1 real leader disposal cancels heartbeat despite lease-CAS failure; scheduler failure ${schedulerFails}`, Effect.fnUntraced(function* () {
+  const original = new Error('release-CAS')
+  const cancellationFailure = new Error('scheduler-cancel')
+  const cancelled: string[] = []
+  let state = LeaderState.make({ kind: null, pid: null, startedAt: null, heartbeatAt: null, lockExpiresAt: null, leaseId: null, preferred: null })
+  const timers = SubscriptionTimers.of({ now: Effect.succeed(1000),
+    after: () => Effect.succeed(Effect.sync(() => { cancelled.push('scheduler') }).pipe(Effect.andThen(schedulerFails ? Effect.fail(HostFailure.make({ original: cancellationFailure, legacyMessage: cancellationFailure.message })) : Effect.void))),
+    every: () => Effect.succeed(Effect.sync(() => { cancelled.push('heartbeat') })),
+  })
+  const dependencies = Layer.mergeAll(
+    Layer.succeed(SubscriptionTimers, timers),
+    Layer.succeed(SubscriptionEntropy, { subscriptionId: Effect.succeed('id'), leaseId: Effect.succeed('lease'), next: Effect.succeed(0.5) }),
+    Layer.succeed(SubscriptionLog, { write: () => Effect.void }),
+    Layer.succeed(LeaderStateSink, { emit: () => Effect.void }),
+    Layer.succeed(SubscriptionMeta, { readLeader: Effect.sync(() => state), readPreferred: Effect.succeed(null), writePreferred: () => Effect.void,
+      casLeader: request => request.next.leaseId === null ? Effect.fail(HostFailure.make({ original, legacyMessage: original.message })) : Effect.sync(() => {
+        state = LeaderState.make({ ...request.next, preferred: null }); return true
+      }),
+    }),
+  )
+  const input = fixture({ timers, leader: leaderLayer({ kind: 'desktop', pid: 1 }).pipe(Layer.provide(dependencies)) })
+  const owner = createDesktopSubscriptionOwner(input)
+  yield* owner.native.start
+  const exit = yield* Effect.exit(owner.dispose)
+  assert.strictEqual(Exit.isFailure(exit), true)
+  assert.deepStrictEqual(cancelled, ['scheduler', 'heartbeat'])
+  if (Exit.isFailure(exit)) {
+    const defects = exit.cause.reasons.flatMap(reason => reason._tag === 'Die' ? [reason.defect] : [])
+    assert.deepStrictEqual(defects, schedulerFails ? [cancellationFailure, original] : [original])
+  }
+  assert.strictEqual(yield* owner.native.isLeader, false)
+  yield* owner.dispose
+  assert.deepStrictEqual(cancelled, ['scheduler', 'heartbeat'])
+  assert.strictEqual(input.releases(), 1)
+}))
+
+}
+
+const legacyOptions = (): SubscriptionsApiOptions => ({ kind: 'desktop', pid: 1, store: host().store,
+  metaStore: new InMemoryMetaStore(), fetcher: { fetch: () => Promise.resolve({ items: [] }) }, enqueueItem: () => Promise.resolve(null),
+})
+for (const variant of ['own-data', 'own-accessor', 'inherited-accessor', 'proxy']) {
+  it(`FIX1 legacy constructor preserves reads and initialization: ${variant}`, () => {
+    assert.strictEqual(SubscriptionsApi.length, 1)
+    const expected: string[] = []
+    new SubscriptionsApi(new Proxy(legacyOptions(), { get: (target, key, receiver) => {
+      expected.push(`get:${String(key)}`); return Reflect.get(target, key, receiver)
+    } }))
+    const reads: string[] = []
+    const options = legacyOptions()
+    if (variant === 'own-data') Object.defineProperty(options, 'runtime', { value: undefined })
+    if (variant === 'own-accessor') Object.defineProperty(options, 'runtime', { get: () => { reads.push('runtime-getter'); return undefined } })
+    if (variant === 'inherited-accessor') Object.setPrototypeOf(options, { get runtime() { reads.push('runtime-getter'); return undefined } })
+    const api = new SubscriptionsApi(new Proxy(options, {
+      get: (target, key, receiver) => { reads.push(`get:${String(key)}`); return Reflect.get(target, key, receiver) },
+      has: (target, key) => { reads.push(`has:${String(key)}`); return Reflect.has(target, key) },
+    }))
+    assert.strictEqual(api.isLeader(), false)
+    assert.deepStrictEqual(reads, expected)
+  })
+}
+
+
+it('FIX1 new desktop preference fields satisfy the compiler exact-optional law', () => {
+  execFileSync(NODE, ['--import', 'tsx', '--input-type=module', '-e', `
+    import assert from 'node:assert/strict'
+    import fs from 'node:fs'
+    import * as Effect from 'effect/Effect'
+    import { CompilerHost } from './tooling/standards/src/compiler/CompilerHost.service.ts'
+    import { CompilerHostLive } from './tooling/standards/src/compiler/CompilerHost.layer.ts'
+    import { inspectLaws } from './tooling/standards/src/LawRules.ts'
+    const file = fs.realpathSync('packages/subscriptions-core/src/Subscription.model.ts')
+    const text = fs.readFileSync(file, 'utf8')
+    const start = text.indexOf('export const DesktopSubscriptionUpdateInput')
+    const end = text.indexOf('export type DesktopSubscriptionUpdateInput', start)
+    const observations = await Effect.runPromise(Effect.gen(function* () {
+      const compiler = yield* CompilerHost
+      const session = yield* compiler.open(fs.realpathSync('packages/subscriptions-core/tsconfig.json'))
+      return inspectLaws(file, yield* session.laws(file))
+    }).pipe(Effect.scoped, Effect.provide(CompilerHostLive)))
+    assert.deepEqual(observations.filter(row => row.rule === 'R10' && row.range.start.offset >= start && row.range.start.offset < end), [])
+  `], { cwd: fileURLToPath(new URL('../../../', import.meta.url)), stdio: 'pipe' })
+}, 30000)
+
+it.effect('FIX1 desktop preference codecs preserve omitted and own-undefined keys', Effect.fnUntraced(function* () {
+  for (const field of ['downloadType', 'downloadQuality', 'downloadContainer']) {
+    for (const input of [{}, { [field]: undefined }, { [field]: 'retained' }]) {
+      const encoded = yield* S.encodeEffect(DesktopSubscriptionUpdateInput)(input)
+      const decoded = yield* S.decodeUnknownEffect(DesktopSubscriptionUpdateInput)(encoded)
+      assert.strictEqual(Object.hasOwn(encoded, field), Object.hasOwn(input, field))
+      assert.strictEqual(Object.hasOwn(decoded, field), Object.hasOwn(input, field))
+      assert.deepStrictEqual(decoded, input)
+    }
+  }
 }))
