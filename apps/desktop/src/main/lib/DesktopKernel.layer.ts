@@ -1,6 +1,6 @@
 import * as Layer from "effect/Layer";
-import { KernelOwner } from "./KernelRuntime.service.js";
-import { makeKernel } from "./ytdlp-kernel-service.js";
+import { KernelOwner } from "./DesktopKernel.service.js";
+import { makeKernel } from "./Kernel.service.js";
 /** Acquires one state owner using the explicitly supplied runtime/files/http/process primitives.
  * **Example** (Inspect the owner layer)
  * ```ts

@@ -1,18 +1,21 @@
 import path from 'node:path'
-import { layer as processDriver } from '@vidbee/downloader-core/Process.driver'
+import { rawLayer as processDriver } from '@vidbee/downloader-core/Process.driver'
 import { makeRawProcessPrimitiveLayer } from '@vidbee/downloader-core-legacy/Process.layer'
+import { ProcessRequests } from '@vidbee/task-queue/ProcessControl.service'
 import { backgroundChildSpawnOptions, lowerChildPriority } from '@vidbee/task-queue-legacy/process'
 import { runLegacyPromise, runLegacySync } from '@vidbee/task-queue-legacy/runtime'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
+import * as ChildProcessSpawner from 'effect/process/ChildProcessSpawner'
 import * as Scheduler from 'effect/Scheduler'
-import { KernelProcess, KernelRuntime } from '../KernelRuntime.service'
-import { kernelCommandLayer } from '../ytdlp-kernel-command'
+import { KernelProcess, KernelRuntime } from '../DesktopKernel.service'
+import { kernelCommandLayer } from '../KernelCommand.driver'
 import type { KernelCommandRunner } from './Kernel.entry'
 import { kernelError } from './KernelRuntime.entry'
 
-let runtime: ManagedRuntime.ManagedRuntime<KernelProcess, never>
+let runtime: ManagedRuntime.ManagedRuntime<KernelProcess, never> | undefined
+let processService: typeof KernelProcess.Service | undefined
 const host = Layer.succeed(KernelRuntime, {
   path,
   platform: process.platform,
@@ -32,7 +35,7 @@ const host = Layer.succeed(KernelRuntime, {
   newAbortController: () => new AbortController(),
   abortTimeout: (controller) => controller.abort(new Error('Kernel update timed out')),
   deliver: (effect) => {
-    runLegacySync(runtime, effect, kernelError)
+    runLegacySync(commandRuntime(), effect, kernelError)
   },
   turn: Effect.callback<void>((resume) => {
     queueMicrotask(() => resume(Effect.void))
@@ -40,30 +43,65 @@ const host = Layer.succeed(KernelRuntime, {
   after: (ms, effect) =>
     Effect.sync(() => {
       const timer = setTimeout(() => {
-        runLegacySync(runtime, effect, kernelError)
+        runLegacySync(commandRuntime(), effect, kernelError)
       }, ms)
       return Effect.sync(() => clearTimeout(timer))
     })
 })
+const stockProcess = Layer.mergeAll(
+  Layer.succeed(
+    ChildProcessSpawner.ChildProcessSpawner,
+    ChildProcessSpawner.make(() =>
+      Effect.die(new Error('Kernel commands use the raw process lifecycle'))
+    )
+  ),
+  Layer.succeed(ProcessRequests, {
+    pid: () => Effect.die(new Error('Kernel commands use the raw process lifecycle')),
+    group: () => Effect.die(new Error('Kernel commands use the raw process lifecycle')),
+    tree: () => Effect.die(new Error('Kernel commands use the raw process lifecycle'))
+  })
+)
 const primitive = processDriver.pipe(
+  Layer.provide(stockProcess),
   Layer.provide(
-    makeRawProcessPrimitiveLayer(() => runtime, kernelError, {
-      options: (_spec, defaults) => ({
-        env: defaults.env,
-        shell: false,
-        windowsHide: true,
-        ...backgroundChildSpawnOptions()
-      }),
-      acquired: (child) => lowerChildPriority(child.pid)
-    })
+    makeRawProcessPrimitiveLayer(
+      () => {
+        if (runtime === undefined) {
+          throw new Error('Kernel command runtime is not initialized')
+        }
+        return runtime
+      },
+      kernelError,
+      {
+        options: (_spec, defaults) => ({
+          env: defaults.env,
+          shell: false,
+          windowsHide: true,
+          ...backgroundChildSpawnOptions()
+        }),
+        acquired: (child) => lowerChildPriority(child.pid)
+      }
+    )
   )
 )
-runtime = ManagedRuntime.make(
-  kernelCommandLayer.pipe(
-    Layer.provide(Layer.merge(host, primitive)),
-    Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield, true))
-  )
-)
-export const kernelCommandProcess = runtime.runSync(KernelProcess)
+const commandRuntime = (): ManagedRuntime.ManagedRuntime<KernelProcess, never> => {
+  if (runtime === undefined) {
+    runtime = ManagedRuntime.make(
+      kernelCommandLayer.pipe(
+        Layer.provide(Layer.merge(host, primitive)),
+        Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield, true))
+      )
+    )
+    processService = runtime.runSync(KernelProcess)
+  }
+  return runtime
+}
+export const kernelCommandProcess = (): typeof KernelProcess.Service => {
+  commandRuntime()
+  if (processService === undefined) {
+    throw new Error('Kernel command process is not initialized')
+  }
+  return processService
+}
 export const runKernelCommand: KernelCommandRunner = (file, args, options) =>
-  runLegacyPromise(runtime, kernelCommandProcess.run(file, args, options), kernelError)
+  runLegacyPromise(commandRuntime(), kernelCommandProcess().run(file, args, options), kernelError)

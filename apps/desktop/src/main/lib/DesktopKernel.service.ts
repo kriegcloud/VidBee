@@ -1,11 +1,12 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type { KernelFailure } from "./Kernel.errors.js";
 import type { KernelActivationInput, KernelCommandResultInput } from "./Kernel.model.js";
+import type { KernelPathHost } from "./KernelRelease.model.js";
 import type { OriginalFailure } from "./OriginalFailure.errors.js";
-import type { KernelPathHost } from "./ytdlp-kernel-model.js";
 
-const $I = $DesktopId.create("main/lib/KernelRuntime.service");
+const $I = $DesktopId.create("main/lib/DesktopKernel.service");
 /** Qualified stat handle retains native getters and their observation positions.
  * @category services
  * @since 0.0.0
@@ -26,7 +27,7 @@ export interface KernelCommandOptions {
 /** Kernel host primitives only: no preparation, update, fallback, retry or publication orchestration.
  * **Example** (Request the primitive owner)
  * ```ts
- * import { KernelRuntime } from "./KernelRuntime.service.js"
+ * import { KernelRuntime } from "./DesktopKernel.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(KernelRuntime) // => true
  * ```
@@ -64,12 +65,15 @@ export class KernelRuntime extends Context.Service<
     ) => Effect.Effect<Effect.Effect<void>>;
     readonly turn: Effect.Effect<void>;
     readonly deliver: (effect: Effect.Effect<void>) => void;
+    /** Present only on the legacy facade. Internal prepare/update re-enter these methods. */
+    readonly facadePrepare?: Effect.Effect<boolean, OriginalFailure | KernelFailure>;
+    readonly facadeCheck?: Effect.Effect<void, OriginalFailure | KernelFailure>;
   }
 >()($I`KernelRuntime`) {}
 /** Filesystem primitive contract preserves direct versus temporary publication and native failure identity.
  * **Example** (Request file operations)
  * ```ts
- * import { KernelFiles } from "./KernelRuntime.service.js"
+ * import { KernelFiles } from "./DesktopKernel.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(KernelFiles) // => true
  * ```
@@ -92,6 +96,8 @@ export class KernelFiles extends Context.Service<
     ) => Effect.Effect<void, OriginalFailure>;
     readonly rename: (from: string, to: string) => Effect.Effect<void, OriginalFailure>;
     readonly remove: (path: string) => Effect.Effect<void, OriginalFailure>;
+    /** Non-recursive file removal. Staging directories stay on `remove`. */
+    readonly removeFile: (path: string) => Effect.Effect<void, OriginalFailure>;
     readonly chmod: (path: string) => Effect.Effect<void, OriginalFailure>;
     readonly hash: (path: string) => Effect.Effect<string, OriginalFailure>;
     readonly parse: (text: string) => Effect.Effect<unknown, OriginalFailure>;
@@ -101,7 +107,7 @@ export class KernelFiles extends Context.Service<
 /** Shared process vocabulary adapter for bounded kernel commands.
  * **Example** (Request command execution)
  * ```ts
- * import { KernelProcess } from "./KernelRuntime.service.js"
+ * import { KernelProcess } from "./DesktopKernel.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(KernelProcess) // => true
  * ```
@@ -135,7 +141,7 @@ export interface KernelResponse {
 /** Kernel HTTP acquisition retains mirror selection and status/body interpretation in the owner.
  * **Example** (Request an HTTP primitive)
  * ```ts
- * import { KernelHttp } from "./KernelRuntime.service.js"
+ * import { KernelHttp } from "./DesktopKernel.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(KernelHttp) // => true
  * ```
@@ -155,7 +161,7 @@ export class KernelHttp extends Context.Service<
 /** One prepared kernel owner, shared by strict and compatibility callers.
  * **Example** (Read the owner)
  * ```ts
- * import { KernelOwner } from "./KernelRuntime.service.js"
+ * import { KernelOwner } from "./DesktopKernel.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(KernelOwner) // => true
  * ```
@@ -172,3 +178,29 @@ export class KernelOwner extends Context.Service<
     readonly stop: Effect.Effect<void>;
   }
 >()($I`KernelOwner`) {}
+/** One acquired owner plus its legacy listener cleanup, never a second state owner.
+ * @category services
+ * @since 0.0.0
+ */
+export interface KernelAttachment {
+  readonly owner: typeof KernelOwner.Service;
+  readonly releaseListeners: Effect.Effect<void>;
+}
+/** Lazy kernel attachment; a failed creation is retried, while stop retains the acquired view.
+ * **Example** (Request lazy kernel acquisition)
+ * ```ts
+ * import { KernelHost } from "./DesktopKernel.service.js"
+ * import * as Effect from "effect/Effect"
+ * Effect.isEffect(KernelHost) // => true
+ * ```
+ * @category services
+ * @since 0.0.0
+ */
+export class KernelHost extends Context.Service<
+  KernelHost,
+  {
+    readonly initialize: Effect.Effect<typeof KernelOwner.Service>;
+    readonly get: Effect.Effect<typeof KernelOwner.Service, KernelFailure>;
+    readonly stop: Effect.Effect<void>;
+  }
+>()($I`KernelHost`) {}

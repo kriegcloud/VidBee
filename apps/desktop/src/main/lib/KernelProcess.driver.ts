@@ -1,9 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { KernelProcess, KernelRuntime } from "./KernelRuntime.service.js";
+import { KernelProcess, KernelRuntime } from "./DesktopKernel.service.js";
 import { OriginalFailure } from "./OriginalFailure.errors.js";
+import type { KernelCommandOptions } from "./DesktopKernel.service.js";
 import type { KernelCommandResultInput } from "./Kernel.model.js";
-import type { KernelCommandOptions } from "./KernelRuntime.service.js";
 /** Adapts an explicitly supplied command primitive (including independent test hosts).
  * **Example** (Describe a supplied primitive)
  * ```ts

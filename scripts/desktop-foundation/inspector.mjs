@@ -12,7 +12,7 @@ export async function mainInspector(owned) {
   // The candidate bundler can merge the old Effect carrier into packages. Keep the
   // frozen probe intact and redirect only its internal carrier lookup, retaining
   // the original carrier whenever present. Both supply the already acquired sync.
-  const bundleExpression=expression=>expression.replaceAll("take('LiteralKit-')", "take(names.some(name=>name.startsWith('LiteralKit-')&&name.endsWith('.js'))?'LiteralKit-':'packages-')")
+  const bundleExpression=expression=>expression.replaceAll("take('LiteralKit-')", "(()=>{for(const name of names){if(!name.endsWith('.js'))continue;const module=req(dir+name);if(module&&typeof module.sync==='function')return module}throw Error('Effect carrier chunk is missing')})()")
   const evaluate=(expression,{awaitPromise=true}={})=>new Promise((resolve,reject)=>{const key=++id;pending[key]={resolve,reject,timer:setTimeout(()=>reject(Error('Owned main inspector deadline')),10000)};socket.send(JSON.stringify({id:key,method:'Runtime.evaluate',params:{expression:bundleExpression(expression),returnByValue:true,awaitPromise}}))})
   const identity=await evaluate('process.pid')
   assert.equal(identity.result.value,Number(owned.appPid),'Unexpected main process')

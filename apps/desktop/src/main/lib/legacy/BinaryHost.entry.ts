@@ -5,7 +5,7 @@ import path from 'node:path'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import { scopedLoggers } from '../../utils/logger'
-import { BinaryRuntime } from '../BinaryRuntime.service'
+import { BinaryRuntime } from '../DesktopBinaries.service'
 /** Supplies qualified synchronous primitives only, with no binary lookup or caching policy. */
 export const binaryHost = (overrides: Partial<typeof BinaryRuntime.Service> = {}) =>
   Layer.succeed(BinaryRuntime, {

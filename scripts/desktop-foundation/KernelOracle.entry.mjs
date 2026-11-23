@@ -412,7 +412,7 @@ async function filesystemIdentity(transform) {
   const Effect = await import("effect/Effect");
   const Layer = await import("effect/Layer");
   const ManagedRuntime = await import("effect/ManagedRuntime");
-  const { KernelFiles, KernelRuntime } = load(`${base}KernelRuntime.service.ts`);
+  const { KernelFiles, KernelRuntime } = load(`${base}DesktopKernel.service.ts`);
   const { kernelFilesLayer } = load(`${base}KernelFiles.driver.ts`);
   const { kernelError } = load(`${base}legacy/KernelRuntime.entry.ts`);
   const original = new TypeError("filesystem sentinel");
@@ -454,7 +454,7 @@ it("native kernel scope closes an in-flight update and releases acquired timer/s
   const ManagedRuntime = await import("effect/ManagedRuntime");
   const Deferred = await import("effect/Deferred");
   const { KernelFiles, KernelRuntime, KernelHttp, KernelProcess, KernelOwner } = load(
-    `${base}KernelRuntime.service.ts`
+    `${base}DesktopKernel.service.ts`
   );
   const { desktopKernelLayer } = load(`${base}DesktopKernel.layer.ts`);
   const trace = [];
@@ -556,7 +556,7 @@ it("HTTP interruption aborts before joining the actual body-copy completion", as
   const Layer = await import("effect/Layer");
   const ManagedRuntime = await import("effect/ManagedRuntime");
   const Fiber = await import("effect/Fiber");
-  const { KernelRuntime, KernelHttp } = load(`${base}KernelRuntime.service.ts`);
+  const { KernelRuntime, KernelHttp } = load(`${base}DesktopKernel.service.ts`);
   const { kernelHttpLayer } = load(`${base}KernelHttp.driver.ts`);
   let complete;
   let started;
@@ -669,6 +669,343 @@ async function receiverConventions(old) {
 }
 it("legacy binary facade retains receiver and constructor conventions", async () =>
   assert.deepEqual(await receiverConventions(false), await receiverConventions(true)));
+
+const turns = async (count) => {
+  for (let index = 0; index < count; index++) await new Promise((resolve) => setImmediate(resolve));
+};
+const failure = (error) => ({ name: error.name, message: error.message, code: error.code });
+async function update(old, mode) {
+  const root = path.resolve(`.cache/kernel-oracle-update-${process.pid}`);
+  await fsp.rm(root, { recursive: true, force: true });
+  await fsp.mkdir(root, { recursive: true });
+  const trace = [];
+  const timers = [];
+  let id = 0;
+  let version = "2026.01.01";
+  let stackReads = 0;
+  const node = path.join(root, "node");
+  const ytdlp = path.join(root, "yt-dlp");
+  for (const file of [node, ytdlp]) {
+    await fsp.writeFile(file, path.basename(file));
+    await fsp.chmod(file, 0o755);
+  }
+  if (mode === "persisted-retry") {
+    const directory = path.join(root, "kernel/bundles/active");
+    await fsp.mkdir(directory, { recursive: true });
+    await fsp.writeFile(path.join(directory, "yt-dlp"), "saved");
+    await fsp.chmod(path.join(directory, "yt-dlp"), 0o755);
+    const active = {
+      id: "active",
+      ytDlp: { relativePath: "bundles/active/yt-dlp", sha256: "a".repeat(64), size: 5, version },
+    };
+    await fsp.writeFile(
+      path.join(root, "kernel/state.json"),
+      JSON.stringify({ active, previous: null, failureCount: 2, nextCheckAt: 2000, schemaVersion: 2 })
+    );
+  }
+  const counted = Error("managed probe sentinel");
+  Object.defineProperty(counted, "stack", {
+    get: () => {
+      stackReads++;
+      return "managed probe stack";
+    },
+  });
+  let release;
+  const bodyAcquired = new Promise((resolve) => {
+    release = resolve;
+  });
+  const load = loader(old, {
+    "node:crypto": { createHash, randomUUID: () => `bundle-${++id}` },
+    $setTimeout: (callback, ms) => {
+      timers.push(ms);
+      return setTimeout(callback, 2 ** 30);
+    },
+  });
+  const { YtDlpKernelService } = load(`${base}ytdlp-kernel-service.ts`);
+  const service = new YtDlpKernelService({
+    kernelRoot: path.join(root, "kernel"),
+    bundledNodePath: node,
+    bundledYtDlpPath: ytdlp,
+    platform: "linux",
+    logger: Object.fromEntries(
+      ["info", "warn", "error"].map((level) => [level, (message) => trace.push([level, logValue(message)])])
+    ),
+    now: () => 1000,
+    random: () => 0.5,
+    activate: (value) => trace.push(["activate", path.relative(root, value.ytDlpPath)]),
+    fetch: async () => {
+      trace.push(["fetch"]);
+      if (mode === "persisted-retry") return new Response("unavailable", { status: 503 });
+      if (mode === "mirror-nonweb") return { ok: true, status: 200, body: { fixture: true } };
+      return new Response(
+        new ReadableStream({
+          pull(controller) {
+            controller.enqueue(new Uint8Array([1]));
+            release();
+            return new Promise(() => {});
+          },
+        }),
+        { status: 200 }
+      );
+    },
+    runCommand: async (file, args) => {
+      trace.push(["command", path.relative(root, file), args]);
+      if (mode === "stack-reads" && file.includes(".staging-")) throw counted;
+      if (args.includes("--update-to")) {
+        if (mode === "dir-new") {
+          await fsp.mkdir(`${file}.new`, { recursive: true });
+          await fsp.writeFile(path.join(`${file}.new`, "partial"), "partial");
+          version = "2026.02.01";
+        } else throw Error("update sentinel");
+      }
+      return { stdout: file === node ? "v22.23.4\n" : `${version}\n`, stderr: "" };
+    },
+  });
+  service.on("status", (value) => trace.push(["status", value.state, value.source]));
+  trace.push(["prepared", await service.prepare()]);
+  if (mode === "stack-reads") trace.push(["stack-reads", stackReads]);
+  service.startBackgroundUpdates();
+  const checked = service.checkForUpdates().then(
+    () => "resolved",
+    (error) => failure(error)
+  );
+  if (mode === "mirror-stall") {
+    await Promise.race([bodyAcquired, turns(200)]);
+    service.stop();
+  }
+  const settled = await Promise.race([checked, new Promise((resolve) => setTimeout(() => resolve("hung"), 3000))]);
+  trace.push(["checked", settled]);
+  if (mode === "managed-bytes" || mode === "persisted-retry")
+    trace.push(["state-bytes", await fsp.readFile(path.join(root, "kernel/state.json"), "utf8")]);
+  service.stop();
+  trace.push(["timers", timers]);
+  await fsp.rm(root, { recursive: true, force: true });
+  return JSON.parse(JSON.stringify(trace));
+}
+for (const mode of ["managed-bytes", "persisted-retry", "mirror-stall", "mirror-nonweb", "dir-new", "stack-reads"])
+  it(`kernel update matches frozen original: ${mode}`, async () =>
+    assert.deepEqual(await update(false, mode), await update(true, mode)));
+
+async function reentry(old) {
+  const trace = [];
+  const timers = [];
+  const load = loader(old, {
+    $setTimeout: (callback, ms) => {
+      timers.push(callback);
+      trace.push(["timer", ms]);
+      return setTimeout(() => {}, 0);
+    },
+  });
+  const { YtDlpKernelService } = load(`${base}ytdlp-kernel-service.ts`);
+  const service = new YtDlpKernelService({
+    kernelRoot: "/unused",
+    bundledNodePath: "/unused/node",
+    bundledYtDlpPath: "/unused/ytdlp",
+    platform: "linux",
+    now: () => 1000,
+    activate: () => {},
+    fetch: async () => {
+      throw Error("unexpected fetch");
+    },
+    runCommand: async () => {
+      throw Error("unexpected command");
+    },
+  });
+  service.prepare = () => {
+    trace.push(["prepare-override"]);
+    return Promise.resolve(false);
+  };
+  await service.checkForUpdates();
+  service.checkForUpdates = () => {
+    trace.push(["check-override"]);
+    return Promise.resolve();
+  };
+  trace.push(["timers", timers.length]);
+  for (const callback of timers.splice(0)) callback();
+  await turns(5);
+  service.stop();
+  return trace;
+}
+it("internal kernel re-entry routes through overridable facade methods", async () =>
+  assert.deepEqual(await reentry(false), await reentry(true)));
+
+function hostStop(old) {
+  const trace = [];
+  const load = loader(old, {
+    electron: { app: { getPath: () => path.resolve(".cache/kernel-oracle-user") } },
+    "../settings.compatibility": { settingsManager: { get: () => undefined } },
+    "../../settings.compatibility": { settingsManager: { get: () => undefined } },
+    "./system-locale": { readElectronLocaleHints: () => ({}) },
+    "../utils/logger": { scopedLoggers: { engine: { info: () => {}, warn: () => {}, error: () => {} } } },
+    "node:fs": { ...fs, existsSync: () => false },
+    $process: { platform: "linux", env: {}, cwd: () => "/fixture", resourcesPath: "/ship" },
+  });
+  const host = load(`${base}ytdlp-kernel-host.ts`);
+  try {
+    host.getYtDlpKernelService();
+  } catch (error) {
+    trace.push(["get", error.message]);
+  }
+  const service = host.initializeYtDlpKernelService();
+  trace.push(["same", host.initializeYtDlpKernelService() === service, host.getYtDlpKernelService() === service]);
+  const stop = service.stop.bind(service);
+  service.stop = () => {
+    trace.push(["facade-stop"]);
+    stop();
+  };
+  service.on("status", () => {});
+  trace.push(["listeners", service.listenerCount("status")]);
+  host.stopYtDlpKernelService();
+  trace.push(["listeners", service.listenerCount("status")]);
+  return trace;
+}
+it("kernel host stop routes through the facade and releases listeners", () =>
+  assert.deepEqual(hostStop(false), hostStop(true)));
+
+async function signalListeners(old) {
+  const trace = [];
+  const listeners = [];
+  const signal = {
+    get aborted() {
+      trace.push(["aborted"]);
+      return false;
+    },
+    addEventListener: (type, listener, options) => {
+      listeners.push(listener);
+      trace.push(["add", type, options]);
+    },
+    removeEventListener: (type, listener) => {
+      trace.push(["remove", type, listeners.includes(listener)]);
+    },
+  };
+  const { runKernelCommand } = loader(old, {})(`${base}ytdlp-kernel-command.ts`);
+  trace.push(["result", await runKernelCommand(process.execPath, ["-e", ""], { timeoutMs: 2000, signal })]);
+  return JSON.parse(JSON.stringify(trace));
+}
+it("kernel command releases its abort listener on close", async () =>
+  assert.deepEqual(await signalListeners(false), await signalListeners(true)));
+
+it("interrupting a native kernel command waits for the child to close", async () => {
+  const Effect = await import("effect/Effect");
+  const Fiber = await import("effect/Fiber");
+  const { kernelCommandProcess } = loader(false, {})(`${base}ytdlp-kernel-command.ts`);
+  const commands = typeof kernelCommandProcess === "function" ? kernelCommandProcess() : kernelCommandProcess;
+  const marker = path.resolve(`.cache/kernel-oracle-pid-${process.pid}`);
+  await fsp.rm(marker, { force: true });
+  const fiber = Effect.runFork(
+    commands.run(
+      process.execPath,
+      ["-e", "require('fs').writeFileSync(process.argv[1], String(process.pid)); setInterval(() => {}, 1000)", marker],
+      { timeoutMs: 20000 }
+    )
+  );
+  let pid;
+  for (let attempt = 0; pid === undefined && attempt < 400; attempt++) {
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    pid = Number(await fsp.readFile(marker, "utf8").catch(() => "")) || undefined;
+  }
+  assert(pid !== undefined, "child must start");
+  await Effect.runPromise(Fiber.interrupt(fiber));
+  let observed = "alive";
+  try {
+    process.kill(pid, 0);
+  } catch (error) {
+    observed = error.code;
+  }
+  await fsp.rm(marker, { force: true });
+  assert.equal(observed, "ESRCH");
+});
+
+function homePaths(old) {
+  const load = loader(old, {
+    "node:os": { ...os, homedir: () => "/fixture/home" },
+  });
+  const { resolvePathWithHome } = load("apps/desktop/src/main/utils/path-helpers.ts");
+  return ["~\\here", "~\\", " ~\\a\\b ", 42, {}, true].map((raw) => {
+    try {
+      return ["value", resolvePathWithHome(raw)];
+    } catch (error) {
+      return ["error", error.constructor.name, error.message];
+    }
+  });
+}
+it("home paths expand the backslash form and retain non-string failures", () =>
+  assert.deepEqual(homePaths(false), homePaths(true)));
+
+async function moduleLoad(old) {
+  const real = await import("effect/ManagedRuntime");
+  let made = 0;
+  const load = loader(old, {
+    "effect/ManagedRuntime": {
+      ...real,
+      make: (...args) => {
+        made++;
+        return real.make(...args);
+      },
+    },
+    electron: { app: { getPath: () => path.resolve(".cache/kernel-oracle-user") } },
+    "../settings.compatibility": { settingsManager: { get: () => undefined } },
+    "../../settings.compatibility": { settingsManager: { get: () => undefined } },
+    "./system-locale": { readElectronLocaleHints: () => ({}) },
+    "./social-session-manager": { socialSessionManager: { cookieArgs: () => null } },
+  });
+  const trace = [];
+  for (const name of names) {
+    load(`${base}${name}.ts`);
+    trace.push([name, made]);
+  }
+  for (const [name, exported] of [
+    ["ffmpeg-manager", "ffmpegManager"],
+    ["gallery-dl-manager", "galleryDlManager"],
+    ["ytdlp-manager", "ytdlpManager"],
+  ]) {
+    const instance = load(`${base}${name}.ts`)[exported];
+    trace.push([name, Object.getOwnPropertyNames(Object.getPrototypeOf(instance))]);
+  }
+  return trace;
+}
+it("binary and kernel modules stay lazy at import and retain prototype shape", async () =>
+  assert.deepEqual(await moduleLoad(false), await moduleLoad(true)));
+
+it("strict kernel host stop releases listeners without the facade", async () => {
+  const Effect = await import("effect/Effect");
+  const Layer = await import("effect/Layer");
+  const ManagedRuntime = await import("effect/ManagedRuntime");
+  const Scheduler = await import("effect/Scheduler");
+  let released = 0;
+  const load = loader(false, {});
+  const { makeKernelHost } = load("apps/desktop/src/main/lib/KernelHost.layer.ts");
+  const { KernelHost } = load("apps/desktop/src/main/lib/DesktopKernel.service.ts");
+  const runtime = ManagedRuntime.make(
+    Layer.effect(
+      KernelHost,
+      makeKernelHost(
+        Effect.sync(() => ({
+          owner: { stop: Effect.void },
+          releaseListeners: Effect.sync(() => {
+            released++;
+          }),
+        }))
+      )
+    ).pipe(Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield, true)))
+  );
+  const host = runtime.runSync(KernelHost);
+  runtime.runSync(host.initialize);
+  runtime.runSync(host.stop);
+  await runtime.dispose();
+  assert.equal(released, 1);
+});
+
+it("strict process redirect is opt-in and uses the raw layer", () => {
+  const plain = sourceLoader({});
+  const opted = sourceLoader({ $kStrictProcess: true });
+  const legacy = plain("packages/downloader-core-legacy/src/Process.layer.ts");
+  const strict = opted("packages/downloader-core-legacy/src/Process.layer.ts");
+  assert.equal(typeof legacy.makeProcessLayer, "function");
+  assert.equal(legacy.makeProcessLayer.name, "makeProcessLayer");
+  assert.match(String(strict.makeProcessLayer), /rawLayer/);
+  assert.doesNotMatch(String(legacy.makeProcessLayer), /rawLayer/);
+});
 /** Names of independent frozen-source qualification cases.
  * **Example** (Find a raw command case)
  * ```ts

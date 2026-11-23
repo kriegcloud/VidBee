@@ -6,7 +6,7 @@ import type {
 import type { TranscriptionExecutorOptions } from '@vidbee/transcription-legacy'
 import { runCloudTranscription } from '@vidbee/transcription-legacy/cloud-runner'
 import { app, BrowserWindow } from 'electron'
-import { ffmpegManager } from './ffmpeg-manager.compatibility'
+import { ffmpegManager } from './ffmpeg-manager'
 
 /** Validate an authenticated speech catalog before it controls prices and model selection in Settings. */
 export async function loadCloudTranscriptionModels(): Promise<CloudTranscriptionCatalog> {

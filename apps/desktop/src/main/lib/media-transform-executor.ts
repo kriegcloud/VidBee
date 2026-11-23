@@ -16,7 +16,7 @@ import {
   buildMediaTransformArgs,
   mediaTransformSchema
 } from '../../compatibility/shared/media-transform'
-import { ffmpegManager } from './ffmpeg-manager.compatibility'
+import { ffmpegManager } from './ffmpeg-manager'
 import { createKeyedCoalescer, PROGRESS_IPC_INTERVAL_MS } from './ipc-coalescer'
 import { probeLocalMedia } from './media-probe'
 

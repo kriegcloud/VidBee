@@ -47,16 +47,11 @@ export function sourceLoader(overrides = {}) {
   // production imports resolve the strict implementation at the original path.
   function load(relative, dependency = false) {
     if (!dependency) {
-      if (!overrides.$kOriginalEntries && relative === 'packages/downloader-core-legacy/src/Process.layer.ts') {
+      if (overrides.$kStrictProcess && relative === 'packages/downloader-core-legacy/src/Process.layer.ts') {
         const primitive = load(relative, true)
         const driver = load('packages/downloader-core/src/Process.driver.ts', true)
-        return {...primitive, makeProcessLayer: (...args) => driver.layer.pipe(Layer.provide(primitive.makeRawProcessPrimitiveLayer(...args)))}
+        return {...primitive, makeProcessLayer: (...args) => driver.rawLayer.pipe(Layer.provide(primitive.makeRawProcessPrimitiveLayer(...args)))}
       }
-      if (!overrides.$kOriginalEntries) for (const module of ['bundled-resources-path', 'browser-capture-sidecar-path', 'ytdlp-kernel-model', 'ytdlp-kernel-service', 'ytdlp-kernel-command', 'ytdlp-kernel-host', 'ytdlp-manager', 'ffmpeg-manager', 'gallery-dl-manager']) {
-        if (relative === `apps/desktop/src/main/lib/${module}.ts`) relative = `apps/desktop/src/main/lib/${module}.compatibility.ts`
-      }
-      if (!overrides.$kOriginalEntries && relative === 'apps/desktop/src/main/utils/path-helpers.ts') relative = 'apps/desktop/src/main/utils/path-helpers.compatibility.ts'
-
       if(relative==='apps/desktop/src/renderer/src/pages/Settings.tsx'){
         const {SettingsScreen}=load('apps/desktop/src/renderer/src/pages/SettingsScreen.tsx',true)
         const {settingsPanels}=load('apps/desktop/src/renderer/src/legacy/SettingsPanels.tsx',true)

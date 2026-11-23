@@ -20,6 +20,7 @@ import { layer as attachmentLayer } from "../src/QueueAttachment.layer.js";
 import { QueueAttachment } from "../src/QueueAttachment.service.js";
 import type { ExecutorContext } from "@vidbee/task-queue/Executor.model";
 import type { ExecutorSink } from "@vidbee/task-queue/TaskExecutor.service";
+import type { TaskQueueOptions } from "@vidbee/task-queue/TaskQueue.layer";
 import type { LegacyQueueRunners } from "../src/bridge/runtime.js";
 
 /**
@@ -35,11 +36,13 @@ import type { LegacyQueueRunners } from "../src/bridge/runtime.js";
  * @category testing
  * @since 0.0.0
  */
-export const makeOwner = () => {
+export const makeOwner = (options: TaskQueueOptions = { idleQueueKickMs: 0 }) => {
   let constructed = 0;
   let released = 0;
   let timers = 0;
-  const options = { idleQueueKickMs: 0 };
+  const pauseCalls: string[] = [];
+  let duringStart: ((context: ExecutorContext) => Effect.Effect<void>) | undefined;
+  const queueOptions = { idleQueueKickMs: 0, ...options };
   const dependencies = Layer.mergeAll(
     storeLayer,
     eventsLayer,
@@ -64,7 +67,8 @@ export const makeOwner = () => {
       startTime: Effect.fn("AttachmentFixture")(() => Effect.succeed(null)),
     }),
     Layer.succeed(TaskExecutor, {
-      run: Effect.fn("AttachmentFixture")((context: ExecutorContext, sink: ExecutorSink) => {
+      run: Effect.fn("AttachmentFixture")(function* (context: ExecutorContext, sink: ExecutorSink) {
+        if (duringStart !== undefined) yield* duringStart(context);
         const finish = sink.emit({
           type: "finish",
           taskId: context.taskId,
@@ -74,12 +78,17 @@ export const makeOwner = () => {
           stderrTail: "",
           result: { type: "cancelled" },
         });
-        return Effect.succeed({ cancel: Effect.fn("AttachmentFixture.cancel")(() => finish), pause: finish });
+        return {
+          cancel: Effect.fn("AttachmentFixture.cancel")(() => finish),
+          pause: Effect.sync(() => {
+            pauseCalls.push("pause");
+          }).pipe(Effect.andThen(finish)),
+        };
       }),
     })
   );
-  const queue = queueLayer(options).pipe(
-    Layer.provideMerge(internalLayers(options).pipe(Layer.provideMerge(dependencies)))
+  const queue = queueLayer(queueOptions).pipe(
+    Layer.provideMerge(internalLayers(queueOptions).pipe(Layer.provideMerge(dependencies)))
   );
   const counted = Layer.effect(
     TaskQueue,
@@ -115,6 +124,10 @@ export const makeOwner = () => {
     runners,
     attach,
     counts: () => ({ constructed, released, timers }),
+    pauseCalls: () => pauseCalls.slice(),
+    during(effect: (context: ExecutorContext) => Effect.Effect<void>) {
+      duringStart = effect;
+    },
     dispose: Effect.callback<void>((resume) => {
       runtime.dispose().then(
         () => resume(Effect.void),

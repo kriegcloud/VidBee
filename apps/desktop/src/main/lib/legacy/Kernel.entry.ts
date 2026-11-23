@@ -5,7 +5,6 @@ import * as fs from 'node:fs/promises'
 import path from 'node:path'
 import { Readable, Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
-import { ReadableStream as NodeReadableStream } from 'node:stream/web'
 import { runLegacyPromise, runLegacySync } from '@vidbee/task-queue-legacy/runtime'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
@@ -13,12 +12,12 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Scheduler from 'effect/Scheduler'
 import type { YtDlpKernelStatus } from '../../../shared/types'
 import { desktopKernelLayer } from '../DesktopKernel.layer'
+import { KernelOwner, KernelProcess, KernelRuntime } from '../DesktopKernel.service'
 import { KernelFailure } from '../Kernel.errors'
 import type { KernelPersistentStateInput } from '../Kernel.model'
 import { kernelFilesLayer } from '../KernelFiles.driver'
 import { kernelHttpLayer } from '../KernelHttp.driver'
 import { kernelProcessFromPrimitive } from '../KernelProcess.driver'
-import { KernelOwner, KernelProcess, KernelRuntime } from '../KernelRuntime.service'
 import { unwrapOriginal } from '../OriginalFailure.errors'
 import { kernelError } from './KernelRuntime.entry'
 import { stateDiagnostic } from './KernelStateDiagnostic.entry'
@@ -60,6 +59,9 @@ export interface YtDlpKernelServiceOptions {
   random?: () => number
   runCommand: KernelCommandRunner
 }
+// Fetch's body and Node's web stream types do not overlap. Pass the runtime
+// value through so Readable.fromWeb raises ERR_INVALID_ARG_TYPE itself.
+const fromWeb = Readable.fromWeb as (body: unknown) => ReturnType<typeof Readable.fromWeb>
 const silent: KernelLogger = {
   error: () => undefined,
   info: () => undefined,
@@ -107,6 +109,10 @@ export class YtDlpKernelService extends EventEmitter {
       stateDiagnostic,
       newAbortController: () => new AbortController(),
       abortTimeout: (controller) => controller.abort(new Error('Kernel update timed out')),
+      facadePrepare: Effect.promise(() => this.prepare()),
+      facadeCheck: Effect.sync(() => {
+        void this.checkForUpdates()
+      }),
       deliver: (effect) => {
         runLegacySync(runtime, effect, kernelError)
       },
@@ -141,6 +147,7 @@ export class YtDlpKernelService extends EventEmitter {
         ),
       rename: (from, to) => fs.rename(from, to),
       remove: (file) => fs.rm(file, { force: true, recursive: true }),
+      removeFile: (file) => fs.rm(file, { force: true }),
       chmod: (file) => fs.chmod(file, 0o755),
       hash: (file) => {
         const hash = createHash('sha256')
@@ -162,15 +169,8 @@ export class YtDlpKernelService extends EventEmitter {
           get hasBody() {
             return Boolean(response.body)
           },
-          copyTo: (file, signal) => {
-            const body = response.body
-            if (!(body instanceof NodeReadableStream)) {
-              return Promise.reject(
-                new TypeError('Kernel response body is not a Node readable stream')
-              )
-            }
-            return pipeline(Readable.fromWeb(body), createWriteStream(file), { signal })
-          }
+          copyTo: (file, signal) =>
+            pipeline(fromWeb(response.body), createWriteStream(file), { signal })
         }))
     )
     const processDriver =

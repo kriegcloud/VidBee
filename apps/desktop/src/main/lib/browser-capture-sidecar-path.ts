@@ -1,27 +1,8 @@
-import * as Effect from "effect/Effect";
-import { KernelFailure } from "./Kernel.errors.js";
-import type { BundledResourcesHost } from "./bundled-resources-path.js";
-/** Probes both historical sidecar locations in order using supplied synchronous primitives.
- * **Example** (Find a colocated sidecar)
- * ```ts
- * import * as A from "effect/Array"
- * import { resolveBrowserCaptureSidecarScript } from "./browser-capture-sidecar-path.js"
- * import * as Effect from "effect/Effect"
- * Effect.isEffect(resolveBrowserCaptureSidecarScript("/app", { join: (...parts) => A.join(parts, "/"), exists: () => true })) // => true
- * ```
- * @category utilities
- * @since 0.0.0
- */
-export const resolveBrowserCaptureSidecarScript = Effect.fnUntraced(function* (
-  moduleDir: string,
-  host: Pick<BundledResourcesHost, "join" | "exists">
-) {
-  const candidates = [
-    host.join(moduleDir, "browser-capture-sidecar.js"),
-    host.join(moduleDir, "../browser-capture-sidecar.js"),
-  ];
-  for (const candidate of candidates) if (host.exists(candidate)) return candidate;
-  return yield* KernelFailure.make({
-    legacyMessage: `Browser-capture sidecar bundle not found in ${moduleDir}; rebuild the desktop app`,
-  });
-});
+import { existsSync } from 'node:fs'
+import { join } from 'node:path'
+import { resolveBrowserCaptureSidecarScript as resolve } from './BrowserCaptureSidecar.service'
+import { runKernelSync } from './legacy/KernelRuntime.entry'
+export const resolveBrowserCaptureSidecarScript = (moduleDir: string): string =>
+  runKernelSync(
+    resolve(moduleDir, { exists: (file) => existsSync(file), join: (...parts) => join(...parts) })
+  )

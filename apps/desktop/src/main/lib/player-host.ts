@@ -4,7 +4,7 @@ import type { PlayerAttachInput, PlayerAttachResult } from '@shared/types/player
 import { app } from 'electron'
 import { isNativelyPlayableAudio } from '../../shared/utils/native-playable'
 import { scopedLoggers } from '../utils/logger'
-import { ffmpegManager } from './ffmpeg-manager.compatibility'
+import { ffmpegManager } from './ffmpeg-manager'
 import { preparePlayableMedia } from './playable-media'
 
 const logger = scopedLoggers.player

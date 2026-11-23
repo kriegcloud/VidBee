@@ -1,9 +1,9 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { BinaryOwners } from "./BinaryRuntime.service.js";
-import { makeFfmpegManager } from "./ffmpeg-manager.js";
-import { makeGalleryDlManager } from "./gallery-dl-manager.js";
-import { makeYtDlpManager } from "./ytdlp-manager.js";
+import { BinaryOwners } from "./DesktopBinaries.service.js";
+import { makeFfmpegManager } from "./Ffmpeg.service.js";
+import { makeGalleryDlManager } from "./Gallery.service.js";
+import { makeYtDlpManager } from "./YtDlp.service.js";
 /** Acquires one owner for each binary from the same qualified host inputs.
  * **Example** (Inspect binary composition)
  * ```ts

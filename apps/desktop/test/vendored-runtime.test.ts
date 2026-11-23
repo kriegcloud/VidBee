@@ -3,8 +3,8 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { isVendoredYtDlpBuild } from '../src/main/lib/bundled-resources-path.compatibility'
-import { YtDlpKernelService } from '../src/main/lib/ytdlp-kernel-service.compatibility'
+import { isVendoredYtDlpBuild } from '../src/main/lib/bundled-resources-path'
+import { YtDlpKernelService } from '../src/main/lib/ytdlp-kernel-service'
 
 for (const cachedVersion of ['2026.08.19', '2099.01.01']) {
   test(`vendored runtime overrides cached ${cachedVersion} without changing it`, async (t) => {

@@ -34988,35 +34988,7 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/src/main/lib/bundled-resources-path.compatibility.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/src/main/lib/browser-capture-sidecar-path.compatibility.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/src/main/utils/path-helpers.compatibility.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
       "file": "apps/desktop/src/main/lib/legacy/KernelRuntime.entry.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/src/main/lib/ytdlp-kernel-model.compatibility.ts",
       "package": "vidbee",
       "classification": "compatibility-owner",
       "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
@@ -35030,7 +35002,7 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/src/main/lib/KernelRuntime.service.ts",
+      "file": "apps/desktop/src/main/lib/DesktopKernel.service.ts",
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
@@ -35072,20 +35044,6 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/src/main/lib/ytdlp-kernel-service.compatibility.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/src/main/lib/ytdlp-kernel-command.compatibility.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
       "file": "apps/desktop/src/main/lib/legacy/KernelCommand.entry.ts",
       "package": "vidbee",
       "classification": "compatibility-owner",
@@ -35093,7 +35051,7 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/src/main/lib/BinaryRuntime.service.ts",
+      "file": "apps/desktop/src/main/lib/DesktopBinaries.service.ts",
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
@@ -35142,41 +35100,6 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/src/main/lib/ytdlp-manager.compatibility.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/src/main/lib/ffmpeg-manager.compatibility.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/src/main/lib/gallery-dl-manager.compatibility.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/src/main/lib/KernelHost.service.ts",
-      "package": "vidbee",
-      "classification": "active",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/src/main/lib/ytdlp-kernel-host.compatibility.ts",
-      "package": "vidbee",
-      "classification": "compatibility-owner",
-      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
-      "executable": true
-    },
-    {
       "file": "apps/desktop/src/main/lib/legacy/KernelHost.entry.ts",
       "package": "vidbee",
       "classification": "compatibility-owner",
@@ -35219,13 +35142,6 @@
       "executable": true
     },
     {
-      "file": "scripts/desktop-foundation/shared-typecheck.mjs",
-      "package": "vidbee-workspace",
-      "classification": "active",
-      "reason": "Candidate import-only typecheck projection preserves immutable frozen IPC source and exact type assertions after K facade promotion.",
-      "executable": true
-    },
-    {
       "file": "packages/browser-capture-legacy/src/PlatformPrimitives.entry.ts",
       "package": "@vidbee/browser-capture-legacy",
       "classification": "compatibility-owner",
@@ -35237,6 +35153,76 @@
       "package": "vidbee-workspace",
       "classification": "active",
       "reason": "Pinned-Node independent frozen-source K parity and physical-resource qualification entry, dispatched by Effect/Vitest.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Ffmpeg.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Gallery.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/YtDlp.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelHost.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelCommand.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelRelease.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BundledResources.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCaptureSidecar.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/utils/HomePath.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
       "executable": true
     }
   ]

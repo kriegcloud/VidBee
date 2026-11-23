@@ -3,14 +3,14 @@ import * as Context from "effect/Context";
 import type { DownloadRuntimeSettings } from "@vidbee/downloader-core";
 import type * as Effect from "effect/Effect";
 import type YTDlpWrap from "yt-dlp-wrap-plus";
-import type { BundledResourcesHost } from "./bundled-resources-path.js";
+import type { BundledResourcesHost } from "./BundledResources.service.js";
 import type { KernelFailure } from "./Kernel.errors.js";
 
-const $I = $DesktopId.create("main/lib/BinaryRuntime.service");
+const $I = $DesktopId.create("main/lib/DesktopBinaries.service");
 /** Captured binary primitives; all lookup, cache, activation and cookie policy stays strict.
  * **Example** (Request binary primitives)
  * ```ts
- * import { BinaryRuntime } from "./BinaryRuntime.service.js"
+ * import { BinaryRuntime } from "./DesktopBinaries.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(BinaryRuntime) // => true
  * ```
@@ -71,7 +71,7 @@ export interface GalleryBinary {
 /** Binary owners shared by strict and legacy entrypoints.
  * **Example** (Request existing owners)
  * ```ts
- * import { BinaryOwners } from "./BinaryRuntime.service.js"
+ * import { BinaryOwners } from "./DesktopBinaries.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(BinaryOwners) // => true
  * ```
@@ -90,7 +90,7 @@ export class BinaryOwners extends Context.Service<
 /** Activated yt-dlp owner used by its one compatibility runtime.
  * **Example** (Request yt-dlp)
  * ```ts
- * import { YtDlpOwner } from "./BinaryRuntime.service.js"
+ * import { YtDlpOwner } from "./DesktopBinaries.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(YtDlpOwner) // => true
  * ```
@@ -101,7 +101,7 @@ export class YtDlpOwner extends Context.Service<YtDlpOwner, YtDlpBinary>()($I`Yt
 /** Shipped ffmpeg owner used by its one compatibility runtime.
  * **Example** (Request ffmpeg)
  * ```ts
- * import { FfmpegOwner } from "./BinaryRuntime.service.js"
+ * import { FfmpegOwner } from "./DesktopBinaries.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(FfmpegOwner) // => true
  * ```
@@ -112,7 +112,7 @@ export class FfmpegOwner extends Context.Service<FfmpegOwner, FfmpegBinary>()($I
 /** Gallery discovery and argument owner used by its one compatibility runtime.
  * **Example** (Request gallery)
  * ```ts
- * import { GalleryOwner } from "./BinaryRuntime.service.js"
+ * import { GalleryOwner } from "./DesktopBinaries.service.js"
  * import * as Effect from "effect/Effect"
  * Effect.isEffect(GalleryOwner) // => true
  * ```

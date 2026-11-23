@@ -11,16 +11,13 @@ import * as Scheduler from 'effect/Scheduler'
 import { app } from 'electron'
 import { settingsManager } from '../../settings.compatibility'
 import { scopedLoggers } from '../../utils/logger'
-import {
-  isVendoredYtDlpBuild,
-  resolveBundledResourcesPath
-} from '../bundled-resources-path.compatibility'
-import { KernelHost } from '../KernelHost.service'
+import { isVendoredYtDlpBuild, resolveBundledResourcesPath } from '../bundled-resources-path'
+import { KernelHost } from '../DesktopKernel.service'
+import { makeKernelHost } from '../KernelHost.layer'
 import { readElectronLocaleHints } from '../system-locale'
-import { kernelCommandProcess, runKernelCommand } from '../ytdlp-kernel-command.compatibility'
-import { makeKernelHost } from '../ytdlp-kernel-host'
-import { YtDlpKernelService } from '../ytdlp-kernel-service.compatibility'
-import { ytdlpManager } from '../ytdlp-manager.compatibility'
+import { kernelCommandProcess, runKernelCommand } from '../ytdlp-kernel-command'
+import { YtDlpKernelService } from '../ytdlp-kernel-service'
+import { ytdlpManager } from '../ytdlp-manager'
 import { kernelError } from './KernelRuntime.entry'
 
 let facade: YtDlpKernelService | undefined
@@ -66,7 +63,7 @@ const create = Effect.sync(() => {
       platform: process.platform,
       runCommand: runKernelCommand
     },
-    kernelCommandProcess
+    kernelCommandProcess()
   )
   facade = current
   return {
@@ -76,26 +73,35 @@ const create = Effect.sync(() => {
     })
   }
 })
-const runtime = ManagedRuntime.make(
-  Layer.effect(KernelHost, makeKernelHost(create)).pipe(
-    Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield, true))
-  )
-)
-const host = runtime.runSync(KernelHost)
+let runtime: ManagedRuntime.ManagedRuntime<KernelHost, never> | undefined
+let host: typeof KernelHost.Service | undefined
+const kernelHostRuntime = () => {
+  if (runtime === undefined || host === undefined) {
+    runtime = ManagedRuntime.make(
+      Layer.effect(KernelHost, makeKernelHost(create)).pipe(
+        Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield, true))
+      )
+    )
+    host = runtime.runSync(KernelHost)
+  }
+  return { runtime, host }
+}
 export function initializeYtDlpKernelService(): YtDlpKernelService {
-  runLegacySync(runtime, host.initialize, kernelError)
+  const current = kernelHostRuntime()
+  runLegacySync(current.runtime, current.host.initialize, kernelError)
   if (facade === undefined) {
     throw new Error('yt-dlp kernel service is not initialized')
   }
   return facade
 }
 export function getYtDlpKernelService(): YtDlpKernelService {
-  runLegacySync(runtime, host.get, kernelError)
+  const current = kernelHostRuntime()
+  runLegacySync(current.runtime, current.host.get, kernelError)
   if (facade === undefined) {
     throw new Error('yt-dlp kernel service is not initialized')
   }
   return facade
 }
 export function stopYtDlpKernelService(): void {
-  runLegacySync(runtime, host.stop, kernelError)
+  facade?.stop()
 }

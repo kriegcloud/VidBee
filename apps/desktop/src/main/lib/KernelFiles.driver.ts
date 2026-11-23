@@ -1,8 +1,8 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { KernelFiles, KernelRuntime } from "./KernelRuntime.service.js";
+import { KernelFiles, KernelRuntime } from "./DesktopKernel.service.js";
 import { OriginalFailure } from "./OriginalFailure.errors.js";
-import type { KernelStat } from "./KernelRuntime.service.js";
+import type { KernelStat } from "./DesktopKernel.service.js";
 /** Native filesystem and parser primitives only; policy lives in the kernel owner.
  * @category services
  * @since 0.0.0
@@ -17,6 +17,7 @@ export interface KernelFilePrimitives {
   readonly parse: (text: string) => unknown;
   readonly read: (path: string) => Promise<string>;
   readonly remove: (path: string) => Promise<void>;
+  readonly removeFile: (path: string) => Promise<void>;
   readonly rename: (from: string, to: string) => Promise<void>;
   readonly stat: (path: string) => Promise<KernelStat>;
   readonly stringify: (value: unknown) => string;
@@ -71,6 +72,9 @@ export const kernelFilesLayer = (native: KernelFilePrimitives) =>
         ),
         remove: Effect.fn("KernelFiles.primitive")((path: string) =>
           Effect.tryPromise({ try: () => native.remove(path), catch: fail("remove") }).pipe(Effect.uninterruptible)
+        ),
+        removeFile: Effect.fn("KernelFiles.primitive")((path: string) =>
+          Effect.tryPromise({ try: () => native.removeFile(path), catch: fail("remove") }).pipe(Effect.uninterruptible)
         ),
         chmod: Effect.fn("KernelFiles.primitive")((path: string) =>
           Effect.tryPromise({ try: () => native.chmod(path), catch: fail("chmod") }).pipe(Effect.uninterruptible)

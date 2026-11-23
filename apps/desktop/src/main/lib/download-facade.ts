@@ -68,7 +68,7 @@ import { cancelledPartTargets, deleteCancelledDownloadParts } from './cancelled-
 import { toSharedSettings } from './command-utils'
 import { hydrateDownloadMetadata } from './download-metadata'
 import { shouldSurfaceQueuedDownload } from './download-queue-events'
-import { galleryDlManager } from './gallery-dl-manager.compatibility'
+import { galleryDlManager } from './gallery-dl-manager'
 import { applyAutoVideoDownloadPath } from './path-resolver'
 import { projectProgressForRenderer, projectTaskForRenderer } from './projection'
 import { getSocialProfileManager } from './social-profile-manager'

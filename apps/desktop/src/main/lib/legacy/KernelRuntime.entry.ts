@@ -8,8 +8,14 @@ import * as Scheduler from 'effect/Scheduler'
 import { KernelFailure } from '../Kernel.errors'
 import { unwrapOriginal } from '../OriginalFailure.errors'
 
-const runtime = ManagedRuntime.make(Layer.succeed(Scheduler.PreventSchedulerYield, true))
-runtime.runSync(Effect.void)
+let runtime: ManagedRuntime.ManagedRuntime<never, never> | undefined
+const kernelRuntime = (): ManagedRuntime.ManagedRuntime<never, never> => {
+  if (runtime === undefined) {
+    runtime = ManagedRuntime.make(Layer.succeed(Scheduler.PreventSchedulerYield, true))
+    runtime.runSync(Effect.void)
+  }
+  return runtime
+}
 export const kernelError = (cause: Cause.Cause<unknown>): unknown => {
   const error = unwrapOriginal(Cause.squash(cause))
   if (error instanceof ProcessHostFailure) {
@@ -18,6 +24,6 @@ export const kernelError = (cause: Cause.Cause<unknown>): unknown => {
   return error instanceof KernelFailure ? new Error(error.legacyMessage) : error
 }
 export const runKernelSync = <A, E>(effect: Effect.Effect<A, E>): A =>
-  runLegacySync(runtime, effect, kernelError)
+  runLegacySync(kernelRuntime(), effect, kernelError)
 export const runKernelPromise = <A, E>(effect: Effect.Effect<A, E>): Promise<A> =>
-  runLegacyPromise(runtime, effect, kernelError)
+  runLegacyPromise(kernelRuntime(), effect, kernelError)

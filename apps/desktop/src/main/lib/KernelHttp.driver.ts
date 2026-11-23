@@ -1,6 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { KernelHttp, KernelRuntime } from "./KernelRuntime.service.js";
+import { KernelHttp, KernelRuntime } from "./DesktopKernel.service.js";
 import { OriginalFailure } from "./OriginalFailure.errors.js";
 /** Acquired native response and body-copy primitive, without status or retry policy.
  * @category services
