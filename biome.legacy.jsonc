@@ -287,6 +287,10 @@
       "!**/src/shared/utils/native-playable.ts",
       "!**/src/shared/utils/pending-download.ts",
       "!**/src/shared/utils/video-info-metadata.ts",
+      "!**/src/main/lib/DesktopPowerSave.entry.ts",
+      "!**/src/main/lib/DesktopPowerSave.layer.ts",
+      "!**/src/main/lib/LocalMediaDialog.model.ts",
+      "!**/test/desktop-power-save.spec.ts",
       "!**/test/downloads-contract-census.spec.ts",
       "!out",
       "!build"

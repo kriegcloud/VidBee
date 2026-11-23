@@ -6085,6 +6085,20 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/desktop-power-save-parity.test.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 P legacy parity lock for today's power-save trace and dialog values.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-power-save.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 P strict dialog and power-save proofs.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/fixtures/onlyfans/README.md",
       "package": "vidbee",
       "classification": "data",
@@ -35380,6 +35394,20 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 P power-save entry. Synchronous blocker steps stay outside the layer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 P power-save layer. Scan, transition subscription and cleanup follow the legacy guard.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/DesktopPowerSave.service.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -35433,6 +35461,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalMediaDialog.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 P pure local-media dialog filters and extension classification.",
       "executable": true
     },
     {
