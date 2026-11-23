@@ -203,13 +203,22 @@ const catalogPlatform = (catalog: ProfileCategoryCatalog, platform: string): boo
   return A.some(R.keys(catalog), (candidate) => candidate === key);
 };
 
+const CATALOG_ENTRY_MUST_BE_ARRAY = "Profile category catalog entries must be arrays.";
+
+const isCatalogEntry = (offered: ReadonlyArray<string> | undefined): offered is ReadonlyArray<string> =>
+  A.isArray(offered);
+
+const catalogEntry = (offered: ReadonlyArray<string> | undefined): ReadonlyArray<string> => {
+  if (isCatalogEntry(offered)) return offered;
+  throw new TypeError(CATALOG_ENTRY_MUST_BE_ARRAY);
+};
+
 const filterOffered = (
   offered: ReadonlyArray<string> | undefined,
   categories: { readonly includes: (category: string) => boolean }
-): Array<string> => Reflect.apply(A.filter, undefined, [offered, (category: string) => categories.includes(category)]);
+): Array<string> => A.filter(catalogEntry(offered), (category) => categories.includes(category));
 
-const spreadOffered = (offered: ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
-  Reflect.apply((entry: ReadonlyArray<string>) => [...entry], undefined, [offered]);
+const spreadOffered = (offered: ReadonlyArray<string> | undefined): ReadonlyArray<string> => [...catalogEntry(offered)];
 
 /**
  * Keeps requested profile categories in catalog order.
@@ -220,7 +229,7 @@ const spreadOffered = (offered: ReadonlyArray<string> | undefined): ReadonlyArra
  * An empty selection fails with {@link CATEGORY_REQUIRED_MESSAGE}. The returned category array is a
  * new array. This reads `categories` with the same `includes` call the desktop layer used, including
  * a string substring check and a thrown `TypeError` when `includes` cannot be called. A catalog value
- * that is missing is passed to `A.filter`, which throws that call's `TypeError`.
+ * that is not an array throws a `TypeError` owned by this package. An array is filtered with `A.filter`.
  *
  * **Example** (Keep catalog order)
  *
@@ -285,8 +294,8 @@ const categoriesAfterSpread = (
  * **Details**
  *
  * Reads `platform` once, then spreads the input before reading `categories` again. A nullish
- * category list spreads the catalog value and throws that spread's `TypeError` when the value is
- * missing. Profile creates
+ * category list spreads the catalog value. A catalog value that is not an array throws a `TypeError`
+ * owned by this package. Profile creates
  * replace categories with the catalog-ordered selection, force `onlyDownloadLatest` off, and replace
  * keywords with a new empty array. Feed creates keep the spread keywords and replace categories with
  * a new empty array. An empty profile selection returns before producing a create input.

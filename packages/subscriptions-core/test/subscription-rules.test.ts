@@ -156,8 +156,14 @@ const portedSelect = (platform, categories, catalog) => selectProfileCategories(
 const portedNormalizeLast = (input, catalog) => normalizeSubscriptionCreate(catalog)(input);
 const portedInterpretLast = (existing, patch, catalog) => interpretSubscriptionUpdate(patch, catalog)(existing);
 const portedSelectLast = (platform, categories, catalog) => selectProfileCategories(categories, catalog)(platform);
-const hostFilterThrow = () => capture(() => A.filter(undefined, () => true));
-const hostSpreadThrow = () => capture(() => [...undefined]);
+const captureError = (run) => {
+  try {
+    run();
+    return undefined;
+  } catch (error) {
+    return error;
+  }
+};
 const probeEffects = (run) => {
   let timers = 0;
   let intervals = 0;
@@ -196,8 +202,7 @@ globalThis.oracle = {
   portedNormalizeLast,
   portedInterpretLast,
   portedSelectLast,
-  hostFilterThrow,
-  hostSpreadThrow,
+  captureError,
   probeEffects,
   baseCatalog: PROFILE_SUBSCRIPTION_CATEGORIES,
 };
@@ -234,8 +239,7 @@ const callPortedSelect = readOracle("portedSelect");
 const callPortedNormalizeLast = readOracle("portedNormalizeLast");
 const callPortedInterpretLast = readOracle("portedInterpretLast");
 const callPortedSelectLast = readOracle("portedSelectLast");
-const callHostFilterThrow = readOracle("hostFilterThrow");
-const callHostSpreadThrow = readOracle("hostSpreadThrow");
+const callCaptureError = readOracle("captureError");
 const callProbe = readOracle("probeEffects");
 if (
   typeof callNormalize !== "function" ||
@@ -249,8 +253,7 @@ if (
   typeof callPortedNormalizeLast !== "function" ||
   typeof callPortedInterpretLast !== "function" ||
   typeof callPortedSelectLast !== "function" ||
-  typeof callHostFilterThrow !== "function" ||
-  typeof callHostSpreadThrow !== "function" ||
+  typeof callCaptureError !== "function" ||
   typeof callProbe !== "function"
 )
   throw new Error("frozen oracle exports were not functions");
@@ -379,6 +382,11 @@ it("matches the frozen desktop rules for values, order, reads, and empty selecti
   const frozenNull = frozenNormalize({ ...instagram, categories: null });
   const portedNull = unwrapNormalize(portedNormalize({ ...instagram, categories: null }, baseCatalog));
   compare(frozenNull, portedNull, "null-categories");
+  const frozenEmptyCategories = frozenNormalize({ ...instagram, categories: "" });
+  const portedEmptyCategories = portedNormalize({ ...instagram, categories: "" }, baseCatalog);
+  compare(frozenEmptyCategories, portedEmptyCategories, "empty-string-categories-create");
+  assert.strictEqual(tagOf(portedEmptyCategories), "InvalidCategorySelection");
+  assert.strictEqual(isRecord(portedEmptyCategories) && portedEmptyCategories.legacyMessage, CATEGORY_REQUIRED_MESSAGE);
 
   const frozenInvalid = frozenNormalize({ ...instagram, categories: ["missing"] });
   const portedInvalid = portedNormalize({ ...instagram, categories: ["missing"] }, baseCatalog);
@@ -571,6 +579,30 @@ it("matches the frozen desktop rules for values, order, reads, and empty selecti
   assert.strictEqual(frozenCategoryReads, portedCategoryReads, "category-read-parity");
   assert.strictEqual(portedCategoryReads, 1, "category-read-once");
 
+  const presentCategoryReads = (run: (patch: object) => unknown): number => {
+    let reads = 0;
+    const patch = new Proxy(
+      { categories: "", checkIntervalMs: 1, title: "Morning" },
+      {
+        get(target, property, receiver) {
+          if (property === "categories") reads += 1;
+          return Reflect.get(target, property, receiver);
+        },
+      }
+    );
+    run(patch);
+    return reads;
+  };
+  const frozenPresentReads = presentCategoryReads((patch) =>
+    frozenInterpret({ platform: "youtube" }, patch, baseCatalog)
+  );
+  const portedPresentReads = presentCategoryReads((patch) =>
+    portedInterpret({ platform: "youtube" }, patch, baseCatalog)
+  );
+  assert.strictEqual(frozenPresentReads, portedPresentReads, "present-falsy-category-read-parity");
+  // The guard reads `categories` twice. The rest copy reads it a third time. Swapping the `&&` reads it once before that copy.
+  assert.strictEqual(portedPresentReads, 3, "present-falsy-category-reads");
+
   const catalogReads = (categories: unknown): number => {
     let reads = 0;
     const catalog = new Proxy(
@@ -609,19 +641,25 @@ it("matches the frozen desktop rules for values, order, reads, and empty selecti
     return reads;
   };
   assert.strictEqual(holeReads(), 1, "catalog-hole-read-once");
-  compare(
-    callHostFilterThrow(),
-    frozenCapture(() => portedSelect("instagram", { includes: () => true }, { instagram: undefined })),
+  const ownedCatalogTypeError = "Profile category catalog entries must be arrays.";
+  const assertOwnedTypeError = (run: () => unknown, label: string): void => {
+    const error: unknown = callCaptureError(run);
+    assert.strictEqual(error instanceof TypeError, true, label);
+    assert.strictEqual(Object.getPrototypeOf(error), TypeError.prototype, `${label}.prototype`);
+    if (!(error instanceof TypeError)) return;
+    assert.strictEqual(error.name, "TypeError", `${label}.name`);
+    assert.strictEqual(error.message, ownedCatalogTypeError, `${label}.message`);
+  };
+  assertOwnedTypeError(
+    () => portedSelect("instagram", { includes: () => true }, { instagram: undefined }),
     "filter-hole"
   );
-  compare(
-    callHostSpreadThrow(),
-    frozenCapture(() =>
+  assertOwnedTypeError(
+    () =>
       portedNormalize(
         { sourceUrl: "https://example.test/ig", feedUrl: "vidbee-profile:ig", platform: "instagram" },
         { instagram: undefined }
-      )
-    ),
+      ),
     "spread-hole"
   );
 });

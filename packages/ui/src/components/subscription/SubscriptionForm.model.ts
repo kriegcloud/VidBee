@@ -1,5 +1,6 @@
 import { isProfilePlatform, type ProfilePlatform } from "@vidbee/subscriptions-core/types"
 import * as A from "effect/Array"
+import { dual } from "effect/Function"
 import * as Predicate from "effect/Predicate"
 
 /**
@@ -112,12 +113,8 @@ export const detectProfile = (resolved: unknown): DetectedProfile | null => {
   if (A.isArray(resolved.availableCategories) === false) {
     return null
   }
-  const platform = resolved.platform
-  if (isProfilePlatformValue(platform) === false) {
-    return null
-  }
   return {
-    platform,
+    platform: resolved.platform,
     owner: Predicate.isString(resolved.profileOwner) ? resolved.profileOwner : "",
     availableCategories: stringEntries(resolved.availableCategories),
   }
@@ -170,6 +167,50 @@ export const checkIntervalIsCustom = (checkIntervalMs: unknown): boolean => {
  */
 export const checkIntervalChoice = (checkIntervalMs: unknown): string =>
   checkIntervalIsCustom(checkIntervalMs) ? String(checkIntervalMs) : CHECK_INTERVAL_DEFAULT
+
+/**
+ * Chooses the interval select value with the frozen dialog's two reads.
+ *
+ * **Details**
+ *
+ * Edit mode reads `checkIntervalMs` for truthiness and, when that read is truthy, reads it
+ * again for `String`. Add mode and a missing subscription do not read it. A falsy read stays
+ * on the default and is not read again. The save branch still passes one read to
+ * {@link checkIntervalIsCustom}.
+ *
+ * **Example** (Show a stored hour)
+ *
+ * ```ts
+ * import { strictEqual } from "node:assert"
+ * import { checkIntervalDisplay } from "./SubscriptionForm.model.ts"
+ *
+ * strictEqual(checkIntervalDisplay("edit", { checkIntervalMs: 3_600_000 }), "3600000")
+ * ```
+ *
+ * @category constructors
+ * @since 0.0.0
+ */
+export const checkIntervalDisplay: {
+  (
+    subscription: { readonly checkIntervalMs?: unknown } | null | undefined
+  ): (mode: string) => string
+  (
+    mode: string,
+    subscription: { readonly checkIntervalMs?: unknown } | null | undefined
+  ): string
+} = dual(
+  2,
+  (mode: string, subscription: { readonly checkIntervalMs?: unknown } | null | undefined): string => {
+    if (mode !== "edit" || subscription === undefined || subscription === null) {
+      return CHECK_INTERVAL_DEFAULT
+    }
+    const custom = Boolean(subscription.checkIntervalMs)
+    if (custom) {
+      return String(subscription.checkIntervalMs)
+    }
+    return CHECK_INTERVAL_DEFAULT
+  }
+)
 
 /**
  * Reports whether a detect-timer ref currently holds a running timer.

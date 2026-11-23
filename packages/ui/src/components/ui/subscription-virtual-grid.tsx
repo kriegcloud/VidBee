@@ -56,8 +56,12 @@ const jsonKeyPart = (value: string | undefined): string => {
   return `${encoded}"`
 }
 
+/** Formats a column count the way JSON.stringify formats a number, including non-finite values. */
+const jsonColumn = (columns: number): string => (Number.isFinite(columns) ? String(columns) : 'null')
+
 /**
  * Builds the virtual-row key `JSON.stringify([columns, subscriptionId, itemId])` would build.
+ * A non-finite column is `null`.
  *
  * **Example** (Escape an unpaired surrogate)
  *
@@ -77,7 +81,7 @@ export const subscriptionGridRowKey: {
 } = dual(
   3,
   (columns: number, subscriptionId: string | undefined, itemId: string | undefined): string =>
-    `[${columns},${jsonKeyPart(subscriptionId)},${jsonKeyPart(itemId)}]`
+    `[${jsonColumn(columns)},${jsonKeyPart(subscriptionId)},${jsonKeyPart(itemId)}]`
 )
 
 const GRID_GAP = 16

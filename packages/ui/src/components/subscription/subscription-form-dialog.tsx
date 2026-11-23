@@ -22,7 +22,7 @@ import { toast } from 'sonner'
 import { cn } from '../../lib/cn'
 import {
   CHECK_INTERVAL_DEFAULT,
-  checkIntervalChoice,
+  checkIntervalDisplay,
   checkIntervalIsCustom,
   detectProfile,
   type DetectedProfile
@@ -244,9 +244,7 @@ export function SubscriptionFormDialog({
       (mode === 'edit' ? subscription?.downloadContainer : undefined) ?? defaultDownloadContainer
     )
 
-    setCheckInterval(
-      mode === 'edit' ? checkIntervalChoice(subscription?.checkIntervalMs) : DEFAULT_INTERVAL
-    )
+    setCheckInterval(checkIntervalDisplay(mode, subscription))
     if (
       mode === 'edit' &&
       subscription?.sourceKind === 'profile' &&
