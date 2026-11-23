@@ -1,10 +1,16 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { browserCaptureCdp } from '../golden/browser-capture-cdp.mjs'
+import {
+  assertPackagedInputsReadOnly,
+  comparePackaged,
+  verifyPackagedInputs
+} from './packaged-fixtures.mjs'
 export function assertPackagedContainment() {
   assert(
     process.env.VIDBEE_SUBSCRIPTIONS_HOST_NAMESPACES,
@@ -25,6 +31,9 @@ export function assertPackagedContainment() {
 }
 export async function observePackage(runDir) {
   assertPackagedContainment()
+  const fixtureDirectory = fileURLToPath(new URL('./', import.meta.url))
+  assertPackagedInputsReadOnly(fixtureDirectory)
+  verifyPackagedInputs(fixtureDirectory)
   const requests = []
   const server = http.createServer((req, res) => {
     requests.push(req.url)
@@ -76,9 +85,6 @@ export async function observePackage(runDir) {
     assert.equal(result.updated.quality, 'retained-quality')
     assert(result.missingUndefined && result.refreshUndefined && result.removed && result.gone)
     assert.equal(result.queueMissing, false)
-    const expected = JSON.parse(
-      await readFile(new URL('./packaged.expected.json', import.meta.url), 'utf8')
-    )
     const normalized = structuredClone(result)
     for (const event of normalized.events) {
       for (const row of event) {
@@ -87,11 +93,7 @@ export async function observePackage(runDir) {
         }
       }
     }
-    assert.deepEqual(
-      { result: normalized, requests },
-      expected,
-      'Frozen packaged subscription observation differs'
-    )
+    comparePackaged(fixtureDirectory, 'packaged.expected.json', { result: normalized, requests })
     await writeFile(
       path.join(runDir, 'packaged-subscriptions-observation.json'),
       `${JSON.stringify({ result, requests }, null, 2)}\n`

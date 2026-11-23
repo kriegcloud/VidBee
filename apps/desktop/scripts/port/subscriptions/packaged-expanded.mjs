@@ -1,14 +1,23 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import fs from 'node:fs'
-import { readFile, writeFile } from 'node:fs/promises'
+import { writeFile } from 'node:fs/promises'
 import http from 'node:http'
 import path from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { browserCaptureCdp } from '../golden/browser-capture-cdp.mjs'
 import { nativeExternalHost } from './native-cdp.mjs'
+import {
+  assertPackagedInputsReadOnly,
+  comparePackaged,
+  verifyPackagedInputs
+} from './packaged-fixtures.mjs'
 import { assertPackagedContainment } from './packaged-observe.mjs'
 export async function observeExpandedPackage(runDir) {
   assertPackagedContainment()
+  const fixtureDirectory = fileURLToPath(new URL('./', import.meta.url))
+  assertPackagedInputsReadOnly(fixtureDirectory)
+  verifyPackagedInputs(fixtureDirectory)
   const requests = [],
     held = new Map(),
     rows = []
@@ -428,15 +437,7 @@ export async function observeExpandedPackage(runDir) {
       path.join(runDir, 'packaged-expanded-observation.json'),
       `${JSON.stringify(observation, null, 2)}\n`
     )
-    if (!process.env.VIDBEE_SUBSCRIPTIONS_RECORD_EXPANDED) {
-      assert.deepEqual(
-        observation,
-        JSON.parse(
-          await readFile(new URL('./packaged-expanded.expected.json', import.meta.url), 'utf8')
-        ),
-        'Frozen expanded packaged observation differs'
-      )
-    }
+    comparePackaged(fixtureDirectory, 'packaged-expanded.expected.json', observation)
     console.log(
       'Expanded packaged subscriptions: edit/reopen, toggles, new feed/all responses, held removal/reload PASS'
     )

@@ -1,0 +1,1581 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        ["linked", ["array", ["a", "b", "a", "c", "b"]]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              ["array", ["migrate"]],
+              ["array", ["remove"]],
+              ["array", ["cancel", "a"]],
+              ["array", ["cancel", "b"]],
+              ["array", ["cancel", "a"]],
+              ["array", ["cancel", "c"]],
+              ["array", ["cancel", "b"]],
+              [
+                "array",
+                [
+                  "page",
+                  [
+                    "object",
+                    [
+                      ["groupKey", "sub"],
+                      ["limit", ["number", "200"]],
+                      ["cursor", null]
+                    ]
+                  ]
+                ]
+              ],
+              ["array", ["cancel", "c"]],
+              ["array", ["cancel", "a"]],
+              ["array", ["cancel", "c"]],
+              [
+                "array",
+                [
+                  "page",
+                  [
+                    "object",
+                    [
+                      ["groupKey", "sub"],
+                      ["limit", ["number", "200"]],
+                      ["cursor", "second"]
+                    ]
+                  ]
+                ]
+              ],
+              ["array", ["cancel", "b"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["linked", ["array", ["a", "b"]]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              ["array", ["migrate"]],
+              ["array", ["remove"]],
+              ["array", ["cancel", "a"]],
+              ["array", ["cancel", "b"]],
+              [
+                "array",
+                [
+                  "page",
+                  [
+                    "object",
+                    [
+                      ["groupKey", "sub"],
+                      ["limit", ["number", "200"]],
+                      ["cursor", null]
+                    ]
+                  ]
+                ]
+              ],
+              ["array", ["cancel", "c"]],
+              ["array", ["cancel", "a"]],
+              ["array", ["cancel", "c"]],
+              [
+                "array",
+                [
+                  "page",
+                  [
+                    "object",
+                    [
+                      ["groupKey", "sub"],
+                      ["limit", ["number", "200"]],
+                      ["cursor", "second"]
+                    ]
+                  ]
+                ]
+              ],
+              ["array", ["cancel", "b"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["linked", ["array", ["", ["undefined"], null, "b", "a"]]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              ["array", ["migrate"]],
+              ["array", ["remove"]],
+              ["array", ["cancel", "b"]],
+              ["array", ["cancel", "a"]],
+              [
+                "array",
+                [
+                  "page",
+                  [
+                    "object",
+                    [
+                      ["groupKey", "sub"],
+                      ["limit", ["number", "200"]],
+                      ["cursor", null]
+                    ]
+                  ]
+                ]
+              ],
+              ["array", ["cancel", "c"]],
+              ["array", ["cancel", "a"]],
+              ["array", ["cancel", "c"]],
+              [
+                "array",
+                [
+                  "page",
+                  [
+                    "object",
+                    [
+                      ["groupKey", "sub"],
+                      ["limit", ["number", "200"]],
+                      ["cursor", "second"]
+                    ]
+                  ]
+                ]
+              ],
+              ["array", ["cancel", "b"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "equal-time-encounters"],
+        [
+          "value",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "subscription",
+                    [
+                      "object",
+                      [
+                        ["id", "two"],
+                        [
+                          "items",
+                          [
+                            "array",
+                            [
+                              [
+                                "object",
+                                [["id", "m"], ["publishedAt", ["number", "5"]]]
+                              ],
+                              [
+                                "object",
+                                [
+                                  ["id", "new"],
+                                  ["publishedAt", ["number", "6"]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "item",
+                    [
+                      "object",
+                      [["id", "new"], ["publishedAt", ["number", "6"]]]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "subscription",
+                    [
+                      "object",
+                      [
+                        ["id", "one"],
+                        [
+                          "items",
+                          [
+                            "array",
+                            [
+                              [
+                                "object",
+                                [["id", "a"], ["publishedAt", ["number", "5"]]]
+                              ],
+                              [
+                                "object",
+                                [["id", "z"], ["publishedAt", ["number", "5"]]]
+                              ],
+                              [
+                                "object",
+                                [["id", "a"], ["publishedAt", ["number", "5"]]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "item",
+                    ["object", [["id", "a"], ["publishedAt", ["number", "5"]]]]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "subscription",
+                    [
+                      "object",
+                      [
+                        ["id", "one"],
+                        [
+                          "items",
+                          [
+                            "array",
+                            [
+                              [
+                                "object",
+                                [["id", "a"], ["publishedAt", ["number", "5"]]]
+                              ],
+                              [
+                                "object",
+                                [["id", "z"], ["publishedAt", ["number", "5"]]]
+                              ],
+                              [
+                                "object",
+                                [["id", "a"], ["publishedAt", ["number", "5"]]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "item",
+                    ["object", [["id", "z"], ["publishedAt", ["number", "5"]]]]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "subscription",
+                    [
+                      "object",
+                      [
+                        ["id", "one"],
+                        [
+                          "items",
+                          [
+                            "array",
+                            [
+                              [
+                                "object",
+                                [["id", "a"], ["publishedAt", ["number", "5"]]]
+                              ],
+                              [
+                                "object",
+                                [["id", "z"], ["publishedAt", ["number", "5"]]]
+                              ],
+                              [
+                                "object",
+                                [["id", "a"], ["publishedAt", ["number", "5"]]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "item",
+                    ["object", [["id", "a"], ["publishedAt", ["number", "5"]]]]
+                  ]
+                ]
+              ],
+              [
+                "object",
+                [
+                  [
+                    "subscription",
+                    [
+                      "object",
+                      [
+                        ["id", "two"],
+                        [
+                          "items",
+                          [
+                            "array",
+                            [
+                              [
+                                "object",
+                                [["id", "m"], ["publishedAt", ["number", "5"]]]
+                              ],
+                              [
+                                "object",
+                                [
+                                  ["id", "new"],
+                                  ["publishedAt", ["number", "6"]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "item",
+                    ["object", [["id", "m"], ["publishedAt", ["number", "5"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "normalize-and-first-duplicate"],
+        [
+          "normalized",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "a"],
+                  ["url", "a"],
+                  ["title", "a"],
+                  ["publishedAt", ["number", "5"]],
+                  ["thumbnail", ["undefined"]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  ["id", "z"],
+                  ["url", "z"],
+                  ["title", "z"],
+                  ["publishedAt", ["number", "5"]],
+                  ["thumbnail", ["undefined"]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  ["id", "a"],
+                  ["url", "a"],
+                  ["title", "a"],
+                  ["publishedAt", ["number", "5"]],
+                  ["thumbnail", ["undefined"]]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "deduped",
+          [
+            "array",
+            [
+              ["object", [["id", "a"], ["value", "first"]]],
+              ["object", [["id", "z"], ["value", "middle"]]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaThumbnail"],
+        ["prefix", ["array", []]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaThumbnail"],
+        ["prefix", ["array", [["undefined"]]]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaThumbnail"],
+        ["prefix", ["array", [null]]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaThumbnail"],
+        ["prefix", ["array", [["object", [["url", ""]]]]]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaThumbnail"],
+        [
+          "prefix",
+          [
+            "array",
+            [
+              ["undefined"],
+              null,
+              ["object", [["url", ""]]],
+              ["object", [["url", ""], ["type", "image/png"]]]
+            ]
+          ]
+        ],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "enclosure"],
+        ["prefix", ["array", []]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "enclosure"],
+        ["prefix", ["array", [["undefined"]]]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "enclosure"],
+        ["prefix", ["array", [null]]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "enclosure"],
+        ["prefix", ["array", [["object", [["url", ""]]]]]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "enclosure"],
+        [
+          "prefix",
+          [
+            "array",
+            [
+              ["undefined"],
+              null,
+              ["object", [["url", ""]]],
+              ["object", [["url", ""], ["type", "image/png"]]]
+            ]
+          ]
+        ],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaContent"],
+        ["prefix", ["array", []]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaContent"],
+        ["prefix", ["array", [["undefined"]]]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaContent"],
+        ["prefix", ["array", [null]]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaContent"],
+        ["prefix", ["array", [["object", [["url", ""]]]]]],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["field", "mediaContent"],
+        [
+          "prefix",
+          [
+            "array",
+            [
+              ["undefined"],
+              null,
+              ["object", [["url", ""]]],
+              ["object", [["url", ""], ["type", "image/png"]]]
+            ]
+          ]
+        ],
+        ["raw", "valid"],
+        ["typed", "valid"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["href", ""],
+        ["raw", "https://fixture.invalid/valid.jpg"],
+        ["typed", "https://fixture.invalid/valid.jpg"],
+        ["cover", "https://fixture.invalid/valid.jpg"],
+        ["typedCover", "https://fixture.invalid/valid.jpg"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["href", " "],
+        ["raw", "https://fixture.invalid/valid.jpg"],
+        ["typed", "https://fixture.invalid/valid.jpg"],
+        ["cover", "https://fixture.invalid/valid.jpg"],
+        ["typedCover", "https://fixture.invalid/valid.jpg"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["href", ["undefined"]],
+        ["raw", "https://fixture.invalid/valid.jpg"],
+        ["typed", "https://fixture.invalid/valid.jpg"],
+        ["cover", "https://fixture.invalid/valid.jpg"],
+        ["typedCover", "https://fixture.invalid/valid.jpg"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["href", null],
+        ["raw", "https://fixture.invalid/valid.jpg"],
+        ["typed", "https://fixture.invalid/valid.jpg"],
+        ["cover", "https://fixture.invalid/valid.jpg"],
+        ["typedCover", "https://fixture.invalid/valid.jpg"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "x"],
+        ["first", ""],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], ""]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "x"],
+        ["first", ["undefined"]],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], ""]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "x"],
+        ["first", null],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], null]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "x"],
+        ["first", ["number", "0"]],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              [
+                "array",
+                ["fulfilled", ["number", "4"], ["array", ["number", "0"]]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "x"],
+        ["first", false],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], false]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "x"],
+        ["first", "first"],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], "first"]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "tiktok"],
+        ["first", ""],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], ""]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "tiktok"],
+        ["first", ["undefined"]],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], ""]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "tiktok"],
+        ["first", null],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], null]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "tiktok"],
+        ["first", ["number", "0"]],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              [
+                "array",
+                ["fulfilled", ["number", "4"], ["array", ["number", "0"]]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "tiktok"],
+        ["first", false],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], false]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "tiktok"],
+        ["first", "first"],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], "first"]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["social-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "ids"]],
+              ["array", ["read", "ids", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "instagram"],
+        ["first", ""],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], ""]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "sourceUrl"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "inspector", "get"]],
+              ["array", ["read", "inspection-result", "inspection"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["instagram-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "tasks"]],
+              ["array", ["read", "tasks", "0"]],
+              ["array", ["read", "first-task", "downloadId"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "instagram"],
+        ["first", ["undefined"]],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], ""]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "sourceUrl"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "inspector", "get"]],
+              ["array", ["read", "inspection-result", "inspection"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["instagram-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "tasks"]],
+              ["array", ["read", "tasks", "0"]],
+              ["array", ["read", "first-task", "downloadId"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "instagram"],
+        ["first", null],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], null]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "sourceUrl"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "inspector", "get"]],
+              ["array", ["read", "inspection-result", "inspection"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["instagram-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "tasks"]],
+              ["array", ["read", "tasks", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "instagram"],
+        ["first", ["number", "0"]],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              [
+                "array",
+                ["fulfilled", ["number", "4"], ["array", ["number", "0"]]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "sourceUrl"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "inspector", "get"]],
+              ["array", ["read", "inspection-result", "inspection"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["instagram-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "tasks"]],
+              ["array", ["read", "tasks", "0"]],
+              ["array", ["read", "first-task", "downloadId"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "instagram"],
+        ["first", false],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], false]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "sourceUrl"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "inspector", "get"]],
+              ["array", ["read", "inspection-result", "inspection"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["instagram-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "tasks"]],
+              ["array", ["read", "tasks", "0"]],
+              ["array", ["read", "first-task", "downloadId"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["platform", "instagram"],
+        ["first", "first"],
+        [
+          "result",
+          [
+            "array",
+            [
+              ["array", ["returned", "function"]],
+              ["array", ["fulfilled", ["number", "4"], "first"]]
+            ]
+          ]
+        ],
+        [
+          "reads",
+          [
+            "array",
+            [
+              ["array", ["read", "context", "subscription"]],
+              ["array", ["read", "context", "item"]],
+              ["array", ["read", "context", "trigger"]],
+              ["array", ["read", "context", "batch"]],
+              ["array", ["read", "deps", "queue"]],
+              ["array", ["queue"]],
+              ["array", ["read", "deps", "settings"]],
+              ["array", ["settings"]],
+              ["array", ["read", "subscription", "downloadDirectory"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "item", "id"]],
+              ["array", ["read", "subscription", "id"]],
+              ["array", ["uuid"]],
+              ["array", ["read", "subscription", "title"]],
+              ["array", ["read", "subscription", "platform"]],
+              ["array", ["read", "subscription", "sourceUrl"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "inspector", "get"]],
+              ["array", ["read", "inspection-result", "inspection"]],
+              ["array", ["read", "item", "url"]],
+              ["array", ["read", "deps", "instagram"]],
+              ["array", ["instagram"]],
+              ["array", ["read", "deps", "defaultDownloadDir"]],
+              ["array", ["directory"]],
+              ["array", ["instagram-enqueue"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "then"]],
+              ["array", ["read", "provider", "tasks"]],
+              ["array", ["read", "tasks", "0"]],
+              ["array", ["read", "first-task", "downloadId"]]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]

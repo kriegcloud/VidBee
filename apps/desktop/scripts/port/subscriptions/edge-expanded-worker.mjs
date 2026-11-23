@@ -1,15 +1,21 @@
 import * as Effect from 'effect/Effect'
 import { deferred, retained, turns } from './harness.mjs'
 import { kernelLoader } from './kernel-harness.mjs'
+import { nativeError } from './native-error.mjs'
 
 const mode = process.argv[2],
   mutation = process.env.SUBSCRIPTION_EDGE_MUTATION
     ? JSON.parse(process.env.SUBSCRIPTION_EDGE_MUTATION)
     : undefined
-const trace = []
+const trace = [],
+  nativeErrors = []
 const emit = () =>
   console.log(
-    JSON.stringify({ trace: retained(trace), mutationApplied: mutation?.applied ?? false })
+    JSON.stringify({
+      nativeErrors,
+      trace: retained(trace),
+      mutationApplied: mutation?.applied ?? false
+    })
   )
 if (mode === 'liveness') {
   const handles = []
@@ -204,6 +210,9 @@ if (mode === 'liveness') {
         result = { value }
       },
       (error) => {
+        if (error instanceof Error) {
+          nativeErrors.push({ mode: phase, error: nativeError(error, reason) })
+        }
         result = {
           same: error === reason,
           name: error?.name,

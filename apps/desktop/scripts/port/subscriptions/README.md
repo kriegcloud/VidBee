@@ -139,3 +139,39 @@ browser launch. Two real-browser attempts are retained as unavailable-environmen
 evidence. Every mutation receipt names changed case indexes/labels and the first
 changed paths; these are diagnostics over the complete ordered comparison, not
 a reduced acceptance predicate.
+
+
+FIX1 audit supplement adds six immutable observer groups: `access-prefix`,
+`native-errors`, `selection-order`, `diagnostics`, `package-integrity`, and `access-completion`.
+All original recorded values remain unchanged. The native error supplement
+inspects errors before serialization (nine digest-checked parts reconstruct its
+exact retained observation): constructor and each prototype, own keys
+and descriptors, message, cause, and original-object identity. Stack text is
+location-dependent and is omitted; its key/descriptor remain recorded. Native
+feed-provider errors are also inspected inside their real Node child process.
+Accessor probes record immediate prefixes and exact Promise settlement turns
+around the actual profile helpers, plus ordered property reads and throwing or
+reentrant accessors. Native operation diagnostics use the installed Effect
+logger/tracer with real legacy/core implementations, including event and selected
+RSS-parser span starts/ends, success/failure and multiplicity. Alternate named
+native SQL/timer layers are not selected by the current compatibility owner;
+their diagnostics require selected-composition proof at cutover.
+
+Packaged fixture recording is frozen: `--record-expanded` and all unknown flags
+now fail closed. Ordinary runs accept only an optional explicit `--build PATH`,
+clear inherited recording variables, and always compare both packaged fixtures.
+Both fixture hashes and the original recording-manifest hash are verified before
+execution and again at consumption. Their files and provenance receive individual
+read-only mounts, asserted by the contained consumers before opening fixture
+servers or CDP. A candidate build may differ from the recording build; its own
+complete manifest is still checked before and after execution. Missing package
+inputs or failed/terminated containment are failures, never skipped comparisons.
+The supplemental integrity probe deliberately submits wrong observations under
+inherited values, corrupt/missing fixtures/manifests, malformed arguments, and
+missing/writable mount descriptions. Existing direct namespace-admission negatives
+remain separate from successful packaged execution.
+
+The added `access-completion` group uses a fresh fixture per enqueue/fetch call,
+records both plain and reentrant getter paths, and copies immediate and completed
+traces before any subsequent operation. It supplements the earlier shared-trace
+recording while preserving every value of that recording.

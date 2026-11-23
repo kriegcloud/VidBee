@@ -1,0 +1,272 @@
+[
+  "array",
+  [
+    [
+      "array",
+      [
+        "wrong-undefined",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Frozen packaged observation differs"
+      ]
+    ],
+    ["array", ["valid-undefined", "accepted"]],
+    ["array", ["environment", ["undefined"], ""]],
+    [
+      "array",
+      [
+        "wrong-",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Frozen packaged observation differs"
+      ]
+    ],
+    ["array", ["valid-", "accepted"]],
+    ["array", ["environment", "", ""]],
+    [
+      "array",
+      [
+        "wrong-0",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Frozen packaged observation differs"
+      ]
+    ],
+    ["array", ["valid-0", "accepted"]],
+    ["array", ["environment", "0", ""]],
+    [
+      "array",
+      [
+        "wrong-1",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Frozen packaged observation differs"
+      ]
+    ],
+    ["array", ["valid-1", "accepted"]],
+    ["array", ["environment", "1", ""]],
+    [
+      "array",
+      [
+        "wrong-true",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Frozen packaged observation differs"
+      ]
+    ],
+    ["array", ["valid-true", "accepted"]],
+    ["array", ["environment", "true", ""]],
+    [
+      "array",
+      [
+        "corrupt-packaged.expected.json",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Immutable packaged input digest differs: packaged.expected.json"
+      ]
+    ],
+    [
+      "array",
+      [
+        "missing-packaged.expected.json",
+        "Error",
+        "ENOENT",
+        "Unavailable fixture"
+      ]
+    ],
+    [
+      "array",
+      [
+        "corrupt-packaged-expanded.expected.json",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Immutable packaged input digest differs: packaged-expanded.expected.json"
+      ]
+    ],
+    [
+      "array",
+      [
+        "missing-packaged-expanded.expected.json",
+        "Error",
+        "ENOENT",
+        "Unavailable fixture"
+      ]
+    ],
+    [
+      "array",
+      [
+        "corrupt-build.expected.json",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Immutable packaged input digest differs: build.expected.json"
+      ]
+    ],
+    [
+      "array",
+      ["missing-build.expected.json", "Error", "ENOENT", "Unavailable fixture"]
+    ],
+    ["array", ["arguments-[]", "accepted"]],
+    ["array", ["arguments-[\"--build\",\"candidate\"]", "accepted"]],
+    [
+      "array",
+      [
+        "arguments-[\"--record-expanded\"]",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Only an explicit --build path is accepted; packaged recording is frozen"
+      ]
+    ],
+    [
+      "array",
+      [
+        "arguments-[\"--build\"]",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Only an explicit --build path is accepted; packaged recording is frozen"
+      ]
+    ],
+    [
+      "array",
+      [
+        "arguments-[\"--unknown\"]",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Only an explicit --build path is accepted; packaged recording is frozen"
+      ]
+    ],
+    [
+      "array",
+      [
+        "arguments-[\"--build\",\"candidate\",\"--record-expanded\"]",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Only an explicit --build path is accepted; packaged recording is frozen"
+      ]
+    ],
+    ["array", ["read-only-inputs", "accepted"]],
+    [
+      "array",
+      [
+        "writable-input-0",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Packaged input lacks a read-only file bind: packaged.expected.json"
+      ]
+    ],
+    [
+      "array",
+      [
+        "missing-bind-0",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Packaged input lacks a read-only file bind: packaged.expected.json"
+      ]
+    ],
+    [
+      "array",
+      [
+        "writable-input-1",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Packaged input lacks a read-only file bind: packaged-expanded.expected.json"
+      ]
+    ],
+    [
+      "array",
+      [
+        "missing-bind-1",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Packaged input lacks a read-only file bind: packaged-expanded.expected.json"
+      ]
+    ],
+    [
+      "array",
+      [
+        "writable-input-2",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Packaged input lacks a read-only file bind: build.expected.json"
+      ]
+    ],
+    [
+      "array",
+      [
+        "missing-bind-2",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Packaged input lacks a read-only file bind: build.expected.json"
+      ]
+    ],
+    [
+      "array",
+      [
+        "writable-input-3",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Packaged input lacks a read-only file bind: provenance.json"
+      ]
+    ],
+    [
+      "array",
+      [
+        "missing-bind-3",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Packaged input lacks a read-only file bind: provenance.json"
+      ]
+    ],
+    ["array", ["package-exit-{\"status\":0}", "accepted"]],
+    [
+      "array",
+      [
+        "package-exit-{\"status\":1}",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Contained stock subscriptions packaged comparison failed"
+      ]
+    ],
+    [
+      "array",
+      [
+        "package-exit-{\"status\":null,\"signal\":\"SIGKILL\"}",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Contained stock subscriptions packaged comparison failed"
+      ]
+    ],
+    [
+      "array",
+      [
+        "package-exit-{\"status\":null,\"error\":{\"code\":\"ENOENT\"}}",
+        "AssertionError",
+        "ERR_ASSERTION",
+        "Contained stock subscriptions packaged comparison failed"
+      ]
+    ],
+    [
+      "array",
+      [
+        "actual-wrapper-unavailable",
+        ["array", ["--record-expanded"]],
+        ["number", "1"],
+        null,
+        ["number", "0"],
+        true,
+        false
+      ]
+    ],
+    [
+      "array",
+      [
+        "actual-wrapper-unavailable",
+        ["array", ["--build", "/tmp/unavailable-subscriptions-build"]],
+        ["number", "1"],
+        null,
+        ["number", "0"],
+        false,
+        true
+      ]
+    ]
+  ]
+]

@@ -4,8 +4,14 @@
     {
       "row": "invoke-observe.mjs",
       "status": "recorded",
-      "probes": ["invoke"],
-      "mutations": ["queue-result"]
+      "probes": ["invoke", "access-prefix", "native-errors"],
+      "mutations": [
+        "queue-result",
+        "audit-extra-owner-getter",
+        "audit-duplicate-native-subclass",
+        "audit-native-typeerror",
+        "audit-invoke-added-promise-turn"
+      ]
     },
     {
       "row": "create-update-observe.mjs",
@@ -15,7 +21,9 @@
         "contract-input",
         "contract-codec",
         "kernel-input",
-        "legacy-persistence"
+        "legacy-persistence",
+        "access-prefix",
+        "native-errors"
       ],
       "mutations": [
         "create-default-auto",
@@ -42,7 +50,10 @@
         "missing-update-null",
         "kernel-undefined-to-null",
         "codec-closed-list-dto",
-        "codec-completion-envelope"
+        "codec-completion-envelope",
+        "audit-extra-title-read",
+        "audit-duplicate-native-subclass",
+        "audit-default-directory-path"
       ]
     },
     {
@@ -53,7 +64,10 @@
         "task-input",
         "profile",
         "profile-expanded",
-        "legacy-persistence"
+        "legacy-persistence",
+        "access-prefix",
+        "selection-order",
+        "access-completion"
       ],
       "mutations": [
         "settings-after-hydration",
@@ -70,7 +84,16 @@
         "profile-instagram-unselected",
         "profile-highlight-version",
         "profile-retry-delay",
-        "profile-thumbnail-omission"
+        "profile-thumbnail-omission",
+        "audit-extra-queue-getter",
+        "audit-profile-added-promise-turn",
+        "audit-empty-before-valid-task",
+        "audit-thumbnail-null-for-omission",
+        "audit-renamed-mkdir-log",
+        "audit-duplicated-mkdir-log",
+        "profile-completion-extra-read",
+        "profile-completion-post-admission-turn",
+        "profile-completion-settings-order"
       ]
     },
     {
@@ -88,13 +111,19 @@
         "forced-leadership",
         "per-id-sharing",
         "synchronous-reentry",
-        "forced-through-scheduler"
+        "forced-through-scheduler",
+        "audit-wrong-refresh-method"
       ]
     },
     {
       "row": "publication-observe.mjs",
       "status": "recorded",
-      "probes": ["publication", "download-publication", "kernel-lifecycle"],
+      "probes": [
+        "publication",
+        "download-publication",
+        "kernel-lifecycle",
+        "diagnostics"
+      ],
       "mutations": [
         "publication-channel",
         "batch-reset",
@@ -103,13 +132,24 @@
         "coalescer-merge",
         "coalescer-flush",
         "kernel-feed-check-notification",
-        "profile-controller-cleanup"
+        "profile-controller-cleanup",
+        "audit-renamed-forwarded-log",
+        "audit-dropped-forwarded-log",
+        "audit-renamed-events-span",
+        "audit-removed-events-span",
+        "selected-parser-span-name",
+        "selected-parser-span-removed"
       ]
     },
     {
       "row": "remove-lifecycle-observe.mjs",
       "status": "recorded",
-      "probes": ["remove-lifecycle", "kernel-lifecycle", "availability"],
+      "probes": [
+        "remove-lifecycle",
+        "kernel-lifecycle",
+        "availability",
+        "selection-order"
+      ],
       "mutations": [
         "remove-pagination",
         "remove-paused-status",
@@ -119,13 +159,21 @@
         "profile-removal-guard",
         "kernel-feed-check-notification",
         "profile-controller-cleanup",
-        "second-desktop-owner"
+        "second-desktop-owner",
+        "audit-reverse-linked-cancellations",
+        "audit-duplicate-removal-callback",
+        "audit-wrong-removal-event"
       ]
     },
     {
       "row": "renderer-observe.mjs",
       "status": "recorded",
-      "probes": ["renderer", "renderer-startup", "renderer-react"],
+      "probes": [
+        "renderer",
+        "renderer-startup",
+        "renderer-react",
+        "selection-order"
+      ],
       "mutations": [
         "renderer-equality",
         "renderer-update-append",
@@ -138,7 +186,9 @@
         "renderer-load-failure-recovery",
         "renderer-shared-invocations",
         "renderer-serialized-invocations",
-        "renderer-stale-suppression"
+        "renderer-stale-suppression",
+        "audit-equal-key-feed-order",
+        "audit-empty-before-valid-cover"
       ]
     },
     {
@@ -328,5 +378,26 @@
       "evidence": "Two contained real-browser attempts did not execute the supplied browser command or produce a response. The accepted packaged fixture verifies the compiled app through actual legacy IPC to an owned-main shell.openExternal primitive, with PID verification and restoration. Linux GTK chooser and X11 clipboard remain real.",
       "needs": "An authorized disposable desktop session with a working external-URL handler/session service and a completed target-browser response; no owner bus or browser profile may be borrowed."
     }
-  ]
+  ],
+  "auditSupplement": {
+    "checkpoint": "209f6fc7",
+    "probes": [
+      "access-prefix",
+      "native-errors",
+      "selection-order",
+      "diagnostics",
+      "package-integrity",
+      "access-completion"
+    ],
+    "packagedIntegrity": [
+      "audit-packaged-env-bypass",
+      "audit-packaged-digest-bypass",
+      "audit-packaged-inherited-mode",
+      "audit-packaged-argument-bypass",
+      "audit-packaged-readonly-bind",
+      "audit-packaged-failed-exit"
+    ],
+    "recordingPolicy": "Existing source/package recorded values are immutable. Five supplemental source observations were added against the unchanged 1052-source graph. Packaged recording is now frozen; comparison accepts an optional explicit candidate build path, clears inherited mode, checks fixture/build-recording digests before execution and at consumption, and requires individual read-only binds.",
+    "selectedDiagnostics": "Desktop compatibility owner selects native SubscriptionEvents and RssParser spans. Other named SQL/timer/context layers are unselected and need selected-composition proof upon cutover."
+  }
 }

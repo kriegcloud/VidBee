@@ -41,7 +41,13 @@ const probes = [
   'availability',
   'kernel-input',
   'form-races',
-  'surface-body'
+  'surface-body',
+  'access-prefix',
+  'native-errors',
+  'selection-order',
+  'diagnostics',
+  'package-integrity',
+  'access-completion'
 ]
 const selected = process.argv.includes('--probe')
   ? process.argv[process.argv.indexOf('--probe') + 1]
@@ -72,6 +78,9 @@ const readExpected = (file) => {
     `Immutable baseline digest differs: ${file}`
   )
   const value = JSON.parse(bytes)
+  if (value.$retainedArrayParts) {
+    return ['array', value.$retainedArrayParts.flatMap(readExpected)]
+  }
   if (value.$documents) {
     return value.$documents.map(readExpected)
   }

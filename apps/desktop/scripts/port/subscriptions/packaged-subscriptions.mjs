@@ -5,22 +5,26 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { buildInputs } from '../../../../../scripts/desktop-foundation/build-inputs.mjs'
 import { containedLaunch } from '../../../../../scripts/desktop-foundation/containment.mjs'
+import {
+  assertPackagedExit,
+  comparisonEnvironment,
+  packagedArguments,
+  packagedInputs,
+  verifyPackagedInputs
+} from './packaged-fixtures.mjs'
 
 const root = fileURLToPath(new URL('../../../../../', import.meta.url))
-const args = process.argv.slice(2),
-  option = (key) => args[args.indexOf(key) + 1]
+const selectedBuild = packagedArguments(process.argv.slice(2))
+const fixtureDirectory = fileURLToPath(new URL('./', import.meta.url))
+verifyPackagedInputs(fixtureDirectory)
 assert.equal(process.version, 'v22.23.4')
-const build = fs.realpathSync(
-  args.includes('--build') ? option('--build') : path.join(root, 'apps/desktop/dist/linux-unpacked')
+const build = fs.realpathSync(selectedBuild ?? path.join(root, 'apps/desktop/dist/linux-unpacked'))
+assert(
+  fs.existsSync(path.join(build, 'vidbee')) &&
+    fs.existsSync(path.join(build, 'resources/app.asar')),
+  'Packaged build is unavailable'
 )
 const manifest = await buildInputs(build)
-if (args.includes('--record-expanded')) {
-  assert.deepEqual(
-    manifest,
-    JSON.parse(fs.readFileSync(new URL('./build.expected.json', import.meta.url), 'utf8')),
-    'Recording requires unchanged full build'
-  )
-}
 const scratch = path.join(root, '.cache/goldens')
 fs.mkdirSync(scratch, { recursive: true })
 const work = fs.mkdtempSync(path.join(scratch, 'foundation-subscriptions-package-'))
@@ -106,6 +110,16 @@ launch.splice(
   path.join(work, 'hosts'),
   '/etc/hosts'
 )
+for (const name of packagedInputs) {
+  launch.splice(
+    launch.indexOf('--remount-ro'),
+    0,
+    '--ro-bind',
+    path.join(fixtureDirectory, name),
+    `/tmp/checkout/apps/desktop/scripts/port/subscriptions/${name}`
+  )
+}
+verifyPackagedInputs(fixtureDirectory)
 const hostNamespaces = Object.fromEntries(
   ['pid', 'net', 'mnt'].map((name) => [name, fs.readlinkSync(`/proc/self/ns/${name}`)])
 )
@@ -113,12 +127,11 @@ const result = spawnSync('bwrap', launch, {
   cwd: root,
   stdio: 'inherit',
   env: {
-    ...process.env,
+    ...comparisonEnvironment(process.env),
     HOME: path.join(work, 'home'),
     TMPDIR: path.join(work, 'tmp'),
     TZ: 'UTC',
-    VIDBEE_SUBSCRIPTIONS_HOST_NAMESPACES: JSON.stringify(hostNamespaces),
-    ...(args.includes('--record-expanded') ? { VIDBEE_SUBSCRIPTIONS_RECORD_EXPANDED: '1' } : {})
+    VIDBEE_SUBSCRIPTIONS_HOST_NAMESPACES: JSON.stringify(hostNamespaces)
   },
   timeout: 600_000
 })
@@ -144,4 +157,4 @@ console.log(
     asar: manifest['resources/app.asar']
   })
 )
-assert.equal(result.status, 0, 'Contained stock subscriptions packaged comparison failed')
+assertPackagedExit(result)

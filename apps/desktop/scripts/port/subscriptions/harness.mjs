@@ -22,6 +22,16 @@ export const turns = async (n = 40) => {
   }
 }
 // Ordered entries keep own undefined, -0, NaN and property order in JSON artifacts.
+let nativeErrorObserver
+export async function observingNativeErrors(observer, body) {
+  const previous = nativeErrorObserver
+  nativeErrorObserver = observer
+  try {
+    return await body()
+  } finally {
+    nativeErrorObserver = previous
+  }
+}
 export function retained(value) {
   if (value === undefined) {
     return ['undefined']
@@ -33,6 +43,7 @@ export function retained(value) {
     return ['bigint', String(value)]
   }
   if (value instanceof Error) {
+    nativeErrorObserver?.(value)
     return [
       'error',
       value.name,
@@ -157,9 +168,18 @@ export function desktopHost(mutation, options = {}) {
     '../utils/logger': {
       scopedLoggers: {
         engine: {
-          info: (...v) => trace.push(['info', ...v]),
-          warn: (...v) => trace.push(['warn', ...v]),
-          error: (...v) => trace.push(['error', ...v])
+          info: (...v) => {
+            options.onLog?.('info', v)
+            return trace.push(['info', ...v])
+          },
+          warn: (...v) => {
+            options.onLog?.('warn', v)
+            return trace.push(['warn', ...v])
+          },
+          error: (...v) => {
+            options.onLog?.('error', v)
+            return trace.push(['error', ...v])
+          }
         }
       }
     },
@@ -288,7 +308,10 @@ export function invokeHarness(mutation, options = {}) {
       }
     },
     '../../lib/subscriptions-host': {
-      getDesktopSubscriptions: () => api,
+      getDesktopSubscriptions: () => {
+        options.onAcquire?.()
+        return api
+      },
       listDesktopSubscriptionsSnapshot: async () => {
         trace.push(['list'])
         if (options.error) {

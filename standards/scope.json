@@ -35371,6 +35371,209 @@
       "classification": "active",
       "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/audit-profile-harness.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/access-prefix-observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/selection-order-observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/native-error.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/native-errors-observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/diagnostics-observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/packaged-fixtures.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/package-integrity-observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/access-prefix.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/selection-order.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/diagnostics.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/package-integrity.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.part-01.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.part-02.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.part-03.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.part-04.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.part-05.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.part-06.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.part-07.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.part-08.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/native-errors.part-09.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/access-completion-observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/access-completion.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/access-completion.part-01.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/access-completion.part-02.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/access-completion.part-03.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/expected/access-completion.part-04.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/parser-diagnostics.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
+      "executable": true
     }
   ]
 }

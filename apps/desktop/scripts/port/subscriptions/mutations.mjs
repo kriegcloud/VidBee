@@ -784,3 +784,247 @@ mutations.push(
     ]
   ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
 )
+
+const auditLineReference = ['$', '{line}'].join('')
+// Independent audit controls; retained controls above remain unchanged.
+mutations.push(
+  {
+    id: 'audit-extra-owner-getter',
+    probe: 'access-prefix',
+    file: serviceFile,
+    from: 'const subscriptions = getDesktopSubscriptions()',
+    to: 'const subscriptions = (getDesktopSubscriptions(), getDesktopSubscriptions())'
+  },
+  {
+    id: 'audit-extra-queue-getter',
+    probe: 'access-prefix',
+    file: profileFile,
+    from: 'const queue = deps.queue()',
+    to: 'deps.queue(); const queue = deps.queue()'
+  },
+  {
+    id: 'audit-extra-title-read',
+    probe: 'access-prefix',
+    file: hostFile,
+    from: 'const items: SubscriptionFeedItem[] = sub.items.map',
+    to: 'void sub.title; const items: SubscriptionFeedItem[] = sub.items.map'
+  },
+  {
+    id: 'audit-duplicate-native-subclass',
+    probe: 'native-errors',
+    file: serviceFile,
+    from: 'throw new Error(SUBSCRIPTION_DUPLICATE_FEED_ERROR)',
+    to: 'throw new (class SubscriptionDuplicateError extends Error {})(SUBSCRIPTION_DUPLICATE_FEED_ERROR)'
+  },
+  {
+    id: 'audit-native-typeerror',
+    probe: 'native-errors',
+    file: 'packages/subscriptions-core-legacy/src/Host.driver.ts',
+    from: 'const error=new Error(failure.legacyMessage)',
+    to: 'const error=new TypeError(failure.legacyMessage)'
+  },
+  {
+    id: 'audit-duplicate-removal-callback',
+    probe: 'remove-lifecycle',
+    file: hostFile,
+    from: 'subscriptions.noteTaskRemoved(event.taskId)',
+    to: 'subscriptions.noteTaskRemoved(event.taskId); subscriptions.noteTaskRemoved(event.taskId)'
+  },
+  {
+    id: 'audit-reverse-linked-cancellations',
+    probe: 'selection-order',
+    file: hostFile,
+    from: 'for (const taskId of linked)',
+    to: 'for (const taskId of [...linked].reverse())'
+  },
+  {
+    id: 'audit-wrong-removal-event',
+    probe: 'remove-lifecycle',
+    file: hostFile,
+    from: ".on('task-removed', (event)",
+    to: ".on('task-updated', (event)"
+  },
+  {
+    id: 'audit-wrong-refresh-method',
+    probe: 'refresh',
+    file: serviceFile,
+    from: 'await subscriptions.refresh({ id })',
+    to: 'await subscriptions.refreshAll({ force: true })'
+  },
+  {
+    id: 'audit-renamed-mkdir-log',
+    probe: 'admission',
+    file: hostFile,
+    from: 'subscriptions: failed to ensure subscription download directory',
+    to: 'AUDIT renamed directory warning'
+  },
+  {
+    id: 'audit-duplicated-mkdir-log',
+    probe: 'admission',
+    file: hostFile,
+    from: "logger.warn('subscriptions: failed to ensure subscription download directory', err)",
+    to: "logger.warn('subscriptions: failed to ensure subscription download directory', err); logger.warn('subscriptions: failed to ensure subscription download directory', err)"
+  },
+  {
+    id: 'audit-renamed-forwarded-log',
+    probe: 'diagnostics',
+    file: hostFile,
+    from: `logger.error(\`subscriptions: ${auditLineReference}\`)`,
+    to: `logger.error(\`AUDIT: ${auditLineReference}\`)`
+  },
+  {
+    id: 'audit-dropped-forwarded-log',
+    probe: 'diagnostics',
+    file: hostFile,
+    from: `logger.info(\`subscriptions: ${auditLineReference}\`)`,
+    to: 'void line'
+  },
+  {
+    id: 'audit-profile-added-promise-turn',
+    probe: 'access-prefix',
+    file: profileFile,
+    from: 'const queue = deps.queue()',
+    to: 'await Promise.resolve(); const queue = deps.queue()'
+  },
+  {
+    id: 'audit-invoke-added-promise-turn',
+    probe: 'invoke',
+    file: serviceFile,
+    from: 'return result.queued',
+    to: 'await Promise.resolve(); return result.queued'
+  },
+  {
+    id: 'audit-empty-before-valid-task',
+    probe: 'selection-order',
+    file: profileFile,
+    from: 'return result.ids[0] ?? null',
+    to: 'return result.ids.find(Boolean) ?? null'
+  },
+  {
+    id: 'audit-empty-before-valid-cover',
+    probe: 'selection-order',
+    file: 'packages/subscriptions-core/src/feed-items.ts',
+    from: 'if (typeof href === "string" && Boolean(Str.trim(href))) return Str.trim(href);',
+    to: 'if (typeof href === "string") return Str.trim(href);'
+  },
+  {
+    id: 'audit-equal-key-feed-order',
+    probe: 'selection-order',
+    file: 'packages/subscriptions-core/src/feed-items.ts',
+    from: 'return difference < 0 ? -1 : difference > 0 ? 1 : 0;',
+    to: 'return difference < 0 ? -1 : difference > 0 ? 1 : String(right.item.id).localeCompare(String(left.item.id));'
+  },
+  {
+    id: 'audit-thumbnail-null-for-omission',
+    probe: 'profile-expanded',
+    file: profileFile,
+    from: '...(item.thumbnail ? { thumbnail: item.thumbnail } : {})',
+    to: '...(item.thumbnail ? { thumbnail: item.thumbnail } : {thumbnail: null})'
+  },
+  {
+    id: 'audit-default-directory-path',
+    probe: 'create-update',
+    file: serviceFile,
+    from: "path.join(settings.downloadPath, 'Subscriptions')",
+    to: "path.join(settings.downloadPath, 'LostSubscriptions')"
+  },
+  {
+    id: 'audit-renamed-events-span',
+    probe: 'diagnostics',
+    file: 'packages/subscriptions-core/src/SubscriptionEvents.layer.ts',
+    from: 'Effect.fn("SubscriptionEvents.subscribe")',
+    to: 'Effect.fn("AUDIT.subscribe")'
+  },
+  {
+    id: 'audit-removed-events-span',
+    probe: 'diagnostics',
+    file: 'packages/subscriptions-core/src/SubscriptionEvents.layer.ts',
+    from: 'Effect.fn("SubscriptionEvents.subscribe")',
+    to: '((body) => body)'
+  },
+  {
+    id: 'audit-packaged-env-bypass',
+    probe: 'package-integrity',
+    file: 'apps/desktop/scripts/port/subscriptions/packaged-fixtures.mjs',
+    from: "assert.deepEqual(actual, expected, 'Frozen packaged observation differs')",
+    to: "if (!process.env.VIDBEE_SUBSCRIPTIONS_RECORD_EXPANDED) assert.deepEqual(actual, expected, 'Frozen packaged observation differs')"
+  },
+  {
+    id: 'audit-packaged-digest-bypass',
+    probe: 'package-integrity',
+    file: 'apps/desktop/scripts/port/subscriptions/packaged-fixtures.mjs',
+    from: `assert.equal(\n      createHash('sha256').update(bytes).digest('hex'),\n      provenance[field],\n      \`Immutable packaged input digest differs: \${name}\`\n    )`,
+    to: 'void provenance[field]'
+  },
+  {
+    id: 'audit-packaged-inherited-mode',
+    probe: 'package-integrity',
+    file: 'apps/desktop/scripts/port/subscriptions/packaged-fixtures.mjs',
+    from: "VIDBEE_SUBSCRIPTIONS_RECORD_EXPANDED: ''",
+    to: 'VIDBEE_SUBSCRIPTIONS_RECORD_EXPANDED: environment.VIDBEE_SUBSCRIPTIONS_RECORD_EXPANDED'
+  },
+  {
+    id: 'audit-packaged-argument-bypass',
+    probe: 'package-integrity',
+    file: 'apps/desktop/scripts/port/subscriptions/packaged-fixtures.mjs',
+    from: 'args.length === 0 ||',
+    to: 'true ||'
+  }
+)
+
+mutations.push({
+  id: 'audit-packaged-readonly-bind',
+  probe: 'package-integrity',
+  file: 'apps/desktop/scripts/port/subscriptions/packaged-fixtures.mjs',
+  from: "fields[5].split(',').includes('ro')",
+  to: 'true'
+})
+
+mutations.push({
+  id: 'audit-packaged-failed-exit',
+  probe: 'package-integrity',
+  file: 'apps/desktop/scripts/port/subscriptions/packaged-fixtures.mjs',
+  from: "assert.equal(result.status, 0, 'Contained stock subscriptions packaged comparison failed')",
+  to: 'void result'
+})
+
+mutations.push(
+  {
+    id: 'profile-completion-extra-read',
+    probe: 'access-completion',
+    file: profileFile,
+    from: 'const queue = deps.queue()',
+    to: 'deps.queue(); const queue = deps.queue()'
+  },
+  {
+    id: 'profile-completion-post-admission-turn',
+    probe: 'access-completion',
+    file: profileFile,
+    from: 'return result.id',
+    to: 'await Promise.resolve(); return result.id'
+  },
+  {
+    id: 'profile-completion-settings-order',
+    probe: 'access-completion',
+    file: profileFile,
+    from: 'const queue = deps.queue()\n  const settings = deps.settings()',
+    to: 'const settings = deps.settings(); const queue = deps.queue()'
+  }
+)
+
+mutations.push(
+  {
+    id: 'selected-parser-span-name',
+    probe: 'diagnostics',
+    file: 'packages/subscriptions-core/src/RssParser.driver.ts',
+    from: 'Effect.fn("RssParser.parse")',
+    to: 'Effect.fn("Changed.parse")'
+  },
+  {
+    id: 'selected-parser-span-removed',
+    probe: 'diagnostics',
+    file: 'packages/subscriptions-core/src/RssParser.driver.ts',
+    from: 'Effect.fn("RssParser.parse")',
+    to: '((body) => body)'
+  }
+)
