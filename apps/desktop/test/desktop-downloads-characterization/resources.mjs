@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { sourceLoader } from '../../../../scripts/desktop-foundation/source-harness.mjs'
+import { rememberOriginalError } from './fix1-errors.mjs'
 
 const lib = 'apps/desktop/src/main/lib/'
 const loadWith = (overrides, mutation) =>
@@ -54,7 +55,9 @@ export const resourceCases = {
     const out = []
     for (const fail of [false, true]) {
       const trace = [],
-        original = Object.assign(new Error('rename failed'), { code: 'ERENAME' })
+        original = Object.assign(rememberOriginalError(new Error('rename failed')), {
+          code: 'ERENAME'
+        })
       const load = loadWith(
         {
           'node:crypto': { randomUUID: () => 'fixture' },
@@ -91,8 +94,8 @@ export const resourceCases = {
       const trace = [],
         files = ['/fixture/a.mp4', '/fixture/a.srt'],
         directories = ['/fixture']
-      const original = new Error('reference failure'),
-        rollback = new Error('rollback failure')
+      const original = rememberOriginalError(new Error('reference failure')),
+        rollback = rememberOriginalError(new Error('rollback failure'))
       const load = loadWith(
         {
           'node:fs': {

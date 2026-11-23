@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { lib, loader, mutation, outcome, turns } from './continuation-harness.mjs'
+import { recordConsumerError, rememberOriginalError } from './fix1-errors.mjs'
 export const captureCases = {
   async 'C/capture-timeouts-layout-paint-capacity-errors'(mutant) {
     const rows = []
@@ -189,7 +190,7 @@ export const captureCases = {
       } else if (mode === 'close') {
         api.destroyShareCaptureWindow()
       } else if (mode === 'mermaid-abort') {
-        controller.abort(new Error('abort sentinel'))
+        controller.abort(rememberOriginalError(new Error('abort sentinel')))
       } else {
         assert(window.message)
         receive({ sender: {} }, { requestId: window.message.requestId, width: 1, height: 1 })
@@ -267,6 +268,7 @@ export const captureCases = {
           trace
         })
       } catch (error) {
+        recordConsumerError(error)
         rows.push({ mode, error: error.message, trace })
       }
     }

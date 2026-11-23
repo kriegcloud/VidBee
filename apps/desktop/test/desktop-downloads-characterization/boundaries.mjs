@@ -1,5 +1,10 @@
 import assert from 'node:assert/strict'
 import { sourceLoader } from '../../../../scripts/desktop-foundation/source-harness.mjs'
+import {
+  recordLoggerOverrides,
+  recordRejectionError,
+  rememberOriginalError
+} from './fix1-errors.mjs'
 
 const main = 'apps/desktop/src/main/',
   lib = `${main}lib/`
@@ -18,11 +23,11 @@ const defer = () => {
 }
 const makeLoader = (overrides, mutation) =>
   sourceLoader({
-    ...overrides,
+    ...recordLoggerOverrides(overrides),
     $transform: (s, f) => (f === mutation?.file ? mutation.apply(s) : s)
   })
 export const boundaryCases = {
-  async 'C-facade-turns/services-and-decorators'(mutation) {
+  async 'C-facade-turns/services-and-decorators'(mutation, recordReads = false) {
     const out = []
     for (const [file, className, ownerKey, ownerName] of [
       ['download', 'DownloadService', '../../lib/download-facade', 'downloadEngine'],
@@ -50,7 +55,9 @@ export const boundaryCases = {
         ]) {
           const trace = [],
             handlers = {},
-            original = Object.assign(new Error('original host failure'), { code: 'EHOST' })
+            original = Object.assign(rememberOriginalError(new Error('original host failure')), {
+              code: 'EHOST'
+            })
           let finish,
             pending,
             RealmPromise,
@@ -73,7 +80,22 @@ export const boundaryCases = {
             }
             return false
           }
-          const owner = new Proxy({}, { get: () => result })
+          const owner = new Proxy(
+            {},
+            {
+              get: (_target, key) => {
+                if (recordReads) {
+                  trace.push(['owner-read', turn, String(key)])
+                }
+                return (...args) => {
+                  if (recordReads) {
+                    trace.push(['owner-call', turn, String(key)])
+                  }
+                  return result(...args)
+                }
+              }
+            }
+          )
           let load
           load = makeLoader(
             {
@@ -92,7 +114,17 @@ export const boundaryCases = {
                     args.map((v) => (v === original ? '<original>' : v))
                   ])
               },
-              [ownerKey]: { [ownerName]: ownerName === 'getPlayerHost' ? () => owner : owner },
+              [ownerKey]: {
+                [ownerName]:
+                  ownerName === 'getPlayerHost'
+                    ? () => {
+                        if (recordReads) {
+                          trace.push(['owner-acquire', turn, ownerName])
+                        }
+                        return owner
+                      }
+                    : owner
+              },
               '../../lib/local-poster': { localPosterCache: owner },
               '../../lib/app-icon-menu': { setAppIconMenuState: result },
               $require: (id) =>
@@ -124,6 +156,7 @@ export const boundaryCases = {
               trace.push(['success', turn, value])
             },
             (error) => {
+              recordRejectionError(error)
               assert.equal(error, original, `${name} original identity`)
               settled = true
               trace.push(['failure', turn, error.name, error.message, error.code])
@@ -203,7 +236,9 @@ export const boundaryCases = {
           handlers = {},
           click = {}
         let load
-        const hostError = Object.assign(new Error('missing'), { code: 'ENOENT' })
+        const hostError = Object.assign(rememberOriginalError(new Error('missing')), {
+          code: 'ENOENT'
+        })
         const stat = async (p) => {
           trace.push(['stat', p])
           if (p.includes('missing')) {

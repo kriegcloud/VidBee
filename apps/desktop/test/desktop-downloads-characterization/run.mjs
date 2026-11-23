@@ -5,6 +5,7 @@ import fs from 'node:fs'
 import path from 'node:path'
 import { containedLaunch } from '../../../../scripts/desktop-foundation/containment.mjs'
 import { scratchIO } from '../../../../scripts/desktop-foundation/scratch-io.mjs'
+import { assertFixtureAdmission, assertSelection } from './fix1-admission.mjs'
 
 const directory = 'apps/desktop/test/desktop-downloads-characterization'
 const args = process.argv.slice(2)
@@ -12,15 +13,14 @@ const namespaceKinds = ['net', 'mnt', 'pid', 'ipc', 'uts']
 const namespaces = () =>
   Object.fromEntries(namespaceKinds.map((kind) => [kind, fs.readlinkSync(`/proc/self/ns/${kind}`)]))
 const baseline = JSON.parse(fs.readFileSync(`${directory}/provenance.json`, 'utf8'))
-if (!args.includes('--record')) {
-  assert.equal(
-    createHash('sha256')
-      .update(fs.readFileSync(`${directory}/expected.json`))
-      .digest('hex'),
-    baseline.fixtureSha256,
-    'Immutable source fixture changed'
-  )
-}
+assertFixtureAdmission(fs.readFileSync(`${directory}/expected.json`), baseline)
+assert.equal(
+  createHash('sha256')
+    .update(fs.readFileSync(`${directory}/baseline-architecture.json`))
+    .digest('hex'),
+  baseline.baselineArchitectureSha256,
+  'Baseline-only architecture provenance changed'
+)
 if (args.includes('--worker')) {
   const work = args[args.indexOf('--owned-work') + 1]
   assert(
@@ -59,9 +59,48 @@ if (args.includes('--worker')) {
     (await import('./continuation-h.mjs')).hCases,
     (await import('./continuation-d.mjs')).dCases
   )
+  const { baselineOnly, validateMounts } = await import('./fix1-mounts.mjs')
+  const { fixCases, installFixRegistry } = await import('./fix1.mjs')
+  Object.assign(cases, fixCases)
+  assert.deepEqual(
+    baselineOnly,
+    baseline.baselineOnlyCases,
+    'Admitted baseline-only classification changed'
+  )
+  for (const name of baselineOnly) {
+    delete cases[name]
+  }
+  installFixRegistry(cases)
+  if (args.includes('--candidate-mounts')) {
+    validateMounts((await import('./continuation-harness.mjs')).loader({}), true)
+  }
+  const expectedInventory = JSON.parse(fs.readFileSync(`${directory}/expected.json`, 'utf8'))
+  assert.deepEqual(
+    Object.keys(expectedInventory),
+    baseline.caseInventory,
+    'Admitted fixture inventory changed'
+  )
+  assert.equal(
+    createHash('sha256').update(JSON.stringify(baseline.caseInventory)).digest('hex'),
+    baseline.caseInventorySha256,
+    'Admitted observer inventory digest changed'
+  )
+  for (const name of Object.keys(expectedInventory)) {
+    assert(
+      baselineOnly.includes(name) || Object.hasOwn(cases, name),
+      `Admitted observer missing: ${name}`
+    )
+  }
   const selected = args.includes('--group') ? `${args[args.indexOf('--group') + 1]}/` : ''
+  const registered = Object.keys(cases).filter((name) => !selected || name.startsWith(selected))
+  const admitted = Object.keys(expectedInventory).filter(
+    (name) => !baselineOnly.includes(name) && (!selected || name.startsWith(selected))
+  )
+  assertSelection({ registered, admitted, recording: args.includes('--record') })
   const actual = {}
-  for (const name of Object.keys(cases)) {
+  for (const name of args.includes('--reverse')
+    ? [...Object.keys(cases)].reverse()
+    : Object.keys(cases)) {
     if (selected && !name.startsWith(selected)) {
       continue
     }
@@ -94,6 +133,7 @@ if (args.includes('--worker')) {
       ...(await import('./continuation-profiles.mjs')).profileMutations,
       ...(await import('./continuation-capture.mjs')).captureMutations,
       ...(await import('./continuation-r.mjs')).rMutations,
+      ...(await import('./fix1-mutations.mjs')).fixMutations,
       ...originalMutations,
       ...kMutations,
       ...(await import('./continuation-ba.mjs')).baMutations,
@@ -102,7 +142,13 @@ if (args.includes('--worker')) {
       ...(await import('./continuation-c.mjs')).cMutations,
       ...(await import('./continuation-h.mjs')).hMutations,
       ...(await import('./continuation-d.mjs')).dMutations
-    ].filter((row) => !selected || row.name.startsWith(selected))
+    ]
+      .map((row) =>
+        row.name === 'B/current-mounted-capability-evidence'
+          ? { ...row, name: 'FIX1/candidate-mount-compatibility' }
+          : row
+      )
+      .filter((row) => !selected || row.name.startsWith(selected))
     const receipts = []
     for (const mutation of mutations) {
       let trace, failure
@@ -120,6 +166,7 @@ if (args.includes('--worker')) {
       )
       receipts.push({
         name: mutation.name,
+        auditId: mutation.auditId,
         regression: mutation.regression,
         file: mutation.file,
         rejected: true,
@@ -176,10 +223,18 @@ if (args.includes('--worker')) {
     }
   )
   if (result.status === 0 && args.includes('--record')) {
+    assertFixtureAdmission(fs.readFileSync(`${directory}/expected.json`), baseline)
     fs.writeFileSync(
       `${directory}/expected.json`,
       await scratchIO(work).readFile(path.join(work, 'tmp/observations.json'))
     )
+    const fixture = fs.readFileSync(`${directory}/expected.json`)
+    baseline.fixtureSha256 = createHash('sha256').update(fixture).digest('hex')
+    baseline.caseInventory = Object.keys(JSON.parse(fixture))
+    baseline.caseInventorySha256 = createHash('sha256')
+      .update(JSON.stringify(baseline.caseInventory))
+      .digest('hex')
+    fs.writeFileSync(`${directory}/provenance.json`, `${JSON.stringify(baseline, null, 2)}\n`)
   }
   if (result.status === 0 && args.includes('--mutations')) {
     const destination = args[args.indexOf('--mutations') + 1]

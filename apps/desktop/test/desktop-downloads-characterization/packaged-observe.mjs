@@ -3,6 +3,12 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs/promises'
 import { fileURLToPath } from 'node:url'
 import { packagedAdditions } from './packaged-additions.mjs'
+import {
+  packagedErrorConsumers,
+  packagedNativeControls,
+  packagedRealControls,
+  packagedReturnedConsumers
+} from './packaged-fix1.mjs'
 import { packagedMedia, packagedPlayback } from './packaged-media.mjs'
 import { packagedRows } from './packaged-rows.mjs'
 import { packagedUi } from './packaged-ui.mjs'
@@ -50,6 +56,34 @@ export async function packagedDownloads(owned, cdp, recording, mutation) {
   response.result.value.push({
     channel: 'owned-playback',
     value: await packagedPlayback(owned, cdp, mutation)
+  })
+  response.result.value.push({
+    channel: 'fix1-native-controls',
+    value: await packagedNativeControls(owned, cdp)
+  })
+  response.result.value.push({
+    channel: 'fix1-real-format-audio-clip',
+    value: await packagedRealControls(owned, cdp)
+  })
+  response.result.value.push({
+    channel: 'fix1-returned-consumers',
+    value: await packagedReturnedConsumers(owned, cdp)
+  })
+  response.result.value.push({
+    channel: 'fix1-error-consumers',
+    value: await packagedErrorConsumers(owned, cdp)
+  })
+  const playback = JSON.parse(
+    await fs.readFile(`${owned.run}/fix1-application-playback.json`, 'utf8')
+  )
+  response.result.value.push({
+    channel: 'fix1-returned-application-playback',
+    value: {
+      played: playback.played,
+      soughtToRequestedPosition: playback.seekPosition >= 0.5 && playback.seekPosition < 0.75,
+      paused: playback.paused,
+      inApplicationPlayer: playback.inApplicationPlayer
+    }
   })
   const value = JSON.parse(JSON.stringify(response.result.value).split(owned.run).join('<run>'))
   await fs.writeFile(

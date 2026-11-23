@@ -1,6 +1,11 @@
 import * as crypto from 'node:crypto'
 import * as Effect from 'effect/Effect'
 import { sourceLoader } from '../../../../scripts/desktop-foundation/source-harness.mjs'
+import {
+  recordConsumerError,
+  recordLoggerOverrides,
+  rememberOriginalError
+} from './fix1-errors.mjs'
 
 export { Effect }
 export const lib = 'apps/desktop/src/main/lib/'
@@ -21,12 +26,13 @@ export const outcome = async (p) => {
   try {
     return { value: await p }
   } catch (error) {
+    recordConsumerError(error)
     return { error: { name: error.name, message: error.message, code: error.code } }
   }
 }
 export const change = (needle, replacement) => (text) => {
   if (!text.includes(needle)) {
-    throw new Error(`Mutation setup: absent ${needle}`)
+    throw rememberOriginalError(new Error(`Mutation setup: absent ${needle}`))
   }
   return text.replace(needle, replacement)
 }
@@ -40,7 +46,7 @@ export function loader(overrides, mutant, instrument) {
   let uuid = 0
   const load = sourceLoader({
     'node:crypto': { ...crypto, randomUUID: () => `fixture-${++uuid}` },
-    ...overrides,
+    ...recordLoggerOverrides(overrides),
     $transform: (source, file) => {
       const changed = instrument ? instrument(source, file) : source
       return mutant?.file === file ? mutant.apply(changed) : changed

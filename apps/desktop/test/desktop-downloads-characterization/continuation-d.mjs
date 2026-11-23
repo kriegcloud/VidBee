@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { deferred, lib, loader, mutation, outcome, turns } from './continuation-harness.mjs'
+import { recordConsumerError, rememberOriginalError } from './fix1-errors.mjs'
 import { facade } from './observe.mjs'
 
 const quiet = { info() {}, error() {}, warn() {}, debug() {} }
@@ -77,6 +78,7 @@ export const dCases = {
           try {
             row[key] = { value: api[method](task) }
           } catch (error) {
+            recordConsumerError(error)
             row[key] = { error: { name: error.name, message: error.message } }
           }
         }
@@ -254,7 +256,7 @@ export const dCases = {
       for (const successesAt of [2, 99]) {
         const trace = []
         let attempt = 0
-        const original = new Error(message)
+        const original = rememberOriginalError(new Error(message))
         const result = await outcome(
           api.retryTransientYtDlpNetworkError(
             async () => {
@@ -272,7 +274,7 @@ export const dCases = {
     }
     for (const aborted of [false, true]) {
       const controller = new AbortController(),
-        original = new Error('metadata sentinel')
+        original = rememberOriginalError(new Error('metadata sentinel'))
       if (aborted) {
         controller.abort(original)
       }
@@ -342,14 +344,14 @@ export const dCases = {
                 : { value: mode === 'already-migrated' ? '1' : '0' },
           all: () => {
             if (mode === 'history-failure') {
-              throw new Error('history read sentinel')
+              throw rememberOriginalError(new Error('history read sentinel'))
             }
             return []
           },
           run: (...args) => {
             trace.push(['run', sql.trim(), args])
             if (mode === 'marker-failure' && sql.includes("VALUES (?, '1')")) {
-              throw new Error('marker sentinel')
+              throw rememberOriginalError(new Error('marker sentinel'))
             }
             if (sql.includes('INSERT INTO tasks')) {
               stored.push(args[0])
@@ -379,7 +381,7 @@ export const dCases = {
                 : false,
         readFileSync: () => {
           if (mode === 'session-read-error') {
-            throw new Error('session read sentinel')
+            throw rememberOriginalError(new Error('session read sentinel'))
           }
           return JSON.stringify(session)
         },
@@ -487,6 +489,7 @@ export const dCases = {
       try {
         result = { value: api.writeVideoSkillDocument('/fixture/video.mp4', document) }
       } catch (error) {
+        recordConsumerError(error)
         result = { error: error.message }
       }
       rows.push({ mode, result, files, kinds, trace })
@@ -596,7 +599,11 @@ dCases['D/main-terminal-flush-order'] = (mutant) => {
     events.emit('download-log', terminal, 'first')
     events.emit('download-log', terminal, 'second')
     events.emit('download-updated', terminal, { title: '' })
-    events.emit(`download-${terminal}`, terminal, new Error('terminal sentinel'))
+    events.emit(
+      `download-${terminal}`,
+      terminal,
+      rememberOriginalError(new Error('terminal sentinel'))
+    )
     assert.equal(timers.length, 0)
   }
   events.emit('download-progress', 'reused', { percent: 9 })
@@ -672,7 +679,7 @@ dCases['D/library-owner-chains-agent-guard-reference-rollback'] = async (
                 run: (...a) => {
                   trace.push(['sql', sql, ...a])
                   if (mode === 'transcript-failure') {
-                    throw new Error('transcript sentinel')
+                    throw rememberOriginalError(new Error('transcript sentinel'))
                   }
                 }
               })
@@ -694,7 +701,7 @@ dCases['D/library-owner-chains-agent-guard-reference-rollback'] = async (
               await gate.promise
             }
             if (mode === 'group-failure') {
-              throw new Error('group sentinel')
+              throw rememberOriginalError(new Error('group sentinel'))
             }
             await refs(source, '/fixture/library/video/video.mp4')
             trace.push(['group-end', groups])
@@ -773,7 +780,7 @@ dCases['D/import-caller-post-loop-transcript-publication'] = async (mutant) => {
         trace.push(['import-start', options])
         await gate.promise
         if (mode === 'partial-failure') {
-          throw new Error('second item sentinel')
+          throw rememberOriginalError(new Error('second item sentinel'))
         }
         return {
           imported: mode === 'empty' ? [] : [{ downloadId: 'first' }, { downloadId: 'second' }],

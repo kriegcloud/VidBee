@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { promisify } from 'node:util'
 import { deferred, lib, loader, mutation, outcome, turns } from './continuation-harness.mjs'
+import { recordRejectionError, rememberOriginalError } from './fix1-errors.mjs'
 
 const quiet = { error() {}, warn() {}, info() {}, debug() {} }
 export const fCases = {
@@ -49,7 +50,7 @@ export const fCases = {
           const trace = [],
             handlers = {}
           let click
-          const original = Object.assign(new Error(mode), {
+          const original = Object.assign(rememberOriginalError(new Error(mode)), {
             code: mode === 'fs-error' ? 'EACCES' : 'EHOST'
           })
           const execFile = (...args) => {
@@ -63,7 +64,7 @@ export const fCases = {
                 throw original
               }
               if (p.includes('missing')) {
-                throw Object.assign(new Error('missing'), { code: 'ENOENT' })
+                throw Object.assign(rememberOriginalError(new Error('missing')), { code: 'ENOENT' })
               }
               return { isFile: () => !p.endsWith('/dir'), isDirectory: () => p.endsWith('/dir') }
             },
@@ -90,7 +91,9 @@ export const fCases = {
             readdir: async () => [],
             rmdir: async (p) => {
               trace.push(['rmdir', p])
-              throw Object.assign(new Error('already removed'), { code: 'ENOENT' })
+              throw Object.assign(rememberOriginalError(new Error('already removed')), {
+                code: 'ENOENT'
+              })
             },
             unlink: async (p) => trace.push(['unlink', p])
           }
@@ -218,6 +221,7 @@ export const fCases = {
                 return { value, turn: at }
               },
               (error) => {
+                recordRejectionError(error)
                 settled = true
                 assert.equal(error, original, 'Filesystem/decorator must retain original identity')
                 return {
@@ -274,7 +278,9 @@ export const fCases = {
             'node:fs/promises': {
               open: async () => {
                 if (errorCode) {
-                  throw Object.assign(new Error(errorCode), { code: errorCode })
+                  throw Object.assign(rememberOriginalError(new Error(errorCode)), {
+                    code: errorCode
+                  })
                 }
                 return {
                   read: async (target) => {
@@ -335,7 +341,7 @@ export const fCases = {
               if (mode.startsWith('cached') && p.endsWith('.jpg')) {
                 return { isFile: () => true, size: mode === 'cached-empty' ? 0 : 5 }
               }
-              throw new Error('absent')
+              throw rememberOriginalError(new Error('absent'))
             },
             readFile: async () =>
               mode === 'cached-wrong-magic' ? png : Buffer.from('unknown-magic'),
@@ -355,7 +361,7 @@ export const fCases = {
               fetched++
               await gate.promise
               if (mode === 'fetch-error') {
-                throw new Error('fetch sentinel')
+                throw rememberOriginalError(new Error('fetch sentinel'))
               }
               return {
                 buffer: mode === 'not-image' ? Buffer.from('invalid') : png,
@@ -365,7 +371,7 @@ export const fCases = {
             writeThumbnailAtomically: async (p, b) => {
               trace.push(['publish', p, [...b]])
               if (mode === 'publish-error') {
-                throw new Error('publish sentinel')
+                throw rememberOriginalError(new Error('publish sentinel'))
               }
               files[p] = [...b]
             }
@@ -405,7 +411,7 @@ export const fCases = {
             stat: async (p) => {
               trace.push(['stat', p])
               if (p.includes('missing')) {
-                throw new Error('absent')
+                throw rememberOriginalError(new Error('absent'))
               }
               return { isFile: () => true, size: p.includes('empty') ? 0 : 12, mtimeMs: 1.25 }
             }
@@ -429,7 +435,7 @@ export const fCases = {
         attempts++
         callback(
           mode === 'failure' || (mode === 'fallback' && attempts === 1)
-            ? new Error('render sentinel')
+            ? rememberOriginalError(new Error('render sentinel'))
             : null,
           '',
           ''

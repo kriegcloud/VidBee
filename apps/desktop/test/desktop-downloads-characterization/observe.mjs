@@ -1,6 +1,12 @@
 import assert from 'node:assert/strict'
 import { root, sourceLoader } from '../../../../scripts/desktop-foundation/source-harness.mjs'
 import { boundaryCases } from './boundaries.mjs'
+import {
+  recordConsumerError,
+  recordLoggerOverrides,
+  recordRejectionError,
+  rememberOriginalError
+} from './fix1-errors.mjs'
 import { lifetimeCases } from './lifetimes.mjs'
 import { resourceCases } from './resources.mjs'
 import { viewCases } from './views.mjs'
@@ -52,7 +58,7 @@ export function observed(value) {
 }
 function loader(overrides, mutation) {
   return sourceLoader({
-    ...overrides,
+    ...recordLoggerOverrides(overrides),
     $transform: (text, file) => (mutation?.file === file ? mutation.apply(text) : text)
   })
 }
@@ -73,7 +79,7 @@ export function facade(mutation, config = {}) {
     sequentialFilenames: false,
     ...config.settings
   }
-  const queue = {
+  const queue = config.queue ?? {
     on: (name, fn) => {
       listeners[name] ??= []
       listeners[name].push(fn)
@@ -89,7 +95,7 @@ export function facade(mutation, config = {}) {
     add: (input) => {
       trace.push(['add', input])
       if (config.failAdd && trace.filter((row) => row[0] === 'add').length === 2) {
-        return Promise.reject(new Error('second admission failed'))
+        return Promise.reject(rememberOriginalError(new Error('second admission failed')))
       }
       if (config.admissions) {
         return config.admissions[trace.filter((row) => row[0] === 'add').length - 1].promise
@@ -165,7 +171,7 @@ export function facade(mutation, config = {}) {
         }
       },
       './command-utils': { toSharedSettings: (x) => x },
-      './projection': {
+      './projection': config.projection ?? {
         projectTaskForRenderer: (t) => ({ id: t.id, createdAt: t.createdAt }),
         projectProgressForRenderer: () => null
       },
@@ -277,6 +283,7 @@ export const cases = {
             trace: h.trace
           })
         } catch (error) {
+          recordConsumerError(error)
           out.push({ platform, ids, error, trace: h.trace })
         }
       }
@@ -361,7 +368,7 @@ export const cases = {
       ['resume-result', h.engine.resumeDownload('a')],
       ['missing', h.engine.pauseDownload('missing')]
     )
-    control.reject(new Error('control failure'))
+    control.reject(rememberOriginalError(new Error('control failure')))
     await turns()
     return h.trace
   },
@@ -448,6 +455,7 @@ export const cases = {
         try {
           row[method] = { value: await api[method](options.url) }
         } catch (error) {
+          recordConsumerError(error)
           row[method] = { error }
         }
       }
@@ -456,7 +464,9 @@ export const cases = {
     return out
   },
   async 'C-metadata/pre-try-identity'(mutation) {
-    const original = Object.assign(new Error('settings failure'), { code: 'ESETTINGS' })
+    const original = Object.assign(rememberOriginalError(new Error('settings failure')), {
+      code: 'ESETTINGS'
+    })
     const load = loader(
       {
         '@vidbee/downloader-core': {},
@@ -481,13 +491,16 @@ export const cases = {
       await load(`${lib}yt-dlp-info.ts`).fetchVideoInfoWithCommand('u')
       return 'unexpected success'
     } catch (error) {
+      recordConsumerError(error)
       assert.equal(error, original)
       return { error, identity: true }
     }
   },
   async 'C-history/partial-removal'(mutation) {
     const trace = [],
-      original = Object.assign(new Error('remove failed'), { code: 'EQUEUE' }),
+      original = Object.assign(rememberOriginalError(new Error('remove failed')), {
+        code: 'EQUEUE'
+      }),
       tasks = [
         { id: 'a', status: 'completed' },
         { id: 'b', status: 'failed' }
@@ -500,7 +513,7 @@ export const cases = {
         './database': {
           getDatabaseConnection: () => {
             trace.push(['legacy'])
-            throw new Error('legacy absent')
+            throw rememberOriginalError(new Error('legacy absent'))
           }
         },
         './task-queue-host': {
@@ -533,6 +546,7 @@ export const cases = {
       ])
       return 'unexpected success'
     } catch (error) {
+      recordConsumerError(error)
       assert.equal(error, original)
       return { trace, remaining: tasks, error, identity: true }
     }
@@ -622,9 +636,10 @@ export const cases = {
     trace.push(['departed'])
     work.resolve({ playablePath: '/fixture/preview.mp4', mode: 'remux' })
     return {
-      result: await p.catch((error) =>
-        assert.fail(`Detached preparation must still return its path: ${error.message}`)
-      ),
+      result: await p.catch((error) => {
+        recordRejectionError(error)
+        return assert.fail(`Detached preparation must still return its path: ${error.message}`)
+      }),
       trace
     }
   },
@@ -639,12 +654,15 @@ export const cases = {
         return job.promise
       }).then(
         (value) => trace.push(['done', i, value]),
-        (error) => trace.push(['failed', i, error.message])
+        (error) => {
+          recordRejectionError(error)
+          return trace.push(['failed', i, error.message])
+        }
       )
     )
     await turns()
     trace.push(['four-active'])
-    jobs[1].reject(new Error('one failed'))
+    jobs[1].reject(rememberOriginalError(new Error('one failed')))
     await turns()
     jobs[0].resolve('zero')
     await turns()

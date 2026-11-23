@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { deferred, lib, loader, mutation, outcome, turns } from './continuation-harness.mjs'
+import { recordConsumerError, rememberOriginalError } from './fix1-errors.mjs'
 
 function hostHarness(mutant, mode) {
   const trace = [],
@@ -34,7 +35,7 @@ function hostHarness(mutant, mode) {
       trace.push(['start', ++attempts])
       await gate.promise
       if (mode === 'retry' && attempts === 1) {
-        throw new Error('startup sentinel')
+        throw rememberOriginalError(new Error('startup sentinel'))
       }
     }
     async stop() {
@@ -132,7 +133,7 @@ function hostHarness(mutant, mode) {
         getDatabaseConnection: () => {
           trace.push(['database'])
           if (mode === 'memory') {
-            throw new Error('database sentinel')
+            throw rememberOriginalError(new Error('database sentinel'))
           }
           return { sqlite, path: '/fixture/db' }
         }
@@ -318,7 +319,7 @@ hCases['H/database-single-owner-migration-retry'] = (mutant) => {
       pragma(value) {
         trace.push(['pragma', value])
         if (mode === 'pragma-fails-once' && ++pragmas === 1) {
-          throw new Error('pragma sentinel')
+          throw rememberOriginalError(new Error('pragma sentinel'))
         }
       }
     }
@@ -329,7 +330,7 @@ hCases['H/database-single-owner-migration-retry'] = (mutant) => {
             drizzle: ({ client }) => {
               trace.push(['drizzle', handles.indexOf(client)])
               if (mode === 'drizzle-fails-once' && ++drizzles === 1) {
-                throw new Error('drizzle sentinel')
+                throw rememberOriginalError(new Error('drizzle sentinel'))
               }
               return { client }
             }
@@ -341,7 +342,7 @@ hCases['H/database-single-owner-migration-retry'] = (mutant) => {
             runMigrations: (db) => {
               trace.push(['migrate', handles.indexOf(db.client)])
               if (mode === 'migration-fails-once' && ++migration === 1) {
-                throw new Error('migration sentinel')
+                throw rememberOriginalError(new Error('migration sentinel'))
               }
             }
           },
@@ -360,6 +361,7 @@ hCases['H/database-single-owner-migration-retry'] = (mutant) => {
           matching: connection.db.client === connection.sqlite
         })
       } catch (error) {
+        recordConsumerError(error)
         results.push({ error: error.message })
       }
     }

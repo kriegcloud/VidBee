@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
 import { sourceLoader } from '../../../../scripts/desktop-foundation/source-harness.mjs'
+import { recordRejectionError, rememberOriginalError } from './fix1-errors.mjs'
 
 const turns = async () => {
   for (let i = 0; i < 32; i++) {
@@ -75,10 +76,13 @@ export const lifetimeCases = {
     const outcome = (p) =>
       p.then(
         (value) => ({ value }),
-        (error) => ({ error: { name: error.name, message: error.message } })
+        (error) => {
+          recordRejectionError(error)
+          return { error: { name: error.name, message: error.message } }
+        }
       )
     const pre = new AbortController()
-    pre.abort(new Error('pre-aborted'))
+    pre.abort(rememberOriginalError(new Error('pre-aborted')))
     const first = await outcome(
       host.exportMermaidDiagram({ source: 'first', format: 'svg', theme: 'dark' }, pre.signal)
     )

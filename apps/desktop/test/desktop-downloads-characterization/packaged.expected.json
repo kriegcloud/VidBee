@@ -4913,5 +4913,289 @@
       },
       "paused": true
     }
+  },
+  {
+    "channel": "fix1-native-controls",
+    "value": {
+      "progress": [
+        {
+          "id": "fix1-native",
+          "progress": {
+            "percent": 25,
+            "indeterminate": false,
+            "currentSpeed": "10B/s",
+            "eta": "0:07",
+            "downloaded": "25B",
+            "total": "100B"
+          }
+        }
+      ],
+      "query": {
+        "id": "fix1-native",
+        "status": "downloading",
+        "progress": {
+          "percent": 25,
+          "indeterminate": false,
+          "currentSpeed": "10B/s",
+          "eta": "0:07",
+          "downloaded": "25B",
+          "total": "100B"
+        },
+        "speed": "10B/s"
+      },
+      "controls": [
+        {
+          "method": "pauseDownload",
+          "result": true,
+          "status": "paused"
+        },
+        {
+          "method": "resumeDownload",
+          "result": true,
+          "status": "running"
+        },
+        {
+          "method": "cancelDownload",
+          "result": true,
+          "status": "cancelled"
+        }
+      ],
+      "calls": [
+        ["run", "fix1-native", 1],
+        ["pause", "fix1-native"],
+        ["run", "fix1-native", 1],
+        ["cancel", "fix1-native"]
+      ],
+      "events": [
+        {
+          "type": "transition",
+          "id": "fix1-native",
+          "from": null,
+          "to": "queued"
+        },
+        {
+          "type": "snapshot-changed",
+          "id": "fix1-native"
+        },
+        {
+          "type": "transition",
+          "id": "fix1-native",
+          "from": "queued",
+          "to": "running"
+        },
+        {
+          "type": "snapshot-changed",
+          "id": "fix1-native"
+        },
+        {
+          "type": "progress",
+          "id": "fix1-native"
+        },
+        {
+          "type": "transition",
+          "id": "fix1-native",
+          "from": "running",
+          "to": "paused"
+        },
+        {
+          "type": "snapshot-changed",
+          "id": "fix1-native"
+        },
+        {
+          "type": "transition",
+          "id": "fix1-native",
+          "from": "paused",
+          "to": "queued"
+        },
+        {
+          "type": "snapshot-changed",
+          "id": "fix1-native"
+        },
+        {
+          "type": "transition",
+          "id": "fix1-native",
+          "from": "queued",
+          "to": "running"
+        },
+        {
+          "type": "snapshot-changed",
+          "id": "fix1-native"
+        },
+        {
+          "type": "transition",
+          "id": "fix1-native",
+          "from": "running",
+          "to": "cancelled"
+        },
+        {
+          "type": "snapshot-changed",
+          "id": "fix1-native"
+        }
+      ]
+    }
+  },
+  {
+    "channel": "fix1-real-format-audio-clip",
+    "value": {
+      "requests": [
+        "array",
+        [
+          "array",
+          ["string", "download.getVideoInfoWithCommand"],
+          ["array", ["string", "https://www.youtube.com/watch?v=fix1"]]
+        ],
+        [
+          "array",
+          ["string", "download.startDownload"],
+          [
+            "array",
+            ["string", "download_1000_82mvyq"],
+            [
+              "object",
+              ["url", ["string", "https://www.youtube.com/watch?v=fix1"]],
+              ["type", ["string", "video"]],
+              ["singleVideo", ["boolean", true]],
+              ["format", ["string", "22/bestvideo+bestaudio/best"]],
+              ["audioFormat", ["string", ""]],
+              ["startTime", ["string", "00:00:01"]],
+              ["endTime", ["string", "00:00:02"]],
+              ["customDownloadPath", ["undefined"]],
+              ["title", ["string", "Fix1 formats"]],
+              ["thumbnail", ["undefined"]],
+              ["description", ["undefined"]],
+              ["channel", ["undefined"]],
+              ["uploader", ["undefined"]],
+              ["viewCount", ["undefined"]],
+              ["duration", ["number", 120]],
+              [
+                "selectedFormat",
+                [
+                  "object",
+                  ["format_id", ["string", "22"]],
+                  ["ext", ["string", "mp4"]],
+                  ["vcodec", ["string", "avc1"]],
+                  ["acodec", ["string", "mp4a.40.2"]],
+                  ["height", ["number", 720]],
+                  ["fps", ["number", 30]],
+                  ["filesize", ["number", 4000]]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          ["string", "download.startDownload"],
+          [
+            "array",
+            ["string", "download_1000_82mvyq"],
+            [
+              "object",
+              ["url", ["string", "https://www.youtube.com/watch?v=fix1"]],
+              ["type", ["string", "audio"]],
+              ["singleVideo", ["boolean", true]],
+              ["format", ["string", "140"]],
+              ["audioFormat", ["undefined"]],
+              ["startTime", ["string", "00:00:01"]],
+              ["endTime", ["string", "00:00:02"]],
+              ["customDownloadPath", ["undefined"]],
+              ["title", ["string", "Fix1 formats"]],
+              ["thumbnail", ["undefined"]],
+              ["description", ["undefined"]],
+              ["channel", ["undefined"]],
+              ["uploader", ["undefined"]],
+              ["viewCount", ["undefined"]],
+              ["duration", ["number", 120]],
+              [
+                "selectedFormat",
+                [
+                  "object",
+                  ["format_id", ["string", "140"]],
+                  ["ext", ["string", "m4a"]],
+                  ["vcodec", ["string", "none"]],
+                  ["acodec", ["string", "mp4a.40.2"]],
+                  ["abr", ["number", 128]],
+                  ["asr", ["number", 44100]],
+                  ["filesize", ["number", 2000]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "inputs": [
+        {
+          "placeholder": "00:00",
+          "value": "00:00:01"
+        },
+        {
+          "placeholder": "10:00",
+          "value": "00:00:02"
+        }
+      ]
+    }
+  },
+  {
+    "channel": "fix1-returned-consumers",
+    "value": {
+      "poster": {
+        "width": 64,
+        "height": 48,
+        "complete": true,
+        "returnedURLConsumed": true
+      },
+      "player": {
+        "duration": 2,
+        "width": 64,
+        "height": 48,
+        "inApplicationPlayer": true,
+        "returnedPathConsumed": true,
+        "convertedFromMkv": true
+      }
+    }
+  },
+  {
+    "channel": "fix1-error-consumers",
+    "value": [
+      {
+        "channel": "player.attach",
+        "error": {
+          "constructor": "Error",
+          "prototypeChain": ["Error", "Object"],
+          "name": "Error",
+          "message": "Error invoking remote method 'player.attach': Error: Media file is missing: /fixture/missing-media.mp4",
+          "ownKeys": ["stack", "message"]
+        }
+      },
+      {
+        "channel": "download.fanslyProfileCommand",
+        "error": {
+          "constructor": "Error",
+          "prototypeChain": ["Error", "Object"],
+          "name": "Error",
+          "message": "Error invoking remote method 'download.fanslyProfileCommand': [\n  {\n    \"code\": \"invalid_format\",\n    \"format\": \"url\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid URL\"\n  },\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"get\",\n      \"open\",\n      \"map\",\n      \"stop\"\n    ],\n    \"path\": [\n      \"action\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"get\\\"|\\\"open\\\"|\\\"map\\\"|\\\"stop\\\"\"\n  }\n]",
+          "ownKeys": ["stack", "message"]
+        }
+      },
+      {
+        "channel": "window.writeShareImage",
+        "error": {
+          "constructor": "Error",
+          "prototypeChain": ["Error", "Object"],
+          "name": "Error",
+          "message": "Error invoking remote method 'window.writeShareImage': Error: Share image is empty",
+          "ownKeys": ["stack", "message"]
+        }
+      }
+    ]
+  },
+  {
+    "channel": "fix1-returned-application-playback",
+    "value": {
+      "played": true,
+      "soughtToRequestedPosition": true,
+      "paused": true,
+      "inApplicationPlayer": true
+    }
   }
 ]

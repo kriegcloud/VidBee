@@ -3,13 +3,15 @@ import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Path from 'effect/Path'
 import { Effect, loader, mutation, turns } from './continuation-harness.mjs'
+import { recordEffectConsumerError, rememberOriginalError } from './fix1-errors.mjs'
 
 const base = 'packages/browser-capture/src/'
 export const profileCases = {
   async 'C/native-profile-inventory-map-save-download'(
     mutant,
-    downloadAvailable = false,
-    fanslyResponse = false
+    downloadAvailable,
+    fanslyResponse,
+    diagnostics
   ) {
     const rows = []
     for (const site of ['onlyfans', 'fansly']) {
@@ -48,7 +50,7 @@ export const profileCases = {
               errors.HostFailure.make({
                 operation,
                 legacyMessage: 'host sentinel',
-                cause: new Error('host sentinel')
+                cause: rememberOriginalError(new Error('host sentinel'))
               })
             )
         let now = 1000,
@@ -209,8 +211,13 @@ export const profileCases = {
           const result = await runtime.runPromise(
             Effect.flatMap(BrowserProfiles, (api) =>
               Effect.exit(typeof api[name] === 'function' ? api[name](...args) : api[name])
-            )
+            ).pipe(...(diagnostics ? [Effect.withTracer(diagnostics)] : []))
           )
+          if (Exit.isFailure(result)) {
+            for (const reason of result.cause.reasons) {
+              recordEffectConsumerError(reason)
+            }
+          }
           return Exit.isSuccess(result)
             ? { value: result.value }
             : {

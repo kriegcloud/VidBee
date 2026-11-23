@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { lib, loader, mutation } from './continuation-harness.mjs'
+import { recordRejectionError, rememberOriginalError } from './fix1-errors.mjs'
 export const cookieTurnCases = {
   async 'C/browser-cookie-all-callable-turns'(mutant) {
     const rows = []
@@ -22,7 +23,9 @@ export const cookieTurnCases = {
       ]) {
         const trace = [],
           handlers = {},
-          original = Object.assign(new Error('cookie host sentinel'), { code: 'ECOOKIE' })
+          original = Object.assign(rememberOriginalError(new Error('cookie host sentinel')), {
+            code: 'ECOOKIE'
+          })
         let turn = 0,
           finish,
           P
@@ -106,6 +109,7 @@ export const cookieTurnCases = {
             trace.push(['success', turn, value])
           },
           (error) => {
+            recordRejectionError(error)
             settled = true
             trace.push(['failure', turn, error.name, error.message, error.code, error === original])
           }

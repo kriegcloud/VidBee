@@ -64,7 +64,10 @@ where indicated; their real implementation bodies execute.
 
 These are evidence boundaries, not waived implementation tests:
 
-1. `B/current-mounted-capability-evidence` is the executable absence observation
+1. `B/current-mounted-capability-evidence` is retained as baseline-only provenance,
+   outside candidate behavioral equality. `FIX1/candidate-mount-compatibility`
+   preserves foundation groups and accepts Downloads additions; `--candidate-mounts`
+   separately requires every declared Downloads procedure. This absence observation
    for the new Downloads unary/stream surface, family adapters, native attachment
    and Completion consumers. Install the responsible lanes' real handlers to run
    T-delivery/T-dependencies/T-queued-barrier/T-errors/T-host-lifecycle end to end.
@@ -92,3 +95,31 @@ records final command exits, source/mutation counts, packaged and golden evidenc
 locations and existing bugs. Mutation setup errors and generic crashes do not
 count: the runner requires a behavioral AssertionError. Every new file has an
 exact `standards/scope.json` row. No application source is modified.
+
+
+## FIX1 independent-audit additions
+
+The audit of checkpoint `9e65e746` exposed observational collapse in several
+previous matrices. Existing expected values were preserved, and these observations
+were appended against unchanged application source and the admitted archive.
+
+| Audit finding / verification rows | Added observation and discriminator |
+| --- | --- |
+| 1: C-facade-turns, C-controls, C-renderer | `FIX1/delegation-reads-and-acquisitions` records owner property/method identity and every owner acquisition. `FIX1/queue-facade-ipc-progress-delivery` drives the actual queue producer through the facade and unchanged main IPC event wiring, recording progress, terminal flush and query projection. Packaged native controls use a held offline TaskExecutor, the real queue/SQLite/facade/IPC and renderer subscription; pause/resume/cancel return true and produce distinct states. M01/M02/M15/M16 guard these paths. |
+| 2: IR-1, C-history, C-metadata, C-capture, C-profiles | Native original-error identity assertions plus constructor, full prototype constructor chain, message, cause, own keys/descriptors and stack headline. Catch, rejection, logger and Effect-failure censuses run all original runnable observers with side-channel taps, preserving their old traces. Original fixture errors receive origin tokens before reaching consumers; replacements lose identity. Packaged legacy IPC errors are independently observed in the renderer. M03/M04/M19 and extra census discriminators guard this evidence. |
+| 3: C-facade-turns, C-player, C-metadata, C-profiles | Native player state immediately after calls and across microtasks/settlement; real forwarding recording logger (level, ordered arguments, count) across the old observers; real recording Effect tracer for BrowserProfiles spans. M01/M02/M06/M07/M08/M09/M11/M17 reject lost reads, changed diagnostics/spans and shifted native prefixes. |
+| 4: C-images, C-history | Empty, non-file and failed-stat directory entries precede valid media; history tied dates have distinguishable insertion order. M05/M18 discriminate. |
+| 5: C-renderer, C-images, C-player, IR-5 | Packaged rendered format/radio, audio/container and advanced start/end controls produce the captured actual download requests. Chromium loads the actual returned poster URL. The real history row Play action loads the path returned by native player.attach, with a synthetic MKV requiring a distinct prepared MP4 path; actual application video metadata and currentSrc are checked. Existing byte/cache/codec observations remain complementary. |
+| 6: IR-2 | Absence snapshot retained without freezing it as future parity. Positive in-memory full Downloads mounting preserves foundation and passes; separate normative mount gate rejects the unimplemented baseline. |
+| 7: IR-5 | Prior fixture digest checked in recording and comparison; admitted inventory digest, registered membership and nonempty selections checked. Negative receipts exercise missing observers, changed bytes and pruned inventory. |
+
+M01–M20 in `fix1-mutations.mjs` reproduce the audit's exact application-source
+changes, including all six previously rejected defects. All use the same contained
+runner and require AssertionError; setup crashes do not count. Three extra
+mutations separately discriminate the error/diagnostic censuses. Native stack
+frames, tracer IDs and elapsed span times are intentionally not recorded; stable
+stack headlines, names/counts/parents/exits and explicit Promise turns are retained.
+The packaged TaskExecutor boundary controls external work only; it does not prove
+live network download or physical notification/clipboard interaction. Missing
+production Downloads handlers and the environment prerequisites above remain
+implementation obligations, not parity fixtures.

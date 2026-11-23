@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { sourceLoader } from '../../../../scripts/desktop-foundation/source-harness.mjs'
+import { recordConsumerError } from './fix1-errors.mjs'
 
 const lib = 'apps/desktop/src/main/lib/'
 const decorators = { 'electron-ipc-decorator': { IpcService: class {}, IpcMethod: () => () => {} } }
@@ -125,6 +126,7 @@ export const viewCases = {
       try {
         api.setExtensionCookieSourceOrder(ids)
       } catch (error) {
+        recordConsumerError(error)
         errors.push(error.message)
       }
     }
@@ -133,6 +135,7 @@ export const viewCases = {
     try {
       api.removeExtensionCookieSource('missing')
     } catch (error) {
+      recordConsumerError(error)
       errors.push(error.message)
     }
     return { initial, ordered, removed, trace, errors }

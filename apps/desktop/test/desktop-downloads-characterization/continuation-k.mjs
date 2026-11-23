@@ -16,6 +16,7 @@ import {
   queueHarness,
   turns
 } from './continuation-harness.mjs'
+import { rememberOriginalError } from './fix1-errors.mjs'
 export const kCases = {
   async 'K/controls-active-acquiring-prefix'(mutant) {
     const out = []
@@ -171,14 +172,14 @@ export const kCases = {
       h.persist.appendJournal = async (row) => {
         h.trace.push(['journal', row.op])
         if (failure === 'journal') {
-          throw new Error('journal sentinel')
+          throw rememberOriginalError(new Error('journal sentinel'))
         }
         return journal(row)
       }
       h.persist.upsertTask = async (row) => {
         h.trace.push(['persist', row.task.status])
         if (failure === 'fallback-persist') {
-          throw new Error('fallback persist sentinel')
+          throw rememberOriginalError(new Error('fallback persist sentinel'))
         }
         return upsert(row)
       }
@@ -266,7 +267,9 @@ export const kCases = {
         stderr: new EventEmitter()
       })
       const controller = new AbortController(),
-        original = Object.assign(new Error('original process failure'), { code: 'EHOST' })
+        original = Object.assign(rememberOriginalError(new Error('original process failure')), {
+          code: 'EHOST'
+        })
       if (mode === 'preabort') {
         controller.abort(original)
       }

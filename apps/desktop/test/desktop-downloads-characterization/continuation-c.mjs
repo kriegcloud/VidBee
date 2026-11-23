@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import * as crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import { deferred, lib, loader, mutation, outcome, turns } from './continuation-harness.mjs'
+import { recordConsumerError, rememberOriginalError } from './fix1-errors.mjs'
 
 const quiet = { info() {}, error() {}, warn() {}, debug() {} }
 function cookiesHarness(mutant) {
@@ -150,6 +151,7 @@ export const cCases = {
         try {
           rows.push({ count, height, slices: api.shareImageSlices(600, height * 2, layout, count) })
         } catch (error) {
+          recordConsumerError(error)
           rows.push({ count, height, error: error.message })
         }
       }
@@ -179,6 +181,7 @@ export const cCases = {
     try {
       h.api.removeExtensionCookieSource(h.api.getExtensionCookieConnection().activeSourceId)
     } catch (error) {
+      recordConsumerError(error)
       out.push({ connectedRemoval: error.message })
     }
     h.setNow(46_001)
@@ -361,7 +364,7 @@ export const cCases = {
                 queueMicrotask(() =>
                   child.emit(
                     mode === 'spawn-error' ? 'error' : 'spawn',
-                    new Error('spawn sentinel')
+                    rememberOriginalError(new Error('spawn sentinel'))
                   )
                 )
                 return child
@@ -448,7 +451,9 @@ cCases['C/profile-facade-command-boundaries'] = async (mutant) => {
   ).FanslyCommandSchema
   for (const failure of [false, true]) {
     const calls = [],
-      original = Object.assign(new Error('profile sentinel'), { code: 'EPROFILE' })
+      original = Object.assign(rememberOriginalError(new Error('profile sentinel')), {
+        code: 'EPROFILE'
+      })
     const api = {
       get: (...a) => {
         calls.push(['get', ...a])
@@ -542,6 +547,7 @@ cCases['C/profile-facade-command-boundaries'] = async (mutant) => {
           result: await outcome(value)
         })
       } catch (error) {
+        recordConsumerError(error)
         observations.push({
           method,
           synchronous: true,

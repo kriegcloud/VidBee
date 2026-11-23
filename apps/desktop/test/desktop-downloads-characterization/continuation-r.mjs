@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { atom, createStore } from 'jotai/vanilla'
 import { deferred, loader, mutation, turns } from './continuation-harness.mjs'
+import { recordConsumerError, rememberOriginalError } from './fix1-errors.mjs'
 
 const root = 'apps/desktop/src/renderer/src/'
 function state(mutant, extra = {}) {
@@ -155,7 +156,7 @@ export const rCases = {
     out.push(snap())
     const third = s.set(a.fetchVideoInfoAtom, 'C')
     s.set(a.clearVideoInfoAtom)
-    reads[2].reject(new Error('late'))
+    reads[2].reject(rememberOriginalError(new Error('late')))
     await third
     out.push(snap())
     for (const info of [
@@ -365,7 +366,7 @@ export const rCases = {
         reads[2].resolve(null)
         await turns()
         emit('error', { id: 'id', error: 'generic failure' })
-        reads[3].reject(new Error('history sentinel'))
+        reads[3].reject(rememberOriginalError(new Error('history sentinel')))
         await turns()
         emit('cancelled', 'id')
         for (const cleanup of cleanups.splice(0)) {
@@ -492,7 +493,7 @@ rCases['R/single-dialog-false-start-selected-format-next-request'] = async (muta
               )
               trace.push(['request', id, options])
               if (mode === 'reject') {
-                throw new Error('start sentinel')
+                throw rememberOriginalError(new Error('start sentinel'))
               }
               return mode !== 'false'
             }
@@ -633,7 +634,7 @@ rCases['R/optimistic-one-click-false-start'] = async (mutant) => {
           startDownload: async (...args) => {
             trace.push(['start', ...args])
             if (mode.includes('reject')) {
-              throw new Error('start sentinel')
+              throw rememberOriginalError(new Error('start sentinel'))
             }
             return mode !== 'false'
           }
@@ -647,6 +648,7 @@ rCases['R/optimistic-one-click-false-start'] = async (mutant) => {
     try {
       result = { value: await load(file).make(scope)() }
     } catch (error) {
+      recordConsumerError(error)
       result = { error: error.message }
     }
     rows.push({ mode, result, trace })
@@ -709,7 +711,7 @@ rCases['R/row-control-false-and-history-guards'] = async (mutant) => {
         if (gates.length) {
           const d = gates.shift()
           if (result === 'error') {
-            d.reject(new Error('control sentinel'))
+            d.reject(rememberOriginalError(new Error('control sentinel')))
           } else {
             d.resolve(result)
           }

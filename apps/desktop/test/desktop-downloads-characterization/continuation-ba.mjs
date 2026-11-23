@@ -6,7 +6,9 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Stream from 'effect/Stream'
 import { transformSync } from 'esbuild'
 import { deferred, Effect, lib, loader, mutation, turns } from './continuation-harness.mjs'
-export const baCases = {
+import { recordRejectionError, rememberOriginalError } from './fix1-errors.mjs'
+
+const allBaCases = {
   'B/current-mounted-capability-evidence'(mutant) {
     const load = loader({}, mutant),
       mounted = load('apps/desktop/src/shared/Desktop.rpc.ts').DesktopRpcs
@@ -40,7 +42,9 @@ export const baCases = {
     const load = loader({}, mutant),
       api = load(`${lib}OriginalFailure.errors.ts`),
       syntax = load(`${lib}legacy/JsonSyntax.compat.ts`).NativeJsonSyntaxCompatibility
-    const original = Object.assign(new Error('filesystem original'), { code: 'EIO' }),
+    const original = Object.assign(rememberOriginalError(new Error('filesystem original')), {
+        code: 'EIO'
+      }),
       wrapped = api.originalFailure({
         original,
         operation: 'file',
@@ -195,7 +199,7 @@ export const baCases = {
 }
 export const baMutations = [
   mutation(
-    'B/current-mounted-capability-evidence',
+    'FIX1/candidate-mount-compatibility',
     'apps/desktop/src/shared/Desktop.rpc.ts',
     'SettingsRpcs.merge(AppRpcs, WindowRpcs)',
     'SettingsRpcs.merge(AppRpcs)',
@@ -248,7 +252,7 @@ baMutations.push(
   )
 )
 
-baCases['B/invocation-result-isolation-and-departure'] = async (mutant) => {
+allBaCases['B/invocation-result-isolation-and-departure'] = async (mutant) => {
   const trace = [],
     load = loader({}, mutant),
     runtime = ManagedRuntime.make(Layer.empty),
@@ -271,6 +275,7 @@ baCases['B/invocation-result-isolation-and-departure'] = async (mutant) => {
     first.resolve('A')
     await Promise.all([a, b])
     const departed = owner.invokePromise(Effect.never).catch((error) => {
+      recordRejectionError(error)
       trace.push(['departed', error.reason])
       return error.reason
     })
@@ -303,4 +308,10 @@ baMutations.push(
     'if (P.isNumber(value)) {if (!Number.isFinite(value)) return yield* failure("UnsupportedObservation");return {t:"n",v:numericToken(value)}}',
     'reject non-finite metadata'
   )
+)
+
+// Historical absence is provenance, never a parity requirement for a candidate.
+export const baselineArchitectureEvidence = allBaCases['B/current-mounted-capability-evidence']
+export const baCases = Object.fromEntries(
+  Object.entries(allBaCases).filter(([name]) => name !== 'B/current-mounted-capability-evidence')
 )

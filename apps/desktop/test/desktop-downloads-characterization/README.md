@@ -117,3 +117,15 @@ Sonner auto-close callbacks and executing the first expiry at the recorded phase
 no toast result, button array or text is filtered from the immutable observations.
 Raw poster URLs/prepare results are retained in `downloads-media-native.json`;
 the cross-run oracle checks repeated URL identity and exact JPEG bytes.
+
+
+FIX1 closes the independent audit's control-delivery, native-error, getter/timing,
+diagnostic, edge-selection and actual rendered media-consumer gaps. See the
+FIX1 table in COVERAGE.md for exact boundaries. The immutable inventory now has
+97 entries: 96 runnable source observations plus one architecture provenance
+entry excluded from candidate parity. There are 35 packaged observations.
+`--candidate-mounts` is a separate normative integration gate; the current build
+fails it because the production Downloads handlers are absent. Adding required
+mounts does not fail behavioral parity. `--reverse` reverses source case order.
+Both comparison and recording validate the prior fixture hash and admitted case
+inventory, and unknown groups fail instead of passing with zero observations.

@@ -34860,6 +34860,55 @@
       "classification": "active",
       "reason": "Phase 9.1 current-build characterization observer.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/baseline-architecture.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1-admission.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1-errors.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1-mounts.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1-mutations.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-fix1.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
     }
   ]
 }
