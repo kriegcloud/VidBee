@@ -153,6 +153,11 @@ const capture = (run) => {
 const portedNormalize = (input, catalog) => normalizeSubscriptionCreate(input, catalog);
 const portedInterpret = (existing, patch, catalog) => interpretSubscriptionUpdate(existing, patch, catalog);
 const portedSelect = (platform, categories, catalog) => selectProfileCategories(platform, categories, catalog);
+const portedNormalizeLast = (input, catalog) => normalizeSubscriptionCreate(catalog)(input);
+const portedInterpretLast = (existing, patch, catalog) => interpretSubscriptionUpdate(patch, catalog)(existing);
+const portedSelectLast = (platform, categories, catalog) => selectProfileCategories(categories, catalog)(platform);
+const hostFilterThrow = () => capture(() => A.filter(undefined, () => true));
+const hostSpreadThrow = () => capture(() => [...undefined]);
 const probeEffects = (run) => {
   let timers = 0;
   let intervals = 0;
@@ -188,6 +193,11 @@ globalThis.oracle = {
   portedNormalize,
   portedInterpret,
   portedSelect,
+  portedNormalizeLast,
+  portedInterpretLast,
+  portedSelectLast,
+  hostFilterThrow,
+  hostSpreadThrow,
   probeEffects,
   baseCatalog: PROFILE_SUBSCRIPTION_CATEGORIES,
 };
@@ -221,6 +231,11 @@ const capture = readOracle("capture");
 const callPortedNormalize = readOracle("portedNormalize");
 const callPortedInterpret = readOracle("portedInterpret");
 const callPortedSelect = readOracle("portedSelect");
+const callPortedNormalizeLast = readOracle("portedNormalizeLast");
+const callPortedInterpretLast = readOracle("portedInterpretLast");
+const callPortedSelectLast = readOracle("portedSelectLast");
+const callHostFilterThrow = readOracle("hostFilterThrow");
+const callHostSpreadThrow = readOracle("hostSpreadThrow");
 const callProbe = readOracle("probeEffects");
 if (
   typeof callNormalize !== "function" ||
@@ -231,6 +246,11 @@ if (
   typeof callPortedNormalize !== "function" ||
   typeof callPortedInterpret !== "function" ||
   typeof callPortedSelect !== "function" ||
+  typeof callPortedNormalizeLast !== "function" ||
+  typeof callPortedInterpretLast !== "function" ||
+  typeof callPortedSelectLast !== "function" ||
+  typeof callHostFilterThrow !== "function" ||
+  typeof callHostSpreadThrow !== "function" ||
   typeof callProbe !== "function"
 )
   throw new Error("frozen oracle exports were not functions");
@@ -293,6 +313,18 @@ const portedInterpret = (existing: unknown, patch: unknown, catalog: unknown): u
 const portedSelect = (platform: unknown, categories: unknown, catalog: unknown): unknown => {
   useCatalog(catalog);
   return callPortedSelect(platform, categories, catalog);
+};
+const portedNormalizeLast = (input: unknown, catalog: unknown): unknown => {
+  useCatalog(catalog);
+  return callPortedNormalizeLast(input, catalog);
+};
+const portedInterpretLast = (existing: unknown, patch: unknown, catalog: unknown): unknown => {
+  useCatalog(catalog);
+  return callPortedInterpretLast(existing, patch, catalog);
+};
+const portedSelectLast = (platform: unknown, categories: unknown, catalog: unknown): unknown => {
+  useCatalog(catalog);
+  return callPortedSelectLast(platform, categories, catalog);
 };
 
 const unwrapNormalize = (value: unknown): unknown => {
@@ -474,4 +506,122 @@ it("matches the frozen desktop rules for values, order, reads, and empty selecti
   assert.strictEqual(probed.promise, false);
   assert.strictEqual(probed.thenable, false);
   assert.strictEqual(selectProfileCategories.length > 0, true);
+
+  compare(frozenFeed, unwrapNormalize(portedNormalizeLast({ ...feed, keywords, note }, baseCatalog)), "data-last-feed");
+  compare(
+    frozenProfile,
+    unwrapNormalize(portedNormalizeLast({ ...instagram, categories: ["tagged", "posts", "missing"] }, baseCatalog)),
+    "data-last-profile"
+  );
+  compare(
+    frozenInterpret({ platform: "youtube" }, { ...intervalPatch }, baseCatalog),
+    unwrapInterpret(portedInterpretLast({ platform: "youtube" }, { ...intervalPatch }, baseCatalog)),
+    "data-last-interval"
+  );
+  compare(
+    frozenValidate(
+      "instagram",
+      { includes: (category: string) => category === "posts" || category === "reels" },
+      baseCatalog
+    ),
+    (() => {
+      const selected = portedSelectLast(
+        "instagram",
+        { includes: (category: string) => category === "posts" || category === "reels" },
+        baseCatalog
+      );
+      return isRecord(selected) ? selected.categories : selected;
+    })(),
+    "data-last-select"
+  );
+  const selectedFirst = portedSelect(
+    "instagram",
+    { includes: (category: string) => category === "posts" || category === "reels" },
+    baseCatalog
+  );
+  const selectedLast = portedSelectLast(
+    "instagram",
+    { includes: (category: string) => category === "posts" || category === "reels" },
+    baseCatalog
+  );
+  compare(selectedFirst, selectedLast, "data-last-select-same");
+
+  compare(
+    frozenInterpret({ platform: "instagram" }, { categories: "", title: "Morning" }, baseCatalog),
+    unwrapInterpret(portedInterpret({ platform: "instagram" }, { categories: "", title: "Morning" }, baseCatalog)),
+    "empty-string-categories"
+  );
+
+  const categoryReads = (run: (patch: object) => unknown): number => {
+    let reads = 0;
+    const patch = new Proxy(
+      { checkIntervalMs: 1, title: "Morning" },
+      {
+        get(target, property, receiver) {
+          if (property === "categories") reads += 1;
+          return Reflect.get(target, property, receiver);
+        },
+      }
+    );
+    run(patch);
+    return reads;
+  };
+  const frozenCategoryReads = categoryReads((patch) => frozenInterpret({ platform: "youtube" }, patch, baseCatalog));
+  const portedCategoryReads = categoryReads((patch) => portedInterpret({ platform: "youtube" }, patch, baseCatalog));
+  assert.strictEqual(frozenCategoryReads, portedCategoryReads, "category-read-parity");
+  assert.strictEqual(portedCategoryReads, 1, "category-read-once");
+
+  const catalogReads = (categories: unknown): number => {
+    let reads = 0;
+    const catalog = new Proxy(
+      { instagram: ["stories", "posts", "reels"] },
+      {
+        get(target, property, receiver) {
+          if (property === "instagram") reads += 1;
+          return Reflect.get(target, property, receiver);
+        },
+      }
+    );
+    const input = {
+      sourceUrl: "https://example.test/ig",
+      feedUrl: "vidbee-profile:ig",
+      platform: "instagram",
+      ...(categories === undefined ? {} : { categories }),
+    };
+    portedNormalize(input, catalog);
+    return reads;
+  };
+  assert.strictEqual(catalogReads(["posts"]), 1, "catalog-read-provided");
+  assert.strictEqual(catalogReads(undefined), 2, "catalog-read-default");
+
+  const holeReads = (): number => {
+    let reads = 0;
+    const catalog = new Proxy(
+      { instagram: undefined },
+      {
+        get(target, property, receiver) {
+          if (property === "instagram") reads += 1;
+          return Reflect.get(target, property, receiver);
+        },
+      }
+    );
+    frozenCapture(() => portedSelect("instagram", { includes: () => true }, catalog));
+    return reads;
+  };
+  assert.strictEqual(holeReads(), 1, "catalog-hole-read-once");
+  compare(
+    callHostFilterThrow(),
+    frozenCapture(() => portedSelect("instagram", { includes: () => true }, { instagram: undefined })),
+    "filter-hole"
+  );
+  compare(
+    callHostSpreadThrow(),
+    frozenCapture(() =>
+      portedNormalize(
+        { sourceUrl: "https://example.test/ig", feedUrl: "vidbee-profile:ig", platform: "instagram" },
+        { instagram: undefined }
+      )
+    ),
+    "spread-hole"
+  );
 });

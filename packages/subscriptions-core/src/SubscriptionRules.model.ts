@@ -203,11 +203,13 @@ const catalogPlatform = (catalog: ProfileCategoryCatalog, platform: string): boo
   return A.some(R.keys(catalog), (candidate) => candidate === key);
 };
 
-const readOffered = (catalog: ProfileCategoryCatalog, platform: string): ReadonlyArray<string> => {
-  const offered = catalog[platform];
-  if (offered === undefined) throw new TypeError("undefined is not iterable");
-  return offered;
-};
+const filterOffered = (
+  offered: ReadonlyArray<string> | undefined,
+  categories: { readonly includes: (category: string) => boolean }
+): Array<string> => Reflect.apply(A.filter, undefined, [offered, (category: string) => categories.includes(category)]);
+
+const spreadOffered = (offered: ReadonlyArray<string> | undefined): ReadonlyArray<string> =>
+  Reflect.apply((entry: ReadonlyArray<string>) => [...entry], undefined, [offered]);
 
 /**
  * Keeps requested profile categories in catalog order.
@@ -217,7 +219,8 @@ const readOffered = (catalog: ProfileCategoryCatalog, platform: string): Readonl
  * A platform absent from the supplied catalog selects nothing and does not read that catalog entry.
  * An empty selection fails with {@link CATEGORY_REQUIRED_MESSAGE}. The returned category array is a
  * new array. This reads `categories` with the same `includes` call the desktop layer used, including
- * a string substring check and a thrown `TypeError` when `includes` cannot be called.
+ * a string substring check and a thrown `TypeError` when `includes` cannot be called. A catalog value
+ * that is missing is passed to `A.filter`, which throws that call's `TypeError`.
  *
  * **Example** (Keep catalog order)
  *
@@ -252,7 +255,8 @@ export const selectProfileCategories: {
     catalog: ProfileCategoryCatalog
   ): CategoryDecision => {
     if (!catalogPlatform(catalog, platform)) return { _tag: "Selected", categories: [] };
-    const picked = A.filter(readOffered(catalog, platform), (category) => categories.includes(category));
+    const offered = catalog[platform];
+    const picked = filterOffered(offered, categories);
     if (picked.length === 0) return { _tag: "InvalidCategorySelection", legacyMessage: CATEGORY_REQUIRED_MESSAGE };
     return { _tag: "Selected", categories: picked };
   }
@@ -270,7 +274,7 @@ const categoriesAfterSpread = (
   input: M.SubscriptionCreateInput,
   catalog: ProfileCategoryCatalog
 ): Array<string> => {
-  const selected = selectProfileCategories(platform, input.categories ?? [...readOffered(catalog, platform)], catalog);
+  const selected = selectProfileCategories(platform, input.categories ?? spreadOffered(catalog[platform]), catalog);
   if (selected._tag === "InvalidCategorySelection") throw new CategorySelectionInterrupt(selected.legacyMessage);
   return selected.categories;
 };
@@ -280,7 +284,9 @@ const categoriesAfterSpread = (
  *
  * **Details**
  *
- * Reads `platform` once, then spreads the input before reading `categories` again. Profile creates
+ * Reads `platform` once, then spreads the input before reading `categories` again. A nullish
+ * category list spreads the catalog value and throws that spread's `TypeError` when the value is
+ * missing. Profile creates
  * replace categories with the catalog-ordered selection, force `onlyDownloadLatest` off, and replace
  * keywords with a new empty array. Feed creates keep the spread keywords and replace categories with
  * a new empty array. An empty profile selection returns before producing a create input.

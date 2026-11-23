@@ -20,6 +20,13 @@ import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { cn } from '../../lib/cn'
+import {
+  CHECK_INTERVAL_DEFAULT,
+  checkIntervalChoice,
+  checkIntervalIsCustom,
+  detectProfile,
+  type DetectedProfile
+} from './SubscriptionForm.model'
 import { Button } from '../ui/button'
 import { Checkbox } from '../ui/checkbox'
 import {
@@ -60,13 +67,6 @@ export interface SubscriptionFormData extends SubscriptionDownloadPreferences {
   checkIntervalMs?: number | null
 }
 
-/** Profile account detected from the URL by the host's resolver. */
-interface DetectedProfile {
-  platform: ProfilePlatform
-  owner: string
-  availableCategories: string[]
-}
-
 export const PROFILE_PLATFORM_LABELS: Record<ProfilePlatform, string> = {
   instagram: 'Instagram',
   threads: 'Threads',
@@ -75,48 +75,8 @@ export const PROFILE_PLATFORM_LABELS: Record<ProfilePlatform, string> = {
   snapchat: 'Snapchat'
 }
 
-const DEFAULT_INTERVAL = 'default'
+const DEFAULT_INTERVAL = CHECK_INTERVAL_DEFAULT
 const HOUR_MS = 60 * 60 * 1000
-
-const isRecord = (value: unknown): value is { readonly [key: string]: unknown } =>
-  typeof value === 'object' && value !== null && !A.isArray(value)
-
-const stringEntries = (value: unknown): ReadonlyArray<string> | null => {
-  if (!A.isArray(value)) {
-    return null
-  }
-  const entries: string[] = []
-  for (const entry of value) {
-    if (typeof entry === 'string') {
-      entries.push(entry)
-    }
-  }
-  return entries
-}
-
-/** Narrow the host's resolve result to a profile account, if it is one. */
-const detectProfile = (resolved: unknown): DetectedProfile | null => {
-  if (Boolean(resolved) === false || !isRecord(resolved)) {
-    return null
-  }
-  const availableCategories = stringEntries(resolved.availableCategories)
-  if (
-    resolved.sourceKind !== 'profile' ||
-    typeof resolved.platform !== 'string' ||
-    availableCategories === null
-  ) {
-    return null
-  }
-  const platform = resolved.platform
-  if (isProfilePlatform(platform)) {
-    return {
-      platform,
-      owner: typeof resolved.profileOwner === 'string' ? resolved.profileOwner : '',
-      availableCategories: A.fromIterable(availableCategories)
-    }
-  }
-  return null
-}
 
 type EditedSubscription = Omit<
   Pick<
@@ -284,14 +244,8 @@ export function SubscriptionFormDialog({
       (mode === 'edit' ? subscription?.downloadContainer : undefined) ?? defaultDownloadContainer
     )
 
-    const retainedInterval = subscription?.checkIntervalMs
     setCheckInterval(
-      mode === 'edit' &&
-        retainedInterval !== undefined &&
-        retainedInterval !== 0 &&
-        Number.isNaN(retainedInterval) === false
-        ? String(retainedInterval)
-        : DEFAULT_INTERVAL
+      mode === 'edit' ? checkIntervalChoice(subscription?.checkIntervalMs) : DEFAULT_INTERVAL
     )
     if (
       mode === 'edit' &&
@@ -380,7 +334,7 @@ export function SubscriptionFormDialog({
       return
     }
 
-    if (detectTimeout.current !== null) {
+    if (detectTimeout.current) {
       clearTimeout(detectTimeout.current)
     }
 
@@ -412,7 +366,7 @@ export function SubscriptionFormDialog({
 
     return () => {
       cancelled = true
-      if (detectTimeout.current !== null) {
+      if (detectTimeout.current) {
         clearTimeout(detectTimeout.current)
       }
     }
@@ -484,12 +438,7 @@ export function SubscriptionFormDialog({
     }
     if (checkInterval !== DEFAULT_INTERVAL) {
       formData.checkIntervalMs = Number(checkInterval)
-    } else if (
-      mode === 'edit' &&
-      subscription?.checkIntervalMs !== undefined &&
-      subscription.checkIntervalMs !== 0 &&
-      Number.isNaN(subscription.checkIntervalMs) === false
-    ) {
+    } else if (mode === 'edit' && checkIntervalIsCustom(subscription?.checkIntervalMs)) {
       formData.checkIntervalMs = null
     }
 

@@ -107,6 +107,9 @@
     "zod": "catalog:",
     "@vidbee/downloader-core-legacy": "workspace:^"
   },
+  "scripts": {
+    "check": "tsrs -p strict/tsconfig.json --noEmit"
+  },
   "devDependencies": {
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

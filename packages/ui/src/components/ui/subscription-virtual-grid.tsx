@@ -2,6 +2,7 @@ import { useVirtualizer } from '@tanstack/react-virtual'
 import type { SubscriptionFeedEntry } from '@vidbee/subscriptions-core/feed-items'
 import type { SubscriptionFeedItem } from '@vidbee/subscriptions-core/types'
 import * as A from 'effect/Array'
+import { dual } from 'effect/Function'
 import * as O from 'effect/Option'
 import * as Str from 'effect/String'
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
@@ -14,29 +15,70 @@ const hex4 = (code: number): string => {
   return hex
 }
 
-/** Quote one row-key part the way a JSON string would, including an absent id. */
+const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff
+const isLowSurrogate = (code: number): boolean => code >= 0xdc00 && code <= 0xdfff
+
+/** Quote one row-key part by UTF-16 code unit, the way JSON.stringify quotes a string. */
 const jsonKeyPart = (value: string | undefined): string => {
   if (value === undefined) return 'null'
   let encoded = '"'
-  for (const char of value) {
-    const codeOption = Str.charCodeAt(char, 0)
-    if (O.isNone(codeOption)) continue
-    const code = codeOption.value
-    if (char === '"') encoded += '\\"'
-    else if (char === '\\') encoded += '\\\\'
-    else if (char === '\b') encoded += '\\b'
-    else if (char === '\f') encoded += '\\f'
-    else if (char === '\n') encoded += '\\n'
-    else if (char === '\r') encoded += '\\r'
-    else if (char === '\t') encoded += '\\t'
-    else if (code < 32) encoded += `\\u${hex4(code)}`
-    else encoded += char
+  let index = 0
+  while (index < value.length) {
+    const code = O.getOrUndefined(Str.charCodeAt(value, index))
+    if (code === undefined) break
+    const next = O.getOrUndefined(Str.charCodeAt(value, index + 1))
+    if (isHighSurrogate(code)) {
+      if (next !== undefined && isLowSurrogate(next)) {
+        encoded += String.fromCharCode(code, next)
+        index += 2
+        continue
+      }
+      encoded += `\\u${hex4(code)}`
+      index += 1
+      continue
+    }
+    if (isLowSurrogate(code)) {
+      encoded += `\\u${hex4(code)}`
+      index += 1
+      continue
+    }
+    if (code === 0x22) encoded += '\\"'
+    else if (code === 0x5c) encoded += '\\\\'
+    else if (code === 0x08) encoded += '\\b'
+    else if (code === 0x0c) encoded += '\\f'
+    else if (code === 0x0a) encoded += '\\n'
+    else if (code === 0x0d) encoded += '\\r'
+    else if (code === 0x09) encoded += '\\t'
+    else if (code < 0x20) encoded += `\\u${hex4(code)}`
+    else encoded += String.fromCharCode(code)
+    index += 1
   }
   return `${encoded}"`
 }
 
-const rowKey = (columns: number, subscriptionId: string | undefined, itemId: string | undefined): string =>
-  `[${columns},${jsonKeyPart(subscriptionId)},${jsonKeyPart(itemId)}]`
+/**
+ * Builds the virtual-row key `JSON.stringify([columns, subscriptionId, itemId])` would build.
+ *
+ * **Example** (Escape an unpaired surrogate)
+ *
+ * ```ts
+ * import { strictEqual } from "node:assert"
+ * import { subscriptionGridRowKey } from "./subscription-virtual-grid.tsx"
+ *
+ * strictEqual(subscriptionGridRowKey(2, "\ud800", "\udfff"), '[2,"\\ud800","\\udfff"]')
+ * ```
+ *
+ * @category constructors
+ * @since 0.0.0
+ */
+export const subscriptionGridRowKey: {
+  (columns: number, subscriptionId: string | undefined, itemId: string | undefined): string
+  (subscriptionId: string | undefined, itemId: string | undefined): (columns: number) => string
+} = dual(
+  3,
+  (columns: number, subscriptionId: string | undefined, itemId: string | undefined): string =>
+    `[${columns},${jsonKeyPart(subscriptionId)},${jsonKeyPart(itemId)}]`
+)
 
 const GRID_GAP = 16
 const TITLE_HEIGHT_ESTIMATE = 64
@@ -73,7 +115,7 @@ export function SubscriptionVirtualGrid<TSubscription extends SubscriptionSource
   const getRowKey = useCallback(
     (index: number) => {
       const entry = entries[index * columns]
-      return rowKey(columns, entry?.subscription.id, entry?.item.id)
+      return subscriptionGridRowKey(columns, entry?.subscription.id, entry?.item.id)
     },
     [columns, entries]
   )
