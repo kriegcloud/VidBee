@@ -5976,7 +5976,7 @@
       "file": "apps/desktop/src/shared/utils/download-file.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 A promotes this shared download helper to strict ownership. Schema identity stays shared/utils/download-file.",
       "executable": true
     },
     {
@@ -5990,21 +5990,21 @@
       "file": "apps/desktop/src/shared/utils/native-playable.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 A promotes this shared playable helper to strict ownership.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/shared/utils/pending-download.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 A promotes this shared pending-download helper to strict ownership. Construction receives explicit time.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/shared/utils/video-info-metadata.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 A promotes this shared metadata helper to strict ownership.",
       "executable": true
     },
     {
@@ -35265,6 +35265,258 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 B foundation adoption proof for registration, cuts, syntax, and invocation teardown.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/BrowserCookies.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.errors.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Files.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Files.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/History.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/History.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Player.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/ShareCapture.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Thumbnail.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCookies.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DedicatedSession.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopExport.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopMetadata.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadProjection.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Downloads.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ExtensionCookies.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Files.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/History.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalImport.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalPoster.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MainFailure.errors.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Player.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ShareCapture.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SourceFiles.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TaskQueueMigration.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Thumbnail.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailCache.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TranscriptEnqueue.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrary.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/downloads-contract-census.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
       "executable": true
     }
   ]

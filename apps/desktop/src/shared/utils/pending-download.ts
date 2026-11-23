@@ -1,10 +1,11 @@
-import { $DesktopId } from '@vidbee/identity/packages'
-import * as S from 'effect/Schema'
-import * as Str from 'effect/String'
-import { recordFunction } from '../RecordFunction.js'
-import { type DownloadItem, DownloadOptions } from '../types/Desktop.model.js'
+import { $DesktopId } from "@vidbee/identity/packages";
+import * as S from "effect/Schema";
+import * as Str from "effect/String";
+import { recordFunction } from "../RecordFunction.js";
+import { DownloadOptions } from "../types/Desktop.model.js";
+import type { DownloadItem } from "../types/Desktop.model.js";
 
-const $I = $DesktopId.create('shared/utils/pending-download')
+const $I = $DesktopId.create("shared/utils/pending-download");
 /** Pending row construction parameters; structural for legacy construction.
  * **Example** (Reject invalid PendingDownloadInput input)
  *
@@ -21,15 +22,13 @@ const $I = $DesktopId.create('shared/utils/pending-download')
 export const PendingDownloadInput = S.Struct({
   id: S.String,
   options: DownloadOptions,
-  now: S.Finite
+  now: S.Finite,
 }).pipe(
-  $I.annoteSchema('PendingDownloadInput', {
-    description: 'Pending row with an explicit admission timestamp.'
+  $I.annoteSchema("PendingDownloadInput", {
+    description: "Pending row with an explicit admission timestamp.",
   })
-)
+);
 /** PendingDownloadInput shared contract.
- * @category utilities
- * @since 0.0.0
  *
  * **Example** (Access the PendingDownloadInput contract)
  *
@@ -38,8 +37,10 @@ export const PendingDownloadInput = S.Struct({
  * void PendingDownloadInput
  * ```
  *
+ * @category utilities
+ * @since 0.0.0
  */
-export type PendingDownloadInput = typeof PendingDownloadInput.Type
+export type PendingDownloadInput = typeof PendingDownloadInput.Type;
 
 /**
  * True when a caller already provided enough video metadata for list rendering.
@@ -54,15 +55,11 @@ export type PendingDownloadInput = typeof PendingDownloadInput.Type
  * @category utilities
  * @since 0.0.0
  */
-export const hasDisplayMetadata = (
-  options: Pick<DownloadOptions, 'title' | 'thumbnail'>
-): boolean =>
+export const hasDisplayMetadata = (options: Pick<DownloadOptions, "title" | "thumbnail">): boolean =>
   Boolean(
     (options.title === undefined || options.title === null ? undefined : Str.trim(options.title)) &&
-      (options.thumbnail === undefined || options.thumbnail === null
-        ? undefined
-        : Str.trim(options.thumbnail))
-  )
+      (options.thumbnail === undefined || options.thumbnail === null ? undefined : Str.trim(options.thumbnail))
+  );
 
 /**
  * Build the pending row shown as soon as a download is accepted, before
@@ -79,57 +76,56 @@ export const hasDisplayMetadata = (
  * @since 0.0.0
  */
 export const buildPendingDownloadItem: {
-  (): (input: PendingDownloadInput) => DownloadItem
-  (input: PendingDownloadInput): DownloadItem
+  (): (input: PendingDownloadInput) => DownloadItem;
+  (input: PendingDownloadInput): DownloadItem;
 } = recordFunction(({ id, options, now }: PendingDownloadInput): DownloadItem => {
-  const title =
-    options.title === undefined || options.title === null ? undefined : Str.trim(options.title)
+  const title = options.title === undefined || options.title === null ? undefined : Str.trim(options.title);
   const item: DownloadItem = {
     id,
     url: options.url,
     title: title || options.url,
     type: options.type,
-    status: 'pending',
+    status: "pending",
     progress: { percent: 0 },
-    createdAt: now
-  }
-  const hasthumbnail = Boolean(options.thumbnail)
+    createdAt: now,
+  };
+  const hasthumbnail = Boolean(options.thumbnail);
   if (hasthumbnail) {
-    item.thumbnail = options.thumbnail
+    item.thumbnail = options.thumbnail;
   }
-  const hasdescription = Boolean(options.description)
+  const hasdescription = Boolean(options.description);
   if (hasdescription) {
-    item.description = options.description
+    item.description = options.description;
   }
-  const haschannel = Boolean(options.channel)
+  const haschannel = Boolean(options.channel);
   if (haschannel) {
-    item.channel = options.channel
+    item.channel = options.channel;
   }
-  const hasuploader = Boolean(options.uploader)
+  const hasuploader = Boolean(options.uploader);
   if (hasuploader) {
-    item.uploader = options.uploader
+    item.uploader = options.uploader;
   }
   if (options.viewCount !== undefined) {
-    item.viewCount = options.viewCount
+    item.viewCount = options.viewCount;
   }
   if (options.duration !== undefined) {
-    item.duration = options.duration
+    item.duration = options.duration;
   }
-  const hasselectedFormat = Boolean(options.selectedFormat)
+  const hasselectedFormat = Boolean(options.selectedFormat);
   if (hasselectedFormat) {
-    item.selectedFormat = options.selectedFormat
+    item.selectedFormat = options.selectedFormat;
   }
-  const hasorigin = Boolean(options.origin)
+  const hasorigin = Boolean(options.origin);
   if (hasorigin) {
-    item.origin = options.origin
+    item.origin = options.origin;
   }
-  const hassubscriptionId = Boolean(options.subscriptionId)
+  const hassubscriptionId = Boolean(options.subscriptionId);
   if (hassubscriptionId) {
-    item.subscriptionId = options.subscriptionId
+    item.subscriptionId = options.subscriptionId;
   }
-  const hastags = Boolean(options.tags)
+  const hastags = Boolean(options.tags);
   if (hastags) {
-    item.tags = options.tags
+    item.tags = options.tags;
   }
-  return item
-})
+  return item;
+});
