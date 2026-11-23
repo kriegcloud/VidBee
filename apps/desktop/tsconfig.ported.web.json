@@ -10,6 +10,7 @@
     "src/shared/logging/DesktopLogWire.driver.ts",
     "src/renderer/src/runtime/RendererInvocation.entry.ts",
     "src/renderer/src/runtime/StreamRecovery.atoms.ts",
+    "src/renderer/src/runtime/Invocation.atoms.ts",
     "src/renderer/src/transport/DesktopRpcBridge.d.ts",
     "src/renderer/src/transport/DesktopRpcConnection.driver.ts",
     "src/renderer/src/transport/DocumentDelivery.errors.ts",

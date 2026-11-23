@@ -13,6 +13,7 @@ import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js
 import { sameToken } from "../../renderer/src/transport/DocumentDelivery.model.js";
 import { makeRetentionLedger, measureValue } from "../../renderer/src/transport/ElectronRpc.model.js";
 import { snapshotPublication } from "./Publication.service.js";
+import { exactFamilySelection } from "./RegistrationPolicy.model.js";
 import type { DeliveryError } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import type { Cut, Token } from "../../renderer/src/transport/DocumentDelivery.model.js";
 
@@ -314,13 +315,33 @@ export const makeSubscriptions = ({
     }
     return sub;
   });
+  const installationSuspended = (token: Token) => {
+    const state = O.getOrUndefined(HashMap.get(states, token.serial));
+    return state?.installing === true;
+  };
+  const installing = (family: string) => {
+    const current = O.getOrUndefined(HashMap.get(slots, family));
+    return current !== undefined && installationSuspended(current.token);
+  };
   const requireActive = (token: Token) =>
     Effect.suspend(() => {
       const sub = HashMap.get(slots, token.family);
-      return live && O.isSome(sub) && sub.value.active && sameToken({ left: sub.value.token, right: token })
+      return live &&
+        O.isSome(sub) &&
+        sub.value.active &&
+        sameToken({ left: sub.value.token, right: token }) &&
+        !installationSuspended(token)
         ? Effect.succeed(sub.value)
         : Effect.fail(failure("RegistrationClosed"));
     });
+  const requireFamily = (token: Token, expectedFamily: string) =>
+    token.family === expectedFamily ? requireActive(token) : Effect.fail(failure("RegistrationClosed"));
+  const requireExactFamilies = (tokens: ReadonlyArray<Token>, families: ReadonlyArray<string>) =>
+    Effect.suspend(() =>
+      exactFamilySelection(tokens, families)
+        ? Effect.forEach(tokens, (token) => requireActive(token), { concurrency: 1, discard: true })
+        : Effect.fail(failure("RegistrationClosed"))
+    );
   const bind = Effect.fn("DocumentSubscriptions.bind")(function* (tokens: ReadonlyArray<Token>) {
     if (tokens.length > 16) return yield* failure("DependencyCapacity");
     // Captured objects survive replacement and cannot be rebound at completion.
@@ -373,7 +394,10 @@ export const makeSubscriptions = ({
   return {
     acquire,
     bind,
+    installing,
     requireActive,
+    requireFamily,
+    requireExactFamilies,
     bindOptional: (family: string) =>
       Effect.suspend(() => {
         const sub = O.getOrUndefined(HashMap.get(slots, family));
