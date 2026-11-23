@@ -31,8 +31,6 @@ export const FileNameOptions = S.Struct({
   })
 );
 /** FileNameOptions shared contract.
- * @category utilities
- * @since 0.0.0
  *
  * **Example** (Access the FileNameOptions contract)
  *
@@ -41,6 +39,8 @@ export const FileNameOptions = S.Struct({
  * void FileNameOptions
  * ```
  *
+ * @category utilities
+ * @since 0.0.0
  */
 export type FileNameOptions = typeof FileNameOptions.Type;
 /** Path selection options; structural for legacy construction.
@@ -66,8 +66,6 @@ export const FilePathOptions = S.Struct({
   })
 );
 /** FilePathOptions shared contract.
- * @category utilities
- * @since 0.0.0
  *
  * **Example** (Access the FilePathOptions contract)
  *
@@ -76,11 +74,11 @@ export const FilePathOptions = S.Struct({
  * void FilePathOptions
  * ```
  *
+ * @category utilities
+ * @since 0.0.0
  */
 export type FilePathOptions = typeof FilePathOptions.Type;
 /** Remove yt-dlp format suffixes while preserving absent and blank names.
- * @category normalization
- * @since 0.0.0
  *
  * **Example** (Access the normalizeSavedFileName contract)
  *
@@ -89,6 +87,8 @@ export type FilePathOptions = typeof FilePathOptions.Type;
  * void normalizeSavedFileName
  * ```
  *
+ * @category normalization
+ * @since 0.0.0
  */
 export const normalizeSavedFileName = (fileName?: string): string | undefined => {
   const hasName = P.isTruthy(fileName);
@@ -102,8 +102,6 @@ export const normalizeSavedFileName = (fileName?: string): string | undefined =>
   return pipe(trimmed, Str.replace(/\.f[a-z0-9-]+(?=\.[^.]+$)/gi, ""));
 };
 /** Saved name candidates precede product-branded title fallbacks.
- * @category queries
- * @since 0.0.0
  *
  * **Example** (Access the buildFileNameCandidates contract)
  *
@@ -112,6 +110,8 @@ export const normalizeSavedFileName = (fileName?: string): string | undefined =>
  * void buildFileNameCandidates
  * ```
  *
+ * @category queries
+ * @since 0.0.0
  */
 export const buildFileNameCandidates: {
   (): (options: FileNameOptions) => string[];
@@ -137,8 +137,6 @@ export const buildFileNameCandidates: {
     : [`${safeTitle} via VidBeep.${format}`, `${safeTitle} via VidBee.${format}`, `${safeTitle}.${format}`];
 });
 /** Recorded path is first; stable deduplication never iterates the hash set.
- * @category queries
- * @since 0.0.0
  *
  * **Example** (Access the buildFilePathCandidates contract)
  *
@@ -147,6 +145,8 @@ export const buildFileNameCandidates: {
  * void buildFilePathCandidates
  * ```
  *
+ * @category queries
+ * @since 0.0.0
  */
 export const buildFilePathCandidates: {
   (): (options: FilePathOptions) => string[];
@@ -168,8 +168,6 @@ export const buildFilePathCandidates: {
   });
 });
 /** Normalize a title for matching historical media filenames.
- * @category normalization
- * @since 0.0.0
  *
  * **Example** (Access the normalizeFilenameKey contract)
  *
@@ -178,6 +176,8 @@ export const buildFilePathCandidates: {
  * void normalizeFilenameKey
  * ```
  *
+ * @category normalization
+ * @since 0.0.0
  */
 export const normalizeFilenameKey = (value: string): string =>
   pipe(
@@ -188,8 +188,6 @@ export const normalizeFilenameKey = (value: string): string =>
     Str.replace(/[^a-z0-9\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af]+/g, "")
   );
 /** Preserve the empty key for missing and falsy input.
- * @category normalization
- * @since 0.0.0
  *
  * **Example** (Access the buildFilenameKey contract)
  *
@@ -198,6 +196,8 @@ export const normalizeFilenameKey = (value: string): string =>
  * void buildFilenameKey
  * ```
  *
+ * @category normalization
+ * @since 0.0.0
  */
 export const buildFilenameKey = (value?: string): string => {
   const hasValue = P.isTruthy(value);

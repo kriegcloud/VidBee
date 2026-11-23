@@ -2,14 +2,19 @@ import { strict as assert } from "node:assert";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { it } from "@effect/vitest";
 import { SocialMediaOptionsSchema } from "@vidbee/downloader-core/social-media";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
+import * as HashMap from "effect/HashMap";
+import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
+import * as Order from "effect/Order";
+import * as Record from "effect/Record";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
-import { MainFailure } from "../src/main/lib/MainFailure.errors.js";
+import { MainFailure as MainFailureValue } from "../src/main/lib/MainFailure.errors.js";
 import { BrowserCookiesRpcs } from "../src/shared/BrowserCookies.rpc.js";
 import { DownloadOptions, DownloadProgress as ObservedProgress } from "../src/shared/Downloads.model.js";
 import {
@@ -30,149 +35,965 @@ import {
 } from "../src/shared/types/Desktop.model.js";
 import { ObservedDownloadProgress } from "../src/shared/types/index.js";
 import type { BrowserCookies } from "../src/main/lib/BrowserCookies.service.js";
+import type { DedicatedSession } from "../src/main/lib/DedicatedSession.service.js";
+import type { DesktopExport } from "../src/main/lib/DesktopExport.service.js";
+import type { DesktopMetadata } from "../src/main/lib/DesktopMetadata.service.js";
+import type { DesktopPowerSave } from "../src/main/lib/DesktopPowerSave.service.js";
+import type { DedicatedProfileOwner, DesktopQueueHost } from "../src/main/lib/DesktopQueueHost.service.js";
+import type { DownloadProjection } from "../src/main/lib/DownloadProjection.service.js";
 import type { Downloads } from "../src/main/lib/Downloads.service.js";
+import type { ExtensionCookies } from "../src/main/lib/ExtensionCookies.service.js";
 import type { Files } from "../src/main/lib/Files.service.js";
 import type { History } from "../src/main/lib/History.service.js";
+import type { LocalImport } from "../src/main/lib/LocalImport.service.js";
+import type { LocalPoster } from "../src/main/lib/LocalPoster.service.js";
+import type { MainFailure } from "../src/main/lib/MainFailure.errors.js";
+import type { PlayableMedia } from "../src/main/lib/PlayableMedia.service.js";
 import type { Player } from "../src/main/lib/Player.service.js";
 import type { ShareCapture } from "../src/main/lib/ShareCapture.service.js";
+import type { SourceFiles } from "../src/main/lib/SourceFiles.service.js";
+import type { TaskQueueMigration } from "../src/main/lib/TaskQueueMigration.service.js";
 import type { Thumbnail } from "../src/main/lib/Thumbnail.service.js";
+import type { ThumbnailCache } from "../src/main/lib/ThumbnailCache.service.js";
+import type { TranscriptEnqueue } from "../src/main/lib/TranscriptEnqueue.service.js";
+import type { VideoLibrary } from "../src/main/lib/VideoLibrary.service.js";
+import type { Token } from "../src/renderer/src/transport/DocumentDelivery.model.js";
 import type { DownloadsFailure } from "../src/shared/Downloads.errors.js";
 
-const owners = [
-  ["apps/desktop/src/shared/Downloads.rpc.ts", "../src/shared/Downloads.rpc.ts", DownloadsRpcs],
-  ["apps/desktop/src/shared/History.rpc.ts", "../src/shared/History.rpc.ts", HistoryRpcs],
-  ["apps/desktop/src/shared/Thumbnail.rpc.ts", "../src/shared/Thumbnail.rpc.ts", ThumbnailRpcs],
-  ["apps/desktop/src/shared/Player.rpc.ts", "../src/shared/Player.rpc.ts", PlayerRpcs],
-  ["apps/desktop/src/shared/Files.rpc.ts", "../src/shared/Files.rpc.ts", FilesRpcs],
-  ["apps/desktop/src/shared/BrowserCookies.rpc.ts", "../src/shared/BrowserCookies.rpc.ts", BrowserCookiesRpcs],
-  ["apps/desktop/src/shared/ShareCapture.rpc.ts", "../src/shared/ShareCapture.rpc.ts", ShareCaptureRpcs],
+/**
+ * One mechanically discovered source anchor.
+ *
+ * **Example** (Read an anchor)
+ *
+ * ```ts
+ * import type { CensusAnchor } from "./downloads-contract-census.spec.js"
+ * const anchor: CensusAnchor = { path: "apps/desktop/src/preload/index.ts", line: 1, kind: "invoke-proxy" };
+ * anchor.kind
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface CensusAnchor {
+  readonly kind: string;
+  readonly line: number;
+  readonly path: string;
+}
+/**
+ * One procedure row. Producers, the wire declaration and consumers are source anchors, not a hand-typed census.
+ *
+ * **Example** (Read a row kind)
+ *
+ * ```ts
+ * import type { CensusRow } from "./downloads-contract-census.spec.js"
+ * const kind: CensusRow["kind"] = "unary";
+ * kind
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface CensusRow {
+  readonly channelGaps: ReadonlyArray<{ readonly channel: string; readonly missing: "producer" | "renderer" | "both" }>;
+  readonly channels: ReadonlyArray<string>;
+  readonly kind: "unary" | "stream";
+  readonly preload: ReadonlyArray<CensusAnchor>;
+  readonly procedure: string;
+  readonly producer: ReadonlyArray<CensusAnchor>;
+  readonly producerGap: string | null;
+  readonly renderer: ReadonlyArray<CensusAnchor>;
+  readonly rendererGap: string | null;
+  readonly wire: CensusAnchor;
+}
+/**
+ * Text of one repository source file.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface CensusSource {
+  readonly path: string;
+  readonly text: string;
+}
+
+const RowKind = LiteralKit(["unary", "stream"]);
+const GapKind = LiteralKit(["producer", "renderer", "both"]);
+const AnchorSchema = S.Struct({ path: S.String, line: S.Int, kind: S.String });
+const RowSchema = S.Struct({
+  procedure: S.String,
+  kind: RowKind,
+  wire: AnchorSchema,
+  producer: S.Array(AnchorSchema),
+  producerGap: S.NullOr(S.String),
+  preload: S.Array(AnchorSchema),
+  renderer: S.Array(AnchorSchema),
+  rendererGap: S.NullOr(S.String),
+  channels: S.Array(S.String),
+  channelGaps: S.Array(S.Struct({ channel: S.String, missing: GapKind })),
+});
+const LedgerRowSchema = S.Struct({
+  procedure: S.String,
+  families: S.Array(S.String),
+  requiredTokens: S.Array(S.String),
+});
+const OrderSchema = S.Struct({
+  Downloads: S.Array(S.String),
+  History: S.Array(S.String),
+  Thumbnail: S.Array(S.String),
+  Player: S.Array(S.String),
+  Files: S.Array(S.String),
+  BrowserCookies: S.Array(S.String),
+  ShareCapture: S.Array(S.String),
+});
+const FixtureSchema = S.Struct({
+  frozenOrderCommit: S.Literals(["9d53b79b"]),
+  order: OrderSchema,
+  procedureDependencies: S.Array(LedgerRowSchema),
+  streamDependencies: S.Array(S.Struct({ procedure: S.String })),
+  rows: S.Array(RowSchema),
+});
+
+type EffectErrorOf<T> = T extends (...args: never[]) => Effect.Effect<infer _A, infer E, infer _R>
+  ? E
+  : T extends Effect.Effect<infer _A, infer E, infer _R>
+    ? E
+    : never;
+type ExactError<T, Expected> = [EffectErrorOf<T>] extends [Expected]
+  ? [Expected] extends [EffectErrorOf<T>]
+    ? true
+    : never
+  : never;
+type ParamsOf<T> = T extends (...args: infer P) => unknown ? P : readonly [];
+type IsDeliveryToken<P> = [P] extends [Token] ? ([Token] extends [P] ? true : false) : false;
+type TokenInTuple<P> = P extends readonly unknown[]
+  ? {
+      [I in Exclude<keyof P, keyof unknown[]>]: IsDeliveryToken<P[I]>;
+    }[Exclude<keyof P, keyof unknown[]>] extends false
+    ? false
+    : true
+  : false;
+type NoDeliveryToken<T> = TokenInTuple<ParamsOf<T>> extends false ? true : never;
+type And<A, B> = A extends true ? (B extends true ? true : never) : never;
+type ReturnsUnsubscribe<T> = T extends (...args: never[]) => infer R
+  ? [R] extends [() => void]
+    ? [() => void] extends [R]
+      ? true
+      : never
+    : never
+  : never;
+type ReturnsBoolean<T> = T extends (...args: never[]) => infer R
+  ? [R] extends [boolean]
+    ? [boolean] extends [R]
+      ? true
+      : never
+    : never
+  : never;
+type EffectProperty<T> = T extends (...args: never[]) => unknown
+  ? never
+  : T extends Effect.Effect<unknown, MainFailure, unknown>
+    ? true
+    : never;
+type PublicFailureExcluded<T> = [DownloadsFailure] extends [EffectErrorOf<T>] ? never : true;
+type Expectation<K extends string, M> = And<
+  K extends "registerRaw"
+    ? ReturnsUnsubscribe<M>
+    : K extends "isAppWindow" | "isShareCaptureWindow"
+      ? ReturnsBoolean<M>
+      : K extends "getActiveDownloads" | "getHistory"
+        ? EffectProperty<M>
+        : K extends "applyConcurrency" | "persistent" | "dbPath"
+          ? ExactError<M, never>
+          : ExactError<M, MainFailure>,
+  And<NoDeliveryToken<M>, PublicFailureExcluded<M>>
+>;
+type SignalParam<T, I extends number, Required extends boolean> = T extends (...args: infer P) => unknown
+  ? `${I}` extends keyof P
+    ? AbortSignal extends NonNullable<P[`${I}` & keyof P]>
+      ? Required extends true
+        ? undefined extends P[`${I}` & keyof P]
+          ? never
+          : true
+        : true
+      : never
+    : never
+  : never;
+
+const channels =
+  <S>() =>
+  <A extends { readonly [K in keyof S]: Expectation<K & string, S[K]> }>(
+    value: keyof A extends keyof S ? (keyof S extends keyof A ? A : never) : never
+  ): A =>
+    value;
+
+const downloadChannels = channels<Downloads["Service"]>()({
+  prepare: true,
+  restoreActive: true,
+  flushSession: true,
+  updateMaxConcurrent: true,
+  registerRaw: true,
+  openSocialProfileLogin: true,
+  getSocialProfile: true,
+  listSocialProfiles: true,
+  mapSocialProfile: true,
+  stopSocialProfile: true,
+  downloadSocialProfileItems: true,
+  inspectSocialMedia: true,
+  downloadSocialMedia: true,
+  resolveUrl: true,
+  getVideoInfo: true,
+  getVideoInfoWithCommand: true,
+  getPlaylistInfo: true,
+  fanslyProfileCommand: true,
+  listFanslyProfiles: true,
+  downloadFanslyProfile: true,
+  onlyFansProfileCommand: true,
+  listOnlyFansProfiles: true,
+  downloadOnlyFansProfile: true,
+  listInstagramProfiles: true,
+  cancelInstagramProfileMapping: true,
+  inspectInstagramProfile: true,
+  startDownload: true,
+  cancelDownload: true,
+  cancelAllDownloads: true,
+  pauseDownload: true,
+  resumeDownload: true,
+  retryDownload: true,
+  getQueueStatus: true,
+  getActiveDownloads: true,
+  updateDownloadInfo: true,
+  startPlaylistDownload: true,
+  startInstagramProfileDownload: true,
+});
+const historyChannels = channels<History["Service"]>()({
+  getHistory: true,
+  getHistoryById: true,
+  addHistoryItem: true,
+  removeHistoryItem: true,
+  removeHistoryItems: true,
+  removeHistoryByPlaylistId: true,
+  clearHistory: true,
+  getHistoryCount: true,
+  hasHistoryForUrl: true,
+});
+const filesChannels = channels<Files["Service"]>()({
+  readClipboardFilePaths: true,
+  selectDirectory: true,
+  selectFile: true,
+  selectMediaFiles: true,
+  saveTextFile: true,
+  saveMarkdownPdf: true,
+  saveBinaryFile: true,
+  saveSplitShareImage: true,
+  shareFile: true,
+  validateCookiesFile: true,
+  getDefaultDownloadPath: true,
+  openFileLocation: true,
+  openFile: true,
+  copyFileToClipboard: true,
+  openExternal: true,
+  openMacFilesAndFoldersSettings: true,
+  showDownloadCompletedNotification: true,
+  fileExists: true,
+  deleteFile: true,
+});
+const playerChannels = channels<Player["Service"]>()({
+  attach: true,
+  detach: true,
+  dispose: true,
+  syncIconMenu: true,
+});
+const thumbnailChannels = channels<Thumbnail["Service"]>()({
+  getThumbnailPath: true,
+  getLocalPoster: true,
+});
+const cookieChannels = channels<BrowserCookies["Service"]>()({
+  listInstalledBrowsers: true,
+  getExtensionConnection: true,
+  setExtensionSourceOrder: true,
+  removeExtensionSource: true,
+  inspectCookieHealth: true,
+  getBrowserProfilePath: true,
+  validateBrowserProfilePath: true,
+});
+const captureChannels = channels<ShareCapture["Service"]>()({
+  captureCardPng: true,
+  captureCardPages: true,
+  exportMermaidDiagram: true,
+  destroy: true,
+  isAppWindow: true,
+  isShareCaptureWindow: true,
+  writeShareImagePng: true,
+});
+const queueChannels = channels<DesktopQueueHost["Service"]>()({
+  queue: true,
+  admission: true,
+  downloadDir: true,
+  fanslyProfiles: true,
+  onlyFansProfiles: true,
+  instagramProfiles: true,
+  start: true,
+  stop: true,
+  waitReady: true,
+  persistent: true,
+  dbPath: true,
+  applyConcurrency: true,
+  stopProfileMappings: true,
+  dispose: true,
+});
+const profileStop: ExactError<DedicatedProfileOwner["stop"], MainFailure> = true;
+const metadataChannels = channels<DesktopMetadata["Service"]>()({
+  fetchVideoInfo: true,
+  fetchVideoInfoWithCommand: true,
+  fetchPlaylistInfo: true,
+  hydrateDownloadMetadata: true,
+});
+const playableChannels = channels<PlayableMedia["Service"]>()({ probe: true, prepare: true });
+const posterChannels = channels<LocalPoster["Service"]>()({ pathFor: true });
+const importChannels = channels<LocalImport["Service"]>()({ importPaths: true });
+const sourceChannels = channels<SourceFiles["Service"]>()({ resolve: true });
+const libraryChannels = channels<VideoLibrary["Service"]>()({
+  groupVideo: true,
+  writeSkillDocument: true,
+});
+const projectionChannels = channels<DownloadProjection["Service"]>()({
+  readCreation: true,
+  projectActive: true,
+  projectHistory: true,
+  projectProgress: true,
+});
+const cacheChannels = channels<ThumbnailCache["Service"]>()({ pathFor: true });
+const enqueueChannels = channels<TranscriptEnqueue["Service"]>()({ enqueueForDownload: true });
+const exportChannels = channels<DesktopExport["Service"]>()({
+  markdownWithImages: true,
+  writePdf: true,
+});
+const powerChannels = channels<DesktopPowerSave["Service"]>()({
+  readActive: true,
+  startGuard: true,
+});
+const extensionChannels = channels<ExtensionCookies["Service"]>()({
+  connection: true,
+  setOrder: true,
+  remove: true,
+  health: true,
+  applySettings: true,
+  clear: true,
+  connect: true,
+  waitForCookies: true,
+  fulfil: true,
+});
+const sessionChannels = channels<DedicatedSession["Service"]>()({ open: true, cookieArgs: true });
+const migrationChannels = channels<TaskQueueMigration["Service"]>()({ migrate: true });
+const waitReadySignal: SignalParam<DesktopQueueHost["Service"]["waitReady"], 0, true> = true;
+const mermaidSignal: SignalParam<ShareCapture["Service"]["exportMermaidDiagram"], 1, true> = true;
+const videoSignal: SignalParam<DesktopMetadata["Service"]["fetchVideoInfo"], 1, false> = true;
+const playlistSignal: SignalParam<DesktopMetadata["Service"]["fetchPlaylistInfo"], 1, false> = true;
+const hydrateSignal: SignalParam<DesktopMetadata["Service"]["hydrateDownloadMetadata"], 1, false> = true;
+const pdfSignal: SignalParam<DesktopExport["Service"]["writePdf"], 2, false> = true;
+const readyOmitsDeliveryToken: "ready" extends keyof ShareCapture["Service"] ? never : true = true;
+
+const nativeChannelGroups = [
+  downloadChannels,
+  historyChannels,
+  filesChannels,
+  playerChannels,
+  thumbnailChannels,
+  cookieChannels,
+  captureChannels,
+  queueChannels,
+  metadataChannels,
+  playableChannels,
+  posterChannels,
+  importChannels,
+  sourceChannels,
+  libraryChannels,
+  projectionChannels,
+  cacheChannels,
+  enqueueChannels,
+  exportChannels,
+  powerChannels,
+  extensionChannels,
+  sessionChannels,
+  migrationChannels,
 ] as const;
 
-type EffectError<T> = T extends Effect.Effect<infer _A, infer E, infer _R> ? E : never;
-type MethodError<T> = T extends (...args: never[]) => Effect.Effect<infer _A, infer E, infer _R> ? E : EffectError<T>;
-type NativeIsMain<T> = [MethodError<T>] extends [MainFailure] ? true : never;
-type PublicFailureExcluded<T> = [DownloadsFailure] extends [MethodError<T>] ? never : true;
+const ipcServices = {
+  Downloads: { file: "apps/desktop/src/main/ipc/services/download-service.ts", api: "download" },
+  History: { file: "apps/desktop/src/main/ipc/services/history-service.ts", api: "history" },
+  Thumbnail: { file: "apps/desktop/src/main/ipc/services/thumbnail-service.ts", api: "thumbnail" },
+  Player: { file: "apps/desktop/src/main/ipc/services/player-service.ts", api: "player" },
+  Files: { file: "apps/desktop/src/main/ipc/services/file-system-service.ts", api: "fs" },
+  BrowserCookies: { file: "apps/desktop/src/main/ipc/services/browser-cookies-service.ts", api: "browserCookies" },
+} as const;
+const wireFiles = {
+  Downloads: "apps/desktop/src/shared/Downloads.rpc.ts",
+  History: "apps/desktop/src/shared/History.rpc.ts",
+  Thumbnail: "apps/desktop/src/shared/Thumbnail.rpc.ts",
+  Player: "apps/desktop/src/shared/Player.rpc.ts",
+  Files: "apps/desktop/src/shared/Files.rpc.ts",
+  BrowserCookies: "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+  ShareCapture: "apps/desktop/src/shared/ShareCapture.rpc.ts",
+} as const;
 
-const downloadChannel: NativeIsMain<Downloads["Service"]["startDownload"]> = true;
-const downloadUnmapped: PublicFailureExcluded<Downloads["Service"]["startDownload"]> = true;
-const historyChannel: NativeIsMain<History["Service"]["removeHistoryItem"]> = true;
-const historyUnmapped: PublicFailureExcluded<History["Service"]["removeHistoryItem"]> = true;
-const filesChannel: NativeIsMain<Files["Service"]["deleteFile"]> = true;
-const filesUnmapped: PublicFailureExcluded<Files["Service"]["deleteFile"]> = true;
-const playerChannel: NativeIsMain<Player["Service"]["attach"]> = true;
-const playerUnmapped: PublicFailureExcluded<Player["Service"]["attach"]> = true;
-const thumbnailChannel: NativeIsMain<Thumbnail["Service"]["getThumbnailPath"]> = true;
-const thumbnailUnmapped: PublicFailureExcluded<Thumbnail["Service"]["getThumbnailPath"]> = true;
-const cookiesChannel: NativeIsMain<BrowserCookies["Service"]["inspectCookieHealth"]> = true;
-const cookiesUnmapped: PublicFailureExcluded<BrowserCookies["Service"]["inspectCookieHealth"]> = true;
-const captureChannel: NativeIsMain<ShareCapture["Service"]["captureCardPng"]> = true;
-const captureUnmapped: PublicFailureExcluded<ShareCapture["Service"]["captureCardPng"]> = true;
-const rawUnsubscribe: ReturnType<Downloads["Service"]["registerRaw"]> extends () => void ? true : never = true;
-const activeHasNoToken: Downloads["Service"]["getActiveDownloads"] extends Effect.Effect<unknown, MainFailure, unknown>
-  ? true
-  : never = true;
-const historyHasNoToken: History["Service"]["getHistory"] extends Effect.Effect<unknown, MainFailure, unknown>
-  ? true
-  : never = true;
-const mermaidKeepsSignal: Parameters<ShareCapture["Service"]["exportMermaidDiagram"]>[1] extends AbortSignal
-  ? true
-  : never = true;
+const repoPath = (relative: string) => new URL(`../../../${relative}`, import.meta.url).pathname;
+const sourcePath = (prefix: string, name: string) =>
+  Str.endsWith("/")(prefix) ? `${prefix}${name}` : `${prefix}/${name}`;
+const anchorOrder = Order.combine(
+  Order.mapInput(Order.String, (item: CensusAnchor) => item.path),
+  Order.combine(
+    Order.mapInput(Order.Number, (item: CensusAnchor) => item.line),
+    Order.mapInput(Order.String, (item: CensusAnchor) => item.kind)
+  )
+);
 
-const pathOf = (relative: string) => new URL(relative, import.meta.url).pathname;
+const stripComments = (source: string): string => {
+  let out = "";
+  let index = 0;
+  let mode: "code" | "line" | "block" = "code";
+  while (index < source.length) {
+    const pair = Str.slice(index, index + 2)(source);
+    const char = source[index] ?? "";
+    if (mode === "line") {
+      if (char === "\n") {
+        mode = "code";
+        out += "\n";
+      } else out += " ";
+      index += 1;
+      continue;
+    }
+    if (mode === "block") {
+      if (pair === "*/") {
+        mode = "code";
+        out += "  ";
+        index += 2;
+        continue;
+      }
+      out += char === "\n" ? "\n" : " ";
+      index += 1;
+      continue;
+    }
+    if (pair === "//") {
+      mode = "line";
+      out += "  ";
+      index += 2;
+      continue;
+    }
+    if (pair === "/*") {
+      mode = "block";
+      out += "  ";
+      index += 2;
+      continue;
+    }
+    if (char === '"' || char === "'" || char === "`") {
+      out += char;
+      index += 1;
+      while (index < source.length) {
+        const next = source[index] ?? "";
+        out += next;
+        if (next === "\\") {
+          index += 1;
+          if (index < source.length) out += source[index] ?? "";
+          index += 1;
+          continue;
+        }
+        index += 1;
+        if (next === char) break;
+      }
+      continue;
+    }
+    out += char;
+    index += 1;
+  }
+  return out;
+};
+
+const lineAt = (text: string, index: number): number => {
+  let line = 1;
+  const end = Math.min(index, text.length);
+  for (let cursor = 0; cursor < end; cursor += 1) if (text[cursor] === "\n") line += 1;
+  return line;
+};
+
+const matchLines = (text: string, pattern: RegExp): ReadonlyArray<number> => {
+  const flags = Str.includes("g")(pattern.flags) ? pattern.flags : `${pattern.flags}g`;
+  const expression = new RegExp(pattern.source, flags);
+  const lines: number[] = [];
+  for (const match of Str.matchAll(expression)(text)) {
+    const start = match.index ?? 0;
+    lines.push(lineAt(text, start + match[0].length - 1));
+  }
+  return lines;
+};
+
+const uniqueSorted = (anchors: ReadonlyArray<CensusAnchor>): ReadonlyArray<CensusAnchor> => {
+  let seen = HashSet.empty<string>();
+  const copy = A.filter(anchors, (anchor) => {
+    const key = `${anchor.path}:${anchor.line}:${anchor.kind}`;
+    if (HashSet.has(seen, key)) return false;
+    seen = HashSet.add(seen, key);
+    return true;
+  });
+  return A.sort(copy, anchorOrder);
+};
+
+const textOf = (sources: ReadonlyArray<CensusSource>, path: string): string => {
+  const found = A.findFirst(sources, (source) => source.path === path);
+  return Option.isSome(found) ? found.value.text : "";
+};
+
+const camel = (name: string): string => `${Str.toLowerCase(Str.slice(0, 1)(name))}${Str.slice(1)(name)}`;
+const groupOf = (procedure: string): string => {
+  const dot = Str.indexOf(".")(procedure);
+  return Option.isSome(dot) ? Str.slice(0, dot.value)(procedure) : procedure;
+};
+const localOf = (procedure: string): string => {
+  const dot = Str.indexOf(".")(procedure);
+  return Option.isSome(dot) ? Str.slice(dot.value + 1)(procedure) : procedure;
+};
+
+const downloadEventChannels = (modelText: string): ReadonlyArray<string> => {
+  const marker = "export const DownloadEvent = S.TaggedUnion({";
+  const start = Str.indexOf(marker)(modelText);
+  if (Option.isNone(start)) return [];
+  const fromMarker = Str.slice(start.value)(modelText);
+  const relativeEnd = Str.indexOf("}).pipe(")(fromMarker);
+  const body = Option.isNone(relativeEnd) ? fromMarker : Str.slice(0, relativeEnd.value)(fromMarker);
+  const channelsFound: string[] = [];
+  for (const match of Str.matchAll(/^\s+([A-Z][A-Za-z0-9]*)\s*:/gm)(body)) {
+    const tag = match[1] ?? "";
+    channelsFound.push(`download:${Str.toLowerCase(Str.slice(0, 1)(tag))}${Str.slice(1)(tag)}`);
+  }
+  return channelsFound;
+};
+
+const constantTable = (sources: ReadonlyArray<CensusSource>): HashMap.HashMap<string, string> => {
+  let table = HashMap.empty<string, string>();
+  const pattern = /(?:export\s+)?const\s+([A-Z][A-Z0-9_]*)\s*=\s*['"]([^'"]+)['"]/g;
+  for (const source of sources) {
+    const text = stripComments(source.text);
+    for (const match of Str.matchAll(pattern)(text)) {
+      const name = match[1];
+      const value = match[2];
+      if (name !== undefined && value !== undefined) table = HashMap.set(table, name, value);
+    }
+  }
+  return table;
+};
+
+const namesFor = (table: HashMap.HashMap<string, string>, includes: ReadonlyArray<string>): ReadonlyArray<string> =>
+  A.filter(
+    A.map(HashMap.toEntries(table), ([name]) => name),
+    (name) => A.every(includes, (part) => Str.includes(part)(name))
+  );
+
+const channelsFor = (
+  procedure: string,
+  stream: boolean,
+  table: HashMap.HashMap<string, string>,
+  eventChannels: ReadonlyArray<string>
+): ReadonlyArray<string> => {
+  if (!stream && procedure !== "ShareCapture.Ready") return [];
+  if (procedure === "Downloads.Watch") return eventChannels;
+  if (procedure === "Downloads.WatchDeeplink") {
+    const rest = Str.slice("Watch".length)(localOf(procedure));
+    return [`download:${Str.toLowerCase(Str.slice(0, 1)(rest))}${Str.slice(1)(rest)}`];
+  }
+  if (procedure === "Player.WatchIconMenu") {
+    return A.flatMap(namesFor(table, ["ICON_MENU", "COMMAND"]), (name) => {
+      const value = HashMap.get(table, name);
+      return Option.isSome(value) ? [value.value] : [];
+    });
+  }
+  if (procedure === "ShareCapture.WatchMermaid") {
+    return A.flatMap(namesFor(table, ["MERMAID"]), (name) => {
+      const value = HashMap.get(table, name);
+      return Option.isSome(value) && Str.includes(":")(value.value) ? [value.value] : [];
+    });
+  }
+  if (procedure === "ShareCapture.Watch") {
+    return A.flatMap(namesFor(table, ["SHARE_CAPTURE", "RENDER"]), (name) => {
+      const value = HashMap.get(table, name);
+      return Option.isSome(value) ? [value.value] : [];
+    });
+  }
+  if (procedure === "ShareCapture.Ready") {
+    return A.flatMap(namesFor(table, ["SHARE_CAPTURE", "READY"]), (name) => {
+      const value = HashMap.get(table, name);
+      return Option.isSome(value) ? [value.value] : [];
+    });
+  }
+  return [];
+};
+
+const constantNamesForValues = (
+  table: HashMap.HashMap<string, string>,
+  values: ReadonlyArray<string>
+): ReadonlyArray<string> =>
+  A.map(
+    A.filter(HashMap.toEntries(table), ([, value]) => A.some(values, (item) => item === value)),
+    ([name]) => name
+  );
+
+const ipcMethodLines = (text: string, method: string): ReadonlyArray<number> => {
+  const lines = Str.split("\n")(stripComments(text));
+  const found: number[] = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const current = lines[index];
+    if (current === undefined || !Str.includes("@IpcMethod")(current)) continue;
+    for (let cursor = index + 1; cursor < Math.min(index + 12, lines.length); cursor += 1) {
+      const line = Str.trim(lines[cursor] ?? "");
+      if (Str.isEmpty(line) || Str.startsWith("*")(line) || Str.startsWith("@")(line)) continue;
+      if (new RegExp(`^(?:async\\s+)?${method}\\s*\\(`).test(line)) found.push(cursor + 1);
+      break;
+    }
+  }
+  return found;
+};
+
+const anchor = (path: string, line: number, kind: string): CensusAnchor => ({ path, line, kind });
+
+const callSites = (
+  sources: ReadonlyArray<CensusSource>,
+  predicate: (path: string) => boolean,
+  pattern: RegExp,
+  kind: string
+): ReadonlyArray<CensusAnchor> => {
+  const found: CensusAnchor[] = [];
+  for (const source of sources) {
+    if (!predicate(source.path)) continue;
+    const text = stripComments(source.text);
+    for (const line of matchLines(text, pattern)) found.push(anchor(source.path, line, kind));
+  }
+  return found;
+};
+
+/**
+ * Builds the producer, wire and consumer rows from source text.
+ *
+ * The group-to-service table is the only fixed map. Procedure rows, handler lines, channel names and call sites are read from the supplied sources.
+ *
+ * **Example** (Derive an empty census)
+ *
+ * ```ts
+ * import { deriveCensus } from "./downloads-contract-census.spec.js"
+ * deriveCensus({ procedures: [], sources: [] }).length // => 0
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const deriveCensus = (input: {
+  readonly procedures: ReadonlyArray<{ readonly procedure: string; readonly stream: boolean }>;
+  readonly sources: ReadonlyArray<CensusSource>;
+}): ReadonlyArray<CensusRow> => {
+  const stripped = A.map(input.sources, (source) => ({ path: source.path, text: stripComments(source.text) }));
+  const table = constantTable(input.sources);
+  const eventChannels = downloadEventChannels(textOf(input.sources, "apps/desktop/src/shared/Downloads.model.ts"));
+  const preloadText = textOf(stripped, "apps/desktop/src/preload/index.ts");
+  const rendererProxyText = textOf(stripped, "apps/desktop/src/renderer/src/lib/ipc.ts");
+  const invokeProxy = A.map(matchLines(preloadText, /createIpcProxy\s*<[^>\n]*>\s*\(/), (line) =>
+    anchor("apps/desktop/src/preload/index.ts", line, "invoke-proxy")
+  );
+  const subscribeProxy = A.map(matchLines(preloadText, /ipcRenderer\.on\s*\(\s*channel\b/), (line) =>
+    anchor("apps/desktop/src/preload/index.ts", line, "subscribe-proxy")
+  );
+  const sendProxy = A.map(matchLines(preloadText, /ipcRenderer\.send\s*\(\s*channel\b/), (line) =>
+    anchor("apps/desktop/src/preload/index.ts", line, "send-proxy")
+  );
+  const rendererInvokeProxy = A.map(matchLines(rendererProxyText, /createIpcProxy\s*<[^>\n]*>\s*\(/), (line) =>
+    anchor("apps/desktop/src/renderer/src/lib/ipc.ts", line, "invoke-proxy")
+  );
+  let invokes = HashMap.empty<string, ReadonlyArray<CensusAnchor>>();
+  const invokePattern =
+    /(?:ipcServices|window\.api)\s*\.\s*(download|history|thumbnail|player|fs|browserCookies)\s*\.\s*([A-Za-z0-9_]+)\b/g;
+  for (const source of stripped) {
+    if (!Str.includes("/renderer/")(source.path) && !Str.includes("/preload/")(source.path)) continue;
+    for (const match of Str.matchAll(invokePattern)(source.text)) {
+      const api = match[1];
+      const method = match[2];
+      if (api === undefined || method === undefined) continue;
+      const line = lineAt(source.text, (match.index ?? 0) + match[0].length - 1);
+      const key = `${api}.${method}`;
+      const current = HashMap.get(invokes, key);
+      const list = Option.isSome(current) ? current.value : [];
+      invokes = HashMap.set(invokes, key, [...list, anchor(source.path, line, "invoke")]);
+    }
+  }
+  return A.map(input.procedures, (item) => {
+    const owner = groupOf(item.procedure);
+    const wireFile = wireFiles[owner as keyof typeof wireFiles];
+    const wireText = textOf(stripped, wireFile);
+    const wireLines = matchLines(wireText, new RegExp(`Rpc\\.make\\("${item.procedure}"`));
+    const wire = anchor(wireFile, wireLines[0] ?? 0, "rpc-make");
+    const channels = channelsFor(item.procedure, item.stream, table, eventChannels);
+    const names = constantNamesForValues(table, channels);
+    const namePattern = names.length === 0 ? null : new RegExp(`\\b(?:${A.join(names, "|")})\\b`);
+    const producer: CensusAnchor[] = [];
+    const renderer: CensusAnchor[] = [];
+    const preload: CensusAnchor[] = [];
+    if (!item.stream && owner in ipcServices) {
+      const service = ipcServices[owner as keyof typeof ipcServices];
+      const method = camel(localOf(item.procedure));
+      for (const line of ipcMethodLines(textOf(input.sources, service.file), method)) {
+        producer.push(anchor(service.file, line, "ipc-method"));
+      }
+      const found = HashMap.get(invokes, `${service.api}.${method}`);
+      renderer.push(...(Option.isSome(found) ? found.value : []));
+      renderer.push(...rendererInvokeProxy);
+      preload.push(...invokeProxy);
+    }
+    const channelHits: Array<{
+      readonly channel: string;
+      readonly produced: boolean;
+      readonly consumed: boolean;
+    }> = [];
+    for (const channel of channels) {
+      const quoted = Str.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")(channel);
+      const sendPattern = new RegExp(
+        `sendToRenderer\\s*\\(\\s*['"]${quoted}['"]|\\.send\\s*\\(\\s*['"]${quoted}['"]|ipcMain\\.on\\s*\\(\\s*['"]${quoted}['"]`
+      );
+      const sent = callSites(stripped, (path) => Str.startsWith("apps/desktop/src/main/")(path), sendPattern, "send");
+      producer.push(...sent);
+      const named =
+        namePattern === null
+          ? []
+          : callSites(
+              stripped,
+              (path) => Str.startsWith("apps/desktop/src/main/")(path),
+              new RegExp(`\\.send\\s*\\(\\s*${namePattern.source}|ipcMain\\.on\\s*\\(\\s*${namePattern.source}`),
+              "send"
+            );
+      producer.push(...named);
+      const subscribePattern = new RegExp(`\\.(?:on|send)\\s*\\(\\s*['"]${quoted}['"]`);
+      const subscribed = callSites(
+        stripped,
+        (path) => Str.includes("/renderer/")(path) || Str.includes("/preload/")(path),
+        subscribePattern,
+        channel === "share-capture:ready" ? "send" : "subscribe"
+      );
+      renderer.push(...subscribed);
+      const namedSubscribers =
+        namePattern === null
+          ? []
+          : callSites(
+              stripped,
+              (path) => Str.includes("/renderer/")(path) || Str.includes("/preload/")(path),
+              new RegExp(`\\.on\\s*\\(\\s*${namePattern.source}`),
+              "subscribe"
+            );
+      const namedSends =
+        namePattern === null
+          ? []
+          : callSites(
+              stripped,
+              (path) => Str.includes("/renderer/")(path) || Str.includes("/preload/")(path),
+              new RegExp(`\\.send\\s*\\(\\s*${namePattern.source}`),
+              "send"
+            );
+      renderer.push(...namedSubscribers, ...namedSends);
+      const literals: CensusAnchor[] = [];
+      for (const source of stripped) {
+        if (!Str.includes("/renderer/")(source.path) && !Str.includes("/preload/")(source.path)) continue;
+        if (!/ipcEvents\s*\.\s*on|window\.api\s*\.\s*on/.test(source.text)) continue;
+        const literal = new RegExp(`^\\s*['"]${quoted}['"]\\s*,?\\s*$`);
+        const lines = Str.split("\n")(source.text);
+        for (let index = 0; index < lines.length; index += 1) {
+          const line = lines[index];
+          if (line !== undefined && literal.test(line))
+            literals.push(anchor(source.path, index + 1, "channel-literal"));
+        }
+      }
+      renderer.push(...literals);
+      channelHits.push({
+        channel,
+        produced: sent.length + named.length > 0,
+        consumed: subscribed.length + namedSubscribers.length + namedSends.length + literals.length > 0,
+      });
+    }
+    if (item.stream) preload.push(...subscribeProxy);
+    if (item.procedure === "ShareCapture.Ready") preload.push(...sendProxy);
+    const direct = A.filter(renderer, (itemAnchor) => itemAnchor.kind !== "invoke-proxy");
+    const producerGap =
+      producer.length === 0
+        ? item.stream
+          ? `no main send or ipcMain.on anchor for ${item.procedure}`
+          : `no @IpcMethod ${camel(localOf(item.procedure))} in the legacy service`
+        : wireLines.length === 0
+          ? `no Rpc.make for ${item.procedure}`
+          : null;
+    const rendererGap = direct.length === 0 ? `no direct preload or renderer call for ${item.procedure}` : null;
+    const channelGaps: CensusRow["channelGaps"] = A.flatMap(channelHits, (hit) => {
+      if (hit.produced && hit.consumed) return [];
+      const missing = !hit.produced && !hit.consumed ? "both" : !hit.produced ? "producer" : "renderer";
+      return [{ channel: hit.channel, missing }];
+    });
+    return {
+      procedure: item.procedure,
+      kind: item.stream ? "stream" : "unary",
+      wire,
+      producer: uniqueSorted(producer),
+      producerGap,
+      preload: uniqueSorted(preload),
+      renderer: uniqueSorted(renderer),
+      rendererGap,
+      channels,
+      channelGaps,
+    };
+  });
+};
+
+const readSources = Effect.fnUntraced(function* (
+  roots: ReadonlyArray<{ readonly disk: string; readonly prefix: string }>
+) {
+  const fs = yield* FileSystem.FileSystem;
+  const pending = [...roots];
+  const found: CensusSource[] = [];
+  while (pending.length > 0) {
+    const next = pending.pop();
+    if (next === undefined) continue;
+    const names = yield* fs.readDirectory(next.disk);
+    for (const name of names) {
+      if (name === "node_modules" || name === "dist") continue;
+      const disk = `${next.disk}/${name}`;
+      const info = yield* fs.stat(disk);
+      if (info.type === "Directory") {
+        pending.push({ disk, prefix: sourcePath(next.prefix, name) });
+        continue;
+      }
+      if (!Str.endsWith(".ts")(name) && !Str.endsWith(".tsx")(name)) continue;
+      if (Str.endsWith(".d.ts")(name)) continue;
+      found.push({ path: sourcePath(next.prefix, name), text: yield* fs.readFileString(disk) });
+    }
+  }
+  return found;
+});
+
+const everyTrue = (record: { readonly [key: string]: true }) => {
+  for (const key of Record.keys(record)) assert.equal(record[key], true, key);
+};
+
+const owners = [
+  ["Downloads", DownloadsRpcs],
+  ["History", HistoryRpcs],
+  ["Thumbnail", ThumbnailRpcs],
+  ["Player", PlayerRpcs],
+  ["Files", FilesRpcs],
+  ["BrowserCookies", BrowserCookiesRpcs],
+  ["ShareCapture", ShareCaptureRpcs],
+] as const;
 
 const runtime = NodeFileSystem.layer;
 
-it.layer(runtime)((test) => {
-  test.effect(
-    "downloads contract census keeps the frozen codecs and separate declarations",
-    Effect.fnUntraced(function* () {
-      assert.equal(downloadChannel && downloadUnmapped && historyChannel && historyUnmapped, true);
-      assert.equal(filesChannel && filesUnmapped && playerChannel && playerUnmapped, true);
-      assert.equal(thumbnailChannel && thumbnailUnmapped && cookiesChannel && cookiesUnmapped, true);
-      assert.equal(captureChannel && captureUnmapped && rawUnsubscribe && activeHasNoToken, true);
-      assert.equal(historyHasNoToken && mermaidKeepsSignal, true);
+declare global {
+  var VIDBEE_CENSUS_DERIVE_ONLY: boolean | undefined;
+}
 
-      const fs = yield* FileSystem.FileSystem;
-      const decodedLedger = yield* S.decodeEffect(S.Array(ProcedureDependency))([...procedureDependencies]);
-      const decodedStreams = yield* S.decodeEffect(S.Array(StreamDependency))([...streamDependencies]);
-      assert.equal(decodedLedger.length, 72);
-      assert.equal(decodedStreams.length, 5);
-      const start = A.findFirst(decodedLedger, (row) => row.procedure === "Downloads.StartDownload");
-      const info = A.findFirst(decodedLedger, (row) => row.procedure === "Downloads.GetVideoInfo");
-      const ready = A.findFirst(decodedLedger, (row) => row.procedure === "ShareCapture.Ready");
-      assert.equal(Option.isSome(start) && Option.isSome(info) && Option.isSome(ready), true);
-      if (Option.isSome(start)) assert.deepEqual(start.value.families, ["downloads", "transcript"]);
-      if (Option.isSome(info)) assert.deepEqual(info.value.families, []);
-      if (Option.isSome(ready)) assert.deepEqual(ready.value.requiredTokens, ["capture-card", "capture-mermaid"]);
-      assert.equal(
-        A.some(
-          decodedLedger,
-          (row) => row.procedure === "Downloads.GetActiveDownloads" && row.requiredTokens[0] === "downloads"
-        ),
-        true
-      );
+if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
+  it.layer(runtime)((test) => {
+    test.effect(
+      "downloads contract census keeps codecs, order, ledger, consumers and native channels",
+      Effect.fnUntraced(function* () {
+        for (const group of nativeChannelGroups) everyTrue(group);
+        assert.equal(profileStop && waitReadySignal && mermaidSignal && videoSignal, true);
+        assert.equal(playlistSignal && hydrateSignal && pdfSignal && readyOmitsDeliveryToken, true);
 
-      const census = yield* Effect.forEach(
-        owners,
-        ([file, relative, group]) =>
-          Effect.map(fs.readFileString(pathOf(relative)), (text) => {
-            const source = Str.split(text, "\n");
-            return A.map([...group.requests.keys()], (procedure) => {
-              const line = A.findFirstIndex(source, (item) => Str.includes(`Rpc.make("${procedure}"`)(item));
-              assert.equal(Option.isSome(line), true, procedure);
-              const proven = Option.isSome(line) ? line.value + 1 : 0;
-              return { procedure, producer: `${file}:${proven}`, wire: `${file}:${proven}` };
-            });
-          }),
-        { concurrency: 1 }
-      );
-      const flatCensus = A.flatten(census);
-      assert.equal(flatCensus.length, 77);
-      const typesText = yield* fs.readFileString(pathOf("../src/shared/types/index.ts"));
-      const types = Str.split(typesText, "\n");
-      const consumerLine = A.findFirstIndex(types, (item) => Str.includes("ObservedDownloadProgress")(item));
-      const corpusText = yield* fs.readFileString(pathOf("./transport-corpus/Downloads.spec.mjs"));
-      const corpus = Str.split(corpusText, "\n");
-      const corpusLine = A.findFirstIndex(corpus, (item) => Str.includes("census/Downloads.rpc.js")(item));
-      assert.equal(Option.isSome(consumerLine) && Option.isSome(corpusLine), true);
-      assert.equal(Str.startsWith("apps/desktop/src/shared/")(flatCensus[0]?.producer ?? ""), true);
+        const fs = yield* FileSystem.FileSystem;
+        const sources = yield* readSources([
+          { disk: repoPath("apps/desktop/src/main"), prefix: "apps/desktop/src/main" },
+          { disk: repoPath("apps/desktop/src/preload"), prefix: "apps/desktop/src/preload" },
+          { disk: repoPath("apps/desktop/src/renderer"), prefix: "apps/desktop/src/renderer" },
+          { disk: repoPath("apps/desktop/src/shared"), prefix: "apps/desktop/src/shared" },
+        ]);
+        let streamNames = HashSet.empty<string>();
+        for (const row of streamDependencies) streamNames = HashSet.add(streamNames, row.procedure);
+        const procedures = A.flatMap(owners, ([, group]) =>
+          A.map([...group.requests.keys()], (procedure) => ({
+            procedure,
+            stream: HashSet.has(streamNames, procedure),
+          }))
+        );
+        const derived = deriveCensus({ procedures, sources });
+        assert.equal(derived.length, 77);
+        assert.equal(
+          A.some(
+            derived,
+            (row) =>
+              row.procedure === "Downloads.Watch" &&
+              A.some(row.renderer, (item) => Str.endsWith("use-download-events.ts")(item.path))
+          ),
+          true
+        );
+        assert.equal(
+          A.every(derived, (row) => row.preload.length > 0 && row.wire.line > 0),
+          true
+        );
 
-      const nanProgress = { percent: { t: "n", v: "NaN" } } as const;
-      const observed = yield* S.decodeEffect(ObservedProgress)(nanProgress);
-      const reexported = yield* S.decodeEffect(ObservedDownloadProgress)(nanProgress);
-      assert.equal(Number.isNaN(observed.percent) && Number.isNaN(reexported.percent), true);
-      const rejectedProgress = yield* Effect.result(S.decodeEffect(ConstructionProgress)({ percent: Number.NaN }));
-      assert.equal(Result.isFailure(rejectedProgress), true);
+        const order = {
+          Downloads: [...DownloadsRpcs.requests.keys()],
+          History: [...HistoryRpcs.requests.keys()],
+          Thumbnail: [...ThumbnailRpcs.requests.keys()],
+          Player: [...PlayerRpcs.requests.keys()],
+          Files: [...FilesRpcs.requests.keys()],
+          BrowserCookies: [...BrowserCookiesRpcs.requests.keys()],
+          ShareCapture: [...ShareCaptureRpcs.requests.keys()],
+        };
+        const ledger = A.map(procedureDependencies, (row) => ({
+          procedure: row.procedure,
+          families: [...row.families],
+          requiredTokens: [...row.requiredTokens],
+        }));
+        const streams = A.map(streamDependencies, (row) => ({ procedure: row.procedure }));
+        const fixtureText = yield* fs.readFileString(
+          repoPath("apps/desktop/test/downloads-contract-census.fixture.json")
+        );
+        const fixture = yield* S.decodeEffect(S.fromJsonString(FixtureSchema))(fixtureText);
+        assert.deepEqual(order, fixture.order);
+        assert.deepEqual(ledger, fixture.procedureDependencies);
+        assert.deepEqual(streams, fixture.streamDependencies);
+        assert.equal(derived.length, fixture.rows.length);
+        for (const row of derived) {
+          const expected = A.findFirst(fixture.rows, (candidate) => candidate.procedure === row.procedure);
+          assert.deepEqual(row, Option.isSome(expected) ? expected.value : undefined, row.procedure);
+        }
+        const decodedLedger = yield* S.decodeEffect(S.Array(ProcedureDependency))([...procedureDependencies]);
+        const decodedStreams = yield* S.decodeEffect(S.Array(StreamDependency))([...streamDependencies]);
+        assert.equal(decodedLedger.length, 72);
+        assert.equal(decodedStreams.length, 5);
 
-      const constructed = yield* S.decodeEffect(ConstructionVideoInfo)({ id: "1", title: "clip", formats: [] });
-      constructed.formats.push({ format_id: "18", ext: "mp4" });
-      assert.equal(constructed.formats.length, 1);
-      assert.equal(constructed.formats[0]?.format_id, "18");
-
-      const options = yield* S.decodeEffect(DownloadOptions)({
-        url: "https://example.test/watch",
-        type: "video",
-        socialMedia: { _tag: "RpcValue", value: { t: "o", v: [] } },
-      });
-      const admitted = yield* S.decodeEffect(SocialMediaOptionsSchema)({});
-      assert.equal(admitted.media, "all");
-      assert.equal(admitted.linkedMedia, true);
-      const social = options.socialMedia ?? {};
-      assert.equal("media" in social, false);
-      assert.equal("scope" in social, false);
-      assert.equal("authorOnly" in social, false);
-      assert.equal("expandThreads" in social, false);
-      assert.equal("linkedMedia" in social, false);
-      assert.equal("slideshowAudio" in social, false);
-
-      const original = Object.assign(new Error("filesystem"), { code: "EIO" });
-      const carried = MainFailure.make({ operation: "read", legacyMessage: original.message, original });
-      assert.equal(carried.original, original);
-      assert.equal(carried._tag, "MainFailure");
-      const encoded = yield* S.encodeEffect(MainFailure)(carried);
-      const roundTripped = yield* S.decodeEffect(MainFailure)(encoded);
-      assert.notEqual(roundTripped.original, original);
-      assert.equal(roundTripped.legacyMessage, "filesystem");
-    })
-  );
-});
+        const nanProgress = { percent: { t: "n", v: "NaN" } } as const;
+        const observed = yield* S.decodeEffect(ObservedProgress)(nanProgress);
+        const reexported = yield* S.decodeEffect(ObservedDownloadProgress)(nanProgress);
+        assert.equal(Number.isNaN(observed.percent) && Number.isNaN(reexported.percent), true);
+        const rejectedProgress = yield* Effect.result(S.decodeEffect(ConstructionProgress)({ percent: Number.NaN }));
+        assert.equal(Result.isFailure(rejectedProgress), true);
+        const constructed = yield* S.decodeEffect(ConstructionVideoInfo)({ id: "1", title: "clip", formats: [] });
+        constructed.formats.push({ format_id: "18", ext: "mp4" });
+        assert.equal(constructed.formats.length, 1);
+        assert.equal(constructed.formats[0]?.format_id, "18");
+        const options = yield* S.decodeEffect(DownloadOptions)({
+          url: "https://example.test/watch",
+          type: "video",
+          socialMedia: { _tag: "RpcValue", value: { t: "o", v: [] } },
+        });
+        const admitted = yield* S.decodeEffect(SocialMediaOptionsSchema)({});
+        assert.equal(admitted.media, "all");
+        assert.equal(admitted.linkedMedia, true);
+        const social = options.socialMedia ?? {};
+        assert.equal("media" in social, false);
+        assert.equal("scope" in social, false);
+        assert.equal("authorOnly" in social, false);
+        assert.equal("expandThreads" in social, false);
+        assert.equal("linkedMedia" in social, false);
+        assert.equal("slideshowAudio" in social, false);
+        const original = Object.assign(new Error("filesystem"), { code: "EIO" });
+        const carried = MainFailureValue.make({ operation: "read", legacyMessage: original.message, original });
+        assert.equal(carried.original, original);
+        assert.equal(carried._tag, "MainFailure");
+        const encoded = yield* S.encodeEffect(MainFailureValue)(carried);
+        const roundTripped = yield* S.decodeEffect(MainFailureValue)(encoded);
+        assert.notEqual(roundTripped.original, original);
+        assert.equal(roundTripped.legacyMessage, "filesystem");
+      })
+    );
+  });
+}

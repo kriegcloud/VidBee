@@ -29,8 +29,6 @@ export const PendingDownloadInput = S.Struct({
   })
 );
 /** PendingDownloadInput shared contract.
- * @category utilities
- * @since 0.0.0
  *
  * **Example** (Access the PendingDownloadInput contract)
  *
@@ -39,6 +37,8 @@ export const PendingDownloadInput = S.Struct({
  * void PendingDownloadInput
  * ```
  *
+ * @category utilities
+ * @since 0.0.0
  */
 export type PendingDownloadInput = typeof PendingDownloadInput.Type;
 

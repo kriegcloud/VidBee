@@ -58,7 +58,7 @@ export const PreparedMedia = S.Struct({
  */
 export type PreparedMedia = typeof PreparedMedia.Type;
 /**
- * Probe, plan and prepare a Chromium-playable file. Preparation has no added conversion deadline.
+ * Probe and prepare a Chromium-playable file. Preparation has no added conversion deadline.
  *
  * **Example** (Read the playable-media contract)
  *

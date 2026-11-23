@@ -2216,7 +2216,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "7f86a32fb23e1d03585aebec1ee9143e5c64ebbe55402b85b070e0e6516fe6bc"
+      "digest": "b647da72ff37f838f796ba01fc312478d9bc50547fbbc1187520a92a2f7171b5"
     },
     {
       "file": "apps/desktop/src/shared/utils/download-file.ts",
@@ -2225,7 +2225,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "7f86a32fb23e1d03585aebec1ee9143e5c64ebbe55402b85b070e0e6516fe6bc"
+      "digest": "b647da72ff37f838f796ba01fc312478d9bc50547fbbc1187520a92a2f7171b5"
     },
     {
       "file": "apps/desktop/src/shared/utils/pending-download.ts",
@@ -2234,7 +2234,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "4d2e06e58bfd260a1d74db79c0b1917a8784d54c03e923190a64e00f16866ee8"
+      "digest": "acbd7f895f31b8faff131cfac5530117d20c688f1b4f0f8f204fcdb8bb487021"
     },
     {
       "file": "apps/desktop/src/shared/video-localization.ts",
