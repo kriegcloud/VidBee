@@ -175,3 +175,32 @@ The added `access-completion` group uses a fresh fixture per enqueue/fetch call,
 records both plain and reentrant getter paths, and copies immediate and completed
 traces before any subsequent operation. It supplements the earlier shared-trace
 recording while preserving every value of that recording.
+
+
+FIX2 closes the second independent audit with four additional frozen groups:
+`audit2-mcp` (all real tools, method-specific valid inputs, failures and cancellation
+precedence), `audit2-task` (accessors, raw falsy type/default selection and thumbnail
+ownership), `audit2-renderer` (real Jotai create-call settlement clocks), and
+`audit2-edges` (reentrant coalescer publication, cancellation bridge lifecycle,
+manual/scheduled spans and native HTTP error prototypes/causes). The second MCP
+loader now delivers source transforms; its historical inputs/results are unchanged.
+
+Run the complete permanent two-round audit replay in mandatory containment:
+
+```sh
+bun run test:subscriptions:audit-mutations
+```
+
+It replays 44 controls: first-round application `audit-r1-A01`–`A22`, integrity
+`audit-r1-P01`–`P06`, and second-round `audit-r2-N01`–`N16`. The first-round aliases
+retain their original mutation IDs in `originalId`; the exact mapping lives in
+`audit-mutations.mjs`. The full mutation suite retains all earlier IDs and adds
+all second-round defects (169 total). Each replay records round/id, source
+application, changed cases/paths, the exact frozen-comparison AssertionError and
+a pristine rerun. Setup failures never count. Existing recorded values are never
+regenerated; candidate source/build bytes may change during comparison.
+
+The historical MCP matrix retains its schema-rejected `720p` update attempts.
+Three appended `valid-update` cases record a schema-valid update through success,
+host failure and pre-abort. A final observed coverage row contains all nine tools
+with an actual successful host invocation. The original 81 rows remain identical.

@@ -9,7 +9,10 @@ import { containedLaunch } from '../../../../../scripts/desktop-foundation/conta
 const root = fileURLToPath(new URL('../../../../../', import.meta.url))
 assert.equal(process.version, 'v22.23.4', 'Use pinned Node')
 if (process.argv.includes('--record')) {
-  assert(!process.argv.includes('--mutations'), 'Recording a mutation is forbidden')
+  assert(
+    !(process.argv.includes('--mutations') || process.argv.includes('--audit-mutations')),
+    'Recording a mutation is forbidden'
+  )
   const baseline = JSON.parse(
     fs.readFileSync(new URL('./provenance.json', import.meta.url), 'utf8')
   )

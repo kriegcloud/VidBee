@@ -102,6 +102,7 @@ export async function observe(mutation) {
   rejectProbe = true
   rows.push({ invalidProbe: await agent.testAgentSubscription('https://fixture.invalid') })
   const tools = sourceLoader({
+    $transform: transformer(mutation),
     '../lib/agent-management-host': agent,
     '../lib/subscriptions-host': { getDesktopSubscriptions: () => api }
   })(`${main}mcp/subscription-tools.ts`).createMcpSubscriptionTools()

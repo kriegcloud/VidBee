@@ -1,8 +1,12 @@
 import assert from 'node:assert/strict'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
+import { auditMutations } from './audit-mutations.mjs'
 import { mutationChanges } from './mutation-changes.mjs'
-import { mutations } from './mutations.mjs'
+import { mutations as completeMutations } from './mutations.mjs'
+
+const auditMode = process.argv.includes('--audit-mutations')
+const mutations = auditMode ? auditMutations : completeMutations
 
 const probes = [
   'invoke',
@@ -47,13 +51,22 @@ const probes = [
   'selection-order',
   'diagnostics',
   'package-integrity',
-  'access-completion'
+  'access-completion',
+  'audit2-mcp',
+  'audit2-task',
+  'audit2-renderer',
+  'audit2-edges'
 ]
 const selected = process.argv.includes('--probe')
   ? process.argv[process.argv.indexOf('--probe') + 1]
   : undefined
 assert(!selected || probes.includes(selected), `Unknown characterization probe: ${selected}`)
 const recording = process.argv.includes('--record')
+assert(!(recording && auditMode), 'Recording an audit mutation is forbidden')
+const activeProbes = probes.filter(
+  (name) =>
+    (!selected || name === selected) && (!auditMode || mutations.some((m) => m.probe === name))
+)
 const provenance = JSON.parse(
   fs.readFileSync(new URL('./provenance.json', import.meta.url), 'utf8')
 )
@@ -66,7 +79,9 @@ for (const row of inventory.section12) {
   )
   assert(row.mutations.length > 0, 'Coverage row lacks a mutation')
   assert(
-    row.mutations.every((id) => mutations.some((m) => m.id === id && row.probes.includes(m.probe))),
+    row.mutations.every((id) =>
+      completeMutations.some((m) => m.id === id && row.probes.includes(m.probe))
+    ),
     'Stale coverage mutation'
   )
 }
@@ -91,11 +106,7 @@ const readExpected = (file) => {
 }
 const expected = recording
   ? {}
-  : Object.fromEntries(
-      probes
-        .filter((name) => !selected || name === selected)
-        .map((name) => [name, readExpected(`${name}.json`)])
-    )
+  : Object.fromEntries(activeProbes.map((name) => [name, readExpected(`${name}.json`)]))
 // Existence/export/mount inventories explain the baseline's unavailable work.
 // Candidate additions are expected; they are not old consumer behavior to retain.
 const informativeCases = new Set(['current-mount-inventory', 'selected-model-exports'])
@@ -107,7 +118,7 @@ const comparable = (name, value) =>
       : value
 const actual = {}
 const receipts = []
-for (const name of probes.filter((name) => !selected || name === selected)) {
+for (const name of activeProbes) {
   const { observe } = await import(`./${name}-observe.mjs`)
   console.error('Observe:', name)
   actual[name] = await observe()
@@ -129,7 +140,7 @@ for (const name of probes.filter((name) => !selected || name === selected)) {
             : {})
         }
   )
-  if (process.argv.includes('--mutations')) {
+  if (process.argv.includes('--mutations') || auditMode) {
     for (const definition of mutations.filter((m) => m.probe === name)) {
       console.error('Mutation:', definition.id)
       const mutation = { ...definition }
@@ -162,6 +173,9 @@ for (const name of probes.filter((name) => !selected || name === selected)) {
       receipts.push({
         mutation: mutation.id,
         probe: name,
+        ...(mutation.auditRound
+          ? { auditRound: mutation.auditRound, auditId: mutation.auditId }
+          : {}),
         killed: true,
         ...changes,
         reason: reason?.slice(0, 200)
@@ -174,6 +188,7 @@ console.log(
     recording
       ? actual
       : {
+          mode: auditMode ? 'audit-rounds-1-and-2' : 'complete',
           receipts,
           probes: receipts.filter((r) => r.probe && r.baseline).length,
           behaviorProbes: receipts.filter((r) => r.baseline === 'pass').length,

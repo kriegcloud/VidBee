@@ -1,3 +1,4 @@
+import { roundTwoMutations } from './audit-defects.mjs'
 import { hostFile, main, profileFile, renderer, serviceFile, storeFile } from './harness.mjs'
 export const mutations = [
   [
@@ -1028,3 +1029,5 @@ mutations.push(
     to: '((body) => body)'
   }
 )
+
+mutations.push(...roundTwoMutations)

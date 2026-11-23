@@ -1123,7 +1123,15 @@
     "expected/access-completion.part-01.json": "0bad86d75f245b15a0bc8e86a8062707fa4a0507062508b44a407b31b6d024c4",
     "expected/access-completion.part-02.json": "0d23f1ce9b5db3355f070fdf431dce611ebaf8301c739c5fa7484f796a90d01a",
     "expected/access-completion.part-03.json": "3914935b9764fcc36c359ffe62d8be20a38bdfb48ada577f751244aa5c3a8829",
-    "expected/access-completion.part-04.json": "9cc3fa16fb29fa64bfa713d16b2c1b8520a09bb7bbc0b8174861ccfb3ac78784"
+    "expected/access-completion.part-04.json": "9cc3fa16fb29fa64bfa713d16b2c1b8520a09bb7bbc0b8174861ccfb3ac78784",
+    "expected/audit2-mcp.part-01.json": "ae86bd0d003f307ef861b1bdf41ccbe3074ca01a2f1b70421ea26b3177d61522",
+    "expected/audit2-mcp.part-02.json": "8f52638cba2f065bee657e30ddfc2901c143bc0712082ad0598b5952acdba5ac",
+    "expected/audit2-mcp.part-03.json": "8956ad48c42801df6698a3b7e8743fb98efc2302b9fb1475fca36ef146a9000b",
+    "expected/audit2-mcp.json": "112449ab0f05655c831ad1fd064a8b954d732a385501c715695c517195306d11",
+    "expected/audit2-task.json": "b7e0f79d927e71c702bac9a9ca48933864cd6650be53db72c368c5883edeffd0",
+    "expected/audit2-renderer.json": "1ff87d85ecba398087ad9e5e79b8b750f4ef940a7e5600c81fa57bdcc9024a81",
+    "expected/audit2-edges.json": "1245544953323e91c511a9ee88df9446aeb8fe639a82737fcf39e3aea46d9561",
+    "expected/audit2-mcp.part-04.json": "302c6ba70c429743e8491d9901d654cb37f13b3bd3d45883627dcac7252770ff"
   },
   "continuation": {
     "checkpointHead": "e326326bb57fc07738d9caca4a4fb1c175f03234",

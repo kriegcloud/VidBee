@@ -67,7 +67,8 @@
         "legacy-persistence",
         "access-prefix",
         "selection-order",
-        "access-completion"
+        "access-completion",
+        "audit2-task"
       ],
       "mutations": [
         "settings-after-hydration",
@@ -93,7 +94,10 @@
         "audit-duplicated-mkdir-log",
         "profile-completion-extra-read",
         "profile-completion-post-admission-turn",
-        "profile-completion-settings-order"
+        "profile-completion-settings-order",
+        "audit-r2-N05",
+        "audit-r2-N10",
+        "audit-r2-N15"
       ]
     },
     {
@@ -122,7 +126,8 @@
         "publication",
         "download-publication",
         "kernel-lifecycle",
-        "diagnostics"
+        "diagnostics",
+        "audit2-edges"
       ],
       "mutations": [
         "publication-channel",
@@ -138,7 +143,9 @@
         "audit-renamed-events-span",
         "audit-removed-events-span",
         "selected-parser-span-name",
-        "selected-parser-span-removed"
+        "selected-parser-span-removed",
+        "audit-r2-N08",
+        "audit-r2-N09"
       ]
     },
     {
@@ -172,7 +179,8 @@
         "renderer",
         "renderer-startup",
         "renderer-react",
-        "selection-order"
+        "selection-order",
+        "audit2-renderer"
       ],
       "mutations": [
         "renderer-equality",
@@ -188,7 +196,8 @@
         "renderer-serialized-invocations",
         "renderer-stale-suppression",
         "audit-equal-key-feed-order",
-        "audit-empty-before-valid-cover"
+        "audit-empty-before-valid-cover",
+        "audit-r2-N06"
       ]
     },
     {
@@ -230,7 +239,14 @@
     {
       "row": "surface-observe.mjs",
       "status": "recorded",
-      "probes": ["surface", "surface-body", "mcp", "mcp-boundary", "consumer"],
+      "probes": [
+        "surface",
+        "surface-body",
+        "mcp",
+        "mcp-boundary",
+        "consumer",
+        "audit2-mcp"
+      ],
       "mutations": [
         "agent-default-auto",
         "agent-path-approval",
@@ -242,19 +258,25 @@
         "mcp-error-sanitize",
         "http-body-limit",
         "http-empty-body",
-        "http-parser-message"
+        "http-parser-message",
+        "audit-r2-N01",
+        "audit-r2-N13",
+        "audit-r2-N16"
       ]
     },
     {
       "row": "edge-process-observe.mjs",
       "status": "recorded",
-      "probes": ["edge-process", "edge-expanded"],
+      "probes": ["edge-process", "edge-expanded", "audit2-edges"],
       "mutations": [
         "edge-timer-reference",
         "edge-discarded-rejection",
         "edge-entropy-call",
         "edge-fetch-method",
-        "edge-fetch-signal-forwarding"
+        "edge-fetch-signal-forwarding",
+        "audit-r2-N03",
+        "audit-r2-N04",
+        "audit-r2-N14"
       ]
     },
     {
@@ -399,5 +421,32 @@
     ],
     "recordingPolicy": "Existing source/package recorded values are immutable. Five supplemental source observations were added against the unchanged 1052-source graph. Packaged recording is now frozen; comparison accepts an optional explicit candidate build path, clears inherited mode, checks fixture/build-recording digests before execution and at consumption, and requires individual read-only binds.",
     "selectedDiagnostics": "Desktop compatibility owner selects native SubscriptionEvents and RssParser spans. Other named SQL/timer/context layers are unselected and need selected-composition proof upon cutover."
+  },
+  "auditReplay": {
+    "checkpoint": "8a38092d",
+    "command": "bun run test:subscriptions:audit-mutations",
+    "roundOneApplicationIds": "audit-r1-A01 through audit-r1-A22, ordered by the first review replay ledger",
+    "roundOneIntegrityIds": "audit-r1-P01 through audit-r1-P06, mapped explicitly in audit-mutations.mjs",
+    "roundTwoIds": [
+      "audit-r2-N01",
+      "audit-r2-N02",
+      "audit-r2-N03",
+      "audit-r2-N04",
+      "audit-r2-N05",
+      "audit-r2-N06",
+      "audit-r2-N07",
+      "audit-r2-N08",
+      "audit-r2-N09",
+      "audit-r2-N10",
+      "audit-r2-N11",
+      "audit-r2-N12",
+      "audit-r2-N13",
+      "audit-r2-N14",
+      "audit-r2-N15",
+      "audit-r2-N16"
+    ],
+    "controls": 44,
+    "policy": "All 65 checkpoint expectation documents and every existing recorded value remain unchanged. Four new observer groups independently record the remaining current-build distinctions. Audit replay enforces actual transformation, exact frozen-comparison AssertionError and a pristine rerun per control.",
+    "validToolCoverage": "85 MCP rows: original 81 unchanged, three schema-valid update cases and one observed all-nine-tools success inventory"
   }
 }
