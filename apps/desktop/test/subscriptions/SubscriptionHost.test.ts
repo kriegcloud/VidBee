@@ -27,11 +27,14 @@ import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Logger from "effect/Logger";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
 import * as Tracer from "effect/Tracer";
+import { transformSync } from "esbuild";
 import {
   desktopSubscriptionsLayer,
   desktopSubscriptionsLayerUsing,
@@ -68,6 +71,22 @@ import type { ListOptions } from "@vidbee/task-queue/TaskQueue.model";
 const unused = <A>() => Effect.fn("unused")((): Effect.Effect<A> => Effect.die("unused"));
 
 const owns = (value: object, key: string): boolean => A.some(Reflect.ownKeys(value), (owned) => owned === key);
+
+const recordOf = (value: object): { readonly [key: string]: unknown } => {
+  const fields: { [key: string]: unknown } = {};
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key === "string") fields[key] = Reflect.get(value, key);
+  }
+  return fields;
+};
+
+const itemRecord = (value: object, index: number): { readonly [key: string]: unknown } => {
+  const items = recordOf(value).items;
+  if (A.isArray(items) === false) throw new Error("projected items are not an array");
+  const item = items[index];
+  if (typeof item !== "object" || item === null) throw new Error("projected item is not an object");
+  return recordOf(item);
+};
 
 const row = (patch: Partial<StoredSubscriptionWithItems> = {}): StoredSubscriptionWithItems => ({
   id: "s",
@@ -120,133 +139,6 @@ const textOf = (message: unknown): string => {
     return A.join(parts, " ");
   }
   return "";
-};
-
-/** Source-extracted `projectSubscriptionForRenderer` from subscriptions-host.ts. Not the live module. */
-const projectSubscriptionForRenderer = (sub: {
-  readonly autoDownload: unknown;
-  readonly categories: ReadonlyArray<string>;
-  readonly checkIntervalMs?: unknown;
-  readonly coverUrl?: unknown;
-  readonly createdAt: unknown;
-  readonly downloadContainer?: unknown;
-  readonly downloadDirectory?: unknown;
-  readonly downloadQuality?: unknown;
-  readonly downloadType?: unknown;
-  readonly enabled: unknown;
-  readonly feedUrl: unknown;
-  readonly id: string;
-  readonly items: ReadonlyArray<{
-    readonly addedToQueue: boolean;
-    readonly id: string;
-    readonly publishedAt: number;
-    readonly taskId?: unknown;
-    readonly thumbnail?: unknown;
-    readonly title: string;
-    readonly url: string;
-  }>;
-  readonly keywords: ReadonlyArray<unknown>;
-  readonly lastCheckedAt?: unknown;
-  readonly lastError?: unknown;
-  readonly lastSuccessAt?: unknown;
-  readonly latestVideoPublishedAt?: unknown;
-  readonly latestVideoTitle?: unknown;
-  readonly namingTemplate?: unknown;
-  readonly nextCheckAt?: unknown;
-  readonly onlyDownloadLatest: unknown;
-  readonly platform: unknown;
-  readonly profileOwner?: unknown;
-  readonly sourceKind: unknown;
-  readonly sourceUrl: unknown;
-  readonly status: unknown;
-  readonly tags: ReadonlyArray<unknown>;
-  readonly title: unknown;
-  readonly updatedAt: unknown;
-}) => {
-  const items = A.map(sub.items, (item) => {
-    const projected: {
-      addedToQueue: boolean;
-      downloadId?: unknown;
-      id: string;
-      publishedAt: number;
-      thumbnail?: unknown;
-      title: string;
-      url: string;
-    } = {
-      id: item.id,
-      url: item.url,
-      title: item.title,
-      publishedAt: item.publishedAt,
-      addedToQueue: item.addedToQueue,
-    };
-    if (item.thumbnail !== undefined) projected.thumbnail = item.thumbnail;
-    if (item.taskId !== undefined) projected.downloadId = item.taskId;
-    return projected;
-  });
-  const projected: {
-    autoDownload: unknown;
-    categories: ReadonlyArray<string>;
-    checkIntervalMs?: unknown;
-    coverUrl?: unknown;
-    createdAt: unknown;
-    downloadContainer?: unknown;
-    downloadDirectory?: unknown;
-    downloadQuality?: unknown;
-    downloadType?: unknown;
-    enabled: unknown;
-    feedUrl: unknown;
-    id: string;
-    items: typeof items;
-    keywords: ReadonlyArray<unknown>;
-    lastCheckedAt?: unknown;
-    lastError?: unknown;
-    lastSuccessAt?: unknown;
-    latestVideoPublishedAt?: unknown;
-    latestVideoTitle?: unknown;
-    namingTemplate?: unknown;
-    nextCheckAt?: unknown;
-    onlyDownloadLatest: unknown;
-    platform: unknown;
-    profileOwner?: unknown;
-    sourceKind: unknown;
-    sourceUrl: unknown;
-    status: unknown;
-    tags: ReadonlyArray<unknown>;
-    title: unknown;
-    updatedAt: unknown;
-  } = {
-    id: sub.id,
-    title: sub.title,
-    sourceUrl: sub.sourceUrl,
-    feedUrl: sub.feedUrl,
-    platform: sub.platform,
-    keywords: sub.keywords,
-    tags: sub.tags,
-    onlyDownloadLatest: sub.onlyDownloadLatest,
-    autoDownload: sub.autoDownload,
-    enabled: sub.enabled,
-    status: sub.status,
-    createdAt: sub.createdAt,
-    updatedAt: sub.updatedAt,
-    sourceKind: sub.sourceKind,
-    categories: sub.categories,
-    items,
-  };
-  if (sub.profileOwner !== undefined) projected.profileOwner = sub.profileOwner;
-  if (sub.checkIntervalMs !== undefined) projected.checkIntervalMs = sub.checkIntervalMs;
-  if (sub.nextCheckAt !== undefined) projected.nextCheckAt = sub.nextCheckAt;
-  if (sub.coverUrl !== undefined) projected.coverUrl = sub.coverUrl;
-  if (sub.latestVideoTitle !== undefined) projected.latestVideoTitle = sub.latestVideoTitle;
-  if (sub.latestVideoPublishedAt !== undefined) projected.latestVideoPublishedAt = sub.latestVideoPublishedAt;
-  if (sub.lastCheckedAt !== undefined) projected.lastCheckedAt = sub.lastCheckedAt;
-  if (sub.lastSuccessAt !== undefined) projected.lastSuccessAt = sub.lastSuccessAt;
-  if (sub.lastError !== undefined) projected.lastError = sub.lastError;
-  if (sub.downloadDirectory !== undefined) projected.downloadDirectory = sub.downloadDirectory;
-  if (sub.namingTemplate !== undefined) projected.namingTemplate = sub.namingTemplate;
-  if (sub.downloadType !== undefined) projected.downloadType = sub.downloadType;
-  if (sub.downloadQuality !== undefined) projected.downloadQuality = sub.downloadQuality;
-  if (sub.downloadContainer !== undefined) projected.downloadContainer = sub.downloadContainer;
-  return projected;
 };
 
 const hostsLayer = (order: Array<string>, waiting: Deferred.Deferred<void>) =>
@@ -344,8 +236,37 @@ const hostsLayer = (order: Array<string>, waiting: Deferred.Deferred<void>) =>
     )
   );
 
+/** Live `projectSubscriptionForRenderer`, sliced like the transport corpus and loaded with esbuild. */
+const loadLegacyProjector = (source: string): ((sub: object) => object) => {
+  const started = Str.indexOf("const projectSubscriptionForRenderer")(source);
+  if (Option.isNone(started)) throw new Error("projectSubscriptionForRenderer was not found");
+  const rest = Str.slice(started.value)(source);
+  const ended = Str.indexOf("\n/**")(rest);
+  if (Option.isNone(ended)) throw new Error("projectSubscriptionForRenderer extract has no end");
+  const slice = Str.slice(0, ended.value)(rest);
+  if (Str.includes("item.thumbnail")(slice) === false || Str.includes("item.taskId")(slice) === false) {
+    throw new Error("projectSubscriptionForRenderer extract does not include the item copy");
+  }
+  const js = transformSync(Str.replace("export const", "const")(slice), { loader: "ts", format: "cjs" }).code;
+  const factory = new Function(`${js};return projectSubscriptionForRenderer`);
+  const loaded: unknown = Reflect.apply(factory, undefined, []);
+  if (typeof loaded !== "function") throw new Error("projectSubscriptionForRenderer extract is not a function");
+  return (sub: object): object => {
+    const projected: unknown = Reflect.apply(loaded, undefined, [sub]);
+    if (typeof projected !== "object" || projected === null) {
+      throw new Error("legacy projector returned a non-object");
+    }
+    return projected;
+  };
+};
+
 it.effect("IR1 projector and retain keep the same reference, order, null directory and negative zero", () =>
   Effect.gen(function* () {
+    const filesystem = yield* Layer.build(NodeFileSystem.layer);
+    const source = yield* Context.get(filesystem, FileSystem.FileSystem).readFileString(
+      new URL("../../src/main/lib/subscriptions-host.ts", import.meta.url).pathname
+    );
+    const projectSubscriptionForRenderer = loadLegacyProjector(source);
     const spans: Array<string> = [];
     const tracer = Tracer.make({
       span(options) {
@@ -383,7 +304,7 @@ it.effect("IR1 projector and retain keep the same reference, order, null directo
       downloadDirectory: null,
     });
     strictEqual(isDesktopLegacyMutation(projected) === false, false);
-    const legacy = projectSubscriptionForRenderer({
+    const legacyInput = {
       id: "s",
       title: "fixture",
       sourceUrl: "https://fixture.invalid",
@@ -401,25 +322,54 @@ it.effect("IR1 projector and retain keep the same reference, order, null directo
       categories: ["custom"],
       items: [sourceItem],
       downloadDirectory: null,
-    });
+    };
+    const legacy = projectSubscriptionForRenderer(legacyInput);
+    const legacyFields = recordOf(legacy);
+    const legacyItem = itemRecord(legacy, 0);
     deepStrictEqual(projected, legacy);
     deepStrictEqual(Reflect.ownKeys(projected), Reflect.ownKeys(legacy));
-    deepStrictEqual(Reflect.ownKeys(projected.items[0] ?? {}), Reflect.ownKeys(legacy.items[0] ?? {}));
+    deepStrictEqual(Reflect.ownKeys(projected.items[0] ?? {}), Reflect.ownKeys(legacyItem));
+    strictEqual(legacyItem.id, "item");
+    strictEqual(legacyItem.url, "https://fixture.invalid/item");
+    strictEqual(legacyItem.title, "item");
+    strictEqual(Object.is(legacyItem.publishedAt, -0), true);
+    strictEqual(legacyItem.addedToQueue, false);
     strictEqual(owns(projected, "profileOwner"), false);
     strictEqual(owns(projected, "coverUrl"), false);
+    strictEqual(owns(legacy, "profileOwner"), false);
+    strictEqual(owns(legacy, "coverUrl"), false);
     const cloned = structuredClone(projected);
     const clonedItem = cloned.items[0];
     strictEqual(clonedItem !== undefined && owns(clonedItem, "thumbnail"), true);
     strictEqual(clonedItem !== undefined && owns(clonedItem, "downloadId"), true);
     strictEqual(clonedItem?.thumbnail, null);
     strictEqual(clonedItem?.downloadId, null);
+    strictEqual(legacyItem.thumbnail, null);
+    strictEqual(legacyItem.downloadId, null);
+    for (const thumbnail of ["", false]) {
+      const variantItem = { ...sourceItem, thumbnail };
+      const variant = {
+        ...legacyInput,
+        items: [variantItem],
+      };
+      const variantProjected = projectDesktopSubscription(variant);
+      const variantLegacy = projectSubscriptionForRenderer(variant);
+      const variantLegacyItem = itemRecord(variantLegacy, 0);
+      deepStrictEqual(variantProjected, variantLegacy);
+      deepStrictEqual(Reflect.ownKeys(variantProjected.items[0] ?? {}), Reflect.ownKeys(variantLegacyItem));
+      const variantCloned = structuredClone(variantProjected).items[0];
+      strictEqual(variantCloned !== undefined && owns(variantCloned, "thumbnail"), true);
+      strictEqual(variantCloned?.thumbnail, thumbnail);
+      strictEqual(variantLegacyItem.thumbnail, thumbnail);
+      strictEqual(variantLegacyItem.downloadId, null);
+    }
     const retained = yield* retainDesktopProjection("create", projected).pipe(
       Effect.provideService(Tracer.Tracer, tracer)
     );
     strictEqual(retained, projected);
     strictEqual(projected.keywords === sourceKeywords, false);
     deepStrictEqual(projected.keywords, sourceKeywords);
-    strictEqual(legacy.keywords === sourceKeywords, true);
+    strictEqual(legacyFields.keywords === sourceKeywords, true);
     strictEqual(projected.downloadDirectory, null);
     strictEqual(Object.is(projected.createdAt, -0), true);
     strictEqual(Object.is(projected.items[0]?.publishedAt, -0), true);
@@ -486,6 +436,46 @@ it.effect("data-last helpers keep tag order, profile categories and download opt
       trigger: "manual",
     });
     strictEqual(empty.task.options !== undefined && owns(empty.task.options, "customFilenameTemplate"), false);
+    const spaced = buildSubscriptionTaskInput({
+      creation: undefined,
+      item: { id: "item", thumbnail: undefined, title: "Title", url: "https://fixture.invalid/video" },
+      settings: { downloadPath: "/videos" },
+      subscription: { id: "s", platform: "custom", tags: [], namingTemplate: "   " },
+      trigger: "manual",
+    });
+    strictEqual(spaced.task.options !== undefined && owns(spaced.task.options, "customFilenameTemplate"), true);
+    strictEqual(spaced.task.options?.customFilenameTemplate, sanitizeFilenameTemplate("   "));
+    const nullNaming = { id: "s", platform: "custom", tags: [] as Array<string>, namingTemplate: "" };
+    Reflect.set(nullNaming, "namingTemplate", null);
+    let nullBuilt: unknown;
+    let nullThrown: unknown;
+    try {
+      nullBuilt = buildSubscriptionTaskInput({
+        creation: undefined,
+        item: { id: "item", thumbnail: undefined, title: "Title", url: "https://fixture.invalid/video" },
+        settings: { downloadPath: "/videos" },
+        subscription: nullNaming,
+        trigger: "manual",
+      });
+    } catch (error) {
+      nullThrown = error;
+    }
+    const nullProbe = { namingTemplate: "" };
+    Reflect.set(nullProbe, "namingTemplate", null);
+    let sanitizerThrown: unknown;
+    try {
+      sanitizeFilenameTemplate(nullProbe.namingTemplate);
+    } catch (error) {
+      sanitizerThrown = error;
+    }
+    strictEqual(nullBuilt, undefined);
+    strictEqual(nullThrown instanceof Error, true);
+    strictEqual(sanitizerThrown instanceof Error, true);
+    if (nullThrown instanceof Error && sanitizerThrown instanceof Error) {
+      strictEqual(nullThrown.name, sanitizerThrown.name);
+      strictEqual(nullThrown.message, sanitizerThrown.message);
+    }
+    strictEqual(nullThrown instanceof Error && Str.includes("%(null)s")(nullThrown.message), false);
   })
 );
 
@@ -882,11 +872,21 @@ it.effect("create omits an empty enqueue template, stores the naming default, an
       )
     );
     const desktop = Context.get(built, DesktopSubscriptions);
-    const created = yield* desktop.createCompatibility({
-      url: "https://fixture.invalid",
-      namingTemplate: "",
-      downloadDirectory: "",
+    const spans: Array<string> = [];
+    const tracer = Tracer.make({
+      span(options) {
+        spans.push(options.name);
+        return Tracer.nativeTracer.span(options);
+      },
     });
+    const created = yield* desktop
+      .createCompatibility({
+        url: "https://fixture.invalid",
+        namingTemplate: "",
+        downloadDirectory: "",
+      })
+      .pipe(Effect.provideService(Tracer.Tracer, tracer));
+    strictEqual(A.filter(spans, (name) => name === "DesktopSubscriptions.retain").length, 2);
     yield* Effect.gen(function* () {
       const win32 = yield* Path.Path;
       strictEqual(downloadDirectory, win32.join("C:\\Users\\Videos", "Subscriptions"));
@@ -948,6 +948,62 @@ it.effect("a non-array keyword update fails with the original row", () =>
           updated.failure.original !== null &&
           "keywords" in updated.failure.original &&
           updated.failure.original.keywords === "kept-raw",
+        true
+      );
+    }
+  })
+);
+
+it.effect("a non-array tag update fails with the original row", () =>
+  Effect.gen(function* () {
+    const exotic = { ...row(), tags: "kept-raw" };
+    const native = Subscriptions.of({
+      start: Effect.void,
+      stop: Effect.void,
+      dispose: Effect.void,
+      isLeader: Effect.succeed(false),
+      observeLeader: Effect.die("unused"),
+      resolve: unused(),
+      list: Effect.succeed({ items: [], total: 0 }),
+      get: unused(),
+      add: unused(),
+      update: unused(),
+      updateDesktop: Effect.fn("Subscriptions.updateDesktop")(() => Effect.succeed(exotic)),
+      remove: unused(),
+      refresh: unused(),
+      itemsList: unused(),
+      itemsQueue: unused(),
+      releaseRemovedTasks: unused(),
+      reconcileOrphanedTasks: Effect.die("unused"),
+      refreshAll: unused(),
+      refreshOne: unused(),
+      noteTaskRemoved: unused(),
+      on: unused(),
+    });
+    const built = yield* Layer.build(
+      desktopSubscriptionsLayer({ dispose: Effect.void, native }).pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(
+              SubscriptionSettings,
+              SubscriptionSettings.of({ snapshot: Effect.succeed({ downloadPath: "/videos" }) })
+            ),
+            Layer.succeed(SubscriptionTaskAccess, restingTasks),
+            Layer.succeed(ApplicationOperations, restingOperations)
+          )
+        )
+      )
+    );
+    const desktop = Context.get(built, DesktopSubscriptions);
+    const updated = yield* desktop.updateCompatibility("s", { title: "next" }).pipe(Effect.result);
+    strictEqual(Result.isFailure(updated) && S.is(OriginalFailure)(updated.failure), true);
+    if (Result.isFailure(updated)) {
+      strictEqual(updated.failure.original, exotic);
+      strictEqual(
+        typeof updated.failure.original === "object" &&
+          updated.failure.original !== null &&
+          "tags" in updated.failure.original &&
+          updated.failure.original.tags === "kept-raw",
         true
       );
     }

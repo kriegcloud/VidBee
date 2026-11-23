@@ -548,14 +548,6 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
     }
     const source = fromMutation(updated.success);
     if (source === undefined) {
-      const accepted = isDesktopLegacyMutation(updated.success);
-      if (accepted === false || accepted === true) {
-        return yield* originalFailure({
-          original: updated.success,
-          operation: "update",
-          legacyMessage: "Subscription result is not a desktop projection",
-        });
-      }
       return yield* originalFailure({
         original: updated.success,
         operation: "update",

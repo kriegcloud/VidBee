@@ -564,13 +564,36 @@ it.effect('R3 a throwing cancel inside the fence fails dispose', Effect.fnUntrac
   }
 }))
 
+it.effect('N6 a recording cancel proves election.dispose runs before the adopted scheduler cancel', Effect.fnUntraced(function* () {
+  const race = yield* raceHarness(['after-body'], Effect.void)
+  const { record } = race
+  const owner = createDesktopSubscriptionOwner(race.input)
+  const start = yield* Effect.forkChild(owner.native.start)
+  yield* race.reached('after-body')
+  const closing = yield* Effect.forkChild(owner.dispose)
+  yield* Effect.yieldNow
+  yield* race.release('after-body')
+  const startExit = yield* Fiber.await(start)
+  const closeExit = yield* Fiber.await(closing)
+  assert.strictEqual(Exit.isSuccess(startExit), true)
+  assert.strictEqual(Exit.isSuccess(closeExit), true)
+  assert.strictEqual(record.cancelled.includes('heartbeat'), true)
+  assert.strictEqual(record.cancelled.includes('scheduler'), true)
+  assert.strictEqual(record.cancelled.indexOf('heartbeat') < record.cancelled.indexOf('scheduler'), true)
+}))
+
 it.effect('R4 refresh returns not-found when the core is disposed', Effect.fnUntraced(function* () {
   const input = fixture()
   const owner = createDesktopSubscriptionOwner(input)
   yield* owner.dispose
   input.trace.length = 0
   const disposedRefresh = yield* Effect.result(owner.native.refresh({ id: 'sub' }))
-  assert.strictEqual(Result.isFailure(disposedRefresh) && S.is(SubscriptionNotFound)(disposedRefresh.failure), true)
+  if (Result.isFailure(disposedRefresh) && disposedRefresh.failure instanceof SubscriptionNotFound) {
+    assert.strictEqual(S.is(SubscriptionNotFound)(disposedRefresh.failure), true)
+    assert.strictEqual(disposedRefresh.failure.legacyMessage, 'Subscription not found: sub')
+  } else {
+    assert.strictEqual(false, true)
+  }
   assert.deepStrictEqual(input.trace, [])
 }))
 

@@ -191,14 +191,17 @@ test('IR1 Update, Remove, Refresh and QueueItem handlers call the matching deskt
     onTerminal: () => undefined
   })
   const calls: string[] = []
+  const recordedUpdates: unknown[] = []
+  const next = UpdateSubscription.make({ title: 'next' })
   const desktop = DesktopSubscriptions.of({
     list: Effect.succeed([typed]),
     resolve: () => Effect.die('unused'),
     create: () => Effect.die('unused'),
     createCompatibility: () => Effect.die('unused'),
-    update: (id) =>
+    update: (id, patch) =>
       Effect.sync(() => {
         calls.push(`update:${id}`)
+        recordedUpdates.push(patch)
         return undefined
       }),
     updateCompatibility: () => Effect.die('unused'),
@@ -241,7 +244,7 @@ test('IR1 Update, Remove, Refresh and QueueItem handlers call the matching deskt
           'Subscriptions.Update'
         )({
           id: 's',
-          updates: UpdateSubscription.make({ title: 'next' }),
+          updates: next,
           delivery: { subscriptions: subscriptions.token }
         })
         const removed = yield* handlerOf(
@@ -266,11 +269,20 @@ test('IR1 Update, Remove, Refresh and QueueItem handlers call the matching deskt
           itemId: 'item',
           delivery: { subscriptions: subscriptions.token, downloads: downloads.token }
         })
-        return { calls: [...calls], queued, refreshed, removed, updated }
+        return {
+          calls: [...calls],
+          recordedUpdates: [...recordedUpdates],
+          queued,
+          refreshed,
+          removed,
+          updated
+        }
       })
     )
   )
   assert.deepStrictEqual(checked.calls, ['update:s', 'remove:s', 'refresh:s', 'queue:s:item'])
+  assert.equal(checked.recordedUpdates[0], next)
+  assert.deepStrictEqual(checked.recordedUpdates, [next])
   assert.equal(checked.updated.exit._tag, 'Success')
   assert.equal(checked.removed.exit._tag, 'Success')
   assert.equal(checked.removed.exit.value, true)
