@@ -106,6 +106,7 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
       const pendingIds = MutableHashSet.empty<string>();
       let pendingOrder: string[] = [];
       let flushScheduled = false;
+      let disposed = false;
       const changed = events.emit({ kind: "changed" });
       const warn = (message: string, metadata: Record<string, unknown>, error: unknown) =>
         log.write("warn", message, { ...metadata, err: observable(error) });
@@ -396,6 +397,17 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
         : Layer.empty;
       const schedulerHostOption = yield* Effect.serviceOption(SubscriptionSchedulerHost);
       const schedulerHost = O.getOrUndefined(schedulerHostOption);
+      const schedulerTimers = schedulerHost?.timers ?? timers;
+      const fencedSchedulerTimers = SubscriptionTimers.of({
+        ...schedulerTimers,
+        after: Effect.fnUntraced(function* (ms, command) {
+          return yield* Effect.filterOrElse(
+            schedulerTimers.after(ms, command),
+            () => !disposed,
+            (cancel) => Effect.as(cancel, Effect.void)
+          );
+        }),
+      });
       const schedulerContext = yield* Layer.build(
         schedulerLayer({ intervalMs: DEFAULT_SCHEDULER_TICK_MS, ...schedulerOptions }).pipe(
           Layer.provide(
@@ -411,7 +423,7 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
                   isLeader: Effect.succeed(true),
                 })
               ),
-              Layer.succeed(SubscriptionTimers, schedulerHost?.timers ?? timers),
+              Layer.succeed(SubscriptionTimers, fencedSchedulerTimers),
               Layer.succeed(SubscriptionLog, schedulerHost?.log ?? log)
             )
           )
@@ -454,11 +466,14 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
       );
       return Subscriptions.of({
         start: Effect.gen(function* () {
+          if (disposed) return;
           yield* election.tryAcquire.pipe(withLegacyFinally(timing.turn("api:start:tryAcquire")));
+          if (disposed) return;
           yield* callReconcile.pipe(
             withLegacyFinally(timing.turn("api:start:reconcile")),
             Effect.catch((error) => warn("subscriptions: failed to reconcile orphaned queue links", {}, error))
           );
+          if (disposed) return;
           yield* scheduler.start();
         }),
         stop: Effect.gen(function* () {
@@ -466,7 +481,10 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           yield* election.release.pipe(withLegacyFinally(timing.turn("api:stop:release")));
         }),
         dispose: Effect.uninterruptible(
-          scheduler.stop.pipe(
+          Effect.suspend(() => {
+            disposed = true;
+            return scheduler.stop;
+          }).pipe(
             Effect.onExit(() => election.dispose),
             Effect.onExit(() => events.dispose)
           )

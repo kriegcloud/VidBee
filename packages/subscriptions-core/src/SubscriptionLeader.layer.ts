@@ -24,6 +24,7 @@ export const layer = (options: LeaderOptions) =>
       let leaseId: string | null = null;
       let heartbeatCancel: TimerCancel | null = null;
       let snapshot: LeaderState | null = null;
+      let disposed = false;
       const stopTimer = Effect.gen(function* () {
         if (heartbeatCancel !== null) {
           yield* heartbeatCancel;
@@ -67,7 +68,22 @@ export const layer = (options: LeaderOptions) =>
       });
       const startTimer = Effect.gen(function* () {
         if (heartbeatCancel !== null) yield* heartbeatCancel;
-        heartbeatCancel = yield* timers.every(heartbeatMs, { run: Effect.asVoid(heartbeat) });
+        const cancel = yield* timers.every(heartbeatMs, { run: Effect.asVoid(heartbeat) });
+        if (disposed) yield* cancel;
+        else heartbeatCancel = cancel;
+      });
+      const relinquish = Effect.fnUntraced(function* (lease: string) {
+        const now = yield* timers.now;
+        const ok = yield* meta.casLeader({
+          expectedLeaseId: lease,
+          now,
+          next: { kind: null, pid: null, startedAt: null, heartbeatAt: null, lockExpiresAt: null, leaseId: null },
+        });
+        if (!ok) yield* log.write("warn", "leader: release CAS failed; lease already moved on");
+        const after = yield* meta.readLeader;
+        snapshot = after;
+        yield* sink.emit(after, false);
+        return after;
       });
       const canAcquire = (state: LeaderState, now: number): boolean => {
         if (!Boolean(state.leaseId)) return true;
@@ -87,9 +103,11 @@ export const layer = (options: LeaderOptions) =>
             const candidate = yield* entropy.leaseId;
             const next = { kind, pid, startedAt: now, heartbeatAt: now, lockExpiresAt: now + ttl, leaseId: candidate };
             const ok = yield* meta.casLeader({ expectedLeaseId: null, now, next });
+            if (ok && disposed) return { acquired: false, state: yield* relinquish(candidate) };
             if (ok) {
               leaseId = candidate;
               yield* startTimer;
+              if (disposed) return { acquired: false, state: snapshot ?? (yield* meta.readLeader) };
               const acquired = { ...next, preferred: state.preferred };
               snapshot = acquired;
               yield* log.write("info", "leader: acquired lease", { kind, pid, leaseId: candidate });
@@ -122,24 +140,15 @@ export const layer = (options: LeaderOptions) =>
         }),
         dispose: Effect.uninterruptible(
           Effect.gen(function* () {
+            disposed = true;
             const capturedLease = leaseId;
             const cancel = heartbeatCancel;
             leaseId = null;
             heartbeatCancel = null;
-            const relinquish = Effect.gen(function* () {
-              if (capturedLease === null) return;
-              const now = yield* timers.now;
-              const ok = yield* meta.casLeader({
-                expectedLeaseId: capturedLease,
-                now,
-                next: { kind: null, pid: null, startedAt: null, heartbeatAt: null, lockExpiresAt: null, leaseId: null },
-              });
-              if (!ok) yield* log.write("warn", "leader: release CAS failed; lease already moved on");
-              const after = yield* meta.readLeader;
-              snapshot = after;
-              yield* sink.emit(after, false);
+            const releaseLease = Effect.gen(function* () {
+              if (capturedLease !== null) yield* relinquish(capturedLease);
             });
-            yield* relinquish.pipe(Effect.onExit(() => cancel ?? Effect.void));
+            yield* releaseLease.pipe(Effect.onExit(() => cancel ?? Effect.void));
           })
         ),
         observe: Effect.gen(function* () {
