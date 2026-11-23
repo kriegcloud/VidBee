@@ -35224,6 +35224,48 @@
       "classification": "active",
       "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/RegistrationPolicy.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B registration family selection for the shared document subscription owner.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/JsonSyntax.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B main-only syntax defect. The legacy compatibility unit keeps the characterized original carrier.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/JsonSyntax.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B injected syntax parser. The native parser stays in the legacy host.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/JsonSyntaxHost.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 B native JSON parser boundary. Strict code receives the parser by injection.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/Invocation.atoms.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B optional private invocation atom. The characterized invocation owner stays unchanged.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/foundation-adoption.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B foundation adoption proof for registration, cuts, syntax, and invocation teardown.",
+      "executable": true
     }
   ]
 }
