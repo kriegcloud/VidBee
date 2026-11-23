@@ -9,6 +9,8 @@ export class Subscriptions extends Context.Service<
   {
     readonly start: Operation<void>;
     readonly stop: Operation<void>;
+    /** Application disposal releases scheduling, leadership and all registrations independently. */
+    readonly dispose: Operation<void>;
     readonly isLeader: Operation<boolean>;
     readonly observeLeader: Operation<M.LeaderState>;
     readonly resolve: (input: { rawUrl: string }) => Operation<M.ResolvedFeed>;

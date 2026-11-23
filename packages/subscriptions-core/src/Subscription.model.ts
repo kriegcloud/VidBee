@@ -144,9 +144,9 @@ export type SubscriptionUpdateInput = typeof SubscriptionUpdateInput.Type;
  */
 export const DesktopSubscriptionUpdateInput = S.Struct({
   ...SubscriptionUpdateInput.fields,
-  downloadType: S.String.pipe(S.optional, S.mutableKey),
-  downloadQuality: S.String.pipe(S.optional, S.mutableKey),
-  downloadContainer: S.String.pipe(S.optional, S.mutableKey),
+  downloadType: S.String.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),
+  downloadQuality: S.String.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),
+  downloadContainer: S.String.pipe(S.UndefinedOr, S.optionalKey, S.mutableKey),
 }).pipe(
   $SubscriptionsCoreId.create("Subscription.model").annoteSchema("DesktopSubscriptionUpdateInput", {
     description: "Native desktop patch preserving persisted preference strings and property presence.",
