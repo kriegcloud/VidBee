@@ -82,6 +82,22 @@ it.effect("registration barrier rejects invalid families before any application 
           { family: CaptureMermaidFamily },
         ])
       ).toBe(true);
+      expect(
+        exactFamilySelection([DownloadsFamily, DownloadsFamily])([
+          { family: DownloadsFamily },
+          { family: "transcript" },
+        ])
+      ).toBe(false);
+      expect(
+        exactFamilySelection(
+          [{ family: CaptureCardFamily }, { family: CaptureMermaidFamily }, { family: DownloadsFamily }],
+          CaptureReadyFamilies
+        )
+      ).toBe(false);
+      expect(
+        exactFamilySelection([{ family: CaptureMermaidFamily }, { family: CaptureCardFamily }], CaptureReadyFamilies)
+      ).toBe(true);
+      expect(exactFamilySelection([{ family: "Downloads" }], [DownloadsFamily])).toBe(false);
       const emptyReady = yield* guarded(owner.requireExactFamilies([], CaptureReadyFamilies), application);
       registrationClosed(emptyReady);
       expect(prefixes).toBe(0);
@@ -149,6 +165,12 @@ it.effect("registration barrier rejects invalid families before any application 
         Effect.tap(() => application)
       );
       expect(ready).toBeUndefined();
+      expect(prefixes).toBe(2);
+      const extraToken = yield* guarded(
+        owner.requireExactFamilies([card.token, mermaid.token, downloads.token], CaptureReadyFamilies),
+        application
+      );
+      registrationClosed(extraToken);
       expect(prefixes).toBe(2);
       const foreignPair = yield* guarded(
         owner.requireExactFamilies([{ ...card.token, client: "other" }, mermaid.token], CaptureReadyFamilies),
@@ -320,6 +342,18 @@ it.effect("private atom helper keeps one atom per call and production close sett
   Effect.scoped(
     Effect.gen(function* () {
       const registry = Registry.make();
+      let mounts = 0;
+      const counted: Registry.AtomRegistry = new Proxy(registry, {
+        get: (target, key) => {
+          if (key === "mount")
+            return <A>(atom: Atom.Atom<A>) => {
+              mounts++;
+              return target.mount(atom);
+            };
+          const value: unknown = Reflect.get(target, key, target);
+          return typeof value === "function" ? value.bind(target) : value;
+        },
+      });
       const release = yield* Deferred.make<void>();
       let makes = 0;
       const seen: Array<{ readonly make: number; readonly input: string }> = [];
@@ -336,10 +370,12 @@ it.effect("private atom helper keeps one atom per call and production close sett
         atoms.push(atom);
         return atom;
       };
-      const firstFiber = yield* invokePrivateAtom({ registry, make, input: "A" }).pipe(Effect.forkScoped);
-      const secondFiber = yield* invokePrivateAtom({ registry, make, input: "B" }).pipe(Effect.forkScoped);
+      const firstFiber = yield* invokePrivateAtom({ registry: counted, make, input: "A" }).pipe(Effect.forkScoped);
+      const secondFiber = yield* invokePrivateAtom({ registry: counted, make, input: "B" }).pipe(Effect.forkScoped);
       yield* Effect.yieldNow;
       expect(makes).toBe(2);
+      expect(mounts).toBe(2);
+      for (const atom of atoms) expect(registry.getNodes().has(atom)).toBe(true);
       expect(seen).toContainEqual({ make: 1, input: "A" });
       expect(seen).toContainEqual({ make: 2, input: "B" });
       yield* Deferred.succeed(release, undefined);
