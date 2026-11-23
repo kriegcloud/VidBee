@@ -4590,6 +4590,114 @@
       "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Concurrency.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopExport.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Files.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalPoster.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MediaFiles.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Player.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PosterProcess.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Thumbnail.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailCache.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailHttp.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/files-media-native.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Files.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Player.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Thumbnail.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/player-host.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/files-media-legacy.test.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CancelledParts.model.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
     }
   ],
   "renames": []
