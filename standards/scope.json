@@ -18440,6 +18440,13 @@
       "executable": true
     },
     {
+      "file": "packages/subscriptions-core/src/SubscriptionRules.model.ts",
+      "package": "@vidbee/subscriptions-core",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
       "file": "packages/subscriptions-core/src/SubscriptionScheduler.layer.ts",
       "package": "@vidbee/subscriptions-core",
       "classification": "active",
@@ -18623,6 +18630,13 @@
     },
     {
       "file": "packages/subscriptions-core/test/native-persistence.test.ts",
+      "package": "@vidbee/subscriptions-core",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/subscriptions-core/test/subscription-rules.test.ts",
       "package": "@vidbee/subscriptions-core",
       "classification": "active",
       "reason": "Executable source subject to applicable compiler and standards stages.",
@@ -24236,6 +24250,13 @@
       "executable": true
     },
     {
+      "file": "packages/ui/src/components/subscription/SubscriptionForm.model.ts",
+      "package": "@vidbee/ui",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
       "file": "packages/ui/src/components/subscription/subscription-form-dialog.tsx",
       "package": "@vidbee/ui",
       "classification": "pending-port",
@@ -25104,6 +25125,13 @@
       "executable": false
     },
     {
+      "file": "packages/ui/strict/tsconfig.json",
+      "package": "@vidbee/ui",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "packages/ui/test/browser-url.test.ts",
       "package": "@vidbee/ui",
       "classification": "pending-port",
@@ -25143,6 +25171,13 @@
       "package": "@vidbee/ui",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "packages/ui/test/subscription-form-parity.test.ts",
+      "package": "@vidbee/ui",
+      "classification": "pending-port",
+      "reason": "Unported oracle. It calls JSON.stringify, which the strict UI project forbids, and compares the companion with the frozen dialog.",
       "executable": true
     },
     {

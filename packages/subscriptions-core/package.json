@@ -46,6 +46,7 @@
     "./SubscriptionFeed.layer": "./src/SubscriptionFeed.layer.ts",
     "./SubscriptionLeader.layer": "./src/SubscriptionLeader.layer.ts",
     "./Subscription.model": "./src/Subscription.model.ts",
+    "./SubscriptionRules.model": "./src/SubscriptionRules.model.ts",
     "./Feed.model": "./src/Feed.model.ts",
     "./Rows.model": "./src/Rows.model.ts",
     "./Leader.model": "./src/Leader.model.ts",

@@ -21,6 +21,7 @@ import { SubscriptionLeader } from "./SubscriptionLeader.service.js";
 import { SubscriptionLog } from "./SubscriptionLog.service.js";
 import { SubscriptionPolicy } from "./SubscriptionPolicy.service.js";
 import { SubscriptionQueue } from "./SubscriptionQueue.service.js";
+import { interpretSubscriptionUpdate, normalizeSubscriptionCreate } from "./SubscriptionRules.model.js";
 import { layer as schedulerLayer } from "./SubscriptionScheduler.layer.js";
 import {
   SchedulerWork,
@@ -44,7 +45,6 @@ import { SubscriptionTimers } from "./SubscriptionTimers.service.js";
 import {
   DEFAULT_FEED_CHECK_INTERVAL_MS,
   DEFAULT_SCHEDULER_TICK_MS,
-  isProfilePlatform,
   PROFILE_SUBSCRIPTION_CATEGORIES,
   SUBSCRIPTION_DUPLICATE_FEED_ERROR,
 } from "./types.js";
@@ -71,14 +71,6 @@ const attempt = <A>(read: () => A) =>
       HostFailure.make({ original, legacyMessage: original instanceof Error ? original.message : String(original) }),
   });
 const missing = (id: string) => SubscriptionNotFound.make({ id, legacyMessage: `Subscription not found: ${id}` });
-const validateCategories = Effect.fnUntraced(function* (platform: string, categories: string[]) {
-  if (!isProfilePlatform(platform)) return [];
-  const offered: readonly string[] = PROFILE_SUBSCRIPTION_CATEGORIES[platform];
-  const picked = A.filter(offered, (category) => categories.includes(category));
-  if (picked.length === 0)
-    return yield* InvalidCategories.make({ legacyMessage: "Choose at least one category to follow." });
-  return picked;
-});
 export const layer = (schedulerOptions: SchedulerOptions = {}) =>
   Layer.effect(
     Subscriptions,
@@ -468,14 +460,10 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           }
           const existing = yield* store.get(id);
           if (existing === null) return yield* missing(id);
-          if (patch.categories !== undefined && Boolean(patch.categories))
-            patch.categories = yield* validateCategories(existing.platform, patch.categories);
-          const { checkIntervalMs, ...rest } = patch;
-          const update: F.StoredSubscriptionPatch = rest;
-          if (checkIntervalMs !== undefined) update.checkIntervalMs = checkIntervalMs ?? undefined;
-          if (checkIntervalMs !== undefined || Boolean(patch.categories) || patch.enabled === true)
-            update.nextCheckAt = undefined;
-          const next = yield* store.update(id, update);
+          const interpreted = interpretSubscriptionUpdate(existing, patch, PROFILE_SUBSCRIPTION_CATEGORIES);
+          if (interpreted._tag === "InvalidCategorySelection")
+            return yield* InvalidCategories.make({ legacyMessage: interpreted.legacyMessage });
+          const next = yield* store.update(id, interpreted.update);
           if (next === null) return yield* missing(id);
           yield* changed;
           return next;
@@ -543,19 +531,10 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           return sub;
         }),
         add: Effect.fnUntraced(function* (input) {
-          const platform = input.platform;
-          input = isProfilePlatform(platform)
-            ? {
-                ...input,
-                sourceKind: "profile",
-                categories: yield* validateCategories(
-                  platform,
-                  input.categories ?? [...PROFILE_SUBSCRIPTION_CATEGORIES[platform]]
-                ),
-                onlyDownloadLatest: false,
-                keywords: [],
-              }
-            : { ...input, sourceKind: "feed", categories: [] };
+          const normalized = normalizeSubscriptionCreate(input, PROFILE_SUBSCRIPTION_CATEGORIES);
+          if (normalized._tag === "InvalidCategorySelection")
+            return yield* InvalidCategories.make({ legacyMessage: normalized.legacyMessage });
+          input = normalized.input;
           if (input.sourceKind === "profile" && !profile.available)
             return yield* ProfileHostRequired.make({ legacyMessage: SUBSCRIPTION_PROFILE_DESKTOP_ONLY_ERROR });
           const duplicate = yield* store.findDuplicateFeed(input.feedUrl);
