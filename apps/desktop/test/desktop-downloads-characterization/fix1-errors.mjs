@@ -1,3 +1,9 @@
+let scopedTap,
+  scopedTapEnabled = () => false
+export function installScopedDiagnosticTap(enabled, tap) {
+  scopedTapEnabled = enabled
+  scopedTap = tap
+}
 let sink
 export function errorShape(error, ancestors = []) {
   if (error === null || (typeof error !== 'object' && typeof error !== 'function')) {
@@ -89,10 +95,13 @@ export function recordLoggerOverrides(overrides = {}) {
     new Proxy(logger, {
       get(target, key) {
         const value = Reflect.get(target, key)
-        if (!(logErrors || diagnostics) || typeof value !== 'function') {
+        if (!(logErrors || diagnostics || scopedTapEnabled()) || typeof value !== 'function') {
           return value
         }
         return (...args) => {
+          if (scopedTapEnabled()) {
+            scopedTap(String(key), args)
+          }
           if (diagnostics) {
             diagnostics.push({
               level: String(key),

@@ -129,3 +129,45 @@ fails it because the production Downloads handlers are absent. Adding required
 mounts does not fail behavioral parity. `--reverse` reverses source case order.
 Both comparison and recording validate the prior fixture hash and admitted case
 inventory, and unknown groups fail instead of passing with zero observations.
+
+
+FIX2 appends native parser-original identity/cause, native settings reads and
+fallback-path reads, reentrant coalescer ordering, and a complete source diagnostic
+census. The inventory has 101 entries: 100 runnable cases plus baseline-only
+architecture provenance. All 97 prior entries and 35 packaged entries are preserved.
+The census records every other runnable case (99), including the earlier aggregate
+censuses and the three new focused scenarios. It forwards real ESM and CJS native
+Effect loggers/tracers, captures custom Logger.make deliveries and scoped loggers,
+and records span names/parents and start/end order with per-case sequential IDs.
+Only variable wall timestamps, fiber IDs, random trace/span IDs and stack frames
+are excluded; ordered arguments, native errors/causes and stable stack headlines remain.
+
+All audit defects run from one command, with immutable baseline comparison first:
+
+```sh
+TMPDIR="$PWD/.cache/tmp" node --import tsx apps/desktop/test/desktop-downloads-characterization/run.mjs \
+  --mutations "$PWD/.cache/downloads-all-mutations.json"
+```
+
+This includes all 34 audit defects and the original/extra discriminators. Receipts
+and console lines name each as `round-1/M01` through `round-1/M20` or
+`round-2/N01` through `round-2/N14`. The runner requires all 34 unique names in a
+full mutation run. Add `--audit-only` for just the 34 audit mutations after the
+full source comparison; `--reverse` reverses source observation order.
+
+The new diagnostic trace is compact JSON text containing the existing `observed`
+lossless tagged tree, inside each named census row's `trace` field. Parsing that
+string recovers every event and argument, including own undefined, null, key order
+and non-finite values. No event sampling, hashing or sorting replaces the trace.
+Contained temporary transfers use gzip through the same foundation scratch IO
+boundary, and are decoded to ordinary JSON at the requested receipt destination;
+this avoids the helper's 64 MiB stdout buffer without increasing limits or weakening
+path admission. The public expected values are ordinary JSON with the same digest
+and inventory admission checks.
+
+The scoped-argument oracle is the union with the preserved FIX1 diagnostic-line
+census: six cross-realm TypeError arguments in the original scenarios have their
+full native shape there. The new native trace records those deliveries and their
+ordering; it does not replace the richer existing argument observations. Native
+Effect log arguments/causes are recorded in the new census. See the handoff's
+scoped-error coverage references when inspecting the union.

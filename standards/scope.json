@@ -34909,6 +34909,34 @@
       "classification": "active",
       "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix2-diagnostics.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX2 native diagnostics and independent audit regression characterization.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix2-source-loader.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX2 native diagnostics and independent audit regression characterization.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix2.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX2 native diagnostics and independent audit regression characterization.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix2-mutations.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX2 native diagnostics and independent audit regression characterization.",
+      "executable": true
     }
   ]
 }

@@ -1627,7 +1627,7 @@
     "package.json": "23cc46b7b0341183d7a4e278bfdbe5864450bb17295d4f94f32f24ce4d7f7454",
     "docs/effect-port/design/desktop-downloads.md": "674fa6f7d149028ad3ee765013e179f097b3cb2f7f69d5686bf35b0aa7ef54b1"
   },
-  "fixtureSha256": "10a040be8e0eda72897841f89838c0d0b195a95a561686c3c9f71747ad25f7ca",
+  "fixtureSha256": "478d04304ae03528ccbe55e6a5f5bf745ec27ab2a46fd61970f5bab38a162374",
   "packagedFixtureSha256": "aa4826e28aec467d5e7d757846d96dbbfc861f6c5a8ce4de3a97aab1fed23ed2",
   "recordedBuild": {
     "asarSha256": "687854ac87296ddc3c2443e3011ff56f4c406f74ab255ac4b8e473d81c5b2ade",
@@ -1743,9 +1743,13 @@
     "FIX1/queue-facade-ipc-progress-delivery",
     "FIX1/logged-error-consumer-census",
     "FIX1/rejection-and-logger-error-census",
-    "FIX1/diagnostic-line-census"
+    "FIX1/diagnostic-line-census",
+    "FIX2/native-parser-original-consumer",
+    "FIX2/native-settings-read-order",
+    "FIX2/coalescer-reentrant-rapid-delivery",
+    "FIX2/all-source-native-diagnostics"
   ],
-  "caseInventorySha256": "82e3b1bd620e26993b95583f530cf9240ea174342b291d01a4592f2f29616631",
+  "caseInventorySha256": "f69a886bc51e3729bf039c31fd6ccec8bf1fd2558d69d1c1323cbe9303b4064b",
   "baselineOnlyCases": ["B/current-mounted-capability-evidence"],
   "baselineArchitectureSha256": "7f02ecf3bd24dbcf408955764a28cd300162e244711aa38a1eff31de1fe98dc8"
 }

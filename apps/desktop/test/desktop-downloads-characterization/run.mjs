@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
+import { gunzipSync, gzipSync } from 'node:zlib'
 import { containedLaunch } from '../../../../scripts/desktop-foundation/containment.mjs'
 import { scratchIO } from '../../../../scripts/desktop-foundation/scratch-io.mjs'
 import { assertFixtureAdmission, assertSelection } from './fix1-admission.mjs'
@@ -61,7 +62,9 @@ if (args.includes('--worker')) {
   )
   const { baselineOnly, validateMounts } = await import('./fix1-mounts.mjs')
   const { fixCases, installFixRegistry } = await import('./fix1.mjs')
-  Object.assign(cases, fixCases)
+  const { fix2Cases, installFix2Registry } = await import('./fix2.mjs')
+  Object.assign(cases, fixCases, fix2Cases)
+  installFix2Registry(cases)
   assert.deepEqual(
     baselineOnly,
     baseline.baselineOnlyCases,
@@ -115,8 +118,8 @@ if (args.includes('--worker')) {
     }
     Object.assign(prior, actual)
     fs.writeFileSync(
-      path.join(process.env.TMPDIR, 'observations.json'),
-      `${JSON.stringify(prior, null, 2)}\n`
+      path.join(process.env.TMPDIR, 'observations.json.gz'),
+      gzipSync(`${JSON.stringify(prior, null, 2)}\n`)
     )
   } else {
     const expected = JSON.parse(fs.readFileSync(`${directory}/expected.json`, 'utf8'))
@@ -134,6 +137,7 @@ if (args.includes('--worker')) {
       ...(await import('./continuation-capture.mjs')).captureMutations,
       ...(await import('./continuation-r.mjs')).rMutations,
       ...(await import('./fix1-mutations.mjs')).fixMutations,
+      ...(await import('./fix2-mutations.mjs')).fix2Mutations,
       ...originalMutations,
       ...kMutations,
       ...(await import('./continuation-ba.mjs')).baMutations,
@@ -148,7 +152,16 @@ if (args.includes('--worker')) {
           ? { ...row, name: 'FIX1/candidate-mount-compatibility' }
           : row
       )
-      .filter((row) => !selected || row.name.startsWith(selected))
+      .filter(
+        (row) =>
+          (!selected || row.name.startsWith(selected)) &&
+          (!args.includes('--audit-only') || row.auditRound)
+      )
+    if (!selected) {
+      const names = mutations.filter((row) => row.auditRound).map((row) => row.auditName)
+      assert.equal(names.length, 34, 'All 34 audit mutations must be present')
+      assert.equal(new Set(names).size, 34, 'Audit round/number names must be unique')
+    }
     const receipts = []
     for (const mutation of mutations) {
       let trace, failure
@@ -167,17 +180,21 @@ if (args.includes('--worker')) {
       receipts.push({
         name: mutation.name,
         auditId: mutation.auditId,
+        auditRound: mutation.auditRound,
+        auditName: mutation.auditName,
         regression: mutation.regression,
         file: mutation.file,
         rejected: true,
         failure,
         trace
       })
-      console.log(`REJECTED ${mutation.name} — ${mutation.regression}`)
+      console.log(
+        `REJECTED ${mutation.auditName ?? 'own'} ${mutation.name} — ${mutation.regression}`
+      )
     }
     fs.writeFileSync(
-      path.join(process.env.TMPDIR, 'mutations.json'),
-      `${JSON.stringify(receipts, null, 2)}\n`
+      path.join(process.env.TMPDIR, 'mutations.json.gz'),
+      gzipSync(`${JSON.stringify(receipts, null, 2)}\n`)
     )
   }
 } else {
@@ -226,7 +243,7 @@ if (args.includes('--worker')) {
     assertFixtureAdmission(fs.readFileSync(`${directory}/expected.json`), baseline)
     fs.writeFileSync(
       `${directory}/expected.json`,
-      await scratchIO(work).readFile(path.join(work, 'tmp/observations.json'))
+      gunzipSync(await scratchIO(work).readFile(path.join(work, 'tmp/observations.json.gz')))
     )
     const fixture = fs.readFileSync(`${directory}/expected.json`)
     baseline.fixtureSha256 = createHash('sha256').update(fixture).digest('hex')
@@ -241,7 +258,7 @@ if (args.includes('--worker')) {
     assert(destination, '--mutations requires a receipt destination')
     fs.writeFileSync(
       destination,
-      await scratchIO(work).readFile(path.join(work, 'tmp/mutations.json'))
+      gunzipSync(await scratchIO(work).readFile(path.join(work, 'tmp/mutations.json.gz')))
     )
   }
   process.exitCode = result.status ?? 1

@@ -1,10 +1,10 @@
 import assert from 'node:assert/strict'
-import { sourceLoader } from '../../../../scripts/desktop-foundation/source-harness.mjs'
 import {
   recordLoggerOverrides,
   recordRejectionError,
   rememberOriginalError
 } from './fix1-errors.mjs'
+import { sourceLoader } from './fix2-source-loader.mjs'
 
 const main = 'apps/desktop/src/main/',
   lib = `${main}lib/`

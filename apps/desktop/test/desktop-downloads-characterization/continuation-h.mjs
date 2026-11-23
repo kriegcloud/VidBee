@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { deferred, lib, loader, mutation, outcome, turns } from './continuation-harness.mjs'
 import { recordConsumerError, rememberOriginalError } from './fix1-errors.mjs'
 
-function hostHarness(mutant, mode) {
+export function hostHarness(mutant, mode, settingsRead, pathRead) {
   const trace = [],
     gate = deferred()
   let attempts = 0,
@@ -85,7 +85,15 @@ function hostHarness(mutant, mode) {
   }
   const load = loader(
     {
-      electron: { app: { getPath: (key) => `/fixture/${key}` }, powerSaveBlocker: {} },
+      electron: {
+        app: {
+          getPath: (key) => {
+            pathRead?.(key)
+            return `/fixture/${key}`
+          }
+        },
+        powerSaveBlocker: {}
+      },
       'node:fs': { statSync: () => ({ isDirectory: () => false }) },
       '@vidbee/browser-capture-legacy': capture,
       '@vidbee/browser-capture-legacy/fansly-profile': capture,
@@ -113,12 +121,16 @@ function hostHarness(mutant, mode) {
       '@vidbee/transcription-legacy': transcription,
       '../settings.compatibility': {
         settingsManager: {
-          get: (key) =>
-            key === 'downloadPath'
+          get: (key) => {
+            if (settingsRead) {
+              return settingsRead(key)
+            }
+            return key === 'downloadPath'
               ? ' /fixture/downloads '
               : key === 'maxConcurrentDownloads'
                 ? 3
                 : 2
+          }
         }
       },
       '../utils/logger': {

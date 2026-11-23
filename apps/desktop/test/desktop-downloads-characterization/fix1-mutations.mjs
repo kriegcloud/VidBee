@@ -165,7 +165,9 @@ const defs = [
 ]
 export const fixMutations = defs.map(([auditId, name, file, needle, replacement, regression]) => ({
   ...mutation(name, file, needle, replacement, regression),
-  auditId
+  auditId,
+  auditRound: 1,
+  auditName: `round-1/${auditId}`
 }))
 
 fixMutations.push(

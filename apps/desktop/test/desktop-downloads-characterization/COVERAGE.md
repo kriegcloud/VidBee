@@ -123,3 +123,38 @@ The packaged TaskExecutor boundary controls external work only; it does not prov
 live network download or physical notification/clipboard interaction. Missing
 production Downloads handlers and the environment prerequisites above remain
 implementation obligations, not parity fixtures.
+
+
+## FIX2 second-audit closure
+
+| Finding / rows | Appended current-build proof | Permanent audit discriminator |
+| --- | --- | --- |
+| Native parser original / C-metadata, IR-1 | `FIX2/native-parser-original-consumer` taps the actual realm JSON primitive, rethrows the same exception, asserts the carrier's original against it before serialization, and records constructor/prototype, own properties and cause for malformed object/array/undefined plus success null. | round-2/N04 |
+| Native diagnostics / C-controls, C-metadata, C-profiles, C-capture, IR-5 | `FIX2/all-source-native-diagnostics` executes all 99 other source cases with real forwarding ESM+CJS Effect recording logger/tracer hooks, custom Logger.make and scoped logger capture. Complete ordered event data: 39,269 starts + 39,269 ends, five native Effect log lines and 796 scoped lines. Names, per-case IDs, parent relationships, end exits, levels, arguments/count/order and cause/error shape are preserved. | round-2/N08 (renamed TaskStore.get), N14 (renamed native retry log), own removed TaskStore.get span |
+| Reentrant ordering / C-controls, C-renderer | `FIX2/coalescer-reentrant-rapid-delivery`: latest and append merges, update same/other key during delivery, rapid updates, flush/timer/recursive delivery and reentrant clear; subsequent delivery, timers and disposal recorded. | round-2/N09 |
+| Native settings / C-facade-turns, C-controls, IR-5 | `FIX2/native-settings-read-order`: actual download-directory resolver and lazy host construction; read keys/count/order and conditional app path fallback across raw valid, empty, whitespace, undefined, null and non-string input. | round-2/N05 |
+
+All nine already-rejected second-round defects are permanent too: N01 history
+routing, N02 renderer progress listener wiring, N03 ffmpeg error class, N06 limiter
+Promise prefix, N07 thumbnail diagnostic, N10 parent presence, N11 cache path, N12
+progress payload key and N13 reader-cancellation settlement. The exact application
+transforms are in `fix2-mutations.mjs`. Round-one M01–M20 remain intact. One full
+mutation command requires and runs all 34 named audit defects plus own mutations;
+only AssertionError counts, with setup/crash failures rejected by the runner.
+
+Diagnostic data is stored as compact text of the existing lossless tagged tree
+per named case to keep the complete census within the contained transfer boundary.
+It is fully decodable data, not a digest or summary oracle. Random span/trace/fiber
+identifiers, wall timestamps and variable stack frames are not compared. Per-case
+sequential span IDs, parent names/relationships, ordered starts/ends, full ordered
+log arguments, cause/native-error fields and stack headlines are compared.
+No production Downloads registration, physical interaction or authenticated remote
+proof has been added; the previously documented implementation/environment
+prerequisites remain in force.
+
+The scoped-argument oracle is the union with the preserved FIX1 diagnostic-line
+census: six cross-realm TypeError arguments in the original scenarios have their
+full native shape there. The new native trace records those deliveries and their
+ordering; it does not replace the richer existing argument observations. Native
+Effect log arguments/causes are recorded in the new census. See the handoff's
+scoped-error coverage references when inspecting the union.

@@ -205,7 +205,11 @@ export const fixCases = {
   async 'FIX1/error-consumer-census'(mutant) {
     const rows = []
     for (const [name, run] of Object.entries(registry)) {
-      if (name.startsWith('FIX1/') || name === 'B/current-mounted-capability-evidence') {
+      if (
+        name.startsWith('FIX1/') ||
+        name.startsWith('FIX2/') ||
+        name === 'B/current-mounted-capability-evidence'
+      ) {
         continue
       }
       const errors = await collectConsumerErrors(() => run(mutant))
@@ -216,7 +220,7 @@ export const fixCases = {
   async 'FIX1/logged-error-consumer-census'(mutant, collector = collectLoggedConsumerErrors) {
     const rows = []
     for (const [name, run] of Object.entries(registry)) {
-      if (name.startsWith('FIX1/')) {
+      if (name.startsWith('FIX1/') || name.startsWith('FIX2/')) {
         continue
       }
       rows.push({ name, errors: await collector(() => run(mutant)) })
@@ -228,7 +232,7 @@ export const fixCases = {
   async 'FIX1/diagnostic-line-census'(mutant) {
     const rows = []
     for (const [name, run] of Object.entries(registry)) {
-      if (name.startsWith('FIX1/')) {
+      if (name.startsWith('FIX1/') || name.startsWith('FIX2/')) {
         continue
       }
       rows.push({ name, lines: await collectDiagnosticLines(() => run(mutant)) })

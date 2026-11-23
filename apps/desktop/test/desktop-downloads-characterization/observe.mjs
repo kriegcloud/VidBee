@@ -1,5 +1,4 @@
 import assert from 'node:assert/strict'
-import { root, sourceLoader } from '../../../../scripts/desktop-foundation/source-harness.mjs'
 import { boundaryCases } from './boundaries.mjs'
 import {
   recordConsumerError,
@@ -7,6 +6,7 @@ import {
   recordRejectionError,
   rememberOriginalError
 } from './fix1-errors.mjs'
+import { root, sourceLoader } from './fix2-source-loader.mjs'
 import { lifetimeCases } from './lifetimes.mjs'
 import { resourceCases } from './resources.mjs'
 import { viewCases } from './views.mjs'

@@ -1,11 +1,11 @@
 import * as crypto from 'node:crypto'
 import * as Effect from 'effect/Effect'
-import { sourceLoader } from '../../../../scripts/desktop-foundation/source-harness.mjs'
 import {
   recordConsumerError,
   recordLoggerOverrides,
   rememberOriginalError
 } from './fix1-errors.mjs'
+import { sourceLoader } from './fix2-source-loader.mjs'
 
 export { Effect }
 export const lib = 'apps/desktop/src/main/lib/'
