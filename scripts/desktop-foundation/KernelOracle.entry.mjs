@@ -770,7 +770,7 @@ async function update(old, mode) {
     (error) => failure(error)
   );
   if (mode === "mirror-stall") {
-    await Promise.race([bodyAcquired, turns(200)]);
+    await Promise.race([bodyAcquired, new Promise((resolve) => setTimeout(resolve, 3000))]);
     service.stop();
   }
   const settled = await Promise.race([checked, new Promise((resolve) => setTimeout(() => resolve("hung"), 3000))]);
