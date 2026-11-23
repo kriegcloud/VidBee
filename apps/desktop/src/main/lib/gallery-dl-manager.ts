@@ -1,99 +1,85 @@
-import { execFileSync } from 'node:child_process'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-
-import type { DownloadRuntimeSettings } from '@vidbee/downloader-core'
-import { buildGalleryDlRuntimeArgs } from '@vidbee/downloader-core-legacy'
-
-import { scopedLoggers } from '../utils/logger'
-import { resolveBundledResourcesPath } from './bundled-resources-path'
-import { socialSessionManager } from './social-session-manager'
-
-class GalleryDlManager {
-  private binaryPath: string | null = null
-
-  getPath(): string {
-    if (!(this.binaryPath && fs.existsSync(this.binaryPath))) {
-      this.binaryPath = this.resolvePath()
+import * as A from "effect/Array";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
+import * as P from "effect/Predicate";
+import * as Str from "effect/String";
+import { BinaryRuntime } from "./BinaryRuntime.service.js";
+import { resolveBundledResourcesPath } from "./bundled-resources-path.js";
+import { KernelFailure } from "./Kernel.errors.js";
+import { unwrapOriginal } from "./OriginalFailure.errors.js";
+import type { DownloadRuntimeSettings } from "@vidbee/downloader-core";
+import type { GalleryBinary } from "./BinaryRuntime.service.js";
+/** Owns live revalidation of the cached gallery binary and ordered runtime argument construction.
+ * **Example** (Describe gallery ownership)
+ * ```ts
+ * import { makeGalleryDlManager } from "./gallery-dl-manager.js"
+ * import * as Effect from "effect/Effect"
+ * Effect.isEffect(makeGalleryDlManager()) // => true
+ * ```
+ * @category constructors
+ * @since 0.0.0
+ */
+export const makeGalleryDlManager = Effect.fnUntraced(function* () {
+  const host = yield* BinaryRuntime;
+  let file: string | null = null;
+  const resolve = Effect.gen(function* () {
+    const raw = host.env("GALLERY_DL_PATH");
+    const override = raw == null ? undefined : Str.trim(raw);
+    if (P.isTruthy(override) && override !== undefined) {
+      if (!host.exists(override))
+        return yield* KernelFailure.make({ legacyMessage: `GALLERY_DL_PATH does not exist: ${override}` });
+      return override;
     }
-    return this.binaryPath
-  }
-
-  getRuntimeArgs(settings?: DownloadRuntimeSettings, url?: string): readonly string[] {
-    const resources = resolveBundledResourcesPath(['gallery-dl-extractors'])
-    const modules = path.join(resources, 'gallery-dl-extractors')
-    const sessionArgs = url ? socialSessionManager.cookieArgs(url) : null
-    return [
-      '-o',
-      `extractor.module-sources=${JSON.stringify([modules, null])}`,
-      ...(sessionArgs
-        ? [
-            ...buildGalleryDlRuntimeArgs({
-              ...settings,
-              browserForCookies: 'none',
-              cookiesPath: undefined
-            }),
-            ...sessionArgs
-          ]
-        : buildGalleryDlRuntimeArgs(settings))
-    ]
-  }
-
-  private getBundledName(): string {
-    if (process.platform === 'win32') {
-      return 'gallery-dl.exe'
+    const name =
+      host.platform() === "win32"
+        ? "gallery-dl.exe"
+        : host.platform() === "darwin"
+          ? "gallery-dl_macos"
+          : "gallery-dl_linux";
+    const bundled = host.resources.join(resolveBundledResourcesPath([name], host.resources), name);
+    if (host.exists(bundled)) {
+      if (host.osPlatform() !== "win32")
+        yield* Effect.sync(() => host.chmod(bundled)).pipe(
+          Effect.catchCause((cause) =>
+            Effect.sync(() =>
+              host.warn("Failed to set gallery-dl executable permission:", cause.pipe(Cause.squash, unwrapOriginal))
+            )
+          )
+        );
+      return bundled;
     }
-    if (process.platform === 'darwin') {
-      return 'gallery-dl_macos'
-    }
-    return 'gallery-dl_linux'
-  }
-
-  private resolvePath(): string {
-    const override = process.env.GALLERY_DL_PATH?.trim()
-    if (override) {
-      if (!fs.existsSync(override)) {
-        throw new Error(`GALLERY_DL_PATH does not exist: ${override}`)
-      }
-      return override
-    }
-
-    const bundledName = this.getBundledName()
-    const resourcesPath = resolveBundledResourcesPath([bundledName])
-    const bundledPath = path.join(resourcesPath, bundledName)
-    if (fs.existsSync(bundledPath)) {
-      if (os.platform() !== 'win32') {
-        try {
-          fs.chmodSync(bundledPath, 0o755)
-        } catch (error) {
-          scopedLoggers.engine.warn('Failed to set gallery-dl executable permission:', error)
-        }
-      }
-      return bundledPath
-    }
-
-    try {
-      const lookupCommand = process.platform === 'win32' ? 'where' : 'which'
-      const candidates = execFileSync(lookupCommand, ['gallery-dl'], {
-        stdio: ['ignore', 'pipe', 'ignore']
-      })
-        .toString()
-        .split(/\r?\n/)
-        .map((candidate) => candidate.trim())
-        .filter(Boolean)
-      const resolved = candidates.find((candidate) => fs.existsSync(candidate))
-      if (resolved) {
-        return resolved
-      }
-    } catch {
-      // Fall through to the actionable error below.
-    }
-
-    throw new Error(
-      `gallery-dl binary not found. Set GALLERY_DL_PATH or package ${bundledName} in resources.`
-    )
-  }
-}
-
-export const galleryDlManager = new GalleryDlManager()
+    const lookedUp = yield* Effect.sync(() => {
+      const command = host.platform() === "win32" ? "where" : "which";
+      const candidates = A.filter(A.map(Str.split(host.lookup(command), /\r?\n/), Str.trim), P.isTruthy);
+      for (const candidate of candidates) if (host.exists(candidate)) return candidate;
+      return undefined;
+    }).pipe(Effect.catchCause(() => Effect.undefined));
+    if (lookedUp !== undefined && P.isTruthy(lookedUp)) return lookedUp;
+    return yield* KernelFailure.make({
+      legacyMessage: `gallery-dl binary not found. Set GALLERY_DL_PATH or package ${name} in resources.`,
+    });
+  });
+  return {
+    getPath: Effect.gen(function* () {
+      if (!(file !== null && P.isTruthy(file) && host.exists(file))) file = yield* resolve;
+      return file;
+    }),
+    getRuntimeArgs: Effect.fnUntraced(function* (settings?: DownloadRuntimeSettings, url?: string) {
+      const resources = resolveBundledResourcesPath(["gallery-dl-extractors"], host.resources);
+      const modules = host.resources.join(resources, "gallery-dl-extractors");
+      const session = url !== undefined && P.isTruthy(url) ? host.cookieArgs(url) : null;
+      const moduleSources = host.moduleSources(modules);
+      const args = yield* host.galleryArgs(
+        session !== null && P.isTruthy(session)
+          ? { ...settings, browserForCookies: "none", cookiesPath: undefined }
+          : settings
+      );
+      return [
+        "-o",
+        `extractor.module-sources=${moduleSources}`,
+        ...args,
+        ...(session !== null && P.isTruthy(session) ? session : []),
+      ];
+    }),
+  } satisfies GalleryBinary;
+});

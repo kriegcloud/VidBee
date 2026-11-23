@@ -52,6 +52,8 @@ interface ActiveRun {
 export interface TaskQueueOptions {
   readonly defaultMaxPerGroup?: number | null;
   readonly idleQueueKickMs?: number;
+  /** Compatibility composition retains its measured synchronous acquisition gaps. */
+  readonly legacyAcquisitionControls?: boolean;
   readonly maxConcurrency?: number;
   readonly processingIdleMs?: number;
   readonly runningIdleMs?: number;
@@ -59,6 +61,7 @@ export interface TaskQueueOptions {
   readonly zombieRunningMs?: number;
 }
 export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {}) {
+  const legacyAcquisitionControls = options.legacyAcquisitionControls === true;
   const store = yield* TaskStore;
   const bus = yield* TaskEvents;
   const persist = yield* TaskPersistence;
@@ -75,7 +78,7 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
   const processes = yield* ProcessRegistry;
   const hooks = yield* TaskQueueHooks;
   const active = MutableHashMap.empty<string, ActiveRun>();
-  const starting = MutableHashMap.empty<string, { suspended: boolean }>();
+  const starting = MutableHashMap.empty<string, { suspended: boolean; fiberId: number | undefined }>();
   const finished = MutableHashMap.empty<string, Deferred.Deferred<void>>();
   const pendingAdmissions = MutableHashMap.empty<string, Deferred.Deferred<void, QueueError>>();
   const progressLastWrite = MutableHashMap.empty<string, number>();
@@ -439,13 +442,17 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
     });
     return yield* Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
-        const start = { suspended: false };
+        const start: { suspended: boolean; fiberId: number | undefined } = { suspended: false, fiberId: undefined };
         MutableHashMap.set(starting, id, start);
         // Immediate execution distinguishes re-entrant controls in the synchronous prefix
         // from controls arriving after run has actually suspended, for every executor.
-        const startFiber = yield* executor
-          .run({ taskId: id, attemptId, attemptNumber: admitted.success.attempt, input: task.input }, { emit })
-          .pipe(Effect.forkChild({ startImmediately: true }));
+        const startFiber = yield* Effect.withFiber((fiber) => {
+          start.fiberId = fiber.id;
+          return executor.run(
+            { taskId: id, attemptId, attemptNumber: admitted.success.attempt, input: task.input },
+            { emit }
+          );
+        }).pipe(Effect.forkChild({ startImmediately: true }));
         start.suspended = startFiber.pollUnsafe() === undefined;
         const result = yield* restore(Fiber.join(startFiber)).pipe(
           Effect.result,
@@ -476,6 +483,10 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
           });
           if (start.suspended && MutableHashSet.has(pendingCancel, id)) yield* detach(result.success.cancel());
           else if (start.suspended && MutableHashMap.has(pendingPause, id)) yield* detach(result.success.pause);
+          else if (!legacyAcquisitionControls && MutableHashSet.has(pendingCancel, id))
+            yield* detach(result.success.cancel());
+          else if (!legacyAcquisitionControls && MutableHashMap.has(pendingPause, id))
+            yield* detach(result.success.pause);
         }
         return true;
       })
@@ -700,6 +711,9 @@ export const make = Effect.fnUntraced(function* (options: TaskQueueOptions = {})
     }
     if (task.status === "running" || task.status === "processing") {
       const run = lookup(active, id);
+      const acquisition = lookup(starting, id);
+      if (!legacyAcquisitionControls && acquisition !== undefined && acquisition.fiberId !== (yield* Effect.fiberId))
+        MutableHashMap.set(pendingPause, id, reason);
       if (run !== undefined || lookup(starting, id)?.suspended === true) MutableHashMap.set(pendingPause, id, reason);
       if (run !== undefined) {
         yield* run.run.pause.pipe(

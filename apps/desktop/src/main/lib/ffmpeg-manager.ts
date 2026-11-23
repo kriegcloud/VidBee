@@ -1,117 +1,107 @@
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import { scopedLoggers } from '../utils/logger'
-import { resolveBundledResourcesPath } from './bundled-resources-path'
-
-/**
- * Manage ffmpeg and ffprobe discovery for packaged and development builds.
+import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import { BinaryRuntime } from "./BinaryRuntime.service.js";
+import { resolveBundledResourcesPath } from "./bundled-resources-path.js";
+import { KernelFailure } from "./Kernel.errors.js";
+import { unwrapOriginal } from "./OriginalFailure.errors.js";
+import type { FfmpegBinary } from "./BinaryRuntime.service.js";
+/** Owns shipped ffmpeg discovery and shared initialization, without accepting system overrides.
+ * **Example** (Describe ffmpeg ownership)
+ * ```ts
+ * import { makeFfmpegManager } from "./ffmpeg-manager.js"
+ * import * as Effect from "effect/Effect"
+ * Effect.isEffect(makeFfmpegManager()) // => true
+ * ```
+ * @category constructors
+ * @since 0.0.0
  */
-class FfmpegManager {
-  private ffmpegPath: string | null = null
-  private initializePromise: Promise<string> | null = null
-
-  /**
-   * Resolves and caches the ffmpeg binary path for the current runtime.
-   */
-  async initialize(): Promise<void> {
-    this.ffmpegPath = await this.findFfmpegBinary()
-    this.initializePromise = null
-    scopedLoggers.engine.info('ffmpeg initialized at:', this.ffmpegPath)
-  }
-
-  /**
-   * Returns the cached ffmpeg binary path after successful initialization.
-   */
-  getPath(): string {
-    if (!this.ffmpegPath) {
-      throw new Error('ffmpeg not initialized. Call initialize() first.')
-    }
-    return this.ffmpegPath
-  }
-
-  /**
-   * Report whether ffmpeg is usable, attempting a lazy initialization if needed.
-   */
-  async isReady(): Promise<boolean> {
-    try {
-      await this.ensureInitialized()
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  /**
-   * Ensures ffmpeg is initialized and preserves the original lookup failure.
-   */
-  async ensureInitialized(): Promise<string> {
-    if (this.ffmpegPath) {
-      return this.ffmpegPath
-    }
-
-    if (!this.initializePromise) {
-      this.initializePromise = this.findFfmpegBinary()
-        .then((resolvedPath) => {
-          this.ffmpegPath = resolvedPath
-          scopedLoggers.engine.info('ffmpeg initialized at:', resolvedPath)
-          return resolvedPath
-        })
-        .finally(() => {
-          this.initializePromise = null
-        })
-    }
-
-    return this.initializePromise
-  }
-
-  /**
-   * Resolves the resources directory for packaged and development builds.
-   */
-  private getResourcesPath(): string {
-    return resolveBundledResourcesPath(['ffmpeg'])
-  }
-
-  /**
-   * Resolve the bundled ffmpeg binary, validating that ffprobe is colocated.
-   *
-   * The desktop app deliberately uses ONLY its shipped ffmpeg/ffprobe (under
-   * resources/ffmpeg/). FFMPEG_PATH and any system install are ignored so the
-   * runtime behaves identically everywhere and can't break on an incompatible
-   * system ffmpeg.
-   */
-  private async findFfmpegBinary(): Promise<string> {
-    const platform = os.platform()
-    const ffmpegFileName = platform === 'win32' ? 'ffmpeg.exe' : 'ffmpeg'
-    const ffprobeFileName = platform === 'win32' ? 'ffprobe.exe' : 'ffprobe'
-
-    const bundledDir = path.join(this.getResourcesPath(), 'ffmpeg')
-    const ffmpegPath = path.join(bundledDir, ffmpegFileName)
-    const ffprobePath = path.join(bundledDir, ffprobeFileName)
-
-    if (!(fs.existsSync(ffmpegPath) && fs.existsSync(ffprobePath))) {
-      throw new Error(
-        `Bundled ffmpeg/ffprobe not found in ${bundledDir}. Ensure they are packaged under resources/ffmpeg/.`
-      )
-    }
-
-    if (platform !== 'win32') {
-      try {
-        for (const binaryPath of [ffmpegPath, ffprobePath]) {
+export const makeFfmpegManager = Effect.fnUntraced(function* () {
+  const host = yield* BinaryRuntime;
+  const scope = yield* Effect.scope;
+  let file: string | null = null;
+  let pending: Deferred.Deferred<string, KernelFailure> | undefined;
+  const find = Effect.gen(function* () {
+    const platform = host.osPlatform();
+    const root = host.resources.join(resolveBundledResourcesPath(["ffmpeg"], host.resources), "ffmpeg");
+    const ffmpeg = host.resources.join(root, platform === "win32" ? "ffmpeg.exe" : "ffmpeg");
+    const ffprobe = host.resources.join(root, platform === "win32" ? "ffprobe.exe" : "ffprobe");
+    if (!(host.exists(ffmpeg) && host.exists(ffprobe)))
+      return yield* KernelFailure.make({
+        legacyMessage: `Bundled ffmpeg/ffprobe not found in ${root}. Ensure they are packaged under resources/ffmpeg/.`,
+      });
+    if (platform !== "win32")
+      yield* Effect.sync(() => {
+        for (const path of [ffmpeg, ffprobe]) {
           try {
-            fs.accessSync(binaryPath, fs.constants.X_OK)
+            host.access(path);
           } catch {
-            fs.chmodSync(binaryPath, 0o755)
+            host.chmod(path);
           }
         }
-      } catch (error) {
-        scopedLoggers.engine.warn('Failed to set executable permission on bundled ffmpeg:', error)
-      }
-    }
-
-    scopedLoggers.engine.info('Using bundled ffmpeg:', ffmpegPath)
-    return ffmpegPath
-  }
-}
-
-export const ffmpegManager = new FfmpegManager()
+      }).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() =>
+            host.warn(
+              "Failed to set executable permission on bundled ffmpeg:",
+              cause.pipe(Cause.squash, unwrapOriginal)
+            )
+          )
+        )
+      );
+    host.info("Using bundled ffmpeg:", ffmpeg);
+    return ffmpeg;
+  }).pipe(Effect.onExit(() => host.turn));
+  const initialize = Effect.gen(function* () {
+    file = yield* find;
+    pending = undefined;
+    host.info("ffmpeg initialized at:", file);
+  });
+  const ensure = Effect.suspend(() => {
+    if (file !== null) return Effect.succeed(file);
+    return Effect.gen(function* () {
+      if (pending !== undefined) return yield* Deferred.await(pending);
+      const done = yield* Deferred.make<string, KernelFailure>();
+      let finished = false;
+      yield* Effect.forkIn(
+        find.pipe(
+          Effect.tap((value) =>
+            Effect.sync(() => {
+              file = value;
+              host.info("ffmpeg initialized at:", value);
+            })
+          ),
+          Effect.onExit((exit) =>
+            host.turn.pipe(
+              Effect.andThen(
+                Effect.sync(() => {
+                  finished = true;
+                  if (pending === done) pending = undefined;
+                })
+              ),
+              Effect.andThen(Deferred.done(done, exit))
+            )
+          )
+        ),
+        scope,
+        { startImmediately: true }
+      );
+      if (!finished) pending = done;
+      return yield* Deferred.await(done);
+    });
+  });
+  return {
+    initialize,
+    getCachedPath: Effect.sync(() => file),
+    ensureInitialized: ensure,
+    isReady: ensure.pipe(
+      Effect.as(true),
+      Effect.catchCause(() => Effect.succeed(false))
+    ),
+    getPath: Effect.suspend(() =>
+      file === null
+        ? Effect.fail(KernelFailure.make({ legacyMessage: "ffmpeg not initialized. Call initialize() first." }))
+        : Effect.succeed(file)
+    ),
+  } satisfies FfmpegBinary;
+});

@@ -7,7 +7,7 @@ import { APP_PROTOCOL_SCHEME } from '@shared/constants'
 import { app } from 'electron'
 import { scopedLoggers } from '../utils/logger'
 import { createLimiter, type Limiter } from './concurrency-limiter'
-import { ffmpegManager } from './ffmpeg-manager'
+import { ffmpegManager } from './ffmpeg-manager.compatibility'
 import {
   buildPosterArgs,
   type LocalPosterRequest,

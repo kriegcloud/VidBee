@@ -1,82 +1,36 @@
-import { join } from 'node:path'
-import {
-  createGithubMirrorFetch,
-  preferChinaMirrors
-} from '@vidbee/transcription-legacy/download-mirrors'
-import { app } from 'electron'
-import { settingsManager } from '../settings.compatibility'
-import { scopedLoggers } from '../utils/logger'
-import { isVendoredYtDlpBuild, resolveBundledResourcesPath } from './bundled-resources-path'
-import { readElectronLocaleHints } from './system-locale'
-import { runKernelCommand } from './ytdlp-kernel-command'
-import { YtDlpKernelService } from './ytdlp-kernel-service'
-import { ytdlpManager } from './ytdlp-manager'
-
-let kernelService: YtDlpKernelService | null = null
-
-/**
- * Return the packaged yt-dlp filename for the current platform.
+import * as Effect from "effect/Effect";
+import { KernelFailure } from "./Kernel.errors.js";
+import { KernelHost } from "./KernelHost.service.js";
+import type { KernelAttachment } from "./KernelHost.service.js";
+/** Owns the lazy acquisition point without acquiring a kernel during Layer construction.
+ * **Example** (Describe lazy construction)
+ * ```ts
+ * import { makeKernelHost } from "./ytdlp-kernel-host.js"
+ * makeKernelHost.name // factory returns an Effect; the supplied creation effect stays lazy
+ * ```
+ * @category constructors
+ * @since 0.0.0
  */
-function getBundledYtDlpName(): string {
-  if (process.platform === 'win32') {
-    return 'yt-dlp.exe'
-  }
-  return process.platform === 'darwin' ? 'yt-dlp_macos' : 'yt-dlp_linux'
-}
-
-/**
- * Return the packaged Node filename for the current platform.
- */
-function getBundledNodeName(): string {
-  return process.platform === 'win32' ? 'node.exe' : 'node'
-}
-
-/**
- * Create the process-wide kernel service after Electron paths are ready.
- */
-export function initializeYtDlpKernelService(): YtDlpKernelService {
-  if (kernelService) {
-    return kernelService
-  }
-  const ytDlpName = getBundledYtDlpName()
-  const nodeName = getBundledNodeName()
-  const resourcesPath = resolveBundledResourcesPath([ytDlpName, join('node', nodeName)])
-  kernelService = new YtDlpKernelService({
-    activate: (paths) => ytdlpManager.activate(paths),
-    bundledOnly: isVendoredYtDlpBuild(resourcesPath),
-    bundledNodePath: join(resourcesPath, 'node', nodeName),
-    bundledYtDlpPath: join(resourcesPath, ytDlpName),
-    fetch: createGithubMirrorFetch(fetch, () =>
-      preferChinaMirrors({
-        ...readElectronLocaleHints(),
-        mirror: settingsManager.get('downloadMirror')
-      })
+export const makeKernelHost = Effect.fnUntraced(function* (create: Effect.Effect<KernelAttachment>) {
+  let attached: KernelAttachment | undefined;
+  return KernelHost.of({
+    initialize: Effect.suspend(() =>
+      attached === undefined
+        ? create.pipe(
+            Effect.map((value) => {
+              attached = value;
+              return value.owner;
+            })
+          )
+        : Effect.succeed(attached.owner)
     ),
-    kernelRoot: join(app.getPath('userData'), 'kernels', 'yt-dlp'),
-    logger: {
-      error: (message) => scopedLoggers.engine.error(message),
-      info: (message) => scopedLoggers.engine.info(message),
-      warn: (message) => scopedLoggers.engine.warn(message)
-    },
-    platform: process.platform,
-    runCommand: runKernelCommand
-  })
-  return kernelService
-}
-
-/**
- * Return the initialized process-wide kernel service.
- */
-export function getYtDlpKernelService(): YtDlpKernelService {
-  if (!kernelService) {
-    throw new Error('yt-dlp kernel service is not initialized')
-  }
-  return kernelService
-}
-
-/**
- * Stop the process-wide kernel service when Electron exits.
- */
-export function stopYtDlpKernelService(): void {
-  kernelService?.stop()
-}
+    get: Effect.suspend(() =>
+      attached === undefined
+        ? Effect.fail(KernelFailure.make({ legacyMessage: "yt-dlp kernel service is not initialized" }))
+        : Effect.succeed(attached.owner)
+    ),
+    stop: Effect.suspend(() =>
+      attached === undefined ? Effect.void : attached.owner.stop.pipe(Effect.andThen(attached.releaseListeners))
+    ),
+  });
+});

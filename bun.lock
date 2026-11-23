@@ -310,6 +310,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@effect/platform-node": "catalog:",
+        "@vidbee/identity": "workspace:^",
         "@vidbee/schema": "workspace:^",
         "@vidbee/task-queue": "workspace:^",
         "effect": "catalog:",

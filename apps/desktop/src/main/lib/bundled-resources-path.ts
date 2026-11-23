@@ -1,50 +1,56 @@
-import { existsSync } from 'node:fs'
-import path from 'node:path'
-
-/**
- * Vendored builds are updated from source so stock releases cannot replace local changes.
+import * as A from "effect/Array";
+import { dual } from "effect/Function";
+import * as P from "effect/Predicate";
+/** Qualified synchronous path and existence observations supplied by composition.
+ * @category services
+ * @since 0.0.0
  */
-export const isVendoredYtDlpBuild = (
-  resourcesPath = resolveBundledResourcesPath(['.ytdlp-vendored'])
-): boolean => existsSync(path.join(resourcesPath, '.ytdlp-vendored'))
-
-/**
- * Resolve the resources directory that actually contains the requested assets.
- *
- * Bundled binaries (yt-dlp, ffmpeg, deno) live in different places depending on
- * how the app runs:
- *   - `electron-vite dev` / `preview`: `<cwd>/resources` (the app package dir)
- *   - packaged builds: under `process.resourcesPath`, either directly or in
- *     `resources/` or `app.asar.unpacked/resources` (GitHub issues #334, #348,
- *     #349, #352, #353 showed the Windows `resources/resources` variant).
- *
- * We probe every known location and return the first that actually contains the
- * required assets. This intentionally does NOT branch on `NODE_ENV`: that flag
- * is unset under `electron-vite preview`, which made the old code look in the
- * packaged resources dir and fail with "yt-dlp not initialized".
- *
- * @param requiredRelativePaths Relative asset paths that must exist under the chosen directory.
- * @returns The most likely resources directory for the current runtime.
- */
-export const resolveBundledResourcesPath = (requiredRelativePaths: string[]): string => {
-  const devResourcesPath = path.join(process.cwd(), 'resources')
-  const candidates = [devResourcesPath]
-
-  if (process.resourcesPath) {
-    candidates.push(
-      process.resourcesPath,
-      path.join(process.resourcesPath, 'app.asar.unpacked', 'resources'),
-      path.join(process.resourcesPath, 'resources')
-    )
-  }
-
-  for (const candidate of candidates) {
-    if (
-      requiredRelativePaths.every((relativePath) => existsSync(path.join(candidate, relativePath)))
-    ) {
-      return candidate
-    }
-  }
-
-  return process.resourcesPath || devResourcesPath
+export interface BundledResourcesHost {
+  readonly cwd: () => string;
+  readonly exists: (path: string) => boolean;
+  readonly join: (...parts: ReadonlyArray<string>) => string;
+  readonly resourcesPath: () => string;
 }
+/** Resolves the first candidate containing every requested asset, preserving probe order.
+ * **Example** (Resolve an explicit resource root)
+ * ```ts
+ * import * as A from "effect/Array"
+ * import { resolveBundledResourcesPath } from "./bundled-resources-path.js"
+ * resolveBundledResourcesPath([], { cwd: () => "/app", resourcesPath: () => "", join: (...parts) => A.join(parts, "/"), exists: () => true }) // => "/app/resources"
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const resolveBundledResourcesPath: {
+  (required: ReadonlyArray<string>, host: BundledResourcesHost): string;
+  (host: BundledResourcesHost): (required: ReadonlyArray<string>) => string;
+} = dual(2, (required: ReadonlyArray<string>, host: BundledResourcesHost): string => {
+  const development = host.join(host.cwd(), "resources");
+  const candidates = [development];
+  if (P.isTruthy(host.resourcesPath()))
+    candidates.push(
+      host.resourcesPath(),
+      host.join(host.resourcesPath(), "app.asar.unpacked", "resources"),
+      host.join(host.resourcesPath(), "resources")
+    );
+  for (const candidate of candidates)
+    if (A.every(required, (relative) => host.exists(host.join(candidate, relative)))) return candidate;
+  const resources = host.resourcesPath();
+  return P.isTruthy(resources) ? resources : development;
+});
+/** Tests the vendored marker using explicit path observations.
+ * **Example** (Observe a marker)
+ * ```ts
+ * import * as A from "effect/Array"
+ * import { isVendoredYtDlpBuild } from "./bundled-resources-path.js"
+ * isVendoredYtDlpBuild("/bundle", { join: (...parts) => A.join(parts, "/"), exists: path => path === "/bundle/.ytdlp-vendored" }) // => true
+ * ```
+ * @category predicates
+ * @since 0.0.0
+ */
+export const isVendoredYtDlpBuild: {
+  (root: string, host: Pick<BundledResourcesHost, "join" | "exists">): boolean;
+  (host: Pick<BundledResourcesHost, "join" | "exists">): (root: string) => boolean;
+} = dual(2, (root: string, host: Pick<BundledResourcesHost, "join" | "exists">) =>
+  host.exists(host.join(root, ".ytdlp-vendored"))
+);

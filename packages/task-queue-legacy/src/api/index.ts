@@ -168,7 +168,7 @@ export class TaskQueueAPI {
     })
     return {cancel:timeout=>call(()=>run.cancel(timeout)),pause:call(()=>run.pause())}
    },catch:host})}),Logger.layer,Layer.succeed(Scheduler.PreventSchedulerYield,true))
-  const config={...opts,sourceAdmission:opts.admission!==undefined}
+  const config={...opts,sourceAdmission:opts.admission!==undefined,legacyAcquisitionControls:true}
   const runtime=ManagedRuntime.make(queueLayer(config).pipe(Layer.provideMerge(internalLayers(config).pipe(Layer.provideMerge(layers)))))
   this.sync=effect=>runLegacySync(runtime,effect,legacyError)
   execute=this.sync

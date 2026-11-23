@@ -97,7 +97,8 @@
     "effect": "catalog:",
     "@vidbee/schema": "workspace:^",
     "@vidbee/task-queue": "workspace:^",
-    "@effect/platform-node": "catalog:"
+    "@effect/platform-node": "catalog:",
+    "@vidbee/identity": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

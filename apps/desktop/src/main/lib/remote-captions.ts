@@ -21,7 +21,7 @@ import { settingsManager } from '../settings.compatibility'
 import { createBoundedTextBuffer } from './bounded-output-buffer'
 import { buildCaptionExtractArgs } from './command-utils'
 import { applyExtensionCookieSettings } from './extension-cookies'
-import { ytdlpManager } from './ytdlp-manager'
+import { ytdlpManager } from './ytdlp-manager.compatibility'
 
 const EXTRACT_TIMEOUT_MS = 90_000
 const MAX_RUNNING = 2

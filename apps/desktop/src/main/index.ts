@@ -32,7 +32,7 @@ import {
   setupDesktopAuth
 } from './lib/auth-client'
 import { downloadEngine } from './lib/download-facade'
-import { ffmpegManager } from './lib/ffmpeg-manager'
+import { ffmpegManager } from './lib/ffmpeg-manager.compatibility'
 import { localMediaKind } from './lib/import-local-media'
 import {
   createKeyedCoalescer,
@@ -64,7 +64,10 @@ import {
 } from './lib/transcript-host'
 import { startVideoLibraryFiles } from './lib/video-library-host'
 import { getMainWindowState, rememberMainWindowState } from './lib/window-state'
-import { initializeYtDlpKernelService, stopYtDlpKernelService } from './lib/ytdlp-kernel-host'
+import {
+  initializeYtDlpKernelService,
+  stopYtDlpKernelService
+} from './lib/ytdlp-kernel-host.compatibility'
 import { startExtensionApiServer, stopExtensionApiServer } from './local-api'
 import { electronLog as log } from './logging/ElectronLog.driver'
 import { isPortableMode } from './portable'

@@ -1,109 +1,55 @@
-import { existsSync } from 'node:fs'
-import { resolveYtDlpWrapCtor } from '@vidbee/downloader-core/yt-dlp-wrap'
-import YTDlpWrap from 'yt-dlp-wrap-plus'
-import { scopedLoggers } from '../utils/logger'
-
-const YTDlpWrapCtor = resolveYtDlpWrapCtor<typeof YTDlpWrap>(YTDlpWrap)
-type YTDlpWrapInstance = InstanceType<typeof YTDlpWrapCtor>
-
-export interface YtDlpActivation {
-  jsRuntimePath: string
-  ytDlpPath: string
-}
-
-interface YtDlpManagerLogger {
-  info: (message: string) => void
-  warn: (message: string) => void
-}
-
-/**
- * Hold the explicitly activated yt-dlp and JavaScript runtime pair.
+import * as Effect from "effect/Effect";
+import * as P from "effect/Predicate";
+import * as Str from "effect/String";
+import { BinaryRuntime } from "./BinaryRuntime.service.js";
+import { KernelFailure } from "./Kernel.errors.js";
+import type { YtDlpBinary } from "./BinaryRuntime.service.js";
+/** Owns the activated wrapper and runtime arguments; commit follows both successful constructions.
+ * **Example** (Describe activation ownership)
+ * ```ts
+ * import { makeYtDlpManager } from "./ytdlp-manager.js"
+ * import * as Effect from "effect/Effect"
+ * Effect.isEffect(makeYtDlpManager()) // => true
+ * ```
+ * @category constructors
+ * @since 0.0.0
  */
-export class YtDlpManager {
-  private jsRuntimeArgs: string[] = []
-  private readonly logger: YtDlpManagerLogger
-  private ytdlpInstance: YTDlpWrapInstance | null = null
-  private ytdlpPath: string | null = null
-
-  /**
-   * Create a manager with an overridable logger for isolated tests.
-   */
-  constructor(logger: YtDlpManagerLogger = scopedLoggers.engine) {
-    this.logger = logger
-  }
-
-  /**
-   * Atomically switch future commands to a verified kernel pair.
-   */
-  activate(paths: YtDlpActivation): void {
-    const ytdlpInstance = new YTDlpWrapCtor(paths.ytDlpPath)
-    const jsRuntimeArgs = this.buildJsRuntimeArgs(paths.jsRuntimePath)
-    this.ytdlpPath = paths.ytDlpPath
-    this.ytdlpInstance = ytdlpInstance
-    this.jsRuntimeArgs = jsRuntimeArgs
-    this.logger.info(
-      `yt-dlp kernel activated: yt-dlp=${paths.ytDlpPath} node=${paths.jsRuntimePath}`
-    )
-  }
-
-  /**
-   * Return the wrapper bound to the active bundle.
-   */
-  getInstance(): YTDlpWrapInstance {
-    if (!this.ytdlpInstance) {
-      throw new Error('yt-dlp kernel is not activated')
-    }
-    return this.ytdlpInstance
-  }
-
-  /**
-   * Return the executable path bound to the active bundle.
-   */
-  getPath(): string {
-    if (!this.ytdlpPath) {
-      throw new Error('yt-dlp kernel is not activated')
-    }
-    return this.ytdlpPath
-  }
-
-  /**
-   * Report whether a verified bundle has been activated.
-   */
-  isReady(): boolean {
-    return Boolean(this.ytdlpPath && this.ytdlpInstance)
-  }
-
-  /**
-   * Return a defensive copy of the active JavaScript runtime arguments.
-   */
-  getJsRuntimeArgs(): string[] {
-    return [...this.jsRuntimeArgs]
-  }
-
-  /**
-   * Build `--js-runtimes` for EJS. yt-dlp defaults to Deno; VidBee uses the
-   * bundled Node LTS so the installer does not also ship a Deno binary.
-   */
-  private buildJsRuntimeArgs(managedNodePath: string): string[] {
-    const runtime = (process.env.YTDLP_JS_RUNTIME || 'node').trim()
-    if (!runtime || runtime === 'none') {
-      return []
-    }
-
-    const overridePath = process.env.YTDLP_JS_RUNTIME_PATH?.trim()
-    if (overridePath && existsSync(overridePath)) {
-      return ['--js-runtimes', `${runtime}:${overridePath}`]
-    }
-    if (overridePath) {
-      this.logger.warn(
-        `YTDLP_JS_RUNTIME_PATH does not exist; using the managed runtime: ${overridePath}`
-      )
-    }
-    if (runtime === 'node' || runtime === 'deno') {
-      return ['--js-runtimes', `${runtime}:${managedNodePath}`]
-    }
-    return ['--js-runtimes', runtime]
-  }
-}
-
-export const ytdlpManager = new YtDlpManager()
+export const makeYtDlpManager = Effect.fnUntraced(function* () {
+  const host = yield* BinaryRuntime;
+  let instance: ReturnType<typeof host.newWrapper> | null = null;
+  let file: string | null = null;
+  let args: string[] = [];
+  const runtimeArgs = (managed: string): string[] => {
+    const raw = host.env("YTDLP_JS_RUNTIME");
+    const runtime = Str.trim(P.isTruthy(raw) && raw !== undefined ? raw : "node");
+    if (!P.isTruthy(runtime) || runtime === "none") return [];
+    const supplied = host.env("YTDLP_JS_RUNTIME_PATH");
+    const override = supplied == null ? undefined : Str.trim(supplied);
+    if (P.isTruthy(override) && override !== undefined && host.exists(override))
+      return ["--js-runtimes", `${runtime}:${override}`];
+    if (P.isTruthy(override)) host.warn(`YTDLP_JS_RUNTIME_PATH does not exist; using the managed runtime: ${override}`);
+    return ["--js-runtimes", runtime === "node" || runtime === "deno" ? `${runtime}:${managed}` : runtime];
+  };
+  return {
+    activate: Effect.fnUntraced(function* (paths) {
+      const wrapper = host.newWrapper(paths.ytDlpPath);
+      const nextArgs = runtimeArgs(paths.jsRuntimePath);
+      file = paths.ytDlpPath;
+      instance = wrapper;
+      args = nextArgs;
+      host.info(`yt-dlp kernel activated: yt-dlp=${paths.ytDlpPath} node=${paths.jsRuntimePath}`);
+    }),
+    getInstance: Effect.suspend(() =>
+      instance === null
+        ? Effect.fail(KernelFailure.make({ legacyMessage: "yt-dlp kernel is not activated" }))
+        : Effect.succeed(instance)
+    ),
+    getPath: Effect.suspend(() =>
+      !P.isTruthy(file) || file === null
+        ? Effect.fail(KernelFailure.make({ legacyMessage: "yt-dlp kernel is not activated" }))
+        : Effect.succeed(file)
+    ),
+    isReady: Effect.sync(() => P.isTruthy(file) && instance !== null),
+    getJsRuntimeArgs: Effect.sync(() => [...args]),
+  } satisfies YtDlpBinary;
+});

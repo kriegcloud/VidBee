@@ -16,10 +16,10 @@ import {
 import type { AgentArtifact } from '../../shared/agent-chat'
 import { settingsManager } from '../settings.compatibility'
 import { applyExtensionCookieSettings } from './extension-cookies'
-import { ffmpegManager } from './ffmpeg-manager'
+import { ffmpegManager } from './ffmpeg-manager.compatibility'
 import { getDesktopTaskQueueRef } from './queue-ref'
 import { resolveTaskSourceFile } from './source-file'
-import { ytdlpManager } from './ytdlp-manager'
+import { ytdlpManager } from './ytdlp-manager.compatibility'
 
 const MAX_BYTES = 1_000_000_000
 /** How often a running agent media job checks its output directory size. */

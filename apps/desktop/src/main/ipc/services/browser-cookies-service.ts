@@ -25,7 +25,7 @@ import {
   removeExtensionCookieSource,
   setExtensionCookieSourceOrder
 } from '../../lib/extension-cookies'
-import { resolvePathWithHome } from '../../utils/path-helpers'
+import { resolvePathWithHome } from '../../utils/path-helpers.compatibility'
 
 class BrowserCookiesService extends IpcService {
   static readonly groupName = 'browserCookies'

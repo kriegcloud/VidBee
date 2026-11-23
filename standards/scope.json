@@ -34972,6 +34972,265 @@
       "classification": "active",
       "reason": "Lane K strict bounded-output parity test; pins UTF-16 cap units and first-content truncation behavior.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/bundled-resources-path.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/browser-capture-sidecar-path.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/utils/path-helpers.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelRuntime.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-model.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelRuntime.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelFiles.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelHttp.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelProcess.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopKernel.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Kernel.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-service.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-command.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelCommand.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BinaryRuntime.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopBinaries.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/BinaryHost.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/YtDlp.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Ffmpeg.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Gallery.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Binaries.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-manager.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ffmpeg-manager.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/gallery-dl-manager.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelHost.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-host.compatibility.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelHost.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/kernel-binaries.test.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelStateDiagnostic.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "packages/browser-capture/test/native-qualification.test.ts",
+      "package": "@vidbee/browser-capture",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "packages/task-queue/test/classifier-qualification.test.ts",
+      "package": "@vidbee/task-queue",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "packages/browser-capture-legacy/test/primitive-qualification.spec.ts",
+      "package": "@vidbee/browser-capture-legacy",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/shared-typecheck.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Candidate import-only typecheck projection preserves immutable frozen IPC source and exact type assertions after K facade promotion.",
+      "executable": true
+    },
+    {
+      "file": "packages/browser-capture-legacy/src/PlatformPrimitives.entry.ts",
+      "package": "@vidbee/browser-capture-legacy",
+      "classification": "compatibility-owner",
+      "reason": "Receiver-bound primitive-only capture qualification entry; allocates no runtime, Recorder or VirtualDisplay owner.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/KernelOracle.entry.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Pinned-Node independent frozen-source K parity and physical-resource qualification entry, dispatched by Effect/Vitest.",
+      "executable": true
     }
   ]
 }

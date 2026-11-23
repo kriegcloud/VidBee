@@ -669,9 +669,9 @@
     },
     {
       "file": "apps/desktop/src/main/lib/browser-capture-sidecar-path.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/browser-cookie-access.ts",
@@ -681,9 +681,9 @@
     },
     {
       "file": "apps/desktop/src/main/lib/bundled-resources-path.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/cancelled-download-parts.ts",
@@ -885,15 +885,15 @@
     },
     {
       "file": "apps/desktop/src/main/lib/ffmpeg-manager.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/gallery-dl-manager.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/history-manager.ts",
@@ -1275,33 +1275,33 @@
     },
     {
       "file": "apps/desktop/src/main/lib/ytdlp-kernel-command.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/ytdlp-kernel-host.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/ytdlp-kernel-model.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/ytdlp-kernel-service.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/ytdlp-manager.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/local-api.ts",
@@ -1425,9 +1425,9 @@
     },
     {
       "file": "apps/desktop/src/main/utils/path-helpers.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/preload/DesktopRpcBridge.driver.ts",
@@ -4134,6 +4134,186 @@
       "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.errors.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/bundled-resources-path.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/browser-capture-sidecar-path.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/utils/path-helpers.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelRuntime.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-model.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelRuntime.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelFiles.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelHttp.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelProcess.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopKernel.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Kernel.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-service.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-command.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelCommand.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BinaryRuntime.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopBinaries.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/BinaryHost.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/YtDlp.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Ffmpeg.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Gallery.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Binaries.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-manager.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ffmpeg-manager.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/gallery-dl-manager.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelHost.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-host.compatibility.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelHost.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelStateDiagnostic.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
     }
   ],
   "renames": []

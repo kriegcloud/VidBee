@@ -13,7 +13,7 @@ import {
   parseFfmpegOutTimeMs,
   progressPercent
 } from './export-video-subtitles-args'
-import { ffmpegManager } from './ffmpeg-manager'
+import { ffmpegManager } from './ffmpeg-manager.compatibility'
 import { probeMediaCodecs, resolveFfprobePath, stagingOutputPath } from './playable-media'
 
 export const VIDEO_EXPORT_PROGRESS_CHANNEL = 'transcript:export-progress'

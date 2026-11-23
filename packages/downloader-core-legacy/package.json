@@ -35,7 +35,8 @@
     "./mapped-profile-source": "./src/mapped-profile-source.ts",
     "./onlyfans-profile": "./src/onlyfans-profile.ts",
     "./fansly-profile": "./src/fansly-profile.ts",
-    "./vsco": "./src/vsco.ts"
+    "./vsco": "./src/vsco.ts",
+    "./Process.layer": "./src/Process.layer.ts"
   },
   "types": "./src/index.ts",
   "scripts": {

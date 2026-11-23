@@ -13,13 +13,13 @@ import { AI_PROVIDER_PRESETS, getAiProviderPreset } from '../../compatibility/sh
 import { mediaTransformSchema } from '../../compatibility/shared/media-transform'
 import { settingsManager } from '../settings.compatibility'
 import { isOutsideDownloadPath } from './agent-tool-approval'
-import { ffmpegManager } from './ffmpeg-manager'
+import { ffmpegManager } from './ffmpeg-manager.compatibility'
 import { probeLocalMedia } from './media-probe'
 import { broadcastSettingsChanged, updateDesktopSettings } from './settings-host'
 import { getDesktopTaskQueue } from './task-queue-host'
 import { fetchPlaylistInfo, fetchVideoInfo } from './yt-dlp-info'
-import { runKernelCommand } from './ytdlp-kernel-command'
-import { getYtDlpKernelService } from './ytdlp-kernel-host'
+import { runKernelCommand } from './ytdlp-kernel-command.compatibility'
+import { getYtDlpKernelService } from './ytdlp-kernel-host.compatibility'
 
 /** Preserve useful endpoint information while masking credential-bearing URL components. */
 function publicEndpoint(value: string): string {

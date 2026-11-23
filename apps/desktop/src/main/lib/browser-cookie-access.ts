@@ -12,7 +12,7 @@ import {
   isBrowserCookieReadSupported,
   MACOS_BROWSER_COOKIE_PERMISSION_MESSAGE
 } from '@vidbee/downloader-core/cookie-setup'
-import { resolvePathWithHome } from '../utils/path-helpers'
+import { resolvePathWithHome } from '../utils/path-helpers.compatibility'
 
 export type CookieDatabaseProbeResult = 'ok' | 'denied' | 'missing'
 

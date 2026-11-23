@@ -52,14 +52,14 @@ import { app, powerSaveBlocker } from 'electron'
 import { settingsManager } from '../settings.compatibility'
 import { scopedLoggers } from '../utils/logger'
 import { AsrModelExecutor } from './asr-model-executor'
-import { resolveBrowserCaptureSidecarScript } from './browser-capture-sidecar-path'
-import { resolveBundledResourcesPath } from './bundled-resources-path'
+import { resolveBrowserCaptureSidecarScript } from './browser-capture-sidecar-path.compatibility'
+import { resolveBundledResourcesPath } from './bundled-resources-path.compatibility'
 import { runDesktopCloudTranscription } from './cloud-transcription'
 import { getDatabaseConnection } from './database'
 import { startDownloadPowerSaveGuard } from './download-power-save'
 import { applyExtensionCookieSettings } from './extension-cookies'
-import { ffmpegManager } from './ffmpeg-manager'
-import { galleryDlManager } from './gallery-dl-manager'
+import { ffmpegManager } from './ffmpeg-manager.compatibility'
+import { galleryDlManager } from './gallery-dl-manager.compatibility'
 import { MediaTransformExecutor } from './media-transform-executor'
 import { setDesktopTaskQueueRef } from './queue-ref'
 import { SubtitleDownloadExecutor } from './subtitle-download-executor'
@@ -73,7 +73,7 @@ import {
   resolveTranscriptionWorkerScript,
   stopAutoTranscription
 } from './transcript-host'
-import { ytdlpManager } from './ytdlp-manager'
+import { ytdlpManager } from './ytdlp-manager.compatibility'
 
 const LEGACY_TASK_QUEUE_DB_NAME = 'task-queue.db'
 

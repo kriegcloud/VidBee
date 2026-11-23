@@ -1,6 +1,6 @@
 import path from 'node:path'
-import { ffmpegManager } from './ffmpeg-manager'
-import { runKernelCommand } from './ytdlp-kernel-command'
+import { ffmpegManager } from './ffmpeg-manager.compatibility'
+import { runKernelCommand } from './ytdlp-kernel-command.compatibility'
 
 export interface LocalMediaProbe {
   format?: { duration?: string; size?: string; format_name?: string }

@@ -1,9 +1,9 @@
 import path from 'node:path'
 import { SocialProfileManager } from '@vidbee/downloader-core-legacy/social-profile-manager'
 import { app } from 'electron'
-import { galleryDlManager } from './gallery-dl-manager'
+import { galleryDlManager } from './gallery-dl-manager.compatibility'
 import { sourceAdmission } from './task-queue-host'
-import { ytdlpManager } from './ytdlp-manager'
+import { ytdlpManager } from './ytdlp-manager.compatibility'
 
 let manager: SocialProfileManager | null = null
 

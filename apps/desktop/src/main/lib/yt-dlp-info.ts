@@ -16,7 +16,7 @@ import { probeConfiguredBrowserCookieAccess } from './browser-cookie-access'
 import { buildPlaylistInfoArgs, buildVideoInfoArgs, formatYtDlpCommand } from './command-utils'
 import { applyExtensionCookieSettings } from './extension-cookies'
 import { runYtDlpMetadataCommand } from './yt-dlp-metadata-command'
-import { ytdlpManager } from './ytdlp-manager'
+import { ytdlpManager } from './ytdlp-manager.compatibility'
 
 /**
  * Return a cookie-permission error when macOS blocks the configured browser.

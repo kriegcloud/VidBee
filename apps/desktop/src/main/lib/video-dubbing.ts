@@ -11,7 +11,7 @@ import { settingsManager } from '../settings.compatibility'
 import { runAgentMediaProcess, withAgentMedia } from './agent-media'
 import { type IndexedSubtitleCue, resolveSpokenCues } from './dubbing-text'
 import { escapeFfmpegSubtitlePath } from './export-video-subtitles-args'
-import { ffmpegManager } from './ffmpeg-manager'
+import { ffmpegManager } from './ffmpeg-manager.compatibility'
 import { requireSpeechModel } from './local-speech-catalog'
 import {
   POCKET_REFERENCE_SECONDS,

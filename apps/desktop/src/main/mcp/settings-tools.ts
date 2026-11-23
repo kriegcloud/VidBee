@@ -7,7 +7,7 @@ import {
 import { getAgentSettings, manageAgentAi, updateAgentSettings } from '../lib/agent-capability-host'
 import { getExtensionCookieConnection } from '../lib/extension-cookies'
 import { getDesktopTaskQueue } from '../lib/task-queue-host'
-import { getYtDlpKernelService } from '../lib/ytdlp-kernel-host'
+import { getYtDlpKernelService } from '../lib/ytdlp-kernel-host.compatibility'
 import { defineMcpTool } from './tool'
 
 /** Publish app health and validated public settings while keeping saved credentials private. */

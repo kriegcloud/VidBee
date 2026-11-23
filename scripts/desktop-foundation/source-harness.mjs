@@ -5,6 +5,7 @@ import { fileURLToPath, URL as NodeURL } from 'node:url'
 import vm from 'node:vm'
 import * as AtomRegistry from 'effect/reactivity/AtomRegistry'
 import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import * as Result from 'effect/Result'
 import { transformSync } from 'esbuild'
 
@@ -38,7 +39,7 @@ export function sourceLoader(overrides = {}) {
   // Node modules share a realm, while their CommonJS bindings remain local.
   // Keep one realm per loader, rather than allocating one for every dependency.
   const realm = vm.createContext({ Error, TypeError, RangeError, SyntaxError,
-    console: overrides.$console ?? console, Buffer, URL, navigator: overrides.$navigator,
+    console: overrides.$console ?? console, Buffer, TextDecoder, TextEncoder, URL, navigator: overrides.$navigator,
     Date: overrides.$Date ?? Date, Intl: overrides.$Intl ?? Intl, __glob: overrides.$glob, AbortController,
     fetch: overrides.$fetch, process: overrides.$process ?? process, window: overrides.$window,
     queueMicrotask, setTimeout: overrides.$setTimeout ?? setTimeout, clearTimeout, setInterval, clearInterval })
@@ -46,6 +47,16 @@ export function sourceLoader(overrides = {}) {
   // production imports resolve the strict implementation at the original path.
   function load(relative, dependency = false) {
     if (!dependency) {
+      if (!overrides.$kOriginalEntries && relative === 'packages/downloader-core-legacy/src/Process.layer.ts') {
+        const primitive = load(relative, true)
+        const driver = load('packages/downloader-core/src/Process.driver.ts', true)
+        return {...primitive, makeProcessLayer: (...args) => driver.layer.pipe(Layer.provide(primitive.makeRawProcessPrimitiveLayer(...args)))}
+      }
+      if (!overrides.$kOriginalEntries) for (const module of ['bundled-resources-path', 'browser-capture-sidecar-path', 'ytdlp-kernel-model', 'ytdlp-kernel-service', 'ytdlp-kernel-command', 'ytdlp-kernel-host', 'ytdlp-manager', 'ffmpeg-manager', 'gallery-dl-manager']) {
+        if (relative === `apps/desktop/src/main/lib/${module}.ts`) relative = `apps/desktop/src/main/lib/${module}.compatibility.ts`
+      }
+      if (!overrides.$kOriginalEntries && relative === 'apps/desktop/src/main/utils/path-helpers.ts') relative = 'apps/desktop/src/main/utils/path-helpers.compatibility.ts'
+
       if(relative==='apps/desktop/src/renderer/src/pages/Settings.tsx'){
         const {SettingsScreen}=load('apps/desktop/src/renderer/src/pages/SettingsScreen.tsx',true)
         const {settingsPanels}=load('apps/desktop/src/renderer/src/legacy/SettingsPanels.tsx',true)
@@ -64,6 +75,9 @@ export function sourceLoader(overrides = {}) {
     cache[filename] = module
     const nativeRequire = createRequire(filename)
     const require = (id) => {
+      const originalId = id.replace(/\/(bundled-resources-path|browser-capture-sidecar-path|path-helpers|ytdlp-kernel-(?:model|service|command|host)|ytdlp-manager|ffmpeg-manager|gallery-dl-manager)\.compatibility$/, '/$1')
+      if (originalId !== id && Object.hasOwn(overrides, originalId)) return overrides[originalId]
+
       if (id === 'electron' && filename.endsWith('/src/preload/index.ts') && overrides.electron?.contextBridge && !overrides.$includeFoundationBridge) {
         const injected=overrides.electron
         return {...injected,contextBridge:{...injected.contextBridge,exposeInMainWorld:(key,value)=>{
@@ -74,6 +88,12 @@ export function sourceLoader(overrides = {}) {
         }}}
       }
       if (Object.hasOwn(overrides, id)) return overrides[id]
+      if (filename.includes('/main/lib/legacy/') && id === '@vidbee/task-queue-legacy/runtime') return load('packages/task-queue-legacy/src/bridge/runtime.ts', true)
+      if (filename.includes('/main/lib/legacy/')) {
+        const former = id.replace(/\.compatibility$/, '').replace(/^\.\.\/\.\.\//, '../').replace(/^\.\.\/(?!utils\/)/, './')
+        if (former !== id && Object.hasOwn(overrides, former)) return overrides[former]
+      }
+
       if (filename.includes('/renderer/') && /(?:lib\/)?foundation$/.test(id)) {
         const former = id.replace(/foundation$/, 'ipc')
         const injected = overrides[former] ?? overrides['@renderer/lib/ipc']
@@ -116,7 +136,7 @@ export function sourceLoader(overrides = {}) {
         if (id === './registrar' && !overrides.electron?.ipcMain && overrides['electron-ipc-decorator']) return {registerLegacy:()=>{}}
 
         const former = id === './settings' ? '../../settings' :
-          id.replace(/^\.\.\/(lib|utils)\//, '../../$1/')
+          originalId.replace(/^\.\.\/(lib|utils)\//, '../../$1/')
         if (former !== id && Object.hasOwn(overrides, former)) return id==='./settings'?injectedSettings(overrides[former]):overrides[former]
       }
       if (filename.endsWith('/main/ipc/index.ts') && /\.\.\/legacy\/(app|settings|window)-service$/.test(id) && overrides.$require) {
