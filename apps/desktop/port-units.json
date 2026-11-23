@@ -4200,6 +4200,78 @@
       "partition": "strict",
       "capability": "9.2-subscriptions",
       "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionEnqueue.model.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionProfile.model.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionHosts.service.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionHost.driver.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionHosts.layer.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopSubscriptions.layer.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/SubscriptionDelivery.service.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/SubscriptionDelivery.layer.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionHost.test.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/desktop-subscriptions.ts",
+      "partition": "legacy",
+      "capability": "9.2-subscriptions",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-subscription-owner.test.ts",
+      "partition": "legacy",
+      "capability": "9.2-subscriptions",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-subscription-delivery.test.ts",
+      "partition": "legacy",
+      "capability": "9.2-subscriptions",
+      "environments": ["test"]
     }
   ],
   "renames": []

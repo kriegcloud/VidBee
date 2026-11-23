@@ -121,7 +121,15 @@
     "src/shared/RpcField.model.ts",
     "src/shared/RpcObservation.model.ts",
     "src/main/lib/DesktopSubscriptions.errors.ts",
-    "src/main/lib/DesktopSubscriptions.service.ts"
+    "src/main/lib/DesktopSubscriptions.service.ts",
+    "src/main/lib/SubscriptionEnqueue.model.ts",
+    "src/main/lib/SubscriptionProfile.model.ts",
+    "src/main/lib/SubscriptionHosts.service.ts",
+    "src/main/lib/SubscriptionHost.driver.ts",
+    "src/main/lib/SubscriptionHosts.layer.ts",
+    "src/main/lib/DesktopSubscriptions.layer.ts",
+    "src/main/ipc/SubscriptionDelivery.service.ts",
+    "src/main/ipc/SubscriptionDelivery.layer.ts"
   ],
   "include": [],
   "compilerOptions": {

@@ -3341,6 +3341,20 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/ipc/SubscriptionDelivery.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription RPC delivery; strict handler ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/SubscriptionDelivery.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription RPC delivery; strict service ownership.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/ipc/index.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -3523,10 +3537,52 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/DesktopSubscriptions.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription host operations; strict implementation ownership.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/DesktopSubscriptions.service.ts",
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionEnqueue.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription enqueue schema; strict model ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionHost.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription directory driver; strict implementation ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionHosts.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription host admission; strict implementation ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionHosts.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription host contracts; strict service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubscriptionProfile.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription profile schema; strict model ownership.",
       "executable": true
     },
     {
@@ -4346,6 +4402,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/desktop-subscriptions.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.2 compatibility owner binding; legacy partition until lane 3 rewires importers.",
       "executable": true
     },
     {
@@ -7566,6 +7629,20 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-subscription-delivery.test.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.2 subscription RPC differential; legacy node test outside the strict graph.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-subscription-owner.test.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.2 subscription owner disposal proof; legacy node test outside the strict graph.",
       "executable": true
     },
     {
@@ -11220,6 +11297,13 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Subscription contract and declaration proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionHost.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription host and compatibility differential.",
       "executable": true
     },
     {
