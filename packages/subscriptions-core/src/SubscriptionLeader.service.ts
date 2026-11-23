@@ -17,6 +17,8 @@ export class SubscriptionLeader extends Context.Service<
     readonly tryAcquire: Operation<AcquireResult>;
     readonly heartbeat: Operation<boolean>;
     readonly release: Operation<void>;
+    /** Refuses later lease installation and leadership; a held lease stays until `dispose`. */
+    readonly fence: Effect.Effect<void>;
     /** Retires local ownership and cancels heartbeat even when lease release fails. */
     readonly dispose: Operation<void>;
     readonly observe: Operation<LeaderState>;

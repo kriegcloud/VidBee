@@ -85,6 +85,10 @@ export const layer = (options: LeaderOptions) =>
         yield* sink.emit(after, false);
         return after;
       });
+      const settleClaim = Effect.fnUntraced(function* (ok: boolean, candidate: string) {
+        if (ok && disposed) return { ok, returned: yield* relinquish(candidate) };
+        return { ok, returned: null };
+      });
       const canAcquire = (state: LeaderState, now: number): boolean => {
         if (!Boolean(state.leaseId)) return true;
         if (state.lockExpiresAt === null || state.lockExpiresAt <= now) {
@@ -102,9 +106,13 @@ export const layer = (options: LeaderOptions) =>
           if (canAcquire(state, now)) {
             const candidate = yield* entropy.leaseId;
             const next = { kind, pid, startedAt: now, heartbeatAt: now, lockExpiresAt: now + ttl, leaseId: candidate };
-            const ok = yield* meta.casLeader({ expectedLeaseId: null, now, next });
-            if (ok && disposed) return { acquired: false, state: yield* relinquish(candidate) };
-            if (ok) {
+            const claim = yield* Effect.uninterruptibleMask((restore) =>
+              Effect.flatMap(restore(meta.casLeader({ expectedLeaseId: null, now, next })), (ok) =>
+                settleClaim(ok, candidate)
+              )
+            );
+            if (claim.returned !== null) return { acquired: false, state: claim.returned };
+            if (claim.ok) {
               leaseId = candidate;
               yield* startTimer;
               if (disposed) return { acquired: false, state: snapshot ?? (yield* meta.readLeader) };
@@ -137,6 +145,9 @@ export const layer = (options: LeaderOptions) =>
           const after = yield* meta.readLeader;
           snapshot = after;
           yield* sink.emit(after, false);
+        }),
+        fence: Effect.sync(() => {
+          disposed = true;
         }),
         dispose: Effect.uninterruptible(
           Effect.gen(function* () {
