@@ -3,9 +3,11 @@ import { fileURLToPath } from 'node:url'
 import { NODE } from './fixtures/node-runtime.js'
 import { assert, expect, it } from '@effect/vitest'
 import * as Cause from 'effect/Cause'
+import * as Deferred from 'effect/Deferred'
 import * as Exit from 'effect/Exit'
 import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
+import * as Fiber from 'effect/Fiber'
 import * as Layer from 'effect/Layer'
 import * as Logger from 'effect/Logger'
 import * as Tracer from 'effect/Tracer'
@@ -44,7 +46,7 @@ import { hostLayers } from '@vidbee/subscriptions-core-legacy/Host.driver'
 
 const OwnerContext = Context.Reference<string>('test/subscription-owner/context', { defaultValue: () => 'caller' })
 
-const fixture = (options: { leader?: Layer.Layer<SubscriptionLeader>; probe?: Effect.Effect<void>; timers?: SubscriptionTimers['Service'] } = {}) => {
+const fixture = (options: { leader?: Layer.Layer<SubscriptionLeader>; probe?: Effect.Effect<void>; timers?: SubscriptionTimers['Service']; reconcile?: Effect.Effect<void> } = {}) => {
   let row = StoredSubscriptionWithItems.make({ id: 'sub', title: 'Feed', sourceUrl: 'https://fixture.invalid',
     feedUrl: 'https://fixture.invalid/feed', platform: 'custom', keywords: [], tags: [], onlyDownloadLatest: true,
     autoDownload: false, enabled: false, status: 'idle', createdAt: 0, updatedAt: 0, sourceKind: 'feed', categories: [],
@@ -79,7 +81,7 @@ const fixture = (options: { leader?: Layer.Layer<SubscriptionLeader>; probe?: Ef
       add: () => Effect.succeed(row), update: (_id, patch) => Effect.sync(() => {
         trace.push('update'); return { ...row, ...patch }
       }).pipe(Effect.flatMap(S.decodeUnknownEffect(StoredSubscriptionWithItems)), Effect.tap(value => Effect.sync(() => { row = value })), Effect.orDie), remove: () => Effect.succeed(true), replaceItems: () => Effect.void, mergeItems: () => Effect.void,
-      markItemQueued: () => Effect.sync(() => { trace.push('mark') }), clearQueueLinks: () => Effect.succeed(0), clearOrphanedQueueLinks: () => Effect.succeed(0),
+      markItemQueued: () => Effect.sync(() => { trace.push('mark') }), clearQueueLinks: () => Effect.succeed(0), clearOrphanedQueueLinks: () => Effect.as(options.reconcile ?? Effect.void, 0),
     }),
   )
   const layer = core().pipe(Layer.provide(Layer.mergeAll(base, events.pipe(Layer.provide(base)), policy.pipe(Layer.provide(base)))),
@@ -274,6 +276,74 @@ it.effect(`FIX1 real leader disposal cancels heartbeat despite lease-CAS failure
   assert.strictEqual(input.releases(), 1)
 }))
 
+}
+
+for (const held of ['lease-cas', 'heartbeat-timer', 'reconcile', 'scheduler-timer'] as const) {
+it.effect(`FIX2 disposal fences a native start whose ${held} acquisition completes after closure`, Effect.fnUntraced(function* () {
+  const reached = yield* Deferred.make<void>()
+  const gate = yield* Deferred.make<void>()
+  const hold = (point: typeof held) => held === point ? Deferred.succeed(reached, undefined).pipe(Effect.andThen(Deferred.await(gate))) : Effect.void
+  const acquired: string[] = []
+  const cancelled: string[] = []
+  const announced: boolean[] = []
+  const handle = (name: string) => Effect.sync(() => { acquired.push(name); return Effect.sync(() => { cancelled.push(name) }) })
+  let state = LeaderState.make({ kind: null, pid: null, startedAt: null, heartbeatAt: null, lockExpiresAt: null, leaseId: null, preferred: null })
+  const timers = SubscriptionTimers.of({ now: Effect.succeed(1000),
+    after: () => hold('scheduler-timer').pipe(Effect.andThen(handle('scheduler'))),
+    every: () => hold('heartbeat-timer').pipe(Effect.andThen(handle('heartbeat'))),
+  })
+  const dependencies = Layer.mergeAll(
+    Layer.succeed(SubscriptionTimers, timers),
+    Layer.succeed(SubscriptionEntropy, { subscriptionId: Effect.succeed('id'), leaseId: Effect.succeed('lease'), next: Effect.succeed(0.5) }),
+    Layer.succeed(SubscriptionLog, { write: () => Effect.void }),
+    Layer.succeed(LeaderStateSink, { emit: (_state, isLeader) => Effect.sync(() => { announced.push(isLeader) }) }),
+    Layer.succeed(SubscriptionMeta, { readLeader: Effect.sync(() => state), readPreferred: Effect.succeed(null), writePreferred: () => Effect.void,
+      casLeader: request => (request.next.leaseId === null ? Effect.void : hold('lease-cas')).pipe(Effect.andThen(Effect.sync(() => {
+        if (request.expectedLeaseId !== state.leaseId) return false
+        state = LeaderState.make({ ...request.next, preferred: null }); return true
+      }))),
+    }),
+  )
+  const input = fixture({ timers, reconcile: hold('reconcile'), leader: leaderLayer({ kind: 'desktop', pid: 1 }).pipe(Layer.provide(dependencies)) })
+  const owner = createDesktopSubscriptionOwner(input)
+  const start = yield* Effect.forkChild(owner.native.start)
+  yield* Deferred.await(reached)
+  yield* owner.dispose
+  assert.strictEqual(input.releases(), 1)
+  const announcedBeforeClosure = announced.length
+  yield* Deferred.succeed(gate, undefined)
+  yield* Fiber.join(start)
+  yield* owner.dispose
+  assert.strictEqual(yield* owner.native.isLeader, false)
+  assert.strictEqual(state.leaseId, null)
+  assert.deepStrictEqual(acquired, { 'lease-cas': [], 'heartbeat-timer': ['heartbeat'], reconcile: ['heartbeat'], 'scheduler-timer': ['heartbeat', 'scheduler'] }[held])
+  assert.deepStrictEqual(cancelled, acquired)
+  assert.strictEqual(announced.slice(announcedBeforeClosure).includes(true), false)
+  assert.strictEqual(input.releases(), 1)
+}))
+}
+
+for (const disposalFails of [false, true]) {
+it.effect(`FIX2 binding release drops facade registrations; disposal fails ${disposalFails}`, Effect.fnUntraced(function* () {
+  const input = fixture()
+  const sentinel = new Error('dispose-failure')
+  const owner = createDesktopSubscriptionOwner({ layer: disposalFails
+    ? Layer.effect(Subscriptions, Effect.map(Subscriptions, native => ({ ...native, dispose: Effect.die(sentinel) }))).pipe(Layer.provide(input.layer))
+    : input.layer })
+  // White-box read: the facade's registrations are private and otherwise unobservable after disposal.
+  const registrations = (): number => {
+    const sinks: unknown = Reflect.get(owner.legacy, 'sinks')
+    return Array.isArray(sinks) ? sinks.length : -1
+  }
+  owner.legacy.on('changed', () => undefined)
+  owner.legacy.on('changed', () => undefined)
+  assert.strictEqual(registrations(), 2)
+  const exit = yield* Effect.exit(owner.dispose)
+  assert.strictEqual(Exit.isFailure(exit), disposalFails)
+  if (Exit.isFailure(exit)) assert.strictEqual(Cause.squash(exit.cause), sentinel)
+  assert.strictEqual(registrations(), 0)
+  assert.strictEqual(input.releases(), 1)
+}))
 }
 
 const legacyOptions = (): SubscriptionsApiOptions => ({ kind: 'desktop', pid: 1, store: host().store,
