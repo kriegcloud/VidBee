@@ -9,6 +9,8 @@ import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
 import * as Layer from 'effect/Layer'
+import * as MutableHashMap from 'effect/MutableHashMap'
+import * as Option from 'effect/Option'
 import * as Logger from 'effect/Logger'
 import * as Tracer from 'effect/Tracer'
 import { SubscriptionsApi, type SubscriptionsApiOptions } from '../src/api.js'
@@ -73,7 +75,7 @@ const fixture = (options: { leader?: Layer.Layer<SubscriptionLeader>; probe?: Ef
       trace.push(`context:${context}:${prevent}`)
       return false
     }), tryAcquire: Effect.die('unused acquire'), heartbeat: Effect.succeed(false),
-      release: Effect.sync(() => { trace.push('stop') }), dispose: Effect.sync(() => { trace.push('stop') }), observe: Effect.die('unused observe') }),
+      release: Effect.sync(() => { trace.push('stop') }), fence: Effect.void, dispose: Effect.sync(() => { trace.push('stop') }), observe: Effect.die('unused observe') }),
     CheckCancellationLive.pipe(Layer.provide(FeedCancellationLive)),
     Layer.succeed(SubscriptionStore, {
       list: Effect.sync(() => [row]), get: id => Effect.sync(() => { trace.push('get'); return id === row.id ? row : null }),
@@ -343,6 +345,154 @@ it.effect(`FIX2 binding release drops facade registrations; disposal fails ${dis
   if (Exit.isFailure(exit)) assert.strictEqual(Cause.squash(exit.cause), sentinel)
   assert.strictEqual(registrations(), 0)
   assert.strictEqual(input.releases(), 1)
+}))
+}
+
+type RacePoint = 'lease-cas' | 'release-cas' | 'heartbeat-timer' | 'scheduler-cancel'
+const vacant = LeaderState.make({ kind: null, pid: null, startedAt: null, heartbeatAt: null, lockExpiresAt: null, leaseId: null, preferred: null })
+const foreign = LeaderState.make({ kind: 'api', pid: 2, startedAt: 1000, heartbeatAt: 1000, lockExpiresAt: 91000, leaseId: 'foreign', preferred: null })
+
+const raceHarness = Effect.fnUntraced(function* (held: ReadonlyArray<RacePoint>) {
+  const gates = MutableHashMap.empty<RacePoint, { reached: Deferred.Deferred<void>; gate: Deferred.Deferred<void> }>()
+  for (const point of held) MutableHashMap.set(gates, point, { reached: yield* Deferred.make<void>(), gate: yield* Deferred.make<void>() })
+  const hold = (point: RacePoint) => Effect.suspend(() => {
+    const entry = Option.getOrUndefined(MutableHashMap.get(gates, point))
+    return entry === undefined ? Effect.void : Deferred.succeed(entry.reached, undefined).pipe(Effect.andThen(Deferred.await(entry.gate)))
+  })
+  const gate = (point: RacePoint) => Effect.suspend(() => {
+    const entry = Option.getOrUndefined(MutableHashMap.get(gates, point))
+    return entry === undefined ? Effect.die(`unheld ${point}`) : Effect.succeed(entry)
+  })
+  const record = {
+    state: vacant, cas: new Array<string>(), acquired: new Array<string>(), cancelled: new Array<string>(), logs: new Array<string>(),
+    announced: new Array<{ state: LeaderState; isLeader: boolean; observedLeader: boolean }>(), reconciled: 0,
+    observeLeader: Effect.succeed(false),
+  }
+  const handle = (name: string, cancel: Effect.Effect<void> = Effect.void) =>
+    Effect.sync(() => { record.acquired.push(name); return cancel.pipe(Effect.andThen(Effect.sync(() => { record.cancelled.push(name) }))) })
+  const timers = SubscriptionTimers.of({ now: Effect.succeed(1000),
+    after: () => handle('scheduler', hold('scheduler-cancel')),
+    every: () => hold('heartbeat-timer').pipe(Effect.andThen(handle('heartbeat'))),
+  })
+  const leader = leaderLayer({ kind: 'desktop', pid: 1 }).pipe(Layer.provide(Layer.mergeAll(
+    Layer.succeed(SubscriptionTimers, timers),
+    Layer.succeed(SubscriptionEntropy, { subscriptionId: Effect.succeed('id'), leaseId: Effect.succeed('lease'), next: Effect.succeed(0.5) }),
+    Layer.succeed(SubscriptionLog, { write: (_level, message) => Effect.sync(() => { record.logs.push(message) }) }),
+    Layer.succeed(LeaderStateSink, { emit: (state, isLeader) => Effect.map(record.observeLeader, observedLeader => { record.announced.push({ state, isLeader, observedLeader }) }) }),
+    Layer.succeed(SubscriptionMeta, { readLeader: Effect.sync(() => record.state), readPreferred: Effect.succeed(null), writePreferred: () => Effect.void,
+      casLeader: request => hold(request.next.leaseId === null ? 'release-cas' : 'lease-cas').pipe(Effect.andThen(Effect.sync(() => {
+        record.cas.push(request.next.leaseId === null ? `release:${request.expectedLeaseId}` : `acquire:${request.next.leaseId}`)
+        if (request.expectedLeaseId !== record.state.leaseId) return false
+        record.state = LeaderState.make({ ...request.next, preferred: null }); return true
+      }))),
+    }),
+  )))
+  const input = fixture({ timers, leader, reconcile: Effect.sync(() => { record.reconciled++ }) })
+  return { record, leader, input,
+    reached: (point: RacePoint) => Effect.flatMap(gate(point), entry => Deferred.await(entry.reached)),
+    release: (point: RacePoint) => Effect.flatMap(gate(point), entry => Deferred.succeed(entry.gate, undefined)) }
+})
+
+it.effect('FIX3 core disposal fences leadership before awaiting a suspending scheduler cancel', Effect.fnUntraced(function* () {
+  const race = yield* raceHarness(['lease-cas', 'scheduler-cancel'])
+  const { record } = race
+  record.state = foreign
+  const owner = createDesktopSubscriptionOwner(race.input)
+  record.observeLeader = Effect.orDie(owner.native.isLeader)
+  yield* owner.native.start
+  assert.deepStrictEqual(record.acquired, ['scheduler'])
+  record.state = vacant
+  const start = yield* Effect.forkChild(owner.native.start)
+  yield* race.reached('lease-cas')
+  const closing = yield* Effect.forkChild(owner.dispose)
+  yield* race.reached('scheduler-cancel')
+  const announcedBeforeClosure = record.announced.length
+  yield* race.release('lease-cas')
+  yield* Fiber.join(start)
+  const duringClosure = { isLeader: yield* owner.native.isLeader, acquired: [...record.acquired], cas: [...record.cas],
+    acquiredLog: record.logs.includes('leader: acquired lease'), announced: record.announced.slice(announcedBeforeClosure), reconciled: record.reconciled }
+  yield* race.release('scheduler-cancel')
+  yield* Fiber.join(closing)
+  assert.deepStrictEqual(duringClosure, { isLeader: false, acquired: ['scheduler'], cas: ['acquire:lease', 'release:lease'],
+    acquiredLog: false, announced: [{ state: vacant, isLeader: false, observedLeader: false }], reconciled: 1 })
+  yield* owner.dispose
+  assert.strictEqual(yield* owner.native.isLeader, false)
+  assert.strictEqual(record.state.leaseId, null)
+  assert.deepStrictEqual(record.cancelled, ['scheduler'])
+  assert.deepStrictEqual(record.cas, ['acquire:lease', 'release:lease'])
+  assert.strictEqual(record.announced.slice(announcedBeforeClosure).some(entry => entry.isLeader || entry.observedLeader), false)
+  assert.strictEqual(race.input.releases(), 1)
+}))
+
+it.effect('FIX3 interrupting start during the late relinquish still clears the persisted lease', Effect.fnUntraced(function* () {
+  const race = yield* raceHarness(['lease-cas', 'release-cas'])
+  const { record } = race
+  const owner = createDesktopSubscriptionOwner(race.input)
+  const start = yield* Effect.forkChild(owner.native.start)
+  yield* race.reached('lease-cas')
+  yield* owner.dispose
+  yield* race.release('lease-cas')
+  yield* race.reached('release-cas')
+  const interrupting = yield* Effect.forkChild(Fiber.interrupt(start), { startImmediately: true })
+  yield* race.release('release-cas')
+  yield* Fiber.join(interrupting)
+  assert.strictEqual(Exit.hasInterrupts(yield* Fiber.await(start)), true)
+  assert.strictEqual(record.state.leaseId, null)
+  assert.deepStrictEqual(record.cas, ['acquire:lease', 'release:lease'])
+  assert.deepStrictEqual(record.acquired, [])
+  assert.strictEqual(yield* owner.native.isLeader, false)
+  assert.strictEqual(record.reconciled, 0)
+}))
+
+it.effect('FIX3 start after disposal makes no lease, reconciliation or timer call', Effect.fnUntraced(function* () {
+  const race = yield* raceHarness([])
+  const { record } = race
+  const owner = createDesktopSubscriptionOwner(race.input)
+  yield* owner.dispose
+  yield* owner.native.start
+  assert.deepStrictEqual(record.cas, [])
+  assert.strictEqual(record.reconciled, 0)
+  assert.deepStrictEqual(record.acquired, [])
+  assert.deepStrictEqual(record.announced, [])
+  assert.strictEqual(record.state.leaseId, null)
+}))
+
+for (const held of ['lease-cas', 'heartbeat-timer'] as const) {
+it.effect(`FIX3 disposal during ${held} acquisition skips reconciliation and scheduling`, Effect.fnUntraced(function* () {
+  const race = yield* raceHarness([held])
+  const { record } = race
+  const owner = createDesktopSubscriptionOwner(race.input)
+  const start = yield* Effect.forkChild(owner.native.start)
+  yield* race.reached(held)
+  yield* owner.dispose
+  yield* race.release(held)
+  yield* Fiber.join(start)
+  assert.deepStrictEqual(record.cas, ['acquire:lease', 'release:lease'])
+  assert.strictEqual(record.reconciled, 0)
+  assert.deepStrictEqual(record.acquired, held === 'heartbeat-timer' ? ['heartbeat'] : [])
+  assert.deepStrictEqual(record.cancelled, record.acquired)
+  assert.strictEqual(record.state.leaseId, null)
+}))
+
+it.effect(`FIX3 a lease won during ${held} after closure is announced once as lost with a fresh snapshot`, Effect.fnUntraced(function* () {
+  const race = yield* raceHarness([held])
+  const { record } = race
+  record.state = foreign
+  yield* Effect.gen(function* () {
+    const leader = yield* SubscriptionLeader
+    record.observeLeader = Effect.orDie(leader.isLeader)
+    assert.deepStrictEqual(yield* leader.tryAcquire, { acquired: false, state: foreign })
+    record.state = vacant
+    const acquiring = yield* Effect.forkChild(leader.tryAcquire)
+    yield* race.reached(held)
+    const announcedBeforeClosure = record.announced.length
+    yield* leader.dispose
+    yield* race.release(held)
+    assert.deepStrictEqual(yield* Fiber.join(acquiring), { acquired: false, state: vacant })
+    assert.deepStrictEqual(record.announced.slice(announcedBeforeClosure), [{ state: vacant, isLeader: false, observedLeader: false }])
+    assert.deepStrictEqual(record.cas, ['acquire:lease', 'release:lease'])
+    assert.strictEqual(record.state.leaseId, null)
+  }).pipe(Effect.provide(race.leader))
 }))
 }
 

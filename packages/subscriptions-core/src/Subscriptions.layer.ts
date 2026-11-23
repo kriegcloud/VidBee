@@ -483,7 +483,7 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
         dispose: Effect.uninterruptible(
           Effect.suspend(() => {
             disposed = true;
-            return scheduler.stop;
+            return Effect.andThen(election.fence, scheduler.stop);
           }).pipe(
             Effect.onExit(() => election.dispose),
             Effect.onExit(() => events.dispose)
