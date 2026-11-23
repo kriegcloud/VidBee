@@ -15,9 +15,9 @@ import { isVendoredYtDlpBuild, resolveBundledResourcesPath } from '../bundled-re
 import { KernelHost } from '../DesktopKernel.service'
 import { makeKernelHost } from '../KernelHost.layer'
 import { readElectronLocaleHints } from '../system-locale'
-import { kernelCommandProcess, runKernelCommand } from '../ytdlp-kernel-command'
 import { YtDlpKernelService } from '../ytdlp-kernel-service'
 import { ytdlpManager } from '../ytdlp-manager'
+import { kernelCommandProcess, runKernelCommand } from './KernelCommand.entry'
 import { kernelError } from './KernelRuntime.entry'
 
 let facade: YtDlpKernelService | undefined

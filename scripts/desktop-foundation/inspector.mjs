@@ -9,10 +9,11 @@ export async function mainInspector(owned) {
   await new Promise((resolve,reject)=>{socket.addEventListener('open',resolve,{once:true});socket.addEventListener('error',reject,{once:true})})
   let id=0;const pending={}
   socket.addEventListener('message',event=>{const value=JSON.parse(event.data);if(pending[value.id]){const p=pending[value.id];delete pending[value.id];clearTimeout(p.timer);value.error?p.reject(Error(JSON.stringify(value.error))):p.resolve(value.result)}})
-  // The candidate bundler can merge the old Effect carrier into packages. Keep the
-  // frozen probe intact and redirect only its internal carrier lookup, retaining
-  // the original carrier whenever present. Both supply the already acquired sync.
-  const bundleExpression=expression=>expression.replaceAll("take('LiteralKit-')", "(()=>{for(const name of names){if(!name.endsWith('.js'))continue;const module=req(dir+name);if(module&&typeof module.sync==='function')return module}throw Error('Effect carrier chunk is missing')})()")
+  // The candidate bundler can merge the old Effect carrier into another chunk.
+  // Keep the frozen probe intact and redirect only its internal carrier lookup.
+  // A LiteralKit- chunk wins when the bundle still emits one. The first module
+  // that exports sync is the fallback only when that chunk is absent.
+  const bundleExpression=expression=>expression.replaceAll("take('LiteralKit-')", "(()=>{const literal=names.find(name=>name.startsWith('LiteralKit-')&&name.endsWith('.js'));if(literal)return req(dir+literal);for(const name of names){if(!name.endsWith('.js'))continue;const module=req(dir+name);if(module&&typeof module.sync==='function')return module}throw Error('Effect carrier chunk is missing')})()")
   const evaluate=(expression,{awaitPromise=true}={})=>new Promise((resolve,reject)=>{const key=++id;pending[key]={resolve,reject,timer:setTimeout(()=>reject(Error('Owned main inspector deadline')),10000)};socket.send(JSON.stringify({id:key,method:'Runtime.evaluate',params:{expression:bundleExpression(expression),returnByValue:true,awaitPromise}}))})
   const identity=await evaluate('process.pid')
   assert.equal(identity.result.value,Number(owned.appPid),'Unexpected main process')

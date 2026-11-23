@@ -888,7 +888,7 @@ it("kernel command releases its abort listener on close", async () =>
 it("interrupting a native kernel command waits for the child to close", async () => {
   const Effect = await import("effect/Effect");
   const Fiber = await import("effect/Fiber");
-  const { kernelCommandProcess } = loader(false, {})(`${base}ytdlp-kernel-command.ts`);
+  const { kernelCommandProcess } = loader(false, {})(`${base}legacy/KernelCommand.entry.ts`);
   const commands = typeof kernelCommandProcess === "function" ? kernelCommandProcess() : kernelCommandProcess;
   const marker = path.resolve(`.cache/kernel-oracle-pid-${process.pid}`);
   await fsp.rm(marker, { force: true });
@@ -931,6 +931,14 @@ function homePaths(old) {
 }
 it("home paths expand the backslash form and retain non-string failures", () =>
   assert.deepEqual(homePaths(false), homePaths(true)));
+
+it("tilde slash expands to the joined home child", () => {
+  const load = loader(false, {
+    "node:os": { ...os, homedir: () => "/fixture/home" },
+  });
+  const { resolvePathWithHome } = load("apps/desktop/src/main/utils/path-helpers.ts");
+  assert.equal(resolvePathWithHome("~/child"), path.join("/fixture/home", "child"));
+});
 
 async function moduleLoad(old) {
   const real = await import("effect/ManagedRuntime");
@@ -994,6 +1002,187 @@ it("strict kernel host stop releases listeners without the facade", async () => 
   runtime.runSync(host.stop);
   await runtime.dispose();
   assert.equal(released, 1);
+});
+
+it("strict kernel host stop runs the owner before releasing listeners", async () => {
+  const Effect = await import("effect/Effect");
+  const Layer = await import("effect/Layer");
+  const ManagedRuntime = await import("effect/ManagedRuntime");
+  const Scheduler = await import("effect/Scheduler");
+  const trace = [];
+  const load = loader(false, {});
+  const { makeKernelHost } = load("apps/desktop/src/main/lib/KernelHost.layer.ts");
+  const { KernelHost } = load("apps/desktop/src/main/lib/DesktopKernel.service.ts");
+  const runtime = ManagedRuntime.make(
+    Layer.effect(
+      KernelHost,
+      makeKernelHost(
+        Effect.sync(() => ({
+          owner: {
+            stop: Effect.sync(() => {
+              trace.push("owner-stop");
+            }),
+          },
+          releaseListeners: Effect.sync(() => {
+            trace.push("release");
+          }),
+        }))
+      )
+    ).pipe(Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield, true)))
+  );
+  const host = runtime.runSync(KernelHost);
+  runtime.runSync(host.initialize);
+  runtime.runSync(host.stop);
+  await runtime.dispose();
+  assert.deepEqual(trace, ["owner-stop", "release"]);
+});
+
+it("abort failure is a KernelFailure before the legacy cut", async () => {
+  const Cause = await import("effect/Cause");
+  const Effect = await import("effect/Effect");
+  const load = loader(false, {});
+  const { kernelCommandProcess } = load(`${base}legacy/KernelCommand.entry.ts`);
+  const { KernelFailure } = load("apps/desktop/src/main/lib/Kernel.errors.ts");
+  const commands = kernelCommandProcess();
+  const controller = new AbortController();
+  controller.abort();
+  const exit = await Effect.runPromise(
+    Effect.exit(
+      commands.run(process.execPath, ["-e", "setInterval(()=>{},1000)"], {
+        timeoutMs: 2000,
+        signal: controller.signal,
+      })
+    )
+  );
+  assert.equal(exit._tag, "Failure");
+  const error = Cause.squash(exit.cause);
+  assert.equal(error instanceof KernelFailure, true);
+  assert.equal(error.legacyMessage, `Kernel command aborted: ${process.execPath}`);
+});
+
+it("kernel update clears each armed timeout after stop", async () => {
+  const handles = new Set();
+  const realSet = globalThis.setTimeout;
+  const realClear = globalThis.clearTimeout;
+  let clears = 0;
+  globalThis.setTimeout = (callback, delay, ...args) => {
+    const handle = realSet(callback, delay, ...args);
+    if (delay === 2 ** 30) handles.add(handle);
+    return handle;
+  };
+  globalThis.clearTimeout = (timer) => {
+    if (handles.has(timer)) clears += 1;
+    return realClear(timer);
+  };
+  try {
+    await update(false, "managed-bytes");
+    assert.ok(handles.size > 0, "the update must arm a timeout");
+    assert.equal(clears, handles.size);
+  } finally {
+    globalThis.setTimeout = realSet;
+    globalThis.clearTimeout = realClear;
+    for (const handle of handles) realClear(handle);
+  }
+});
+
+it("ffmpeg getPath reads ffmpegPath once", () => {
+  const load = loader(false, {
+    "node:fs": { ...fs, existsSync: () => true, accessSync: () => {}, chmodSync: () => {} },
+    "node:os": { ...os, platform: () => "linux" },
+    "../utils/logger": { scopedLoggers: { engine: { info: () => {}, warn: () => {} } } },
+    "./social-session-manager": { socialSessionManager: { cookieArgs: () => null } },
+    $process: { platform: "linux", env: {}, cwd: () => "/fixture", resourcesPath: "/ship" },
+  });
+  const ffmpeg = load(`${base}ffmpeg-manager.ts`).ffmpegManager;
+  let reads = 0;
+  Object.defineProperty(ffmpeg, "ffmpegPath", {
+    configurable: true,
+    get() {
+      reads += 1;
+      return null;
+    },
+  });
+  try {
+    ffmpeg.getPath();
+  } catch (error) {
+    assert.equal(error instanceof Error, true);
+  }
+  assert.equal(reads, 1);
+});
+
+it("raw lifecycle stays stock unless exactly true and spans DownloadProcess.start", async () => {
+  const Effect = await import("effect/Effect");
+  const Layer = await import("effect/Layer");
+  const ChildProcessSpawner = await import("effect/process/ChildProcessSpawner");
+  const Tracer = await import("effect/Tracer");
+  const load = sourceLoader({});
+  const { ProcessRequests } = load("packages/task-queue/src/ProcessControl.service.ts");
+  const { DownloadProcess, RawProcessPrimitive } = load("packages/downloader-core/src/DownloadProcess.service.ts");
+  const { layer, rawLayer } = load("packages/downloader-core/src/Process.driver.ts");
+  const spec = {
+    command: "fixture",
+    argv: [],
+    env: undefined,
+    extendEnv: false,
+    cwd: undefined,
+    detached: false,
+    windowsHide: true,
+    stdin: "ignore",
+    stdout: "ignore",
+    stderr: "ignore",
+  };
+  const requests = Layer.succeed(ProcessRequests, {
+    pid: Effect.fn("fixture.pid")(() => Effect.void),
+    group: Effect.fn("fixture.group")(() => Effect.void),
+    tree: Effect.fn("fixture.tree")(() => Effect.void),
+  });
+  const stock = Layer.succeed(
+    ChildProcessSpawner.ChildProcessSpawner,
+    ChildProcessSpawner.make(Effect.fn("fixture.stock")(() => Effect.die("stock-selected")))
+  );
+  const raw = Layer.succeed(
+    RawProcessPrimitive,
+    DownloadProcess.of({ start: Effect.fn("fixture.raw")(() => Effect.die("raw-selected")) })
+  );
+  const sink = { abort: Effect.void, emit: Effect.fn("fixture.emit")(() => Effect.void) };
+  const selected = (built, lifecycle) =>
+    Effect.gen(function* () {
+      const names = [];
+      const tracer = Tracer.make({
+        span(options) {
+          names.push(options.name);
+          return new Tracer.NativeSpan(options);
+        },
+      });
+      const service = yield* DownloadProcess;
+      const input = lifecycle === "omitted" ? spec : { ...spec, rawLifecycle: lifecycle };
+      const result = yield* Effect.withTracer(Effect.exit(service.start(input, sink)), tracer);
+      const text = String(result);
+      const choice = text.includes("raw-selected")
+        ? "raw-selected"
+        : text.includes("stock-selected")
+          ? "stock-selected"
+          : text.slice(0, 180);
+      return { choice, span: names[0] };
+    }).pipe(Effect.provide(built));
+  const stockLayer = layer.pipe(Layer.provideMerge(Layer.mergeAll(requests, stock, raw)));
+  const rawBuilt = rawLayer.pipe(Layer.provideMerge(Layer.mergeAll(requests, stock, raw)));
+  const observed = await Effect.runPromise(
+    Effect.gen(function* () {
+      return {
+        stockFalse: yield* selected(stockLayer, false),
+        rawTrue: yield* selected(rawBuilt, true),
+        rawFalse: yield* selected(rawBuilt, false),
+        rawOmitted: yield* selected(rawBuilt, "omitted"),
+      };
+    })
+  );
+  assert.deepEqual(observed, {
+    stockFalse: { choice: "stock-selected", span: "DownloadProcess.start" },
+    rawTrue: { choice: "raw-selected", span: "fixture.raw" },
+    rawFalse: { choice: "stock-selected", span: "DownloadProcess.start" },
+    rawOmitted: { choice: "stock-selected", span: "DownloadProcess.start" },
+  });
 });
 
 it("strict process redirect is opt-in and uses the raw layer", () => {

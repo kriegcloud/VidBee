@@ -3,6 +3,7 @@ import { ProcessRequests } from "@vidbee/task-queue/ProcessControl.service";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Tracer from "effect/Tracer";
 import { DownloadProcess, RawProcessPrimitive } from "../src/DownloadProcess.service.js";
 import { layer, rawLayer } from "../src/Process.driver.js";
 import type { ProcessSpec } from "../src/Process.model.js";
@@ -62,6 +63,22 @@ testLayer(rawLayer.pipe(Layer.provideMerge(Layer.mergeAll(requests, stock, raw))
       const result = yield* Effect.exit(service.start({ ...spec, rawLifecycle: false }, sink));
       expect(result._tag).toBe("Failure");
       if (result._tag === "Failure") expect(String(result.cause)).toContain("stock-selected");
+    })
+  );
+  it.effect("rawLifecycle omitted stays on the stock spawner and spans DownloadProcess.start", () =>
+    Effect.gen(function* () {
+      const names: Array<string> = [];
+      const tracer = Tracer.make({
+        span(options) {
+          names.push(options.name);
+          return new Tracer.NativeSpan(options);
+        },
+      });
+      const service = yield* DownloadProcess;
+      const result = yield* Effect.withTracer(Effect.exit(service.start(spec, sink)), tracer);
+      expect(result._tag).toBe("Failure");
+      if (result._tag === "Failure") expect(String(result.cause)).toContain("stock-selected");
+      expect(names[0]).toBe("DownloadProcess.start");
     })
   );
 });
