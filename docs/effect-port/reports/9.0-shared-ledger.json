@@ -2,7 +2,7 @@
   "sourceRevision": "aeb83777",
   "architectureApproval": "User-carried architect answers 2, 3, 4, 5 in this implementation continuation",
   "reviewStatus": "Independent implementation review is arranged by the orchestrator; this is not an attestation of that review.",
-  "structuralCount": 243,
+  "structuralCount": 244,
   "structuralSubjects": [
     {
       "file": "apps/desktop/src/shared/AgentAttachment.model.ts",
@@ -1578,6 +1578,15 @@
       "count": 1,
       "maximum": 1,
       "digest": "a5aae2dc60fa8580ce969e406b8ccbec2d887b5829c5e51dbecc637e43b84890"
+    },
+    {
+      "file": "apps/desktop/src/shared/subscriptions/Subscription.model.ts",
+      "declaration": "DesktopLegacyMutation",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "a92cc2825cbd30c0f2498ea5c96195a0aeb18a5edbaab0523b3e3aa97c22d97e"
     },
     {
       "file": "apps/desktop/src/shared/subtitle-export.ts",

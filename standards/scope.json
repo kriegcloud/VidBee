@@ -35756,6 +35756,13 @@
       "classification": "active",
       "reason": "Subscription contract and declaration proof.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/Subscription.compatibility.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Permanent source-extracted legacy invoke and supplied SQLite review regression; no application implementation copied.",
+      "executable": true
     }
   ]
 }
