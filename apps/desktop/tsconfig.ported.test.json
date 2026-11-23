@@ -130,8 +130,15 @@
     "src/shared/RpcObservation.model.ts",
     "src/main/lib/DesktopSubscriptions.errors.ts",
     "src/main/lib/DesktopSubscriptions.service.ts",
+    "src/renderer/src/runtime/Subscription.atoms.ts",
     "src/renderer/src/runtime/SubscriptionCapabilities.service.ts",
-    "test/subscriptions/Subscription.model.test.ts"
+    "src/renderer/src/runtime/SubscriptionClient.service.ts",
+    "src/renderer/src/runtime/SubscriptionHistory.ts",
+    "src/renderer/src/runtime/SubscriptionList.model.ts",
+    "test/subscriptions/Subscription.model.test.ts",
+    "test/subscriptions/SubscriptionConsumers.test.ts",
+    "test/subscriptions/SubscriptionRenderer.test.ts",
+    "test/subscriptions/SubscriptionRendererCache.test.ts"
   ],
   "include": [],
   "compilerOptions": {

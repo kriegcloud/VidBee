@@ -6764,10 +6764,38 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/runtime/Subscription.atoms.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer; strict session and atom ownership.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/runtime/SubscriptionCapabilities.service.ts",
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/SubscriptionClient.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer; strict RPC client ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/SubscriptionHistory.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer; strict history cache ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/SubscriptionList.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer; pure list helper ownership.",
       "executable": true
     },
     {
@@ -11220,6 +11248,27 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Subscription contract and declaration proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionConsumers.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer consumer proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionRenderer.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer session proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionRendererCache.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer history-cache proof.",
       "executable": true
     },
     {
