@@ -1,5 +1,6 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as S from "effect/Schema";
+import * as Getter from "effect/SchemaGetter";
 import { DesktopLegacyMutation as CensusLegacyMutation } from "../../renderer/src/transport/census/Subscription.model.js";
 
 // Typed wire declarations retain their frozen census targets. This module owns
@@ -21,6 +22,69 @@ const TrimmedList = S.Array(S.Unknown).pipe(
 );
 // Exact keys keep omission distinct from a present undefined.
 const key = <Value extends S.Constraint>(value: Value) => S.mutableKey(S.optionalKey(value));
+
+const DesktopLegacyItemType = S.Struct({
+  id: S.String.pipe(S.mutableKey),
+  url: S.String.pipe(S.mutableKey),
+  title: S.String.pipe(S.mutableKey),
+  publishedAt: S.Finite.pipe(S.mutableKey),
+  addedToQueue: S.Boolean.pipe(S.mutableKey),
+  thumbnail: key(S.Unknown),
+  downloadId: key(S.Unknown),
+}).pipe(
+  $I.annoteSchema("DesktopLegacyItemType", {
+    description: "Type side of a broad feed item. Present null thumbnail and downloadId stay present.",
+  })
+);
+const DesktopLegacyItemEncoded = S.Struct({
+  encodedItem: S.Literal("desktop-legacy-item").pipe(S.mutableKey),
+}).pipe(
+  $I.annoteSchema("DesktopLegacyItemEncoded", {
+    description: "Encoded side used only so a runtime projection is not a successful decode.",
+  })
+);
+/** Feed item on the broad main result. `thumbnail` and `downloadId` keep a present null.
+ *
+ * **Example** (Admit a null thumbnail)
+ *
+ * ```ts
+ * import * as S from "effect/Schema"
+ * import { DesktopLegacyItem } from "./Subscription.model.js"
+ * S.is(S.toType(DesktopLegacyItem))({
+ *   id: "item",
+ *   url: "https://example.invalid/item",
+ *   title: "Item",
+ *   publishedAt: 1,
+ *   addedToQueue: false,
+ *   thumbnail: null,
+ *   downloadId: null,
+ * }) // => true
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DesktopLegacyItem = DesktopLegacyItemEncoded.pipe(
+  S.decodeTo(DesktopLegacyItemType, {
+    decode: Getter.transform(() => ({
+      id: "",
+      url: "",
+      title: "",
+      publishedAt: 0,
+      addedToQueue: false,
+    })),
+    encode: Getter.transform(() => ({ encodedItem: "desktop-legacy-item" as const })),
+  }),
+  $I.annoteSchema("DesktopLegacyItem", {
+    description:
+      "Broad feed item. Present null thumbnail and downloadId stay present. The encoded side is not the runtime object.",
+  })
+);
+/** Broad feed item carried by {@link DesktopLegacyMutation}.
+ * @category type-level
+ * @since 0.0.0
+ */
+export type DesktopLegacyItem = typeof DesktopLegacyItem.Type;
 
 /** Main-only immediate projection admitting every caller value the existing create/update retain.
  * Producer-built fields (id, updatedAt, categories, items) keep the inherited mutation types.
@@ -66,7 +130,7 @@ export const DesktopLegacyMutation = S.Struct({
   downloadType: key(ReceivedValue),
   downloadQuality: key(ReceivedValue),
   downloadContainer: key(ReceivedValue),
-  items: f.items,
+  items: S.Array(DesktopLegacyItem).pipe(S.mutable, S.mutableKey),
 }).pipe(
   $I.annoteSchema("DesktopLegacyMutation", {
     description:

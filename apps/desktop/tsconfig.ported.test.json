@@ -131,7 +131,16 @@
     "src/main/lib/DesktopSubscriptions.errors.ts",
     "src/main/lib/DesktopSubscriptions.service.ts",
     "src/renderer/src/runtime/SubscriptionCapabilities.service.ts",
-    "test/subscriptions/Subscription.model.test.ts"
+    "test/subscriptions/Subscription.model.test.ts",
+    "src/main/lib/SubscriptionEnqueue.model.ts",
+    "src/main/lib/SubscriptionProfile.model.ts",
+    "src/main/lib/SubscriptionHosts.service.ts",
+    "src/main/lib/SubscriptionHost.driver.ts",
+    "src/main/lib/SubscriptionHosts.layer.ts",
+    "src/main/lib/DesktopSubscriptions.layer.ts",
+    "src/main/ipc/SubscriptionDelivery.service.ts",
+    "src/main/ipc/SubscriptionDelivery.layer.ts",
+    "test/subscriptions/SubscriptionHost.test.ts"
   ],
   "include": [],
   "compilerOptions": {
