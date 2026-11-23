@@ -76,8 +76,8 @@ export async function observe(mutation) {
     case: 'populated-immediate',
     clock: result.trace,
     trace: retained(h.trace),
-    keys: Object.keys(result.value),
-    itemKeys: result.value.items[0] ? Object.keys(result.value.items[0]) : []
+    keys: Object.keys(result.value ?? {}),
+    itemKeys: result.value?.items?.[0] ? Object.keys(result.value.items[0]) : []
   })
   return rows
 }

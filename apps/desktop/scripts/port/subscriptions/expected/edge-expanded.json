@@ -1,0 +1,1231 @@
+[
+  {
+    "mode": "liveness",
+    "trace": [
+      "array",
+      [
+        ["array", ["timer-references", ["array", [true]]]],
+        ["array", ["interval-fired", ["number", "1"]]],
+        ["array", ["after-fired"]],
+        ["array", ["interval-fired", ["number", "2"]]],
+        ["array", ["beforeExit", ["number", "2"]]]
+      ]
+    ],
+    "stderr": ""
+  },
+  {
+    "mode": "rejection",
+    "trace": [
+      "array",
+      [
+        ["array", ["callback-return", ["undefined"]]],
+        ["array", ["log"]],
+        ["array", ["unhandled", true, false]]
+      ]
+    ],
+    "stderr": ""
+  },
+  {
+    "mode": "entropy-date",
+    "trace": [
+      "array",
+      [
+        ["array", ["now", "feed"]],
+        ["array", ["ULID"]],
+        ["array", ["now", "feed"]],
+        ["array", ["Date.parse", "2020-01-01T00:00:00Z"]],
+        ["array", ["now", "feed"]],
+        ["array", ["now", "feed"]],
+        [
+          "array",
+          [
+            "result",
+            "feed",
+            [
+              "array",
+              [
+                [
+                  "array",
+                  [
+                    "log",
+                    "info",
+                    "leader: acquired lease",
+                    [
+                      "object",
+                      [
+                        ["kind", "desktop"],
+                        ["pid", ["number", "1"]],
+                        ["leaseId", "fixture-lease"]
+                      ]
+                    ]
+                  ]
+                ],
+                ["array", ["get", "sub"]],
+                [
+                  "array",
+                  [
+                    "update",
+                    "sub",
+                    [
+                      "object",
+                      [
+                        ["status", "checking"],
+                        ["lastCheckedAt", ["number", "1000"]],
+                        ["lastError", ["undefined"]]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "array",
+                  [
+                    "replace",
+                    "sub",
+                    [
+                      "array",
+                      [
+                        [
+                          "object",
+                          [
+                            ["id", "item"],
+                            ["url", "url"],
+                            ["title", "Item"],
+                            ["publishedAt", ["number", "1577836800000"]],
+                            ["thumbnail", ["undefined"]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "array",
+                  [
+                    "enqueue",
+                    [
+                      "object",
+                      [
+                        [
+                          "subscription",
+                          [
+                            "object",
+                            [
+                              ["id", "sub"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "10"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["items", ["array", []]]
+                            ]
+                          ]
+                        ],
+                        [
+                          "item",
+                          [
+                            "object",
+                            [
+                              ["id", "item"],
+                              ["url", "url"],
+                              ["title", "Item"],
+                              ["publishedAt", ["number", "1577836800000"]],
+                              ["thumbnail", ["undefined"]]
+                            ]
+                          ]
+                        ],
+                        ["trigger", "auto"]
+                      ]
+                    ]
+                  ]
+                ],
+                ["array", ["mark", "sub", "item", "task"]],
+                ["array", ["get", "sub"]],
+                [
+                  "array",
+                  [
+                    "update",
+                    "sub",
+                    [
+                      "object",
+                      [
+                        ["status", "up-to-date"],
+                        ["lastSuccessAt", ["number", "1000"]],
+                        ["lastError", ["undefined"]],
+                        ["latestVideoTitle", "Item"],
+                        ["latestVideoPublishedAt", ["number", "1577836800000"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["now", "profile"]],
+        ["array", ["ULID"]],
+        ["array", ["now", "profile"]],
+        ["array", ["now", "profile"]],
+        ["array", ["now", "profile"]],
+        ["array", ["random"]],
+        ["array", ["now", "profile"]],
+        [
+          "array",
+          [
+            "result",
+            "profile",
+            [
+              "array",
+              [
+                [
+                  "array",
+                  [
+                    "log",
+                    "info",
+                    "leader: acquired lease",
+                    [
+                      "object",
+                      [
+                        ["kind", "desktop"],
+                        ["pid", ["number", "1"]],
+                        ["leaseId", "fixture-lease"]
+                      ]
+                    ]
+                  ]
+                ],
+                ["array", ["get", "sub"]],
+                [
+                  "array",
+                  [
+                    "update",
+                    "sub",
+                    [
+                      "object",
+                      [
+                        ["status", "checking"],
+                        ["lastCheckedAt", ["number", "1000"]],
+                        ["lastError", ["undefined"]]
+                      ]
+                    ]
+                  ]
+                ],
+                ["array", ["get", "sub"]],
+                [
+                  "array",
+                  [
+                    "merge",
+                    "sub",
+                    [
+                      "array",
+                      [
+                        [
+                          "object",
+                          [
+                            ["id", "posts:item"],
+                            ["url", "url"],
+                            ["title", "Item"],
+                            ["publishedAt", "bad-date"]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "array",
+                  [
+                    "enqueue",
+                    [
+                      "object",
+                      [
+                        [
+                          "subscription",
+                          [
+                            "object",
+                            [
+                              ["id", "sub"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "instagram"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "checking"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "10"]],
+                              ["sourceKind", "profile"],
+                              ["categories", ["array", ["posts"]]],
+                              ["items", ["array", []]],
+                              ["lastCheckedAt", ["number", "1000"]],
+                              ["lastError", ["undefined"]]
+                            ]
+                          ]
+                        ],
+                        [
+                          "item",
+                          [
+                            "object",
+                            [
+                              ["id", "posts:item"],
+                              ["url", "url"],
+                              ["title", "Item"],
+                              ["publishedAt", "bad-date"]
+                            ]
+                          ]
+                        ],
+                        ["trigger", "auto"],
+                        [
+                          "batch",
+                          [
+                            "object",
+                            [
+                              ["id", "subscription_sub_1000"],
+                              ["title", "Fixture"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                ["array", ["mark", "sub", "posts:item", "task"]],
+                [
+                  "array",
+                  [
+                    "update",
+                    "sub",
+                    [
+                      "object",
+                      [
+                        ["status", "up-to-date"],
+                        ["lastError", ["undefined"]],
+                        ["nextCheckAt", ["number", "10261000"]],
+                        ["lastSuccessAt", ["number", "1000"]],
+                        ["latestVideoTitle", "Item"],
+                        ["latestVideoPublishedAt", "bad-date"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["Date.now"]],
+        ["array", ["UUID"]],
+        [
+          "array",
+          [
+            "default-store-result",
+            [
+              "object",
+              [
+                ["id", "fixture-uuid"],
+                ["title", "https://fixture.invalid/source"],
+                ["sourceUrl", "https://fixture.invalid/source"],
+                ["feedUrl", "https://fixture.invalid/feed"],
+                ["platform", "custom"],
+                ["keywords", ["array", []]],
+                ["tags", ["array", []]],
+                ["onlyDownloadLatest", true],
+                ["autoDownload", true],
+                ["downloadType", ["undefined"]],
+                ["downloadQuality", ["undefined"]],
+                ["downloadContainer", ["undefined"]],
+                ["enabled", true],
+                ["status", "idle"],
+                ["createdAt", ["number", "1000"]],
+                ["updatedAt", ["number", "1000"]],
+                ["sourceKind", "feed"],
+                ["categories", ["array", []]],
+                ["items", ["array", []]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "stderr": "(node:<fixture-process>) ExperimentalWarning: SQLite is an experimental feature and might change at any time\n(Use `node --trace-warnings ...` to show where the warning was created)\n"
+  },
+  {
+    "mode": "feed-boundaries",
+    "trace": [
+      "array",
+      [
+        ["array", ["timeout", "request", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "request",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["aborted", "request", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "body", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "body",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["body", "body"]],
+        ["array", ["aborted", "body", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "parser", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "parser",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["body", "parser"]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "parser",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "Error"],
+                ["message", "Unclosed root tag\nLine: 0\nColumn: 9\nChar: "],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "parser",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "Error"],
+                ["message", "Unclosed root tag\nLine: 0\nColumn: 9\nChar: "],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            false
+          ]
+        ],
+        ["array", ["timeout", "status", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "status",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "status",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "Error"],
+                ["message", "Status code 503"],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "status",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "Error"],
+                ["message", "Status code 503"],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            false
+          ]
+        ],
+        ["array", ["timeout", "timeout", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "timeout",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["body", "timeout"]],
+        ["array", ["aborted", "timeout", false]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "timeout",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "Error"],
+                ["message", "Request timed out after 180000ms"],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "timeout",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "Error"],
+                ["message", "Request timed out after 180000ms"],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "request", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "request",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["aborted", "request", false]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "request",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "AbortError"],
+                ["message", "This operation was aborted"],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "request",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "AbortError"],
+                ["message", "This operation was aborted"],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "request", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "request",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["aborted", "request", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "request", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "request",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["aborted", "request", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", false]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", false]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "request", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "request",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["aborted", "request", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["number", "0"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["number", "0"]]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "request", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "request",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["aborted", "request", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", "reason"]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "request",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", "reason"]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "body", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "body",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["body", "body"]],
+        ["array", ["aborted", "body", false]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "body",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "AbortError"],
+                ["message", "This operation was aborted"],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "body",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "AbortError"],
+                ["message", "This operation was aborted"],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "body", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "body",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["body", "body"]],
+        ["array", ["aborted", "body", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "body", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "body",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["body", "body"]],
+        ["array", ["aborted", "body", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", false]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", false]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "body", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "body",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["body", "body"]],
+        ["array", ["aborted", "body", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["number", "0"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["number", "0"]]
+              ]
+            ],
+            true
+          ]
+        ],
+        ["array", ["timeout", "body", ["number", "180000"]]],
+        [
+          "array",
+          [
+            "request",
+            "body",
+            "https://fixture.invalid/feed",
+            "GET",
+            "follow",
+            ["array", ["Accept", "Accept-Language", "User-Agent"]]
+          ]
+        ],
+        ["array", ["body", "body"]],
+        ["array", ["aborted", "body", true]],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", "reason"]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "body",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", "reason"]
+              ]
+            ],
+            true
+          ]
+        ],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "AbortError"],
+                ["message", "This operation was aborted"],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", false],
+                ["name", "AbortError"],
+                ["message", "This operation was aborted"],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            ["undefined"]
+          ]
+        ],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["undefined"]]
+              ]
+            ],
+            ["undefined"]
+          ]
+        ],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", false]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", false]
+              ]
+            ],
+            ["undefined"]
+          ]
+        ],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["number", "0"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", ["number", "0"]]
+              ]
+            ],
+            ["undefined"]
+          ]
+        ],
+        [
+          "array",
+          [
+            "settled-before-release",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", "reason"]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "result",
+            "preaborted",
+            [
+              "object",
+              [
+                ["same", true],
+                ["name", ["undefined"]],
+                ["message", ["undefined"]],
+                ["raw", "reason"]
+              ]
+            ],
+            ["undefined"]
+          ]
+        ]
+      ]
+    ],
+    "stderr": ""
+  }
+]

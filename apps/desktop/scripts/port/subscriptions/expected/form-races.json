@@ -1,0 +1,239 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        ["mode", "failed-detection"],
+        ["case", "retry-held"],
+        [
+          "requests",
+          ["array", ["https://fixture.invalid/a", "https://fixture.invalid/a"]]
+        ],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "failed-detection"],
+        ["case", "settled"],
+        [
+          "text",
+          "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsettings.oneClickQualityOptions.bestsettings.oneClickQualityOptions.goodsettings.oneClickQualityOptions.normalsettings.oneClickQualityOptions.badsettings.oneClickQualityOptions.worstsubscriptions.downloadOptions.containersubscriptions.downloadOptions.containerDescriptionsettings.oneClickContainerOptions.autosettings.oneClickContainerOptions.mp4settings.oneClickContainerOptions.mkvsettings.oneClickContainerOptions.webmsettings.oneClickContainerOptions.originalsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+        ],
+        [
+          "requests",
+          ["array", ["https://fixture.invalid/a", "https://fixture.invalid/a"]]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "onlyDownloadLatest",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "video"]],
+                                  ["array", ["downloadQuality", "best"]],
+                                  ["array", ["downloadContainer", "auto"]],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadDirectory",
+                                      "/library/Subscriptions"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "namingTemplate",
+                                      "%(uploader)s/%(title)s.%(ext)s"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["url", "https://fixture.invalid/a"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "close-held"],
+        ["case", "closed-settlement"],
+        ["text", ""],
+        ["requests", ["array", ["https://fixture.invalid/a"]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "close-held"],
+        ["case", "settled"],
+        [
+          "text",
+          "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsettings.oneClickQualityOptions.bestsettings.oneClickQualityOptions.goodsettings.oneClickQualityOptions.normalsettings.oneClickQualityOptions.badsettings.oneClickQualityOptions.worstsubscriptions.downloadOptions.containersubscriptions.downloadOptions.containerDescriptionsettings.oneClickContainerOptions.autosettings.oneClickContainerOptions.mp4settings.oneClickContainerOptions.mkvsettings.oneClickContainerOptions.webmsettings.oneClickContainerOptions.originalsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+        ],
+        [
+          "requests",
+          ["array", ["https://fixture.invalid/a", "https://fixture.invalid/a"]]
+        ],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "changed-url"],
+        ["case", "settled"],
+        [
+          "text",
+          "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.profile.accountsubscriptions.profile.allsubscriptions.profile.categories.postssubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.tagsadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+        ],
+        [
+          "requests",
+          ["array", ["https://fixture.invalid/a", "https://fixture.invalid/b"]]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "onlyDownloadLatest",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "video"]],
+                                  ["array", ["downloadQuality", "best"]],
+                                  ["array", ["downloadContainer", "auto"]],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadDirectory",
+                                      "/library/Subscriptions"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "namingTemplate",
+                                      "%(uploader)s/%(title)s.%(ext)s"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "categories",
+                                      ["array", ["array", ["array", ["posts"]]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["url", "https://fixture.invalid/b"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]

@@ -1,0 +1,332 @@
+{
+  "design": "docs/effect-port/design/desktop-subscriptions.md",
+  "section12": [
+    {
+      "row": "invoke-observe.mjs",
+      "status": "recorded",
+      "probes": ["invoke"],
+      "mutations": ["queue-result"]
+    },
+    {
+      "row": "create-update-observe.mjs",
+      "status": "recorded",
+      "probes": [
+        "create-update",
+        "contract-input",
+        "contract-codec",
+        "kernel-input",
+        "legacy-persistence"
+      ],
+      "mutations": [
+        "create-default-auto",
+        "create-directory-truthiness",
+        "update-missing-null",
+        "update-undefined-strip",
+        "project-link-name",
+        "project-null-directory",
+        "project-minus-zero",
+        "project-items-missing",
+        "project-order",
+        "legacy-null-coercion",
+        "contract-presence",
+        "contract-artwork-string",
+        "codec-populated-items",
+        "kernel-undefined-interval",
+        "kernel-global-undefined-strip",
+        "kernel-retained-preferences",
+        "codec-interval-null",
+        "codec-minus-zero",
+        "codec-broad-view",
+        "legacy-narrow-null",
+        "update-items-dropped",
+        "missing-update-null",
+        "kernel-undefined-to-null",
+        "codec-closed-list-dto",
+        "codec-completion-envelope"
+      ]
+    },
+    {
+      "row": "admission-observe.mjs",
+      "status": "recorded",
+      "probes": [
+        "admission",
+        "task-input",
+        "profile",
+        "profile-expanded",
+        "legacy-persistence"
+      ],
+      "mutations": [
+        "settings-after-hydration",
+        "admission-priority",
+        "profile-category",
+        "profile-error-severity",
+        "profile-abort-instagram",
+        "profile-cap",
+        "profile-metadata",
+        "task-tags",
+        "legacy-null-coercion",
+        "profile-complete-state",
+        "profile-missing-category",
+        "profile-instagram-unselected",
+        "profile-highlight-version",
+        "profile-retry-delay",
+        "profile-thumbnail-omission"
+      ]
+    },
+    {
+      "row": "refresh-observe.mjs",
+      "status": "recorded",
+      "probes": ["refresh", "scheduler"],
+      "mutations": [
+        "create-disabled-refresh",
+        "refresh-await-all",
+        "refresh-await-profile",
+        "refresh-detach-feed",
+        "scheduler-pending-rerun",
+        "scheduler-dedupe-window",
+        "scheduler-rerun-after-stop",
+        "forced-leadership",
+        "per-id-sharing",
+        "synchronous-reentry",
+        "forced-through-scheduler"
+      ]
+    },
+    {
+      "row": "publication-observe.mjs",
+      "status": "recorded",
+      "probes": ["publication", "download-publication", "kernel-lifecycle"],
+      "mutations": [
+        "publication-channel",
+        "batch-reset",
+        "profile-removal-guard",
+        "coalescer-progress-rate",
+        "coalescer-merge",
+        "coalescer-flush",
+        "kernel-feed-check-notification",
+        "profile-controller-cleanup"
+      ]
+    },
+    {
+      "row": "remove-lifecycle-observe.mjs",
+      "status": "recorded",
+      "probes": ["remove-lifecycle", "kernel-lifecycle", "availability"],
+      "mutations": [
+        "remove-pagination",
+        "remove-paused-status",
+        "remove-skip-linked",
+        "start-serialize",
+        "batch-reset",
+        "profile-removal-guard",
+        "kernel-feed-check-notification",
+        "profile-controller-cleanup",
+        "second-desktop-owner"
+      ]
+    },
+    {
+      "row": "renderer-observe.mjs",
+      "status": "recorded",
+      "probes": ["renderer", "renderer-startup", "renderer-react"],
+      "mutations": [
+        "renderer-equality",
+        "renderer-update-append",
+        "renderer-normalize",
+        "renderer-create-eager",
+        "page-poll-interval",
+        "react-initial-load",
+        "react-poll-cleanup",
+        "renderer-update-before-ack",
+        "renderer-load-failure-recovery",
+        "renderer-shared-invocations",
+        "renderer-serialized-invocations",
+        "renderer-stale-suppression"
+      ]
+    },
+    {
+      "row": "renderer-cache-observe.mjs",
+      "status": "recorded",
+      "probes": ["renderer-cache", "renderer-react-cache", "grid"],
+      "mutations": [
+        "history-eviction",
+        "react-history-retention",
+        "react-live-precedence",
+        "grid-gap",
+        "grid-observer-cleanup",
+        "grid-range-clamp",
+        "react-cancelled-window",
+        "react-copy-toast",
+        "react-queue-false"
+      ]
+    },
+    {
+      "row": "dialogs-observe.mjs",
+      "status": "recorded",
+      "probes": ["dialogs", "shared-form", "dialog-parents", "form-races"],
+      "mutations": [
+        "dialog-cancel",
+        "profile-forward-subset",
+        "form-debounce",
+        "form-detection-sharing",
+        "form-retained-quality",
+        "parent-profile-subset",
+        "parent-picker-cancel",
+        "parent-docs-link",
+        "parent-edit-url-subset",
+        "parent-edit-preferences",
+        "form-failed-resolution-cache",
+        "form-stale-detection",
+        "form-reopen-cache"
+      ]
+    },
+    {
+      "row": "surface-observe.mjs",
+      "status": "recorded",
+      "probes": ["surface", "surface-body", "mcp", "mcp-boundary", "consumer"],
+      "mutations": [
+        "agent-default-auto",
+        "agent-path-approval",
+        "cli-rss-envelope",
+        "http-falsy-coercion",
+        "http-unknown-status",
+        "mcp-null-envelope",
+        "mcp-error-cap",
+        "mcp-error-sanitize",
+        "http-body-limit",
+        "http-empty-body",
+        "http-parser-message"
+      ]
+    },
+    {
+      "row": "edge-process-observe.mjs",
+      "status": "recorded",
+      "probes": ["edge-process", "edge-expanded"],
+      "mutations": [
+        "edge-timer-reference",
+        "edge-discarded-rejection",
+        "edge-entropy-call",
+        "edge-fetch-method",
+        "edge-fetch-signal-forwarding"
+      ]
+    },
+    {
+      "row": "drizzle-observe.mjs",
+      "status": "recorded",
+      "probes": ["drizzle", "persistence", "legacy-persistence"],
+      "mutations": [
+        "legacy-null-coercion",
+        "profile-item-limit",
+        "sql-transaction",
+        "sql-reentry-reservation",
+        "sql-write-conditional"
+      ]
+    }
+  ],
+  "implementationGates": [
+    {
+      "row": "2 ownership/compiler graph",
+      "status": "candidate unavailable",
+      "evidence": "expected/availability.json; complete existing closure checked by unchanged root check and foundation graph/bundle tests",
+      "needs": "Production desktop subscription services, provider, strict closure and exact ownership promotion before candidate graph/bundle acceptance"
+    },
+    {
+      "row": "3 models and mutable declarations",
+      "status": "current census recorded",
+      "evidence": "expected/contract-codec.json; expected/contract-input.json; expected/kernel-input.json",
+      "needs": "Candidate shared/subscriptions declarations and unchanged legacy declaration compatibility compilation"
+    },
+    {
+      "row": "3/7 actual page/shared-form/profile hook",
+      "status": "current consumers recorded",
+      "evidence": "expected/renderer-react.json; expected/dialog-parents.json; expected/shared-form.json; expected/form-races.json",
+      "needs": "Candidate strict native consumer compilation and provider; these files are absent in current build"
+    },
+    {
+      "row": "4 errors",
+      "status": "recorded",
+      "evidence": "expected/invoke.json; expected/errors.json; expected/surface-body.json; expected/mcp-boundary.json; expected/edge-expanded.json"
+    },
+    {
+      "row": "5 real subscription RPC handlers and Protocol",
+      "status": "production unavailable; declared JSON codecs recorded",
+      "evidence": "expected/contract-codec.json lists all 8 declarations and 33 positive codec paths; expected/availability.json lists zero mounted subscription RPCs",
+      "needs": "Merge SubscriptionRpcs and production handler layer; generic foundation RPC tests cannot prove subscription binding"
+    },
+    {
+      "row": "5/7 registration/replacement/recovery; IR2",
+      "status": "unobservable subscription binding",
+      "evidence": "expected/availability.json: current subscription calls use old invokes and have no subscription token acquisition",
+      "needs": "Production Changes binding, acquisition state, registration ownership, recovery and terminal policy; then inject initial/replacement failures and later polls, inspect bounded reservations and no replay"
+    },
+    {
+      "row": "5 cuts and terminal accounting",
+      "status": "old publication ordering recorded; subscription cuts unavailable",
+      "evidence": "expected/publication.json; expected/download-publication.json; expected/legacy-persistence.json; expected/remove-lifecycle.json",
+      "needs": "Production subscription delivery ledger and download family token; then admission failure/removal/pending snapshot/capacity/overflow tests through actual binding"
+    },
+    {
+      "row": "6 owner binding and disposal",
+      "status": "old lifecycle recorded; proposed seam unavailable",
+      "evidence": "expected/availability.json: SubscriptionOwner.entry.ts absent and typeof api.dispose is undefined; expected/kernel-lifecycle.json; expected/scheduler.json",
+      "needs": "One SubscriptionOwner entrypoint exposing facade/native identity and disposal; stop is not disposal and currently permits pending work and later API calls"
+    },
+    {
+      "row": "6 selected compatibility edges",
+      "status": "recorded",
+      "evidence": "expected/edge-expanded.json; expected/persistence.json; expected/kernel-lifecycle.json"
+    },
+    {
+      "row": "7 actual React races and teardown",
+      "status": "recorded for current consumers",
+      "evidence": "expected/renderer-react.json; expected/renderer-react-cache.json; expected/form-races.json; expected/grid.json",
+      "needs": "Candidate document-owned invocation/stream teardown and development HMR binding do not exist in this packaged build; test them after integration"
+    },
+    {
+      "row": "7 cache and both mounts",
+      "status": "recorded",
+      "evidence": "expected/renderer-react-cache.json; expected/dialog-parents.json; packaged-expanded.expected.json"
+    },
+    {
+      "row": "8 MCP/HTTP/CLI/extension",
+      "status": "recorded",
+      "evidence": "expected/mcp.json; expected/mcp-boundary.json; expected/surface.json; expected/surface-body.json; expected/consumer.json"
+    },
+    {
+      "row": "10 later model replacement",
+      "status": "replacement unavailable",
+      "evidence": "expected/persistence.json freezes actual supplied object behavior; no phase-10 replacement exists",
+      "needs": "Actual replacement store through unchanged handlers and same raw controlled inputs, authority/transactions/admission timing"
+    },
+    {
+      "row": "IR1 type-side validation",
+      "status": "current populated projection and existing schema negative control recorded; candidate invoke unavailable",
+      "evidence": "expected/contract-codec.json: null/undefined/empty directories, populated children/thumbnail/link, ordered keys, -0, original guard identity, committed SQL row and query ledger; encoded-side decoding refuses populated raw objects",
+      "needs": "Run candidate installed invoke and its real type-side validation boundary against the same inputs, preserving exact original projection object without reread"
+    }
+  ],
+  "externalUnavailable": [
+    {
+      "exercise": "Successful authenticated/live profile extraction",
+      "evidence": "Packaged offline-profile-refresh is a completed persisted failure with zero items; private hostname maps to refused loopback and DNS audit remains unchanged. Source helpers use controlled existing providers.",
+      "needs": "Explicitly authorized isolated authenticated profile or native synthetic mapper fixture with completed response and persistence evidence"
+    },
+    {
+      "exercise": "Windows/macOS native paths/dialogs/process trees",
+      "evidence": "Current archive and host are Linux; Xvfb tests Linux chooser cancellation and clipboard only.",
+      "needs": "Equivalent isolated build/run on each target platform"
+    },
+    {
+      "exercise": "Owner desktop physical notification/window-manager/clipboard integration",
+      "evidence": "Private Xvfb has no owner display, session bus or desktop notification daemon. The actual X11 clipboard and chooser are exercised within the namespace.",
+      "needs": "Authorized disposable full desktop session with notification daemon and physical interaction assertions"
+    },
+    {
+      "exercise": "New subscription transport coexistence",
+      "evidence": "Foundation vidbeeRpc bridge exists; current mounted RPC inventory has zero SubscriptionRpcs; seven legacy channels remain.",
+      "needs": "Candidate registration of all eight subscription RPCs and old-channel forwarders before old/new subscription parity can execute"
+    },
+    {
+      "exercise": "External browser UI and desktop URL-handler integration",
+      "evidence": "Two contained real-browser attempts did not execute the supplied browser command or produce a response. The accepted packaged fixture verifies the compiled app through actual legacy IPC to an owned-main shell.openExternal primitive, with PID verification and restoration. Linux GTK chooser and X11 clipboard remain real.",
+      "needs": "An authorized disposable desktop session with a working external-URL handler/session service and a completed target-browser response; no owner bus or browser profile may be borrowed."
+    }
+  ]
+}

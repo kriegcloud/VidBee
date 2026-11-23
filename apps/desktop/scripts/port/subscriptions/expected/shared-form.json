@@ -1,0 +1,1398 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        ["mode", "add"],
+        ["case", "opened"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/library/Subscriptions"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "%(uploader)s/%(title)s.%(ext)s"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "default"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "720p"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", [["number", "500"]]]],
+              [
+                "text",
+                "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "add"],
+        ["case", "detect-save-held"],
+        ["resolutions", ["number", "1"]],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/library/Subscriptions"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "%(uploader)s/%(title)s.%(ext)s"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "default"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "720p"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", []]],
+              [
+                "text",
+                "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://fixture.invalid/feed"]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "add"],
+        ["case", "saved"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/library/Subscriptions"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "%(uploader)s/%(title)s.%(ext)s"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "default"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "720p"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", [["number", "500"]]]],
+              [
+                "text",
+                "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://fixture.invalid/feed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  ["array", ["downloadQuality", "720p"]],
+                                  ["array", ["downloadContainer", "mkv"]],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadDirectory",
+                                      "/library/Subscriptions"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "namingTemplate",
+                                      "%(uploader)s/%(title)s.%(ext)s"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["url", "https://fixture.invalid/feed"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "add"],
+        ["case", "reopened"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/library/Subscriptions"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "%(uploader)s/%(title)s.%(ext)s"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "default"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "720p"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", [["number", "500"]]]],
+              [
+                "text",
+                "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://fixture.invalid/feed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  ["array", ["downloadQuality", "720p"]],
+                                  ["array", ["downloadContainer", "mkv"]],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadDirectory",
+                                      "/library/Subscriptions"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "namingTemplate",
+                                      "%(uploader)s/%(title)s.%(ext)s"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["url", "https://fixture.invalid/feed"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "add"],
+        ["case", "directory"],
+        ["outcome", "selected"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/picked"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "%(uploader)s/%(title)s.%(ext)s"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "default"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "720p"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", [["number", "500"]]]],
+              [
+                "text",
+                "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://fixture.invalid/feed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  ["array", ["downloadQuality", "720p"]],
+                                  ["array", ["downloadContainer", "mkv"]],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadDirectory",
+                                      "/library/Subscriptions"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "namingTemplate",
+                                      "%(uploader)s/%(title)s.%(ext)s"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["url", "https://fixture.invalid/feed"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "add"],
+        ["case", "directory"],
+        ["outcome", "cancelled"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/picked"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "%(uploader)s/%(title)s.%(ext)s"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "default"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "720p"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", [["number", "500"]]]],
+              [
+                "text",
+                "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://fixture.invalid/feed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  ["array", ["downloadQuality", "720p"]],
+                                  ["array", ["downloadContainer", "mkv"]],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadDirectory",
+                                      "/library/Subscriptions"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "namingTemplate",
+                                      "%(uploader)s/%(title)s.%(ext)s"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["url", "https://fixture.invalid/feed"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "add"],
+        ["case", "directory"],
+        ["outcome", "failure"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/picked"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "%(uploader)s/%(title)s.%(ext)s"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "default"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "720p"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", [["number", "500"]]]],
+              [
+                "text",
+                "subscriptions.add.titlesubscriptions.add.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titledownload.cancelsubscriptions.actions.add"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://fixture.invalid/feed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  ["array", ["downloadQuality", "720p"]],
+                                  ["array", ["downloadContainer", "mkv"]],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadDirectory",
+                                      "/library/Subscriptions"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "namingTemplate",
+                                      "%(uploader)s/%(title)s.%(ext)s"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["url", "https://fixture.invalid/feed"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["toast", "subscriptions.notifications.directoryError"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "edit"],
+        ["case", "opened"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/stored"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "saved"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "3600000"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "future-quality"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", []]],
+              [
+                "text",
+                "subscriptions.edit.titlesubscriptions.edit.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titlesubscriptions.actions.save"
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "edit"],
+        ["case", "saved"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/stored"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "saved"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "3600000"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "future-quality"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", []]],
+              [
+                "text",
+                "subscriptions.edit.titlesubscriptions.edit.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titlesubscriptions.actions.save"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  [
+                                    "array",
+                                    ["downloadQuality", "future-quality"]
+                                  ],
+                                  [
+                                    "array",
+                                    ["downloadContainer", "future-container"]
+                                  ],
+                                  ["array", ["downloadDirectory", "/stored"]],
+                                  ["array", ["namingTemplate", "saved"]],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["number", "3600000"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "edit"],
+        ["case", "reopened"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/stored"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "saved"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "3600000"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "future-quality"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", []]],
+              [
+                "text",
+                "subscriptions.edit.titlesubscriptions.edit.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titlesubscriptions.actions.save"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  [
+                                    "array",
+                                    ["downloadQuality", "future-quality"]
+                                  ],
+                                  [
+                                    "array",
+                                    ["downloadContainer", "future-container"]
+                                  ],
+                                  ["array", ["downloadDirectory", "/stored"]],
+                                  ["array", ["namingTemplate", "saved"]],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["number", "3600000"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "edit"],
+        ["case", "directory"],
+        ["outcome", "selected"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/picked"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "saved"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "3600000"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "future-quality"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", []]],
+              [
+                "text",
+                "subscriptions.edit.titlesubscriptions.edit.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titlesubscriptions.actions.save"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  [
+                                    "array",
+                                    ["downloadQuality", "future-quality"]
+                                  ],
+                                  [
+                                    "array",
+                                    ["downloadContainer", "future-container"]
+                                  ],
+                                  ["array", ["downloadDirectory", "/stored"]],
+                                  ["array", ["namingTemplate", "saved"]],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["number", "3600000"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "edit"],
+        ["case", "directory"],
+        ["outcome", "cancelled"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/picked"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "saved"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "3600000"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "future-quality"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", []]],
+              [
+                "text",
+                "subscriptions.edit.titlesubscriptions.edit.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titlesubscriptions.actions.save"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  [
+                                    "array",
+                                    ["downloadQuality", "future-quality"]
+                                  ],
+                                  [
+                                    "array",
+                                    ["downloadContainer", "future-container"]
+                                  ],
+                                  ["array", ["downloadDirectory", "/stored"]],
+                                  ["array", ["namingTemplate", "saved"]],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["number", "3600000"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["mode", "edit"],
+        ["case", "directory"],
+        ["outcome", "failure"],
+        [
+          "view",
+          [
+            "object",
+            [
+              [
+                "inputs",
+                [
+                  "object",
+                  [
+                    ["url", "https://fixture.invalid/feed"],
+                    ["downloadDirectory", "/picked"],
+                    ["keywords", ""],
+                    ["tags", ""],
+                    ["namingTemplate", "saved"]
+                  ]
+                ]
+              ],
+              [
+                "selects",
+                [
+                  "object",
+                  [
+                    ["checkInterval", "3600000"],
+                    ["downloadType", "audio"],
+                    ["downloadQuality", "future-quality"],
+                    ["downloadContainer", "auto"]
+                  ]
+                ]
+              ],
+              ["timers", ["array", []]],
+              [
+                "text",
+                "subscriptions.edit.titlesubscriptions.edit.descriptionsubscriptions.fields.urlsubscriptions.fields.checkIntervalsubscriptions.fields.checkIntervalDefaultsubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.checkIntervalHourssubscriptions.fields.customDirectorysubscriptions.actions.selectDirectorysubscriptions.fields.autoDownloadsubscriptions.fields.onlyLatestsubscriptions.downloadOptions.typesubscriptions.downloadOptions.typeDescriptiondownload.videodownload.audioadvancedOptions.subtitlessubscriptions.downloadOptions.qualitysubscriptions.downloadOptions.qualityDescriptionsubscriptions.downloadOptions.audioQualityOptions.bestsubscriptions.downloadOptions.audioQualityOptions.goodsubscriptions.downloadOptions.audioQualityOptions.normalsubscriptions.downloadOptions.audioQualityOptions.badsubscriptions.downloadOptions.audioQualityOptions.worstsubscriptions.fields.keywordssubscriptions.fields.tagssubscriptions.fields.namingTemplateadvancedOptions.titlesubscriptions.actions.save"
+              ]
+            ]
+          ]
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "save",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  [
+                                    "array",
+                                    ["downloadQuality", "future-quality"]
+                                  ],
+                                  [
+                                    "array",
+                                    ["downloadContainer", "future-container"]
+                                  ],
+                                  ["array", ["downloadDirectory", "/stored"]],
+                                  ["array", ["namingTemplate", "saved"]],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["number", "3600000"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["toast", "subscriptions.notifications.directoryError"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]

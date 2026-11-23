@@ -1,0 +1,146 @@
+{
+  "rows": [
+    {
+      "case": "initial",
+      "items": [
+        {
+          "id": "flow-1",
+          "title": "Flow item 1",
+          "queued": false
+        }
+      ],
+      "completed": 1
+    },
+    {
+      "case": "edit-and-reread",
+      "quality": "future-quality",
+      "container": "future-container",
+      "naming": "saved"
+    },
+    {
+      "case": "all-refresh",
+      "items": ["flow-2"],
+      "completed": 2
+    },
+    {
+      "case": "feed-refresh",
+      "items": ["flow-3"],
+      "completed": 3
+    },
+    {
+      "case": "disabled-all-skip",
+      "extraRequests": 0,
+      "enabled": false
+    },
+    {
+      "case": "edit-dialog",
+      "retained": {
+        "open": true,
+        "quality": false,
+        "container": false,
+        "saved": true
+      }
+    },
+    {
+      "case": "reopened-dialog",
+      "quality": "future-quality",
+      "container": "future-container",
+      "saved": true
+    },
+    {
+      "case": "real-x11-clipboard",
+      "text": "<fixture-origin>/external/3"
+    },
+    {
+      "case": "external-link-dispatch",
+      "ownedMain": true,
+      "calls": [["<fixture-origin>/external/3"]]
+    },
+    {
+      "case": "attached-history-status",
+      "history": [
+        {
+          "item": "automatic-retained",
+          "status": "completed"
+        },
+        {
+          "item": "automatic-dropped",
+          "status": "completed"
+        },
+        {
+          "item": "golden-item-1",
+          "status": "completed"
+        }
+      ]
+    },
+    {
+      "case": "page-add-mount",
+      "open": true
+    },
+    {
+      "case": "documentation-dispatch",
+      "calls": [
+        [
+          "https://vidbee.org/docs/rss/?utm_source=vidbee-desktop&utm_medium=app"
+        ]
+      ]
+    },
+    {
+      "case": "native-directory-cancel",
+      "parent": "page",
+      "title": "Select Folder",
+      "unchanged": true
+    },
+    {
+      "case": "download-profile-mount",
+      "url": "https://www.tiktok.com/@fixture"
+    },
+    {
+      "case": "native-directory-cancel",
+      "parent": "download",
+      "title": "Select Folder",
+      "unchanged": true
+    },
+    {
+      "case": "offline-profile-refresh",
+      "sourceKind": "profile",
+      "platform": "tiktok",
+      "status": "failed",
+      "hasError": true,
+      "items": 0,
+      "ackUndefined": true
+    },
+    {
+      "case": "remove-during-held",
+      "ack": true,
+      "completedBeforeRelease": false
+    },
+    {
+      "case": "reload-during-held",
+      "items": ["flow-3"],
+      "completed": true
+    }
+  ],
+  "requests": [
+    {
+      "path": "/flow",
+      "completed": true
+    },
+    {
+      "path": "/flow",
+      "completed": true
+    },
+    {
+      "path": "/flow",
+      "completed": true
+    },
+    {
+      "path": "/held-remove",
+      "completed": true
+    },
+    {
+      "path": "/held-reload",
+      "completed": true
+    }
+  ]
+}

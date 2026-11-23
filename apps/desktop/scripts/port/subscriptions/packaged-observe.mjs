@@ -5,7 +5,7 @@ import http from 'node:http'
 import os from 'node:os'
 import path from 'node:path'
 import { browserCaptureCdp } from '../golden/browser-capture-cdp.mjs'
-export async function observePackage(runDir) {
+export function assertPackagedContainment() {
   assert(
     process.env.VIDBEE_SUBSCRIPTIONS_HOST_NAMESPACES,
     'Packaged observer requires admitted namespace metadata'
@@ -22,6 +22,9 @@ export async function observePackage(runDir) {
     Object.keys(os.networkInterfaces()).every((name) => name === 'lo'),
     'Package observer requires private loopback'
   )
+}
+export async function observePackage(runDir) {
+  assertPackagedContainment()
   const requests = []
   const server = http.createServer((req, res) => {
     requests.push(req.url)

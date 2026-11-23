@@ -240,3 +240,547 @@ export const mutations = [
     'historyRequests.current.set(downloadId, request); request.finally(()=>historyRequests.current.delete(downloadId))'
   ]
 ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+
+const kernel = 'packages/subscriptions-core/src/Subscriptions.layer.ts'
+const scheduler = 'packages/subscriptions-core/src/SubscriptionScheduler.layer.ts'
+const supplied = 'packages/subscriptions-core-legacy/src/DrizzleSubscriptions.driver.ts'
+mutations.push(
+  ...[
+    ['scheduler-pending-rerun', 'scheduler', scheduler, 'pending = true;', 'pending = false;'],
+    ['scheduler-dedupe-window', 'scheduler', scheduler, 'now - last < dedupeMs', 'now - last < 0'],
+    ['scheduler-rerun-after-stop', 'scheduler', scheduler, 'stopped = true;', 'stopped = false;'],
+    [
+      'forced-leadership',
+      'scheduler',
+      kernel,
+      'options.force === true || (yield* election.isLeader)',
+      'false || (yield* election.isLeader)'
+    ],
+    [
+      'per-id-sharing',
+      'scheduler',
+      kernel,
+      'registration.visible = true;',
+      'registration.visible = false;'
+    ],
+    [
+      'synchronous-reentry',
+      'scheduler',
+      kernel,
+      '{ completion, visible: false, completed: false }',
+      '{ completion, visible: true, completed: false }'
+    ],
+    [
+      'batch-reset',
+      'kernel-lifecycle',
+      kernel,
+      'pendingOrder = [];',
+      'pendingOrder = pendingOrder;'
+    ],
+    [
+      'profile-removal-guard',
+      'kernel-lifecycle',
+      kernel,
+      'if (current === null || (yield* token.aborted)) return false;',
+      'if (false) return false;'
+    ],
+    [
+      'profile-item-limit',
+      'persistence',
+      supplied,
+      'const LIST_PROFILE_ITEM_LIMIT = Rows.LIST_PROFILE_ITEM_LIMIT',
+      'const LIST_PROFILE_ITEM_LIMIT = 301'
+    ],
+    [
+      'sql-transaction',
+      'persistence',
+      supplied,
+      'db.transaction((tx) => {',
+      '((body) => body(db))((tx) => {'
+    ],
+    [
+      'sql-reentry-reservation',
+      'persistence',
+      supplied,
+      'activeSegments.some(entry => entry.handle === handle)',
+      'false'
+    ],
+    [
+      'sql-write-conditional',
+      'persistence',
+      supplied,
+      'downloadQuality: patch.downloadQuality ?? existing.downloadQuality',
+      'downloadQuality: existing.downloadQuality'
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)
+
+mutations.push(
+  ...[
+    [
+      'core-error-message',
+      'errors',
+      'packages/subscriptions-core-legacy/src/Host.driver.ts',
+      'new Error(failure.legacyMessage)',
+      'new Error(failure.message)'
+    ],
+    ['owned-missing-text', 'errors', kernel, 'Subscription not found:', 'Missing subscription:'],
+    [
+      'contract-presence',
+      'contract-input',
+      hostFile,
+      'sub.profileOwner !== undefined',
+      'sub.profileOwner != null'
+    ],
+    [
+      'contract-artwork-string',
+      'contract-input',
+      hostFile,
+      'projected.coverUrl = sub.coverUrl',
+      'projected.coverUrl = sub.coverUrl === "123" ? BigInt(sub.coverUrl) : sub.coverUrl'
+    ],
+    [
+      'coalescer-progress-rate',
+      'download-publication',
+      `${main}lib/ipc-coalescer.ts`,
+      'PROGRESS_IPC_INTERVAL_MS = 250',
+      'PROGRESS_IPC_INTERVAL_MS = 251'
+    ],
+    [
+      'coalescer-merge',
+      'download-publication',
+      `${main}lib/ipc-coalescer.ts`,
+      'options.merge(pending.has(key) ? pending.get(key) : undefined, value)',
+      'options.merge(undefined, value)'
+    ],
+    [
+      'coalescer-flush',
+      'download-publication',
+      `${main}lib/ipc-coalescer.ts`,
+      'options.emit(key, value)',
+      'options.emit(key, undefined)'
+    ],
+    [
+      'mcp-null-envelope',
+      'mcp-boundary',
+      `${main}mcp/server.ts`,
+      'result: result ?? null',
+      'result: result || null'
+    ],
+    ['mcp-error-cap', 'mcp-boundary', `${main}mcp/server.ts`, 'slice(0, 4000)', 'slice(0, 4001)'],
+    [
+      'mcp-error-sanitize',
+      'mcp-boundary',
+      `${main}mcp/server.ts`,
+      'sanitizeOutput(error.message).slice',
+      '(error.message).slice'
+    ],
+    [
+      'form-debounce',
+      'shared-form',
+      'packages/ui/src/components/subscription/subscription-form-dialog.tsx',
+      '}, 500)',
+      '}, 501)'
+    ],
+    [
+      'form-detection-sharing',
+      'shared-form',
+      'packages/ui/src/components/subscription/subscription-form-dialog.tsx',
+      'feedResolutionRef.current?.url === sourceUrl',
+      'false'
+    ],
+    [
+      'form-retained-quality',
+      'shared-form',
+      'packages/ui/src/components/subscription/subscription-form-dialog.tsx',
+      "(mode === 'edit' ? subscription?.downloadQuality : undefined) ?? defaultDownloadQuality",
+      'defaultDownloadQuality'
+    ],
+    [
+      'codec-populated-items',
+      'contract-codec',
+      'apps/desktop/src/renderer/src/transport/census/Subscription.model.ts',
+      'items: RpcMutableArray(DesktopSubscriptionItem).pipe(S.mutableKey)',
+      'items: S.Array(S.Never).pipe(S.mutableKey)'
+    ],
+    [
+      'edge-timer-reference',
+      'edge-expanded',
+      'packages/subscriptions-core-legacy/src/Host.driver.ts',
+      'const handle=after(()=>{dispatch(command.run)},ms);',
+      'const handle=after(()=>{dispatch(command.run)},ms);handle?.unref?.();'
+    ],
+    [
+      'edge-discarded-rejection',
+      'edge-expanded',
+      'packages/subscriptions-core-legacy/src/scheduler.ts',
+      'void runLegacyPromise(this.runtime,operation,legacyError)',
+      'void runLegacyPromise(this.runtime,operation,legacyError).catch(()=>{})'
+    ],
+    [
+      'edge-entropy-call',
+      'edge-expanded',
+      'packages/subscriptions-core-legacy/src/Host.driver.ts',
+      'sync(()=>Math.random())',
+      'sync(()=>0.25)'
+    ],
+    [
+      'edge-fetch-method',
+      'edge-expanded',
+      'packages/subscriptions-core-legacy/src/FeedHttp.driver.ts',
+      "method: 'GET'",
+      "method: 'POST'"
+    ],
+    [
+      'edge-fetch-signal-forwarding',
+      'edge-expanded',
+      'packages/subscriptions-core-legacy/src/FeedHttp.driver.ts',
+      'const signal = caller ? AbortSignal.any([timeoutSignal, caller]) : timeoutSignal',
+      'const signal = new AbortController().signal'
+    ],
+    [
+      'react-history-retention',
+      'renderer-react-cache',
+      `${renderer}pages/Subscriptions.tsx`,
+      'historyRequests.current.set(downloadId, request)',
+      'historyRequests.current.set(downloadId, request);request.then(()=>historyRequests.current.delete(downloadId))'
+    ],
+    [
+      'react-live-precedence',
+      'renderer-react-cache',
+      `${renderer}pages/Subscriptions.tsx`,
+      'status && !combined.has(id)',
+      'status'
+    ],
+    [
+      'react-initial-load',
+      'renderer-react',
+      `${renderer}app-layout.tsx`,
+      '    loadSubscriptions()',
+      '    void 0'
+    ],
+    [
+      'react-poll-cleanup',
+      'renderer-react',
+      `${renderer}pages/Subscriptions.tsx`,
+      'return () => window.clearInterval(timer)',
+      'return () => void timer'
+    ],
+    [
+      'parent-profile-subset',
+      'dialog-parents',
+      `${renderer}components/subscription/useProfileSubscribe.tsx`,
+      'autoDownload: data.autoDownload,',
+      'autoDownload: data.autoDownload, downloadQuality: data.downloadQuality,'
+    ],
+    [
+      'parent-picker-cancel',
+      'dialog-parents',
+      `${renderer}components/subscription/SubscriptionFormDialog.tsx`,
+      'return await ipcServices.fs.selectDirectory()',
+      'return (await ipcServices.fs.selectDirectory()) || "/wrong"'
+    ],
+    [
+      'parent-docs-link',
+      'dialog-parents',
+      `${renderer}components/subscription/SubscriptionFormDialog.tsx`,
+      'https://vidbee.org/docs/rss/',
+      'https://vidbee.org/wrong/'
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)
+mutations.push(
+  ...[
+    [
+      'profile-complete-state',
+      'profile-expanded',
+      profileFile,
+      "mapped.state !== 'complete'",
+      'true'
+    ],
+    [
+      'profile-missing-category',
+      'profile-expanded',
+      profileFile,
+      "result.categoryErrors[category] = 'error'",
+      "result.categoryErrors[category] = 'auth-required'"
+    ],
+    [
+      'profile-instagram-unselected',
+      'profile-expanded',
+      profileFile,
+      '!categories.includes(summary.category)',
+      'false'
+    ],
+    [
+      'profile-highlight-version',
+      'profile-expanded',
+      profileFile,
+      'item.sourceVersion ?? String(item.assetCount)',
+      'String(item.assetCount)'
+    ],
+    ['profile-retry-delay', 'profile-expanded', profileFile, '15 * 60 * 1000', '16 * 60 * 1000'],
+    [
+      'profile-thumbnail-omission',
+      'profile-expanded',
+      profileFile,
+      '...(item.thumbnail ? { thumbnail: item.thumbnail } : {})',
+      '...({ thumbnail: item.thumbnail })'
+    ],
+    [
+      'grid-gap',
+      'grid',
+      'packages/ui/src/components/ui/subscription-virtual-grid.tsx',
+      'const GRID_GAP = 16',
+      'const GRID_GAP = 17'
+    ],
+    [
+      'grid-observer-cleanup',
+      'grid',
+      'packages/ui/src/components/ui/subscription-virtual-grid.tsx',
+      'return () => observer.disconnect()',
+      'return () => void observer'
+    ],
+    [
+      'grid-range-clamp',
+      'grid',
+      'packages/ui/src/components/ui/subscription-virtual-grid.tsx',
+      'Math.min(entries.length, ((rows.at(-1)?.index ?? -1) + 1) * columns)',
+      '((rows.at(-1)?.index ?? -1) + 1) * columns'
+    ],
+    [
+      'parent-edit-url-subset',
+      'dialog-parents',
+      `${renderer}pages/Subscriptions.tsx`,
+      'updatePayload.platform = resolved.platform',
+      'updatePayload.platform = resolved.platform; updatePayload.profileOwner = resolved.profileOwner'
+    ],
+    [
+      'parent-edit-preferences',
+      'dialog-parents',
+      `${renderer}pages/Subscriptions.tsx`,
+      'downloadQuality: data.downloadQuality,',
+      'downloadQuality: undefined,'
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)
+mutations.push(
+  ...[
+    [
+      'kernel-undefined-interval',
+      'kernel-input',
+      kernel,
+      'if (checkIntervalMs !== undefined) update.checkIntervalMs = checkIntervalMs ?? undefined;',
+      'update.checkIntervalMs = checkIntervalMs ?? undefined;'
+    ],
+    [
+      'kernel-global-undefined-strip',
+      'kernel-input',
+      kernel,
+      'const { checkIntervalMs, ...rest } = patch;',
+      'const { checkIntervalMs, ...rest } = Object.fromEntries(Object.entries(patch).filter(([,v])=>v!==undefined));'
+    ],
+    [
+      'kernel-retained-preferences',
+      'kernel-input',
+      kernel,
+      'const update: F.StoredSubscriptionPatch = rest;',
+      'const update: F.StoredSubscriptionPatch = {...rest, downloadQuality: undefined};'
+    ],
+    [
+      'codec-interval-null',
+      'contract-codec',
+      'apps/desktop/src/renderer/src/transport/census/Subscription.model.ts',
+      'checkIntervalMs: S.NullOr(RpcFinite).pipe(RpcOptional)',
+      'checkIntervalMs: RpcFinite.pipe(RpcOptional)'
+    ],
+    ['renderer-update-before-ack', 'renderer-react', storeFile, 'if (updated) {', 'if (false) {'],
+    [
+      'renderer-load-failure-recovery',
+      'renderer-react',
+      storeFile,
+      "logger.error('Failed to load subscriptions:', error)",
+      "logger.error('Changed list failure:', error)"
+    ],
+    [
+      'kernel-feed-check-notification',
+      'kernel-lifecycle',
+      kernel,
+      'const checkSubscription = Effect.fnUntraced(function* (id: string) {',
+      'const checkSubscription = Effect.fnUntraced(function* (id: string) { yield* changed;'
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)
+mutations.push(
+  ...[
+    [
+      'react-cancelled-window',
+      'renderer-react-cache',
+      `${renderer}pages/Subscriptions.tsx`,
+      'if (cancelled) {',
+      'if (false) {'
+    ],
+    [
+      'react-copy-toast',
+      'renderer-react-cache',
+      `${renderer}pages/Subscriptions.tsx`,
+      "toast.success(t('notifications.urlCopied'))",
+      "toast.error(t('notifications.urlCopied'))"
+    ],
+    [
+      'react-queue-false',
+      'renderer-react-cache',
+      `${renderer}pages/Subscriptions.tsx`,
+      'if (queued) {',
+      'if (true) {'
+    ],
+    [
+      'codec-minus-zero',
+      'contract-codec',
+      'apps/desktop/src/renderer/src/transport/RpcObservation.model.ts',
+      'Object.is(value, -0)',
+      'false'
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)
+mutations.push({
+  id: 'profile-controller-cleanup',
+  probe: 'kernel-lifecycle',
+  file: kernel,
+  from: 'MutableHashMap.remove(controllers, sub.id);',
+  to: 'void controllers;'
+})
+mutations.push(
+  ...[
+    [
+      'renderer-shared-invocations',
+      'renderer-react',
+      storeFile,
+      'export const updateSubscriptionAtom = atom(\n  null,\n  async (_get, set, update: { id: string; data: SubscriptionUpdatePayload }) => {\n    const updated = await ipcServices.subscriptions.update(update.id, update.data)',
+      'let sharedUpdate; export const updateSubscriptionAtom = atom(\n null,\n async (_get,set,update: {id:string;data:SubscriptionUpdatePayload})=>{\n const updated=await (sharedUpdate ??= ipcServices.subscriptions.update(update.id,update.data))'
+    ],
+    [
+      'renderer-serialized-invocations',
+      'renderer-react',
+      storeFile,
+      'export const updateSubscriptionAtom = atom(\n  null,\n  async (_get, set, update: { id: string; data: SubscriptionUpdatePayload }) => {\n    const updated = await ipcServices.subscriptions.update(update.id, update.data)',
+      'let updateTail=Promise.resolve(); export const updateSubscriptionAtom = atom(\n null,\n async (_get,set,update: {id:string;data:SubscriptionUpdatePayload})=>{\n const updated=await (updateTail=updateTail.then(()=>ipcServices.subscriptions.update(update.id,update.data)))'
+    ],
+    [
+      'renderer-stale-suppression',
+      'renderer-react',
+      storeFile,
+      'export const loadSubscriptionsAtom = atom(null, async (get, set) => {\n  try {\n    const subscriptions = await ipcServices.subscriptions.list()',
+      'let serial=0; export const loadSubscriptionsAtom = atom(null, async (get, set) => {\n  const current=++serial; try {\n    const subscriptions = await ipcServices.subscriptions.list(); if(current!==serial)return'
+    ],
+    [
+      'codec-broad-view',
+      'contract-codec',
+      'apps/desktop/src/renderer/src/transport/census/Subscription.model.ts',
+      'S.Union([DesktopSubscription, DesktopSubscriptionMutation])',
+      'S.Union([DesktopSubscription, DesktopSubscriptionMutation,S.Unknown])'
+    ],
+    [
+      'legacy-narrow-null',
+      'create-update',
+      serviceFile,
+      'return projectSubscriptionForRenderer(updated)',
+      'const result=projectSubscriptionForRenderer(updated);if(result.downloadDirectory===null)throw new Error("Narrow directory");return result'
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)
+mutations.push(
+  ...[
+    [
+      'form-failed-resolution-cache',
+      'form-races',
+      'packages/ui/src/components/subscription/subscription-form-dialog.tsx',
+      'feedResolutionRef.current = null\n        }',
+      'void 0\n        }'
+    ],
+    [
+      'form-stale-detection',
+      'form-races',
+      'packages/ui/src/components/subscription/subscription-form-dialog.tsx',
+      'if (!cancelled) {',
+      'if (true) {'
+    ],
+    [
+      'form-reopen-cache',
+      'form-races',
+      'packages/ui/src/components/subscription/subscription-form-dialog.tsx',
+      'initializedFormRef.current = null',
+      'void initializedFormRef.current'
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)
+mutations.push(
+  ...[
+    [
+      'http-body-limit',
+      'surface-body',
+      `${main}local-api.ts`,
+      'maxBytes = 64 * 1024',
+      'maxBytes = 128 * 1024'
+    ],
+    [
+      'http-empty-body',
+      'surface-body',
+      `${main}local-api.ts`,
+      'return resolve({})',
+      'return resolve(null)'
+    ],
+    [
+      'http-parser-message',
+      'surface-body',
+      `${main}local-api.ts`,
+      "new Error('Request body too large')",
+      "new Error('Changed body limit message')"
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)
+mutations.push(
+  ...[
+    [
+      'forced-through-scheduler',
+      'scheduler',
+      kernel,
+      '        refreshAll,\n        refreshOne,',
+      '        refreshAll: () => scheduler.triggerNow(),\n        refreshOne,'
+    ],
+    ['second-desktop-owner', 'remove-lifecycle', hostFile, '  if (api) {', '  if (false) {'],
+    [
+      'update-items-dropped',
+      'create-update',
+      serviceFile,
+      'const normalized: SubscriptionUpdatePayload = { ...updates }',
+      'const normalized: SubscriptionUpdatePayload = { ...updates }; delete normalized.items'
+    ],
+    ['missing-update-null', 'create-update', serviceFile, 'return undefined', 'return null'],
+    [
+      'kernel-undefined-to-null',
+      'kernel-input',
+      kernel,
+      'if (checkIntervalMs !== undefined) update.checkIntervalMs = checkIntervalMs ?? undefined;',
+      'update.checkIntervalMs = checkIntervalMs ?? null;'
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)
+mutations.push(
+  ...[
+    [
+      'codec-closed-list-dto',
+      'contract-codec',
+      'apps/desktop/src/renderer/src/transport/census/Subscription.rpc.ts',
+      'RpcObserved(M.DesktopSubscriptionList)',
+      'S.Array(S.Struct({id:S.String}))'
+    ],
+    [
+      'codec-completion-envelope',
+      'contract-codec',
+      'apps/desktop/src/renderer/src/transport/census/Subscription.rpc.ts',
+      'Completion({ success: RpcObserved(M.DesktopSubscriptionList), error: SubscriptionOperationError })',
+      'RpcObserved(M.DesktopSubscriptionList)'
+    ]
+  ].map(([id, probe, file, from, to]) => ({ id, probe, file, from, to }))
+)

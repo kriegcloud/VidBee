@@ -49,12 +49,45 @@ expected behavior. `--probe <name>` runs one group for diagnosis.
 | consumer | Actual CLI RSS dispatch and zero client calls; extension source census for direct subscription routes |
 | edge-process | Six existing pinned-Node real-provider fixtures: method ledger, referenced timers, discarded rejection, request/body cancellation and finalizer precedence |
 
-Tests use actual complete modules except the explicit entrypoint publication and
-startup adapters, which extract actual source statements to avoid booting unrelated
-capabilities. The source component host is a controlled hook scheduler, not a
-React DOM renderer. Dialog caller labels exercise the shared wrapper twice; they
-do not prove the actual two composed DOM mounts. Profile network/process/queue
-owners are injected. Core/store cases use existing synthetic package fixtures.
+The original controlled-hook and extracted-effect observers stay frozen. The
+continuation adds real React DOM, Jotai Provider and StrictMode execution of the
+actual AppLayout, page, history component, desktop wrapper, profile hook and
+shared form. UI primitives and unrelated capability owners are controlled hosts;
+subscription algorithms and hooks execute unchanged. `dialog-parents` executes
+the actual Subscriptions and DownloadDialog parent functions. `grid` executes the
+actual shared grid and installed TanStack virtualizer with controlled resize and
+geometry primitives. The packaged run additionally uses the actual compiled
+widgets and native Linux chooser.
+
+| Additional observer | Evidence |
+| --- | --- |
+| scheduler | Actual native/legacy graph: forced passes, per-ID re-entry/sharing, scheduler running/pending/stop, leadership, due rules and dedupe |
+| persistence | Complete supplied-Drizzle scenario, errors, list/profile limits, logger/preparation/re-entry, transaction and rollback corpus |
+| kernel-lifecycle | Held feed/profile checks through stop/removal, controller cleanup, link batches through stop and concurrent manual admissions |
+| errors | Native missing/category/host/duplicate texts, original driver identities and fetch/mark/log/final-write exits |
+| contract-input / kernel-input | Every projector optional scalar/presence field and native patch interpretation, including undefined interval and retained preferences |
+| download-publication | Actual download event wiring and keyed coalescer: latest progress, appended logs, rates, clear and terminal flush order |
+| mcp-boundary | Actual MCP server envelopes, resources, all nine tool callback results, sanitization, truncation and fallback errors |
+| edge-expanded | Real Node children: referenced handles, discarded rejection identity, entropy/date calls and feed request/body/pre-abort/timeout settlement |
+| contract-codec | Populated IR1 projection, real SQL immediate versus reread, broad type-side identity and encoded-side negative, all authored undefined fields, dense arrays, retained numbers, all eight declared RPCs through selected JSON codecs |
+| renderer-react | Actual AppLayout/page independent startup, failure/event/poll recovery, reverse completion, caller-specific acknowledgement/failure, pending teardown, StrictMode and remount |
+| renderer-react-cache | Actual history component success/null/error retention, window cleanup, remount, live precedence, queue/open/copy outcomes and toasts |
+| shared-form / form-races | Actual shared form defaults, retained preferences, 500ms detection/save sharing, duplicate save guard, rejected detection retry, close/reopen and stale detection |
+| dialog-parents | Both actual parents, picker outcomes/docs, duplicate recognition, successful dismissal, edit/reopen, URL field subset and detached post-save refresh |
+| grid | Responsive geometry, visible ranges, row content, resize cleanup and remount with actual virtualizer |
+| availability | Executable mounted-RPC/export/path inventory; proposed owner entrypoint and disposal are absent |
+| surface-body | Actual HTTP readable streams: empty, chunked, malformed, null/scalar, byte limit and stream failure boundaries |
+
+`coverage.json` maps every named section-12 observation and implementation gate,
+including IR1/IR2, to recordings, mutation IDs or an explicit current-build
+absence and its prerequisite. Supplied persistence expectations are split by
+scenario and limit field to retain readable fixtures below the existing file-size
+limit. The worker reconstructs the identical retained graph; no observations are
+normalized by that split. Availability, mount and export inventories are immutable
+baseline evidence and are reported for the candidate, but are informational rather
+than parity requirements: adding the proposed services and RPC mounts must be
+permitted. Every consumer value, error, side effect, codec path and ordering
+observation remains in the comparison.
 
 Mutations are in-memory source transforms. Every transform must match, alter
 observed behavior and be followed by a pristine positive control. Application
@@ -63,17 +96,46 @@ mutation; an absent mutation proof is not implied by another passing case.
 
 The packaged runner stages observer/fixture inputs on disk under `.cache/goldens`,
 then enters the same empty-root boundary. A private `/tmp/checkout` bind alias
-avoids the existing vendored filename-trimming defect on long dotted paths; it
-contains no host `/tmp` copy. It runs all 18 unchanged subscription goldens
-(including physical-profile restart), plus `packaged-observe.mjs`: seven actual
-legacy invokes, a new completed RSS response after disabled creation, populated
-null-directory update, missing update, deduped refresh, queue no-op and removal.
-The worker rejects missing or host namespace metadata before creating its fixture server or connecting CDP. The runner deletes its staged observer checkout inside containment after each run, retaining raw run evidence without polluting root test discovery. The parent verifies the complete build before and after, and never follows a
-candidate-controlled scratch path on the host. Raw evidence stays in scratch.
+avoids the existing vendored filename-trimming defect on long dotted paths.
+Only the disposable launcher selects X11 over its owned Xvfb, enabling actual
+native chooser cancellation and clipboard observation. The archive and application
+source remain read-only. The synthetic profile hostname maps to refused private
+loopback, and the existing DNS audit is unchanged.
 
-This is Linux local proof. Physical dialogs/clipboard/window manager, other
-platforms, authenticated profile mapping and live extraction remain unavailable.
-New RPC/stream/token/cut/registration recovery and broad-result validation are
-candidate implementation gates: they do not exist in this current build.
-The lane handoff maps incomplete behavioral branches separately; this README
-must not be read as acceptance of every section-12 obligation.
+It compares all 18 existing subscription goldens, including physical-profile
+restart, the original exact seven-invoke/notification fixture, and the expanded
+fixture: completed new feed/all responses, retained edits/reopen, enabled toggles,
+both real dialog mounts, native directory cancellation in each, real X11 clipboard,
+compiled link/documentation calls through a PID-verified owned-main shell primitive,
+actual attached history statuses,
+offline profile failure and held refresh during removal and renderer reload.
+Successful refresh claims require both a new completed fixture response and
+persisted policy results. The same-ID manual-feed scenario waits out the actual
+30-second dedupe window. No up-to-date row alone is counted as a new fetch.
+
+The worker rejects missing or host namespace metadata before opening its server
+or CDP. The runner deletes its staged checkout inside containment after every run,
+retaining raw evidence without contaminating root test discovery. Parent build
+manifest checks cover every selected build entry before and after execution.
+
+The current census contains eight subscription declarations, but the actual
+DesktopRpcs mount contains zero subscription procedures. New subscription token,
+cut, registration/replacement/terminal behavior, the proposed one-owner binding
+and disposal, candidate strict closure, phase-10 replacement and new transport
+coexistence are therefore unavailable on this build. The inventory lists exactly
+what must exist before each can be exercised. Existing foundation generic tests
+are not relabelled as subscription integration proof.
+
+This is Linux local source/package proof. The private X11 chooser and clipboard
+are tested; the owner's physical desktop, other operating systems, successful
+authenticated profile extraction, external browser UI and physical notifications
+require separate authorized environments. See `coverage.json` and the lane handoff
+for precise evidence and prerequisites.
+
+The owned-main inspector replaces only `shell.openExternal` during the expanded
+fixture and restores it before app teardown. This records actual compiled
+renderer/IPC/main dispatch arguments and multiplicity without claiming a physical
+browser launch. Two real-browser attempts are retained as unavailable-environment
+evidence. Every mutation receipt names changed case indexes/labels and the first
+changed paths; these are diagnostics over the complete ordered comparison, not
+a reduced acceptance predicate.

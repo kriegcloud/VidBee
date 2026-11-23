@@ -1,0 +1,295 @@
+[
+  {
+    "case": "forced-overlap-held",
+    "aDone": false,
+    "bDone": false,
+    "trace": [
+      "array",
+      [
+        ["array", ["list"]],
+        ["array", ["list"]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["fetch-held"]]
+      ]
+    ]
+  },
+  {
+    "case": "forced-overlap-done",
+    "aDone": true,
+    "bDone": true,
+    "trace": [
+      "array",
+      [
+        ["array", ["list"]],
+        ["array", ["list"]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["fetch-held"]],
+        ["array", ["replace", "sub", ["array", []]]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "up-to-date"],
+                ["lastSuccessAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "reentry-and-no-stale-registration",
+    "trace": [
+      "array",
+      [
+        ["array", ["get-prefix", "sub"]],
+        ["array", ["get-prefix", "sub"]],
+        ["array", ["get", "sub"]],
+        ["array", ["nested-returned"]],
+        ["array", ["get", "sub"]],
+        ["array", ["outer-returned"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["fetch", "https://fixture.invalid/feed"]],
+        ["array", ["fetch", "https://fixture.invalid/feed"]],
+        ["array", ["replace", "sub", ["array", []]]],
+        ["array", ["replace", "sub", ["array", []]]],
+        ["array", ["get-prefix", "sub"]],
+        ["array", ["get", "sub"]],
+        ["array", ["get-prefix", "sub"]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "up-to-date"],
+                ["lastSuccessAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "up-to-date"],
+                ["lastSuccessAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["get-prefix", "sub"]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["fetch", "https://fixture.invalid/feed"]],
+        ["array", ["replace", "sub", ["array", []]]],
+        ["array", ["get-prefix", "sub"]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "up-to-date"],
+                ["lastSuccessAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "scheduler",
+    "stopHeld": false,
+    "trace": [
+      "array",
+      [
+        ["array", ["after", ["number", "0"]]],
+        ["array", ["all", ["number", "1"]]],
+        ["array", ["overlap-acknowledged", ["number", "1"]]],
+        ["array", ["all", ["number", "2"]]],
+        ["array", ["after", ["number", "500"]]],
+        ["array", ["after-first", ["number", "2"]]],
+        ["array", ["one", "same"]],
+        [
+          "array",
+          [
+            "log",
+            "info",
+            "scheduler: dropping triggerNow within dedupe window",
+            ["object", [["subscriptionId", "same"], ["ageMs", ["number", "0"]]]]
+          ]
+        ],
+        ["array", ["dedupe-returned", false, true]],
+        ["array", ["one", "same"]],
+        ["array", ["clear", ["number", "2"]]]
+      ]
+    ]
+  },
+  {
+    "case": "scheduler",
+    "stopHeld": true,
+    "trace": [
+      "array",
+      [
+        ["array", ["after", ["number", "0"]]],
+        ["array", ["all", ["number", "1"]]],
+        ["array", ["overlap-acknowledged", ["number", "1"]]],
+        ["array", ["stopped-held"]],
+        ["array", ["stale-tick-invoked"]],
+        ["array", ["after-first", ["number", "1"]]],
+        ["array", ["one", "same"]],
+        [
+          "array",
+          [
+            "log",
+            "info",
+            "scheduler: dropping triggerNow within dedupe window",
+            ["object", [["subscriptionId", "same"], ["ageMs", ["number", "0"]]]]
+          ]
+        ],
+        ["array", ["dedupe-returned", false, true]],
+        ["array", ["one", "same"]]
+      ]
+    ]
+  },
+  {
+    "case": "force-due-disabled",
+    "ordinary": ["array", [["array", ["list"]]]],
+    "forced": [
+      "array",
+      [
+        ["array", ["list"]],
+        ["array", ["list"]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["fetch", "https://fixture.invalid/feed"]],
+        ["array", ["replace", "sub", ["array", []]]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "up-to-date"],
+                ["lastSuccessAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  }
+]

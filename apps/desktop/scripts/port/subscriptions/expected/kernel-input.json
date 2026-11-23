@@ -1,0 +1,5258 @@
+[
+  {
+    "field": "title",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", ["undefined"]],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["title", ["undefined"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "title",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", null],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["title", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "title",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", false],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["title", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "title",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", ["number", "0"]],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["title", ["number", "0"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "title",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", ""],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["title", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "title",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", ["number", "-0"]],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["title", ["number", "-0"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "title",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", ["number", "NaN"]],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["title", ["number", "NaN"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "title",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "future-value"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["title", "future-value"]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "sourceUrl",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", ["undefined"]],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["sourceUrl", ["undefined"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "sourceUrl",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", null],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["sourceUrl", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "sourceUrl",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", false],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["sourceUrl", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "sourceUrl",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", ["number", "0"]],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["sourceUrl", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "sourceUrl",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", ""],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["sourceUrl", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "sourceUrl",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", ["number", "-0"]],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["sourceUrl", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "sourceUrl",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", ["number", "NaN"]],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["sourceUrl", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "sourceUrl",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "future-value"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["sourceUrl", "future-value"]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "feedUrl",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", ["undefined"]],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["feedUrl", ["undefined"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "feedUrl",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", null],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["feedUrl", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "feedUrl",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", false],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["feedUrl", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "feedUrl",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", ["number", "0"]],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["feedUrl", ["number", "0"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "feedUrl",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", ""],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["feedUrl", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "feedUrl",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", ["number", "-0"]],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["feedUrl", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "feedUrl",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", ["number", "NaN"]],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["feedUrl", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "feedUrl",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "future-value"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["duplicate", "future-value", "sub"]],
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["feedUrl", "future-value"]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "platform",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", ["undefined"]],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["platform", ["undefined"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "platform",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", null],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["platform", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "platform",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", false],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["platform", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "platform",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", ["number", "0"]],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["platform", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "platform",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", ""],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["platform", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "platform",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", ["number", "-0"]],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["platform", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "platform",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", ["number", "NaN"]],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["platform", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "platform",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "future-value"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["platform", "future-value"]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "keywords",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["undefined"]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["keywords", ["undefined"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "keywords",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", null],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["keywords", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "keywords",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", false],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["keywords", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "keywords",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["number", "0"]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["keywords", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "keywords",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ""],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["keywords", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "keywords",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["number", "-0"]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["keywords", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "keywords",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["number", "NaN"]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["keywords", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "keywords",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", "future-value"],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["keywords", "future-value"]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "tags",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["undefined"]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["tags", ["undefined"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "tags",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", null],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["tags", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "tags",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", false],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["tags", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "tags",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["number", "0"]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["tags", ["number", "0"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "tags",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ""],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["tags", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "tags",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["number", "-0"]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["tags", ["number", "-0"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "tags",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["number", "NaN"]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["tags", ["number", "NaN"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "tags",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", "future-value"],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["tags", "future-value"]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "onlyDownloadLatest",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", ["undefined"]],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["onlyDownloadLatest", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "onlyDownloadLatest",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", null],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["onlyDownloadLatest", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "onlyDownloadLatest",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["onlyDownloadLatest", false]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "onlyDownloadLatest",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", ["number", "0"]],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["onlyDownloadLatest", ["number", "0"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "onlyDownloadLatest",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", ""],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["onlyDownloadLatest", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "onlyDownloadLatest",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", ["number", "-0"]],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["onlyDownloadLatest", ["number", "-0"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "onlyDownloadLatest",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", ["number", "NaN"]],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["onlyDownloadLatest", ["number", "NaN"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "onlyDownloadLatest",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", "future-value"],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["onlyDownloadLatest", "future-value"]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "autoDownload",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", ["undefined"]],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["autoDownload", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "autoDownload",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", null],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["autoDownload", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "autoDownload",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", false],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["autoDownload", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "autoDownload",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", ["number", "0"]],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["autoDownload", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "autoDownload",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", ""],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["autoDownload", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "autoDownload",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", ["number", "-0"]],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["autoDownload", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "autoDownload",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", ["number", "NaN"]],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["autoDownload", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "autoDownload",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", "future-value"],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["autoDownload", "future-value"]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadType",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadType", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadType", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadType",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadType", null]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadType", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadType",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadType", false]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadType", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadType",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadType", ["number", "0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadType", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadType",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadType", ""]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadType", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadType",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadType", ["number", "-0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadType", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadType",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadType", ["number", "NaN"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadType", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadType",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadType", "future-value"]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadType", "future-value"]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadQuality",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadQuality", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadQuality", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadQuality",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadQuality", null]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadQuality", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadQuality",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadQuality", false]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadQuality", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadQuality",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadQuality", ["number", "0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadQuality", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadQuality",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadQuality", ""]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadQuality", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadQuality",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadQuality", ["number", "-0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadQuality", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadQuality",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadQuality", ["number", "NaN"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["downloadQuality", ["number", "NaN"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadQuality",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadQuality", "future-value"]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadQuality", "future-value"]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadContainer",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadContainer", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadContainer", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadContainer",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadContainer", null]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadContainer", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadContainer",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadContainer", false]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadContainer", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadContainer",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadContainer", ["number", "0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["downloadContainer", ["number", "0"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadContainer",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadContainer", ""]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadContainer", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadContainer",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadContainer", ["number", "-0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["downloadContainer", ["number", "-0"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadContainer",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadContainer", ["number", "NaN"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["downloadContainer", ["number", "NaN"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadContainer",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadContainer", "future-value"]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadContainer", "future-value"]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadDirectory",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadDirectory", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadDirectory", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadDirectory",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadDirectory", null]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadDirectory", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadDirectory",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadDirectory", false]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadDirectory", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadDirectory",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadDirectory", ["number", "0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["downloadDirectory", ["number", "0"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadDirectory",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadDirectory", ""]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["downloadDirectory", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "downloadDirectory",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadDirectory", ["number", "-0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["downloadDirectory", ["number", "-0"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadDirectory",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadDirectory", ["number", "NaN"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            ["object", [["downloadDirectory", ["number", "NaN"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "downloadDirectory",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["downloadDirectory", "future-value"]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["downloadDirectory", "future-value"]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "namingTemplate",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["namingTemplate", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["namingTemplate", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "namingTemplate",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["namingTemplate", null]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["namingTemplate", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "namingTemplate",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["namingTemplate", false]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["namingTemplate", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "namingTemplate",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["namingTemplate", ["number", "0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["namingTemplate", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "namingTemplate",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["namingTemplate", ""]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["namingTemplate", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "namingTemplate",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["namingTemplate", ["number", "-0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["namingTemplate", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "namingTemplate",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["namingTemplate", ["number", "NaN"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["namingTemplate", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "namingTemplate",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["namingTemplate", "future-value"]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["namingTemplate", "future-value"]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "enabled",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", ["undefined"]],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["enabled", ["undefined"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "enabled",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", null],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["enabled", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "enabled",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", false],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["enabled", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "enabled",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", ["number", "0"]],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["enabled", ["number", "0"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "enabled",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", ""],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["enabled", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "enabled",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", ["number", "-0"]],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["enabled", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "enabled",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", ["number", "NaN"]],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["enabled", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "enabled",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", "future-value"],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["enabled", "future-value"]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "categories",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["undefined"]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["categories", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "categories",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", null],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["categories", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "categories",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", false],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["categories", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "categories",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["number", "0"]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["categories", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "categories",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ""],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["categories", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "categories",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["number", "-0"]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["categories", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "categories",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["number", "NaN"]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["categories", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "categories",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["nextCheckAt", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [["categories", ["array", []]], ["nextCheckAt", ["undefined"]]]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "profileOwner",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["profileOwner", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["profileOwner", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "profileOwner",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["profileOwner", null]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["profileOwner", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "profileOwner",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["profileOwner", false]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["profileOwner", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "profileOwner",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["profileOwner", ["number", "0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["profileOwner", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "profileOwner",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["profileOwner", ""]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["profileOwner", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "profileOwner",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["profileOwner", ["number", "-0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["profileOwner", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "profileOwner",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["profileOwner", ["number", "NaN"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["profileOwner", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "profileOwner",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["profileOwner", "future-value"]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["profileOwner", "future-value"]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "sourceKind",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", ["undefined"]],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["sourceKind", ["undefined"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "sourceKind",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", null],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["sourceKind", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "sourceKind",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", false],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["sourceKind", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "sourceKind",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", ["number", "0"]],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["sourceKind", ["number", "0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "sourceKind",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", ""],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["sourceKind", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "sourceKind",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", ["number", "-0"]],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["sourceKind", ["number", "-0"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "sourceKind",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", ["number", "NaN"]],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["sourceKind", ["number", "NaN"]]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "sourceKind",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "future-value"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          ["update", "sub", ["object", [["sourceKind", "future-value"]]]]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "checkIntervalMs",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [["array", ["get", "sub"]], ["array", ["update", "sub", ["object", []]]]]
+    ]
+  },
+  {
+    "field": "checkIntervalMs",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["checkIntervalMs", ["undefined"]],
+        ["nextCheckAt", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["checkIntervalMs", ["undefined"]],
+                ["nextCheckAt", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "checkIntervalMs",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["checkIntervalMs", false],
+        ["nextCheckAt", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [["checkIntervalMs", false], ["nextCheckAt", ["undefined"]]]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "checkIntervalMs",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["checkIntervalMs", ["number", "0"]],
+        ["nextCheckAt", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["checkIntervalMs", ["number", "0"]],
+                ["nextCheckAt", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "checkIntervalMs",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["checkIntervalMs", ""],
+        ["nextCheckAt", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [["checkIntervalMs", ""], ["nextCheckAt", ["undefined"]]]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "checkIntervalMs",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["checkIntervalMs", ["number", "-0"]],
+        ["nextCheckAt", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["checkIntervalMs", ["number", "-0"]],
+                ["nextCheckAt", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "checkIntervalMs",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["checkIntervalMs", ["number", "NaN"]],
+        ["nextCheckAt", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["checkIntervalMs", ["number", "NaN"]],
+                ["nextCheckAt", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "checkIntervalMs",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["array", []]],
+        ["checkIntervalMs", "future-value"],
+        ["nextCheckAt", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["checkIntervalMs", "future-value"],
+                ["nextCheckAt", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "field": "items",
+    "input": ["undefined"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["undefined"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["items", ["undefined"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "items",
+    "input": null,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", null]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["items", null]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "items",
+    "input": false,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", false]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["items", false]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "items",
+    "input": ["number", "0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["number", "0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["items", ["number", "0"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "items",
+    "input": "",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ""]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["items", ""]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "items",
+    "input": ["number", "-0"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["number", "-0"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["items", ["number", "-0"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "items",
+    "input": ["number", "NaN"],
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", ["number", "NaN"]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["items", ["number", "NaN"]]]]]]
+      ]
+    ]
+  },
+  {
+    "field": "items",
+    "input": "future-value",
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "10"]],
+        ["updatedAt", ["number", "10"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["items", "future-value"]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["update", "sub", ["object", [["items", "future-value"]]]]]
+      ]
+    ]
+  }
+]

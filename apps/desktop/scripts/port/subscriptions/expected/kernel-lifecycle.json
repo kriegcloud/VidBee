@@ -1,0 +1,527 @@
+[
+  {
+    "case": "held-check",
+    "kind": "feed",
+    "action": "stop",
+    "settled": false,
+    "trace": ["array", [["array", ["feed-fetch"]]]],
+    "store": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "settled-check",
+    "kind": "feed",
+    "action": "stop",
+    "trace": [
+      "array",
+      [
+        ["array", ["feed-fetch"]],
+        ["array", ["admission", "a"]],
+        ["array", ["changed"]]
+      ]
+    ],
+    "store": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        [
+          "array",
+          [
+            "replace",
+            "sub",
+            [
+              "array",
+              [
+                [
+                  "object",
+                  [
+                    ["id", "a"],
+                    ["url", "https://fixture.invalid/a"],
+                    ["title", "A"],
+                    ["publishedAt", ["number", "1577836800000"]],
+                    ["thumbnail", ["undefined"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["mark", "sub", "a", "task"]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "up-to-date"],
+                ["lastSuccessAt", ["number", "1000"]],
+                ["lastError", ["undefined"]],
+                ["latestVideoTitle", "A"],
+                ["latestVideoPublishedAt", ["number", "1577836800000"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "exists": true
+  },
+  {
+    "case": "stop-context-survives",
+    "kind": "feed",
+    "title": "After stop"
+  },
+  {
+    "case": "held-check",
+    "kind": "feed",
+    "action": "remove",
+    "settled": false,
+    "trace": ["array", [["array", ["feed-fetch"]], ["array", ["changed"]]]],
+    "store": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["remove", "sub"]]
+      ]
+    ]
+  },
+  {
+    "case": "settled-check",
+    "kind": "feed",
+    "action": "remove",
+    "trace": [
+      "array",
+      [
+        ["array", ["feed-fetch"]],
+        ["array", ["changed"]],
+        ["array", ["admission", "a"]],
+        ["array", ["changed"]]
+      ]
+    ],
+    "store": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["remove", "sub"]],
+        [
+          "array",
+          [
+            "replace",
+            "sub",
+            [
+              "array",
+              [
+                [
+                  "object",
+                  [
+                    ["id", "a"],
+                    ["url", "https://fixture.invalid/a"],
+                    ["title", "A"],
+                    ["publishedAt", ["number", "1577836800000"]],
+                    ["thumbnail", ["undefined"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["mark", "sub", "a", "task"]],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "up-to-date"],
+                ["lastSuccessAt", ["number", "1000"]],
+                ["lastError", ["undefined"]],
+                ["latestVideoTitle", "A"],
+                ["latestVideoPublishedAt", ["number", "1577836800000"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "exists": false
+  },
+  {
+    "case": "held-check",
+    "kind": "profile",
+    "action": "stop",
+    "settled": false,
+    "trace": [
+      "array",
+      [["array", ["changed"]], ["array", ["profile-fetch", false]]]
+    ],
+    "store": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "settled-check",
+    "kind": "profile",
+    "action": "stop",
+    "trace": [
+      "array",
+      [
+        ["array", ["changed"]],
+        ["array", ["profile-fetch", false]],
+        ["array", ["admission", "posts:p"]],
+        ["array", ["changed"]]
+      ]
+    ],
+    "store": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "merge",
+            "sub",
+            [
+              "array",
+              [
+                [
+                  "object",
+                  [
+                    ["id", "posts:p"],
+                    ["url", "https://fixture.invalid/p"],
+                    ["title", "P"],
+                    ["publishedAt", ["number", "1000"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["mark", "sub", "posts:p", "task"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "up-to-date"],
+                ["lastError", ["undefined"]],
+                ["nextCheckAt", ["number", "10801000"]],
+                ["lastSuccessAt", ["number", "1000"]],
+                ["latestVideoTitle", "P"],
+                ["latestVideoPublishedAt", ["number", "1000"]]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "exists": true
+  },
+  {
+    "case": "stop-context-survives",
+    "kind": "profile",
+    "title": "After stop"
+  },
+  {
+    "case": "held-check",
+    "kind": "profile",
+    "action": "remove",
+    "settled": false,
+    "trace": [
+      "array",
+      [
+        ["array", ["changed"]],
+        ["array", ["profile-fetch", false]],
+        ["array", ["abort", "AbortError"]],
+        ["array", ["changed"]]
+      ]
+    ],
+    "store": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["remove", "sub"]]
+      ]
+    ]
+  },
+  {
+    "case": "settled-check",
+    "kind": "profile",
+    "action": "remove",
+    "trace": [
+      "array",
+      [
+        ["array", ["changed"]],
+        ["array", ["profile-fetch", false]],
+        ["array", ["abort", "AbortError"]],
+        ["array", ["changed"]]
+      ]
+    ],
+    "store": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        [
+          "array",
+          [
+            "update",
+            "sub",
+            [
+              "object",
+              [
+                ["status", "checking"],
+                ["lastCheckedAt", ["number", "1000"]],
+                ["lastError", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["remove", "sub"]],
+        ["array", ["get", "sub"]]
+      ]
+    ],
+    "exists": false
+  },
+  {
+    "case": "batch-held-through-stop",
+    "synchronous": ["array", []],
+    "batches": [
+      "array",
+      [
+        ["object", [["taskIds", ["array", ["first", "second"]]]]],
+        ["object", [["taskIds", ["array", ["third"]]]]]
+      ]
+    ]
+  },
+  {
+    "case": "batch-released",
+    "batches": [
+      "array",
+      [
+        ["object", [["taskIds", ["array", ["first", "second"]]]]],
+        ["object", [["taskIds", ["array", ["third"]]]]]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "log",
+            "info",
+            "subscriptions: cleared queue links for removed tasks",
+            ["object", [["released", ["number", "1"]]]]
+          ]
+        ],
+        [
+          "array",
+          [
+            "log",
+            "info",
+            "subscriptions: cleared queue links for removed tasks",
+            ["object", [["released", ["number", "2"]]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "concurrent-admissions",
+    "count": 2,
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["get", "sub"]],
+        ["array", ["admit", "item"]],
+        ["array", ["admit", "item"]]
+      ]
+    ]
+  },
+  {
+    "case": "concurrent-results",
+    "values": [
+      {
+        "queued": true,
+        "taskId": "task"
+      },
+      {
+        "queued": true,
+        "taskId": "task"
+      }
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["get", "sub"]],
+        ["array", ["get", "sub"]],
+        ["array", ["admit", "item"]],
+        ["array", ["admit", "item"]],
+        ["array", ["mark", "sub", "item", "task"]],
+        ["array", ["mark", "sub", "item", "task"]]
+      ]
+    ]
+  },
+  {
+    "case": "checking-write-failure",
+    "failed": "checking write",
+    "trace": [
+      "array",
+      [["array", ["get", "sub"]], ["array", ["remove", "sub"]]]
+    ]
+  },
+  {
+    "case": "controller-cleanup",
+    "stage": "success",
+    "trace": [["controller"], ["fetch"], ["before-remove"], ["removed"]]
+  },
+  {
+    "case": "controller-cleanup",
+    "stage": "fetch-failure",
+    "trace": [["controller"], ["fetch"], ["before-remove"], ["removed"]]
+  },
+  {
+    "case": "controller-cleanup",
+    "stage": "checking-failure",
+    "trace": [
+      ["controller"],
+      ["rejected", "checking-failure"],
+      ["before-remove"],
+      ["abort", "AbortError"],
+      ["removed"]
+    ]
+  },
+  {
+    "case": "controller-cleanup",
+    "stage": "final-failure",
+    "trace": [
+      ["controller"],
+      ["fetch"],
+      ["rejected", "final-failure"],
+      ["before-remove"],
+      ["removed"]
+    ]
+  }
+]

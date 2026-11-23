@@ -1,0 +1,1110 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "mounted"],
+        ["dialogs", ["number", "1"]],
+        ["url", ""],
+        ["directory", "/library/Subscriptions"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "directory"],
+        ["picker", "selected"],
+        ["value", "/picked"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "directory"],
+        ["picker", "cancelled"],
+        ["value", "/picked"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "directory"],
+        ["picker", "failure"],
+        ["value", "/picked"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "duplicate-retains-dialog"],
+        ["dialogs", ["number", "1"]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "success-closes"],
+        ["dialogs", ["number", "0"]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "edit-open"],
+        ["url", "https://fixture.invalid/feed"],
+        ["directory", "/saved"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "edit-duplicate-retained"],
+        ["dialogs", ["number", "1"]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "edit-before-refresh-completion"],
+        ["dialogs", ["number", "0"]],
+        [
+          "stored",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "object",
+                      [
+                        "array",
+                        [
+                          ["array", ["id", "sub"]],
+                          ["array", ["title", "Fixture"]],
+                          [
+                            "array",
+                            ["sourceUrl", "https://fixture.invalid/changed"]
+                          ],
+                          [
+                            "array",
+                            ["feedUrl", "https://fixture.invalid/changed"]
+                          ],
+                          ["array", ["platform", "tiktok"]],
+                          [
+                            "array",
+                            ["keywords", ["array", ["array", ["array", []]]]]
+                          ],
+                          [
+                            "array",
+                            ["tags", ["array", ["array", ["array", []]]]]
+                          ],
+                          ["array", ["onlyDownloadLatest", false]],
+                          ["array", ["autoDownload", true]],
+                          ["array", ["enabled", ["array", ["undefined"]]]],
+                          ["array", ["status", "idle"]],
+                          ["array", ["createdAt", ["array", ["number", "10"]]]],
+                          ["array", ["updatedAt", ["array", ["number", "11"]]]],
+                          ["array", ["sourceKind", "feed"]],
+                          ["array", ["categories", ["array", ["undefined"]]]],
+                          [
+                            "array",
+                            ["items", ["array", ["array", ["array", []]]]]
+                          ],
+                          ["array", ["downloadType", "audio"]],
+                          ["array", ["downloadQuality", "future-quality"]],
+                          ["array", ["downloadContainer", "future-container"]],
+                          ["array", ["downloadDirectory", "/saved"]],
+                          ["array", ["namingTemplate", "retained"]],
+                          [
+                            "array",
+                            [
+                              "checkIntervalMs",
+                              ["array", ["number", "3600000"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "edit-reopen"],
+        ["url", "https://fixture.invalid/changed"],
+        ["directory", "/saved"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "page"],
+        ["case", "reopen"],
+        ["dialogs", ["number", "1"]],
+        ["directory", "/saved"],
+        ["url", "https://fixture.invalid/changed"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["directory", "selected"]]]],
+                  ["array", ["array", ["array", ["directory", "cancelled"]]]],
+                  ["array", ["array", ["array", ["directory", "failure"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to select directory:",
+                          ["array", ["error", "Error", "picker", ["array", []]]]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast-error",
+                          "subscriptions.notifications.directoryError"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["open", "https://vidbee.org/docs/rss/?fixture"]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["open", "https://vidbee.org/docs/rss/?fixture"]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to open RSS documentation:",
+                          ["array", ["error", "Error", "link", ["array", []]]]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast-error",
+                          "subscriptions.notifications.openLinkError"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://www.tiktok.com/@owner"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "create",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    ["url", "https://www.tiktok.com/@owner"]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  [
+                                    "array",
+                                    ["downloadQuality", "retained-quality"]
+                                  ],
+                                  [
+                                    "array",
+                                    ["downloadContainer", "retained-container"]
+                                  ],
+                                  ["array", ["downloadDirectory", "/picked"]],
+                                  [
+                                    "array",
+                                    [
+                                      "namingTemplate",
+                                      "%(uploader)s/%(title)s.%(ext)s"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["enabled", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "categories",
+                                      ["array", ["array", ["array", ["posts"]]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to create subscription:",
+                          [
+                            "array",
+                            [
+                              "error",
+                              "Error",
+                              "SUBSCRIPTION_DUPLICATE_FEED_URL",
+                              ["array", []]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast-error",
+                          "subscriptions.notifications.duplicateUrl"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "create",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    ["url", "https://www.tiktok.com/@owner"]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  [
+                                    "array",
+                                    ["downloadQuality", "retained-quality"]
+                                  ],
+                                  [
+                                    "array",
+                                    ["downloadContainer", "retained-container"]
+                                  ],
+                                  ["array", ["downloadDirectory", "/picked"]],
+                                  [
+                                    "array",
+                                    [
+                                      "namingTemplate",
+                                      "%(uploader)s/%(title)s.%(ext)s"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["enabled", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "categories",
+                                      ["array", ["array", ["array", ["posts"]]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["toast-success", "subscriptions.notifications.created"]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://fixture.invalid/changed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://fixture.invalid/changed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  [
+                                    "array",
+                                    ["downloadQuality", "future-quality"]
+                                  ],
+                                  [
+                                    "array",
+                                    ["downloadContainer", "future-container"]
+                                  ],
+                                  ["array", ["downloadDirectory", "/saved"]],
+                                  ["array", ["namingTemplate", "retained"]],
+                                  [
+                                    "array",
+                                    ["enabled", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    ["categories", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["number", "3600000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "sourceUrl",
+                                      "https://fixture.invalid/changed"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "feedUrl",
+                                      "https://fixture.invalid/changed"
+                                    ]
+                                  ],
+                                  ["array", ["platform", "tiktok"]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to update subscription:",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "error",
+                                      [
+                                        "array",
+                                        [
+                                          "object",
+                                          [
+                                            "array",
+                                            [
+                                              [
+                                                "array",
+                                                [
+                                                  "message",
+                                                  "SUBSCRIPTION_DUPLICATE_FEED_URL"
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast-error",
+                          "subscriptions.notifications.duplicateUrl"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://fixture.invalid/changed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  ["array", ["onlyDownloadLatest", false]],
+                                  ["array", ["autoDownload", true]],
+                                  ["array", ["downloadType", "audio"]],
+                                  [
+                                    "array",
+                                    ["downloadQuality", "future-quality"]
+                                  ],
+                                  [
+                                    "array",
+                                    ["downloadContainer", "future-container"]
+                                  ],
+                                  ["array", ["downloadDirectory", "/saved"]],
+                                  ["array", ["namingTemplate", "retained"]],
+                                  [
+                                    "array",
+                                    ["enabled", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    ["categories", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["number", "3600000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "sourceUrl",
+                                      "https://fixture.invalid/changed"
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "feedUrl",
+                                      "https://fixture.invalid/changed"
+                                    ]
+                                  ],
+                                  ["array", ["platform", "tiktok"]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["refresh-detached", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["toast-success", "subscriptions.notifications.updated"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "download"],
+        ["case", "mounted"],
+        ["dialogs", ["number", "1"]],
+        ["url", "https://www.tiktok.com/@owner"],
+        ["directory", "/library/Subscriptions"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "download"],
+        ["case", "directory"],
+        ["picker", "selected"],
+        ["value", "/picked"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "download"],
+        ["case", "directory"],
+        ["picker", "cancelled"],
+        ["value", "/picked"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "download"],
+        ["case", "directory"],
+        ["picker", "failure"],
+        ["value", "/picked"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "download"],
+        ["case", "duplicate-retains-dialog"],
+        ["dialogs", ["number", "1"]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "download"],
+        ["case", "success-closes"],
+        ["dialogs", ["number", "0"]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["parent", "download"],
+        ["case", "reopen"],
+        ["dialogs", ["number", "1"]],
+        ["directory", "/library/Subscriptions"],
+        ["url", "https://www.tiktok.com/@owner"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["directory", "selected"]]]],
+                  ["array", ["array", ["array", ["directory", "cancelled"]]]],
+                  ["array", ["array", ["array", ["directory", "failure"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to select directory:",
+                          ["array", ["error", "Error", "picker", ["array", []]]]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast-error",
+                          "subscriptions.notifications.directoryError"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["open", "https://vidbee.org/docs/rss/?fixture"]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["open", "https://vidbee.org/docs/rss/?fixture"]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to open RSS documentation:",
+                          ["array", ["error", "Error", "link", ["array", []]]]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast-error",
+                          "subscriptions.notifications.openLinkError"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["resolve", "https://www.tiktok.com/@owner"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "create",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    ["url", "https://www.tiktok.com/@owner"]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "onlyDownloadLatest",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ],
+                                  ["array", ["autoDownload", true]],
+                                  [
+                                    "array",
+                                    ["downloadType", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadQuality",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadContainer",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ],
+                                  ["array", ["downloadDirectory", "/picked"]],
+                                  [
+                                    "array",
+                                    ["namingTemplate", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    ["enabled", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "categories",
+                                      ["array", ["array", ["array", ["posts"]]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to create profile subscription:",
+                          [
+                            "array",
+                            [
+                              "error",
+                              "Error",
+                              "SUBSCRIPTION_DUPLICATE_FEED_URL",
+                              ["array", []]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast-error",
+                          "subscriptions.notifications.duplicateUrl"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "create",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    ["url", "https://www.tiktok.com/@owner"]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "keywords",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "tags",
+                                      ["array", ["array", ["array", []]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "onlyDownloadLatest",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ],
+                                  ["array", ["autoDownload", true]],
+                                  [
+                                    "array",
+                                    ["downloadType", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadQuality",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "downloadContainer",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ],
+                                  ["array", ["downloadDirectory", "/picked"]],
+                                  [
+                                    "array",
+                                    ["namingTemplate", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    ["enabled", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "categories",
+                                      ["array", ["array", ["array", ["posts"]]]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "checkIntervalMs",
+                                      ["array", ["undefined"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["toast-success", "subscriptions.notifications.created"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]

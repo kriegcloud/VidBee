@@ -1,0 +1,8 @@
+{
+  "name": "limitScenario",
+  "$retainedObjectParts": [
+    "persistence/limit-list.json",
+    "persistence/limit-profileGet.json",
+    "persistence/limit-feedGet.json"
+  ]
+}

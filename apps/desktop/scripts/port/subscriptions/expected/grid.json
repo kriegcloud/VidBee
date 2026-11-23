@@ -1,0 +1,269 @@
+[
+  "array",
+  [
+    ["array", ["scrollTo", ["number", "0"]]],
+    ["array", ["observe", "grid"]],
+    ["array", ["observe", "viewport"]],
+    ["array", ["scrollTo", ["number", "0"]]],
+    [
+      "array",
+      [
+        "range",
+        [
+          "object",
+          [["startIndex", ["number", "0"]], ["endIndex", ["number", "0"]]]
+        ]
+      ]
+    ],
+    [
+      "array",
+      [
+        "range",
+        [
+          "object",
+          [["startIndex", ["number", "0"]], ["endIndex", ["number", "10"]]]
+        ]
+      ]
+    ],
+    [
+      "array",
+      [
+        "opened",
+        [
+          "object",
+          [
+            [
+              "text",
+              "s0:item0s1:item1s0:item2s1:item3s0:item4s1:item5s0:item6s1:item7s0:item8s1:item9"
+            ],
+            [
+              "rows",
+              [
+                "array",
+                [
+                  [
+                    "object",
+                    [
+                      ["index", "0"],
+                      ["columns", "repeat(2, minmax(0, 1fr))"],
+                      ["transform", "translateY(0px)"]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      ["index", "1"],
+                      ["columns", "repeat(2, minmax(0, 1fr))"],
+                      ["transform", "translateY(300.5px)"]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      ["index", "2"],
+                      ["columns", "repeat(2, minmax(0, 1fr))"],
+                      ["transform", "translateY(601px)"]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      ["index", "3"],
+                      ["columns", "repeat(2, minmax(0, 1fr))"],
+                      ["transform", "translateY(901.5px)"]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      ["index", "4"],
+                      ["columns", "repeat(2, minmax(0, 1fr))"],
+                      ["transform", "translateY(1202px)"]
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            ["height", "1787px"]
+          ]
+        ]
+      ]
+    ],
+    [
+      "array",
+      [
+        "range",
+        [
+          "object",
+          [["startIndex", ["number", "0"]], ["endIndex", ["number", "12"]]]
+        ]
+      ]
+    ],
+    [
+      "array",
+      [
+        "resized",
+        [
+          "object",
+          [
+            [
+              "text",
+              "s0:item0s1:item1s0:item2s1:item3s0:item4s1:item5s0:item6s1:item7s0:item8s1:item9s0:item10s1:item11"
+            ],
+            [
+              "rows",
+              [
+                "array",
+                [
+                  [
+                    "object",
+                    [
+                      ["index", "0"],
+                      ["columns", "repeat(3, minmax(0, 1fr))"],
+                      ["transform", "translateY(0px)"]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      ["index", "1"],
+                      ["columns", "repeat(3, minmax(0, 1fr))"],
+                      ["transform", "translateY(224px)"]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      ["index", "2"],
+                      ["columns", "repeat(3, minmax(0, 1fr))"],
+                      ["transform", "translateY(448px)"]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      ["index", "3"],
+                      ["columns", "repeat(3, minmax(0, 1fr))"],
+                      ["transform", "translateY(672px)"]
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            ["height", "880px"]
+          ]
+        ]
+      ]
+    ],
+    [
+      "array",
+      [
+        "range",
+        [
+          "object",
+          [["startIndex", ["number", "0"]], ["endIndex", ["number", "4"]]]
+        ]
+      ]
+    ],
+    [
+      "array",
+      [
+        "shorter",
+        [
+          "object",
+          [
+            ["text", "s0:item0s1:item1s0:item2s1:item3"],
+            [
+              "rows",
+              [
+                "array",
+                [
+                  [
+                    "object",
+                    [
+                      ["index", "0"],
+                      ["columns", "repeat(3, minmax(0, 1fr))"],
+                      ["transform", "translateY(0px)"]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      ["index", "1"],
+                      ["columns", "repeat(3, minmax(0, 1fr))"],
+                      ["transform", "translateY(224px)"]
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            ["height", "432px"]
+          ]
+        ]
+      ]
+    ],
+    ["array", ["disconnect", ["number", "2"]]],
+    ["array", ["scrollTo", ["number", "0"]]],
+    ["array", ["observe", "grid"]],
+    ["array", ["observe", "viewport"]],
+    ["array", ["scrollTo", ["number", "0"]]],
+    [
+      "array",
+      [
+        "range",
+        [
+          "object",
+          [["startIndex", ["number", "0"]], ["endIndex", ["number", "0"]]]
+        ]
+      ]
+    ],
+    [
+      "array",
+      [
+        "range",
+        [
+          "object",
+          [["startIndex", ["number", "0"]], ["endIndex", ["number", "4"]]]
+        ]
+      ]
+    ],
+    [
+      "array",
+      [
+        "remount",
+        [
+          "object",
+          [
+            ["text", "s0:item0s1:item1s0:item2s1:item3"],
+            [
+              "rows",
+              [
+                "array",
+                [
+                  [
+                    "object",
+                    [
+                      ["index", "0"],
+                      ["columns", "repeat(3, minmax(0, 1fr))"],
+                      ["transform", "translateY(0px)"]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      ["index", "1"],
+                      ["columns", "repeat(3, minmax(0, 1fr))"],
+                      ["transform", "translateY(224px)"]
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            ["height", "432px"]
+          ]
+        ]
+      ]
+    ],
+    ["array", ["disconnect", ["number", "2"]]]
+  ]
+]

@@ -72,7 +72,10 @@
     "@effect/vitest": "catalog:",
     "effect": "catalog:",
     "esbuild": "catalog:",
-    "jotai": "catalog:"
+    "jotai": "catalog:",
+    "happy-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
   },
   "catalog": {
     "@base-ui/react": "^1.9.0",

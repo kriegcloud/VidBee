@@ -14,6 +14,13 @@ const build = fs.realpathSync(
   args.includes('--build') ? option('--build') : path.join(root, 'apps/desktop/dist/linux-unpacked')
 )
 const manifest = await buildInputs(build)
+if (args.includes('--record-expanded')) {
+  assert.deepEqual(
+    manifest,
+    JSON.parse(fs.readFileSync(new URL('./build.expected.json', import.meta.url), 'utf8')),
+    'Recording requires unchanged full build'
+  )
+}
 const scratch = path.join(root, '.cache/goldens')
 fs.mkdirSync(scratch, { recursive: true })
 const work = fs.mkdtempSync(path.join(scratch, 'foundation-subscriptions-package-'))
@@ -53,15 +60,28 @@ fs.writeFileSync(
       "    } catch (error) { console.error('Readiness probe:',error.message);\n      /* readiness"
     )
 )
+// Use the owned Xvfb surface for real native chooser/clipboard observations.
+// Only the disposable launcher changes; the archive and application stay read-only.
+const stagedOffline = path.join(staged, 'apps/desktop/scripts/port/offline-launch.sh')
+fs.writeFileSync(
+  stagedOffline,
+  fs
+    .readFileSync(stagedOffline, 'utf8')
+    .replace('--ozone-platform=headless', '--ozone-platform=x11')
+    .replace(
+      '--remote-debugging-port=9230',
+      '--remote-debugging-port=9230 --inspect=127.0.0.1:9231'
+    )
+)
 const stagedWorker = path.join(staged, 'apps/desktop/scripts/port/golden/worker.mjs')
 fs.writeFileSync(
   stagedWorker,
-  `import {observePackage} from '../subscriptions/packaged-observe.mjs';\n${fs.readFileSync(stagedWorker, 'utf8').replace('await runSubscriptionsCases({ client, runDir, build, record, roots, command })', 'await runSubscriptionsCases({ client, runDir, build, record, roots, command }); await observePackage(runDir)')}`
+  `import {observePackage} from '../subscriptions/packaged-observe.mjs'; import {observeExpandedPackage} from '../subscriptions/packaged-expanded.mjs';\n${fs.readFileSync(stagedWorker, 'utf8').replace('await runSubscriptionsCases({ client, runDir, build, record, roots, command })', 'await runSubscriptionsCases({ client, runDir, build, record, roots, command }); await observePackage(runDir); await observeExpandedPackage(runDir)')}`
 )
 fs.symlinkSync(path.join(root, 'node_modules'), path.join(staged, 'node_modules'))
 fs.mkdirSync(path.join(work, 'home'))
 fs.mkdirSync(path.join(work, 'tmp'))
-fs.writeFileSync(path.join(work, 'hosts'), '127.0.0.1 localhost\n::1 localhost\n')
+fs.writeFileSync(path.join(work, 'hosts'), '127.0.0.1 localhost www.tiktok.com\n::1 localhost\n')
 fs.writeFileSync(path.join(work, 'baseline-build.json'), `${JSON.stringify(manifest, null, 2)}\n`)
 const command = [
   process.execPath,
@@ -97,7 +117,8 @@ const result = spawnSync('bwrap', launch, {
     HOME: path.join(work, 'home'),
     TMPDIR: path.join(work, 'tmp'),
     TZ: 'UTC',
-    VIDBEE_SUBSCRIPTIONS_HOST_NAMESPACES: JSON.stringify(hostNamespaces)
+    VIDBEE_SUBSCRIPTIONS_HOST_NAMESPACES: JSON.stringify(hostNamespaces),
+    ...(args.includes('--record-expanded') ? { VIDBEE_SUBSCRIPTIONS_RECORD_EXPANDED: '1' } : {})
   },
   timeout: 600_000
 })
