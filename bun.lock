@@ -555,6 +555,7 @@
         "@vidbee/subscriptions-core": "workspace:^",
         "class-variance-authority": "catalog:",
         "clsx": "catalog:",
+        "effect": "catalog:",
         "framer-motion": "catalog:",
         "i18next": "catalog:",
         "katex": "catalog:",
