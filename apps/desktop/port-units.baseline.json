@@ -3434,6 +3434,12 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/desktop-power-save-parity.test.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/foundation-transport.spec.ts",
       "partition": "strict",
       "capability": "9.0-foundation",
@@ -4442,6 +4448,18 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/DesktopPowerSave.service.ts",
       "partition": "strict",
       "capability": "9.1-downloads",
@@ -4485,6 +4503,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/LocalImport.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalMediaDialog.model.ts",
       "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["node", "test"]
@@ -4554,6 +4578,12 @@
       "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-power-save.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
     },
     {
       "file": "apps/desktop/test/downloads-contract-census.spec.ts",
