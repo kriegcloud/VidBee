@@ -57,6 +57,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { logger } from '../lib/logger'
+import { retainSelectedId } from '../runtime/SubscriptionList.model'
 
 type SubscriptionItemStatus = DownloadStatus | 'queued' | 'notQueued'
 
@@ -394,8 +395,12 @@ export function Subscriptions() {
 
   // Return to all items when the selected subscription is removed.
   useEffect(() => {
-    if (selectedTab !== null && !sortedSubscriptions.some((s) => s.id === selectedTab)) {
-      setSelectedTab(null)
+    const next = retainSelectedId({
+      selected: selectedTab,
+      ids: sortedSubscriptions.map((subscription) => subscription.id)
+    })
+    if (next !== selectedTab) {
+      setSelectedTab(next)
     }
   }, [selectedTab, sortedSubscriptions])
 

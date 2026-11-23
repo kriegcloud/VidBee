@@ -76,7 +76,12 @@
     "src/shared/DocumentDelivery.errors.ts",
     "src/shared/RpcField.model.ts",
     "src/shared/RpcObservation.model.ts",
-    "src/renderer/src/runtime/SubscriptionCapabilities.service.ts"
+    "src/renderer/src/runtime/Subscription.atoms.ts",
+    "src/renderer/src/runtime/SubscriptionCapabilities.service.ts",
+    "src/renderer/src/runtime/SubscriptionClient.service.ts",
+    "src/renderer/src/runtime/SubscriptionHistory.model.ts",
+    "src/renderer/src/runtime/SubscriptionList.model.ts",
+    "src/renderer/src/runtime/SubscriptionProjection.atoms.ts"
   ],
   "include": [],
   "compilerOptions": {

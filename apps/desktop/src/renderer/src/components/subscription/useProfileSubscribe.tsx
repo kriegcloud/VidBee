@@ -4,6 +4,7 @@ import { type ReactNode, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { logger } from '../../lib/logger'
+import { matchesProfileSubscription } from '../../runtime/SubscriptionList.model'
 import { SubscriptionFormDialog } from './SubscriptionFormDialog'
 
 interface ProfileSubscribe {
@@ -23,13 +24,7 @@ export function useProfileSubscribe(): ProfileSubscribe {
 
   const isSubscribed = useCallback(
     (platform: string | undefined, owner: string | undefined) =>
-      Boolean(platform && owner) &&
-      subscriptions.some(
-        (subscription) =>
-          subscription.sourceKind === 'profile' &&
-          subscription.platform === platform &&
-          subscription.profileOwner?.toLowerCase() === owner?.toLowerCase()
-      ),
+      matchesProfileSubscription({ subscriptions, platform, owner }),
     [subscriptions]
   )
 

@@ -3,12 +3,18 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
+import * as AtomRpc from "effect/reactivity/AtomRpc";
 import * as Scheduler from "effect/Scheduler";
 import { forwardingLogger } from "../../../shared/logging/ForwardLogger.layer.js";
+import { SubscriptionRpcs } from "../../../shared/subscriptions/Subscription.rpc.js";
 import { makeBridgeConnection } from "../transport/DesktopRpcConnection.driver.js";
 import { ElectronRpcTransportError } from "../transport/DocumentDelivery.errors.js";
 import { makeResourceBudget, makeRetentionLedger } from "../transport/ElectronRpc.model.js";
-import { DesktopRpcConnection, layer as transportLayer } from "../transport/ElectronRpcClient.layer.js";
+import {
+  DesktopRpcClient,
+  DesktopRpcConnection,
+  layer as transportLayer,
+} from "../transport/ElectronRpcClient.layer.js";
 import { aboutLayer } from "./About.atoms.js";
 import { makeFoundationAtoms } from "./Foundation.atoms.js";
 import { makeFoundationCalls } from "./FoundationCalls.service.js";
@@ -18,6 +24,7 @@ import { makeFoundationStorage } from "./FoundationStorage.service.js";
 import { makeRendererDocumentOwner, makeTransportFailureOwner } from "./RendererInvocation.entry.js";
 import type { DesktopLogWire } from "../../../shared/logging/DesktopLogWire.model.js";
 import type { DesktopRpcBridge } from "../transport/ElectronRpc.model.js";
+import type { SubscriptionClientMarker } from "./SubscriptionClient.service.js";
 
 /** Creates the one registry and shared runtime factory for a document. Atom and direct invocation runners borrow the same memoized protocol/client graph; permanent departure settles invocation owners before registry and runtime disposal.
  * **Example** (Create and close an isolated document owner)
@@ -80,9 +87,16 @@ export const makeDesktopDocument = ({
     )
   );
   const calls = makeFoundationCalls({ registry, atoms, storage });
+  const protocol = transportLayer.pipe(Layer.provide(connection));
+  const subscriptions = AtomRpc.Service<SubscriptionClientMarker>()("vidbee/desktop/renderer/SubscriptionClient", {
+    group: SubscriptionRpcs,
+    protocol,
+    runtime: factory,
+    makeEffect: DesktopRpcClient.use((owner) => owner.makeClient(SubscriptionRpcs, { flatten: true })),
+  });
   const clientLive = FoundationClientLive.pipe(
     Layer.provide(Layer.succeed(FoundationFailures, { report: failure.report })),
-    Layer.provideMerge(transportLayer.pipe(Layer.provide(connection)))
+    Layer.provideMerge(protocol)
   );
   const live = Layer.mergeAll(
     aboutLayer({
@@ -104,6 +118,7 @@ export const makeDesktopDocument = ({
     atoms,
     calls,
     factory,
+    subscriptions,
     runtime,
     atomRuntime,
     owner,
