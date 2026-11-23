@@ -6785,7 +6785,7 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/src/renderer/src/runtime/SubscriptionHistory.ts",
+      "file": "apps/desktop/src/renderer/src/runtime/SubscriptionHistory.model.ts",
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription renderer; strict history cache ownership.",
@@ -6796,6 +6796,13 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription renderer; pure list helper ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/SubscriptionProjection.atoms.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer; strict store projection for the legacy atom names.",
       "executable": true
     },
     {
@@ -11258,10 +11265,31 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/subscriptions/SubscriptionRenderer.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer promise adapter.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionRenderer.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer test runtime.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/subscriptions/SubscriptionRenderer.test.ts",
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription renderer session proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionRenderer.test.tsx",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer presentation proof against the strict session.",
       "executable": true
     },
     {

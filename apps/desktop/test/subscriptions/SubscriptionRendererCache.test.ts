@@ -1,10 +1,20 @@
 import { deepStrictEqual, strictEqual } from "node:assert";
 import { it } from "@effect/vitest";
+import * as A from "effect/Array";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
-import { makeSubscriptionHistory, preferLiveStatus } from "../../src/renderer/src/runtime/SubscriptionHistory.js";
+import * as Logger from "effect/Logger";
+import * as Str from "effect/String";
+import { makeSubscriptionHistory, preferLiveStatus } from "../../src/renderer/src/runtime/SubscriptionHistory.model.js";
 import { failure } from "../../src/renderer/src/transport/DocumentDelivery.errors.js";
+
+const logged = (message: unknown): string => {
+  if (A.isArray(message) === false) return String(message);
+  const parts: Array<string> = [];
+  for (const part of message) parts.push(String(part));
+  return A.join(parts, " ");
+};
 
 it.effect("history keeps success, null and failure for the mount", () =>
   Effect.gen(function* () {
@@ -69,6 +79,38 @@ it.effect("cleanup suppresses late publication and a new cache reads again", () 
       strictEqual(preferLiveStatus({ live: "active", cached: "late" }), "active");
       strictEqual(preferLiveStatus({ live: undefined, cached: "late" }), "late");
       strictEqual(preferLiveStatus({ live: undefined, cached: null }), undefined);
+      strictEqual(preferLiveStatus({ live: "", cached: "late" }), undefined);
+      strictEqual(preferLiveStatus({ live: undefined, cached: "" }), undefined);
+    })
+  )
+);
+
+it.effect("a history read logs the page failure and an interrupt stays quiet", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const messages: Array<string> = [];
+      const logging = Logger.make((entry) => {
+        messages.push(logged(entry.message));
+      });
+      const cache = makeSubscriptionHistory();
+      const failed = yield* cache
+        .lookup({ id: "failed", read: Effect.fail(failure("Protocol")) })
+        .pipe(Effect.withLogger(logging));
+      strictEqual(failed.value, null);
+      strictEqual(
+        A.some(messages, (message) => Str.includes("Failed to fetch download history entry:")(message)),
+        true
+      );
+      const quiet: Array<string> = [];
+      const interruptLog = Logger.make((entry) => {
+        quiet.push(logged(entry.message));
+      });
+      const fiber = yield* Effect.forkScoped(
+        cache.lookup({ id: "wait", read: Effect.never }).pipe(Effect.withLogger(interruptLog))
+      );
+      yield* Effect.yieldNow;
+      yield* Fiber.interrupt(fiber);
+      strictEqual(quiet.length, 0);
     })
   )
 );

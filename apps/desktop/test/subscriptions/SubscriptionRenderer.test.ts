@@ -10,13 +10,15 @@ import * as Logger from "effect/Logger";
 import * as O from "effect/Option";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
+import * as AsyncResult from "effect/reactivity/AsyncResult";
 import * as S from "effect/Schema";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import * as Tracer from "effect/Tracer";
+import { makeDesktopDocument } from "../../src/renderer/src/runtime/DesktopAtomRuntime.entry.js";
 import { makeInvocationOwner } from "../../src/renderer/src/runtime/RendererInvocation.entry.js";
+import { makeRecovery } from "../../src/renderer/src/runtime/StreamRecovery.atoms.js";
 import { DownloadRegistration, makeSubscriptionSession } from "../../src/renderer/src/runtime/Subscription.atoms.js";
-import { SubscriptionClient } from "../../src/renderer/src/runtime/SubscriptionClient.service.js";
 import { retainSelectedId, sameSubscriptionList } from "../../src/renderer/src/runtime/SubscriptionList.model.js";
 import {
   DeliveryError,
@@ -31,9 +33,9 @@ import {
   UpdateSubscription,
 } from "../../src/shared/subscriptions/Subscription.model.js";
 import { runtime } from "../TransportRuntime.entry.js";
+import { fromPromise } from "./SubscriptionRenderer.driver.js";
 import type {
-  SubscriptionChangesEvent,
-  SubscriptionCompletion,
+  SubscriptionChangesElement,
   SubscriptionListResult,
   SubscriptionView,
 } from "../../src/renderer/src/runtime/SubscriptionClient.service.js";
@@ -68,13 +70,13 @@ const row = (id: string, title = id) =>
     items: [],
   });
 
-const done = <A>(value: A, cuts: ReadonlyArray<Cut> = []): SubscriptionCompletion<A> => ({
-  exit: { _tag: "Success", value },
+const done = <A>(value: A, cuts: ReadonlyArray<Cut> = []) => ({
+  exit: { _tag: "Success" as const, value },
   cuts,
 });
 
-const failed = <A>(error: SubscriptionOperationError, cuts: ReadonlyArray<Cut> = []): SubscriptionCompletion<A> => ({
-  exit: { _tag: "Failure", error },
+const failed = (error: SubscriptionOperationError, cuts: ReadonlyArray<Cut> = []) => ({
+  exit: { _tag: "Failure" as const, error },
   cuts,
 });
 
@@ -94,7 +96,7 @@ const harness = () => {
   const order: Array<string> = [];
   const calls: Array<string> = [];
   const emitters: Array<{
-    readonly offer: (event: SubscriptionChangesEvent) => void;
+    readonly offer: (event: SubscriptionChangesElement) => void;
     readonly fail: (error: DeliveryError | ElectronRpcCapacityError) => void;
   }> = [];
   let view: ReadonlyArray<SubscriptionView> = [];
@@ -110,28 +112,16 @@ const harness = () => {
   let resolved = "";
   let holdResolve: Deferred.Deferred<void> | undefined;
   let updateResult: Effect.Effect<
-    SubscriptionCompletion<DesktopSubscriptionMutation | undefined>,
+    ReturnType<typeof done<DesktopSubscriptionMutation | undefined>>,
     DeliveryError
   > = Effect.succeed(done(undefined));
-  let createResult: Effect.Effect<SubscriptionCompletion<DesktopSubscription>, DeliveryError> = Effect.succeed(
-    done(row("created"))
-  );
+  let createResult: Effect.Effect<
+    ReturnType<typeof done<ReturnType<typeof row>>> | ReturnType<typeof failed>,
+    DeliveryError
+  > = Effect.succeed(done(row("created")));
   const download = token(9);
-  const client = SubscriptionClient.of({
-    delivery: {
-      awaitCuts: (cuts) => {
-        order.push("await");
-        return gate.awaitCuts(cuts);
-      },
-      applied: (cut) => {
-        order.push(`applied:${cut.through}`);
-        gate.applied(cut);
-      },
-      end: (cut) => {
-        order.push(`end:${cut.token.serial}`);
-        gate.end(cut);
-      },
-    },
+  const recovery = makeRecovery();
+  const client = {
     list: Effect.fn("SubscriptionClient.list")(() => {
       calls.push("list");
       return Effect.callback<SubscriptionListResult, DeliveryError>((resume) => {
@@ -180,31 +170,53 @@ const harness = () => {
       calls.push("queueItem");
       return Effect.succeed(done(false));
     }),
-    changes: Stream.suspend(() => {
-      calls.push("changes");
-      return Stream.callback<SubscriptionChangesEvent, DeliveryError | ElectronRpcCapacityError>((queue) =>
-        Effect.sync(() => {
-          emitters.push({
-            offer: (event) => {
-              Queue.offerUnsafe(queue, event);
-            },
-            fail: (error) => {
-              Queue.failCauseUnsafe(queue, Cause.fail(error));
-            },
-          });
-        })
-      );
-    }),
-  });
+    changes: Stream.suspend(() =>
+      Stream.callback<SubscriptionChangesElement, DeliveryError | ElectronRpcCapacityError>((queue) =>
+        Effect.acquireRelease(
+          Effect.sync(() => {
+            calls.push("changes");
+            emitters.push({
+              offer: (event) => {
+                Queue.offerUnsafe(queue, event);
+              },
+              fail: (error) => {
+                Queue.failCauseUnsafe(queue, Cause.fail(error));
+              },
+            });
+          }),
+          () =>
+            Effect.sync(() => {
+              calls.push("released");
+            })
+        )
+      )
+    ),
+  };
   const session = makeSubscriptionSession({
     client,
+    delivery: {
+      awaitCuts: (cuts) => {
+        order.push("await");
+        return gate.awaitCuts(cuts);
+      },
+      applied: (cut) => {
+        order.push(`applied:${cut.through}`);
+        gate.applied(cut);
+      },
+      end: (cut) => {
+        order.push(`end:${cut.token.serial}`);
+        gate.end(cut);
+      },
+    },
     downloads: DownloadRegistration.of({ token: Effect.succeed(download) }),
+    recovery,
     state: {
       readView: () => {
         viewReads += 1;
         return view;
       },
       writeView: (next) => {
+        order.push("write");
         viewWrites += 1;
         view = next;
       },
@@ -224,12 +236,16 @@ const harness = () => {
     emitters,
     pendingLists,
     download,
+    gate,
+    recovery,
     setUpdate: (
-      effect: Effect.Effect<SubscriptionCompletion<DesktopSubscriptionMutation | undefined>, DeliveryError>
+      effect: Effect.Effect<ReturnType<typeof done<DesktopSubscriptionMutation | undefined>>, DeliveryError>
     ) => {
       updateResult = effect;
     },
-    setCreate: (effect: Effect.Effect<SubscriptionCompletion<DesktopSubscription>, DeliveryError>) => {
+    setCreate: (
+      effect: Effect.Effect<ReturnType<typeof done<ReturnType<typeof row>>> | ReturnType<typeof failed>, DeliveryError>
+    ) => {
       createResult = effect;
     },
     holdResolve: () => {
@@ -247,6 +263,8 @@ it.effect("initial view is empty and serialized equality keeps key order", () =>
     strictEqual(retainSelectedId({ selected: "kept", ids: ["kept"] }), "kept");
     strictEqual(sameSubscriptionList({ current: [{ id: "a", title: "t" }], next: [{ title: "t", id: "a" }] }), false);
     strictEqual(sameSubscriptionList({ current: [{ id: "a" }], next: [{ id: "a" }] }), true);
+    strictEqual(sameSubscriptionList({ current: [Object("a")], next: ["a"] }), true);
+    strictEqual(sameSubscriptionList({ current: ["\u2028"], next: ["\u2028"] }), true);
   })
 );
 
@@ -275,6 +293,9 @@ it.effect("load waits for registration and its own cut before one publication", 
       });
       yield* Fiber.join(fiber);
       strictEqual(world.read().view[0]?.title, "Alpha");
+      const appliedAt = world.order.indexOf("applied:1");
+      const writtenAt = world.order.indexOf("write");
+      strictEqual(appliedAt >= 0 && writtenAt > appliedAt, true);
       deepStrictEqual(
         A.filter(world.order, (entry) => Str.startsWith("applied")(entry)),
         ["applied:0", "applied:1"]
@@ -372,10 +393,18 @@ it.effect("update replaces an existing row before it returns and ignores a missi
       world.pendingLists[0]?.(done([row("a", "Alpha")]));
       yield* Fiber.join(first);
       const replacement = renamed();
-      world.setUpdate(Effect.succeed(done(replacement)));
+      const held = { token: current, epoch: "epoch-1", through: 4 };
+      world.setUpdate(Effect.succeed(done(replacement, [held])));
       const reads = world.read().viewReads;
       const writes = world.read().viewWrites;
-      const updated = yield* world.session.update({ id: "a", updates: UpdateSubscription.make({ title: "Renamed" }) });
+      const updating = yield* Effect.forkScoped(
+        world.session.update({ id: "a", updates: UpdateSubscription.make({ title: "Renamed" }) })
+      );
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      strictEqual(world.read().viewWrites, writes);
+      world.gate.applied(held);
+      const updated = yield* Fiber.join(updating);
       strictEqual(updated?.title, "Renamed");
       strictEqual(world.read().view[0]?.title, "Renamed");
       strictEqual(world.read().viewReads, reads + 1);
@@ -460,6 +489,14 @@ it.effect("one repair replaces the token and a second end settles without anothe
       strictEqual(world.read().view.length, 0);
       world.emitters[1]?.fail(failure("ended"));
       yield* spin(() => world.read().registration._tag === "None");
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
       strictEqual(A.filter(world.calls, (call) => call === "changes").length, 2);
     })
   )
@@ -498,7 +535,7 @@ it.effect("a dispatched create failure keeps the operation prototype and is not 
         operation: "create",
         legacyMessage: "SUBSCRIPTION_DUPLICATE_FEED_URL",
       });
-      const rejected = failed<DesktopSubscription>(error);
+      const rejected = failed(error);
       world.setCreate(Effect.succeed(rejected));
       const result = yield* world.session
         .create({ url: "https://fixture.invalid" })
@@ -582,4 +619,244 @@ it.effect("load and changes spans are opened and a cut failure is logged once", 
       strictEqual(world.read().view.length, 0);
     })
   )
+);
+
+it.effect("a url-only create owns the same keys as the legacy create atom", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const world = harness();
+      const fiber = yield* Effect.forkScoped(world.session.create({ url: "https://fixture.invalid/only" }));
+      yield* spin(() => world.emitters.length === 1);
+      world.emitters[0]?.offer({ _tag: "Registered", token: token(1), epoch: "epoch-1" });
+      yield* Fiber.join(fiber);
+      const created = world.read().created;
+      const legacyKeys = [
+        "autoDownload",
+        "categories",
+        "checkIntervalMs",
+        "downloadContainer",
+        "downloadDirectory",
+        "downloadQuality",
+        "downloadType",
+        "enabled",
+        "keywords",
+        "namingTemplate",
+        "onlyDownloadLatest",
+        "tags",
+        "url",
+      ];
+      strictEqual(created !== undefined, true);
+      if (created !== undefined) {
+        strictEqual(Object.getOwnPropertyNames(created).length, legacyKeys.length);
+        for (const key of legacyKeys) {
+          strictEqual(Reflect.getOwnPropertyDescriptor(created, key) !== undefined, true);
+        }
+        const keywords = Reflect.getOwnPropertyDescriptor(created, "keywords")?.value;
+        const tags = Reflect.getOwnPropertyDescriptor(created, "tags")?.value;
+        strictEqual(A.isArray(keywords) && keywords.length === 0, true);
+        strictEqual(A.isArray(tags) && tags.length === 0, true);
+        strictEqual(Reflect.getOwnPropertyDescriptor(created, "onlyDownloadLatest")?.value, undefined);
+      }
+    })
+  )
+);
+
+it.effect("a stale recovery attempt does not publish during a live watch", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const world = harness();
+      const first = yield* Effect.forkScoped(world.session.load());
+      yield* spin(() => world.emitters.length === 1);
+      const current = token(1);
+      world.emitters[0]?.offer({ _tag: "Registered", token: current, epoch: "epoch-1" });
+      yield* spin(() => world.pendingLists.length === 1);
+      world.pendingLists[0]?.(done([row("a", "Alpha")]));
+      yield* Fiber.join(first);
+      world.recovery.begin("intruder");
+      world.emitters[0]?.offer({
+        _tag: "Observation",
+        token: current,
+        epoch: "epoch-1",
+        sequence: 1,
+        value: [row("a", "Intruder")],
+      });
+      yield* Effect.yieldNow;
+      strictEqual(world.read().view[0]?.title, "Alpha");
+    })
+  )
+);
+
+it.effect("a changes stream that ends before registration settles the waiting load", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const world = harness();
+      let finished = false;
+      const fiber = yield* Effect.forkScoped(
+        world.session.load().pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              finished = true;
+            })
+          )
+        )
+      );
+      yield* spin(() => world.emitters.length === 1);
+      world.emitters[0]?.fail(failure("ended"));
+      for (let index = 0; index < 8 && finished === false; index++) yield* Effect.yieldNow;
+      strictEqual(finished, true);
+      strictEqual(A.filter(world.calls, (call) => call === "changes").length, 1);
+      yield* Fiber.join(fiber);
+    })
+  )
+);
+
+it.effect("capacity refusal is the delivery failure the waiter receives", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const world = harness();
+      const capacity = ElectronRpcCapacityError.make({
+        resource: "streams",
+        scope: "document",
+        message: "full",
+      });
+      const waiting = yield* Effect.forkScoped(world.session.remove("a").pipe(Effect.result));
+      yield* spin(() => world.emitters.length === 1);
+      world.emitters[0]?.fail(capacity);
+      const outcome = yield* Fiber.join(waiting);
+      strictEqual(Result.isFailure(outcome), true);
+      if (Result.isFailure(outcome)) {
+        strictEqual(S.is(DeliveryError)(outcome.failure), true);
+        if (S.is(DeliveryError)(outcome.failure)) strictEqual(outcome.failure.reason, "Capacity");
+        strictEqual(outcome.failure === capacity, false);
+      }
+      strictEqual(A.filter(world.calls, (call) => call === "changes").length, 1);
+    })
+  )
+);
+
+it.effect("close interrupts the drain, publishes nothing afterwards, and repeats as a no-op", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const messages: Array<string> = [];
+      const logging = Logger.make((entry) => {
+        messages.push(logged(entry.message));
+      });
+      const world = harness();
+      const fiber = yield* Effect.forkScoped(world.session.load().pipe(Effect.withLogger(logging)));
+      yield* spin(() => world.emitters.length === 1);
+      const current = token(1);
+      world.emitters[0]?.offer({ _tag: "Registered", token: current, epoch: "epoch-1" });
+      yield* spin(() => world.pendingLists.length === 1);
+      world.pendingLists[0]?.(done([row("a", "Alpha")]));
+      yield* Fiber.join(fiber);
+      const writes = world.read().viewWrites;
+      yield* world.session.close().pipe(Effect.withLogger(logging));
+      yield* spin(() => world.calls.includes("released"));
+      world.emitters[0]?.offer({
+        _tag: "Observation",
+        token: current,
+        epoch: "epoch-1",
+        sequence: 1,
+        value: [row("a", "After")],
+      });
+      yield* Effect.yieldNow;
+      strictEqual(world.read().viewWrites, writes);
+      strictEqual(world.read().view[0]?.title, "Alpha");
+      yield* world.session.close();
+      strictEqual(A.filter(world.calls, (call) => call === "released").length, 1);
+      strictEqual(A.filter(world.calls, (call) => call === "changes").length, 1);
+      strictEqual(messages.includes("Subscription changes ended"), false);
+    })
+  )
+);
+
+it.effect("a non-interrupt changes end logs that the stream ended", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const messages: Array<string> = [];
+      const logging = Logger.make((entry) => {
+        messages.push(logged(entry.message));
+      });
+      const world = harness();
+      const fiber = yield* Effect.forkScoped(world.session.load().pipe(Effect.withLogger(logging)));
+      yield* spin(() => world.emitters.length === 1);
+      world.emitters[0]?.offer({ _tag: "Registered", token: token(1), epoch: "epoch-1" });
+      yield* spin(() => world.pendingLists.length === 1);
+      world.pendingLists[0]?.(done([]));
+      yield* Fiber.join(fiber);
+      world.emitters[0]?.fail(failure("ended"));
+      yield* spin(() => messages.includes("Subscription changes ended"));
+      strictEqual(messages.includes("Subscription changes ended"), true);
+    })
+  )
+);
+
+it.effect("resolve settles on the same microtask turn as a legacy promise", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const managed = yield* runtime;
+      const owner = makeInvocationOwner({ runtime: managed });
+      const world = harness();
+      let invocationSettled = false;
+      let oracleSettled = false;
+      const invocation = owner.invokePromise(world.session.resolve("https://fixture.invalid/promise"));
+      const oracle = Promise.resolve("legacy");
+      invocation.then(
+        () => {
+          invocationSettled = true;
+        },
+        () => {
+          invocationSettled = true;
+        }
+      );
+      oracle.then(() => {
+        oracleSettled = true;
+      });
+      strictEqual(invocationSettled, false);
+      strictEqual(oracleSettled, false);
+      yield* fromPromise(Promise.resolve(undefined));
+      strictEqual(oracleSettled, true);
+      strictEqual(invocationSettled, true);
+      strictEqual(world.calls.includes("changes"), false);
+      strictEqual(world.read().resolved, "https://fixture.invalid/promise");
+      owner.close(() => {});
+    })
+  )
+);
+
+it.effect("the document subscription service is the AtomRpc client on the document protocol", () =>
+  Effect.gen(function* () {
+    const connected = Deferred.makeUnsafe<void>();
+    let connects = 0;
+    const bridge = {
+      connect: () => {
+        connects += 1;
+        Deferred.doneUnsafe(connected, Effect.void);
+        return Promise.resolve({ session: "proof", generation: 1, version: 1 });
+      },
+      disconnect: () => {},
+      send: () => {},
+      subscribe: () => () => {},
+    };
+    const document = makeDesktopDocument({ bridge, sendLog: () => {} });
+    const service = document.subscriptions;
+    strictEqual(typeof service.mutation, "function");
+    strictEqual(typeof service.query, "function");
+    strictEqual(typeof service.runtime.fn, "function");
+    strictEqual(service.runtime.factory, document.factory);
+    const probe = service.runtime.atom(
+      Effect.gen(function* () {
+        const client = yield* service;
+        return typeof client;
+      })
+    );
+    document.registry.mount(probe);
+    yield* Deferred.await(connected);
+    yield* spin(() => AsyncResult.isSuccess(document.registry.get(probe)));
+    const result = document.registry.get(probe);
+    strictEqual(connects, 1);
+    strictEqual(AsyncResult.isSuccess(result) && result.value === "function", true);
+    const closed = document.close();
+    if (closed !== undefined) yield* fromPromise(closed);
+  })
 );

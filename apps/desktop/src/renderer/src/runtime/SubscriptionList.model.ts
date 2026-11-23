@@ -1,91 +1,7 @@
 import * as A from "effect/Array";
 import * as HashSet from "effect/HashSet";
-import * as O from "effect/Option";
+import * as S from "effect/Schema";
 import * as Str from "effect/String";
-
-const hex = (code: number): string => {
-  const digits = "0123456789abcdef";
-  let rest = code;
-  let out = "";
-  for (let index = 0; index < 4; index++) {
-    const digit = digits[rest % 16];
-    out = `${digit ?? "0"}${out}`;
-    rest = Math.floor(rest / 16);
-  }
-  return out;
-};
-
-/** JSON string encoding. Key order and escapes follow `JSON.stringify`. */
-const encodeString = (value: string): string => {
-  let out = '"';
-  for (let index = 0; index < value.length; index++) {
-    const character = value[index] ?? "";
-    const found = Str.charCodeAt(value, index);
-    if (O.isNone(found)) continue;
-    const code = found.value;
-    if (character === '"') out += '\\"';
-    else if (character === "\\") out += "\\\\";
-    else if (character === "\b") out += "\\b";
-    else if (character === "\f") out += "\\f";
-    else if (character === "\n") out += "\\n";
-    else if (character === "\r") out += "\\r";
-    else if (character === "\t") out += "\\t";
-    else if (character === "\u2028") out += "\\u2028";
-    else if (character === "\u2029") out += "\\u2029";
-    else if (code < 0x20) out += `\\u${hex(code)}`;
-    else out += character;
-  }
-  return `${out}"`;
-};
-
-const encodeNumber = (value: number): string => {
-  if (Number.isFinite(value) === false) return "null";
-  if (Object.is(value, -0)) return "0";
-  return String(value);
-};
-
-const applyToJson = (value: unknown, key: string): unknown => {
-  if (value === null || (typeof value !== "object" && typeof value !== "bigint")) return value;
-  if (typeof value !== "object") return value;
-  if (!("toJSON" in value)) return value;
-  const method = value.toJSON;
-  if (typeof method !== "function") return value;
-  return Reflect.apply(method, value, [key]);
-};
-
-const containsObject = (stack: ReadonlyArray<object>, value: object): boolean => {
-  for (const entry of stack) if (entry === value) return true;
-  return false;
-};
-
-const write = (value: unknown, stack: ReadonlyArray<object>): string | undefined => {
-  if (value === null) return "null";
-  if (typeof value === "string") return encodeString(value);
-  if (typeof value === "number") return encodeNumber(value);
-  if (typeof value === "boolean") return value ? "true" : "false";
-  if (typeof value === "bigint") throw new TypeError("Do not know how to serialize a BigInt");
-  if (typeof value !== "object") return undefined;
-  if (containsObject(stack, value)) throw new TypeError("Converting circular structure to JSON");
-  const next = [...stack, value];
-  if (A.isArray(value)) {
-    const parts: Array<string> = [];
-    for (let index = 0; index < value.length; index++) {
-      const prepared = applyToJson(Reflect.get(value, String(index)), String(index));
-      parts.push(write(prepared, next) ?? "null");
-    }
-    return `[${A.join(parts, ",")}]`;
-  }
-  const parts: Array<string> = [];
-  for (const key of Reflect.ownKeys(value)) {
-    if (typeof key !== "string") continue;
-    if (Reflect.getOwnPropertyDescriptor(value, key)?.enumerable !== true) continue;
-    const prepared = applyToJson(Reflect.get(value, key), key);
-    const encoded = write(prepared, next);
-    if (encoded === undefined) continue;
-    parts.push(`${encodeString(key)}:${encoded}`);
-  }
-  return `{${A.join(parts, ",")}}`;
-};
 
 /** Encounter-order comma splitting used by subscription create.
  * Empty, blank and repeated entries drop. Case is significant.
@@ -116,7 +32,10 @@ export const normalizeCommaList = (value: string | undefined): Array<string> => 
   return unique;
 };
 
-/** Serialized list equality. Key order is part of the comparison, matching the renderer store.
+const subscriptionJson = S.fromJsonString(S.Unknown);
+
+/** Serialized list equality. One unknown-JSON encoding per side.
+ * `Schema.fromJsonString(Schema.Unknown)` encodes with the engine `JSON.stringify`, which is the legacy store comparison.
  *
  * **Example** (Treat reordered keys as a different publication)
  *
@@ -134,7 +53,11 @@ export const sameSubscriptionList = ({
 }: {
   readonly current: ReadonlyArray<unknown>;
   readonly next: ReadonlyArray<unknown>;
-}): boolean => write(applyToJson(current, ""), []) === write(applyToJson(next, ""), []);
+}): boolean => {
+  const left = S.encodeExit(subscriptionJson)(current);
+  const right = S.encodeExit(subscriptionJson)(next);
+  return left._tag === "Success" && right._tag === "Success" && left.value === right.value;
+};
 
 /** Case-sensitive platform and case-insensitive owner match for profile subscriptions.
  *

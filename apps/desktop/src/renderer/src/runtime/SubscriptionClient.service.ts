@@ -1,32 +1,32 @@
-import { $DesktopId } from "@vidbee/identity/packages";
-import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
-import * as Layer from "effect/Layer";
-import * as Stream from "effect/Stream";
-import { SubscriptionRpcs } from "../../../shared/subscriptions/Subscription.rpc.js";
-import { DesktopRpcClient } from "../transport/ElectronRpcClient.layer.js";
 import type * as Rpc from "effect/rpc/Rpc";
+import type * as RpcClient from "effect/rpc/RpcClient";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+import type * as Stream from "effect/Stream";
 import type { SubscriptionOperationError } from "../../../shared/subscriptions/Subscription.errors.js";
 import type { CreateSubscription, UpdateSubscription } from "../../../shared/subscriptions/Subscription.model.js";
+import type { SubscriptionRpcs } from "../../../shared/subscriptions/Subscription.rpc.js";
 import type { DeliveryError, ElectronRpcCapacityError } from "../transport/DocumentDelivery.errors.js";
-import type { Cut, Token } from "../transport/DocumentDelivery.model.js";
+import type { Token } from "../transport/DocumentDelivery.model.js";
 
-type GroupMember = (typeof SubscriptionRpcs)["requests"] extends ReadonlyMap<string, infer Member> ? Member : never;
-type Member<Tag extends string> = Extract<GroupMember, { readonly _tag: Tag }>;
-type SuccessOf<Tag extends string> = Rpc.Success<Member<Tag>>;
+type CommandError = DeliveryError | SubscriptionOperationError | RpcClientError | ElectronRpcCapacityError;
+
+type Rpcs = RpcGroup.Rpcs<typeof SubscriptionRpcs>;
+type Member<Tag extends Rpcs["_tag"]> = Rpc.ExtractTag<Rpcs, Tag>;
 type SuccessValue<A> = A extends { readonly exit: infer Exit }
   ? Exit extends { readonly _tag: "Success"; readonly value: infer Value }
     ? Value
     : never
   : never;
-type Listed = SuccessValue<SuccessOf<"Subscriptions.List">>;
-type Updated = SuccessValue<SuccessOf<"Subscriptions.Update">>;
+
+type Listed = SuccessValue<Rpc.Success<Member<"Subscriptions.List">>>;
+type Updated = SuccessValue<Rpc.Success<Member<"Subscriptions.Update">>>;
 type ListRow = Listed extends ReadonlyArray<infer Row> ? Row : never;
 
-/** One observed subscription row. The RPC observation codec preserves the projected fields.
+/** One published subscription row. This is the session's view union, not a Changes element.
  *
- * **Example** (Read a row id)
+ * **Example** (Read a published row id)
  *
  * ```ts
  * import type { SubscriptionView } from "./SubscriptionClient.service.js"
@@ -38,9 +38,9 @@ type ListRow = Listed extends ReadonlyArray<infer Row> ? Row : never;
  */
 export type SubscriptionView = NonNullable<Updated> | ListRow;
 
-/** Successful list completion returned by the subscription RPC.
+/** RPC success of `Subscriptions.List`, including its cuts and exit.
  *
- * **Example** (Name the list result)
+ * **Example** (Count a successful list)
  *
  * ```ts
  * import type { SubscriptionListResult } from "./SubscriptionClient.service.js"
@@ -51,169 +51,259 @@ export type SubscriptionView = NonNullable<Updated> | ListRow;
  * @category models
  * @since 0.0.0
  */
-export type SubscriptionListResult = SuccessOf<"Subscriptions.List">;
+export type SubscriptionListResult = Rpc.Success<Member<"Subscriptions.List">>;
 
-const $I = $DesktopId.create("renderer/src/runtime/SubscriptionClient.service");
-
-/** Inclusive completion carried by every subscription RPC. Cuts are awaited before the exit is exposed.
+/** RPC success of `Subscriptions.Resolve`.
  *
- * **Example** (Read a successful completion)
+ * **Example** (Read a resolved source URL)
  *
  * ```ts
- * import type { SubscriptionCompletion } from "./SubscriptionClient.service.js"
- * export const done = (value: SubscriptionCompletion<string>) =>
- *   value.exit._tag === "Success" ? value.exit.value : undefined
+ * import type { SubscriptionResolveResult } from "./SubscriptionClient.service.js"
+ * export const source = (result: SubscriptionResolveResult) =>
+ *   result.exit._tag === "Success" ? result.exit.value.sourceUrl : ""
  * ```
  *
  * @category models
  * @since 0.0.0
  */
-export interface SubscriptionCompletion<A> {
-  readonly cuts: ReadonlyArray<Cut>;
-  readonly exit:
-    | { readonly _tag: "Success"; readonly value: A }
-    | { readonly _tag: "Failure"; readonly error: SubscriptionOperationError };
-}
+export type SubscriptionResolveResult = Rpc.Success<Member<"Subscriptions.Resolve">>;
 
-/** Changes registration or a later list observation. The stream itself does not perform a list.
+/** RPC success of `Subscriptions.Create`.
+ *
+ * **Example** (Read a created id)
+ *
+ * ```ts
+ * import type { SubscriptionCreateResult } from "./SubscriptionClient.service.js"
+ * export const createdId = (result: SubscriptionCreateResult) =>
+ *   result.exit._tag === "Success" ? result.exit.value.id : ""
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SubscriptionCreateResult = Rpc.Success<Member<"Subscriptions.Create">>;
+
+/** RPC success of `Subscriptions.Update`.
+ *
+ * **Example** (Read an updated title)
+ *
+ * ```ts
+ * import type { SubscriptionUpdateResult } from "./SubscriptionClient.service.js"
+ * export const title = (result: SubscriptionUpdateResult) =>
+ *   result.exit._tag === "Success" && result.exit.value !== undefined ? result.exit.value.title : ""
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SubscriptionUpdateResult = Rpc.Success<Member<"Subscriptions.Update">>;
+
+/** RPC success of `Subscriptions.Remove`.
+ *
+ * **Example** (Read a removal flag)
+ *
+ * ```ts
+ * import type { SubscriptionRemoveResult } from "./SubscriptionClient.service.js"
+ * export const removed = (result: SubscriptionRemoveResult) =>
+ *   result.exit._tag === "Success" ? result.exit.value : false
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SubscriptionRemoveResult = Rpc.Success<Member<"Subscriptions.Remove">>;
+
+/** RPC success of `Subscriptions.Refresh`.
+ *
+ * **Example** (Read whether refresh succeeded)
+ *
+ * ```ts
+ * import type { SubscriptionRefreshResult } from "./SubscriptionClient.service.js"
+ * export const refreshed = (result: SubscriptionRefreshResult) => result.exit._tag === "Success"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SubscriptionRefreshResult = Rpc.Success<Member<"Subscriptions.Refresh">>;
+
+/** RPC success of `Subscriptions.QueueItem`.
+ *
+ * **Example** (Read a queue flag)
+ *
+ * ```ts
+ * import type { SubscriptionQueueResult } from "./SubscriptionClient.service.js"
+ * export const queued = (result: SubscriptionQueueResult) =>
+ *   result.exit._tag === "Success" ? result.exit.value : false
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SubscriptionQueueResult = Rpc.Success<Member<"Subscriptions.QueueItem">>;
+
+/** One `Subscriptions.Changes` stream element. `SubscriptionView` is not this type.
  *
  * **Example** (Read a registration tag)
  *
  * ```ts
- * import type { SubscriptionChangesEvent } from "./SubscriptionClient.service.js"
- * export const registered = (event: SubscriptionChangesEvent) => event._tag === "Registered"
+ * import type { SubscriptionChangesElement } from "./SubscriptionClient.service.js"
+ * export const registered = (event: SubscriptionChangesElement) => event._tag === "Registered"
  * ```
  *
  * @category models
  * @since 0.0.0
  */
-export type SubscriptionChangesEvent =
-  | { readonly _tag: "Registered"; readonly token: Token; readonly epoch: string }
-  | {
-      readonly _tag: "Observation";
-      readonly token: Token;
-      readonly epoch: string;
-      readonly sequence: number;
-      readonly value: ReadonlyArray<SubscriptionView>;
-    };
+export type SubscriptionChangesElement = Rpc.SuccessChunk<Member<"Subscriptions.Changes">>;
 
-type WireError = DeliveryError | RpcClientError | SubscriptionOperationError | ElectronRpcCapacityError;
-
-/** Renderer subscription RPC client. Callers await delivery cuts before publishing or settling.
+/** Flat subscription calls used by one document session. Production builds this from the AtomRpc client.
  *
- * **Example** (Require the client)
+ * **Example** (Name a list call)
  *
  * ```ts
- * import { SubscriptionClient } from "./SubscriptionClient.service.js"
- * export const lists = SubscriptionClient.use((client) => client.list)
+ * import type { SubscriptionCommands } from "./SubscriptionClient.service.js"
+ * export const lists = (commands: SubscriptionCommands, token: Parameters<SubscriptionCommands["list"]>[0]) =>
+ *   commands.list(token)
  * ```
  *
- * @category services
+ * @category models
  * @since 0.0.0
  */
-export class SubscriptionClient extends Context.Service<
-  SubscriptionClient,
-  {
-    readonly delivery: {
-      readonly awaitCuts: (cuts: ReadonlyArray<Cut>) => Effect.Effect<void, DeliveryError>;
-      readonly applied: (cut: Cut) => void;
-      readonly end: (cut: Cut) => void;
-    };
-    readonly list: (token: Token) => Effect.Effect<SuccessOf<"Subscriptions.List">, WireError>;
-    readonly resolve: (url: string) => Effect.Effect<SuccessOf<"Subscriptions.Resolve">, WireError>;
-    readonly create: (input: {
-      readonly payload: CreateSubscription;
-      readonly subscriptions: Token;
-      readonly downloads: Token;
-    }) => Effect.Effect<SuccessOf<"Subscriptions.Create">, WireError>;
-    readonly update: (input: {
-      readonly id: string;
-      readonly updates: UpdateSubscription;
-      readonly subscriptions: Token;
-    }) => Effect.Effect<SuccessOf<"Subscriptions.Update">, WireError>;
-    readonly remove: (input: {
-      readonly id: string;
-      readonly subscriptions: Token;
-      readonly downloads: Token;
-    }) => Effect.Effect<SuccessOf<"Subscriptions.Remove">, WireError>;
-    readonly refresh: (input: {
-      readonly id?: string | undefined;
-      readonly subscriptions: Token;
-      readonly downloads: Token;
-    }) => Effect.Effect<SuccessOf<"Subscriptions.Refresh">, WireError>;
-    readonly queueItem: (input: {
+export interface SubscriptionCommands {
+  readonly changes: Stream.Stream<SubscriptionChangesElement, CommandError>;
+  readonly create: (input: {
+    readonly downloads: Token;
+    readonly payload: CreateSubscription;
+    readonly subscriptions: Token;
+  }) => Effect.Effect<SubscriptionCreateResult, CommandError>;
+  readonly list: (token: Token) => Effect.Effect<SubscriptionListResult, CommandError>;
+  readonly queueItem: (input: {
+    readonly downloads: Token;
+    readonly id: string;
+    readonly itemId: string;
+    readonly subscriptions: Token;
+  }) => Effect.Effect<SubscriptionQueueResult, CommandError>;
+  readonly refresh: (input: {
+    readonly downloads: Token;
+    readonly id?: string | undefined;
+    readonly subscriptions: Token;
+  }) => Effect.Effect<SubscriptionRefreshResult, CommandError>;
+  readonly remove: (input: {
+    readonly downloads: Token;
+    readonly id: string;
+    readonly subscriptions: Token;
+  }) => Effect.Effect<SubscriptionRemoveResult, CommandError>;
+  readonly resolve: (url: string) => Effect.Effect<SubscriptionResolveResult, CommandError>;
+  readonly update: (input: {
+    readonly id: string;
+    readonly subscriptions: Token;
+    readonly updates: UpdateSubscription;
+  }) => Effect.Effect<SubscriptionUpdateResult, CommandError>;
+}
+
+/** Flat client produced by the document `AtomRpc` service.
+ *
+ * **Example** (Name the flat client)
+ *
+ * ```ts
+ * import type { SubscriptionRpcClient } from "./SubscriptionClient.service.js"
+ * export const isClient = (client: SubscriptionRpcClient) => typeof client === "function"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SubscriptionRpcClient = RpcClient.RpcClient.Flat<Rpcs, RpcClientError>;
+
+/** Marker for the document subscription `AtomRpc` service. The class is built beside the document connection.
+ *
+ * **Example** (Name the service)
+ *
+ * ```ts
+ * import type { SubscriptionClientMarker } from "./SubscriptionClient.service.js"
+ * export const nameOf = (_client: SubscriptionClientMarker) => "vidbee/desktop/renderer/SubscriptionClient"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface SubscriptionClientMarker {
+  readonly _tag: "vidbee/desktop/renderer/SubscriptionClient";
+}
+
+/** One direct flat-client call for each subscription tag. Query and mutation atoms are not used.
+ *
+ * **Example** (List through the flat client)
+ *
+ * ```ts
+ * import { subscriptionCalls } from "./SubscriptionClient.service.js"
+ * import type { SubscriptionRpcClient } from "./SubscriptionClient.service.js"
+ * import type { Token } from "../transport/DocumentDelivery.model.js"
+ * export const lists = (client: SubscriptionRpcClient, token: Token) => subscriptionCalls(client).list(token)
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const subscriptionCalls = (client: SubscriptionRpcClient) => ({
+  list: Effect.fn("SubscriptionClient.list")((token: Token) => client("Subscriptions.List", { token })),
+  resolve: Effect.fn("SubscriptionClient.resolve")((url: string) => client("Subscriptions.Resolve", { url })),
+  create: Effect.fn("SubscriptionClient.create")(
+    (input: { readonly payload: CreateSubscription; readonly subscriptions: Token; readonly downloads: Token }) =>
+      client("Subscriptions.Create", {
+        input: input.payload,
+        delivery: { subscriptions: input.subscriptions, downloads: input.downloads },
+      })
+  ),
+  update: Effect.fn("SubscriptionClient.update")(
+    (input: { readonly id: string; readonly updates: UpdateSubscription; readonly subscriptions: Token }) =>
+      client("Subscriptions.Update", {
+        id: input.id,
+        updates: input.updates,
+        delivery: { subscriptions: input.subscriptions },
+      })
+  ),
+  remove: Effect.fn("SubscriptionClient.remove")(
+    (input: { readonly id: string; readonly subscriptions: Token; readonly downloads: Token }) =>
+      client("Subscriptions.Remove", {
+        id: input.id,
+        delivery: { subscriptions: input.subscriptions, downloads: input.downloads },
+      })
+  ),
+  refresh: Effect.fn("SubscriptionClient.refresh")(
+    (input: { readonly id?: string | undefined; readonly subscriptions: Token; readonly downloads: Token }) =>
+      client("Subscriptions.Refresh", {
+        ...(input.id === undefined ? {} : { id: input.id }),
+        delivery: { subscriptions: input.subscriptions, downloads: input.downloads },
+      })
+  ),
+  queueItem: Effect.fn("SubscriptionClient.queueItem")(
+    (input: {
       readonly id: string;
       readonly itemId: string;
       readonly subscriptions: Token;
       readonly downloads: Token;
-    }) => Effect.Effect<SuccessOf<"Subscriptions.QueueItem">, WireError>;
-    readonly changes: Stream.Stream<SubscriptionChangesEvent, WireError>;
-  }
->()($I`SubscriptionClient`) {}
-
-const make = Effect.gen(function* () {
-  const transport = yield* DesktopRpcClient;
-  const client = yield* transport.makeClient(SubscriptionRpcs);
-  return SubscriptionClient.of({
-    delivery: transport.delivery,
-    list: Effect.fn("SubscriptionClient.list")((token: Token) => client["Subscriptions.List"]({ token })),
-    resolve: Effect.fn("SubscriptionClient.resolve")((url: string) => client["Subscriptions.Resolve"]({ url })),
-    create: Effect.fn("SubscriptionClient.create")(
-      (input: { readonly payload: CreateSubscription; readonly subscriptions: Token; readonly downloads: Token }) =>
-        client["Subscriptions.Create"]({
-          input: input.payload,
-          delivery: { subscriptions: input.subscriptions, downloads: input.downloads },
-        })
-    ),
-    update: Effect.fn("SubscriptionClient.update")(
-      (input: { readonly id: string; readonly updates: UpdateSubscription; readonly subscriptions: Token }) =>
-        client["Subscriptions.Update"]({
-          id: input.id,
-          updates: input.updates,
-          delivery: { subscriptions: input.subscriptions },
-        })
-    ),
-    remove: Effect.fn("SubscriptionClient.remove")(
-      (input: { readonly id: string; readonly subscriptions: Token; readonly downloads: Token }) =>
-        client["Subscriptions.Remove"]({
-          id: input.id,
-          delivery: { subscriptions: input.subscriptions, downloads: input.downloads },
-        })
-    ),
-    refresh: Effect.fn("SubscriptionClient.refresh")(
-      (input: { readonly id?: string | undefined; readonly subscriptions: Token; readonly downloads: Token }) =>
-        client["Subscriptions.Refresh"]({
-          ...(input.id === undefined ? {} : { id: input.id }),
-          delivery: { subscriptions: input.subscriptions, downloads: input.downloads },
-        })
-    ),
-    queueItem: Effect.fn("SubscriptionClient.queueItem")(
-      (input: {
-        readonly id: string;
-        readonly itemId: string;
-        readonly subscriptions: Token;
-        readonly downloads: Token;
-      }) =>
-        client["Subscriptions.QueueItem"]({
-          id: input.id,
-          itemId: input.itemId,
-          delivery: { subscriptions: input.subscriptions, downloads: input.downloads },
-        })
-    ),
-    changes: Stream.suspend(() => client["Subscriptions.Changes"]()),
-  });
+    }) =>
+      client("Subscriptions.QueueItem", {
+        id: input.id,
+        itemId: input.itemId,
+        delivery: { subscriptions: input.subscriptions, downloads: input.downloads },
+      })
+  ),
+  changes: client("Subscriptions.Changes", undefined),
 });
 
-/** Builds the subscription client on the document RPC transport.
+/** Adapt the document flat client to the session command bag. One call per tag, never query or mutation.
  *
- * **Example** (Build the client layer)
+ * **Example** (Adapt a flat client)
  *
  * ```ts
- * import { SubscriptionClientLive } from "./SubscriptionClient.service.js"
- * export const acquire = SubscriptionClientLive
+ * import { subscriptionCommands } from "./SubscriptionClient.service.js"
+ * import type { SubscriptionRpcClient } from "./SubscriptionClient.service.js"
+ * export const commands = (client: SubscriptionRpcClient) => subscriptionCommands(client)
  * ```
  *
- * @category layers
+ * @category utilities
  * @since 0.0.0
  */
-export const SubscriptionClientLive = Layer.effect(SubscriptionClient)(make);
+export const subscriptionCommands = (client: SubscriptionRpcClient): SubscriptionCommands => subscriptionCalls(client);

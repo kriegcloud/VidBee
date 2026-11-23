@@ -102,6 +102,7 @@
     "src/renderer/src/runtime/FoundationClient.service.ts",
     "src/renderer/src/runtime/Foundation.atoms.ts",
     "src/renderer/src/runtime/DesktopAtomRuntime.entry.ts",
+    "src/renderer/src/runtime/SubscriptionClient.service.ts",
     "src/renderer/src/runtime/FoundationCalls.service.ts",
     "src/renderer/src/runtime/DesktopAtomProvider.tsx",
     "src/main/NativeFoundation.model.ts",

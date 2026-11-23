@@ -9,7 +9,7 @@ import type { DeliveryError } from "../transport/DocumentDelivery.errors.js";
  * **Example** (Ignore a late history publication)
  *
  * ```ts
- * import type { SubscriptionHistoryRead } from "./SubscriptionHistory.js"
+ * import type { SubscriptionHistoryRead } from "./SubscriptionHistory.model.js"
  * export const visible = (read: SubscriptionHistoryRead) => (read.publish ? read.value : undefined)
  * ```
  *
@@ -27,7 +27,7 @@ export interface SubscriptionHistoryRead {
  * **Example** (Read a cached history status)
  *
  * ```ts
- * import { makeSubscriptionHistory } from "./SubscriptionHistory.js"
+ * import { makeSubscriptionHistory } from "./SubscriptionHistory.model.js"
  * import * as Effect from "effect/Effect"
  * export const once = makeSubscriptionHistory().lookup({ id: "download", read: Effect.succeed("done") })
  * ```
@@ -54,7 +54,10 @@ export const makeSubscriptionHistory = () => {
     return yield* input.read.pipe(
       Effect.catchCauseIf(
         (cause) => Cause.hasInterruptsOnly(cause) === false,
-        () => Effect.succeed<string | null>(null)
+        (cause) =>
+          Effect.logError("Failed to fetch download history entry:", Cause.squash(cause)).pipe(
+            Effect.as<string | null>(null)
+          )
       ),
       Effect.tap((value) => Deferred.succeed(slot, value)),
       Effect.map((value): SubscriptionHistoryRead => ({ value, publish: captured === generation }))
@@ -77,13 +80,13 @@ export const makeSubscriptionHistory = () => {
   };
 };
 
-/** Live download status wins. A missing live record may use a cached history status.
- * A cached null stays hidden.
+/** Live download status wins when it is visible. A falsy live status stays hidden.
+ * A missing live record may use a truthy cached history status. A cached null stays hidden.
  *
  * **Example** (Prefer the live status)
  *
  * ```ts
- * import { preferLiveStatus } from "./SubscriptionHistory.js"
+ * import { preferLiveStatus } from "./SubscriptionHistory.model.js"
  * preferLiveStatus({ live: "active", cached: "done" }) // => "active"
  * ```
  *
@@ -96,4 +99,8 @@ export const preferLiveStatus = ({
 }: {
   readonly live: string | undefined;
   readonly cached: string | null | undefined;
-}): string | undefined => (live !== undefined ? live : (cached ?? undefined));
+}): string | undefined => {
+  if (live !== undefined) return live.length > 0 ? live : undefined;
+  if (cached === undefined || cached === null || cached.length === 0) return undefined;
+  return cached;
+};

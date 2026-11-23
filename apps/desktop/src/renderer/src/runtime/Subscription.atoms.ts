@@ -17,8 +17,8 @@ import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { RpcClientError } from "effect/rpc/RpcClientError";
 import type { SubscriptionOperationError } from "../../../shared/subscriptions/Subscription.errors.js";
 import type { UpdateSubscription } from "../../../shared/subscriptions/Subscription.model.js";
-import type { Token } from "../transport/DocumentDelivery.model.js";
-import type { SubscriptionClient, SubscriptionCompletion, SubscriptionView } from "./SubscriptionClient.service.js";
+import type { Cut, Token } from "../transport/DocumentDelivery.model.js";
+import type { SubscriptionCommands, SubscriptionView } from "./SubscriptionClient.service.js";
 
 const $I = $DesktopId.create("renderer/src/runtime/Subscription.atoms");
 
@@ -156,28 +156,84 @@ export const subscriptionState = ({
   },
 });
 
-const listed = (value: string | undefined): ReadonlyArray<string> | undefined =>
-  value === undefined ? undefined : normalizeCommaList(value);
+const legacyCreateKeys = [
+  "url",
+  "keywords",
+  "tags",
+  "onlyDownloadLatest",
+  "autoDownload",
+  "downloadType",
+  "downloadQuality",
+  "downloadContainer",
+  "downloadDirectory",
+  "namingTemplate",
+  "enabled",
+  "categories",
+  "checkIntervalMs",
+] as const;
 
 const createPayload = (input: SubscriptionCreateInput): CreateSubscription => {
-  const keywords = listed(input.keywords);
-  const tags = listed(input.tags);
-  return CreateSubscription.make({
+  const values = {
     url: input.url,
-    ...(keywords === undefined ? {} : { keywords: [...keywords] }),
-    ...(tags === undefined ? {} : { tags: [...tags] }),
-    ...(input.onlyDownloadLatest === undefined ? {} : { onlyDownloadLatest: input.onlyDownloadLatest }),
-    ...(input.autoDownload === undefined ? {} : { autoDownload: input.autoDownload }),
-    ...(input.downloadType === undefined ? {} : { downloadType: input.downloadType }),
-    ...(input.downloadQuality === undefined ? {} : { downloadQuality: input.downloadQuality }),
-    ...(input.downloadContainer === undefined ? {} : { downloadContainer: input.downloadContainer }),
-    ...(input.downloadDirectory === undefined ? {} : { downloadDirectory: input.downloadDirectory }),
-    ...(input.namingTemplate === undefined ? {} : { namingTemplate: input.namingTemplate }),
-    ...(input.enabled === undefined ? {} : { enabled: input.enabled }),
-    ...(input.categories === undefined ? {} : { categories: [...input.categories] }),
-    ...(input.checkIntervalMs === undefined ? {} : { checkIntervalMs: input.checkIntervalMs }),
+    keywords: normalizeCommaList(input.keywords),
+    tags: normalizeCommaList(input.tags),
+    onlyDownloadLatest: input.onlyDownloadLatest,
+    autoDownload: input.autoDownload,
+    downloadType: input.downloadType,
+    downloadQuality: input.downloadQuality,
+    downloadContainer: input.downloadContainer,
+    downloadDirectory: input.downloadDirectory,
+    namingTemplate: input.namingTemplate,
+    enabled: input.enabled,
+    categories: input.categories === undefined ? undefined : [...input.categories],
+    checkIntervalMs: input.checkIntervalMs,
+  };
+  const payload = CreateSubscription.make({
+    url: values.url,
+    keywords: values.keywords,
+    tags: values.tags,
+    onlyDownloadLatest: values.onlyDownloadLatest,
+    ...(values.autoDownload === undefined ? {} : { autoDownload: values.autoDownload }),
+    ...(values.downloadType === undefined ? {} : { downloadType: values.downloadType }),
+    ...(values.downloadQuality === undefined ? {} : { downloadQuality: values.downloadQuality }),
+    ...(values.downloadContainer === undefined ? {} : { downloadContainer: values.downloadContainer }),
+    ...(values.downloadDirectory === undefined ? {} : { downloadDirectory: values.downloadDirectory }),
+    ...(values.namingTemplate === undefined ? {} : { namingTemplate: values.namingTemplate }),
+    ...(values.enabled === undefined ? {} : { enabled: values.enabled }),
+    ...(values.categories === undefined ? {} : { categories: values.categories }),
+    ...(values.checkIntervalMs === undefined ? {} : { checkIntervalMs: values.checkIntervalMs }),
   });
+  // CreateSubscription.make drops undefined optional keys. The legacy create atom always owns them.
+  for (const key of legacyCreateKeys) {
+    if (Reflect.getOwnPropertyDescriptor(payload, key) !== undefined) continue;
+    Object.defineProperty(payload, key, {
+      configurable: true,
+      enumerable: true,
+      value: values[key],
+      writable: true,
+    });
+  }
+  return payload;
 };
+
+/** Delivery gate the session awaits. It stays on the document owner, not on the RPC client.
+ *
+ * **Example** (Name a cut wait)
+ *
+ * ```ts
+ * import type { SubscriptionDelivery } from "./Subscription.atoms.js"
+ * export const waits = (delivery: SubscriptionDelivery, cuts: ReadonlyArray<import("../transport/DocumentDelivery.model.js").Cut>) =>
+ *   delivery.awaitCuts(cuts)
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface SubscriptionDelivery {
+  readonly applied: (cut: Cut) => void;
+  readonly awaitCuts: (cuts: ReadonlyArray<Cut>) => Effect.Effect<void, DeliveryError>;
+  readonly end: (cut: Cut) => void;
+}
 
 const terminal = (error: WireError): boolean =>
   S.is(ElectronRpcCapacityError)(error) ||
@@ -196,22 +252,27 @@ const deliveryFailure = (cause: Cause.Cause<WireError>): DeliveryError => {
  * **Example** (Build a session against injected services)
  *
  * ```ts
- * import type { SubscriptionClient } from "./SubscriptionClient.service.js"
+ * import type { SubscriptionCommands } from "./SubscriptionClient.service.js"
+ * import type { SubscriptionDelivery } from "./Subscription.atoms.js"
  * import { makeSubscriptionSession } from "./Subscription.atoms.js"
- * export const open = (client: SubscriptionClient, state: Parameters<typeof makeSubscriptionSession>[0]["state"], downloads: Parameters<typeof makeSubscriptionSession>[0]["downloads"]) =>
- *   makeSubscriptionSession({ client, state, downloads })
+ * export const open = (client: SubscriptionCommands, delivery: SubscriptionDelivery, state: Parameters<typeof makeSubscriptionSession>[0]["state"], downloads: Parameters<typeof makeSubscriptionSession>[0]["downloads"]) =>
+ *   makeSubscriptionSession({ client, delivery, state, downloads })
  * ```
  *
  * @category utilities
  * @since 0.0.0
  */
 export const makeSubscriptionSession = ({
+  acknowledge = <A, E>(effect: Effect.Effect<A, E>) => effect,
   client,
+  delivery,
   state,
   downloads,
   recovery = makeRecovery(),
 }: {
-  readonly client: Context.Service.Shape<typeof SubscriptionClient>;
+  readonly acknowledge?: <A, E>(effect: Effect.Effect<A, E>) => Effect.Effect<A, E | DeliveryError>;
+  readonly client: SubscriptionCommands;
+  readonly delivery: SubscriptionDelivery;
   readonly state: SubscriptionState;
   readonly downloads: Context.Service.Shape<typeof DownloadRegistration>;
   readonly recovery?: ReturnType<typeof makeRecovery>;
@@ -239,7 +300,7 @@ export const makeSubscriptionSession = ({
   const clearToken = () => {
     const current = state.readRegistration();
     if (current._tag === "Some") {
-      client.delivery.end({ token: current.value.token, epoch: current.value.epoch, through: 0 });
+      delivery.end({ token: current.value.token, epoch: current.value.epoch, through: 0 });
     }
     state.writeRegistration(O.none());
   };
@@ -268,49 +329,52 @@ export const makeSubscriptionSession = ({
       { once: true }
     );
   });
-  const consume = (attempt: object, attemptId: string, generationAtStart: number): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const exited = yield* Stream.runForEach(client.changes, (event) =>
-        Effect.sync(() => {
-          if (recovery.accept({ attempt, nextEpoch: attemptId }) === false) return;
-          if (event._tag === "Registered") {
-            state.writeRegistration(O.some({ token: event.token, epoch: event.epoch }));
-            client.delivery.applied({ token: event.token, epoch: event.epoch, through: 0 });
-            established = true;
-            refusal = undefined;
-            release(event.token);
-            return;
-          }
-          client.delivery.applied({ token: event.token, epoch: event.epoch, through: event.sequence });
-          publish(event.value);
-        })
-      ).pipe(Effect.exit);
-      if (generation !== generationAtStart) return;
-      running = false;
-      if (Exit.isFailure(exited) && Cause.hasInterruptsOnly(exited.cause)) {
-        clearToken();
-        return;
-      }
-      const cause = Exit.isFailure(exited) ? exited.cause : Cause.empty;
+  const consume = Effect.fn("Subscriptions.changes")(function* (input: {
+    readonly attempt: object;
+    readonly attemptId: string;
+    readonly generationAtStart: number;
+  }) {
+    const exited = yield* Stream.runForEach(client.changes, (event) =>
+      Effect.sync(() => {
+        if (recovery.accept({ attempt: input.attempt, nextEpoch: input.attemptId }) === false) return;
+        if (event._tag === "Registered") {
+          state.writeRegistration(O.some({ token: event.token, epoch: event.epoch }));
+          delivery.applied({ token: event.token, epoch: event.epoch, through: 0 });
+          established = true;
+          refusal = undefined;
+          release(event.token);
+          return;
+        }
+        delivery.applied({ token: event.token, epoch: event.epoch, through: event.sequence });
+        publish(event.value);
+      })
+    ).pipe(Effect.exit);
+    if (generation !== input.generationAtStart) return;
+    running = false;
+    if (Exit.isFailure(exited) && Cause.hasInterruptsOnly(exited.cause)) {
       clearToken();
-      yield* Effect.logError("Subscription changes ended");
-      const found = Cause.findErrorOption(cause);
-      if (found._tag === "Some" && terminal(found.value)) {
-        blocked = true;
-        refusal = deliveryFailure(cause);
-        settle(refusal);
-        return;
-      }
-      if (established && repairsLeft > 0) {
-        repairsLeft -= 1;
-        yield* startWatch(true);
-        return;
-      }
+      return;
+    }
+    const cause = Exit.isFailure(exited) ? exited.cause : Cause.empty;
+    clearToken();
+    yield* Effect.logError("Subscription changes ended");
+    const found = Cause.findErrorOption(cause);
+    if (found._tag === "Some" && terminal(found.value)) {
+      blocked = true;
       refusal = deliveryFailure(cause);
       settle(refusal);
-    }).pipe(Effect.withSpan("Subscriptions.changes"));
+      return;
+    }
+    if (established && repairsLeft > 0) {
+      repairsLeft -= 1;
+      yield* startWatch(true);
+      return;
+    }
+    refusal = deliveryFailure(cause);
+    settle(refusal);
+  });
   const watch = (attempt: object, attemptId: string, generationAtStart: number): Effect.Effect<void> =>
-    Effect.forkIn(consume(attempt, attemptId, generationAtStart), scope).pipe(
+    Effect.forkIn(consume({ attempt, attemptId, generationAtStart }), scope).pipe(
       Effect.asVoid,
       Effect.withSpan("Subscriptions.watch")
     );
@@ -328,8 +392,13 @@ export const makeSubscriptionSession = ({
     const generationAtStart = ++generation;
     return watch(attempt, attemptId, generationAtStart);
   };
-  const afterCuts = <A>(completion: SubscriptionCompletion<A>) =>
-    client.delivery
+  const afterCuts = <A>(completion: {
+    readonly cuts: ReadonlyArray<Cut>;
+    readonly exit:
+      | { readonly _tag: "Success"; readonly value: A }
+      | { readonly _tag: "Failure"; readonly error: SubscriptionOperationError };
+  }) =>
+    delivery
       .awaitCuts(completion.cuts)
       .pipe(
         Effect.flatMap(() =>
@@ -353,8 +422,8 @@ export const makeSubscriptionSession = ({
       return;
     }
     const token = registered.success;
-    const outcome = yield* Effect.suspend(() => client.list(token)).pipe(
-      Effect.tap((completion) => client.delivery.awaitCuts(completion.cuts)),
+    const outcome = yield* acknowledge(Effect.suspend(() => client.list(token))).pipe(
+      Effect.tap((completion) => delivery.awaitCuts(completion.cuts)),
       Effect.result
     );
     if (outcome._tag === "Failure") {
@@ -372,8 +441,8 @@ export const makeSubscriptionSession = ({
     const downloads = acquired.downloadToken;
     if (downloads === undefined) return yield* failure("Protocol");
     const payload = createPayload(input);
-    const completion = yield* Effect.suspend(() =>
-      client.create({ payload, subscriptions: acquired.subscriptions, downloads })
+    const completion = yield* acknowledge(
+      Effect.suspend(() => client.create({ payload, subscriptions: acquired.subscriptions, downloads }))
     );
     return yield* afterCuts(completion);
   });
@@ -382,8 +451,10 @@ export const makeSubscriptionSession = ({
     readonly updates: UpdateSubscription;
   }) {
     const acquired = yield* tokens(false);
-    const completion = yield* Effect.suspend(() =>
-      client.update({ id: input.id, updates: input.updates, subscriptions: acquired.subscriptions })
+    const completion = yield* acknowledge(
+      Effect.suspend(() =>
+        client.update({ id: input.id, updates: input.updates, subscriptions: acquired.subscriptions })
+      )
     );
     const updated = yield* afterCuts(completion);
     if (updated === undefined) return undefined;
@@ -401,8 +472,8 @@ export const makeSubscriptionSession = ({
     const acquired = yield* tokens(true);
     const downloads = acquired.downloadToken;
     if (downloads === undefined) return yield* failure("Protocol");
-    const completion = yield* Effect.suspend(() =>
-      client.remove({ id, subscriptions: acquired.subscriptions, downloads })
+    const completion = yield* acknowledge(
+      Effect.suspend(() => client.remove({ id, subscriptions: acquired.subscriptions, downloads }))
     );
     return yield* afterCuts(completion);
   });
@@ -410,17 +481,19 @@ export const makeSubscriptionSession = ({
     const acquired = yield* tokens(true);
     const downloads = acquired.downloadToken;
     if (downloads === undefined) return yield* failure("Protocol");
-    const completion = yield* Effect.suspend(() =>
-      client.refresh({
-        ...(id === undefined ? {} : { id }),
-        subscriptions: acquired.subscriptions,
-        downloads,
-      })
+    const completion = yield* acknowledge(
+      Effect.suspend(() =>
+        client.refresh({
+          ...(id === undefined ? {} : { id }),
+          subscriptions: acquired.subscriptions,
+          downloads,
+        })
+      )
     );
     return yield* afterCuts(completion);
   });
   const resolve = Effect.fn("Subscriptions.resolve")(function* (url: string) {
-    const completion = yield* Effect.suspend(() => client.resolve(url));
+    const completion = yield* acknowledge(Effect.suspend(() => client.resolve(url)));
     return yield* afterCuts(completion);
   });
   const queueItem = Effect.fn("Subscriptions.queueItem")(function* (input: {
@@ -430,17 +503,22 @@ export const makeSubscriptionSession = ({
     const acquired = yield* tokens(true);
     const downloads = acquired.downloadToken;
     if (downloads === undefined) return yield* failure("Protocol");
-    const completion = yield* Effect.suspend(() =>
-      client.queueItem({
-        id: input.id,
-        itemId: input.itemId,
-        subscriptions: acquired.subscriptions,
-        downloads,
-      })
+    const completion = yield* acknowledge(
+      Effect.suspend(() =>
+        client.queueItem({
+          id: input.id,
+          itemId: input.itemId,
+          subscriptions: acquired.subscriptions,
+          downloads,
+        })
+      )
     );
     return yield* afterCuts(completion);
   });
+  let closed = false;
   const close = Effect.fn("Subscriptions.close")(function* () {
+    if (closed) return;
+    closed = true;
     blocked = true;
     running = false;
     refusal = failure("DocumentClosed");
