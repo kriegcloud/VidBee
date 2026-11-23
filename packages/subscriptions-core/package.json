@@ -74,7 +74,8 @@
     "@vidbee/db": "workspace:^",
     "@vidbee/task-queue": "workspace:^",
     "@vidbee/downloader-core": "workspace:^",
-    "rss-parser": "catalog:"
+    "rss-parser": "catalog:",
+    "@vidbee/identity": "workspace:^"
   },
   "devDependencies": {
     "@types/node": "catalog:",

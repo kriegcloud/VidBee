@@ -1,4 +1,5 @@
 import { OneClickContainerOption, OneClickQualityPreset } from "@vidbee/downloader-core/format-preferences";
+import { $SubscriptionsCoreId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
 export const SubscriptionDownloadType = LiteralKit(["video", "audio", "subtitles"]);
@@ -126,6 +127,36 @@ export const SubscriptionUpdateInput = S.Struct({
   checkIntervalMs: S.Union([S.Finite, S.Null]).pipe(S.optional, S.mutableKey),
 });
 export type SubscriptionUpdateInput = typeof SubscriptionUpdateInput.Type;
+
+/**
+ * Accepts retained desktop preference strings without changing legacy update inputs.
+ *
+ * **Example** (Retain a stored preference)
+ *
+ * ```ts
+ * import * as S from "effect/Schema"
+ * import { DesktopSubscriptionUpdateInput } from "@vidbee/subscriptions-core/Subscription.model"
+ * S.is(DesktopSubscriptionUpdateInput)({ downloadQuality: "archived-preset" }) // => true
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DesktopSubscriptionUpdateInput = S.Struct({
+  ...SubscriptionUpdateInput.fields,
+  downloadType: S.String.pipe(S.optional, S.mutableKey),
+  downloadQuality: S.String.pipe(S.optional, S.mutableKey),
+  downloadContainer: S.String.pipe(S.optional, S.mutableKey),
+}).pipe(
+  $SubscriptionsCoreId.create("Subscription.model").annoteSchema("DesktopSubscriptionUpdateInput", {
+    description: "Native desktop patch preserving persisted preference strings and property presence.",
+  })
+);
+/** Native desktop update patch derived from its boundary schema.
+ * @category type-level
+ * @since 0.0.0
+ */
+export type DesktopSubscriptionUpdateInput = typeof DesktopSubscriptionUpdateInput.Type;
 
 export const ParsedFeedItem = S.StructWithRest(
   S.Struct({

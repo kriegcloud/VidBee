@@ -1,5 +1,5 @@
 import { describe, expect, it } from '@effect/vitest'
-import { $DesktopId } from '@vidbee/identity/packages'
+import { $DesktopId, $SubscriptionsCoreId } from '@vidbee/identity/packages'
 import * as Effect from 'effect/Effect'
 import * as Atom from 'effect/reactivity/Atom'
 import * as AtomRegistry from 'effect/reactivity/AtomRegistry'
@@ -219,6 +219,7 @@ describe('review legacy and real registry boundaries', () => {
     const seen = []
     const load = sourceLoader({
       '@vidbee/identity/packages': {
+        $SubscriptionsCoreId,
         $DesktopId: {
           ...$DesktopId,
           create: (path) =>
