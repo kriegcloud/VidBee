@@ -1627,11 +1627,23 @@
     "package.json": "23cc46b7b0341183d7a4e278bfdbe5864450bb17295d4f94f32f24ce4d7f7454",
     "docs/effect-port/design/desktop-downloads.md": "674fa6f7d149028ad3ee765013e179f097b3cb2f7f69d5686bf35b0aa7ef54b1"
   },
-  "fixtureSha256": "8580f4fa3f13809bad019e830c185d7ad33ab2e47050a369282b14b89aad172e",
-  "packagedFixtureSha256": "dcdea4c268f48fc8d6c59a1bd35aa51fca23f8ff83250e03776f3fbf6837f770",
+  "fixtureSha256": "6b49abd0eda343ab75be234ee66972eea7d84c3a234092c035987df2d1374668",
+  "packagedFixtureSha256": "1c00f41c7e843bc0303b9ac8da0541b91239e53017481b077fd9d6f09abbfeff",
   "recordedBuild": {
     "asarSha256": "687854ac87296ddc3c2443e3011ff56f4c406f74ab255ac4b8e473d81c5b2ade",
     "executableSha256": "ee2102cb45937a2ea67082e0212be8807c1c8615e601f7f5505fc997a488a6cf",
     "manifestSha256": "78894c9bb22b5a68ba3fa3e8f583cc3b95af6aa1d2a6a7f37e0e4a1d6c794085"
+  },
+  "observerInputs": {
+    "scripts/desktop-foundation/source-harness.mjs": "cb0befcbde4c0dd8efb6a692d2de43af9b401f36831a1aaab9e8ab264212662a",
+    "scripts/desktop-foundation/audit-observe.mjs": "08b7c65ac344fa781e677c2fffef34ee90982ea5d8e6609fe9b2d41f9ed01d24",
+    "apps/desktop/test/transport-corpus/Downloads.spec.mjs": "2cf49c1e55c411d87bd1caae2f5e5e71d534f393341f97cf15fbbecf4b74de14",
+    "packages/task-queue-legacy/test/fixtures.ts": "314f0702e8a3edb71b6d4d226981858610278b981e2f482d39733e13d38205fa"
+  },
+  "continuationRecordedBuild": {
+    "asarSha256": "2e9b916e2aa1e301b34b32c49ef61893567b8e287139d3af3d5987ae56bdd345",
+    "executableSha256": "ee2102cb45937a2ea67082e0212be8807c1c8615e601f7f5505fc997a488a6cf",
+    "manifestSha256": "54948b6a0fe3856042eef6af4ce62756bd08704b0959ce7d64eb23b38f5d2ff8",
+    "reason": "Unchanged baseline sources after checkpoint; original 28 packaged cases matched before additional row-control recording."
   }
 }

@@ -27,6 +27,9 @@ export function observed(value) {
   if (value === undefined) {
     return ['undefined']
   }
+  if (typeof value === 'bigint') {
+    return ['bigint', value.toString()]
+  }
   if (value === null) {
     return ['null']
   }
@@ -53,7 +56,7 @@ function loader(overrides, mutation) {
     $transform: (text, file) => (mutation?.file === file ? mutation.apply(text) : text)
   })
 }
-function facade(mutation, config = {}) {
+export function facade(mutation, config = {}) {
   const trace = [],
     listeners = {},
     tasks = config.tasks ?? [],
@@ -76,6 +79,10 @@ function facade(mutation, config = {}) {
       listeners[name].push(fn)
     },
     get: (id) => tasks.find((t) => t.id === id),
+    rename: (...args) => {
+      trace.push(['rename', ...args])
+      return Promise.resolve()
+    },
     findDuplicateDownload: () => undefined,
     list: () => ({ tasks, nextCursor: null }),
     stats: () => ({ running: 2, queued: 3 }),
@@ -107,7 +114,7 @@ function facade(mutation, config = {}) {
     },
     getTaskLog: () => Promise.resolve('')
   }
-  const profile = {
+  const profile = config.profileApi ?? {
     get: (...args) => {
       trace.push(['profile.get', ...args])
       return config.profile ?? 'profile'
@@ -136,6 +143,7 @@ function facade(mutation, config = {}) {
   }
   const load = loader(
     {
+      $Date: config.Date ?? Date,
       'node:crypto': { randomUUID: () => String(++uuid) },
       'node:fs': {
         mkdirSync: (...a) => trace.push(['mkdir', ...a]),
@@ -195,9 +203,11 @@ function facade(mutation, config = {}) {
         resolveSocialSource: (url) => (url.includes('social') ? { platform: 'x' } : null)
       },
       '@vidbee/downloader-core/mapped-profile-source': { isMappedProfilePostUrl: () => true },
-      '@vidbee/downloader-core-legacy/fansly-profile': { FanslyCommandSchema: { parse: (x) => x } },
+      '@vidbee/downloader-core-legacy/fansly-profile': {
+        FanslyCommandSchema: config.fanslySchema ?? { parse: (x) => x }
+      },
       '@vidbee/downloader-core-legacy/social-media': {
-        SocialMediaOptionsSchema: { parse: (x) => x }
+        SocialMediaOptionsSchema: config.socialSchema ?? { parse: (x) => x }
       },
       '@vidbee/downloader-core-legacy/social-media-service': {
         downloadSocialMedia: async (_queue, request, batch) => {

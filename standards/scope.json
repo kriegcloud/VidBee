@@ -34741,6 +34741,125 @@
       "classification": "active",
       "reason": "Phase 9.1 current-build characterization observer.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-ba.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-c.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-capture.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-d.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-f.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-h.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-harness.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-k.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-p.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-r.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-profiles.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-additions.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-cookie-turns.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-media.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-ui.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/COVERAGE.md",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 characterization coverage inventory.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-rows.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
     }
   ]
 }

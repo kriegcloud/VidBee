@@ -72,7 +72,7 @@ if (args.includes('--worker')) {
   if (args.includes('--downloads-characterization')) {
     try {
       const { packagedDownloads } = await import('../../apps/desktop/test/desktop-downloads-characterization/packaged-observe.mjs')
-      await fs.writeFile(option('--output'), JSON.stringify(await packagedDownloads(owned, cdp, args.includes('--downloads-record'))))
+      await fs.writeFile(option('--output'), JSON.stringify(await packagedDownloads(owned, cdp, args.includes('--downloads-record'), option('--downloads-mutation'))))
     } finally { cdp.close(); control.close() }
     process.exit(0)
   }
@@ -291,6 +291,7 @@ if (args.includes('--worker')) {
 }
 
 assert(!args.includes('--downloads-characterization') || option('--only-profile') === 'fresh', 'Download observer requires the fresh owned profile')
+assert(!option('--downloads-mutation') || (args.includes('--downloads-characterization') && !args.includes('--downloads-record') && ['binary-write','playback-corrupt'].includes(option('--downloads-mutation'))), 'Downloads mutation requires comparison of the fresh owned profile')
 assert(args.includes('--build') && args.includes('--scratch') && args.includes('--sha256'), 'Require disk-backed lane --scratch and explicit --sha256')
 const build = path.resolve(option('--build'))
 const scratch = path.resolve(option('--scratch'))
@@ -393,7 +394,7 @@ export VIDBEE_OTLP_ENABLED=1 VIDBEE_OTLP_ENDPOINT=http://127.0.0.1:43180/v1/trac
       manifest: selected, executable: createHash('sha256').update(await fs.readFile(path.join(build, 'vidbee'))).digest('hex') }), { mode: 0o600 })
     const output = path.join(work, `${name}.json`)
     const result = await capture('nsenter', ['-t', namespaceHostPid, '-U', '-n', '-m', '-p', '-i', '-u', '--preserve-credentials', process.execPath,
-      fileURLToPath(import.meta.url), '--worker', ...(args.includes('--downloads-characterization') ? ['--downloads-characterization', ...(args.includes('--downloads-record') ? ['--downloads-record'] : [])] : []), '--output', output, '--run', run, '--identity', identity, ...(name === 'loggingEnabled' ? ['--logging-enabled'] : []), ...(name.startsWith('portable') ? ['--portable'] : []), ...(name === 'controlledQuit' ? ['--quit'] : []),
+      fileURLToPath(import.meta.url), '--worker', ...(args.includes('--downloads-characterization') ? ['--downloads-characterization', ...(args.includes('--downloads-record') ? ['--downloads-record'] : []), ...(option('--downloads-mutation') ? ['--downloads-mutation', option('--downloads-mutation')] : [])] : []), '--output', output, '--run', run, '--identity', identity, ...(name === 'loggingEnabled' ? ['--logging-enabled'] : []), ...(name.startsWith('portable') ? ['--portable'] : []), ...(name === 'controlledQuit' ? ['--quit'] : []),
       ...(name === 'singleInstance' ? ['--second-instance', '--build', build, '--sha256', expectedHash] : [])], { timeoutMs: 100_000, stop: () => stopOwned(launcher) })
     assert(!result.timedOut && !result.error, `Capture failed: ${result.error?.message ?? (result.timedOut ? 'timeout' : result.stderr)}`)
     assert.equal(result.code, 0, result.stderr)

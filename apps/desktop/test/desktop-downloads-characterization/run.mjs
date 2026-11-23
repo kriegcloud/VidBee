@@ -43,24 +43,66 @@ if (args.includes('--worker')) {
     .map((line) => line.split(':')[0].trim())
   assert.deepEqual(interfaces, ['lo'], 'Worker network must be loopback-only')
   const { runCase, cases } = await import('./observe.mjs')
+  const { kCases } = await import('./continuation-k.mjs')
+  const { baCases } = await import('./continuation-ba.mjs')
+  Object.assign(
+    cases,
+    (await import('./continuation-cookie-turns.mjs')).cookieTurnCases,
+    (await import('./continuation-profiles.mjs')).profileCases,
+    (await import('./continuation-capture.mjs')).captureCases,
+    (await import('./continuation-r.mjs')).rCases,
+    kCases,
+    baCases,
+    (await import('./continuation-p.mjs')).pCases,
+    (await import('./continuation-f.mjs')).fCases,
+    (await import('./continuation-c.mjs')).cCases,
+    (await import('./continuation-h.mjs')).hCases,
+    (await import('./continuation-d.mjs')).dCases
+  )
+  const selected = args.includes('--group') ? `${args[args.indexOf('--group') + 1]}/` : ''
   const actual = {}
   for (const name of Object.keys(cases)) {
+    if (selected && !name.startsWith(selected)) {
+      continue
+    }
     actual[name] = await runCase(name)
   }
   if (args.includes('--record')) {
+    const prior = JSON.parse(fs.readFileSync(`${directory}/expected.json`, 'utf8'))
+    for (const name of Object.keys(actual)) {
+      if (Object.hasOwn(prior, name)) {
+        assert.deepEqual(actual[name], prior[name], `Immutable prior case ${name}`)
+      }
+    }
+    Object.assign(prior, actual)
     fs.writeFileSync(
       path.join(process.env.TMPDIR, 'observations.json'),
-      `${JSON.stringify(actual, null, 2)}\n`
+      `${JSON.stringify(prior, null, 2)}\n`
     )
   } else {
     const expected = JSON.parse(fs.readFileSync(`${directory}/expected.json`, 'utf8'))
-    for (const name of Object.keys(cases)) {
+    for (const name of Object.keys(actual)) {
       assert.deepEqual(actual[name], expected[name], name)
     }
   }
-  console.log(`PASS ${Object.keys(cases).length} current-source characterization cases`)
+  console.log(`PASS ${Object.keys(actual).length} current-source characterization cases`)
   if (args.includes('--mutations')) {
-    const { mutations } = await import('./mutations.mjs')
+    const { mutations: originalMutations } = await import('./mutations.mjs')
+    const { kMutations } = await import('./continuation-k.mjs')
+    const mutations = [
+      ...(await import('./continuation-cookie-turns.mjs')).cookieTurnMutations,
+      ...(await import('./continuation-profiles.mjs')).profileMutations,
+      ...(await import('./continuation-capture.mjs')).captureMutations,
+      ...(await import('./continuation-r.mjs')).rMutations,
+      ...originalMutations,
+      ...kMutations,
+      ...(await import('./continuation-ba.mjs')).baMutations,
+      ...(await import('./continuation-p.mjs')).pMutations,
+      ...(await import('./continuation-f.mjs')).fMutations,
+      ...(await import('./continuation-c.mjs')).cMutations,
+      ...(await import('./continuation-h.mjs')).hMutations,
+      ...(await import('./continuation-d.mjs')).dMutations
+    ].filter((row) => !selected || row.name.startsWith(selected))
     const receipts = []
     for (const mutation of mutations) {
       let trace, failure
@@ -95,7 +137,10 @@ if (args.includes('--worker')) {
   assert.equal(process.version, 'v22.23.4')
   if (args.includes('--record')) {
     const provenance = JSON.parse(fs.readFileSync(`${directory}/provenance.json`, 'utf8'))
-    for (const [file, hash] of Object.entries(provenance.files)) {
+    for (const [file, hash] of Object.entries({
+      ...provenance.files,
+      ...provenance.observerInputs
+    })) {
       assert.equal(
         createHash('sha256').update(fs.readFileSync(file)).digest('hex'),
         hash,
