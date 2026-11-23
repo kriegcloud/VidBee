@@ -418,6 +418,40 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
         )
       );
       const scheduler = Context.get(schedulerContext, SubscriptionScheduler);
+      const updateDesktop = Effect.fnUntraced(
+        function* (input: { id: string } & M.DesktopSubscriptionUpdateInput) {
+          const { id, ...patch } = input;
+          if (patch.feedUrl !== undefined && Boolean(patch.feedUrl)) {
+            const duplicate = yield* store.findDuplicateFeed(patch.feedUrl, id);
+            if (duplicate !== null && Boolean(duplicate))
+              return yield* DuplicateFeed.make({
+                duplicateOf: duplicate,
+                legacyMessage: SUBSCRIPTION_DUPLICATE_FEED_ERROR,
+              });
+          }
+          const existing = yield* store.get(id);
+          if (existing === null) return yield* missing(id);
+          if (patch.categories !== undefined && Boolean(patch.categories))
+            patch.categories = yield* validateCategories(existing.platform, patch.categories);
+          const { checkIntervalMs, ...rest } = patch;
+          const update: F.StoredSubscriptionPatch = rest;
+          if (checkIntervalMs !== undefined) update.checkIntervalMs = checkIntervalMs ?? undefined;
+          if (checkIntervalMs !== undefined || Boolean(patch.categories) || patch.enabled === true)
+            update.nextCheckAt = undefined;
+          const next = yield* store.update(id, update);
+          if (next === null) return yield* missing(id);
+          yield* changed;
+          return next;
+        },
+        Effect.catchDefect((original) =>
+          Effect.fail(
+            HostFailure.make({
+              original,
+              legacyMessage: original instanceof Error ? original.message : String(original),
+            })
+          )
+        )
+      );
       return Subscriptions.of({
         start: Effect.gen(function* () {
           yield* election.tryAcquire.pipe(withLegacyFinally(timing.turn("api:start:tryAcquire")));
@@ -474,40 +508,8 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           yield* changed;
           return created;
         }),
-        update: Effect.fnUntraced(
-          function* (input) {
-            const { id, ...patch } = input;
-            if (patch.feedUrl !== undefined && Boolean(patch.feedUrl)) {
-              const duplicate = yield* store.findDuplicateFeed(patch.feedUrl, id);
-              if (duplicate !== null && Boolean(duplicate))
-                return yield* DuplicateFeed.make({
-                  duplicateOf: duplicate,
-                  legacyMessage: SUBSCRIPTION_DUPLICATE_FEED_ERROR,
-                });
-            }
-            const existing = yield* store.get(id);
-            if (existing === null) return yield* missing(id);
-            if (patch.categories !== undefined && Boolean(patch.categories))
-              patch.categories = yield* validateCategories(existing.platform, patch.categories);
-            const { checkIntervalMs, ...rest } = patch;
-            const update: F.StoredSubscriptionPatch = rest;
-            if (checkIntervalMs !== undefined) update.checkIntervalMs = checkIntervalMs ?? undefined;
-            if (checkIntervalMs !== undefined || Boolean(patch.categories) || patch.enabled === true)
-              update.nextCheckAt = undefined;
-            const next = yield* store.update(id, update);
-            if (next === null) return yield* missing(id);
-            yield* changed;
-            return next;
-          },
-          Effect.catchDefect((original) =>
-            Effect.fail(
-              HostFailure.make({
-                original,
-                legacyMessage: original instanceof Error ? original.message : String(original),
-              })
-            )
-          )
-        ),
+        update: updateDesktop,
+        updateDesktop,
         remove: Effect.fnUntraced(function* (input) {
           const token = O.getOrUndefined(MutableHashMap.get(controllers, input.id));
           if (token !== undefined) yield* token.cancel;

@@ -401,6 +401,7 @@
       "dependencies": {
         "@vidbee/db": "workspace:^",
         "@vidbee/downloader-core": "workspace:^",
+        "@vidbee/identity": "workspace:^",
         "@vidbee/schema": "workspace:^",
         "@vidbee/task-queue": "workspace:^",
         "effect": "catalog:",

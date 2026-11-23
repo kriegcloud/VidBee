@@ -96,7 +96,11 @@ export type SubscriptionsApiListener = (kind: SubscriptionsApiEvent) => void
 export class SubscriptionsApi {
  private readonly runtime:ManagedRuntime.ManagedRuntime<NativeApi,never>
  private readonly sinks:Array<{listener:SubscriptionsApiListener;sink:SubscriptionChangedSink}>=[]
- constructor(opts:SubscriptionsApiOptions){
+ constructor(opts:{ readonly runtime: ManagedRuntime.ManagedRuntime<NativeApi,never> })
+ constructor(opts:SubscriptionsApiOptions)
+ constructor(opts:SubscriptionsApiOptions | { readonly runtime: ManagedRuntime.ManagedRuntime<NativeApi,never> }){
+  if ('runtime' in opts) { this.runtime=opts.runtime; return }
+
   const dispatch=(operation:Operation<void>)=>{void runLegacyPromise(this.runtime,operation,legacyError)}
   const enter=(operation:Effect.Effect<void,HostFailure>)=>{runLegacySync(this.runtime,operation,legacyError)}
   const signals=feedCancellationHost(enter)

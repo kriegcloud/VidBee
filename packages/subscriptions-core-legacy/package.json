@@ -18,7 +18,12 @@
     "./scheduler": "./src/scheduler.ts",
     "./leader": "./src/leader.ts",
     "./store": "./src/store.ts",
-    "./api": "./src/api.ts"
+    "./api": "./src/api.ts",
+    "./SubscriptionOwner.entry": "./src/SubscriptionOwner.entry.ts",
+    "./Host.driver": "./src/Host.driver.ts",
+    "./FeedHttp.driver": "./src/FeedHttp.driver.ts",
+    "./FeedCancellation.driver": "./src/FeedCancellation.driver.ts",
+    "./DrizzleSubscriptions.driver": "./src/DrizzleSubscriptions.driver.ts"
   },
   "types": "./src/index.ts",
   "scripts": {

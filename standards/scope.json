@@ -35672,6 +35672,20 @@
       "classification": "data",
       "reason": "Phase 9.2 unchanged-build subscription characterization and immutable recording provenance; no application implementation change.",
       "executable": false
+    },
+    {
+      "file": "packages/subscriptions-core-legacy/src/SubscriptionOwner.entry.ts",
+      "package": "@vidbee/subscriptions-core-legacy",
+      "classification": "active",
+      "reason": "Phase 9.2 package owner seam and its native ownership regressions.",
+      "executable": true
+    },
+    {
+      "file": "packages/subscriptions-core-legacy/test/subscription-owner.test.ts",
+      "package": "@vidbee/subscriptions-core-legacy",
+      "classification": "active",
+      "reason": "Phase 9.2 package owner seam and its native ownership regressions.",
+      "executable": true
     }
   ]
 }
