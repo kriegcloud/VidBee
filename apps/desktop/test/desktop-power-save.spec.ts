@@ -2,7 +2,9 @@ import { strict as assert } from "node:assert";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import { expect, it } from "@effect/vitest";
 import * as A from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
@@ -119,13 +121,22 @@ const harness = (pages: ReadonlyArray<Page>) => {
     stop: die("stop"),
     subscribe: () => die("subscribe"),
   };
+  let current: number | null = null;
   const blocker = {
-    start: Effect.sync(() => {
-      trace.push("start");
-    }),
-    stop: Effect.sync(() => {
-      trace.push("stop");
-    }),
+    isStarted: (id: number) => Effect.sync(() => id === current),
+    start: (type: "prevent-app-suspension") =>
+      Effect.sync(() => {
+        if (type.length === 0) return 0;
+        trace.push("start");
+        current = (current ?? 10) + 1;
+        return current;
+      }),
+    stop: (id: number) =>
+      Effect.sync(() => {
+        trace.push("stop");
+        if (id === current) current = null;
+        return true;
+      }),
   };
   return {
     queue,
@@ -212,11 +223,11 @@ it.layer(layer)((test) => {
         const stop = yield* guard.startGuard(host.queue, host.blocker);
         expect(host.trace).toEqual(["list:null:200", "list:next:200", "on:transition", "start"]);
         host.emit("running", "completed");
-        expect(host.trace.at(-1)).toBe("start");
+        expect(host.trace).toEqual(["list:null:200", "list:next:200", "on:transition", "start"]);
         host.emit("processing", "cancelled");
-        expect(host.trace.at(-1)).toBe("stop");
+        expect(host.trace).toEqual(["list:null:200", "list:next:200", "on:transition", "start", "stop"]);
         stop();
-        expect(host.trace.slice(-2)).toEqual(["stop", "unsubscribe"]);
+        expect(host.trace).toEqual(["list:null:200", "list:next:200", "on:transition", "start", "stop", "unsubscribe"]);
       })
     )
   );
@@ -231,11 +242,26 @@ it.layer(layer)((test) => {
         });
         const host = harness([{ cursor: null, tasks: [], nextCursor: null }]);
         let failNext = true;
+        let activeId: number | null = null;
         const blocker = {
-          start: Effect.suspend(() => (failNext ? Effect.fail(failure) : Effect.sync(() => host.trace.push("start")))),
-          stop: Effect.sync(() => {
-            host.trace.push("stop");
-          }),
+          isStarted: (id: number) => Effect.sync(() => id === activeId),
+          start: (type: "prevent-app-suspension") =>
+            Effect.suspend(() =>
+              failNext
+                ? Effect.fail(failure)
+                : Effect.sync(() => {
+                    if (type.length === 0) return 0;
+                    host.trace.push("start");
+                    activeId = 11;
+                    return activeId;
+                  })
+            ),
+          stop: (id: number) =>
+            Effect.sync(() => {
+              host.trace.push("stop");
+              if (id === activeId) activeId = null;
+              return true;
+            }),
         };
         const stop = yield* guard.startGuard(host.queue, blocker);
         expect(() => host.emit("a", "running")).toThrow(failure);
@@ -259,10 +285,13 @@ it.layer(layer)((test) => {
         const host = harness([{ cursor: null, tasks: [task("running", "running")], nextCursor: null }]);
         const exit = yield* Effect.exit(
           guard.startGuard(host.queue, {
-            start: Effect.fail(failure),
-            stop: Effect.sync(() => {
-              host.trace.push("stop");
-            }),
+            isStarted: () => Effect.succeed(false),
+            start: () => Effect.fail(failure),
+            stop: () =>
+              Effect.sync(() => {
+                host.trace.push("stop");
+                return true;
+              }),
           })
         );
         expect(exit._tag).toBe("Failure");
@@ -304,6 +333,17 @@ it.layer(layer)((test) => {
       audio.extensions.push("zzz");
       expect(again[1]?.extensions).not.toContain("zzz");
       expect(LOCAL_AUDIO_EXTENSIONS).not.toContain("zzz");
+      const sentinels = ["sentinel-combined", "sentinel-audio", "sentinel-video", "sentinel-all"] as const;
+      expect(filters[2]?.name).toBe("Video");
+      for (const [index, filter] of filters.entries()) {
+        const sentinel = sentinels[index];
+        assert.ok(filter);
+        assert.ok(sentinel);
+        filter.extensions.push(sentinel);
+        expect(again[index]?.extensions).not.toContain(sentinel);
+      }
+      expect(LOCAL_AUDIO_EXTENSIONS).not.toContain("sentinel-audio");
+      expect(LOCAL_VIDEO_EXTENSIONS).not.toContain("sentinel-video");
       expect(
         A.map(["a.MP4", "a.mp3", ".mp4", "a.", "no", "a.jpeg", "a.mkv", "dir/a.wav"], (path) => [
           path,
@@ -360,7 +400,7 @@ const resolveSpecifier = Effect.fnUntraced(function* (from: string, specifier: s
     for (const candidate of [target, Str.replace(/\.js$/, ".ts")(target), Str.replace(/\.js$/, ".tsx")(target)]) {
       if (yield* fs.exists(candidate)) return Option.some(candidate);
     }
-    return Option.none();
+    return yield* Effect.die(`unresolved relative specifier ${specifier} from ${from}`);
   }
   if (!Str.startsWith("@vidbee/")(specifier)) return Option.none();
   const body = Str.slice("@vidbee/".length)(specifier);
@@ -395,9 +435,16 @@ const reachable = Effect.fnUntraced(function* (roots: ReadonlyArray<string>) {
     MutableHashSet.add(seen, file);
     files.push(file);
     const source = yield* fs.readFileString(file);
-    for (const match of Str.matchAll(/from\s+["']([^"']+)["']/g)(source)) {
-      const specifier = match[1];
-      if (specifier === undefined) continue;
+    const specifiers: Array<string> = [];
+    const collect = (pattern: RegExp): void => {
+      for (const match of Str.matchAll(pattern)(source)) {
+        const specifier = match[1];
+        if (specifier !== undefined) specifiers.push(specifier);
+      }
+    };
+    collect(/from\s+["']([^"']+)["']/g);
+    collect(/import\s*\(\s*["']([^"']+)["']\s*\)/g);
+    for (const specifier of specifiers) {
       const next = yield* resolveSpecifier(file, specifier);
       if (Option.isSome(next)) pending.push(next.value);
     }
@@ -422,6 +469,20 @@ it.layer(Layer.mergeAll(NodeFileSystem.layer, Path.layer))((test) => {
       expect(A.filter(graph, (file) => forbidden(`/${file}`))).toEqual([]);
       expect(graph).toContain("apps/desktop/src/main/lib/LocalMediaDialog.model.ts");
       expect(graph).toContain("apps/desktop/src/main/lib/DesktopPowerSave.layer.ts");
+      expect(graph).toContain("packages/task-queue/src/process/Watchdog.service.ts");
+      expect(graph).toContain("packages/task-queue/src/QueueTimers.service.ts");
+    })
+  );
+
+  test.effect("a relative specifier that does not resolve fails the graph walk", () =>
+    Effect.gen(function* () {
+      const path = yield* Path.Path;
+      const from = path.resolve(repoRoot, "apps/desktop/src/main/lib/LocalMediaDialog.model.ts");
+      const exit = yield* Effect.exit(resolveSpecifier(from, "./missing-power-save-module.js"));
+      if (Exit.isSuccess(exit)) return yield* Effect.die("relative specifier resolved");
+      expect(Cause.squash(exit.cause)).toBe(
+        `unresolved relative specifier ./missing-power-save-module.js from ${from}`
+      );
     })
   );
 });

@@ -5,7 +5,7 @@ import * as Exit from "effect/Exit";
 /**
  * Runs one power-save step on the calling turn.
  *
- * The frozen guard returns a synchronous cleanup and listens through a synchronous queue callback, while blocker start and stop are Effects. Those later turns cannot yield. This entry is the runtime boundary for that pair.
+ * The frozen guard returns a synchronous cleanup and listens through a synchronous queue callback, while blocker start and stop are Effects. Those later turns cannot yield. This entry is the runtime boundary for that pair. A failed exit throws `Cause.squash`, the same value `Effect.runSync` throws.
  *
  * **Example** (Confirm the step runner is a function)
  *
@@ -20,8 +20,5 @@ import * as Exit from "effect/Exit";
 export const runPowerSaveStep = <A, E>(effect: Effect.Effect<A, E>): A => {
   const exit = Effect.runSyncExit(effect);
   if (Exit.isSuccess(exit)) return exit.value;
-  const reason = exit.cause.reasons[0];
-  if (reason !== undefined && Cause.isFailReason(reason)) throw reason.error;
-  if (reason !== undefined && Cause.isDieReason(reason)) throw reason.defect;
   throw Cause.squash(exit.cause);
 };

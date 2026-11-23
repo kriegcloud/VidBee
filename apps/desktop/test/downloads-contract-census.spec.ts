@@ -364,6 +364,13 @@ const powerChannels = channels<DesktopPowerSave["Service"]>()({
   readActive: true,
   startGuard: true,
 });
+type Same<A, B> = [A] extends [B] ? ([B] extends [A] ? true : never) : never;
+type LegacyPowerBlocker = {
+  readonly isStarted: (id: number) => Effect.Effect<boolean, MainFailure>;
+  readonly start: (type: "prevent-app-suspension") => Effect.Effect<number, MainFailure>;
+  readonly stop: (id: number) => Effect.Effect<boolean, MainFailure>;
+};
+const powerBlocker: Same<Parameters<DesktopPowerSave["Service"]["startGuard"]>[1], LegacyPowerBlocker> = true;
 const extensionChannels = channels<ExtensionCookies["Service"]>()({
   connection: true,
   setOrder: true,
@@ -894,7 +901,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
       "downloads contract census keeps codecs, order, ledger, consumers and native channels",
       Effect.fnUntraced(function* () {
         for (const group of nativeChannelGroups) everyTrue(group);
-        assert.equal(profileStop && waitReadySignal && mermaidSignal && videoSignal, true);
+        assert.equal(profileStop && waitReadySignal && mermaidSignal && videoSignal && powerBlocker, true);
         assert.equal(playlistSignal && hydrateSignal && pdfSignal && readyOmitsDeliveryToken, true);
 
         const fs = yield* FileSystem.FileSystem;

@@ -1,3 +1,4 @@
+import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
@@ -5,12 +6,17 @@ import * as Layer from "effect/Layer";
 import * as MutableHashSet from "effect/MutableHashSet";
 import * as S from "effect/Schema";
 import { runPowerSaveStep } from "./DesktopPowerSave.entry.js";
-import { DesktopPowerSave } from "./DesktopPowerSave.service.js";
+import { DesktopPowerSave, PreventAppSuspension } from "./DesktopPowerSave.service.js";
 import type { TaskQueueShape } from "@vidbee/task-queue/TaskQueue.service";
-import type { ActiveDownloadIds } from "./DesktopPowerSave.service.js";
+import type { ActiveDownloadIds, PowerSaveBlocker } from "./DesktopPowerSave.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
-const ActiveDownloadStatus = LiteralKit(["running", "processing"]);
+const $I = $DesktopId.create("main/lib/DesktopPowerSave.layer");
+const ActiveDownloadStatus = LiteralKit(["running", "processing"]).pipe(
+  $I.annoteSchema("ActiveDownloadStatus", {
+    description: "Task statuses that keep the power-save blocker engaged.",
+  })
+);
 const isActiveDownloadStatus = S.is(ActiveDownloadStatus);
 const pageLimit = 200;
 
@@ -34,23 +40,24 @@ const readActive = Effect.fn("DesktopPowerSave.readActive")(function* (
 
 const startGuard = Effect.fn("DesktopPowerSave.startGuard")(function* (
   queue: TaskQueueShape,
-  blocker: {
-    readonly start: Effect.Effect<void, MainFailure>;
-    readonly stop: Effect.Effect<void, MainFailure>;
-  }
+  blocker: PowerSaveBlocker
 ): Effect.fn.Return<() => void, MainFailure> {
   const active = yield* readActive(queue);
   const ids = MutableHashSet.fromIterable(active);
-  let engaged = false;
+  let blockerId: number | null = null;
+  const suspension = PreventAppSuspension.literals[0];
   const syncBlocker = Effect.fn("DesktopPowerSave.syncBlocker")(function* (): Effect.fn.Return<void, MainFailure> {
-    if (MutableHashSet.size(ids) > 0 && !engaged) {
-      yield* blocker.start;
-      engaged = true;
+    const held = blockerId;
+    const blockerIsActive = held !== null && (yield* blocker.isStarted(held));
+    if (MutableHashSet.size(ids) > 0 && !blockerIsActive) {
+      blockerId = yield* blocker.start(suspension);
       return;
     }
-    if (MutableHashSet.size(ids) === 0 && engaged) {
-      yield* blocker.stop;
-      engaged = false;
+    if (MutableHashSet.size(ids) === 0 && blockerId !== null) {
+      if (blockerIsActive) {
+        yield* blocker.stop(blockerId);
+      }
+      blockerId = null;
     }
   });
   const unsubscribe = yield* queue.on("transition", (event) => {

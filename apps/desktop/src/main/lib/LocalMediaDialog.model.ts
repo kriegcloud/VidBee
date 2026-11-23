@@ -19,7 +19,11 @@ const $I = $DesktopId.create("main/lib/LocalMediaDialog.model");
  * @category schemas
  * @since 0.0.0
  */
-export const LocalAudioExtension = LiteralKit(["aac", "aiff", "flac", "m4a", "mp3", "ogg", "opus", "wav", "wma"]);
+export const LocalAudioExtension = LiteralKit(["aac", "aiff", "flac", "m4a", "mp3", "ogg", "opus", "wav", "wma"]).pipe(
+  $I.annoteSchema("LocalAudioExtension", {
+    description: "Lowercase audio extensions accepted by the local media dialog.",
+  })
+);
 /**
  * Lowercase video extensions accepted by the local media dialog.
  *
@@ -33,7 +37,22 @@ export const LocalAudioExtension = LiteralKit(["aac", "aiff", "flac", "m4a", "mp
  * @category schemas
  * @since 0.0.0
  */
-export const LocalVideoExtension = LiteralKit(["3gp", "avi", "m4v", "mkv", "mov", "mp4", "mpeg", "mpg", "webm", "wmv"]);
+export const LocalVideoExtension = LiteralKit([
+  "3gp",
+  "avi",
+  "m4v",
+  "mkv",
+  "mov",
+  "mp4",
+  "mpeg",
+  "mpg",
+  "webm",
+  "wmv",
+]).pipe(
+  $I.annoteSchema("LocalVideoExtension", {
+    description: "Lowercase video extensions accepted by the local media dialog.",
+  })
+);
 /**
  * Audio or video classification for one local path.
  *
@@ -48,7 +67,11 @@ export const LocalVideoExtension = LiteralKit(["3gp", "avi", "m4v", "mkv", "mov"
  * @category schemas
  * @since 0.0.0
  */
-export const LocalMediaKind = LiteralKit(["audio", "video"]);
+export const LocalMediaKind = LiteralKit(["audio", "video"]).pipe(
+  $I.annoteSchema("LocalMediaKind", {
+    description: "Audio or video classification for one local path.",
+  })
+);
 
 /**
  * Audio extensions in dialog order. This is the schema tuple, not a second list.
