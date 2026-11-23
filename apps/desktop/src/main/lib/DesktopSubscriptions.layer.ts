@@ -1,3 +1,4 @@
+import * as NodePath from "@effect/platform-node/NodePath";
 import { sanitizeFilenameTemplate } from "@vidbee/downloader-core/yt-dlp-args";
 import {
   DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE,
@@ -141,6 +142,16 @@ const projectItem = (item: ProjectionItem) =>
     ...(typeof item.taskId === "string" ? { downloadId: item.taskId } : {}),
   });
 
+const projectLegacyItem = (item: ProjectionItem): DesktopLegacyMutation["items"][number] => ({
+  id: item.id,
+  url: item.url,
+  title: item.title,
+  publishedAt: item.publishedAt,
+  addedToQueue: item.addedToQueue,
+  ...(item.thumbnail !== undefined ? { thumbnail: item.thumbnail } : {}),
+  ...(item.taskId !== undefined ? { downloadId: item.taskId } : {}),
+});
+
 /** Copy one subscription into the legacy field order and keep caller values.
  *
  * **Example** (Keep a null download directory)
@@ -189,7 +200,7 @@ export const projectDesktopSubscription = (source: DesktopProjectionSource): Des
     updatedAt: source.updatedAt,
     sourceKind: source.sourceKind,
     categories: source.categories,
-    items: A.map(source.items, projectItem),
+    items: A.map(source.items, projectLegacyItem),
   };
   if (source.profileOwner !== undefined) projected.profileOwner = source.profileOwner;
   if (source.checkIntervalMs !== undefined) projected.checkIntervalMs = source.checkIntervalMs;
@@ -375,14 +386,15 @@ const fromMutation = (row: SubscriptionMutationResult): DesktopProjectionSource 
     return undefined;
   if (row.title === undefined || row.sourceUrl === undefined || row.feedUrl === undefined) return undefined;
   if (row.platform === undefined || row.status === undefined || row.sourceKind === undefined) return undefined;
+  if (A.isArray(row.keywords) === false || A.isArray(row.tags) === false) return undefined;
   return {
     id: row.id,
     title: row.title,
     sourceUrl: row.sourceUrl,
     feedUrl: row.feedUrl,
     platform: row.platform,
-    keywords: A.isArray(row.keywords) ? row.keywords : [],
-    tags: A.isArray(row.tags) ? row.tags : [],
+    keywords: row.keywords,
+    tags: row.tags,
     onlyDownloadLatest: row.onlyDownloadLatest,
     autoDownload: row.autoDownload,
     enabled: row.enabled,
@@ -536,6 +548,14 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
     }
     const source = fromMutation(updated.success);
     if (source === undefined) {
+      const accepted = isDesktopLegacyMutation(updated.success);
+      if (accepted === false || accepted === true) {
+        return yield* originalFailure({
+          original: updated.success,
+          operation: "update",
+          legacyMessage: "Subscription result is not a desktop projection",
+        });
+      }
       return yield* originalFailure({
         original: updated.success,
         operation: "update",
@@ -550,15 +570,23 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
       native.resolve({ rawUrl: url }).pipe(Effect.mapError((error) => fail("resolve", error)))
     ),
     create: Effect.fn("DesktopSubscriptions.create")((input: CreateSubscription) => createFrom(input)),
-    createCompatibility: Effect.fn("DesktopSubscriptions.createCompatibility")((input: CreateSubscriptionOptions) =>
-      createFrom(input)
-    ),
+    createCompatibility: Effect.fn("DesktopSubscriptions.createCompatibility")(function* (
+      input: CreateSubscriptionOptions
+    ) {
+      const projected = yield* createFrom(input);
+      return yield* retainDesktopProjection("create", projected);
+    }),
     update: Effect.fn("DesktopSubscriptions.update")((id: string, updates: UpdateSubscription) =>
       updateFrom(id, updates)
     ),
-    updateCompatibility: Effect.fn("DesktopSubscriptions.updateCompatibility")(
-      (id: string, updates: SubscriptionUpdatePayload) => updateFrom(id, updates)
-    ),
+    updateCompatibility: Effect.fn("DesktopSubscriptions.updateCompatibility")(function* (
+      id: string,
+      updates: SubscriptionUpdatePayload
+    ) {
+      const projected = yield* updateFrom(id, updates);
+      if (projected === undefined) return undefined;
+      return yield* retainDesktopProjection("update", projected);
+    }),
     remove: Effect.fn("DesktopSubscriptions.remove")(function* (id: string) {
       const looked = yield* native.get({ id }).pipe(Effect.result);
       const linked = Result.isFailure(looked)
@@ -643,6 +671,33 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
   return { host, subscriptions };
 });
 
+const assembleDesktopSubscriptions = (handle: DesktopSubscriptionOwnerHandle, pathLayer: Layer.Layer<Path.Path>) =>
+  Layer.effectContext(
+    Effect.gen(function* () {
+      const made = yield* makeDesktopSubscriptions(handle);
+      return Context.make(DesktopSubscriptions, made.subscriptions).pipe(
+        Context.add(DesktopSubscriptionHost, made.host)
+      );
+    })
+  ).pipe(Layer.provide(pathLayer));
+
+/** Build the desktop subscription layer with one path implementation.
+ *
+ * **Example** (Use the win32 path service)
+ *
+ * ```ts
+ * import * as NodePath from "@effect/platform-node/NodePath"
+ * import { desktopSubscriptionsLayerUsing } from "./DesktopSubscriptions.layer.js"
+ * export const win32Layer = desktopSubscriptionsLayerUsing(NodePath.layerWin32)
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+export const desktopSubscriptionsLayerUsing =
+  (pathLayer: Layer.Layer<Path.Path>) => (handle: DesktopSubscriptionOwnerHandle) =>
+    assembleDesktopSubscriptions(handle, pathLayer);
+
 /** Desktop subscription services for one supplied owner handle.
  *
  * **Example** (Build the layer from a handle)
@@ -657,11 +712,4 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
  * @since 0.0.0
  */
 export const desktopSubscriptionsLayer = (handle: DesktopSubscriptionOwnerHandle) =>
-  Layer.effectContext(
-    Effect.gen(function* () {
-      const made = yield* makeDesktopSubscriptions(handle);
-      return Context.make(DesktopSubscriptions, made.subscriptions).pipe(
-        Context.add(DesktopSubscriptionHost, made.host)
-      );
-    })
-  ).pipe(Layer.provide(Path.layer));
+  desktopSubscriptionsLayerUsing(NodePath.layer)(handle);

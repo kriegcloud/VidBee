@@ -1,15 +1,22 @@
 import { deepStrictEqual, strictEqual } from "node:assert";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
+import * as NodePath from "@effect/platform-node/NodePath";
 import { it } from "@effect/vitest";
+import { resolveFilenameTemplate } from "@vidbee/downloader-core/filename-style";
 import { resolveDownloadTaskKind } from "@vidbee/downloader-core/gallery-dl-executor";
 import { isMappedProfilePostUrl } from "@vidbee/downloader-core/mapped-profile-source";
 import { resolveSubtitleLanguages } from "@vidbee/downloader-core/subtitle-languages";
+import { sanitizeFilenameTemplate } from "@vidbee/downloader-core/yt-dlp-args";
 import { buildSubscriptionDownloadOptions } from "@vidbee/subscriptions-core/download-options";
 import { ProfileFeed } from "@vidbee/subscriptions-core/ProfileFeed.service";
 import { SubscriptionQueue } from "@vidbee/subscriptions-core/SubscriptionQueue.service";
 import { HostFailure } from "@vidbee/subscriptions-core/Subscriptions.errors";
 import { Subscriptions } from "@vidbee/subscriptions-core/Subscriptions.service";
-import { profileItemCategory, SUBSCRIPTION_DUPLICATE_FEED_ERROR } from "@vidbee/subscriptions-core/types";
+import {
+  DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE,
+  profileItemCategory,
+  SUBSCRIPTION_DUPLICATE_FEED_ERROR,
+} from "@vidbee/subscriptions-core/types";
 import { Task } from "@vidbee/task-queue/Task.model";
 import { TaskNotFound } from "@vidbee/task-queue/TaskQueue.errors";
 import * as A from "effect/Array";
@@ -27,6 +34,7 @@ import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import {
   desktopSubscriptionsLayer,
+  desktopSubscriptionsLayerUsing,
   disposeDesktopSubscriptions,
   projectDesktopSubscription,
   retainDesktopProjection,
@@ -52,11 +60,14 @@ import {
 } from "../../src/main/lib/SubscriptionHosts.service.js";
 import { classifyProfileMapError, mapperCategory } from "../../src/main/lib/SubscriptionProfile.model.js";
 import { ApplicationOperations } from "../../src/main/runtime/ApplicationOperations.service.js";
-import { isDesktopLegacyMutation } from "../../src/shared/subscriptions/Subscription.model.js";
+import { DesktopLegacyMutation, isDesktopLegacyMutation } from "../../src/shared/subscriptions/Subscription.model.js";
 import type { CheckToken } from "@vidbee/subscriptions-core/CheckCancellation.service";
 import type { StoredSubscriptionWithItems } from "@vidbee/subscriptions-core/Feed.model";
+import type { ListOptions } from "@vidbee/task-queue/TaskQueue.model";
 
 const unused = <A>() => Effect.fn("unused")((): Effect.Effect<A> => Effect.die("unused"));
+
+const owns = (value: object, key: string): boolean => A.some(Reflect.ownKeys(value), (owned) => owned === key);
 
 const row = (patch: Partial<StoredSubscriptionWithItems> = {}): StoredSubscriptionWithItems => ({
   id: "s",
@@ -109,6 +120,133 @@ const textOf = (message: unknown): string => {
     return A.join(parts, " ");
   }
   return "";
+};
+
+/** Source-extracted `projectSubscriptionForRenderer` from subscriptions-host.ts. Not the live module. */
+const projectSubscriptionForRenderer = (sub: {
+  readonly autoDownload: unknown;
+  readonly categories: ReadonlyArray<string>;
+  readonly checkIntervalMs?: unknown;
+  readonly coverUrl?: unknown;
+  readonly createdAt: unknown;
+  readonly downloadContainer?: unknown;
+  readonly downloadDirectory?: unknown;
+  readonly downloadQuality?: unknown;
+  readonly downloadType?: unknown;
+  readonly enabled: unknown;
+  readonly feedUrl: unknown;
+  readonly id: string;
+  readonly items: ReadonlyArray<{
+    readonly addedToQueue: boolean;
+    readonly id: string;
+    readonly publishedAt: number;
+    readonly taskId?: unknown;
+    readonly thumbnail?: unknown;
+    readonly title: string;
+    readonly url: string;
+  }>;
+  readonly keywords: ReadonlyArray<unknown>;
+  readonly lastCheckedAt?: unknown;
+  readonly lastError?: unknown;
+  readonly lastSuccessAt?: unknown;
+  readonly latestVideoPublishedAt?: unknown;
+  readonly latestVideoTitle?: unknown;
+  readonly namingTemplate?: unknown;
+  readonly nextCheckAt?: unknown;
+  readonly onlyDownloadLatest: unknown;
+  readonly platform: unknown;
+  readonly profileOwner?: unknown;
+  readonly sourceKind: unknown;
+  readonly sourceUrl: unknown;
+  readonly status: unknown;
+  readonly tags: ReadonlyArray<unknown>;
+  readonly title: unknown;
+  readonly updatedAt: unknown;
+}) => {
+  const items = A.map(sub.items, (item) => {
+    const projected: {
+      addedToQueue: boolean;
+      downloadId?: unknown;
+      id: string;
+      publishedAt: number;
+      thumbnail?: unknown;
+      title: string;
+      url: string;
+    } = {
+      id: item.id,
+      url: item.url,
+      title: item.title,
+      publishedAt: item.publishedAt,
+      addedToQueue: item.addedToQueue,
+    };
+    if (item.thumbnail !== undefined) projected.thumbnail = item.thumbnail;
+    if (item.taskId !== undefined) projected.downloadId = item.taskId;
+    return projected;
+  });
+  const projected: {
+    autoDownload: unknown;
+    categories: ReadonlyArray<string>;
+    checkIntervalMs?: unknown;
+    coverUrl?: unknown;
+    createdAt: unknown;
+    downloadContainer?: unknown;
+    downloadDirectory?: unknown;
+    downloadQuality?: unknown;
+    downloadType?: unknown;
+    enabled: unknown;
+    feedUrl: unknown;
+    id: string;
+    items: typeof items;
+    keywords: ReadonlyArray<unknown>;
+    lastCheckedAt?: unknown;
+    lastError?: unknown;
+    lastSuccessAt?: unknown;
+    latestVideoPublishedAt?: unknown;
+    latestVideoTitle?: unknown;
+    namingTemplate?: unknown;
+    nextCheckAt?: unknown;
+    onlyDownloadLatest: unknown;
+    platform: unknown;
+    profileOwner?: unknown;
+    sourceKind: unknown;
+    sourceUrl: unknown;
+    status: unknown;
+    tags: ReadonlyArray<unknown>;
+    title: unknown;
+    updatedAt: unknown;
+  } = {
+    id: sub.id,
+    title: sub.title,
+    sourceUrl: sub.sourceUrl,
+    feedUrl: sub.feedUrl,
+    platform: sub.platform,
+    keywords: sub.keywords,
+    tags: sub.tags,
+    onlyDownloadLatest: sub.onlyDownloadLatest,
+    autoDownload: sub.autoDownload,
+    enabled: sub.enabled,
+    status: sub.status,
+    createdAt: sub.createdAt,
+    updatedAt: sub.updatedAt,
+    sourceKind: sub.sourceKind,
+    categories: sub.categories,
+    items,
+  };
+  if (sub.profileOwner !== undefined) projected.profileOwner = sub.profileOwner;
+  if (sub.checkIntervalMs !== undefined) projected.checkIntervalMs = sub.checkIntervalMs;
+  if (sub.nextCheckAt !== undefined) projected.nextCheckAt = sub.nextCheckAt;
+  if (sub.coverUrl !== undefined) projected.coverUrl = sub.coverUrl;
+  if (sub.latestVideoTitle !== undefined) projected.latestVideoTitle = sub.latestVideoTitle;
+  if (sub.latestVideoPublishedAt !== undefined) projected.latestVideoPublishedAt = sub.latestVideoPublishedAt;
+  if (sub.lastCheckedAt !== undefined) projected.lastCheckedAt = sub.lastCheckedAt;
+  if (sub.lastSuccessAt !== undefined) projected.lastSuccessAt = sub.lastSuccessAt;
+  if (sub.lastError !== undefined) projected.lastError = sub.lastError;
+  if (sub.downloadDirectory !== undefined) projected.downloadDirectory = sub.downloadDirectory;
+  if (sub.namingTemplate !== undefined) projected.namingTemplate = sub.namingTemplate;
+  if (sub.downloadType !== undefined) projected.downloadType = sub.downloadType;
+  if (sub.downloadQuality !== undefined) projected.downloadQuality = sub.downloadQuality;
+  if (sub.downloadContainer !== undefined) projected.downloadContainer = sub.downloadContainer;
+  return projected;
 };
 
 const hostsLayer = (order: Array<string>, waiting: Deferred.Deferred<void>) =>
@@ -245,15 +383,48 @@ it.effect("IR1 projector and retain keep the same reference, order, null directo
       downloadDirectory: null,
     });
     strictEqual(isDesktopLegacyMutation(projected) === false, false);
+    const legacy = projectSubscriptionForRenderer({
+      id: "s",
+      title: "fixture",
+      sourceUrl: "https://fixture.invalid",
+      feedUrl: "https://fixture.invalid/rss",
+      platform: "custom",
+      keywords: sourceKeywords,
+      tags: ["news"],
+      onlyDownloadLatest: false,
+      autoDownload: 0,
+      enabled: false,
+      status: "idle",
+      createdAt: -0,
+      updatedAt: -0,
+      sourceKind: "feed",
+      categories: ["custom"],
+      items: [sourceItem],
+      downloadDirectory: null,
+    });
+    deepStrictEqual(projected, legacy);
+    deepStrictEqual(Reflect.ownKeys(projected), Reflect.ownKeys(legacy));
+    deepStrictEqual(Reflect.ownKeys(projected.items[0] ?? {}), Reflect.ownKeys(legacy.items[0] ?? {}));
+    strictEqual(owns(projected, "profileOwner"), false);
+    strictEqual(owns(projected, "coverUrl"), false);
+    const cloned = structuredClone(projected);
+    const clonedItem = cloned.items[0];
+    strictEqual(clonedItem !== undefined && owns(clonedItem, "thumbnail"), true);
+    strictEqual(clonedItem !== undefined && owns(clonedItem, "downloadId"), true);
+    strictEqual(clonedItem?.thumbnail, null);
+    strictEqual(clonedItem?.downloadId, null);
     const retained = yield* retainDesktopProjection("create", projected).pipe(
       Effect.provideService(Tracer.Tracer, tracer)
     );
     strictEqual(retained, projected);
     strictEqual(projected.keywords === sourceKeywords, false);
     deepStrictEqual(projected.keywords, sourceKeywords);
+    strictEqual(legacy.keywords === sourceKeywords, true);
     strictEqual(projected.downloadDirectory, null);
     strictEqual(Object.is(projected.createdAt, -0), true);
     strictEqual(Object.is(projected.items[0]?.publishedAt, -0), true);
+    const decoded = yield* S.decodeUnknownEffect(DesktopLegacyMutation)(projected).pipe(Effect.result);
+    strictEqual(Result.isFailure(decoded), true);
     const projectedItem: unknown = projected.items[0];
     strictEqual(projectedItem === sourceItem, false);
     strictEqual(isDesktopLegacyMutation(1) === false, true);
@@ -290,6 +461,31 @@ it.effect("data-last helpers keep tag order, profile categories and download opt
     });
     strictEqual(built.downloadDirectory, "/videos");
     deepStrictEqual(built.task.options?.tags, ["custom", "news"]);
+    strictEqual(built.task.options !== undefined && owns(built.task.options, "customFilenameTemplate"), false);
+    const styleDefault = resolveFilenameTemplate(undefined, "video");
+    strictEqual(built.task.options?.customFilenameTemplate ?? styleDefault, styleDefault);
+    strictEqual(styleDefault === DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE, false);
+    const named = buildSubscriptionTaskInput({
+      creation: undefined,
+      item: { id: "item", thumbnail: undefined, title: "Title", url: "https://fixture.invalid/video" },
+      settings: { downloadPath: "/videos" },
+      subscription: {
+        id: "s",
+        platform: "custom",
+        tags: [],
+        namingTemplate: "%(uploader)s/%(title)s.%(ext)s",
+      },
+      trigger: "manual",
+    });
+    strictEqual(named.task.options?.customFilenameTemplate, sanitizeFilenameTemplate("%(uploader)s/%(title)s.%(ext)s"));
+    const empty = buildSubscriptionTaskInput({
+      creation: undefined,
+      item: { id: "item", thumbnail: undefined, title: "Title", url: "https://fixture.invalid/video" },
+      settings: { downloadPath: "/videos" },
+      subscription: { id: "s", platform: "custom", tags: [], namingTemplate: "" },
+      trigger: "manual",
+    });
+    strictEqual(empty.task.options !== undefined && owns(empty.task.options, "customFilenameTemplate"), false);
   })
 );
 
@@ -358,7 +554,7 @@ it.effect("settings are read once before hydrate, profile ensure is earlier, and
       item: { id: "posts-with-media:1", url: "https://x.com/owner/status/1", title: "Post", publishedAt: 1 },
       trigger: "manual",
     });
-    strictEqual(queued === "social" || queued === null, true);
+    strictEqual(queued, "social");
     strictEqual(order[0], "ensure");
     strictEqual(order.indexOf("ensure") < order.indexOf("snapshot"), true);
     const token: CheckToken = {
@@ -407,7 +603,10 @@ it.effect("detached refresh returns before native refresh settles, and stop is n
     let disposed = 0;
     let released = 0;
     let refreshEnded = false;
+    let profileRefreshEnded = false;
+    let pages = 0;
     const refreshGate = yield* Deferred.make<void>();
+    const profileGate = yield* Deferred.make<void>();
     const subscribed = yield* Deferred.make<Parameters<Subscriptions["Service"]["on"]>[0]>();
     const native = Subscriptions.of({
       start: Effect.void,
@@ -455,7 +654,11 @@ it.effect("detached refresh returns before native refresh settles, and stop is n
         Effect.fail(HostFailure.make({ original: "missing", legacyMessage: "Subscription not found" }))
       ),
       remove: Effect.fn("Subscriptions.remove")(() => Effect.succeed({})),
-      refresh: unused(),
+      refresh: Effect.fn("Subscriptions.refresh")(function* () {
+        yield* Deferred.await(profileGate);
+        profileRefreshEnded = true;
+        return row({ sourceKind: "profile" });
+      }),
       itemsList: unused(),
       itemsQueue: unused(),
       releaseRemovedTasks: unused(),
@@ -489,7 +692,14 @@ it.effect("detached refresh returns before native refresh settles, and stop is n
                 get: Effect.fn("SubscriptionTaskAccess.get")((id: string) =>
                   Effect.succeed(id === "task" ? queuedTask : undefined)
                 ),
-                list: Effect.fn("SubscriptionTaskAccess.list")(() => Effect.succeed({ nextCursor: null, tasks: [] })),
+                list: Effect.fn("SubscriptionTaskAccess.list")((options?: ListOptions) =>
+                  Effect.sync(() => {
+                    if (options?.groupKey !== "s") return { nextCursor: null, tasks: [] };
+                    pages += 1;
+                    if (pages === 1) return { nextCursor: "more", tasks: [] };
+                    return { nextCursor: null, tasks: [{ ...queuedTask, id: "page-task" }] };
+                  })
+                ),
                 cancel: Effect.fn("SubscriptionTaskAccess.cancel")((id: string) =>
                   Effect.sync(() => {
                     cancelled.push(id);
@@ -536,23 +746,32 @@ it.effect("detached refresh returns before native refresh settles, and stop is n
     deepStrictEqual(events, ["task-removed"]);
     yield* desktop.refresh();
     strictEqual(refreshEnded, false);
+    yield* desktop.refresh("s");
+    strictEqual(profileRefreshEnded, false);
     yield* Deferred.succeed(refreshGate, undefined);
+    yield* Deferred.succeed(profileGate, undefined);
+    yield* Effect.yieldNow;
     yield* Effect.yieldNow;
     strictEqual(refreshEnded, true);
+    strictEqual(profileRefreshEnded, true);
     const duplicate = yield* desktop.createCompatibility({ url: "https://fixture.invalid" }).pipe(Effect.result);
     strictEqual(Result.isFailure(duplicate) && S.is(OriginalFailure)(duplicate.failure), true);
-    if (Result.isFailure(duplicate) && duplicate.failure.original instanceof Error) {
-      strictEqual(duplicate.failure.original.message, SUBSCRIPTION_DUPLICATE_FEED_ERROR);
+    if (Result.isFailure(duplicate)) {
+      strictEqual(duplicate.failure.original instanceof Error, true);
       strictEqual(Object.getPrototypeOf(duplicate.failure.original), Error.prototype);
+      if (duplicate.failure.original instanceof Error) {
+        strictEqual(duplicate.failure.original.message, SUBSCRIPTION_DUPLICATE_FEED_ERROR);
+      }
     }
     const absent = yield* desktop.updateCompatibility("missing", { title: "next" });
     strictEqual(absent, undefined);
     const empty = yield* desktop.remove("empty");
     strictEqual(empty, true);
-    deepStrictEqual(cancelled, []);
+    strictEqual(cancelled.length, 0);
     const removed = yield* desktop.remove("s");
     strictEqual(removed, true);
-    deepStrictEqual(cancelled, ["task"]);
+    strictEqual(cancelled.includes("task"), true);
+    strictEqual(cancelled.includes("page-task"), true);
     const logger = yield* Layer.build(Logger.layer([Logger.make((entry) => messages.push(textOf(entry.message)))]));
     yield* desktop.changes.pipe(Stream.runDrain, Effect.forkScoped);
     const sink = yield* Deferred.await(subscribed);
@@ -569,5 +788,168 @@ it.effect("detached refresh returns before native refresh settles, and stop is n
     yield* disposeDesktopSubscriptions({ dispose: native.dispose.pipe(Effect.ignoreCause), native });
     strictEqual(disposed, 1);
     strictEqual(stopped, 1);
+  })
+);
+
+const restingTasks = SubscriptionTaskAccess.of({
+  add: unused(),
+  hasTask: unused(),
+  get: unused(),
+  list: unused(),
+  cancel: unused(),
+  setMaxPerGroup: unused(),
+  on: unused(),
+  retryManual: unused(),
+});
+
+const restingOperations = ApplicationOperations.of({
+  accept: Effect.fn("ApplicationOperations.accept")(function* (options) {
+    const handle = {
+      complete: Effect.fn("OperationHandle.complete")(() => Effect.void),
+      grow: Effect.fn("OperationHandle.grow")(() => Effect.void),
+      logical: Effect.never,
+      originAccount: options.originAccount,
+      registerCleanup: Effect.fn("OperationHandle.registerCleanup")(() => Effect.void),
+      released: Effect.void,
+    };
+    yield* Effect.forkDetach(options.run(handle));
+    return handle;
+  }),
+  closeAdmission: Effect.void,
+  drain: Effect.void,
+});
+
+it.effect("create omits an empty enqueue template, stores the naming default, and joins with node:path win32", () =>
+  Effect.gen(function* () {
+    let gets = 0;
+    let downloadDirectory = "";
+    let namingTemplate = "";
+    const stored = row();
+    const native = Subscriptions.of({
+      start: Effect.void,
+      stop: Effect.void,
+      dispose: Effect.void,
+      isLeader: Effect.succeed(false),
+      observeLeader: Effect.die("unused"),
+      resolve: Effect.fn("Subscriptions.resolve")(() =>
+        Effect.succeed({
+          sourceUrl: "https://fixture.invalid",
+          feedUrl: "https://fixture.invalid/rss",
+          platform: "custom",
+          sourceKind: "feed",
+          availableCategories: [],
+        })
+      ),
+      list: Effect.succeed({ items: [], total: 0 }),
+      get: Effect.fn("Subscriptions.get")(() =>
+        Effect.sync(() => {
+          gets += 1;
+          return stored;
+        })
+      ),
+      add: Effect.fn("Subscriptions.add")((input) =>
+        Effect.sync(() => {
+          downloadDirectory = input.downloadDirectory ?? "";
+          namingTemplate = input.namingTemplate ?? "";
+          return stored;
+        })
+      ),
+      update: unused(),
+      updateDesktop: unused(),
+      remove: unused(),
+      refresh: Effect.fn("Subscriptions.refresh")(() => Effect.succeed(stored)),
+      itemsList: unused(),
+      itemsQueue: unused(),
+      releaseRemovedTasks: unused(),
+      reconcileOrphanedTasks: Effect.die("unused"),
+      refreshAll: unused(),
+      refreshOne: unused(),
+      noteTaskRemoved: unused(),
+      on: Effect.fn("Subscriptions.on")(() => Effect.succeed(Effect.succeed(true))),
+    });
+    const built = yield* Layer.build(
+      desktopSubscriptionsLayerUsing(NodePath.layerWin32)({ dispose: Effect.void, native }).pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(
+              SubscriptionSettings,
+              SubscriptionSettings.of({ snapshot: Effect.succeed({ downloadPath: "C:\\Users\\Videos" }) })
+            ),
+            Layer.succeed(SubscriptionTaskAccess, restingTasks),
+            Layer.succeed(ApplicationOperations, restingOperations)
+          )
+        )
+      )
+    );
+    const desktop = Context.get(built, DesktopSubscriptions);
+    const created = yield* desktop.createCompatibility({
+      url: "https://fixture.invalid",
+      namingTemplate: "",
+      downloadDirectory: "",
+    });
+    yield* Effect.gen(function* () {
+      const win32 = yield* Path.Path;
+      strictEqual(downloadDirectory, win32.join("C:\\Users\\Videos", "Subscriptions"));
+    }).pipe(Layer.effectDiscard, Layer.provide(NodePath.layerWin32), Layer.build);
+    strictEqual(namingTemplate, sanitizeFilenameTemplate(DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE));
+    strictEqual(gets, 0);
+    deepStrictEqual(created, projectDesktopSubscription(stored));
+    strictEqual(created.id, stored.id);
+  })
+);
+
+it.effect("a non-array keyword update fails with the original row", () =>
+  Effect.gen(function* () {
+    const exotic = { ...row(), keywords: "kept-raw" };
+    const native = Subscriptions.of({
+      start: Effect.void,
+      stop: Effect.void,
+      dispose: Effect.void,
+      isLeader: Effect.succeed(false),
+      observeLeader: Effect.die("unused"),
+      resolve: unused(),
+      list: Effect.succeed({ items: [], total: 0 }),
+      get: unused(),
+      add: unused(),
+      update: unused(),
+      updateDesktop: Effect.fn("Subscriptions.updateDesktop")(() => Effect.succeed(exotic)),
+      remove: unused(),
+      refresh: unused(),
+      itemsList: unused(),
+      itemsQueue: unused(),
+      releaseRemovedTasks: unused(),
+      reconcileOrphanedTasks: Effect.die("unused"),
+      refreshAll: unused(),
+      refreshOne: unused(),
+      noteTaskRemoved: unused(),
+      on: unused(),
+    });
+    const built = yield* Layer.build(
+      desktopSubscriptionsLayer({ dispose: Effect.void, native }).pipe(
+        Layer.provide(
+          Layer.mergeAll(
+            Layer.succeed(
+              SubscriptionSettings,
+              SubscriptionSettings.of({ snapshot: Effect.succeed({ downloadPath: "/videos" }) })
+            ),
+            Layer.succeed(SubscriptionTaskAccess, restingTasks),
+            Layer.succeed(ApplicationOperations, restingOperations)
+          )
+        )
+      )
+    );
+    const desktop = Context.get(built, DesktopSubscriptions);
+    const updated = yield* desktop.updateCompatibility("s", { title: "next" }).pipe(Effect.result);
+    strictEqual(Result.isFailure(updated) && S.is(OriginalFailure)(updated.failure), true);
+    if (Result.isFailure(updated)) {
+      strictEqual(updated.failure.original, exotic);
+      strictEqual(
+        typeof updated.failure.original === "object" &&
+          updated.failure.original !== null &&
+          "keywords" in updated.failure.original &&
+          updated.failure.original.keywords === "kept-raw",
+        true
+      );
+    }
   })
 );

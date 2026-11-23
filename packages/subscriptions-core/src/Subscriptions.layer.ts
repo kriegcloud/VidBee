@@ -107,6 +107,9 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
       let pendingOrder: string[] = [];
       let flushScheduled = false;
       let disposed = false;
+      let inflightTimers = 0;
+      let fenceWaiter: Deferred.Deferred<void> | undefined;
+      const fenceCancels: Array<Effect.Effect<void, HostFailure>> = [];
       const changed = events.emit({ kind: "changed" });
       const warn = (message: string, metadata: Record<string, unknown>, error: unknown) =>
         log.write("warn", message, { ...metadata, err: observable(error) });
@@ -398,14 +401,36 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
       const schedulerHostOption = yield* Effect.serviceOption(SubscriptionSchedulerHost);
       const schedulerHost = O.getOrUndefined(schedulerHostOption);
       const schedulerTimers = schedulerHost?.timers ?? timers;
+      const leaveFence = Effect.fnUntraced(function* () {
+        inflightTimers -= 1;
+        if (inflightTimers === 0 && fenceWaiter !== undefined) {
+          const pending = fenceWaiter;
+          fenceWaiter = undefined;
+          yield* Deferred.succeed(pending, undefined);
+        }
+      });
+      const waitFence = Effect.fnUntraced(function* () {
+        if (inflightTimers === 0) return;
+        const gate = yield* Deferred.make<void>();
+        fenceWaiter = gate;
+        if (inflightTimers === 0) {
+          fenceWaiter = undefined;
+          return;
+        }
+        yield* Deferred.await(gate);
+      });
       const fencedSchedulerTimers = SubscriptionTimers.of({
         ...schedulerTimers,
         after: Effect.fnUntraced(function* (ms, command) {
-          return yield* Effect.filterOrElse(
-            schedulerTimers.after(ms, command),
-            () => !disposed,
-            (cancel) => Effect.as(cancel, Effect.void)
-          );
+          inflightTimers += 1;
+          return yield* Effect.gen(function* () {
+            const cancel = yield* schedulerTimers.after(ms, command);
+            if (disposed) {
+              fenceCancels.push(cancel);
+              return yield* Effect.succeed(Effect.void);
+            }
+            return yield* Effect.succeed(cancel);
+          }).pipe(Effect.ensuring(leaveFence()));
         }),
       });
       const schedulerContext = yield* Layer.build(
@@ -481,11 +506,22 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           yield* election.release.pipe(withLegacyFinally(timing.turn("api:stop:release")));
         }),
         dispose: Effect.uninterruptible(
-          Effect.suspend(() => {
+          Effect.gen(function* () {
             disposed = true;
-            return Effect.andThen(election.fence, scheduler.stop);
+            yield* election.fence;
+            yield* scheduler.stop;
+            yield* waitFence();
           }).pipe(
             Effect.onExit(() => election.dispose),
+            // Heartbeat cancellation lives in election.dispose. Scheduler cancels
+            // adopted from an in-flight after() run after that, so a stored
+            // heartbeat still cancels first. A throw here fails dispose.
+            Effect.onExit(() =>
+              Effect.gen(function* () {
+                const pending = fenceCancels.splice(0, fenceCancels.length);
+                for (const cancel of pending) yield* cancel;
+              })
+            ),
             Effect.onExit(() => events.dispose)
           )
         ),
@@ -542,6 +578,7 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           return {};
         }),
         refresh: Effect.fnUntraced(function* (input) {
+          if (disposed) return yield* missing(input.id);
           yield* scheduler.triggerNow(input.id).pipe(withLegacyFinally(timing.turn("api:refresh:triggerNow")));
           const sub = yield* store.get(input.id);
           if (sub === null) return yield* missing(input.id);

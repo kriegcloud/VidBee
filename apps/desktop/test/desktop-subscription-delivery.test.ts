@@ -12,7 +12,8 @@ import { OriginalFailure } from '../src/main/lib/OriginalFailure.errors'
 import { DeliveryError } from '../src/renderer/src/transport/DocumentDelivery.errors'
 import {
   CreateSubscription,
-  DesktopSubscription
+  DesktopSubscription,
+  UpdateSubscription
 } from '../src/shared/subscriptions/Subscription.model'
 
 const typed = DesktopSubscription.make({
@@ -173,4 +174,107 @@ test('IR2 install failure before ownRelease keeps failed releases empty and late
   assert.equal(Result.isSuccess(checked.resolved), true)
   assert.equal(checked.created.exit._tag, 'Failure')
   assert.equal(checked.created.cuts.length, 2)
+})
+
+// Foundation already covers the closest IR2 cases. This file does not re-prove them:
+// "fix3 reviewer survivors: duplicate logical completion is refused without replacing the first result"
+// "review2 finding 7: auth registrations have independent count/byte admission and document retirement"
+// "review2 finding 5: same-epoch replacement rejects old repair identity and bounded metadata fails visibly"
+// "review2 finding 3: synchronous publication followed by installer defect releases acquired listener"
+// "publication ownership: registration snapshots are immutable and share the common account"
+// "fix3 R6: consumed RPC values release physical and decoded storage under sustained traffic"
+// "fix3 R7: synchronous departure refuses acquisition and failed seventeenth release remains owned"
+// None of those is a complete waiter-bounds plus mutation-replay proof.
+test('IR1 Update, Remove, Refresh and QueueItem handlers call the matching desktop method', async () => {
+  const documents = makeSubscriptions({
+    identity: { document: 'document', client: 'client', generation: 1, epoch: 'epoch' },
+    onTerminal: () => undefined
+  })
+  const calls: string[] = []
+  const desktop = DesktopSubscriptions.of({
+    list: Effect.succeed([typed]),
+    resolve: () => Effect.die('unused'),
+    create: () => Effect.die('unused'),
+    createCompatibility: () => Effect.die('unused'),
+    update: (id) =>
+      Effect.sync(() => {
+        calls.push(`update:${id}`)
+        return undefined
+      }),
+    updateCompatibility: () => Effect.die('unused'),
+    remove: (id) =>
+      Effect.sync(() => {
+        calls.push(`remove:${id}`)
+        return true
+      }),
+    refresh: (id) =>
+      Effect.sync(() => {
+        calls.push(`refresh:${String(id)}`)
+      }),
+    queueItem: (id, itemId) =>
+      Effect.sync(() => {
+        calls.push(`queue:${id}:${itemId}`)
+        return false
+      }),
+    changes: Stream.empty
+  })
+  const checked = await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const built = yield* Layer.build(
+          subscriptionDeliveryLayer({ documents }).pipe(
+            Layer.provide(Layer.succeed(DesktopSubscriptions, desktop))
+          )
+        )
+        const subscriptions = yield* documents.acquire(
+          'subscriptions',
+          () => undefined,
+          (value) => ({ value, bytes: 1 })
+        )
+        const downloads = yield* documents.acquire(
+          'downloads',
+          () => undefined,
+          (value) => ({ value, bytes: 1 })
+        )
+        const updated = yield* handlerOf(
+          built,
+          'Subscriptions.Update'
+        )({
+          id: 's',
+          updates: UpdateSubscription.make({ title: 'next' }),
+          delivery: { subscriptions: subscriptions.token }
+        })
+        const removed = yield* handlerOf(
+          built,
+          'Subscriptions.Remove'
+        )({
+          id: 's',
+          delivery: { subscriptions: subscriptions.token, downloads: downloads.token }
+        })
+        const refreshed = yield* handlerOf(
+          built,
+          'Subscriptions.Refresh'
+        )({
+          id: 's',
+          delivery: { subscriptions: subscriptions.token, downloads: downloads.token }
+        })
+        const queued = yield* handlerOf(
+          built,
+          'Subscriptions.QueueItem'
+        )({
+          id: 's',
+          itemId: 'item',
+          delivery: { subscriptions: subscriptions.token, downloads: downloads.token }
+        })
+        return { calls: [...calls], queued, refreshed, removed, updated }
+      })
+    )
+  )
+  assert.deepStrictEqual(checked.calls, ['update:s', 'remove:s', 'refresh:s', 'queue:s:item'])
+  assert.equal(checked.updated.exit._tag, 'Success')
+  assert.equal(checked.removed.exit._tag, 'Success')
+  assert.equal(checked.removed.exit.value, true)
+  assert.equal(checked.refreshed.exit._tag, 'Success')
+  assert.equal(checked.queued.exit._tag, 'Success')
+  assert.equal(checked.queued.exit.value, false)
 })

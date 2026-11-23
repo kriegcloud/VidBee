@@ -4,7 +4,6 @@ import { resolveSubtitleLanguages } from "@vidbee/downloader-core/subtitle-langu
 import { sanitizeFilenameTemplate } from "@vidbee/downloader-core/yt-dlp-args";
 import { buildSubscriptionDownloadOptions } from "@vidbee/subscriptions-core/download-options";
 import { SubscriptionDownloadType } from "@vidbee/subscriptions-core/Subscription.model";
-import { DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE } from "@vidbee/subscriptions-core/types";
 import { dual } from "effect/Function";
 import * as MutableHashSet from "effect/MutableHashSet";
 import * as S from "effect/Schema";
@@ -249,11 +248,9 @@ export const buildSubscriptionTaskInput = (input: {
   const trimmed =
     input.subscription.downloadDirectory === undefined ? "" : Str.trim(input.subscription.downloadDirectory);
   const downloadDirectory = trimmed.length > 0 ? trimmed : input.settings.downloadPath;
-  const naming =
-    input.subscription.namingTemplate !== undefined && input.subscription.namingTemplate.length > 0
-      ? input.subscription.namingTemplate
-      : DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE;
-  const namingTemplate = sanitizeFilenameTemplate(naming);
+  const suppliedName = input.subscription.namingTemplate;
+  const namingTemplate =
+    suppliedName !== undefined && suppliedName !== "" ? sanitizeFilenameTemplate(suppliedName) : undefined;
   const downloadOptions = buildSubscriptionDownloadOptions(
     preferencesOf(input.subscription),
     defaultsOf(input.settings)
@@ -272,7 +269,7 @@ export const buildSubscriptionTaskInput = (input: {
       ...downloadOptions,
       ...(languages === undefined ? {} : { languages }),
       customDownloadPath: downloadDirectory,
-      customFilenameTemplate: namingTemplate,
+      ...(namingTemplate !== undefined ? { customFilenameTemplate: namingTemplate } : {}),
       tags: subscriptionTagOrder(input.subscription.platform, input.subscription.tags),
       origin: input.trigger === "auto" ? "subscription" : "manual",
       ...(input.creation === undefined ? {} : input.creation),

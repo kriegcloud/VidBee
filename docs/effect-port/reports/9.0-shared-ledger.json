@@ -2,7 +2,7 @@
   "sourceRevision": "aeb83777",
   "architectureApproval": "User-carried architect answers 2, 3, 4, 5 in this implementation continuation",
   "reviewStatus": "Independent implementation review is arranged by the orchestrator; this is not an attestation of that review.",
-  "structuralCount": 244,
+  "structuralCount": 245,
   "structuralSubjects": [
     {
       "file": "apps/desktop/src/shared/AgentAttachment.model.ts",
@@ -1581,12 +1581,21 @@
     },
     {
       "file": "apps/desktop/src/shared/subscriptions/Subscription.model.ts",
+      "declaration": "DesktopLegacyItem",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "a1060cf9d9f9d647c4d0ae2818d8d0fc65d2a7ca29974880ec344d6ee61ea28c"
+    },
+    {
+      "file": "apps/desktop/src/shared/subscriptions/Subscription.model.ts",
       "declaration": "DesktopLegacyMutation",
       "construction": "structural for legacy construction",
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "55559796c9a1ce5a13915eda08177608602037c811133161529e7e2c537c3f0e"
+      "digest": "a1060cf9d9f9d647c4d0ae2818d8d0fc65d2a7ca29974880ec344d6ee61ea28c"
     },
     {
       "file": "apps/desktop/src/shared/subtitle-export.ts",

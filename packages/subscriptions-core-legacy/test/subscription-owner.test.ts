@@ -11,6 +11,7 @@ import * as Fiber from 'effect/Fiber'
 import * as Layer from 'effect/Layer'
 import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
+import * as Result from 'effect/Result'
 import * as Logger from 'effect/Logger'
 import * as Tracer from 'effect/Tracer'
 import { SubscriptionsApi, type SubscriptionsApiOptions } from '../src/api.js'
@@ -20,7 +21,7 @@ import { layer as leaderLayer } from '@vidbee/subscriptions-core/SubscriptionLea
 import { SubscriptionMeta } from '@vidbee/subscriptions-core/SubscriptionMeta.service'
 import { LeaderStateSink } from '@vidbee/subscriptions-core/SubscriptionLeader.service'
 import { LeaderState } from '@vidbee/subscriptions-core/Subscription.model'
-import { HostFailure } from '@vidbee/subscriptions-core/Subscriptions.errors'
+import { HostFailure, SubscriptionNotFound } from '@vidbee/subscriptions-core/Subscriptions.errors'
 import * as S from 'effect/Schema'
 import * as Scheduler from 'effect/Scheduler'
 import { LegacyTiming } from '@vidbee/task-queue/LegacyTiming.service'
@@ -310,10 +311,19 @@ it.effect(`FIX2 disposal fences a native start whose ${held} acquisition complet
   const owner = createDesktopSubscriptionOwner(input)
   const start = yield* Effect.forkChild(owner.native.start)
   yield* Deferred.await(reached)
-  yield* owner.dispose
-  assert.strictEqual(input.releases(), 1)
   const announcedBeforeClosure = announced.length
-  yield* Deferred.succeed(gate, undefined)
+  // The scheduler-timer hold is inside timers.after. Dispose adopts that cancel,
+  // so it stays open until the handle exists. Open the gate while dispose runs.
+  if (held === 'scheduler-timer') {
+    const closing = yield* Effect.forkChild(owner.dispose)
+    yield* Effect.yieldNow
+    yield* Deferred.succeed(gate, undefined)
+    yield* Fiber.join(closing)
+  } else {
+    yield* owner.dispose
+    assert.strictEqual(input.releases(), 1)
+    yield* Deferred.succeed(gate, undefined)
+  }
   yield* Fiber.join(start)
   yield* owner.dispose
   assert.strictEqual(yield* owner.native.isLeader, false)
@@ -348,11 +358,11 @@ it.effect(`FIX2 binding release drops facade registrations; disposal fails ${dis
 }))
 }
 
-type RacePoint = 'lease-cas' | 'release-cas' | 'heartbeat-timer' | 'scheduler-cancel'
+type RacePoint = 'lease-cas' | 'release-cas' | 'heartbeat-timer' | 'scheduler-cancel' | 'acquire-log' | 'after-body'
 const vacant = LeaderState.make({ kind: null, pid: null, startedAt: null, heartbeatAt: null, lockExpiresAt: null, leaseId: null, preferred: null })
 const foreign = LeaderState.make({ kind: 'api', pid: 2, startedAt: 1000, heartbeatAt: 1000, lockExpiresAt: 91000, leaseId: 'foreign', preferred: null })
 
-const raceHarness = Effect.fnUntraced(function* (held: ReadonlyArray<RacePoint>) {
+const raceHarness = Effect.fnUntraced(function* (held: ReadonlyArray<RacePoint>, fenceCancel: Effect.Effect<void> = Effect.void) {
   const gates = MutableHashMap.empty<RacePoint, { reached: Deferred.Deferred<void>; gate: Deferred.Deferred<void> }>()
   for (const point of held) MutableHashMap.set(gates, point, { reached: yield* Deferred.make<void>(), gate: yield* Deferred.make<void>() })
   const hold = (point: RacePoint) => Effect.suspend(() => {
@@ -371,13 +381,15 @@ const raceHarness = Effect.fnUntraced(function* (held: ReadonlyArray<RacePoint>)
   const handle = (name: string, cancel: Effect.Effect<void> = Effect.void) =>
     Effect.sync(() => { record.acquired.push(name); return cancel.pipe(Effect.andThen(Effect.sync(() => { record.cancelled.push(name) }))) })
   const timers = SubscriptionTimers.of({ now: Effect.succeed(1000),
-    after: () => handle('scheduler', hold('scheduler-cancel')),
+    after: () => hold('after-body').pipe(Effect.andThen(handle('scheduler', fenceCancel.pipe(Effect.andThen(hold('scheduler-cancel')))))),
     every: () => hold('heartbeat-timer').pipe(Effect.andThen(handle('heartbeat'))),
   })
   const leader = leaderLayer({ kind: 'desktop', pid: 1 }).pipe(Layer.provide(Layer.mergeAll(
     Layer.succeed(SubscriptionTimers, timers),
     Layer.succeed(SubscriptionEntropy, { subscriptionId: Effect.succeed('id'), leaseId: Effect.succeed('lease'), next: Effect.succeed(0.5) }),
-    Layer.succeed(SubscriptionLog, { write: (_level, message) => Effect.sync(() => { record.logs.push(message) }) }),
+    Layer.succeed(SubscriptionLog, { write: (_level, message) => message === 'leader: acquired lease'
+      ? Effect.sync(() => { record.logs.push(message) }).pipe(Effect.andThen(hold('acquire-log')))
+      : Effect.sync(() => { record.logs.push(message) }) }),
     Layer.succeed(LeaderStateSink, { emit: (state, isLeader) => Effect.map(record.observeLeader, observedLeader => { record.announced.push({ state, isLeader, observedLeader }) }) }),
     Layer.succeed(SubscriptionMeta, { readLeader: Effect.sync(() => record.state), readPreferred: Effect.succeed(null), writePreferred: () => Effect.void,
       casLeader: request => hold(request.next.leaseId === null ? 'release-cas' : 'lease-cas').pipe(Effect.andThen(Effect.sync(() => {
@@ -495,6 +507,72 @@ it.effect(`FIX3 a lease won during ${held} after closure is announced once as lo
   }).pipe(Effect.provide(race.leader))
 }))
 }
+
+it.effect('R1 disposal during the acquisition log does not emit leadership', Effect.fnUntraced(function* () {
+  const race = yield* raceHarness(['acquire-log'])
+  const { record } = race
+  yield* Effect.gen(function* () {
+    const leader = yield* SubscriptionLeader
+    const acquiring = yield* Effect.forkChild(leader.tryAcquire)
+    yield* race.reached('acquire-log')
+    yield* leader.dispose
+    yield* race.release('acquire-log')
+    assert.deepStrictEqual(yield* Fiber.join(acquiring), { acquired: false, state: vacant })
+    assert.strictEqual(record.announced.some(entry => entry.isLeader), false)
+    assert.strictEqual(record.logs.includes('leader: acquired lease'), true)
+  }).pipe(Effect.provide(race.leader))
+}))
+
+it.effect('R2 an interrupt during the heartbeat timer still stores the cancel', Effect.fnUntraced(function* () {
+  const race = yield* raceHarness(['heartbeat-timer'])
+  const { record } = race
+  yield* Effect.gen(function* () {
+    const leader = yield* SubscriptionLeader
+    const acquiring = yield* Effect.forkChild(leader.tryAcquire)
+    yield* race.reached('heartbeat-timer')
+    const interrupting = yield* Effect.forkChild(Fiber.interrupt(acquiring))
+    yield* Effect.yieldNow
+    yield* Effect.yieldNow
+    yield* Effect.yieldNow
+    assert.strictEqual(acquiring.pollUnsafe(), undefined)
+    yield* race.release('heartbeat-timer')
+    yield* Fiber.join(interrupting)
+    assert.strictEqual(record.acquired.includes('heartbeat'), true)
+    assert.strictEqual(yield* leader.isLeader, true)
+    yield* leader.dispose
+    assert.strictEqual(record.cancelled.includes('heartbeat'), true)
+    assert.strictEqual(record.state.leaseId, null)
+  }).pipe(Effect.provide(race.leader))
+}))
+
+it.effect('R3 a throwing cancel inside the fence fails dispose', Effect.fnUntraced(function* () {
+  const fenceCancel = Effect.sync(() => { throw new Error('fence-cancel') })
+  const race = yield* raceHarness(['after-body'], fenceCancel)
+  const owner = createDesktopSubscriptionOwner(race.input)
+  const start = yield* Effect.forkChild(owner.native.start)
+  yield* race.reached('after-body')
+  const closing = yield* Effect.forkChild(owner.dispose)
+  yield* Effect.yieldNow
+  yield* race.release('after-body')
+  const startExit = yield* Fiber.await(start)
+  const closeExit = yield* Fiber.await(closing)
+  assert.strictEqual(Exit.isSuccess(startExit), true)
+  assert.strictEqual(Exit.isFailure(closeExit), true)
+  if (Exit.isFailure(closeExit)) {
+    const defect = Cause.squash(closeExit.cause)
+    assert.strictEqual(defect instanceof Error && defect.message === 'fence-cancel', true)
+  }
+}))
+
+it.effect('R4 refresh returns not-found when the core is disposed', Effect.fnUntraced(function* () {
+  const input = fixture()
+  const owner = createDesktopSubscriptionOwner(input)
+  yield* owner.dispose
+  input.trace.length = 0
+  const disposedRefresh = yield* Effect.result(owner.native.refresh({ id: 'sub' }))
+  assert.strictEqual(Result.isFailure(disposedRefresh) && S.is(SubscriptionNotFound)(disposedRefresh.failure), true)
+  assert.deepStrictEqual(input.trace, [])
+}))
 
 const legacyOptions = (): SubscriptionsApiOptions => ({ kind: 'desktop', pid: 1, store: host().store,
   metaStore: new InMemoryMetaStore(), fetcher: { fetch: () => Promise.resolve({ items: [] }) }, enqueueItem: () => Promise.resolve(null),

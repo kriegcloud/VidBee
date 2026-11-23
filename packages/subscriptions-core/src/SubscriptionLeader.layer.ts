@@ -107,18 +107,22 @@ export const layer = (options: LeaderOptions) =>
             const candidate = yield* entropy.leaseId;
             const next = { kind, pid, startedAt: now, heartbeatAt: now, lockExpiresAt: now + ttl, leaseId: candidate };
             const claim = yield* Effect.uninterruptibleMask((restore) =>
-              Effect.flatMap(restore(meta.casLeader({ expectedLeaseId: null, now, next })), (ok) =>
-                settleClaim(ok, candidate)
-              )
+              Effect.gen(function* () {
+                const ok = yield* restore(meta.casLeader({ expectedLeaseId: null, now, next }));
+                const settled = yield* settleClaim(ok, candidate);
+                if (settled.returned !== null || settled.ok === false) return settled;
+                leaseId = candidate;
+                yield* startTimer;
+                return settled;
+              })
             );
             if (claim.returned !== null) return { acquired: false, state: claim.returned };
             if (claim.ok) {
-              leaseId = candidate;
-              yield* startTimer;
               if (disposed) return { acquired: false, state: snapshot ?? (yield* meta.readLeader) };
               const acquired = { ...next, preferred: state.preferred };
               snapshot = acquired;
               yield* log.write("info", "leader: acquired lease", { kind, pid, leaseId: candidate });
+              if (disposed) return { acquired: false, state: snapshot ?? (yield* meta.readLeader) };
               yield* sink.emit(acquired, true);
               return { acquired: true, state: acquired };
             }
