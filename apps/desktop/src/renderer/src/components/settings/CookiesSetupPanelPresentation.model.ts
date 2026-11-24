@@ -1,4 +1,41 @@
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { dual } from "effect/Function";
+
+/**
+ * Browser choices shown in the cookies setup panel select.
+ *
+ * **Example** (Firefox value)
+ *
+ * ```ts
+ * import { CookiesSetupBrowserSelectionSchema } from "./CookiesSetupPanelPresentation.model.js"
+ * CookiesSetupBrowserSelectionSchema.Type // => "firefox" | "chromium" | ...
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const CookiesSetupBrowserSelectionSchema = LiteralKit([
+  "none",
+  "chromium",
+  "firefox",
+  "safari",
+  "edge",
+  "brave",
+  "vivaldi",
+  "opera",
+]);
+/**
+ * Cookies setup browser selection inferred from {@link CookiesSetupBrowserSelectionSchema}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type CookiesSetupBrowserSelection = typeof CookiesSetupBrowserSelectionSchema.Type;
+
+const cookiesSetupSelectedBrowserValueBody = (
+  browserForCookies: string,
+  selectableBrowsers: readonly string[]
+): string => (selectableBrowsers.includes(browserForCookies) ? browserForCookies : "none");
 
 /**
  * Browser value shown in the cookies setup select when the stored value is allowed.
@@ -13,15 +50,12 @@ import { dual } from "effect/Function";
  * @category utilities
  * @since 0.0.0
  */
-const cookiesSetupSelectedBrowserValueBody = (
-  browserForCookies: string,
-  selectableBrowsers: readonly string[]
-): string => (selectableBrowsers.includes(browserForCookies) ? browserForCookies : "none");
-
 export const cookiesSetupSelectedBrowserValue: {
   (browserForCookies: string, selectableBrowsers: readonly string[]): string;
   (selectableBrowsers: readonly string[]): (browserForCookies: string) => string;
 } = dual(2, cookiesSetupSelectedBrowserValueBody);
+
+const cookiesSetupShowProfileFieldBody = (selectedBrowserValue: string): boolean => selectedBrowserValue !== "none";
 
 /**
  * Whether the profile input should render for the current browser choice.
@@ -36,6 +70,4 @@ export const cookiesSetupSelectedBrowserValue: {
  * @category utilities
  * @since 0.0.0
  */
-const cookiesSetupShowProfileFieldBody = (selectedBrowserValue: string): boolean => selectedBrowserValue !== "none";
-
 export const cookiesSetupShowProfileField = cookiesSetupShowProfileFieldBody;

@@ -4,6 +4,13 @@ import { dual } from "effect/Function";
 /**
  * Prefix bundle parameterized by the desktop app protocol scheme.
  *
+ * **Example** (Custom scheme)
+ *
+ * ```ts
+ * import { buildDesktopLocalImagePrefixes } from "./RemoteImage.model.js"
+ * buildDesktopLocalImagePrefixes("vidbee://")[0] // => "vidbee://"
+ * ```
+ *
  * @category utilities
  * @since 0.0.0
  */

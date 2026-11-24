@@ -36127,6 +36127,20 @@
       "classification": "pending-port",
       "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-tsx-parity.harness.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 download TSX legacy bundle harness.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-tsx-parity.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 download TSX legacy parity specs.",
+      "executable": true
     }
   ]
 }

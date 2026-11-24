@@ -8,10 +8,21 @@ import * as Option from "effect/Option";
  *
  * **Example** (Running status)
  *
+ * ```ts
+ * import { AgentTaskRunStatus } from "./AgentTaskIndicatorPresentation.model.js"
+ * AgentTaskRunStatus.Type // => "running" | "completed" | ...
+ * ```
+ *
  * @category models
  * @since 0.0.0
  */
 export const AgentTaskRunStatus = LiteralKit(["running", "completed", "aborted", "error", "interrupted"]);
+/**
+ * Agent run status inferred from {@link AgentTaskRunStatus}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type AgentTaskRunStatus = typeof AgentTaskRunStatus.Type;
 
 /**
@@ -49,10 +60,21 @@ export const agentTaskVidbeeCloudModelId = "vidbee-cloud" as const;
  *
  * **Example** (Failed chip key)
  *
+ * ```ts
+ * import { AgentTaskStatusKey } from "./AgentTaskIndicatorPresentation.model.js"
+ * AgentTaskStatusKey.Type // => "running" | "completed" | "failed" | "stopped"
+ * ```
+ *
  * @category models
  * @since 0.0.0
  */
 export const AgentTaskStatusKey = LiteralKit(["running", "completed", "failed", "stopped"]);
+/**
+ * Chip status key inferred from {@link AgentTaskStatusKey}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type AgentTaskStatusKey = typeof AgentTaskStatusKey.Type;
 
 const agentTaskStatusKeyLookup: Record<AgentTaskRunStatus, AgentTaskStatusKey> = {

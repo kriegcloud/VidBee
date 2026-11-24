@@ -70,6 +70,19 @@ export const aggregatePlaylistGroupPercent: {
  * @since 0.0.0
  */
 export const PlaylistGroupActiveStatus = LiteralKit(["downloading", "processing", "pending"]);
+/**
+ * Literal values for {@link PlaylistGroupActiveStatus}.
+ *
+ * **Example** (Pending is active)
+ *
+ * ```ts
+ * import { playlistGroupActiveStatuses } from "./PlaylistDownloadGroupPresentation.model.js"
+ * playlistGroupActiveStatuses.includes("pending") // => true
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export const playlistGroupActiveStatuses = PlaylistGroupActiveStatus.literals;
 
 /**

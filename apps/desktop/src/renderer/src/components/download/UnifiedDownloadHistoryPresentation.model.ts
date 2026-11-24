@@ -1,3 +1,4 @@
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
@@ -5,6 +6,50 @@ import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import type { DownloadHistoryConfirmAction } from "./DownloadRowOperations.model";
+
+/**
+ * Outcome when opening a row context menu changes selection.
+ *
+ * **Example** (Keep current selection)
+ *
+ * ```ts
+ * import { DownloadHistoryContextMenuSelectDecisionSchema } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * DownloadHistoryContextMenuSelectDecisionSchema.Type // => "keep" | "select" | "clear"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const DownloadHistoryContextMenuSelectDecisionSchema = LiteralKit(["keep", "select", "clear"]);
+/**
+ * Context-menu selection outcome inferred from {@link DownloadHistoryContextMenuSelectDecisionSchema}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadHistoryContextMenuSelectDecision = typeof DownloadHistoryContextMenuSelectDecisionSchema.Type;
+
+/**
+ * Keyboard shortcut outcome for unified download history selection.
+ *
+ * **Example** (Escape clears selection)
+ *
+ * ```ts
+ * import { DownloadHistorySelectionKeyActionSchema } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * DownloadHistorySelectionKeyActionSchema.Type // => "none" | "clear-selection" | "select-all"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const DownloadHistorySelectionKeyActionSchema = LiteralKit(["none", "clear-selection", "select-all"]);
+/**
+ * Keyboard selection action inferred from {@link DownloadHistorySelectionKeyActionSchema}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadHistorySelectionKeyAction = typeof DownloadHistorySelectionKeyActionSchema.Type;
 
 type HistoryRecordShape = {
   readonly id: string;
@@ -22,12 +67,6 @@ type ListRowShape = {
   readonly record?: { readonly id: string };
 };
 
-/**
- * History record ids still visible after platform and origin filtering.
- *
- * @category utilities
- * @since 0.0.0
- */
 const downloadHistoryVisibleIdsBody = (filtered: readonly HistoryRecordShape[]): readonly string[] => {
   const ids: string[] = [];
   for (const record of filtered) {
@@ -38,10 +77,31 @@ const downloadHistoryVisibleIdsBody = (filtered: readonly HistoryRecordShape[]):
   return ids;
 };
 
+/**
+ * History record ids still visible after platform and origin filtering.
+ *
+ * **Example** (History rows only)
+ *
+ * ```ts
+ * import { downloadHistoryVisibleIds } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * downloadHistoryVisibleIds([{ id: "h1", entryType: "history" }]) // => ["h1"]
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const downloadHistoryVisibleIds = downloadHistoryVisibleIdsBody;
 
 /**
  * Filter downloads by platform and origin, matching unified history toolbar state.
+ *
+ * **Example** (Agent origin filter)
+ *
+ * ```ts
+ * import { downloadHistoryFilteredRecords } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * const rows = [{ id: "h1", entryType: "history", origin: "agent", url: "https://a" }]
+ * downloadHistoryFilteredRecords(rows, "all", "agent", () => true).length // => 1
+ * ```
  *
  * @category utilities
  * @since 0.0.0
@@ -74,12 +134,6 @@ export const downloadHistoryFilteredRecords: {
     )
 );
 
-/**
- * Reset the platform filter when the active key no longer appears in counts.
- *
- * @category utilities
- * @since 0.0.0
- */
 const shouldResetDownloadPlatformFilterBody = (
   platformFilter: string,
   allFilterKey: string,
@@ -89,17 +143,24 @@ const shouldResetDownloadPlatformFilterBody = (
   return !Arr.some(platformKeys, (platform) => platform.key === platformFilter);
 };
 
+/**
+ * Reset the platform filter when the active key no longer appears in counts.
+ *
+ * **Example** (Missing platform key)
+ *
+ * ```ts
+ * import { shouldResetDownloadPlatformFilter } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * shouldResetDownloadPlatformFilter("yt", "all", [{ key: "all" }]) // => true
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const shouldResetDownloadPlatformFilter: {
   (platformFilter: string, allFilterKey: string, platformKeys: readonly { readonly key: string }[]): boolean;
   (allFilterKey: string, platformKeys: readonly { readonly key: string }[]): (platformFilter: string) => boolean;
 } = dual(3, shouldResetDownloadPlatformFilterBody);
 
-/**
- * Selectable history row ids intersected with list model locations.
- *
- * @category utilities
- * @since 0.0.0
- */
 const downloadHistorySelectableIdsBody = (
   locationKeys: Iterable<string>,
   visibleHistoryIds: readonly string[]
@@ -112,17 +173,24 @@ const downloadHistorySelectableIdsBody = (
   return ids;
 };
 
+/**
+ * Selectable history row ids intersected with list model locations.
+ *
+ * **Example** (Intersect locations)
+ *
+ * ```ts
+ * import { downloadHistorySelectableIds } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * downloadHistorySelectableIds(["h1", "q1"], ["h1"]) // => ["h1"]
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const downloadHistorySelectableIds: {
   (locationKeys: Iterable<string>, visibleHistoryIds: readonly string[]): readonly string[];
   (visibleHistoryIds: readonly string[]): (locationKeys: Iterable<string>) => readonly string[];
 } = dual(2, downloadHistorySelectableIdsBody);
 
-/**
- * Ordered task row ids that participate in range selection.
- *
- * @category utilities
- * @since 0.0.0
- */
 const downloadHistoryRangeIdsBody = (
   rows: readonly ListRowShape[],
   selectableIds: readonly string[]
@@ -133,17 +201,24 @@ const downloadHistoryRangeIdsBody = (
   );
 };
 
+/**
+ * Ordered task row ids that participate in range selection.
+ *
+ * **Example** (Task row in range)
+ *
+ * ```ts
+ * import { downloadHistoryRangeIds } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * downloadHistoryRangeIds([{ kind: "task", record: { id: "h1" } }], ["h1"]) // => ["h1"]
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const downloadHistoryRangeIds: {
   (rows: readonly ListRowShape[], selectableIds: readonly string[]): readonly string[];
   (selectableIds: readonly string[]): (rows: readonly ListRowShape[]) => readonly string[];
 } = dual(2, downloadHistoryRangeIdsBody);
 
-/**
- * Selected history records in toolbar order.
- *
- * @category utilities
- * @since 0.0.0
- */
 const downloadHistorySelectedRecordsBody = <T extends HistoryRecordShape>(
   historyRecords: readonly T[],
   selectableIds: readonly string[],
@@ -154,6 +229,19 @@ const downloadHistorySelectedRecordsBody = <T extends HistoryRecordShape>(
     return record !== undefined && selectedIds.has(id) ? [record] : [];
   });
 
+/**
+ * Selected history records in toolbar order.
+ *
+ * **Example** (One selected row)
+ *
+ * ```ts
+ * import { downloadHistorySelectedRecords } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * void downloadHistorySelectedRecords
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const downloadHistorySelectedRecords: {
   <T extends HistoryRecordShape>(
     historyRecords: readonly T[],
@@ -166,20 +254,6 @@ export const downloadHistorySelectedRecords: {
   ): (historyRecords: readonly T[]) => readonly T[];
 } = dual(3, downloadHistorySelectedRecordsBody);
 
-/**
- * Context-menu open selection outcome.
- *
- * @category models
- * @since 0.0.0
- */
-export type DownloadHistoryContextMenuSelectDecision = "keep" | "select" | "clear";
-
-/**
- * Decide whether opening a row context menu should change the selection.
- *
- * @category utilities
- * @since 0.0.0
- */
 const downloadHistoryContextMenuSelectDecisionBody = (
   id: string,
   selectedIds: ReadonlySet<string>,
@@ -190,6 +264,19 @@ const downloadHistoryContextMenuSelectDecisionBody = (
   return "clear";
 };
 
+/**
+ * Decide whether opening a row context menu should change the selection.
+ *
+ * **Example** (Keep current selection)
+ *
+ * ```ts
+ * import { downloadHistoryContextMenuSelectDecision } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * void downloadHistoryContextMenuSelectDecision
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const downloadHistoryContextMenuSelectDecision: {
   (
     id: string,
@@ -202,12 +289,6 @@ export const downloadHistoryContextMenuSelectDecision: {
   ): (id: string) => DownloadHistoryContextMenuSelectDecision;
 } = dual(3, downloadHistoryContextMenuSelectDecisionBody);
 
-/**
- * Copy for the history confirm dialog from the queued action.
- *
- * @category utilities
- * @since 0.0.0
- */
 const downloadHistoryConfirmDialogCopyBody = (
   action: DownloadHistoryConfirmAction | null,
   t: (key: string, opts?: Record<string, unknown>) => string
@@ -233,6 +314,20 @@ const downloadHistoryConfirmDialogCopyBody = (
   return null;
 };
 
+/**
+ * Copy for the history confirm dialog from the queued action.
+ *
+ * **Example** (Delete selected copy)
+ *
+ * ```ts
+ * import { downloadHistoryConfirmDialogCopy } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * downloadHistoryConfirmDialogCopy({ type: "delete-selected", ids: ["h1"] }, (key) => key)?.title
+ * // => "history.confirmDeleteSelectedTitle"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const downloadHistoryConfirmDialogCopy: {
   (
     action: DownloadHistoryConfirmAction | null,
@@ -245,12 +340,6 @@ export const downloadHistoryConfirmDialogCopy: {
   ) => { readonly title: string; readonly description: string; readonly actionLabel: string } | null;
 } = dual(2, downloadHistoryConfirmDialogCopyBody);
 
-/**
- * Remove deleted ids from a React selection set, returning undefined when unchanged.
- *
- * @category utilities
- * @since 0.0.0
- */
 const downloadHistoryPruneSelectedIdsBody = (
   prev: ReadonlySet<string>,
   ids: readonly string[]
@@ -268,6 +357,19 @@ const downloadHistoryPruneSelectedIdsBody = (
   return HashSet.reduce(working, [] as string[], (acc, value) => [...acc, value]);
 };
 
+/**
+ * Remove deleted ids from a React selection set, returning undefined when unchanged.
+ *
+ * **Example** (Prune one id)
+ *
+ * ```ts
+ * import { downloadHistoryPruneSelectedIds } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * void downloadHistoryPruneSelectedIds
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const downloadHistoryPruneSelectedIds: {
   (prev: ReadonlySet<string>, ids: readonly string[]): readonly string[] | undefined;
   (ids: readonly string[]): (prev: ReadonlySet<string>) => readonly string[] | undefined;
@@ -293,20 +395,6 @@ export type DownloadHistorySelectionKeyInput = {
   readonly selectableCount: number;
 };
 
-/**
- * Selection shortcut action implied by a key event.
- *
- * @category models
- * @since 0.0.0
- */
-export type DownloadHistorySelectionKeyAction = "none" | "clear-selection" | "select-all";
-
-/**
- * Pure keyboard guard for unified download history selection.
- *
- * @category utilities
- * @since 0.0.0
- */
 const downloadHistorySelectionKeyActionBody = (
   input: DownloadHistorySelectionKeyInput
 ): DownloadHistorySelectionKeyAction => {
@@ -320,6 +408,31 @@ const downloadHistorySelectionKeyActionBody = (
   return "none";
 };
 
+/**
+ * Pure keyboard guard for unified download history selection.
+ *
+ * **Example** (Escape clears selection)
+ *
+ * ```ts
+ * import { downloadHistorySelectionKeyAction } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * downloadHistorySelectionKeyAction({
+ *   defaultPrevented: false,
+ *   confirmActionActive: false,
+ *   editableTarget: false,
+ *   targetIsElement: true,
+ *   inListScope: true,
+ *   inOverlayRole: false,
+ *   key: "Escape",
+ *   metaKey: false,
+ *   ctrlKey: false,
+ *   selectedCount: 1,
+ *   selectableCount: 1,
+ * }) // => "clear-selection"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const downloadHistorySelectionKeyAction = downloadHistorySelectionKeyActionBody;
 
 /**
@@ -336,22 +449,42 @@ export type DownloadHistoryBackgroundClickInput = {
   readonly shiftKey: boolean;
 };
 
-/**
- * Whether a scrollport background click should clear the selection.
- *
- * @category utilities
- * @since 0.0.0
- */
 const downloadHistoryBackgroundClickClearsSelectionBody = (input: DownloadHistoryBackgroundClickInput): boolean => {
   if (!input.contained) return false;
   if (input.interactiveTarget) return false;
   return !(input.metaKey || input.ctrlKey || input.shiftKey);
 };
 
+/**
+ * Whether a scrollport background click should clear the selection.
+ *
+ * **Example** (Interactive target blocks clear)
+ *
+ * ```ts
+ * import { downloadHistoryBackgroundClickClearsSelection } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * downloadHistoryBackgroundClickClearsSelection({
+ *   contained: true,
+ *   interactiveTarget: true,
+ *   metaKey: false,
+ *   ctrlKey: false,
+ *   shiftKey: false,
+ * }) // => false
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
 export const downloadHistoryBackgroundClickClearsSelection = downloadHistoryBackgroundClickClearsSelectionBody;
 
 /**
  * Retry every failed download in one profile or playlist group.
+ *
+ * **Example** (No failed rows)
+ *
+ * ```ts
+ * import { runDownloadHistoryRetryGroupFailed } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * void runDownloadHistoryRetryGroupFailed
+ * ```
  *
  * @category effects
  * @since 0.0.0
@@ -393,6 +526,13 @@ export const runDownloadHistoryRetryGroupFailed = Effect.fn("runDownloadHistoryR
 
 /**
  * Execute a queued history confirm action.
+ *
+ * **Example** (Delete selected action)
+ *
+ * ```ts
+ * import { runDownloadHistoryConfirmAction } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * void runDownloadHistoryConfirmAction
+ * ```
  *
  * @category effects
  * @since 0.0.0

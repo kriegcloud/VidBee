@@ -1,7 +1,30 @@
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import { canRetryDownload } from "./DownloadPresentation.model";
+
+/**
+ * Bulk selection retry targets exposed in context menus.
+ *
+ * **Example** (Download retry kind)
+ *
+ * ```ts
+ * import { SelectionBulkRetryKindSchema } from "./DownloadSelectionContextMenuPresentation.model.js"
+ * SelectionBulkRetryKindSchema.Type // => "download" | "transcript"
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const SelectionBulkRetryKindSchema = LiteralKit(["download", "transcript"]);
+/**
+ * Bulk retry kind inferred from {@link SelectionBulkRetryKindSchema}.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SelectionBulkRetryKind = typeof SelectionBulkRetryKindSchema.Type;
 
 type DownloadPlatformShape = { readonly key: string };
 
@@ -38,6 +61,14 @@ const isRemoteDownloadUrlBody = (
 /**
  * Remote URL predicate derived from platform resolution.
  *
+ * **Example** (Https URL)
+ *
+ * ```ts
+ * import { isRemoteDownloadUrl } from "./DownloadSelectionContextMenuPresentation.model.js"
+ * const resolve = (url: string) => ({ key: url === "https://fixture" ? "remote" : "local" })
+ * isRemoteDownloadUrl("https://fixture", resolve, "local") // => true
+ * ```
+ *
  * @category utilities
  * @since 0.0.0
  */
@@ -51,6 +82,15 @@ export const isRemoteDownloadUrl: {
 
 /**
  * Build the selection-menu remote URL guard from one resolver call site.
+ *
+ * **Example** (Local file URL)
+ *
+ * ```ts
+ * import { selectionRemoteUrlPredicate } from "./DownloadSelectionContextMenuPresentation.model.js"
+ * const resolve = (url: string) => ({ key: url === "https://fixture" ? "remote" : "local" })
+ * const isRemote = selectionRemoteUrlPredicate(resolve, "local")
+ * isRemote("file:///a") // => false
+ * ```
  *
  * @category utilities
  * @since 0.0.0
@@ -197,11 +237,18 @@ type RetryableRecord = DownloadRecordShape & {
 /**
  * Retry eligible context-menu targets serially.
  *
+ * **Example** (No targets is a no-op)
+ *
+ * ```ts
+ * import { runSelectionBulkRetry } from "./DownloadSelectionContextMenuPresentation.model.js"
+ * void runSelectionBulkRetry
+ * ```
+ *
  * @category effects
  * @since 0.0.0
  */
 export const runSelectionBulkRetry = Effect.fn("runSelectionBulkRetry")(function* (input: {
-  readonly kind: "download" | "transcript";
+  readonly kind: SelectionBulkRetryKind;
   readonly targets: readonly RetryableRecord[];
   readonly retryDownload: (id: string) => Effect.Effect<boolean, never>;
   readonly retryTranscript: (id: string) => Effect.Effect<void, never>;

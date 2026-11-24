@@ -19,12 +19,19 @@ import { downloadItemControls } from "../src/renderer/src/components/download/Do
 import { cookieFailureGuidanceCopy } from "../src/renderer/src/components/download/DownloadParseError.model.js";
 import { defaultShowAddToPlaylist } from "../src/renderer/src/components/download/DownloadRecordMenu.model.js";
 import {
+  cookiesSetupDialogCanRetry,
+  cookiesSetupFailureDescription,
+} from "../src/renderer/src/components/download/CookiesSetupDialogPresentation.model.js";
+import {
+  downloadHistorySourceFilterOptions,
   resolveDownloadExtensionModel,
   savedFileExtension,
   tryFileOperationPaths,
+  uniqueStringIds,
 } from "../src/renderer/src/components/download/DownloadRowOperations.model.js";
 import {
   isRemoteDownloadUrl,
+  runSelectionBulkRetry,
   selectionContextRemoteLinks,
   selectionRemoteUrlPredicate,
 } from "../src/renderer/src/components/download/DownloadSelectionContextMenuPresentation.model.js";
@@ -33,14 +40,21 @@ import { aggregatePlaylistGroupPercent } from "../src/renderer/src/components/do
 import { materializePlaylistSelection } from "../src/renderer/src/components/download/PlaylistDownloadPresentation.model.js";
 import { singleVideoFormatDurationLabel } from "../src/renderer/src/components/download/SingleVideoDownloadPresentation.model.js";
 import {
+  downloadHistoryVirtualOverscan,
+  estimateDownloadHistoryRowSize,
+} from "../src/renderer/src/components/download/DownloadHistoryVirtualListPresentation.model.js";
+import {
   downloadHistoryBackgroundClickClearsSelection,
   downloadHistoryContextMenuSelectDecision,
+  downloadHistoryFilteredRecords,
   downloadHistoryPruneSelectedIds,
   downloadHistoryRangeIds,
   downloadHistorySelectableIds,
   downloadHistorySelectedRecords,
   downloadHistorySelectionKeyAction,
   downloadHistoryVisibleIds,
+  runDownloadHistoryConfirmAction,
+  shouldResetDownloadPlatformFilter,
 } from "../src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model.js";
 import { playlistPreviewFacts } from "../src/renderer/src/components/playlist/PlaylistPreview.model.js";
 import {
@@ -56,6 +70,7 @@ import {
 import {
   isDuplicateExtensionCookieSource,
   moveExtensionCookieSource,
+  nextExtensionSourceOrder,
 } from "../src/renderer/src/components/settings/ExtensionCookiesPresentation.model.js";
 import {
   buildDesktopLocalImagePrefixes,
@@ -67,6 +82,7 @@ import {
   advancedOptionsNextDownloadSubs,
   advancedOptionsWrappedInAccordion,
 } from "../src/renderer/src/components/video/AdvancedOptionsPresentation.model.js";
+import { homeDownloadHistoryProps } from "../src/renderer/src/pages/HomePresentation.model.js";
 import { APP_PROTOCOL_SCHEME } from "../src/shared/constants.js";
 import { buildVideoInfoDownloadMetadata } from "../src/shared/utils/video-info-metadata.js";
 import { rCases } from "./desktop-downloads-characterization/continuation-r.mjs";
@@ -138,6 +154,16 @@ it("cookie and menu presentation copies match legacy switches", () => {
 
 it("extension cookie ordering matches legacy splice", () => {
   assert.deepEqual(moveExtensionCookieSource(["a", "b", "c"], 1, 0), ["b", "a", "c"]);
+  const snapshot = {
+    sources: [
+      { id: "a", browser: "chromium", variant: "default", legacy: false, connected: false, sites: [] },
+      { id: "b", browser: "chromium", variant: "default", legacy: false, connected: false, sites: [] },
+      { id: "c", browser: "chromium", variant: "default", legacy: false, connected: false, sites: [] },
+    ],
+    connected: false,
+    sites: [],
+  } as Parameters<typeof nextExtensionSourceOrder>[0];
+  assert.deepEqual(nextExtensionSourceOrder(snapshot, 1, 0), ["b", "a", "c"]);
   assert.equal(
     isDuplicateExtensionCookieSource(
       { id: "a", browser: "chromium", variant: "default", legacy: false } as Parameters<
@@ -280,6 +306,13 @@ it.effect("thumbnail cache path covers hit miss and error", () =>
   })
 );
 
+it("download history virtual list estimates match presentation contract", () => {
+  assert.equal(estimateDownloadHistoryRowSize("playlist", 0), 56);
+  assert.equal(estimateDownloadHistoryRowSize("task", 0), 96);
+  assert.equal(estimateDownloadHistoryRowSize("task", 1), 72);
+  assert.equal(downloadHistoryVirtualOverscan, 8);
+});
+
 it("in-place row presentation matches legacy helpers", () => {
   assert.equal(advancedOptionsWrappedInAccordion(true), true);
   assert.equal(advancedOptionsNextDownloadSubs(false), true);
@@ -289,52 +322,30 @@ it("in-place row presentation matches legacy helpers", () => {
   assert.equal(singleVideoFormatDurationLabel(125), "2:05");
 });
 
-it("unified download history presentation matches legacy inline helpers", () => {
-  const legacy = gitShow("apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx");
-  assert.match(legacy, /isEditableTarget/);
-  const filtered = [
-    { id: "h1", entryType: "history" as const, origin: "manual" },
-    { id: "q1", entryType: "queue" as const, origin: "manual" },
+it("unified download history helpers cover filter reset and guards", () => {
+  const records = [
+    { id: "h1", entryType: "history", origin: "manual", url: "https://a" },
+    { id: "h2", entryType: "history", origin: "agent", url: "https://b" },
+    { id: "q1", entryType: "queue", origin: "manual", url: "https://q" },
   ];
-  const legacyVisible = filtered.filter((r) => r.entryType === "history").map((r) => r.id);
-  assert.deepEqual(downloadHistoryVisibleIds(filtered), legacyVisible);
-  const legacySelectable = [
-    ...new Map([
-      ["h1", 0],
-      ["q1", 1],
-    ]).keys(),
-  ].filter((id) => new Set(legacyVisible).has(id));
+  assert.deepEqual(downloadHistoryVisibleIds(records), ["h1", "h2"]);
   assert.deepEqual(
-    downloadHistorySelectableIds(
-      new Map([
-        ["h1", 0],
-        ["q1", 1],
-      ]).keys(),
-      legacyVisible
-    ),
-    legacySelectable
+    downloadHistoryFilteredRecords(records, "all", "agent", () => true).map((row) => row.id),
+    ["h2"]
   );
-  const rows: Array<{ kind: string; record?: { id: string } }> = [
-    { kind: "task", record: { id: "h1" } },
-    { kind: "group" },
-  ];
-  const legacyRange = rows.flatMap((row) =>
-    row.kind === "task" && row.record !== undefined && new Set(legacySelectable).has(row.record.id)
-      ? [row.record.id]
-      : []
-  );
-  assert.deepEqual(downloadHistoryRangeIds(rows, legacySelectable), legacyRange);
+  assert.equal(shouldResetDownloadPlatformFilter("all", "all", [{ key: "manual" }]), false);
+  assert.equal(shouldResetDownloadPlatformFilter("yt", "all", [{ key: "all" }]), true);
+  assert.equal(shouldResetDownloadPlatformFilter("yt", "all", [{ key: "all" }, { key: "yt" }]), false);
+  const selectable = downloadHistorySelectableIds(["h1", "q1"], downloadHistoryVisibleIds(records));
+  assert.deepEqual(selectable, ["h1"]);
+  assert.deepEqual(downloadHistoryRangeIds([{ kind: "task", record: { id: "h1" } }], selectable), ["h1"]);
   const selected = new Set(["h1"]);
-  const history = [{ id: "h1", entryType: "history" }];
-  const legacySelected = legacySelectable.flatMap((id) => {
-    const record = history.find((row) => row.id === id);
-    return record && selected.has(id) ? [record] : [];
-  });
-  assert.deepEqual(downloadHistorySelectedRecords(history, legacySelectable, selected), legacySelected);
-  assert.equal(downloadHistoryContextMenuSelectDecision("h1", selected, legacySelectable), "keep");
-  assert.equal(downloadHistoryContextMenuSelectDecision("h2", selected, legacySelectable), "clear");
-  const pruned = downloadHistoryPruneSelectedIds(selected, ["h1"]);
-  assert.deepEqual(pruned ?? [], []);
+  assert.deepEqual(
+    downloadHistorySelectedRecords(records, selectable, selected).map((row) => row.id),
+    ["h1"]
+  );
+  assert.equal(downloadHistorySelectedRecords(records, selectable, new Set()).length, 0);
+  assert.equal(downloadHistoryContextMenuSelectDecision("h1", selected, selectable), "keep");
   assert.equal(
     downloadHistorySelectionKeyAction({
       defaultPrevented: false,
@@ -354,57 +365,156 @@ it("unified download history presentation matches legacy inline helpers", () => 
   assert.equal(
     downloadHistoryBackgroundClickClearsSelection({
       contained: true,
-      interactiveTarget: false,
+      interactiveTarget: true,
       metaKey: false,
       ctrlKey: false,
       shiftKey: false,
     }),
-    true
+    false
   );
+  assert.deepEqual(downloadHistoryPruneSelectedIds(selected, ["h1"]) ?? [], []);
+});
+
+it.effect("runDownloadHistoryConfirmAction deletes selected rows", () =>
+  Effect.gen(function* () {
+    const trace: unknown[] = [];
+    yield* runDownloadHistoryConfirmAction({
+      confirmAction: { type: "delete-selected", ids: ["h1", "h2"] },
+      alsoDeleteFiles: false,
+      historyRecords: [
+        { id: "h1", entryType: "history" },
+        { id: "h2", entryType: "history" },
+      ],
+      removeHistoryItems: (ids) => {
+        trace.push(["remove", ids]);
+        return Effect.void;
+      },
+      removeHistoryByPlaylist: () => Effect.void,
+      removeHistoryRecords: (ids) => trace.push(["records", ids]),
+      removeHistoryRecordsByPlaylist: () => undefined,
+      deleteHistoryFiles: () => Effect.void,
+      onPruneSelected: (ids) => trace.push(["prune", ids]),
+      t: (key, opts) => (opts === undefined ? key : `${key}:${JSON.stringify(opts)}`),
+      toast: { success: (key) => trace.push(["toast", key]), error: () => undefined },
+      logError: () => undefined,
+    });
+    assert.deepEqual(trace, [
+      ["remove", ["h1", "h2"]],
+      ["records", ["h1", "h2"]],
+      ["prune", ["h1", "h2"]],
+      ["toast", 'notifications.itemsRemoved:{"count":2}'],
+    ]);
+  })
+);
+
+it.effect("runSelectionBulkRetry requeues successful retries", () =>
+  Effect.gen(function* () {
+    const trace: unknown[] = [];
+    yield* runSelectionBulkRetry({
+      kind: "download",
+      targets: [{ id: "h1", url: "https://fixture", status: "error" }],
+      retryDownload: (id) => {
+        trace.push(["retry", id]);
+        return Effect.succeed(true);
+      },
+      retryTranscript: () => Effect.void,
+      addDownload: (record) => trace.push(["add", record.id, record.status]),
+      t: (key) => key,
+      toast: { info: (key) => trace.push(["info", key]), error: (key) => trace.push(["error", key]) },
+      logError: () => undefined,
+    });
+    assert.deepEqual(trace, [
+      ["retry", "h1"],
+      ["add", "h1", "pending"],
+    ]);
+  })
+);
+
+it("home props and history source options match row contract", () => {
+  assert.equal(downloadHistorySourceFilterOptions.length, 4);
+  const onOpenSupportedSites = () => undefined;
+  const props = homeDownloadHistoryProps({ onOpenSettings: () => undefined, onOpenSupportedSites });
+  assert.equal(typeof props.onOpenSettings, "function");
+  assert.equal(props.onOpenCookiesSettings, undefined);
+  assert.equal(props.onOpenSupportedSites, onOpenSupportedSites);
+});
+
+it("row operations and cookies dialog presentation match contract", () => {
+  assert.deepEqual(uniqueStringIds(["a", "b", "a"]), ["a", "b"]);
+  const t = (key: string) => key;
+  assert.equal(cookiesSetupFailureDescription("stale", t), "download.cookiesSetupStale");
+  assert.equal(cookiesSetupDialogCanRetry("download-1", true), true);
+  assert.equal(cookiesSetupDialogCanRetry(undefined, true), false);
+});
+
+it("presentation shells bind strict symbols with word boundaries", () => {
+  const checks: Array<[string, string]> = [
+    ["apps/desktop/src/renderer/src/pages/Home.tsx", "homeDownloadHistoryProps"],
+    ["apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx", "downloadHistoryFilteredRecords"],
+    ["apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx", "cookiesSourceLabel"],
+    [
+      "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx",
+      "selectionContextRemoteLinks",
+    ],
+    ["apps/desktop/src/renderer/src/components/download/DownloadTroubleshootButton.tsx", "runDownloadTroubleshoot"],
+    ["apps/desktop/src/renderer/src/components/ui/remote-image.tsx", "thumbnailCachePath"],
+    ["apps/desktop/src/renderer/src/components/download/AgentTaskIndicator.tsx", "agentTaskDistinctChipIndices"],
+    [
+      "apps/desktop/src/renderer/src/components/download/DownloadHistoryVirtualList.tsx",
+      "estimateDownloadHistoryRowSize",
+    ],
+    ["apps/desktop/src/renderer/src/components/download/CookiesSetupDialog.tsx", "cookiesSetupDialogCanRetry"],
+  ];
+  for (const [file, symbol] of checks) {
+    const source = readFileSync(path.join(root, file), "utf8");
+    assert.match(source, new RegExp(`\\b${symbol}\\b`), file);
+    assert.doesNotMatch(source, new RegExp(`\\b${symbol}Broken\\b`), file);
+  }
+});
+
+it("editable keyboard targets cover contenteditable", () => {
   const dom = new Window();
   const { HTMLElement } = dom;
   const prior = globalThis.HTMLElement;
   globalThis.HTMLElement = HTMLElement as typeof globalThis.HTMLElement;
   try {
-    const input = dom.document.createElement("input");
-    assert.equal(isEditableKeyboardTarget(input), legacyEditableTarget(input));
+    const contentEditable = dom.document.createElement("div");
+    contentEditable.contentEditable = "true";
+    assert.equal(isEditableKeyboardTarget(contentEditable), true);
+    assert.equal(isEditableKeyboardTarget(dom.document.createElement("input")), true);
     assert.equal(isEditableKeyboardTarget(dom.document.createElement("div")), false);
+    assert.equal(isEditableKeyboardTarget(contentEditable), legacyEditableTarget(contentEditable));
   } finally {
     globalThis.HTMLElement = prior;
     dom.close();
   }
 });
 
-it("download selection context menu facade keeps presentation wiring", () => {
-  const source = readFileSync(
-    path.join(root, "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx"),
-    "utf8"
+it("selection predicate honors resolver output", () => {
+  const resolve = (url: string) => ({ key: url.startsWith("https://") ? "remote" : "local" });
+  const predicate = selectionRemoteUrlPredicate(resolve, "local");
+  assert.equal(predicate("https://x"), true);
+  assert.equal(predicate("file:///x"), false);
+  assert.deepEqual(
+    selectionContextRemoteLinks(
+      [
+        { id: "1", url: "https://fixture" },
+        { id: "2", url: "file:///a" },
+      ],
+      predicate
+    ),
+    ["https://fixture"]
   );
-  assert.match(source, /selectionContextRemoteLinks/);
-  assert.match(source, /selectionRemoteUrlPredicate/);
-  assert.match(source, /runSelectionBulkRetry/);
-  assert.doesNotMatch(source, /resolveDownloadPlatform\(url\)/);
-});
-
-it("facade tsx files still import presentation symbols", () => {
-  const checks: Array<[string, RegExp]> = [
-    ["apps/desktop/src/renderer/src/pages/Home.tsx", /homeDownloadHistoryProps/],
-    [
-      "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
-      /downloadHistorySourceFilterOptions/,
-    ],
-    ["apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx", /cookiesSourceLabel/],
-    [
-      "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx",
-      /selectionContextRemoteLinks/,
-    ],
-    ["apps/desktop/src/renderer/src/components/download/DownloadTroubleshootButton.tsx", /runDownloadTroubleshoot/],
-    ["apps/desktop/src/renderer/src/components/ui/remote-image.tsx", /thumbnailCachePath/],
-    ["apps/desktop/src/renderer/src/components/download/AgentTaskIndicator.tsx", /agentTaskDistinctChipIndices/],
-  ];
-  for (const [file, pattern] of checks) {
-    assert.match(readFileSync(path.join(root, file), "utf8"), pattern, file);
-  }
+  assert.deepEqual(
+    selectionContextRemoteLinks(
+      [
+        { id: "1", url: "https://fixture" },
+        { id: "2", url: "https://fixture" },
+      ],
+      predicate
+    ),
+    ["https://fixture"]
+  );
 });
 
 it("agent task chip dedup matches stacked limit", () => {
@@ -431,6 +541,7 @@ it("cookies setup panel transitions match legacy guards", () => {
   assert.equal(cookiesSetupSelectedBrowserValue("edge", ["chromium"]), "none");
   assert.equal(cookiesSetupShowProfileField("none"), false);
   assert.equal(cookiesSetupShowProfileField("chromium"), true);
+  assert.equal(cookiesSetupShowProfileField("firefox"), true);
 });
 
 const runControlMatrixCase = async (isHistory: boolean, result: boolean | "error"): Promise<unknown[]> => {

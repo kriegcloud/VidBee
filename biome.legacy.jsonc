@@ -190,6 +190,8 @@
       "!**/test/download-renderer-state.spec.ts",
       "!**/test/renderer-download-helpers.spec.ts",
       "!**/test/renderer-download-presentation.spec.ts",
+      "!**/test/renderer-download-tsx-parity.harness.ts",
+      "!**/test/renderer-download-tsx-parity.spec.ts",
       "!**/src/renderer/src/runtime/FoundationStorage.service.ts",
       "!**/src/renderer/src/runtime/About.atoms.ts",
       "!**/src/renderer/src/runtime/SettingsPanels.ts",
