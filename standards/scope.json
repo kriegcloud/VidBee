@@ -6099,6 +6099,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/desktop-queue-host.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 H queue-host differential, admission, and borrowed-client proofs.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/fixtures/onlyfans/README.md",
       "package": "vidbee",
       "classification": "data",
@@ -35412,6 +35419,34 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 H borrowed SqlClient over the existing better-sqlite3 handle.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/desktop-queue-attachment.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 H compatibility attachment over the strict queue view. Effect.run stays here only.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 H queue host. One graph, shared start, and compatibility attachment.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 H queue-host schemas and port contracts.",
       "executable": true
     },
     {

@@ -72,6 +72,7 @@
     "./Downloader.model": "./src/Downloader.model.ts",
     "./YtDlpExecutor.layer": "./src/YtDlpExecutor.layer.ts",
     "./InstagramEnqueue.service": "./src/InstagramEnqueue.service.ts",
+    "./playlist-plan": "./src/playlist-plan.ts",
     "./InstagramScan.model": "./src/InstagramScan.model.ts",
     "./InstagramScan.service": "./src/InstagramScan.service.ts",
     "./DownloadHost.layer": "./src/DownloadHost.layer.ts",
