@@ -43,43 +43,40 @@ const validationOf = (result: { readonly reason?: string; readonly valid: boolea
  * @category layers
  * @since 0.0.0
  */
-export const browserCookiesLayer = (files: BrowserCookieFiles) =>
-  Layer.effect(
-    BrowserCookies,
-    Effect.gen(function* () {
-      const extension = yield* ExtensionCookies;
-      const inspect = Effect.fn("BrowserCookies.inspectCookieHealth")(function* (input: {
-        readonly browser: string;
-        readonly cookiesPath: string;
-        readonly profile: string;
-      }) {
-        const extensionHealth = yield* extension.health;
-        if (extensionHealth !== null) return extensionHealth;
-        const cookiesPath = Str.trim(input.cookiesPath);
-        if (cookiesPath.length > 0)
-          return yield* attempt("inspectCookieHealth")(() => inspectCookiesFileHealth(files, cookiesPath));
-        const browser = Str.trim(input.browser);
-        if (browser.length === 0 || browser === "none") return unconfiguredCookieHealth();
-        return yield* attempt("inspectCookieHealth")(() => inspectBrowserCookieAccess(files, browser, input.profile));
-      });
-      return BrowserCookies.of({
-        getBrowserProfilePath: Effect.fn("BrowserCookies.getBrowserProfilePath")((browser: string) =>
-          attempt("getBrowserProfilePath")(() => browserProfilePath(files, browser))
-        ),
-        getExtensionConnection: extension.connection,
-        inspectCookieHealth: inspect,
-        listInstalledBrowsers: attempt("listInstalledBrowsers")(() => listInstalledBrowsers(files)),
-        removeExtensionSource: extension.remove,
-        setExtensionSourceOrder: extension.setOrder,
-        validateBrowserProfilePath: Effect.fn("BrowserCookies.validateBrowserProfilePath")(
-          (browser: string, profilePath: string) =>
-            attempt("validateBrowserProfilePath")(() =>
-              validationOf(validateBrowserProfile(files, browser, profilePath))
-            )
-        ),
-      });
-    }).pipe(Effect.withSpan("BrowserCookies.layer"))
-  );
+export const browserCookiesLayer = (files: BrowserCookieFiles) => {
+  const make = Effect.fn("BrowserCookies.layer")(function* () {
+    const extension = yield* ExtensionCookies;
+    const inspect = Effect.fn("BrowserCookies.inspectCookieHealth")(function* (input: {
+      readonly browser: string;
+      readonly cookiesPath: string;
+      readonly profile: string;
+    }) {
+      const extensionHealth = yield* extension.health;
+      if (extensionHealth !== null) return extensionHealth;
+      const cookiesPath = Str.trim(input.cookiesPath);
+      if (cookiesPath.length > 0)
+        return yield* attempt("inspectCookieHealth")(() => inspectCookiesFileHealth(files, cookiesPath));
+      const browser = Str.trim(input.browser);
+      if (browser.length === 0 || browser === "none") return unconfiguredCookieHealth();
+      return yield* attempt("inspectCookieHealth")(() => inspectBrowserCookieAccess(files, browser, input.profile));
+    });
+    return BrowserCookies.of({
+      getBrowserProfilePath: Effect.fn("BrowserCookies.getBrowserProfilePath")((browser: string) =>
+        attempt("getBrowserProfilePath")(() => browserProfilePath(files, browser))
+      ),
+      getExtensionConnection: extension.connection,
+      inspectCookieHealth: inspect,
+      listInstalledBrowsers: attempt("listInstalledBrowsers")(() => listInstalledBrowsers(files)),
+      removeExtensionSource: extension.remove,
+      setExtensionSourceOrder: extension.setOrder,
+      validateBrowserProfilePath: Effect.fn("BrowserCookies.validateBrowserProfilePath")(
+        (browser: string, profilePath: string) =>
+          attempt("validateBrowserProfilePath")(() => validationOf(validateBrowserProfile(files, browser, profilePath)))
+      ),
+    });
+  });
+  return Layer.effect(BrowserCookies, make());
+};
 
 /**
  * Empty profile paths remain successful strings. This alias keeps the health result visible to callers.

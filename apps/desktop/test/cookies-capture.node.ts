@@ -5,9 +5,13 @@ import os from 'node:os'
 import path from 'node:path'
 import test from 'node:test'
 import { VIDBEE_EXTENSION_ORIGIN } from '@vidbee/downloader-core/cookie-setup'
+import * as Cause from 'effect/Cause'
+import * as Deferred from 'effect/Deferred'
 import * as Duration from 'effect/Duration'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
+import * as Fiber from 'effect/Fiber'
+import * as S from 'effect/Schema'
 import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness.mjs'
 import {
   browserProfilePath,
@@ -29,8 +33,15 @@ import {
   EXTENSION_COOKIE_FILE_TTL_MS,
   writeExtensionCookieFile
 } from '../src/main/lib/legacy/extension-cookies-http.ts'
+import { MainFailure } from '../src/main/lib/MainFailure.errors.ts'
 import { ShareCapture } from '../src/main/lib/ShareCapture.service.ts'
 import { shareImageSlices } from '../src/main/lib/ShareImage.model.ts'
+import { MermaidPayload } from '../src/shared/Downloads.model.ts'
+import { SHARE_CARD_WIDTH } from '../src/shared/types/share-card.ts'
+
+const logConfig = path.join(os.tmpdir(), 'vidbee-91C-xdg')
+fs.mkdirSync(logConfig, { recursive: true })
+process.env.XDG_CONFIG_HOME = logConfig
 
 const devOrigin = 'chrome-extension://gidnfopabhandhndkgihfbnegphbeadp'
 
@@ -453,6 +464,516 @@ test('dedicated session open and cookie arguments match the frozen manager', asy
   })
 })
 
+const effectMessage = (exit) => {
+  if (!Exit.isFailure(exit)) {
+    return ''
+  }
+  const error = Cause.squash(exit.cause)
+  if (S.is(MainFailure)(error) && error.original instanceof Error) {
+    return error.original.message
+  }
+  return error instanceof Error ? error.message : String(error)
+}
+const markerBytes = (width, color) => {
+  const bytes = Buffer.alloc(Math.max(width, 1) * 4)
+  if (width > 0) {
+    bytes.writeUIntLE(color, (width - 1) * 4, 3)
+  }
+  return bytes
+}
+const layoutValue = { height: 80, padding: 0, preferredBreaks: [], safeBreaks: [], width: 100 }
+const card = { caption: 'fixture' }
+const diagramPayload = { format: 'png', source: 'graph TD;A-->B', theme: 'light' }
+const settleText =
+  'new Promise((resolve) => { requestAnimationFrame(() => requestAnimationFrame(() => resolve())) })'
+
+const runFrozen = async (script) => {
+  const trace: string[] = []
+  const timers: Array<{ fn: () => void; ms: number }> = []
+  let ready: ((event: { sender: unknown }, message: { requestId: number }) => void) | undefined
+  let contents: object | undefined
+  let paintListener: ((event: unknown, dirty: unknown, image: unknown) => void) | undefined
+  let expectedColor = 1
+  let badLeft = script.badMarkers ?? 0
+  let crops = 0
+  let content = { height: 0, width: 0 }
+  let loads = 0
+  let failLoad = script.failLoad === true
+  let emptyRect = script.emptyRect === true
+  let slowLoad = script.slowLoad === true
+  const controller = new AbortController()
+  const emitFrame = () => {
+    if (
+      script.holdPaint === true ||
+      script.closeDuringPaint === true ||
+      paintListener === undefined
+    ) {
+      return
+    }
+    const color = badLeft > 0 ? 0 : expectedColor
+    if (badLeft > 0) {
+      badLeft -= 1
+    }
+    const scale = script.scale ?? 1
+    const bitmap = markerBytes(content.width * scale, color)
+    const pixelWidth = content.width * scale
+    const pixelHeight = content.height * scale
+    paintListener(undefined, undefined, {
+      crop: (rect) => {
+        crops += 1
+        const blank = script.emptyStrip === true && crops > 1
+        const width = blank ? 0 : script.widen === true && crops > 1 ? rect.width + 1 : rect.width
+        const height = blank ? 0 : rect.height
+        const strip = width > 0 ? markerBytes(width, color) : Buffer.alloc(0)
+        const png = script.pngEmpty === true ? Buffer.alloc(0) : Buffer.from([137, 80, 78, 71])
+        return {
+          getSize: () => ({ height, width }),
+          isEmpty: () => false,
+          toBitmap: () => strip,
+          toPNG: () => png
+        }
+      },
+      getSize: () => ({ height: pixelHeight, width: pixelWidth }),
+      isEmpty: () => false,
+      toBitmap: () => bitmap,
+      toPNG: () => Buffer.from([1])
+    })
+  }
+  const answer = (requestId, render) => {
+    trace.push(`ready:${requestId}`)
+    const message = {
+      height: emptyRect && render ? 0 : (script.height ?? 2),
+      requestId,
+      width: emptyRect && render ? 0 : (script.width ?? 2)
+    }
+    if (render && script.layout === 'null') {
+      message.layout = null
+    }
+    if (render && script.layout === 'value') {
+      message.layout = layoutValue
+    }
+    if (render && script.operation === 'mermaid') {
+      message.diagram = { data: script.emptyDiagram === true ? Buffer.alloc(0) : Buffer.from([9]) }
+      if (script.abortAfterReady === true) {
+        controller.abort()
+      }
+    }
+    ready({ sender: contents }, message)
+  }
+  const Window = class {
+    destroyed = false
+    constructor(options) {
+      trace.push('create')
+      trace.push(`offscreen:${options.webPreferences.offscreen}`)
+      trace.push(`background:${options.backgroundColor}`)
+      trace.push(`throttle:${options.webPreferences.backgroundThrottling}`)
+      contents = {
+        executeJavaScript: async (text) => {
+          trace.push(`execute:${text}`)
+          const marker = text.match(/background:#([0-9a-f]{6})/)
+          if (marker) {
+            expectedColor = Number.parseInt(marker[1], 16)
+          }
+          if (
+            script.resetThrows === true &&
+            text.includes("top='-0px'") &&
+            !text.includes('background:#')
+          ) {
+            throw new Error('reset failed')
+          }
+          return text === 'window.devicePixelRatio' ? (script.scale ?? 1) : undefined
+        },
+        invalidate: () => {
+          trace.push('invalidate')
+          queueMicrotask(emitFrame)
+        },
+        isDestroyed: () => false,
+        on: (event, listener) => {
+          if (event === 'paint') {
+            paintListener = listener
+            trace.push('listen-paint')
+          }
+        },
+        removeListener: () => trace.push('unlisten-paint'),
+        send: (_channel, message) => {
+          trace.push(`send:${message.requestId}`)
+          if (script.silent === true && !script._second) {
+            return
+          }
+          queueMicrotask(() => answer(message.requestId, true))
+        },
+        setBackgroundThrottling: (value) => trace.push(`background-throttling:${value}`)
+      }
+      this.webContents = contents
+    }
+    destroy() {
+      this.destroyed = true
+      trace.push('destroy')
+    }
+    isDestroyed() {
+      return this.destroyed
+    }
+    loadURL() {
+      loads += 1
+      trace.push('load')
+      if (failLoad && loads === 1) {
+        return Promise.reject(new Error('load failed'))
+      }
+      if (slowLoad && loads === 1) {
+        return new Promise(() => undefined)
+      }
+      queueMicrotask(() => answer(0, false))
+      return Promise.resolve()
+    }
+    on() {}
+    setContentSize(width, height) {
+      content = { height, width }
+      trace.push(`size:${width}x${height}`)
+    }
+  }
+  const host = sourceLoader({
+    $setTimeout: (fn, ms) => {
+      const timer = { fn, ms }
+      timers.push(timer)
+      return timer
+    },
+    electron: {
+      BrowserWindow: Window,
+      clipboard: { writeImage() {} },
+      ipcMain: { on() {} },
+      nativeImage: {}
+    }
+  })('apps/desktop/src/main/lib/share-capture-window.ts').createShareCaptureHost({
+    BrowserWindow: Window,
+    clipboard: { writeImage() {} },
+    ipcMain: {
+      on: (_channel, handler) => {
+        ready = handler
+        trace.push('listen-ready')
+      }
+    },
+    nativeImage: {
+      createFromBitmap: () => {
+        trace.push('stitch')
+        return {
+          isEmpty: () => script.stitchEmpty === true,
+          toPNG: () =>
+            script.stitchEmpty === true ? Buffer.alloc(0) : Buffer.from([137, 80, 78, 71])
+        }
+      },
+      createFromBuffer: () => ({ isEmpty: () => false })
+    }
+  })
+  const invoke = async () => {
+    const pending =
+      script.operation === 'pages'
+        ? host.captureShareCardPages(card)
+        : script.operation === 'mermaid'
+          ? host.exportMermaidDiagram(diagramPayload, controller.signal)
+          : host.captureShareCardPng(card)
+    const settled = pending.then(
+      (value) => ({ bytes: value?.byteLength ?? value?.length, error: '' }),
+      (error) => ({
+        bytes: undefined,
+        error: error instanceof Error ? error.message : String(error)
+      })
+    )
+    await new Promise((resolve) => setImmediate(resolve))
+    if (script.closeDuringPaint === true) {
+      host.destroyShareCaptureWindow()
+    }
+    if (script.silent === true || script.slowLoad === true || script.closeDuringPaint === true) {
+      timers.findLast((entry) => entry.ms === 20_000)?.fn()
+    }
+    return Promise.race([
+      settled,
+      new Promise((resolve) =>
+        setTimeout(() => resolve({ bytes: undefined, error: 'capture hung' }), 800)
+      )
+    ])
+  }
+  const first = await invoke()
+  if (script.thenCapture !== true) {
+    return { ...first, trace }
+  }
+  failLoad = false
+  emptyRect = false
+  slowLoad = false
+  script._second = true
+  script.silent = false
+  script.operation = 'png'
+  script.closeDuringPaint = false
+  script.holdPaint = false
+  const second = await invoke()
+  return { bytes: second.bytes, error: first.error, trace }
+}
+
+const runPorted = async (script) => {
+  const trace: string[] = []
+  let handler: ((sender: { id: number }, message: { requestId: number }) => void) | undefined
+  let paintListener: ((frame: unknown) => void) | undefined
+  let expectedColor = 1
+  let badLeft = script.badMarkers ?? 0
+  let crops = 0
+  let content = { height: 0, width: 0 }
+  let loads = 0
+  let failLoad = script.failLoad === true
+  let emptyRect = script.emptyRect === true
+  let slowLoad = script.slowLoad === true
+  const gate = Deferred.makeUnsafe()
+  const controller = new AbortController()
+  const emitFrame = () => {
+    if (
+      script.holdPaint === true ||
+      script.closeDuringPaint === true ||
+      paintListener === undefined
+    ) {
+      return
+    }
+    const color = badLeft > 0 ? 0 : expectedColor
+    if (badLeft > 0) {
+      badLeft -= 1
+    }
+    const scale = script.scale ?? 1
+    const pixelWidth = content.width * scale
+    const pixelHeight = content.height * scale
+    const bitmap = new Uint8Array(markerBytes(pixelWidth, color))
+    paintListener({
+      bitmap,
+      crop: (rect) => {
+        crops += 1
+        const blank = script.emptyStrip === true && crops > 1
+        const width = blank ? 0 : script.widen === true && crops > 1 ? rect.width + 1 : rect.width
+        const height = blank ? 0 : rect.height
+        const strip = width > 0 ? new Uint8Array(markerBytes(width, color)) : new Uint8Array()
+        const png = script.pngEmpty === true ? new Uint8Array() : new Uint8Array([137, 80, 78, 71])
+        return {
+          bitmap: strip,
+          crop: () => paintListener,
+          empty: false,
+          height,
+          marker: color,
+          png: () => png,
+          width
+        }
+      },
+      empty: false,
+      height: pixelHeight,
+      marker: color,
+      png: () => new Uint8Array([1]),
+      width: pixelWidth
+    })
+  }
+  const answer = (requestId, render) => {
+    trace.push(`ready:${requestId}`)
+    const message = {
+      height: emptyRect && render ? 0 : (script.height ?? 2),
+      requestId,
+      width: emptyRect && render ? 0 : (script.width ?? 2)
+    }
+    if (render && script.layout === 'null') {
+      message.layout = null
+    }
+    if (render && script.layout === 'value') {
+      message.layout = layoutValue
+    }
+    if (render && script.operation === 'mermaid') {
+      message.diagram = script.emptyDiagram === true ? new Uint8Array() : new Uint8Array([9])
+      if (script.abortAfterReady === true) {
+        controller.abort()
+      }
+    }
+    handler?.({ id: 7 }, message)
+  }
+  const driver = {
+    create: (options) => {
+      trace.push('create')
+      trace.push(`offscreen:${options.webPreferences.offscreen}`)
+      trace.push(`background:${options.backgroundColor}`)
+      trace.push(`throttle:${options.webPreferences.backgroundThrottling}`)
+      return {
+        destroy: () => trace.push('destroy'),
+        destroyed: () => false,
+        execute: (text) => {
+          trace.push(`execute:${text}`)
+          const marker = text.match(/background:#([0-9a-f]{6})/)
+          if (marker) {
+            expectedColor = Number.parseInt(marker[1], 16)
+          }
+          if (
+            script.resetThrows === true &&
+            text.includes("top='-0px'") &&
+            !text.includes('background:#')
+          ) {
+            return Effect.fail(
+              MainFailure.make({
+                legacyMessage: 'reset failed',
+                operation: 'execute',
+                original: new Error('reset failed')
+              })
+            )
+          }
+          return Effect.succeed(
+            text === 'window.devicePixelRatio' ? (script.scale ?? 1) : undefined
+          )
+        },
+        id: 7,
+        invalidate: () => {
+          trace.push('invalidate')
+          queueMicrotask(emitFrame)
+        },
+        listenPaint: (listener) => {
+          paintListener = listener
+          trace.push('listen-paint')
+          return () => {
+            paintListener = undefined
+            trace.push('unlisten-paint')
+          }
+        },
+        load: () => {
+          loads += 1
+          trace.push('load')
+          if (failLoad && loads === 1) {
+            return Effect.fail(
+              MainFailure.make({
+                legacyMessage: 'load failed',
+                operation: 'load',
+                original: new Error('load failed')
+              })
+            )
+          }
+          if (slowLoad && loads === 1) {
+            return Deferred.await(gate)
+          }
+          return Effect.sync(() => answer(0, false))
+        },
+        onClosed: () => undefined,
+        send: (_channel, message) => {
+          trace.push(`send:${message.requestId}`)
+          if (script.silent === true && !script._second) {
+            return
+          }
+          queueMicrotask(() => answer(message.requestId, true))
+        },
+        sender: { id: 7 },
+        setBackgroundThrottling: (value) => trace.push(`background-throttling:${value}`),
+        setContentSize: (width, height) => {
+          content = { height, width }
+          trace.push(`size:${width}x${height}`)
+        }
+      }
+    },
+    images: { fromBitmap: () => undefined, fromPng: () => undefined },
+    listenReady: (next) => {
+      handler = next
+      trace.push('listen-ready')
+      return () => undefined
+    },
+    stitch: () => {
+      trace.push('stitch')
+      return script.stitchEmpty === true ? new Uint8Array() : new Uint8Array([137, 80, 78, 71])
+    },
+    writeImage: () => undefined
+  }
+  const timeout =
+    script.slowLoad === true || script.silent === true ? Duration.millis(40) : Duration.seconds(2)
+  const once = (capture) => {
+    const payload = MermaidPayload.make(diagramPayload)
+    const effect =
+      script.operation === 'pages'
+        ? capture.captureCardPages(card)
+        : script.operation === 'mermaid'
+          ? capture.exportMermaidDiagram(payload, controller.signal)
+          : capture.captureCardPng(card)
+    if (script.closeDuringPaint !== true) {
+      return effect
+    }
+    return Effect.scoped(
+      Effect.gen(function* () {
+        const fiber = yield* Effect.forkChild(effect)
+        yield* Effect.sleep('20 millis')
+        yield* capture.destroy
+        return yield* Fiber.join(fiber)
+      })
+    )
+  }
+  const run = (capture) => once(capture).pipe(Effect.exit)
+  const provided = Effect.gen(function* () {
+    const capture = yield* ShareCapture
+    const first = yield* run(capture)
+    if (script.thenCapture !== true) {
+      return first
+    }
+    failLoad = false
+    emptyRect = false
+    slowLoad = false
+    script._second = true
+    script.silent = false
+    script.operation = 'png'
+    script.closeDuringPaint = false
+    const second = yield* run(capture)
+    return { first, second }
+  }).pipe(Effect.provide(desktopCaptureLayer(driver, { timeout })))
+  const exit = await Effect.runPromise(Effect.exit(provided))
+  if (Exit.isFailure(exit)) {
+    return { bytes: undefined, error: effectMessage(exit), trace }
+  }
+  const value = exit.value
+  if (value?.first) {
+    return {
+      bytes: Exit.isSuccess(value.second)
+        ? (value.second.value?.byteLength ?? value.second.value?.length)
+        : undefined,
+      error: effectMessage(value.first),
+      trace
+    }
+  }
+  return {
+    bytes: Exit.isSuccess(value) ? (value.value?.byteLength ?? value.value?.length) : undefined,
+    error: effectMessage(value),
+    trace
+  }
+}
+
+const differ = async (script) => {
+  const frozen = await runFrozen({ ...script })
+  const ported = await runPorted({ ...script })
+  assert.equal(ported.error, frozen.error, script.name)
+  assert.equal(ported.bytes ?? -1, frozen.bytes ?? -1, script.name)
+  assert.deepEqual(
+    ported.trace,
+    frozen.trace,
+    `${script.name}\nported\n${ported.trace.join('\n')}\nfrozen\n${frozen.trace.join('\n')}`
+  )
+  if (script.settle === true) {
+    const executes = ported.trace.filter((entry) => entry.startsWith('execute:'))
+    assert.equal(executes[0], 'execute:window.devicePixelRatio', script.name)
+    assert.equal(executes[1], `execute:${settleText}`, script.name)
+    assert.equal(executes.at(-1)?.includes("top='-0px'"), true, script.name)
+    assert.equal(executes.at(-1)?.includes('background:#'), false, script.name)
+  }
+}
+
+test('the capture layer matches the frozen host on one fake script', async () => {
+  await differ({ emptyRect: true, name: 'empty-rect', thenCapture: true })
+  await differ({ name: 'ready-timeout', silent: true })
+  await differ({ height: 2, name: 'ready-send', settle: true, width: 2 })
+  await differ({ name: 'slow-load', slowLoad: true })
+  await differ({ layout: 'omit', name: 'missing-layout', operation: 'pages' })
+  await differ({ layout: 'null', name: 'null-layout', operation: 'pages' })
+  await differ({ emptyStrip: true, height: 400, name: 'empty-strip', scale: 100, width: 2 })
+  await differ({ height: 400, name: 'width-mismatch', scale: 100, widen: true, width: 2 })
+  await differ({ height: 400, name: 'empty-stitch', scale: 100, stitchEmpty: true, width: 2 })
+  await differ({ name: 'empty-png', pngEmpty: true })
+  await differ({ height: 2, name: 'marker-column', width: SHARE_CARD_WIDTH })
+  await differ({ badMarkers: 1, name: 'bad-marker' })
+  await differ({ name: 'throwing-reset', resetThrows: true })
+  await differ({ closeDuringPaint: true, holdPaint: true, name: 'close-during-paint' })
+  await differ({ failLoad: true, name: 'load-failure', thenCapture: true })
+  await differ({ abortAfterReady: true, name: 'mermaid-abort', operation: 'mermaid' })
+  await differ({ emptyDiagram: true, name: 'empty-diagram', operation: 'mermaid' })
+})
+
 test('empty capture rect and layout timeout match the frozen host', async () => {
   const captureOnce = async (mode: string) => {
     const timers: Array<{ fn: () => void; ms: number }> = []
@@ -785,6 +1306,19 @@ test('extension HTTP adapter keeps origin, body caps, close and the private cook
   })
   assert.equal(connected.result.status, 200)
   const token = connected.result.body.session
+  const cookieId = 'ab'.repeat(16)
+  const cookiePrefix = `{"cookies":[{"domain":"example.com","name":"n","value":"`
+  const cookieSuffix = `"}],"id":"${cookieId}"}`
+  const cookieFiller = 20_066 - Buffer.byteLength(cookiePrefix) - Buffer.byteLength(cookieSuffix)
+  const cookieBody = cookiePrefix + 'x'.repeat(cookieFiller) + cookieSuffix
+  assert.equal(Buffer.byteLength(cookieBody), 20_066)
+  const posted = await call('POST', '/extension/v1/cookies', cookieBody, {
+    authorization: `Bearer ${token}`,
+    origin: VIDBEE_EXTENSION_ORIGIN,
+    'x-vidbee-extension': VIDBEE_EXTENSION_ORIGIN
+  })
+  assert.equal(posted.result.status, 404)
+  assert.equal(posted.result.body.error, 'Unknown cookie request')
   const waitingRequest = new EventEmitter()
   Object.assign(waitingRequest, {
     destroyed: false,

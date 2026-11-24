@@ -4,6 +4,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import path from 'node:path'
 import { VIDBEE_EXTENSION_ORIGIN } from '@vidbee/downloader-core/cookie-setup'
 import * as Effect from 'effect/Effect'
+import * as Result from 'effect/Result'
+import * as S from 'effect/Schema'
 import {
   type ExtensionCookieHostDeps,
   type ExtensionHttpResult,
@@ -36,11 +38,10 @@ const readBody = async (req: IncomingMessage, maxBytes: number): Promise<unknown
   if (chunks.length === 0) {
     return undefined
   }
-  try {
-    return JSON.parse(Buffer.concat(chunks).toString('utf8')) as unknown
-  } catch {
-    return null
-  }
+  const decoded = S.decodeUnknownResult(S.fromJsonString(S.Unknown))(
+    Buffer.concat(chunks).toString('utf8')
+  )
+  return Result.isFailure(decoded) ? null : decoded.success
 }
 
 /**

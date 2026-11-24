@@ -51,6 +51,13 @@ export const lease: {
     )
 );
 
+const makeProfileLease = Effect.fn("ProfileLease.layer")(function* () {
+  const admission = yield* SourceAdmission;
+  const run = <A, E>(url: string, body: Effect.Effect<A, E>): Effect.Effect<A, E> =>
+    Effect.flatMap(admission.acquire(url), (release) => Effect.ensuring(body, release));
+  return ProfileLease.of({ run });
+});
+
 /**
  * Profile composition over a `SourceAdmission` supplied by the caller. `SourceAdmission.layer` is not used.
  *
@@ -64,12 +71,4 @@ export const lease: {
  * @category layers
  * @since 0.0.0
  */
-export const profileLeaseLayer = Layer.effect(
-  ProfileLease,
-  Effect.gen(function* () {
-    const admission = yield* SourceAdmission;
-    const run = <A, E>(url: string, body: Effect.Effect<A, E>): Effect.Effect<A, E> =>
-      Effect.flatMap(admission.acquire(url), (release) => Effect.ensuring(body, release));
-    return ProfileLease.of({ run });
-  }).pipe(Effect.withSpan("ProfileLease.layer"))
-);
+export const profileLeaseLayer = Layer.effect(ProfileLease, makeProfileLease());

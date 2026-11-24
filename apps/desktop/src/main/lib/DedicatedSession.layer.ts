@@ -142,7 +142,7 @@ export const dedicatedSessionLayer = (host: DedicatedSessionHost) =>
         catch: (original) => carry("open", original),
       });
       const previous = Option.getOrUndefined(MutableHashMap.get(children, platform));
-      if (previous !== undefined && previous.running()) {
+      if (previous?.running() === true) {
         return yield* carry("open", new Error("The dedicated login window is already open."));
       }
       const opened = host.spawn(
@@ -164,7 +164,7 @@ export const dedicatedSessionLayer = (host: DedicatedSessionHost) =>
       const folder = directory(platform);
       if (!host.directoryExists(folder)) return null;
       const child = Option.getOrUndefined(MutableHashMap.get(children, platform));
-      if (child !== undefined && child.running()) {
+      if (child?.running() === true) {
         return yield* carry("cookieArgs", new Error("Close the dedicated login window before mapping or downloading."));
       }
       const keyring = host.keyring() === "kwallet" ? "+kwallet" : "";

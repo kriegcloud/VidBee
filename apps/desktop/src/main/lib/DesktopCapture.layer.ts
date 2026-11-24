@@ -3,6 +3,7 @@ import * as Config from "effect/Config";
 import * as Deferred from "effect/Deferred";
 import * as Duration from "effect/Duration";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as MutableHashSet from "effect/MutableHashSet";
 import * as Option from "effect/Option";
@@ -86,7 +87,7 @@ const bounded = <A>(
     (value): value is A => value !== undefined,
     () => failWith(operation, message)
   ).pipe(Effect.mapError((error) => (S.is(MainFailure)(error) ? error : carry(operation, new Error(message)))));
-const shareCaptureUrl = Effect.gen(function* () {
+const shareCaptureUrl = Effect.fn("ShareCapture.url")(function* () {
   const renderer = yield* Config.option(Config.NonEmptyString("ELECTRON_RENDERER_URL"));
   const portless = yield* Config.option(Config.NonEmptyString("PORTLESS_URL"));
   const base = Option.match(renderer, {
@@ -94,10 +95,12 @@ const shareCaptureUrl = Effect.gen(function* () {
     onSome: (value) => Option.getOrElse(portless, () => value),
   });
   return `${base}#${SHARE_CAPTURE_HASH}`;
-}).pipe(
-  Effect.orElseSucceed(() => `vidbee://renderer/index.html#${SHARE_CAPTURE_HASH}`),
-  Effect.withSpan("ShareCapture.url")
-);
+});
+const shareCaptureUrlOrFallback = Effect.fnUntraced(function* () {
+  return yield* shareCaptureUrl().pipe(
+    Effect.orElseSucceed(() => `vidbee://renderer/index.html#${SHARE_CAPTURE_HASH}`)
+  );
+});
 const shareCaptureMaxCssEdge = (scaleFactor: number): number => {
   const scale = Number.isFinite(scaleFactor) && scaleFactor > 0 ? scaleFactor : 1;
   return Math.max(1, Math.floor((SHARE_CAPTURE_MAX_TEXTURE_EDGE - SHARE_CAPTURE_TEXTURE_SAFETY) / scale));
@@ -218,343 +221,342 @@ export function acceptShareCaptureReady(
 const isDriver = (value: ShareCaptureDriver | DesktopCaptureOptions | undefined): value is ShareCaptureDriver =>
   typeof value === "object" && value !== null && "create" in value && "listenReady" in value && "stitch" in value;
 
-const desktopCaptureLayerData = (driver: ShareCaptureDriver, options: DesktopCaptureOptions = {}) =>
-  Layer.effect(
-    ShareCapture,
-    Effect.gen(function* () {
-      const timeout = options.timeout ?? Duration.seconds(20);
-      const prefix = options.prefix ?? Effect.void;
-      const chain = yield* Ref.make<Effect.Effect<void, MainFailure>>(Effect.void);
-      const pending: Pending[] = [];
-      const paintWaits: PaintWait[] = [];
-      const destroyedIds = MutableHashSet.empty<number>();
-      let requestId = 1;
-      let nextFrameColor = 1;
-      let surface: ShareCaptureSurface | undefined;
-      let removeReady = () => {};
-      let readyBound = false;
-      const dropPending = (entry: Pending) => {
-        const index = pending.indexOf(entry);
-        if (index >= 0) pending.splice(index, 1);
-      };
-      const failPending = (error: MainFailure) => {
-        for (const entry of pending.splice(0)) Deferred.doneUnsafe(entry.deferred, Effect.fail(error));
-        for (const entry of paintWaits.splice(0)) Deferred.doneUnsafe(entry.deferred, Effect.fail(error));
-      };
-      const destroySync = () => {
-        failPending(carry("destroy", new Error("Share capture window was closed")));
-        removeReady();
-        removeReady = () => {};
-        readyBound = false;
-        const current = surface;
-        surface = undefined;
-        if (current !== undefined) {
-          MutableHashSet.add(destroyedIds, current.id);
-          if (!current.destroyed()) current.destroy();
-        }
-      };
-      const bindReady = () => {
-        if (readyBound) return;
-        readyBound = true;
-        removeReady = driver.listenReady((sender, message) => {
-          if (surface === undefined || sender.id !== surface.sender.id) return;
-          const index = Option.getOrUndefined(
-            Arr.findFirstIndex(pending, (entry) => entry.requestId === message.requestId)
-          );
-          const entry = index === undefined ? undefined : pending[index];
-          if (entry === undefined || index === undefined) return;
-          pending.splice(index, 1);
-          Deferred.doneUnsafe(entry.deferred, Effect.succeed(message));
-        });
-      };
-      const serialize = Effect.fn("ShareCapture.serialize")(function* <A>(
-        operation: string,
-        job: Effect.Effect<A, MainFailure>
-      ) {
-        const previous = yield* Ref.get(chain);
-        const gate = yield* Deferred.make<void, MainFailure>();
-        yield* Ref.set(chain, Deferred.await(gate));
-        yield* previous.pipe(Effect.ignore);
-        return yield* job.pipe(
-          Effect.mapError((error) => (S.is(MainFailure)(error) ? error : carry(operation, error))),
-          Effect.tapError((error) => Deferred.fail(gate, error)),
-          Effect.ensuring(Deferred.succeed(gate, undefined).pipe(Effect.ignore))
+const desktopCaptureLayerData = (driver: ShareCaptureDriver, options: DesktopCaptureOptions = {}) => {
+  const make = Effect.fn("DesktopCapture.layer")(function* () {
+    const timeout = options.timeout ?? Duration.seconds(20);
+    const prefix = options.prefix ?? Effect.void;
+    const chain = yield* Ref.make<Effect.Effect<void, MainFailure>>(Effect.void);
+    const pending: Pending[] = [];
+    const paintWaits: PaintWait[] = [];
+    const destroyedIds = MutableHashSet.empty<number>();
+    let requestId = 1;
+    let nextFrameColor = 1;
+    let surface: ShareCaptureSurface | undefined;
+    let readyBound = false;
+    const dropPending = (entry: Pending) => {
+      const index = pending.indexOf(entry);
+      if (index >= 0) pending.splice(index, 1);
+    };
+    const failPending = (error: MainFailure) => {
+      for (const entry of pending.splice(0)) Deferred.doneUnsafe(entry.deferred, Effect.fail(error));
+    };
+    const destroySync = () => {
+      failPending(carry("destroy", new Error("Share capture window was closed")));
+      const current = surface;
+      surface = undefined;
+      if (current !== undefined) {
+        MutableHashSet.add(destroyedIds, current.id);
+        if (!current.destroyed()) current.destroy();
+      }
+    };
+    const bindReady = () => {
+      if (readyBound) return;
+      readyBound = true;
+      driver.listenReady((sender, message) => {
+        if (surface === undefined || sender.id !== surface.sender.id) return;
+        const index = Option.getOrUndefined(
+          Arr.findFirstIndex(pending, (entry) => entry.requestId === message.requestId)
         );
+        const entry = index === undefined ? undefined : pending[index];
+        if (entry === undefined || index === undefined) return;
+        pending.splice(index, 1);
+        Deferred.doneUnsafe(entry.deferred, Effect.succeed(message));
       });
-      const runScript = Effect.fn("ShareCapture.execute")(function* (
-        current: ShareCaptureSurface,
-        script: string,
-        operation: string
-      ) {
-        return yield* current.execute(script).pipe(Effect.mapError((error) => carry(operation, error)));
+    };
+    const serialize = Effect.fn("ShareCapture.serialize")(function* <A>(
+      operation: string,
+      job: Effect.Effect<A, MainFailure>
+    ) {
+      const previous = yield* Ref.get(chain);
+      const gate = yield* Deferred.make<void, MainFailure>();
+      yield* Ref.set(chain, Deferred.await(gate));
+      yield* previous.pipe(Effect.ignore);
+      return yield* job.pipe(
+        Effect.mapError((error) => (S.is(MainFailure)(error) ? error : carry(operation, error))),
+        Effect.tapError((error) => Deferred.fail(gate, error)),
+        Effect.ensuring(Deferred.succeed(gate, undefined).pipe(Effect.ignore))
+      );
+    });
+    const runScript = Effect.fn("ShareCapture.execute")(function* (
+      current: ShareCaptureSurface,
+      script: string,
+      operation: string
+    ) {
+      return yield* current
+        .execute(script)
+        .pipe(Effect.mapError((error) => (S.is(MainFailure)(error) ? error : carry(operation, error))));
+    });
+    const ensure = Effect.fn("ShareCapture.ensure")(function* () {
+      if (surface !== undefined && !surface.destroyed()) return surface;
+      destroySync();
+      bindReady();
+      const created = driver.create(windowOptions());
+      surface = created;
+      created.setBackgroundThrottling(false);
+      created.onClosed(() => {
+        if (surface === created) surface = undefined;
       });
-      const ensure = Effect.fn("ShareCapture.ensure")(function* () {
-        if (surface !== undefined && !surface.destroyed()) return surface;
-        destroySync();
-        bindReady();
-        const created = driver.create(windowOptions());
-        surface = created;
-        created.setBackgroundThrottling(false);
-        created.onClosed(() => {
-          if (surface === created) surface = undefined;
-        });
-        const deferred = yield* Deferred.make<ShareCaptureReadyMessage, MainFailure>();
-        const entry = { deferred, requestId: 0 };
-        pending.push(entry);
-        const url = yield* shareCaptureUrl;
-        yield* created.load(url).pipe(
-          Effect.mapError((error) => carry("captureCardPng", error)),
-          Effect.tapError(() =>
-            Effect.sync(() => {
-              if (surface === created) destroySync();
-            })
-          )
-        );
-        yield* bounded("captureCardPng", timeout, Deferred.await(deferred), "Share card layout timed out").pipe(
-          Effect.ensuring(Effect.sync(() => dropPending(entry)))
-        );
-        return created;
-      });
-      const admit = Effect.fn("ShareCapture.admit")(function* (message: ShareCaptureReadyMessage) {
-        if (message.tokens === undefined) return;
-        const owner = options.owner;
-        if (owner === undefined) return yield* failWith("ShareCapture.Ready", "Share capture ready owner is missing");
-        yield* acceptShareCaptureReady(owner, message.tokens, prefix).pipe(
-          Effect.mapError((error) => (S.is(MainFailure)(error) ? error : carry("ShareCapture.Ready", error)))
-        );
-      });
-      const waitForPaint = Effect.fn("ShareCapture.waitForPaint")(function* (
-        current: ShareCaptureSurface,
-        width: number,
-        height: number,
-        frameColor: number,
-        operation: string
-      ) {
-        const deferred = yield* Deferred.make<ShareCaptureFrame, MainFailure>();
-        const entry = { deferred };
-        paintWaits.push(entry);
-        const remove = current.listenPaint((frame) => {
-          if (frame.width !== width || frame.height !== height || markerColor(frame, width) !== frameColor) {
-            current.invalidate();
-            return;
-          }
-          const index = paintWaits.indexOf(entry);
-          if (index < 0) return;
-          paintWaits.splice(index, 1);
-          Deferred.doneUnsafe(deferred, Effect.succeed(frame));
-        });
-        current.invalidate();
-        return yield* bounded(operation, timeout, Deferred.await(deferred), "Share card repaint timed out").pipe(
-          Effect.ensuring(
-            Effect.sync(() => {
-              const index = paintWaits.indexOf(entry);
-              if (index >= 0) paintWaits.splice(index, 1);
-              remove();
-            })
-          )
-        );
-      });
-      const stitchStrips = (
-        operation: string,
-        strips: ReadonlyArray<ShareCaptureFrame>
-      ): Effect.Effect<Uint8Array, MainFailure> => {
-        const first = strips[0];
-        if (first === undefined) return failWith(operation, "Share card capture is empty");
-        if (strips.length === 1) {
-          const png = first.png();
-          if (png === undefined || png.byteLength === 0) return failWith(operation, "Share card capture is empty");
-          return Effect.succeed(png);
-        }
-        for (const strip of strips) {
-          if (
-            strip.empty ||
-            strip.width <= 0 ||
-            strip.height <= 0 ||
-            strip.bitmap === undefined ||
-            strip.bitmap.byteLength === 0
-          ) {
-            return failWith(operation, "Share card capture strip is empty");
-          }
-        }
-        const width = first.width;
-        for (const strip of strips) {
-          if (strip.width !== width) return failWith(operation, "Share card capture strips must share a width");
-        }
-        const png = driver.stitch(strips);
-        if (png.byteLength === 0) return failWith(operation, "Share card stitch is empty");
-        return Effect.succeed(png);
-      };
-      const paintStrips = Effect.fn("ShareCapture.paintStrips")(function* (
-        current: ShareCaptureSurface,
-        size: ShareCaptureReadyMessage,
-        operation: string
-      ) {
-        const width = Math.ceil(size.width);
-        const height = Math.ceil(size.height);
-        const scaleValue = yield* runScript(current, DEVICE_PIXEL_RATIO_SCRIPT, operation);
-        const scaleFactor = typeof scaleValue === "number" && scaleValue > 0 ? scaleValue : 1;
-        const maxCssEdge = shareCaptureMaxCssEdge(scaleFactor);
-        const viewportHeight = Math.min(maxCssEdge, height);
-        current.setContentSize(width + 1, viewportHeight);
-        const pixelWidth = Math.round((width + 1) * scaleFactor);
-        const pixelHeight = Math.round(viewportHeight * scaleFactor);
-        const strips: ShareCaptureFrame[] = [];
-        const paintLoop = Effect.fn("ShareCapture.paintLoop")(function* () {
-          yield* runScript(current, PAINT_SETTLE_SCRIPT, operation);
-          let offsetY = 0;
-          while (offsetY < height) {
-            const stripHeight = Math.min(maxCssEdge, height - offsetY);
-            const frameColor = nextFrameColor;
-            nextFrameColor = (nextFrameColor % 0xff_ff_ff) + 1;
-            yield* runScript(current, shareCaptureOffsetScript(offsetY, frameColor), operation);
-            yield* runScript(current, PAINT_SETTLE_SCRIPT, operation);
-            const frame = yield* waitForPaint(current, pixelWidth, pixelHeight, frameColor, operation);
-            if (frame.empty) return yield* failWith(operation, "Share card paint is empty");
-            const image = frame.crop({
-              height: Math.round(stripHeight * scaleFactor),
-              width: Math.round(width * scaleFactor),
-              x: 0,
-              y: 0,
-            });
-            if (image.empty) return yield* failWith(operation, "Share card capture is empty");
-            strips.push(image);
-            offsetY += stripHeight;
-          }
-          return yield* stitchStrips(operation, strips);
-        });
-        return yield* paintLoop().pipe(
-          Effect.ensuring(runScript(current, shareCaptureOffsetScript(0), operation).pipe(Effect.ignore))
-        );
-      });
-      const captureBody = Effect.fn("ShareCapture.captureBody")(function* (payload: SharePayload, operation: string) {
-        const current = yield* ensure();
-        const id = requestId;
-        requestId += 1;
-        const deferred = yield* Deferred.make<ShareCaptureReadyMessage, MainFailure>();
-        const entry = { deferred, requestId: id };
-        pending.push(entry);
-        current.send(renderChannel, { payload, requestId: id });
-        const message = yield* bounded(
-          operation,
-          timeout,
-          Deferred.await(deferred),
-          "Share card layout timed out"
-        ).pipe(Effect.ensuring(Effect.sync(() => dropPending(entry))));
-        yield* admit(message);
-        if (!(message.width > 0 && message.height > 0))
-          return yield* failWith(operation, "Share card capture rect is empty");
-        const png = yield* paintStrips(current, message, operation);
-        return { layout: message.layout, png };
-      });
-      const captureCardPng = Effect.fn("ShareCapture.captureCardPng")((payload: SharePayload) =>
-        serialize(
-          "captureCardPng",
-          captureBody(payload, "captureCardPng").pipe(
-            Effect.map((painted) => painted.png),
-            Effect.ensuring(Effect.sync(destroySync))
-          )
+      const deferred = yield* Deferred.make<ShareCaptureReadyMessage, MainFailure>();
+      const entry = { deferred, requestId: 0 };
+      pending.push(entry);
+      const url = yield* shareCaptureUrlOrFallback();
+      const loaded = created
+        .load(url)
+        .pipe(Effect.mapError((error) => (S.is(MainFailure)(error) ? error : carry("captureCardPng", error))));
+      const ready = bounded("captureCardPng", timeout, Deferred.await(deferred), "Share card layout timed out").pipe(
+        Effect.ensuring(Effect.sync(() => dropPending(entry)))
+      );
+      // The frozen host starts the ready-0 timer with loadURL via Promise.all.
+      yield* Effect.all([loaded, ready], { concurrency: "unbounded" }).pipe(
+        Effect.tapError(() =>
+          Effect.sync(() => {
+            if (surface === created) destroySync();
+          })
         )
       );
-      const captureCardPages = Effect.fn("ShareCapture.captureCardPages")(
-        (payload: SharePayload, imageCount?: number) =>
-          serialize(
-            "captureCardPages",
-            captureBody(payload, "captureCardPages").pipe(
-              Effect.flatMap((painted) => {
-                if (painted.layout === undefined || painted.layout === null) {
-                  return failWith("captureCardPages", "Share card pagination layout is missing");
-                }
-                const decoded = S.decodeUnknownResult(ShareImageLayoutInput)(painted.layout);
-                if (Result.isFailure(decoded))
-                  return failWith("captureCardPages", "Share image dimensions must be positive");
-                return Effect.try({
-                  try: () => splitShareImage(painted.png, decoded.success, driver.images, imageCount),
-                  catch: (error) => carry("captureCardPages", error),
-                });
-              }),
-              Effect.ensuring(Effect.sync(destroySync))
+      return created;
+    });
+    const admit = Effect.fn("ShareCapture.admit")(function* (message: ShareCaptureReadyMessage) {
+      if (message.tokens === undefined) return;
+      const owner = options.owner;
+      if (owner === undefined) return yield* failWith("ShareCapture.Ready", "Share capture ready owner is missing");
+      yield* acceptShareCaptureReady(owner, message.tokens, prefix).pipe(
+        Effect.mapError((error) => (S.is(MainFailure)(error) ? error : carry("ShareCapture.Ready", error)))
+      );
+    });
+    const waitForPaint = Effect.fn("ShareCapture.waitForPaint")(function* (
+      current: ShareCaptureSurface,
+      width: number,
+      height: number,
+      frameColor: number,
+      operation: string
+    ) {
+      const deferred = yield* Deferred.make<ShareCaptureFrame, MainFailure>();
+      const entry = { deferred };
+      paintWaits.push(entry);
+      const remove = current.listenPaint((frame) => {
+        if (frame.width !== width || frame.height !== height || markerColor(frame, width) !== frameColor) {
+          current.invalidate();
+          return;
+        }
+        const index = paintWaits.indexOf(entry);
+        if (index < 0) return;
+        paintWaits.splice(index, 1);
+        Deferred.doneUnsafe(deferred, Effect.succeed(frame));
+      });
+      current.invalidate();
+      return yield* bounded(operation, timeout, Deferred.await(deferred), "Share card repaint timed out").pipe(
+        Effect.ensuring(
+          Effect.sync(() => {
+            const index = paintWaits.indexOf(entry);
+            if (index >= 0) paintWaits.splice(index, 1);
+            remove();
+          })
+        )
+      );
+    });
+    const stitchStrips = (
+      operation: string,
+      strips: ReadonlyArray<ShareCaptureFrame>
+    ): Effect.Effect<Uint8Array, MainFailure> => {
+      const first = strips[0];
+      if (first === undefined) return failWith(operation, "Share card capture is empty");
+      if (strips.length === 1) {
+        const png = first.png();
+        // An empty Buffer is truthy. The frozen stitch returns it.
+        if (png === undefined) return failWith(operation, "Share card capture is empty");
+        return Effect.succeed(png);
+      }
+      for (const strip of strips) {
+        if (
+          strip.empty ||
+          strip.width <= 0 ||
+          strip.height <= 0 ||
+          strip.bitmap === undefined ||
+          strip.bitmap.byteLength === 0
+        ) {
+          return failWith(operation, "Share card capture strip is empty");
+        }
+      }
+      const width = first.width;
+      for (const strip of strips) {
+        if (strip.width !== width) return failWith(operation, "Share card capture strips must share a width");
+      }
+      const png = driver.stitch(strips);
+      if (png.byteLength === 0) return failWith(operation, "Share card stitch is empty");
+      return Effect.succeed(png);
+    };
+    const paintStrips = Effect.fn("ShareCapture.paintStrips")(function* (
+      current: ShareCaptureSurface,
+      size: ShareCaptureReadyMessage,
+      operation: string
+    ) {
+      const width = Math.ceil(size.width);
+      const height = Math.ceil(size.height);
+      const scaleValue = yield* runScript(current, DEVICE_PIXEL_RATIO_SCRIPT, operation);
+      const scaleFactor = typeof scaleValue === "number" && scaleValue > 0 ? scaleValue : 1;
+      const maxCssEdge = shareCaptureMaxCssEdge(scaleFactor);
+      const viewportHeight = Math.min(maxCssEdge, height);
+      current.setContentSize(width + 1, viewportHeight);
+      const pixelWidth = Math.round((width + 1) * scaleFactor);
+      const pixelHeight = Math.round(viewportHeight * scaleFactor);
+      const strips: ShareCaptureFrame[] = [];
+      const paintLoop = Effect.fn("ShareCapture.paintLoop")(function* () {
+        yield* runScript(current, PAINT_SETTLE_SCRIPT, operation);
+        let offsetY = 0;
+        while (offsetY < height) {
+          const stripHeight = Math.min(maxCssEdge, height - offsetY);
+          const frameColor = nextFrameColor;
+          nextFrameColor = (nextFrameColor % 0xff_ff_ff) + 1;
+          yield* runScript(current, shareCaptureOffsetScript(offsetY, frameColor), operation);
+          yield* runScript(current, PAINT_SETTLE_SCRIPT, operation);
+          const frame = yield* waitForPaint(current, pixelWidth, pixelHeight, frameColor, operation);
+          if (frame.empty) return yield* failWith(operation, "Share card paint is empty");
+          const image = frame.crop({
+            height: Math.round(stripHeight * scaleFactor),
+            width: Math.round(width * scaleFactor),
+            x: 0,
+            y: 0,
+          });
+          if (image.empty) return yield* failWith(operation, "Share card capture is empty");
+          strips.push(image);
+          offsetY += stripHeight;
+        }
+        return strips;
+      });
+      const painted = yield* Effect.exit(paintLoop());
+      // A throwing reset replaces the paint result, matching the frozen finally.
+      const reset = yield* Effect.exit(runScript(current, shareCaptureOffsetScript(0), operation));
+      if (Exit.isFailure(reset)) return yield* Effect.failCause(reset.cause);
+      if (!Exit.isSuccess(painted)) return yield* Effect.failCause(painted.cause);
+      return yield* stitchStrips(operation, painted.value);
+    });
+    const captureBody = Effect.fn("ShareCapture.captureBody")(function* (payload: SharePayload, operation: string) {
+      const current = yield* ensure();
+      const id = requestId;
+      requestId += 1;
+      const deferred = yield* Deferred.make<ShareCaptureReadyMessage, MainFailure>();
+      const entry = { deferred, requestId: id };
+      pending.push(entry);
+      current.send(renderChannel, { payload, requestId: id });
+      const message = yield* bounded(operation, timeout, Deferred.await(deferred), "Share card layout timed out").pipe(
+        Effect.ensuring(Effect.sync(() => dropPending(entry)))
+      );
+      yield* admit(message);
+      if (!(message.width > 0 && message.height > 0))
+        return yield* failWith(operation, "Share card capture rect is empty");
+      const png = yield* paintStrips(current, message, operation);
+      return { layout: message.layout, png };
+    });
+    const captureCardPng = Effect.fn("ShareCapture.captureCardPng")((payload: SharePayload) =>
+      serialize(
+        "captureCardPng",
+        captureBody(payload, "captureCardPng").pipe(
+          Effect.map((painted) => painted.png),
+          Effect.ensuring(Effect.sync(destroySync))
+        )
+      )
+    );
+    const captureCardPages = Effect.fn("ShareCapture.captureCardPages")((payload: SharePayload, imageCount?: number) =>
+      serialize(
+        "captureCardPages",
+        captureBody(payload, "captureCardPages").pipe(
+          Effect.flatMap((painted) => {
+            if (painted.layout === undefined || painted.layout === null) {
+              return failWith("captureCardPages", "Share card pagination layout is missing");
+            }
+            const decoded = S.decodeUnknownResult(ShareImageLayoutInput)(painted.layout);
+            if (Result.isFailure(decoded))
+              return failWith("captureCardPages", "Share image dimensions must be positive");
+            return Effect.try({
+              try: () => splitShareImage(painted.png, decoded.success, driver.images, imageCount),
+              catch: (error) => carry("captureCardPages", error),
+            });
+          }),
+          Effect.ensuring(Effect.sync(destroySync))
+        )
+      )
+    );
+    const exportMermaidDiagram = Effect.fn("ShareCapture.exportMermaidDiagram")(
+      (payload: MermaidPayload, signal: AbortSignal) => {
+        let onAbort: (() => void) | undefined;
+        const body = Effect.fn("ShareCapture.exportMermaidDiagramBody")(function* () {
+          yield* Effect.try({
+            try: () => {
+              signal.throwIfAborted();
+            },
+            catch: (error) => carry("exportMermaidDiagram", error),
+          });
+          onAbort = () => destroySync();
+          signal.addEventListener("abort", onAbort, { once: true });
+          const current = yield* ensure();
+          yield* Effect.try({
+            try: () => {
+              signal.throwIfAborted();
+            },
+            catch: (error) => carry("exportMermaidDiagram", error),
+          });
+          const id = requestId;
+          requestId += 1;
+          const deferred = yield* Deferred.make<ShareCaptureReadyMessage, MainFailure>();
+          const entry = { deferred, requestId: id };
+          pending.push(entry);
+          current.send(MERMAID_EXPORT_CHANNEL, { payload, requestId: id });
+          const message = yield* bounded(
+            "exportMermaidDiagram",
+            timeout,
+            Deferred.await(deferred),
+            "Share card layout timed out"
+          ).pipe(Effect.ensuring(Effect.sync(() => dropPending(entry))));
+          yield* admit(message);
+          yield* Effect.try({
+            try: () => {
+              signal.throwIfAborted();
+            },
+            catch: (error) => carry("exportMermaidDiagram", error),
+          });
+          if (message.error !== undefined && message.error.length > 0) {
+            return yield* failWith("exportMermaidDiagram", message.error);
+          }
+          if (message.diagram === undefined || message.diagram.byteLength === 0) {
+            return yield* failWith("exportMermaidDiagram", "Mermaid diagram export is empty");
+          }
+          return message.diagram;
+        });
+        return serialize(
+          "exportMermaidDiagram",
+          body().pipe(
+            Effect.ensuring(
+              Effect.sync(() => {
+                if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
+                destroySync();
+              })
             )
           )
-      );
-      const exportMermaidDiagram = Effect.fn("ShareCapture.exportMermaidDiagram")(
-        (payload: MermaidPayload, signal: AbortSignal) => {
-          let onAbort: (() => void) | undefined;
-          return serialize(
-            "exportMermaidDiagram",
-            Effect.gen(function* () {
-              yield* Effect.try({
-                try: () => {
-                  signal.throwIfAborted();
-                },
-                catch: (error) => carry("exportMermaidDiagram", error),
-              });
-              onAbort = () => destroySync();
-              signal.addEventListener("abort", onAbort, { once: true });
-              const current = yield* ensure();
-              yield* Effect.try({
-                try: () => {
-                  signal.throwIfAborted();
-                },
-                catch: (error) => carry("exportMermaidDiagram", error),
-              });
-              const id = requestId;
-              requestId += 1;
-              const deferred = yield* Deferred.make<ShareCaptureReadyMessage, MainFailure>();
-              const entry = { deferred, requestId: id };
-              pending.push(entry);
-              current.send(MERMAID_EXPORT_CHANNEL, { payload, requestId: id });
-              const message = yield* bounded(
-                "exportMermaidDiagram",
-                timeout,
-                Deferred.await(deferred),
-                "Share card layout timed out"
-              ).pipe(Effect.ensuring(Effect.sync(() => dropPending(entry))));
-              yield* admit(message);
-              yield* Effect.try({
-                try: () => {
-                  signal.throwIfAborted();
-                },
-                catch: (error) => carry("exportMermaidDiagram", error),
-              });
-              if (message.error !== undefined && message.error.length > 0) {
-                return yield* failWith("exportMermaidDiagram", message.error);
-              }
-              if (message.diagram === undefined || message.diagram.byteLength === 0) {
-                return yield* failWith("exportMermaidDiagram", "Mermaid diagram export is empty");
-              }
-              return message.diagram;
-            }).pipe(
-              Effect.withSpan("ShareCapture.exportMermaidDiagramBody"),
-              Effect.ensuring(
-                Effect.sync(() => {
-                  if (onAbort !== undefined) signal.removeEventListener("abort", onAbort);
-                  destroySync();
-                })
-              )
-            )
-          );
-        }
-      );
-      return ShareCapture.of({
-        captureCardPages,
-        captureCardPng,
-        destroy: Effect.sync(destroySync),
-        exportMermaidDiagram,
-        isAppWindow: (window: CaptureWindowIdentity) =>
-          !MutableHashSet.has(destroyedIds, window.id) && (surface === undefined || window.id !== surface.id),
-        isShareCaptureWindow: (window: CaptureWindowIdentity) => surface !== undefined && window.id === surface.id,
-        writeShareImagePng: Effect.fn("ShareCapture.writeShareImagePng")((png: Uint8Array) =>
-          Effect.try({
-            try: () => {
-              if (png.byteLength === 0) throw new Error("Share image is empty");
-              driver.writeImage(png);
-            },
-            catch: (error) => carry("writeShareImagePng", error),
-          })
-        ),
-      });
-    }).pipe(Effect.withSpan("DesktopCapture.layer"))
-  );
+        );
+      }
+    );
+    return ShareCapture.of({
+      captureCardPages,
+      captureCardPng,
+      destroy: Effect.sync(destroySync),
+      exportMermaidDiagram,
+      isAppWindow: (window: CaptureWindowIdentity) =>
+        !MutableHashSet.has(destroyedIds, window.id) && (surface === undefined || window.id !== surface.id),
+      isShareCaptureWindow: (window: CaptureWindowIdentity) => surface !== undefined && window.id === surface.id,
+      writeShareImagePng: Effect.fn("ShareCapture.writeShareImagePng")((png: Uint8Array) =>
+        Effect.try({
+          try: () => {
+            if (png.byteLength === 0) throw new Error("Share image is empty");
+            driver.writeImage(png);
+          },
+          catch: (error) => carry("writeShareImagePng", error),
+        })
+      ),
+    });
+  });
+  return Layer.effect(ShareCapture, make());
+};
 
 /**
  * Serialized hidden-window capture. One argument is the driver; options stay optional without a data-last arity.

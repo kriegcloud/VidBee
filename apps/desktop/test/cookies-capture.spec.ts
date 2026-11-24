@@ -36,6 +36,7 @@ import { ShareCapture } from "../src/main/lib/ShareCapture.service.js";
 import { saveSplitShareImageFiles, shareImageSlices, splitShareImage } from "../src/main/lib/ShareImage.model.js";
 import { DeliveryError } from "../src/renderer/src/transport/DocumentDelivery.errors.js";
 import { MermaidPayload } from "../src/shared/Downloads.model.js";
+import { SHARE_CARD_WIDTH } from "../src/shared/types/share-card.js";
 import { runtime } from "./TransportRuntime.entry.js";
 import type { BrowserCookieFiles } from "../src/main/lib/BrowserCookieFiles.driver.js";
 import type {
@@ -95,9 +96,15 @@ const markerBitmap = (width: number, color: number): Uint8Array => {
 interface HarnessPaint {
   readonly emptyCrop?: boolean;
   readonly emptyFrame?: boolean;
+  readonly emptyPng?: boolean;
+  readonly emptyStrip?: boolean;
+  readonly failLoad?: boolean;
   readonly hold?: boolean;
   readonly silentReady?: boolean;
+  readonly slowLoad?: boolean;
+  readonly throwReset?: boolean;
   readonly widen?: boolean;
+  readonly wrongMarker?: boolean;
 }
 const captureHarness = (paint: HarnessPaint = {}, scale = 1, stitched: Uint8Array = pngBytes) => {
   const trace: string[] = [];
@@ -110,6 +117,7 @@ const captureHarness = (paint: HarnessPaint = {}, scale = 1, stitched: Uint8Arra
   let ready: ((sender: { readonly id: number }, message: ShareCaptureReadyMessage) => void) | undefined;
   let onSend: ((requestId: number) => void) | undefined;
   let content = { height: 2, width: 3 };
+  let loads = 0;
   const driver: ShareCaptureDriver = {
     create: (options) => {
       created += 1;
@@ -125,11 +133,23 @@ const captureHarness = (paint: HarnessPaint = {}, scale = 1, stitched: Uint8Arra
           trace.push("destroy");
         },
         destroyed: () => destroyed,
-        execute: (script) =>
-          Effect.sync(() => {
-            trace.push(`execute:${script}`);
-            return script === "window.devicePixelRatio" ? scale : undefined;
-          }),
+        execute: (script) => {
+          trace.push(`execute:${script}`);
+          const reset =
+            paint.throwReset === true &&
+            Str.includes("top='-0px'")(script) &&
+            !Str.includes("data-share-capture-marker")(script);
+          if (reset) {
+            return Effect.fail(
+              MainFailure.make({
+                legacyMessage: "reset failed",
+                operation: "execute",
+                original: new Error("reset failed"),
+              })
+            );
+          }
+          return Effect.succeed(script === "window.devicePixelRatio" ? scale : undefined);
+        },
         id: 7,
         invalidate: () => {
           trace.push("invalidate");
@@ -144,23 +164,24 @@ const captureHarness = (paint: HarnessPaint = {}, scale = 1, stitched: Uint8Arra
           if (paint.hold !== true) {
             const pixelWidth = content.width * scale;
             const pixelHeight = content.height * scale;
-            const color = paintCount;
+            const color = paint.wrongMarker === true ? 0 : paintCount;
             const croppedWidth = paint.widen === true && paintCount > 1 ? pixelWidth + 1 : pixelWidth;
+            const stripEmpty = paint.emptyStrip === true && paintCount > 1;
             listener({
               bitmap: markerBitmap(pixelWidth, color),
               crop: (rect) => ({
-                bitmap: markerBitmap(croppedWidth, color),
+                bitmap: stripEmpty ? new Uint8Array(0) : markerBitmap(croppedWidth, color),
                 crop: () => frame(),
                 empty: paint.emptyCrop === true,
-                height: rect.height,
+                height: stripEmpty ? 0 : rect.height,
                 marker: color,
-                png: () => pngBytes,
-                width: croppedWidth,
+                png: () => (paint.emptyPng === true ? new Uint8Array(0) : pngBytes),
+                width: stripEmpty ? 0 : croppedWidth,
               }),
               empty: paint.emptyFrame === true,
               height: pixelHeight,
               marker: color,
-              png: () => pngBytes,
+              png: () => (paint.emptyPng === true ? new Uint8Array(0) : pngBytes),
               width: pixelWidth,
             });
           }
@@ -169,14 +190,35 @@ const captureHarness = (paint: HarnessPaint = {}, scale = 1, stitched: Uint8Arra
             trace.push("unlisten-paint");
           };
         },
-        load: (url) =>
-          Effect.sync(() => {
+        load: (url) => {
+          loads += 1;
+          if (paint.failLoad === true && loads === 1) {
+            trace.push("load");
+            return Effect.fail(
+              MainFailure.make({
+                legacyMessage: "load failed",
+                operation: "load",
+                original: new Error("load failed"),
+              })
+            );
+          }
+          if (paint.slowLoad === true) {
+            return Effect.gen(function* () {
+              trace.push("load");
+              trace.push(`url:${Str.endsWith("#/share-capture")(url)}`);
+              yield* Effect.sleep("100 millis");
+              trace.push("ready:0");
+              ready?.({ id: 7 }, { height: 1, requestId: 0, width: 1 });
+            });
+          }
+          return Effect.sync(() => {
             trace.push("load");
             trace.push(`url:${Str.endsWith("#/share-capture")(url)}`);
             if (paint.silentReady === true) return;
             trace.push("ready:0");
             ready?.({ id: 7 }, { height: 1, requestId: 0, width: 1 });
-          }),
+          });
+        },
         onClosed: () => undefined,
         send: (channel, message) => {
           requests += 1;
@@ -470,7 +512,8 @@ it.layer(lifecycleLayer)((test) => {
       expect(lifecycleHarness.created()).toBe(3);
       expect(Arr.filter(lifecycleHarness.trace, (entry) => entry === "destroy").length).toBe(3);
       expect(lifecycleHarness.paintRemoved()).toBeGreaterThan(0);
-      expect(lifecycleHarness.trace.includes("unlisten-ready")).toBe(true);
+      expect(Arr.filter(lifecycleHarness.trace, (entry) => entry === "listen-ready")).toEqual(["listen-ready"]);
+      expect(Arr.contains("unlisten-ready")(lifecycleHarness.trace)).toBe(false);
     })
   );
 });
@@ -657,11 +700,17 @@ it.layer(desktopCaptureLayer(paintedPages.driver, captureTimeout))((test) => {
     Effect.gen(function* () {
       const capture = yield* ShareCapture;
       paintedPages.setOnSend((requestId) => {
+        expect(capture.isAppWindow({ id: 7 })).toBe(false);
         paintedPages.emit(7, { height: 2, layout: cardLayout, requestId, width: 2 });
       });
       const pages = yield* capture.captureCardPages(cardPayload, 1);
       expect(pages.length).toBe(1);
       expect(Arr.filter(paintedPages.trace, (entry) => Str.startsWith("stitch:")(entry)).length).toBe(0);
+      const executes = Arr.filter(paintedPages.trace, (entry) => Str.startsWith("execute:")(entry));
+      expect(executes[0]).toBe("execute:window.devicePixelRatio");
+      expect(Str.includes("requestAnimationFrame")(executes[1] ?? "")).toBe(true);
+      expect(Str.includes("top='-0px'")(executes.at(-1) ?? "")).toBe(true);
+      expect(Str.includes("data-share-capture-marker")(executes.at(-1) ?? "")).toBe(false);
     })
   );
 });
@@ -711,7 +760,7 @@ it.layer(desktopCaptureLayer(blankPages.driver, captureTimeout))((test) => {
 
 const heldPages = captureHarness({ hold: true });
 it.layer(desktopCaptureLayer(heldPages.driver, captureTimeout))((test) => {
-  test.effect("capture pages, paint, stitch and close time out a held paint and a closed window", () =>
+  test.effect("capture pages, paint, stitch and close time out a held paint, also after the window closes", () =>
     Effect.gen(function* () {
       const capture = yield* ShareCapture;
       heldPages.setOnSend((requestId) => {
@@ -725,8 +774,9 @@ it.layer(desktopCaptureLayer(heldPages.driver, captureTimeout))((test) => {
       const closedFiber = yield* capture.captureCardPng(cardPayload).pipe(Effect.forkChild);
       yield* Effect.yieldNow;
       yield* capture.destroy;
+      yield* TestClock.adjust("50 millis");
       const closed = yield* Fiber.join(closedFiber).pipe(Effect.exit);
-      expect(messageOf(closed)).toBe("Share capture window was closed");
+      expect(messageOf(closed)).toBe("Share card repaint timed out");
     })
   );
 });
@@ -734,6 +784,7 @@ it.layer(desktopCaptureLayer(heldPages.driver, captureTimeout))((test) => {
 const mermaidHarness = captureHarness();
 const mermaidAbort = new AbortController();
 const mermaidWaiting = new AbortController();
+const emptyDiagramSignal = new AbortController();
 it.layer(desktopCaptureLayer(mermaidHarness.driver, captureTimeout))((test) => {
   test.effect("mermaid aborts after ready and a close during the wait fails the capture", () =>
     Effect.gen(function* () {
@@ -761,6 +812,140 @@ it.layer(desktopCaptureLayer(mermaidHarness.driver, captureTimeout))((test) => {
       yield* TestClock.adjust("50 millis");
       const closed = yield* Fiber.join(fiber).pipe(Effect.exit);
       expect(messageOf(closed)).toBe("Share capture window was closed");
+      mermaidHarness.setOnSend((requestId) => {
+        mermaidHarness.emit(7, { diagram: new Uint8Array(0), height: 1, requestId, width: 1 });
+      });
+      const emptyDiagram = yield* capture
+        .exportMermaidDiagram(
+          MermaidPayload.make({ format: "png", source: "graph TD;A-->B", theme: "light" }),
+          emptyDiagramSignal.signal
+        )
+        .pipe(Effect.exit);
+      expect(messageOf(emptyDiagram)).toBe("Mermaid diagram export is empty");
+    })
+  );
+});
+
+const nullLayout = captureHarness();
+it.layer(desktopCaptureLayer(nullLayout.driver, captureTimeout))((test) => {
+  test.effect("a null layout on a nonempty PNG is missing", () =>
+    Effect.gen(function* () {
+      const capture = yield* ShareCapture;
+      nullLayout.setOnSend((requestId) => {
+        nullLayout.emit(7, { height: 2, layout: null, requestId, width: 2 });
+      });
+      const pages = yield* capture.captureCardPages(cardPayload).pipe(Effect.exit);
+      expect(messageOf(pages)).toBe("Share card pagination layout is missing");
+    })
+  );
+});
+
+const emptyStripPages = captureHarness({ emptyStrip: true }, 100);
+it.layer(desktopCaptureLayer(emptyStripPages.driver, captureTimeout))((test) => {
+  test.effect("an empty strip fails before the stitch", () =>
+    Effect.gen(function* () {
+      const capture = yield* ShareCapture;
+      emptyStripPages.setOnSend((requestId) => {
+        emptyStripPages.emit(7, { height: 400, requestId, width: 2 });
+      });
+      const stripped = yield* capture.captureCardPng(cardPayload).pipe(Effect.exit);
+      expect(messageOf(stripped)).toBe("Share card capture strip is empty");
+      expect(Arr.some(emptyStripPages.trace, (entry) => Str.startsWith("stitch:")(entry))).toBe(false);
+    })
+  );
+});
+
+const wrongMarkerPages = captureHarness({ wrongMarker: true });
+it.layer(desktopCaptureLayer(wrongMarkerPages.driver, captureTimeout))((test) => {
+  test.effect("a frame with the wrong marker colour is not a repaint", () =>
+    Effect.gen(function* () {
+      const capture = yield* ShareCapture;
+      wrongMarkerPages.setOnSend((requestId) => {
+        wrongMarkerPages.emit(7, { height: 2, requestId, width: 2 });
+      });
+      const fiber = yield* capture.captureCardPng(cardPayload).pipe(Effect.forkChild);
+      yield* Effect.yieldNow;
+      yield* TestClock.adjust("50 millis");
+      const timed = yield* Fiber.join(fiber).pipe(Effect.exit);
+      expect(messageOf(timed)).toBe("Share card repaint timed out");
+      expect(wrongMarkerPages.trace.includes("invalidate")).toBe(true);
+    })
+  );
+});
+
+const resetPages = captureHarness({ throwReset: true });
+it.layer(desktopCaptureLayer(resetPages.driver, captureTimeout))((test) => {
+  test.effect("a throwing offset reset replaces the paint result", () =>
+    Effect.gen(function* () {
+      const capture = yield* ShareCapture;
+      resetPages.setOnSend((requestId) => {
+        resetPages.emit(7, { height: 2, requestId, width: 2 });
+      });
+      const reset = yield* capture.captureCardPng(cardPayload).pipe(Effect.exit);
+      expect(messageOf(reset)).toBe("reset failed");
+    })
+  );
+});
+
+const blankPng = captureHarness({ emptyPng: true });
+it.layer(desktopCaptureLayer(blankPng.driver, captureTimeout))((test) => {
+  test.effect("a one-strip empty PNG is returned", () =>
+    Effect.gen(function* () {
+      const capture = yield* ShareCapture;
+      blankPng.setOnSend((requestId) => {
+        blankPng.emit(7, { height: 2, requestId, width: 2 });
+      });
+      const png = yield* capture.captureCardPng(cardPayload);
+      expect(png.byteLength).toBe(0);
+    })
+  );
+});
+
+const markerColumn = captureHarness();
+it.layer(desktopCaptureLayer(markerColumn.driver, captureTimeout))((test) => {
+  test.effect("the marker column is one pixel past the card width", () =>
+    Effect.gen(function* () {
+      const capture = yield* ShareCapture;
+      markerColumn.setOnSend((requestId) => {
+        markerColumn.emit(7, { height: 2, requestId, width: SHARE_CARD_WIDTH });
+      });
+      const png = yield* capture.captureCardPng(cardPayload);
+      expect(png.byteLength).toBeGreaterThan(0);
+      expect(markerColumn.trace).toContain(`size:${SHARE_CARD_WIDTH + 1}x2`);
+    })
+  );
+});
+
+const slowLoad = captureHarness({ slowLoad: true });
+it.layer(desktopCaptureLayer(slowLoad.driver, captureTimeout))((test) => {
+  test.effect("a load that outlives the ready timeout fails before the first send", () =>
+    Effect.gen(function* () {
+      const capture = yield* ShareCapture;
+      const fiber = yield* capture.captureCardPng(cardPayload).pipe(Effect.forkChild);
+      yield* Effect.yieldNow;
+      yield* TestClock.adjust("50 millis");
+      const timed = yield* Fiber.join(fiber).pipe(Effect.exit);
+      expect(messageOf(timed)).toBe("Share card layout timed out");
+      expect(slowLoad.trace.includes("request:1")).toBe(false);
+      expect(slowLoad.trace).toContain("destroy");
+    })
+  );
+});
+
+const failedLoad = captureHarness({ failLoad: true });
+it.layer(desktopCaptureLayer(failedLoad.driver, captureTimeout))((test) => {
+  test.effect("a load failure destroys the surface and the next capture creates another window", () =>
+    Effect.gen(function* () {
+      const capture = yield* ShareCapture;
+      const failed = yield* capture.captureCardPng(cardPayload).pipe(Effect.exit);
+      expect(messageOf(failed)).toBe("load failed");
+      expect(failedLoad.trace).toContain("destroy");
+      failedLoad.setOnSend((requestId) => {
+        failedLoad.emit(7, { height: 2, requestId, width: 2 });
+      });
+      const png = yield* capture.captureCardPng(cardPayload);
+      expect(png.byteLength).toBeGreaterThan(0);
+      expect(failedLoad.created()).toBe(2);
     })
   );
 });
