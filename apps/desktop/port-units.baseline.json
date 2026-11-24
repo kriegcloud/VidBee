@@ -3464,6 +3464,12 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/list-marquee-scroll.spec.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/local-poster-input.test.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -4749,6 +4755,54 @@
     },
     {
       "file": "apps/desktop/test/download-renderer-state.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/DownloadGuidance.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/DownloadList.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/LocalFiles.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistExpanded.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/renderer-download-clients.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-helpers.spec.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
       "environments": ["test"]

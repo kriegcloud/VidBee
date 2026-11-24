@@ -98,7 +98,13 @@
     "src/renderer/src/hooks/use-extension-cookie-connection.strict.ts",
     "src/renderer/src/store/video.strict.ts",
     "src/renderer/src/store/cookie-setup.strict.ts",
-    "src/renderer/src/store/RendererBinding.atoms.ts"
+    "src/renderer/src/store/RendererBinding.atoms.ts",
+    "src/renderer/src/lib/DownloadGuidance.model.ts",
+    "src/renderer/src/lib/DownloadList.model.ts",
+    "src/renderer/src/lib/LocalFiles.model.ts",
+    "src/renderer/src/hooks/RendererDownload.program.ts",
+    "src/renderer/src/components/download/DownloadPresentation.model.ts",
+    "src/renderer/src/components/download/PlaylistExpanded.model.ts"
   ],
   "include": [],
   "compilerOptions": {

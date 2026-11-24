@@ -450,6 +450,28 @@ const anchorOrder = Order.combine(
   )
 );
 
+/** Blank fenced example bodies. Newlines stay so later line numbers still match the file. */
+const stripExampleFences = (source: string): string => {
+  let out = "";
+  let index = 0;
+  while (index < source.length) {
+    if (Str.startsWith("```")(Str.slice(index)(source))) {
+      const rest = Str.slice(index + 3)(source);
+      const end = Str.indexOf("```")(rest);
+      const close = Option.isNone(end) ? source.length : index + 3 + end.value + 3;
+      while (index < close) {
+        const char = source[index] ?? "";
+        out += char === "\n" ? "\n" : " ";
+        index += 1;
+      }
+      continue;
+    }
+    out += source[index] ?? "";
+    index += 1;
+  }
+  return out;
+};
+
 const stripComments = (source: string): string => {
   let out = "";
   let index = 0;
@@ -690,7 +712,10 @@ export const deriveCensus = (input: {
   readonly procedures: ReadonlyArray<{ readonly procedure: string; readonly stream: boolean }>;
   readonly sources: ReadonlyArray<CensusSource>;
 }): ReadonlyArray<CensusRow> => {
-  const stripped = A.map(input.sources, (source) => ({ path: source.path, text: stripComments(source.text) }));
+  const stripped = A.map(input.sources, (source) => ({
+    path: source.path,
+    text: stripExampleFences(stripComments(source.text)),
+  }));
   const table = constantTable(input.sources);
   const eventChannels = downloadEventChannels(textOf(input.sources, "apps/desktop/src/shared/Downloads.model.ts"));
   const preloadText = textOf(stripped, "apps/desktop/src/preload/index.ts");
@@ -708,8 +733,11 @@ export const deriveCensus = (input: {
     anchor("apps/desktop/src/renderer/src/lib/ipc.ts", line, "invoke-proxy")
   );
   let invokes = HashMap.empty<string, ReadonlyArray<CensusAnchor>>();
+  let bracketInvokes = HashMap.empty<string, ReadonlyArray<CensusAnchor>>();
   const invokePattern =
     /(?:ipcServices|window\.api)\s*\.\s*(download|history|thumbnail|player|fs|browserCookies)\s*\.\s*([A-Za-z0-9_]+)\b/g;
+  // Property access only. LiteralKit(["Group.Method"]) and example fences are not calls.
+  const bracketPattern = /[A-Za-z0-9_$]\s*\[\s*["']([A-Za-z][A-Za-z0-9]*\.[A-Za-z0-9_]+)["']\s*\]/g;
   for (const source of stripped) {
     if (!Str.includes("/renderer/")(source.path) && !Str.includes("/preload/")(source.path)) continue;
     for (const match of Str.matchAll(invokePattern)(source.text)) {
@@ -721,6 +749,14 @@ export const deriveCensus = (input: {
       const current = HashMap.get(invokes, key);
       const list = Option.isSome(current) ? current.value : [];
       invokes = HashMap.set(invokes, key, [...list, anchor(source.path, line, "invoke")]);
+    }
+    for (const match of Str.matchAll(bracketPattern)(source.text)) {
+      const procedure = match[1];
+      if (procedure === undefined) continue;
+      const line = lineAt(source.text, (match.index ?? 0) + match[0].length - 1);
+      const current = HashMap.get(bracketInvokes, procedure);
+      const list = Option.isSome(current) ? current.value : [];
+      bracketInvokes = HashMap.set(bracketInvokes, procedure, [...list, anchor(source.path, line, "invoke")]);
     }
   }
   return A.map(input.procedures, (item) => {
@@ -819,6 +855,8 @@ export const deriveCensus = (input: {
     }
     if (item.stream) preload.push(...subscribeProxy);
     if (item.procedure === "ShareCapture.Ready") preload.push(...sendProxy);
+    const bracketFound = HashMap.get(bracketInvokes, item.procedure);
+    if (Option.isSome(bracketFound)) renderer.push(...bracketFound.value);
     const direct = A.filter(renderer, (itemAnchor) => itemAnchor.kind !== "invoke-proxy");
     const producerGap =
       producer.length === 0
@@ -894,6 +932,44 @@ const runtime = NodeFileSystem.layer;
 declare global {
   var VIDBEE_CENSUS_DERIVE_ONLY: boolean | undefined;
 }
+
+it("census skips comments, example fences, and procedure-name literals", () => {
+  const text = A.join(
+    [
+      "/**",
+      " * ```ts",
+      ' * client["Thumbnail.GetThumbnailPath"]()',
+      " * ```",
+      " */",
+      'export const ThumbnailPathProcedure = LiteralKit(["Thumbnail.GetThumbnailPath"]);',
+      "```ts",
+      'client["Thumbnail.GetLocalPoster"]({ request })',
+      "```",
+      'export const load = client["Thumbnail.GetThumbnailPath"]({ url });',
+    ],
+    "\n"
+  );
+  const derived = deriveCensus({
+    procedures: [
+      { procedure: "Thumbnail.GetThumbnailPath", stream: false },
+      { procedure: "Thumbnail.GetLocalPoster", stream: false },
+    ],
+    sources: [{ path: "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts", text }],
+  });
+  const thumbnail = A.findFirst(derived, (row) => row.procedure === "Thumbnail.GetThumbnailPath");
+  const poster = A.findFirst(derived, (row) => row.procedure === "Thumbnail.GetLocalPoster");
+  const thumbnailRenderer = Option.isSome(thumbnail) ? thumbnail.value.renderer : [];
+  const posterRenderer = Option.isSome(poster) ? poster.value.renderer : [];
+  const invokes = A.filter(thumbnailRenderer, (anchor) => anchor.kind === "invoke");
+  assert.deepEqual(
+    A.map(invokes, (anchor) => anchor.line),
+    [10]
+  );
+  assert.equal(
+    A.some(posterRenderer, (anchor) => anchor.kind === "invoke"),
+    false
+  );
+});
 
 if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
   it.layer(runtime)((test) => {
@@ -1000,7 +1076,9 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
         const roundTripped = yield* S.decodeEffect(MainFailureValue)(encoded);
         assert.notEqual(roundTripped.original, original);
         assert.equal(roundTripped.legacyMessage, "filesystem");
-      })
+      }),
+      // 2× worst measured full-census wall (5732ms) under CI=true parallel load, rounded up.
+      12_000
     );
   });
 }

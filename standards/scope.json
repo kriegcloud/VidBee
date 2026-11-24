@@ -9662,6 +9662,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/list-marquee-scroll.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/list-marquee-scroll.test.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -35678,6 +35685,62 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 R1 renderer download state. Differential and delivery-cut tests.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/DownloadGuidance.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Error guidance keeps the first matching rule.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/DownloadList.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. List geometry, focus, and locate decisions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/LocalFiles.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Local file links, posters, and the media picker decision.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download hooks. History, thumbnail, poster, origin, and import programs.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Row labels and contents keep legacy truthiness.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistExpanded.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Playlist expansion storage key and read-once decision.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/renderer-download-clients.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download hooks. Legacy promise adapter over the document client.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-helpers.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Differential tests against the pre-port sources.",
       "executable": true
     },
     {

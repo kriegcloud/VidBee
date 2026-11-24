@@ -3,27 +3,9 @@ import { useStore } from 'jotai'
 import { useEffect, useState } from 'react'
 import type { DownloadRecord } from '../store/downloads'
 import { transcriptMapAtom } from '../store/transcripts'
+import { originContextRecords, sameContextRecords } from './RendererDownload.program'
 
 const EMPTY_CONTEXTS: DownloadRecord[] = []
-
-/**
- * True when both lists hold the same record objects in order.
- * Structural updates replace the record object; unrelated transcript updates do not.
- */
-const sameContextRecords = (
-  left: readonly DownloadRecord[],
-  right: readonly DownloadRecord[]
-): boolean => {
-  if (left.length !== right.length) {
-    return false
-  }
-  for (let index = 0; index < left.length; index += 1) {
-    if (left[index] !== right[index]) {
-      return false
-    }
-  }
-  return true
-}
 
 /**
  * Context rows for the origin filter. Subscribes only while a specific origin is selected.
@@ -47,12 +29,13 @@ export const useDownloadOriginContexts = (
      */
     const publish = () => {
       const map = store.get(transcriptMapAtom)
-      const next = records.filter(
-        (record) =>
-          matchesDownloadPlatformFilter(record.url, platformFilter) &&
-          map[record.id]?.creation?.origin === originFilter
-      )
-      setContexts((current) => (sameContextRecords(current, next) ? current : next))
+      const next = originContextRecords({
+        records,
+        originFilter,
+        matchesPlatform: (url) => matchesDownloadPlatformFilter(url, platformFilter),
+        originOf: (id) => map[id]?.creation?.origin
+      })
+      setContexts((current) => (sameContextRecords(current, next) ? current : [...next]))
     }
     publish()
     return store.sub(transcriptMapAtom, publish)
