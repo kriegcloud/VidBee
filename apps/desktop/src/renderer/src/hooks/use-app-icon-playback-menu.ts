@@ -15,9 +15,9 @@ import {
 } from '@renderer/store/transcript-playback'
 import { playbackPlaylistAtom } from '@renderer/store/transcript-playlist'
 import { transcriptMapAtom } from '@renderer/store/transcripts'
+import type { AppIconMenuState } from '@shared/app-icon-menu'
 import {
   APP_ICON_MENU_COMMAND_CHANNEL,
-  type AppIconMenuState,
   buildAppIconMenuState,
   isAppIconMenuCommand,
   sameAppIconMenuState
@@ -28,6 +28,15 @@ import { useTranslation } from 'react-i18next'
 
 /**
  * Sync Play / Next / Previous on the dock and tray, and run those commands here.
+ *
+ * **Example** (Layout side effect)
+ * ```ts
+ * import { useAppIconPlaybackMenu } from "@renderer/hooks/use-app-icon-playback-menu.js";
+ * // useAppIconPlaybackMenu() in app layout
+ * ```
+ *
+ * @category hooks
+ * @since 0.0.0
  */
 export function useAppIconPlaybackMenu(): void {
   const { t } = useTranslation()

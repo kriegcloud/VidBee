@@ -1,4 +1,4 @@
-import type { TranscriptSegmentView } from '@renderer/store/transcripts'
+import type { TranscriptSegmentView } from '@renderer/store/TranscriptPlaybackViews.model'
 import {
   buildExportUnits,
   type TranscriptExportUnit

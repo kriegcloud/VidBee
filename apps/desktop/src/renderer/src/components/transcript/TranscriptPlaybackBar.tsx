@@ -1,5 +1,6 @@
 import { TranscriptPlaybackBarView } from '@renderer/components/transcript/TranscriptPlaybackBarView'
 import { TranscriptPlaylistPopover } from '@renderer/components/transcript/TranscriptPlaylistPopover'
+import { useTranscriptPlaybackCues } from '@renderer/hooks/use-transcript-playback-cues'
 import { prefersReducedMotion } from '@renderer/lib/transcript-follow'
 import { segmentAtTime } from '@renderer/lib/transcript-index'
 import {
@@ -23,11 +24,11 @@ import {
   playbackSessionAtom,
   playbackVolumeAtom
 } from '@renderer/store/transcript-playback'
-import { useTranscriptPlaybackCues } from '@renderer/store/transcript-playback-cues'
 import { playbackPlaylistAtom } from '@renderer/store/transcript-playlist'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { type CSSProperties, type ReactNode, useEffect, useMemo, useState } from 'react'
+import type { CSSProperties, ReactNode } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 
 /**
  * Run `fn` after the current View Transition, so CSS transforms are not
@@ -54,8 +55,14 @@ const afterViewTransition = (fn: () => void): (() => void) => {
 /**
  * Shell now-playing bar: visible after playback starts.
  *
- * Transcript detail pages collapse it to the seek strip. Hover, focus, or an
- * open popover expands the full chrome with the same slide used to show the bar.
+ * **Example** (Layout chrome)
+ * ```ts
+ * import { TranscriptPlaybackBar } from "@renderer/components/transcript/TranscriptPlaybackBar.js";
+ * // <TranscriptPlaybackBar />
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptPlaybackBar(): ReactNode {
   const session = useAtomValue(playbackSessionAtom)

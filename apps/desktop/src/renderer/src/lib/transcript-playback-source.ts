@@ -2,6 +2,10 @@ import { sourceMediaKind } from '../../../compatibility/shared/source-media-kind
 import type { DownloadRecord } from '../store/downloads'
 import type { EnsurePlaybackSessionInput } from '../store/transcript-playback'
 import type { TranscriptSnapshotView } from '../store/transcripts'
+import {
+  buildTranscriptPlaybackInput as buildTranscriptPlaybackInputModel,
+  resolveRestoredPlaybackInput as resolveRestoredPlaybackInputModel
+} from './TranscriptPlaybackSource.model.js'
 
 /**
  * Return the download record matching one playlist or library id.
@@ -27,33 +31,15 @@ export const buildTranscriptPlaybackInput = (input: {
   downloadId: string
   fallbackTitle: string
   snapshot: TranscriptSnapshotView | null
-}): EnsurePlaybackSessionInput => {
-  const { cachedThumbnail, download, downloadId, fallbackTitle, snapshot } = input
-  const filePath =
-    download?.taskKind === 'subtitles'
-      ? null
-      : snapshot?.sourceFilePath
-        ? snapshot.sourceFilePath
-        : download?.filePath
-          ? download.filePath
-          : download?.savedFileName && download.downloadPath
-            ? `${download.downloadPath}/${download.savedFileName}`
-            : null
-  const isAudio =
-    sourceMediaKind({
-      type: download?.type,
-      filePath,
-      savedFileName: download?.savedFileName
-    }) === 'audio'
-  return {
-    downloadId,
-    filePath,
-    isAudio,
-    subtitle: download?.channel ?? download?.uploader ?? null,
-    thumbnail: cachedThumbnail ?? null,
-    title: download?.title ?? snapshot?.title ?? fallbackTitle
-  }
-}
+}): EnsurePlaybackSessionInput =>
+  buildTranscriptPlaybackInputModel({
+    cachedThumbnail: input.cachedThumbnail,
+    classifyMediaKind: sourceMediaKind,
+    download: input.download,
+    downloadId: input.downloadId,
+    fallbackTitle: input.fallbackTitle,
+    snapshot: input.snapshot
+  })
 
 /**
  * Rebuild player input for the first persisted playlist item that still has media.
@@ -63,17 +49,11 @@ export const resolveRestoredPlaybackInput = (input: {
   fallbackTitle: string
   records: ReadonlyMap<string, DownloadRecord>
   snapshots: Record<string, TranscriptSnapshotView | null | undefined>
-}): EnsurePlaybackSessionInput | null => {
-  for (const downloadId of input.downloadIds) {
-    const playbackInput = buildTranscriptPlaybackInput({
-      download: findDownloadRecord(input.records, downloadId),
-      downloadId,
-      fallbackTitle: input.fallbackTitle,
-      snapshot: input.snapshots[downloadId] ?? null
-    })
-    if (playbackInput.filePath) {
-      return playbackInput
-    }
-  }
-  return null
-}
+}): EnsurePlaybackSessionInput | null =>
+  resolveRestoredPlaybackInputModel({
+    classifyMediaKind: sourceMediaKind,
+    downloadIds: input.downloadIds,
+    fallbackTitle: input.fallbackTitle,
+    records: input.records,
+    snapshots: input.snapshots
+  })

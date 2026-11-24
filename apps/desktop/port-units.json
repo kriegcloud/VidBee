@@ -2415,15 +2415,15 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/i18n.ts",
@@ -2865,21 +2865,21 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playback-cues.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playback.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playlist.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-prompt-tab.ts",
@@ -4961,6 +4961,108 @@
       "file": "apps/desktop/test/files-media-differential.test.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/RendererTranscriptPlayback.program.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/transcript-media-player-clients.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/transcript-playback-position.clients.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/transcript-playback-position.runtime.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-transcript-playback-cues.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlayback.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaybackPosition.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaybackSource.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlayerFrame.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaylist.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaylistFly.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/transcript-map.atom.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/transcript-playback-cues.clients.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptLibrary.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptPlaybackViews.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback.spec.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
       "environments": ["test"]
     }
   ],
