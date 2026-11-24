@@ -446,15 +446,12 @@ export const loadHistoryFromDocument = Effect.fn("HistorySync.load")(function* (
 export const loadThumbnailPath = Effect.fn("Thumbnail.loadPath")(function* (url: string) {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(ThumbnailRpcs);
-  const value = yield* Effect.provideService(
+  return yield* Effect.provideService(
     acknowledgeCommand(
       client["Thumbnail.GetThumbnailPath"]({ url }).pipe(Effect.mapError((error) => acknowledgementFailure(error)))
     ),
     DocumentDelivery,
     transport.delivery
-  );
-  return yield* S.decodeUnknownEffect(S.NullOr(S.String))(value).pipe(
-    Effect.mapError((error) => acknowledgementFailure(error))
   );
 });
 
@@ -482,15 +479,12 @@ export const loadLocalPoster = Effect.fn("Thumbnail.loadPoster")(function* (inpu
     filePath: { _tag: "RpcValue", value: input.filePath },
     directory: { _tag: "RpcValue", value: input.directory },
   }).pipe(Effect.mapError((error) => acknowledgementFailure(error)));
-  const value = yield* Effect.provideService(
+  return yield* Effect.provideService(
     acknowledgeCommand(
       client["Thumbnail.GetLocalPoster"]({ request }).pipe(Effect.mapError((error) => acknowledgementFailure(error)))
     ),
     DocumentDelivery,
     transport.delivery
-  );
-  return yield* S.decodeUnknownEffect(S.NullOr(S.String))(value).pipe(
-    Effect.mapError((error) => acknowledgementFailure(error))
   );
 });
 
@@ -511,15 +505,12 @@ export const loadLocalPoster = Effect.fn("Thumbnail.loadPoster")(function* (inpu
 export const selectMediaFiles = Effect.fn("Files.selectMedia")(function* () {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(FilesRpcs);
-  const value = yield* Effect.provideService(
+  return yield* Effect.provideService(
     acknowledgeCommand(
       client["Files.SelectMediaFiles"]().pipe(Effect.mapError((error) => acknowledgementFailure(error)))
     ),
     DocumentDelivery,
     transport.delivery
-  );
-  return yield* S.decodeUnknownEffect(S.Array(S.String))(value).pipe(
-    Effect.mapError((error) => acknowledgementFailure(error))
   );
 });
 

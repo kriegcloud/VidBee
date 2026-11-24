@@ -9662,6 +9662,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/list-marquee-scroll.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/list-marquee-scroll.test.ts",
       "package": "vidbee",
       "classification": "pending-port",

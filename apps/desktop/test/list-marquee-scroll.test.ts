@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { it } from '@effect/vitest'
+import { test } from 'node:test'
 import {
   LIST_MARQUEE_ARM_PX,
   LIST_MARQUEE_EDGE_PX,
@@ -24,7 +24,7 @@ const clientRow = (contentTop: number, height: number, scrollTop: number) => ({
 /** The list element's own client-space origin at a given scroll offset. */
 const listOrigin = (scrollTop: number) => ({ left: 0, top: -scrollTop })
 
-it('a marquee anchored in list-local space keeps the rows that scrolled away', () => {
+test('a marquee anchored in list-local space keeps the rows that scrolled away', () => {
   // Ten 100px rows; the viewport only ever shows about three of them.
   const rows = Array.from({ length: 10 }, (_, index) => ({
     id: `row-${index}`,
@@ -57,14 +57,14 @@ it('a marquee anchored in list-local space keeps the rows that scrolled away', (
   ])
 })
 
-it('a row keeps the same list-local box no matter how far the list scrolled', () => {
+test('a row keeps the same list-local box no matter how far the list scrolled', () => {
   const unscrolled = listRectToLocal(clientRow(500, 96, 0), listOrigin(0))
   const scrolled = listRectToLocal(clientRow(500, 96, 420), listOrigin(420))
   assert.deepEqual(scrolled, unscrolled)
   assert.equal(unscrolled.top, 500)
 })
 
-it('edge auto-scroll only runs inside the edge bands, and ramps toward the edge', () => {
+test('edge auto-scroll only runs inside the edge bands, and ramps toward the edge', () => {
   const bounds = { bottom: 900, top: 100 }
   assert.equal(listMarqueeScrollStep(500, bounds), 0)
   assert.equal(listMarqueeScrollStep(100 + LIST_MARQUEE_EDGE_PX, bounds), 0)
@@ -97,7 +97,7 @@ const replayGate = (samples: number[], bounds: { bottom: number; top: number }) 
   })
 }
 
-it('a long-press inside the bottom edge band does not auto-scroll until it leaves the band', () => {
+test('a long-press inside the bottom edge band does not auto-scroll until it leaves the band', () => {
   const bounds = { bottom: 900, top: 100 }
   // Held still on the last visible row, then a small wiggle that stays in the band.
   assert.deepEqual(replayGate([880, 880, 880, 870, 890], bounds), [0, 0, 0, 0, 0])
@@ -105,7 +105,7 @@ it('a long-press inside the bottom edge band does not auto-scroll until it leave
   assert.deepEqual(replayGate([110, 110, 120], bounds), [0, 0, 0])
 })
 
-it('after leaving the edge band, re-entering it scrolls', () => {
+test('after leaving the edge band, re-entering it scrolls', () => {
   const bounds = { bottom: 900, top: 100 }
   const steps = replayGate([880, 500, 880, 895], bounds)
   assert.equal(steps[0], 0, 'still disarmed while the press starts inside the band')
@@ -116,14 +116,14 @@ it('after leaving the edge band, re-entering it scrolls', () => {
   assert.ok((replayGate([880, 500, 105], bounds)[2] ?? 0) < 0)
 })
 
-it('a gesture that starts outside the bands arms immediately', () => {
+test('a gesture that starts outside the bands arms immediately', () => {
   const bounds = { bottom: 900, top: 100 }
   const first = listMarqueeGatedScrollStep(false, 500, 500, bounds)
   assert.deepEqual(first, { armed: true, step: 0 })
   assert.ok(listMarqueeGatedScrollStep(first.armed, 890, 500, bounds).step > 0)
 })
 
-it('pressing a bottom row and dragging down past the edge scrolls', () => {
+test('pressing a bottom row and dragging down past the edge scrolls', () => {
   const bounds = { bottom: 800, top: 100 }
   const steps = replayGate([780, 790, 780 + LIST_MARQUEE_ARM_PX, 850], bounds)
   assert.equal(steps[1], 0, 'a few pixels of travel is still a held press')
@@ -131,20 +131,20 @@ it('pressing a bottom row and dragging down past the edge scrolls', () => {
   assert.ok((steps[3] ?? 0) > 0, 'past the edge keeps scrolling')
 })
 
-it('pressing a top row and dragging up past the edge scrolls up', () => {
+test('pressing a top row and dragging up past the edge scrolls up', () => {
   const bounds = { bottom: 800, top: 100 }
   const steps = replayGate([120, 120 - LIST_MARQUEE_ARM_PX, 60], bounds)
   assert.ok((steps[1] ?? 0) < 0)
   assert.ok((steps[2] ?? 0) < 0)
 })
 
-it('dragging away from the edge a press started in does not scroll toward it', () => {
+test('dragging away from the edge a press started in does not scroll toward it', () => {
   const bounds = { bottom: 900, top: 100 }
   // Started on the last row, moving up but still inside the bottom band.
   assert.deepEqual(replayGate([890, 880, 870, 860], bounds), [0, 0, 0, 0])
 })
 
-it('a scroller shorter than both edge bands still scrolls once the pointer leaves it', () => {
+test('a scroller shorter than both edge bands still scrolls once the pointer leaves it', () => {
   // 100px tall: the two bands cover all of it, so there is no neutral middle.
   const bounds = { bottom: 200, top: 100 }
   const steps = replayGate([150, 160, 210], bounds)
@@ -152,7 +152,7 @@ it('a scroller shorter than both edge bands still scrolls once the pointer leave
   assert.ok((steps[2] ?? 0) > 0)
 })
 
-it('leaving the scroller box arms the gate even before the arm distance is travelled', () => {
+test('leaving the scroller box arms the gate even before the arm distance is travelled', () => {
   // Pressed 5px above the bottom edge and pushed 10px past it: less than the
   // arm distance, inside no neutral area, so only leaving the box can arm it.
   const bounds = { bottom: 200, top: 100 }

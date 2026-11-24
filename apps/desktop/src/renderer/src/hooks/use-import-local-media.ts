@@ -4,12 +4,22 @@ import { useSetAtom } from 'jotai'
 import { useCallback } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import { ipcServices } from '../lib/ipc'
 import { logger } from '../lib/logger'
 import { pickAndImportLocalMedia } from '../lib/pick-local-media'
 import { addHistoryRecordAtom } from '../store/downloads'
 import { loadTranscriptMapAtom } from '../store/transcripts'
 import { importApplicationSteps, shouldRequestImport } from './RendererDownload.program'
-import { importLocalPathsForHook, selectMediaFilesForHook } from './renderer-download-clients'
+import {
+  bindRendererDownloads as bindRendererDownloadsRegistration,
+  documentRendererDownloadClients as documentRendererDownloadClientsRegistration,
+  releaseRendererDownloads as releaseRendererDownloadsRegistration,
+  rendererDownloadClients
+} from './renderer-download-clients'
+
+export const bindRendererDownloads = bindRendererDownloadsRegistration
+export const releaseRendererDownloads = releaseRendererDownloadsRegistration
+export const documentRendererDownloadClients = documentRendererDownloadClientsRegistration
 
 interface ImportedLocalMedia {
   downloadId: string
@@ -21,18 +31,11 @@ interface ImportLocalMediaResult {
   rejected: Array<{ path: string; reason: string }>
 }
 
-const isImportResult = (value: unknown): value is ImportLocalMediaResult => {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-  if (!('imported' in value && 'rejected' in value)) {
-    return false
-  }
-  return Array.isArray(value.imported) && Array.isArray(value.rejected)
-}
-
 /**
  * Apply a local-media import result to the download list, transcripts, and route.
+ * Unbound, the request is `ipcServices.transcript.importLocal({ paths })` and the picker
+ * is `ipcServices.fs.selectMediaFiles()`. A non-object result still throws TypeError
+ * when `.imported` is read.
  */
 export const useImportLocalMedia = () => {
   const { t } = useTranslation()
@@ -82,10 +85,14 @@ export const useImportLocalMedia = () => {
         return
       }
       try {
-        const result = await importLocalPathsForHook(paths)
-        if (!isImportResult(result)) {
-          throw result
-        }
+        const clients = rendererDownloadClients()
+        const result = (
+          clients
+            ? await clients.importLocal(paths)
+            : await ipcServices.transcript.importLocal({
+                paths
+              })
+        ) as ImportLocalMediaResult
         await applyImportResult(result)
       } catch (error) {
         logger.error('Failed to import local media:', error)
@@ -102,9 +109,12 @@ export const useImportLocalMedia = () => {
     try {
       await pickAndImportLocalMedia({
         importMediaPaths,
-        selectMediaFiles: async () => {
-          const paths = await selectMediaFilesForHook()
-          return [...paths]
+        selectMediaFiles: () => {
+          const clients = rendererDownloadClients()
+          if (clients) {
+            return clients.selectMediaFiles()
+          }
+          return ipcServices.fs.selectMediaFiles()
         }
       })
     } catch (error) {

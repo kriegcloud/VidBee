@@ -11,20 +11,47 @@ import {
   selectMediaFiles as selectMediaFilesEffect
 } from './RendererDownload.program'
 
-const isHistoryItem = (item: unknown): item is DownloadHistoryItem =>
-  typeof item === 'object' && item !== null
+/**
+ * Document adapters the hooks use only after `bindRendererDownloads`.
+ * Production never calls that registration, and this module does not read
+ * `window.vidbeeRpc`. Lane I's service bind is the caller once it lands.
+ */
+export interface RendererDownloadClients {
+  readonly loadHistory: () => Promise<DownloadHistoryItem[]>
+  readonly thumbnailPath: (url: string | null | undefined) => Promise<string | null>
+  readonly localPoster: (input: {
+    readonly directory: string | null
+    readonly filePath: string | null
+  }) => Promise<string | null>
+  readonly selectMediaFiles: () => Promise<string[]>
+  readonly importLocal: (paths: readonly string[]) => Promise<unknown>
+}
 
+let registration: RendererDownloadClients | undefined
+
+/** Register the document adapters. Production does not call this. */
+export const bindRendererDownloads = (clients: RendererDownloadClients): void => {
+  registration = clients
+}
+
+/** Drop the document adapters. The hooks return to the IPC calls. */
+export const releaseRendererDownloads = (): void => {
+  registration = undefined
+}
+
+/** The explicit registration, or `undefined` while the hooks stay on IPC. */
+export const rendererDownloadClients = (): RendererDownloadClients | undefined => registration
+
+/**
+ * A non-array history payload is thrown as itself.
+ * An array is returned unchanged: `History.GetHistory` already decodes
+ * `RpcArray(DownloadHistoryItem)` before a successful reply is exposed.
+ */
 const historyItems = (value: unknown): DownloadHistoryItem[] => {
   if (!Array.isArray(value)) {
     throw value
   }
-  const items: DownloadHistoryItem[] = []
-  for (const item of value) {
-    if (isHistoryItem(item)) {
-      items.push(item)
-    }
-  }
-  return items
+  return value
 }
 
 const run = <A, E>(effect: Effect.Effect<A, E, DesktopRpcClient | Scope>): Promise<A> => {
@@ -36,24 +63,33 @@ const run = <A, E>(effect: Effect.Effect<A, E, DesktopRpcClient | Scope>): Promi
   )
 }
 
-/** Load the history list through the document client while a downloads watch is open. */
+/** Load history through the document client, then apply `historyItems`. */
 export const loadHistoryRecords = (): Promise<DownloadHistoryItem[]> =>
   run(loadHistoryFromDocument()).then(historyItems)
 
 /** Resolve one remote thumbnail URL through the document client. */
 export const loadThumbnailPathForHook = (url: string): Promise<string | null> =>
-  run(loadThumbnailPath(url))
+  run(loadThumbnailPath(url)) as Promise<string | null>
 
 /** Render a poster from a saved file or collection directory. */
 export const loadLocalPosterForHook = (input: {
   filePath: string | null
   directory: string | null
-}): Promise<string | null> => run(loadLocalPoster(input))
+}): Promise<string | null> => run(loadLocalPoster(input)) as Promise<string | null>
 
-/** Open the native media file picker. */
-export const selectMediaFilesForHook = (): Promise<readonly string[]> =>
-  run(selectMediaFilesEffect())
+/** Open the native media file picker through the document client. */
+export const selectMediaFilesForHook = (): Promise<string[]> =>
+  run(selectMediaFilesEffect()) as Promise<string[]>
 
-/** Import local media paths and return the ordered import result. */
+/** Import local media paths through the document client. */
 export const importLocalPathsForHook = (paths: readonly string[]): Promise<unknown> =>
   run(importLocalMedia(paths))
+
+/** The document adapters passed to `bindRendererDownloads` by a test or by lane I. */
+export const documentRendererDownloadClients = (): RendererDownloadClients => ({
+  loadHistory: () => loadHistoryRecords(),
+  thumbnailPath: (url) => loadThumbnailPathForHook(url ?? ''),
+  localPoster: (input) => loadLocalPosterForHook(input),
+  selectMediaFiles: () => selectMediaFilesForHook(),
+  importLocal: (paths) => importLocalPathsForHook(paths)
+})

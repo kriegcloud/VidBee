@@ -1017,16 +1017,6 @@
           "kind": "invoke-proxy"
         },
         {
-          "path": "apps/desktop/src/renderer/src/store/Downloads.atoms.ts",
-          "line": 48,
-          "kind": "invoke"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/store/Metadata.atoms.ts",
-          "line": 26,
-          "kind": "invoke"
-        },
-        {
           "path": "apps/desktop/src/renderer/src/store/video.ts",
           "line": 34,
           "kind": "invoke"
@@ -1401,11 +1391,6 @@
           "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
           "line": 27,
           "kind": "invoke-proxy"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/store/Downloads.atoms.ts",
-          "line": 30,
-          "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/store/Downloads.atoms.ts",
@@ -2011,14 +1996,14 @@
       ],
       "renderer": [
         {
+          "path": "apps/desktop/src/renderer/src/hooks/use-history-sync.ts",
+          "line": 31,
+          "kind": "invoke"
+        },
+        {
           "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
           "line": 27,
           "kind": "invoke-proxy"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/store/History.atoms.ts",
-          "line": 30,
-          "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/store/History.atoms.ts",
@@ -2072,11 +2057,6 @@
         {
           "path": "apps/desktop/src/renderer/src/pages/Subscriptions.tsx",
           "line": 560,
-          "kind": "invoke"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/store/History.atoms.ts",
-          "line": 48,
           "kind": "invoke"
         },
         {
@@ -2344,12 +2324,12 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 38,
+          "line": 451,
           "kind": "invoke"
         },
         {
-          "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 451,
+          "path": "apps/desktop/src/renderer/src/hooks/use-cached-thumbnail.ts",
+          "line": 45,
           "kind": "invoke"
         },
         {
@@ -2388,12 +2368,12 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 56,
+          "line": 484,
           "kind": "invoke"
         },
         {
-          "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 487,
+          "path": "apps/desktop/src/renderer/src/hooks/use-local-poster.ts",
+          "line": 39,
           "kind": "invoke"
         },
         {
@@ -2740,12 +2720,12 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 74,
+          "line": 510,
           "kind": "invoke"
         },
         {
-          "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 516,
+          "path": "apps/desktop/src/renderer/src/hooks/use-import-local-media.ts",
+          "line": 117,
           "kind": "invoke"
         },
         {
@@ -3485,11 +3465,6 @@
           "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
           "line": 27,
           "kind": "invoke-proxy"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/store/BrowserCookies.atoms.ts",
-          "line": 29,
-          "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/store/BrowserCookies.atoms.ts",

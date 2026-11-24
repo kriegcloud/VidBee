@@ -3464,6 +3464,12 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/list-marquee-scroll.spec.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/local-poster-input.test.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
