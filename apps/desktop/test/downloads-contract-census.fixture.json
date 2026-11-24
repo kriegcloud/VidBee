@@ -3707,7 +3707,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 43,
+          "line": 40,
           "kind": "subscribe"
         }
       ],
@@ -3746,7 +3746,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 66,
+          "line": 63,
           "kind": "subscribe"
         }
       ],
@@ -3780,22 +3780,22 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 50,
+          "line": 47,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 58,
+          "line": 55,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 67,
+          "line": 64,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 95,
+          "line": 92,
           "kind": "send"
         }
       ],
