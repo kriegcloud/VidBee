@@ -1,8 +1,8 @@
-import type { ShareCardPayload } from '../../../compatibility/shared/types/share-card'
-import { foundationClients } from './foundation'
+import * as Arr from "effect/Array";
+import { foundationClients } from "./foundation";
+import type { ShareCardPayload } from "@shared/types/share-card";
 
-// biome-ignore lint/performance/noBarrelFile: Preserve existing imports while sharing native and browser export naming.
-export { exportBaseFileName, exportFileName, shareImageFileName } from '@shared/agent-export'
+export { exportBaseFileName, exportFileName, shareImageFileName } from "@shared/agent-export";
 
 /**
  * Wait for the next two animation frames so layout and paint can settle.
@@ -10,9 +10,9 @@ export { exportBaseFileName, exportFileName, shareImageFileName } from '@shared/
 const nextPaint = (): Promise<void> =>
   new Promise((resolve) => {
     requestAnimationFrame(() => {
-      requestAnimationFrame(() => resolve())
-    })
-  })
+      requestAnimationFrame(() => resolve());
+    });
+  });
 
 /**
  * Wait until an image has finished loading or failed, then decode painted frames.
@@ -22,15 +22,15 @@ const nextPaint = (): Promise<void> =>
 const waitForImage = async (image: HTMLImageElement): Promise<void> => {
   if (!image.complete) {
     await new Promise<void>((resolve) => {
-      const done = (): void => resolve()
-      image.addEventListener('load', done, { once: true })
-      image.addEventListener('error', done, { once: true })
-    })
+      const done = (): void => resolve();
+      image.addEventListener("load", done, { once: true });
+      image.addEventListener("error", done, { once: true });
+    });
   }
   if (image.naturalWidth > 0) {
-    await image.decode().catch(() => undefined)
+    await image.decode().catch(() => undefined);
   }
-}
+};
 
 /**
  * Wait until every image inside the share card has settled.
@@ -38,12 +38,12 @@ const waitForImage = async (image: HTMLImageElement): Promise<void> => {
  * @param element Root of the share card.
  */
 const waitForImages = async (element: HTMLElement): Promise<void> => {
-  await Promise.all([...element.querySelectorAll('img')].map((image) => waitForImage(image)))
-}
+  await Promise.all(Arr.map([...element.querySelectorAll("img")], (image) => waitForImage(image)));
+};
 
-const FILL_READY_TIMEOUT_MS = 4000
-const REMOTE_IMAGE_READY_TIMEOUT_MS = 15_000
-const REMOTE_IMAGE_PENDING = '[data-remote-image="pending"]'
+const FILL_READY_TIMEOUT_MS = 4000;
+const REMOTE_IMAGE_READY_TIMEOUT_MS = 15_000;
+const REMOTE_IMAGE_PENDING = '[data-remote-image="pending"]';
 
 /**
  * Wait until a predicate is false, or time out.
@@ -58,34 +58,34 @@ const waitUntilSettled = async (
   options: { attributeFilter: string[]; subtree?: boolean; timeoutMs: number }
 ): Promise<void> => {
   if (!isPending()) {
-    return
+    return;
   }
   await new Promise<void>((resolve) => {
     /**
      * Stop watching once the predicate clears or the timeout fires.
      */
     const finish = (): void => {
-      observer.disconnect()
-      window.clearTimeout(timer)
-      resolve()
-    }
+      observer.disconnect();
+      window.clearTimeout(timer);
+      resolve();
+    };
     const observer = new MutationObserver(() => {
       if (!isPending()) {
-        finish()
+        finish();
       }
-    })
-    const timer = window.setTimeout(finish, options.timeoutMs)
+    });
+    const timer = window.setTimeout(finish, options.timeoutMs);
     observer.observe(element, {
       attributeFilter: options.attributeFilter,
       attributes: true,
       childList: options.subtree === true,
-      subtree: options.subtree === true
-    })
+      subtree: options.subtree === true,
+    });
     if (!isPending()) {
-      finish()
+      finish();
     }
-  })
-}
+  });
+};
 
 /**
  * Wait until RemoteImage nodes have resolved and painted, or time out.
@@ -97,11 +97,11 @@ const waitUntilSettled = async (
  */
 const waitForRemoteImages = async (element: HTMLElement): Promise<void> => {
   await waitUntilSettled(element, () => Boolean(element.querySelector(REMOTE_IMAGE_PENDING)), {
-    attributeFilter: ['data-remote-image'],
+    attributeFilter: ["data-remote-image"],
     subtree: true,
-    timeoutMs: REMOTE_IMAGE_READY_TIMEOUT_MS
-  })
-}
+    timeoutMs: REMOTE_IMAGE_READY_TIMEOUT_MS,
+  });
+};
 
 /**
  * Wait until a prompt card has finished sampling its cover fill, or time out.
@@ -109,11 +109,11 @@ const waitForRemoteImages = async (element: HTMLElement): Promise<void> => {
  * @param element Root of the share card.
  */
 const waitForShareFill = async (element: HTMLElement): Promise<void> => {
-  await waitUntilSettled(element, () => element.getAttribute('data-share-fill') === 'pending', {
-    attributeFilter: ['data-share-fill'],
-    timeoutMs: FILL_READY_TIMEOUT_MS
-  })
-}
+  await waitUntilSettled(element, () => element.getAttribute("data-share-fill") === "pending", {
+    attributeFilter: ["data-share-fill"],
+    timeoutMs: FILL_READY_TIMEOUT_MS,
+  });
+};
 
 /**
  * Wait until fonts, images, cover fill, and layout are painted for a snapshot.
@@ -121,14 +121,14 @@ const waitForShareFill = async (element: HTMLElement): Promise<void> => {
  * @param element Root of the share card.
  */
 export const waitForShareCard = async (element: HTMLElement): Promise<void> => {
-  await waitForRemoteImages(element)
-  await waitForImages(element)
-  await waitForShareFill(element)
+  await waitForRemoteImages(element);
+  await waitForImages(element);
+  await waitForShareFill(element);
   if (document.fonts?.ready) {
-    await document.fonts.ready
+    await document.fonts.ready;
   }
-  await nextPaint()
-}
+  await nextPaint();
+};
 
 /**
  * Render the share card in the hidden window and return a PNG blob.
@@ -136,9 +136,9 @@ export const waitForShareCard = async (element: HTMLElement): Promise<void> => {
  * @param payload Serializable card props from the visible preview.
  */
 export const captureShareImageBlob = async (payload: ShareCardPayload): Promise<Blob> => {
-  const png = await foundationClients.window.captureShareCard(payload)
-  return new Blob([Uint8Array.from(png).buffer], { type: 'image/png' })
-}
+  const png = await foundationClients.window.captureShareCard(payload);
+  return new Blob([Uint8Array.from(png).buffer], { type: "image/png" });
+};
 
 /**
  * Copy a PNG blob to the system clipboard through the main process.
@@ -146,5 +146,5 @@ export const captureShareImageBlob = async (payload: ShareCardPayload): Promise<
  * @param png PNG bytes from `captureShareImageBlob`.
  */
 export const copyShareImageBlob = async (png: Blob): Promise<void> => {
-  await foundationClients.window.writeShareImage(await png.arrayBuffer())
-}
+  await foundationClients.window.writeShareImage(await png.arrayBuffer());
+};

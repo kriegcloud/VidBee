@@ -35973,6 +35973,69 @@
       "classification": "pending-port",
       "reason": "Phase 9.1 C differential against the frozen cookie and capture modules under fixture fakes.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/ShareCardFill.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Share-card fill colour sampling.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/ShareImageLayout.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Share-image layout measurement.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/CaptionShareCard.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Caption share-card model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/MermaidExport.errors.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Mermaid export tagged errors.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/AgentArtifact.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Agent artifact URLs and clock.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/AgentResponseShareCard.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Agent response share-card routing.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/ShareCardChrome.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Share-card chrome helpers.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/ShareCapture.program.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Share capture readiness program.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-capture-presentation.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Differential tests against the pre-port sources.",
+      "executable": true
     }
   ]
 }

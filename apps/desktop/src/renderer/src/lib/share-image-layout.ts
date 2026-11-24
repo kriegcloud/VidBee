@@ -1,94 +1,61 @@
-import type { ShareImageLayout } from '../../../compatibility/shared/types/share-card'
+import * as Arr from "effect/Array";
+import * as Order from "effect/Order";
+import * as Str from "effect/String";
+import { bandForRect, blockBand, buildShareImageLayout, gapCenters, tableRowBand } from "./ShareImageLayout.model.js";
+import type { ShareImageLayout } from "../../../shared/types/share-card.js";
+import type { LayoutBand } from "./ShareImageLayout.model.js";
 
-interface Band {
-  top: number
-  bottom: number
-}
-
-/** Find empty horizontal gaps after merging overlapping painted content bands. */
-const gapCenters = (bands: Band[], height: number): number[] => {
-  const sorted = bands.toSorted((a, b) => a.top - b.top)
-  const gaps: number[] = []
-  let bottom = 0
-  for (const band of sorted) {
-    if (band.top - bottom >= 2) {
-      gaps.push((bottom + band.top) / 2)
-    }
-    bottom = Math.max(bottom, band.bottom)
-  }
-  if (height - bottom >= 2) {
-    gaps.push((bottom + height) / 2)
-  }
-  return gaps
-}
+export { gapCenters };
 
 /** Measure safe page breaks from actual text lines and indivisible visual elements. */
 export const measureShareImageLayout = (root: HTMLElement): ShareImageLayout => {
-  const box = root.getBoundingClientRect()
-  const footer = root.querySelector('footer')
-  const footerTop = footer
-    ? (footer.previousElementSibling?.getBoundingClientRect().bottom ??
-        footer.getBoundingClientRect().top) - box.top
-    : undefined
-  const lines: Band[] = []
-  const blocks: Band[] = []
-  /** Convert a visible rectangle to a protected vertical band inside the poster. */
-  const bandFor = (rect: DOMRect): Band => ({
-    top: Math.max(0, rect.top - box.top - 1),
-    bottom: Math.min(box.height, rect.bottom - box.top + 1)
-  })
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    if (!node.textContent?.trim() || node.parentElement?.closest('[aria-hidden="true"]')) {
-      continue
-    }
-    const range = document.createRange()
-    range.selectNodeContents(node)
+  const box = root.getBoundingClientRect();
+  const footer = root.querySelector("footer");
+  const footerTop =
+    footer !== null
+      ? (footer.previousElementSibling?.getBoundingClientRect().bottom ?? footer.getBoundingClientRect().top) - box.top
+      : undefined;
+  const lines: LayoutBand[] = [];
+  const blocks: LayoutBand[] = [];
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
+    const text = node.textContent;
+    if (text === null || Str.trim(text).length === 0) continue;
+    const parent = node.parentElement;
+    if (parent !== null && parent.closest('[aria-hidden="true"]') !== null) continue;
+    const range = document.createRange();
+    range.selectNodeContents(node);
     for (const rect of range.getClientRects()) {
-      if (rect.width > 0 && rect.height > 0) {
-        lines.push(bandFor(rect))
-      }
+      if (rect.width > 0 && rect.height > 0) lines.push(bandForRect(rect, box.top, box.height));
     }
   }
-  for (const element of root.querySelectorAll('header, footer, img, svg, canvas, video, tr, hr')) {
-    if (element.closest('[aria-hidden="true"]')) {
-      continue
-    }
-    const rect = element.getBoundingClientRect()
+  for (const element of root.querySelectorAll("header, footer, img, svg, canvas, video, tr, hr")) {
+    if (element.closest('[aria-hidden="true"]') !== null) continue;
+    const rect = element.getBoundingClientRect();
     if (rect.width > 0 && rect.height > 0) {
-      // Adjacent table rows share a border, so allow a cut exactly along that border.
-      lines.push(
-        element.tagName === 'TR'
-          ? { top: rect.top - box.top + 1, bottom: rect.bottom - box.top - 1 }
-          : bandFor(rect)
-      )
+      lines.push(element.tagName === "TR" ? tableRowBand(rect, box.top) : bandForRect(rect, box.top, box.height));
     }
   }
-  // Keep a heading with the first line of its following content.
-  for (const heading of root.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
-    const rect = heading.getBoundingClientRect()
-    const nextLine = lines
-      .filter((line) => line.top >= rect.bottom - box.top)
-      .toSorted((a, b) => a.top - b.top)[0]
-    if (nextLine) {
-      lines.push({ top: bandFor(rect).top, bottom: nextLine.bottom })
+  for (const heading of root.querySelectorAll("h1, h2, h3, h4, h5, h6")) {
+    const rect = heading.getBoundingClientRect();
+    const sorted = Arr.sort(
+      Arr.filter(lines, (line) => line.top >= rect.bottom - box.top),
+      Order.mapInput(Order.Number, (line: LayoutBand) => line.top)
+    );
+    const nextLine = sorted[0];
+    if (nextLine !== undefined) {
+      lines.push({ top: bandForRect(rect, box.top, box.height).top, bottom: nextLine.bottom });
     }
   }
-  for (const element of root.querySelectorAll(
-    'p, li, pre, pre code > span, blockquote, table, figure'
-  )) {
-    const rect = element.getBoundingClientRect()
-    if (rect.height > 0 && rect.height < box.width * 2) {
-      // Adjacent list items and code lines can meet at their padded box edges.
-      blocks.push({ top: rect.top - box.top + 1, bottom: rect.bottom - box.top - 1 })
-    }
+  for (const element of root.querySelectorAll("p, li, pre, pre code > span, blockquote, table, figure")) {
+    const rect = element.getBoundingClientRect();
+    if (rect.height > 0 && rect.height < box.width * 2) blocks.push(blockBand(rect, box.top));
   }
-  return {
+  return buildShareImageLayout({
     width: box.width,
     height: box.height,
-    padding: (36 / 540) * box.width,
     footerTop,
-    safeBreaks: gapCenters(lines, box.height),
-    preferredBreaks: gapCenters([...lines, ...blocks], box.height)
-  }
-}
+    lines,
+    blocks,
+  });
+};
