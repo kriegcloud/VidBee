@@ -159,7 +159,7 @@ const make = Effect.fn("ThumbnailCache.compose")(function* (disk: ThumbnailDisk)
     filePath: string
   ): Effect.fn.Return<boolean, MainFailure> {
     const info = yield* step("thumbnail", () => disk.stat(filePath)).pipe(Effect.orElseSucceed(() => null));
-    return info !== null && info.isFile() && info.size > 0;
+    return info?.isFile() === true && info.size > 0;
   });
   const validCached = Effect.fn("ThumbnailCache.valid")(function* (
     filePath: string,

@@ -351,12 +351,12 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     if (Str.isEmpty(filePath)) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
-    if (stats !== null && stats.isFile()) {
+    if (stats?.isFile() === true) {
       hosts.trace("reveal");
       hosts.reveal(normalized);
       return true;
     }
-    if (stats !== null && stats.isDirectory()) {
+    if (stats?.isDirectory() === true) {
       const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(normalized)));
       return Exit.isSuccess(opened) && opened.value.length === 0;
     }
@@ -410,7 +410,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     if (Str.isEmpty(filePath)) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
-    return stats !== null && stats.isFile();
+    return stats?.isFile() === true;
   });
   const deleteBody = Effect.fn("Files.deleteBody")(function* (
     filePath: string,

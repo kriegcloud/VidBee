@@ -152,7 +152,7 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
       const info = yield* step("poster", () => disk.stat(paths.join(directory, entry))).pipe(
         Effect.orElseSucceed(() => null)
       );
-      if (info !== null && info.isFile() && info.size > 0) names.push(entry);
+      if (info?.isFile() === true && info.size > 0) names.push(entry);
     }
     names.sort((left, right) => Str.localeCompare(right)(left));
     const first = names[0];
@@ -188,7 +188,7 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
       ).pipe(Effect.orElseSucceed(() => -1));
       if (code !== 0) continue;
       const written = yield* step("poster", () => disk.stat(temporary)).pipe(Effect.orElseSucceed(() => null));
-      if (written !== null && written.isFile() && written.size > 0) {
+      if (written?.isFile() === true && written.size > 0) {
         yield* step("poster", () => disk.rename(temporary, target));
         return appUrl(paths, disk.userDataPath(), target);
       }
@@ -221,7 +221,7 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
     const target = paths.join(ensureCacheDir(), `poster-${source.key}.jpg`);
     const existing = yield* step("poster", () => disk.stat(target)).pipe(Effect.orElseSucceed(() => null));
     let value: string | null = null;
-    if (existing !== null && existing.isFile() && existing.size > 0) {
+    if (existing?.isFile() === true && existing.size > 0) {
       value = appUrl(paths, disk.userDataPath(), target);
     } else {
       value = yield* limiter.run(render(source.path, target));
