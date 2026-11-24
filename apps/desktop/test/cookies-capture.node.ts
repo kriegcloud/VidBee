@@ -1,5 +1,8 @@
 import assert from 'node:assert/strict'
 import { EventEmitter } from 'node:events'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import test from 'node:test'
 import { VIDBEE_EXTENSION_ORIGIN } from '@vidbee/downloader-core/cookie-setup'
 import * as Duration from 'effect/Duration'
@@ -9,13 +12,23 @@ import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness
 import {
   browserProfilePath,
   inspectBrowserCookieAccess,
-  listInstalledBrowsers
+  isFsPermissionDenied,
+  listInstalledBrowsers,
+  resolveBrowserProfileDirectory
 } from '../src/main/lib/BrowserCookieFiles.driver.ts'
+import { isFsPermissionDenied as frozenPermissionDenied } from '../src/main/lib/browser-cookie-access.ts'
 import { dedicatedSessionLayer } from '../src/main/lib/DedicatedSession.layer.ts'
 import { DedicatedSession } from '../src/main/lib/DedicatedSession.service.ts'
 import { desktopCaptureLayer } from '../src/main/lib/DesktopCapture.layer.ts'
 import { makeExtensionCookieHost } from '../src/main/lib/ExtensionCookies.layer.ts'
 import { ExtensionCookies } from '../src/main/lib/ExtensionCookies.service.ts'
+import { configureDevelopmentExtensionOrigins } from '../src/main/lib/extension-origin.ts'
+import {
+  createExtensionCookiesHttp,
+  EXTENSION_COOKIE_FILE_MODE,
+  EXTENSION_COOKIE_FILE_TTL_MS,
+  writeExtensionCookieFile
+} from '../src/main/lib/legacy/extension-cookies-http.ts'
 import { ShareCapture } from '../src/main/lib/ShareCapture.service.ts'
 import { shareImageSlices } from '../src/main/lib/ShareImage.model.ts'
 
@@ -72,6 +85,11 @@ test('share image slices match the frozen splitter on the characterization grid'
       JSON.stringify({ count: row.count, height: row.height })
     )
   }
+  const short = { height: 80, padding: 0, preferredBreaks: [], safeBreaks: [], width: 100 }
+  assert.deepEqual(
+    plain(shareImageSlices(100, 80, short)),
+    plain(original.shareImageSlices(100, 80, short))
+  )
 })
 
 test('profile probes walk the same directories and extension order keeps unlisted sources', async () => {
@@ -330,8 +348,8 @@ test('dedicated session open and cookie arguments match the frozen manager', asy
     '@vidbee/browser-capture-legacy': { resolveBrowserExecutable: () => '/fixture/chrome' },
     electron: { app: { getPath: () => '/fixture/profile' } },
     'node:child_process': {
-      spawn: (executable, args) => {
-        trace.push(['spawn', executable, args])
+      spawn: (executable, args, options) => {
+        trace.push(['spawn', executable, args, options])
         child = {
           exitCode: null,
           once: (event, fn) => {
@@ -347,8 +365,8 @@ test('dedicated session open and cookie arguments match the frozen manager', asy
     },
     'node:fs': {
       existsSync: (target) => directories.has(target),
-      mkdirSync: (target) => {
-        trace.push(['mkdir', target])
+      mkdirSync: (target, options) => {
+        trace.push(['mkdir', target, options])
         directories.add(target)
       }
     }
@@ -389,14 +407,14 @@ test('dedicated session open and cookie arguments match the frozen manager', asy
           executable: () => '/fixture/chrome',
           join: (...parts) => parts.join('/'),
           keyring: () => 'kwallet',
-          mkdir: (directory) => {
+          mkdir: (directory, options) => {
             made.push(directory)
+            trace.push(['mkdir-options', directory, options])
           },
-          spawn: (executable, args) =>
-            Effect.sync(() => {
-              spawned.push([executable, args])
-              return { running: () => running }
-            }),
+          spawn: (executable, args, options) => {
+            spawned.push([executable, args, options])
+            return { child: { running: () => running }, ready: Effect.void }
+          },
           userData: '/fixture/profile'
         })
       )
@@ -419,10 +437,20 @@ test('dedicated session open and cookie arguments match the frozen manager', asy
   )
   assert.deepEqual(plain(session.args), plain(frozenArgs))
   assert.deepEqual(plain(spawned[0][1]), plain(trace.find((entry) => entry[0] === 'spawn')[2]))
+  assert.deepEqual(plain(spawned[0][2]), { stdio: 'ignore' })
+  assert.deepEqual(plain(trace.find((entry) => entry[0] === 'spawn')[3]), { stdio: 'ignore' })
   assert.deepEqual(
     made,
     trace.filter((entry) => entry[0] === 'mkdir').map((entry) => entry[1])
   )
+  assert.deepEqual(plain(trace.find((entry) => entry[0] === 'mkdir')[2]), {
+    mode: 0o700,
+    recursive: true
+  })
+  assert.deepEqual(plain(trace.find((entry) => entry[0] === 'mkdir-options')[2]), {
+    mode: 0o700,
+    recursive: true
+  })
 })
 
 test('empty capture rect and layout timeout match the frozen host', async () => {
@@ -523,23 +551,50 @@ test('empty capture rect and layout timeout match the frozen host', async () => 
       message: { height: number; requestId: number; width: number }
     ) => void
     const driver = {
-      create: () => ({
-        destroy: () => trace.push('destroy'),
-        destroyed: () => false,
-        execute: () => Effect.void,
-        id: 7,
-        invalidate: () => trace.push('invalidate'),
-        listenPaint: () => () => trace.push('paint-remove'),
-        load: () => Effect.void,
-        send: (_channel, message) => {
-          trace.push(['send', message.requestId])
-          if (mode === 'empty' && handler) {
-            handler({ id: 7 }, { height: 0, requestId: message.requestId, width: 0 })
-          }
-        },
-        sender: { id: 7 },
-        setContentSize: () => undefined
-      }),
+      create: (options) => {
+        trace.push(['offscreen', options.webPreferences.offscreen])
+        trace.push(['background', options.backgroundColor])
+        trace.push(['throttle', options.webPreferences.backgroundThrottling])
+        return {
+          destroy: () => trace.push('destroy'),
+          destroyed: () => false,
+          execute: () => Effect.succeed(1),
+          id: 7,
+          invalidate: () => trace.push('invalidate'),
+          listenPaint: () => () => trace.push('paint-remove'),
+          load: () =>
+            Effect.sync(() => {
+              trace.push(['ready', 0])
+              handler?.({ id: 7 }, { height: 8, requestId: 0, width: 8 })
+            }),
+          onClosed: () => undefined,
+          send: (_channel, message) => {
+            trace.push(['send', message.requestId])
+            if (mode === 'empty' && handler) {
+              handler({ id: 7 }, { height: 0, requestId: message.requestId, width: 0 })
+            }
+          },
+          sender: { id: 7 },
+          setBackgroundThrottling: (value) => trace.push(['background-throttling', value]),
+          setContentSize: () => undefined
+        }
+      },
+      images: {
+        fromBitmap: () => ({
+          empty: false,
+          height: 1,
+          toBitmap: () => new Uint8Array([1]),
+          toPng: () => new Uint8Array([1]),
+          width: 1
+        }),
+        fromPng: () => ({
+          empty: false,
+          height: 1,
+          toBitmap: () => new Uint8Array([1]),
+          toPng: () => new Uint8Array([1]),
+          width: 1
+        })
+      },
       listenReady: (next) => {
         handler = next
         trace.push('listen-ready')
@@ -575,6 +630,24 @@ test('empty capture rect and layout timeout match the frozen host', async () => 
     portedEmpty.trace.filter((entry) => Array.isArray(entry) && entry[0] === 'send'),
     [['send', 1]]
   )
+  assert.deepEqual(
+    portedEmpty.trace.filter((entry) => Array.isArray(entry) && entry[0] === 'ready'),
+    [['ready', 0]]
+  )
+  assert.deepEqual(
+    portedEmpty.trace.filter((entry) => Array.isArray(entry) && entry[0] === 'offscreen'),
+    [['offscreen', true]]
+  )
+  assert.deepEqual(
+    portedEmpty.trace.filter((entry) => Array.isArray(entry) && entry[0] === 'background'),
+    [['background', '#d09468']]
+  )
+  assert.deepEqual(
+    portedEmpty.trace.filter(
+      (entry) => Array.isArray(entry) && entry[0] === 'background-throttling'
+    ),
+    [['background-throttling', false]]
+  )
   assert.equal(portedEmpty.trace.includes('destroy'), true)
   assert.equal(empty.trace.includes('destroy'), true)
   const timed = await captureOnce('timeout')
@@ -585,4 +658,165 @@ test('empty capture rect and layout timeout match the frozen host', async () => 
   if (Exit.isFailure(portedTimeout.exit)) {
     assert.match(JSON.stringify(portedTimeout.exit.cause), /Share card layout timed out/)
   }
+})
+
+test('permission denials and firefox profile preference match both cookie readers', () => {
+  assert.equal(isFsPermissionDenied({ code: 'EPERM' }), true)
+  assert.equal(frozenPermissionDenied({ code: 'EPERM' }), true)
+  assert.equal(isFsPermissionDenied({ code: 'EACCES' }), frozenPermissionDenied({ code: 'EACCES' }))
+  const home = '/fixture/home'
+  const root = `${home}/.mozilla/firefox`
+  const names = ['aaaa.default', 'zzzz.default-release']
+  const directories = new Set([root, ...names.map((name) => `${root}/${name}`)])
+  const frozen = sourceLoader({
+    'node:fs': {
+      readdirSync: () => names.map((name) => ({ isDirectory: () => true, name })),
+      statSync: (target) => ({ isDirectory: () => directories.has(target) })
+    },
+    'node:os': { homedir: () => home, platform: () => 'linux', tmpdir: () => '/tmp' }
+  })('apps/desktop/src/main/lib/browser-cookie-access.ts').resolveBrowserProfileDirectory(
+    'firefox',
+    ''
+  )
+  const files = {
+    exists: (target) => directories.has(target),
+    home,
+    includesSeparator: (target) => target.includes('/'),
+    isAbsolute: (target) => target.startsWith('/'),
+    isDirectory: (target) => directories.has(target),
+    join: (...parts) => parts.join('/'),
+    listDirectories: (target) => names.filter((name) => directories.has(`${target}/${name}`)),
+    now: () => 1,
+    openRead: () => 'missing',
+    platform: 'linux',
+    readSample: () => undefined,
+    readText: () => undefined
+  }
+  const ported = resolveBrowserProfileDirectory(files, 'firefox', '')
+  assert.equal(ported, frozen)
+  assert.match(ported, /\.default-release$/)
+})
+
+test('extension HTTP adapter keeps origin, body caps, close and the private cookie file', async () => {
+  const localApi = fs.readFileSync('apps/desktop/src/main/local-api.ts', 'utf8')
+  assert.equal(localApi.includes('lib/extension-cookies-http'), false)
+  assert.equal(localApi.includes('createExtensionCookiesHttp'), false)
+  const directory = fs.mkdtempSync(path.join(os.tmpdir(), 'vidbee-91c-cookies-'))
+  const scheduled: number[] & { callback?: () => void } = []
+  const written = writeExtensionCookieFile(
+    directory,
+    '# Netscape HTTP Cookie File\n',
+    (callback, delay) => {
+      scheduled.push(delay)
+      scheduled.callback = callback
+    }
+  )
+  assert.equal(fs.statSync(written).mode % 512, EXTENSION_COOKIE_FILE_MODE)
+  assert.equal(scheduled[0], EXTENSION_COOKIE_FILE_TTL_MS)
+  scheduled.callback()
+  await new Promise((resolve) => setTimeout(resolve, 30))
+  assert.equal(fs.existsSync(written), false)
+  configureDevelopmentExtensionOrigins(true)
+  const adapter = createExtensionCookiesHttp({
+    connectBody: () => ({ browser: 'chrome', sites: [] }),
+    consumeToken: () => true,
+    cookieDirectory: directory,
+    devOrigin,
+    digest: (text) => text,
+    log: () => undefined,
+    now: () => 1000,
+    random: (size) => new Uint8Array(size).fill(9),
+    readSources: () => [],
+    schedule: (_callback, delay) => {
+      scheduled.push(delay)
+    },
+    storeOrigin: VIDBEE_EXTENSION_ORIGIN,
+    writeNetscape: () => '/fixture/cookies.txt',
+    writeSources: () => undefined
+  })
+  const call = async (method, pathname, body, headers = {}) => {
+    const req = new EventEmitter()
+    Object.assign(req, {
+      destroyed: false,
+      headers: { authorization: 'Bearer start', ...headers },
+      method
+    })
+    req[Symbol.asyncIterator] = async function* () {
+      if (body !== undefined) {
+        yield Buffer.from(body)
+      }
+    }
+    const result = { headers: {} }
+    const res = {
+      end: (bytes) => {
+        result.body = bytes ? JSON.parse(bytes) : undefined
+      },
+      setHeader: (key, value) => {
+        result.headers[key] = value
+      },
+      writableEnded: false,
+      writeHead: (status) => {
+        result.status = status
+      }
+    }
+    await adapter.handle(req, res, pathname)
+    return { req, res, result }
+  }
+  const headerOnly = await call('GET', '/extension/v1/wait', undefined, {
+    'x-vidbee-extension': VIDBEE_EXTENSION_ORIGIN
+  })
+  assert.equal(headerOnly.result.status, 401)
+  const mismatch = await call('POST', '/extension/v1/connect', '{"browser":"chrome","sites":[]}', {
+    origin: 'https://untrusted.invalid',
+    'x-vidbee-extension': VIDBEE_EXTENSION_ORIGIN
+  })
+  assert.equal(mismatch.result.status, 403)
+  assert.equal(mismatch.result.body.error, 'Extension origin required')
+  const oversized = await call(
+    'POST',
+    '/extension/v1/connect',
+    `{"browser":"chrome","pad":"${'x'.repeat(16_384)}"}`,
+    { origin: VIDBEE_EXTENSION_ORIGIN, 'x-vidbee-extension': VIDBEE_EXTENSION_ORIGIN }
+  )
+  assert.equal(oversized.result.status, 400)
+  const connected = await call('POST', '/extension/v1/connect', '{"browser":"chrome","sites":[]}', {
+    origin: VIDBEE_EXTENSION_ORIGIN,
+    'x-vidbee-extension': VIDBEE_EXTENSION_ORIGIN
+  })
+  assert.equal(connected.result.status, 200)
+  const token = connected.result.body.session
+  const waitingRequest = new EventEmitter()
+  Object.assign(waitingRequest, {
+    destroyed: false,
+    headers: {
+      authorization: `Bearer ${token}`,
+      origin: VIDBEE_EXTENSION_ORIGIN,
+      'x-vidbee-extension': VIDBEE_EXTENSION_ORIGIN
+    },
+    method: 'GET'
+  })
+  waitingRequest[Symbol.asyncIterator] = async function* () {}
+  const waitingResult = { headers: {} }
+  const waitingResponse = {
+    end: (bytes) => {
+      waitingResult.body = bytes ? JSON.parse(bytes) : undefined
+    },
+    setHeader: () => undefined,
+    writableEnded: false,
+    writeHead: (status) => {
+      waitingResult.status = status
+    }
+  }
+  const waiting = adapter.handle(waitingRequest, waitingResponse, '/extension/v1/wait')
+  waitingRequest.emit('close')
+  waitingRequest.destroyed = true
+  await waiting
+  const expired = await call('GET', '/extension/v1/wait', undefined, {
+    authorization: `Bearer ${token}`,
+    origin: VIDBEE_EXTENSION_ORIGIN,
+    'x-vidbee-extension': VIDBEE_EXTENSION_ORIGIN
+  })
+  assert.equal(expired.result.status, 401)
+  assert.equal(expired.result.body.error, 'Extension session expired')
+  fs.rmSync(directory, { force: true, recursive: true })
 })

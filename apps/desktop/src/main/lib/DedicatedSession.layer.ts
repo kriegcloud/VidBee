@@ -1,11 +1,16 @@
 import { isDedicatedSessionPlatform } from "@vidbee/downloader-core/mapped-profile-source";
 import { resolveSocialSource } from "@vidbee/downloader-core/social-media";
+import { $DesktopId } from "@vidbee/identity/packages";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
+import * as S from "effect/Schema";
 import { DedicatedSession } from "./DedicatedSession.service.js";
 import { MainFailure } from "./MainFailure.errors.js";
+
+const $I = $DesktopId.create("main/lib/DedicatedSession.layer");
 
 /**
  * One dedicated login child. `running` is true until the child exits.
@@ -15,6 +20,64 @@ import { MainFailure } from "./MainFailure.errors.js";
  */
 export interface DedicatedSessionChild {
   readonly running: () => boolean;
+}
+/**
+ * Child process stdio for a dedicated login browser. The frozen manager uses `ignore`.
+ *
+ * **Example** (Read the ignored stdio mode)
+ *
+ * ```ts
+ * import { DedicatedSessionStdio } from "./DedicatedSession.layer.js"
+ * import * as S from "effect/Schema"
+ * S.is(DedicatedSessionStdio)("ignore") // => true
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DedicatedSessionStdio = LiteralKit(["ignore"]).pipe(
+  $I.annoteSchema("DedicatedSessionStdio", { description: "Dedicated login browser stdio mode." })
+);
+/**
+ * Decoded dedicated-session stdio mode.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type DedicatedSessionStdio = typeof DedicatedSessionStdio.Type;
+/**
+ * Directory options for a dedicated profile. The frozen manager uses a private mode.
+ *
+ * **Example** (Read the private directory mode)
+ *
+ * ```ts
+ * import { DedicatedSessionMkdir } from "./DedicatedSession.layer.js"
+ * import * as S from "effect/Schema"
+ * S.is(DedicatedSessionMkdir)({ mode: 0o700, recursive: true }) // => true
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DedicatedSessionMkdir = S.Struct({ mode: S.Finite, recursive: S.Boolean }).pipe(
+  $I.annoteSchema("DedicatedSessionMkdir", { description: "Dedicated profile directory options." })
+);
+/**
+ * Decoded mkdir options.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type DedicatedSessionMkdir = typeof DedicatedSessionMkdir.Type;
+/**
+ * A child that is stored only after `ready` succeeds. An error completes `ready` first.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface DedicatedSessionSpawn {
+  readonly child: DedicatedSessionChild;
+  readonly ready: Effect.Effect<void, MainFailure>;
 }
 /**
  * Injected browser, directory and keyring observations. Tests never launch the owner's Chrome.
@@ -27,11 +90,12 @@ export interface DedicatedSessionHost {
   readonly executable: () => string | null;
   readonly join: (...parts: ReadonlyArray<string>) => string;
   readonly keyring: () => "kwallet" | null;
-  readonly mkdir: (directory: string) => void;
+  readonly mkdir: (directory: string, options: DedicatedSessionMkdir) => void;
   readonly spawn: (
     executable: string,
-    args: ReadonlyArray<string>
-  ) => Effect.Effect<DedicatedSessionChild, MainFailure>;
+    args: ReadonlyArray<string>,
+    options: { readonly stdio: DedicatedSessionStdio }
+  ) => DedicatedSessionSpawn;
   readonly userData: string;
 }
 
@@ -74,20 +138,25 @@ export const dedicatedSessionLayer = (host: DedicatedSessionHost) =>
       }
       const folder = directory(platform);
       yield* Effect.try({
-        try: () => host.mkdir(folder),
+        try: () => host.mkdir(folder, { mode: 0o700, recursive: true }),
         catch: (original) => carry("open", original),
       });
       const previous = Option.getOrUndefined(MutableHashMap.get(children, platform));
       if (previous !== undefined && previous.running()) {
         return yield* carry("open", new Error("The dedicated login window is already open."));
       }
-      const child = yield* host.spawn(executable, [
-        `--user-data-dir=${folder}`,
-        "--no-first-run",
-        ...(host.keyring() === "kwallet" ? ["--password-store=kwallet"] : []),
-        platform === "x" ? "https://x.com/home" : "https://www.tiktok.com/",
-      ]);
-      MutableHashMap.set(children, platform, child);
+      const opened = host.spawn(
+        executable,
+        [
+          `--user-data-dir=${folder}`,
+          "--no-first-run",
+          ...(host.keyring() === "kwallet" ? ["--password-store=kwallet"] : []),
+          platform === "x" ? "https://x.com/home" : "https://www.tiktok.com/",
+        ],
+        { stdio: "ignore" }
+      );
+      yield* opened.ready;
+      MutableHashMap.set(children, platform, opened.child);
     });
     const cookieArgs = Effect.fn("DedicatedSession.cookieArgs")(function* (url: string) {
       const platform = siteOf(url);

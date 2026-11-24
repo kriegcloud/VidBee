@@ -78,7 +78,7 @@ export const browserCookiesLayer = (files: BrowserCookieFiles) =>
             )
         ),
       });
-    })
+    }).pipe(Effect.withSpan("BrowserCookies.layer"))
   );
 
 /**

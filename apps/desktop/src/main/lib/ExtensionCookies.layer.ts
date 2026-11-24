@@ -276,6 +276,7 @@ export const makeExtensionCookieHost = (deps: ExtensionCookieHostDeps) => {
   const waiters: Waiter[] = [];
   const jobWaiters: JobWaiter[] = [];
   const jobTokens: string[] = [];
+  let publishedBeforeWaiter = false;
   const legacyVariant = (source: ExtensionCookiePreference): "dev" | "store" | undefined => {
     if (sourceIdOf(deps.digest, deps.storeOrigin, source.browser) === source.id) return "store";
     if (sourceIdOf(deps.digest, deps.devOrigin, source.browser) === source.id) return "dev";
@@ -290,39 +291,39 @@ export const makeExtensionCookieHost = (deps: ExtensionCookieHostDeps) => {
       if (index >= 0) waiters.splice(index, 1);
       return Deferred.succeed(waiter.deferred, event).pipe(Effect.asVoid);
     });
-  const flushWaiters = (sessionToken: string, event: WaitEvent): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      for (let index = waiters.length - 1; index >= 0; index -= 1) {
-        const waiter = waiters[index];
-        if (waiter?.sessionToken !== sessionToken) continue;
-        yield* finish(waiter, event);
-      }
-    });
-  const fulfillJob = (id: string, cookies: ReadonlyArray<NetscapeCookieInput> | null): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const jobIndex = indexOf(jobs, (job) => job.id === id);
-      if (jobIndex >= 0) jobs.splice(jobIndex, 1);
-      const waiterIndex = jobTokens.indexOf(id);
-      const waiter = waiterIndex >= 0 ? jobWaiters[waiterIndex] : undefined;
-      if (waiter === undefined || waiterIndex < 0) return;
-      jobWaiters.splice(waiterIndex, 1);
-      jobTokens.splice(waiterIndex, 1);
-      if (waiter.settled) return;
-      waiter.settled = true;
-      yield* Deferred.succeed(waiter.deferred, cookies).pipe(Effect.asVoid);
-    });
-  const dropSession = (token: string): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const index = indexOf(sessions, (session) => session.token === token);
-      if (index >= 0) sessions.splice(index, 1);
-      yield* flushWaiters(token, { sites: [], type: "idle" });
-      for (const job of [...jobs]) if (job.sessionToken === token) yield* fulfillJob(job.id, null);
-    });
-  const pruneSessions = (): Effect.Effect<void> =>
-    Effect.gen(function* () {
-      const cutoff = deps.now() - EXTENSION_COOKIE_SESSION_TTL_MS;
-      for (const session of [...sessions]) if (session.lastSeenAt < cutoff) yield* dropSession(session.token);
-    });
+  const flushWaiters = Effect.fn("ExtensionCookies.flushWaiters")(function* (sessionToken: string, event: WaitEvent) {
+    if (event.type === "cookies") publishedBeforeWaiter = !jobTokens.includes(event.id);
+    for (let index = waiters.length - 1; index >= 0; index -= 1) {
+      const waiter = waiters[index];
+      if (waiter?.sessionToken !== sessionToken) continue;
+      yield* finish(waiter, event);
+    }
+  });
+  const fulfillJob = Effect.fn("ExtensionCookies.fulfillJob")(function* (
+    id: string,
+    cookies: ReadonlyArray<NetscapeCookieInput> | null
+  ) {
+    const jobIndex = indexOf(jobs, (job) => job.id === id);
+    if (jobIndex >= 0) jobs.splice(jobIndex, 1);
+    const waiterIndex = jobTokens.indexOf(id);
+    const waiter = waiterIndex >= 0 ? jobWaiters[waiterIndex] : undefined;
+    if (waiter === undefined || waiterIndex < 0) return;
+    jobWaiters.splice(waiterIndex, 1);
+    jobTokens.splice(waiterIndex, 1);
+    if (waiter.settled) return;
+    waiter.settled = true;
+    yield* Deferred.succeed(waiter.deferred, cookies).pipe(Effect.asVoid);
+  });
+  const dropSession = Effect.fn("ExtensionCookies.dropSession")(function* (token: string) {
+    const index = indexOf(sessions, (session) => session.token === token);
+    if (index >= 0) sessions.splice(index, 1);
+    yield* flushWaiters(token, { sites: [], type: "idle" });
+    for (const job of [...jobs]) if (job.sessionToken === token) yield* fulfillJob(job.id, null);
+  });
+  const pruneSessions = Effect.fn("ExtensionCookies.pruneSessions")(function* () {
+    const cutoff = deps.now() - EXTENSION_COOKIE_SESSION_TTL_MS;
+    for (const session of [...sessions]) if (session.lastSeenAt < cutoff) yield* dropSession(session.token);
+  });
   const connection = Effect.fn("ExtensionCookies.connection")(function* () {
     yield* pruneSessions();
     const sources = Arr.map(preferences(), (source) => {
@@ -458,66 +459,65 @@ export const makeExtensionCookieHost = (deps: ExtensionCookieHostDeps) => {
       yield* fulfillJob(id, null);
     }
   });
-  const admit = (origin: string, token: string, body: unknown): Effect.Effect<ExtensionHttpResult, MainFailure> =>
-    Effect.gen(function* () {
-      if (!deps.consumeToken(token, origin)) return json(401, { error: "Invalid start token" }, cors(origin));
-      const decoded = S.decodeUnknownResult(ConnectPayload)(body);
-      if (Result.isFailure(decoded) || !Arr.some(BROWSERS, (browser) => browser === decoded.success.browser)) {
-        return json(400, { error: "Invalid connect payload" }, cors(origin));
+  const admit = Effect.fn("ExtensionCookies.admit")(function* (origin: string, token: string, body: unknown) {
+    if (!deps.consumeToken(token, origin)) return json(401, { error: "Invalid start token" }, cors(origin));
+    const decoded = S.decodeUnknownResult(ConnectPayload)(body);
+    if (Result.isFailure(decoded) || !Arr.some(BROWSERS, (browser) => browser === decoded.success.browser)) {
+      return json(400, { error: "Invalid connect payload" }, cors(origin));
+    }
+    const payload = decoded.success;
+    if (payload.clientId !== undefined && !clientIdPattern.test(payload.clientId)) {
+      return json(400, { error: "Invalid connect payload" }, cors(origin));
+    }
+    const id = sourceIdOf(deps.digest, origin, payload.clientId ?? payload.browser);
+    const previous = firstOf(sessions, (session) => session.sourceId === id);
+    if (previous === undefined && sessions.length >= MAX_SESSIONS) {
+      return json(429, { error: "Too many extension sessions" }, cors(origin));
+    }
+    const sources = preferences();
+    const variant = origin === deps.storeOrigin ? "store" : "dev";
+    const connectedAt = deps.now();
+    const preference: ExtensionCookiePreference = {
+      browser: payload.browser,
+      id,
+      lastConnectedAt: connectedAt,
+      variant,
+    };
+    const existing = firstOf(sources, (source) => source.id === id);
+    const legacyId = sourceIdOf(deps.digest, origin, payload.browser);
+    const legacyIndex = payload.clientId === undefined ? -1 : indexOf(sources, (source) => source.id === legacyId);
+    const legacyConnected = Arr.some(sessions, (session) => session.sourceId === legacyId);
+    if (legacyIndex >= 0 && !legacyConnected) {
+      const index = existing === undefined ? legacyIndex : Math.min(legacyIndex, sources.indexOf(existing));
+      const merged = Arr.filter(sources, (source) => source.id !== legacyId && source.id !== id);
+      merged.splice(index, 0, preference);
+      deps.writeSources(merged);
+    } else if (existing !== undefined) {
+      deps.writeSources(Arr.map(sources, (source) => (source.id === id ? { ...source, ...preference } : source)));
+    } else {
+      const next = [...sources];
+      if (next.length >= MAX_SOURCES) {
+        const inactive = Option.getOrElse(
+          Arr.findLastIndex(next, (source) => !Arr.some(sessions, (session) => session.sourceId === source.id)),
+          () => -1
+        );
+        if (inactive >= 0) next.splice(inactive, 1);
       }
-      const payload = decoded.success;
-      if (payload.clientId !== undefined && !clientIdPattern.test(payload.clientId)) {
-        return json(400, { error: "Invalid connect payload" }, cors(origin));
-      }
-      const id = sourceIdOf(deps.digest, origin, payload.clientId ?? payload.browser);
-      const previous = firstOf(sessions, (session) => session.sourceId === id);
-      if (previous === undefined && sessions.length >= MAX_SESSIONS) {
-        return json(429, { error: "Too many extension sessions" }, cors(origin));
-      }
-      const sources = preferences();
-      const variant = origin === deps.storeOrigin ? "store" : "dev";
-      const connectedAt = deps.now();
-      const preference: ExtensionCookiePreference = {
-        browser: payload.browser,
-        id,
-        lastConnectedAt: connectedAt,
-        variant,
-      };
-      const existing = firstOf(sources, (source) => source.id === id);
-      const legacyId = sourceIdOf(deps.digest, origin, payload.browser);
-      const legacyIndex = payload.clientId === undefined ? -1 : indexOf(sources, (source) => source.id === legacyId);
-      const legacyConnected = Arr.some(sessions, (session) => session.sourceId === legacyId);
-      if (legacyIndex >= 0 && !legacyConnected) {
-        const index = existing === undefined ? legacyIndex : Math.min(legacyIndex, sources.indexOf(existing));
-        const merged = Arr.filter(sources, (source) => source.id !== legacyId && source.id !== id);
-        merged.splice(index, 0, preference);
-        deps.writeSources(merged);
-      } else if (existing !== undefined) {
-        deps.writeSources(Arr.map(sources, (source) => (source.id === id ? { ...source, ...preference } : source)));
-      } else {
-        const next = [...sources];
-        if (next.length >= MAX_SOURCES) {
-          const inactive = Option.getOrElse(
-            Arr.findLastIndex(next, (source) => !Arr.some(sessions, (session) => session.sourceId === source.id)),
-            () => -1
-          );
-          if (inactive >= 0) next.splice(inactive, 1);
-        }
-        deps.writeSources([...next, preference]);
-      }
-      if (previous !== undefined) yield* dropSession(previous.token);
-      const sessionToken = hex(deps.random(32));
-      sessions.push({
-        browser: payload.browser,
-        lastSeenAt: connectedAt,
-        origin,
-        sites: parseSites(payload.sites),
-        sourceId: id,
-        token: sessionToken,
-      });
-      deps.log(`extension-cookies: ${origin} connected as ${payload.browser}`);
-      return json(200, { expiresInMs: EXTENSION_COOKIE_SESSION_TTL_MS, session: sessionToken }, cors(origin));
+      deps.writeSources([...next, preference]);
+    }
+    if (previous !== undefined) yield* dropSession(previous.token);
+    const sessionToken = hex(deps.random(32));
+    sessions.push({
+      browser: payload.browser,
+      lastSeenAt: connectedAt,
+      origin,
+      sites: parseSites(payload.sites),
+      sourceId: id,
+      token: sessionToken,
     });
+    deps.log(`extension-cookies: ${origin} connected as ${payload.browser}`);
+    return json(200, { expiresInMs: EXTENSION_COOKIE_SESSION_TTL_MS, session: sessionToken }, cors(origin));
+  });
   const dispatch = Effect.fn("ExtensionCookies.dispatch")(function* (request: ExtensionHttpRequest) {
     if (request.origin === null) return json(403, { error: "Extension origin required" });
     const origin = request.origin;
@@ -614,7 +614,13 @@ export const makeExtensionCookieHost = (deps: ExtensionCookieHostDeps) => {
     const parsed = yield* S.decodeEffect(S.fromJsonString(S.Unknown))(new TextDecoder().decode(body)).pipe(
       Effect.mapError((error) => carry("fulfil", error))
     );
-    const session = sessions[0];
+    const jobId =
+      typeof parsed === "object" && parsed !== null && "id" in parsed && typeof parsed.id === "string"
+        ? parsed.id
+        : undefined;
+    const job = jobId === undefined ? undefined : firstOf(jobs, (candidate) => candidate.id === jobId);
+    const session =
+      job === undefined ? undefined : firstOf(sessions, (candidate) => candidate.token === job.sessionToken);
     const result = yield* dispatch({
       authorization: session === undefined ? "" : `Bearer ${session.token}`,
       body: parsed,
@@ -644,7 +650,7 @@ export const makeExtensionCookieHost = (deps: ExtensionCookieHostDeps) => {
       waitForCookies,
     })
   );
-  return { dispatch, layer };
+  return { dispatch, dropSession, layer, publishedBeforeWaiter: () => publishedBeforeWaiter };
 };
 
 /**

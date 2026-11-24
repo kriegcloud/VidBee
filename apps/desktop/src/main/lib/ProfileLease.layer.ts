@@ -71,5 +71,5 @@ export const profileLeaseLayer = Layer.effect(
     const run = <A, E>(url: string, body: Effect.Effect<A, E>): Effect.Effect<A, E> =>
       Effect.flatMap(admission.acquire(url), (release) => Effect.ensuring(body, release));
     return ProfileLease.of({ run });
-  })
+  }).pipe(Effect.withSpan("ProfileLease.layer"))
 );

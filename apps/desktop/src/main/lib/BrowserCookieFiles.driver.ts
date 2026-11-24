@@ -1,4 +1,34 @@
 import { parseBrowserCookiesSetting } from "@vidbee/downloader-core/browser-cookies-setting";
+import { $DesktopId } from "@vidbee/identity/packages";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
+
+const $I = $DesktopId.create("main/lib/BrowserCookieFiles.driver");
+
+/**
+ * Result of opening one cookie database. A denial is remembered when nothing else is readable.
+ *
+ * **Example** (Name the three probe results)
+ *
+ * ```ts
+ * import { CookieDatabaseProbe } from "./BrowserCookieFiles.driver.js"
+ * import * as S from "effect/Schema"
+ * S.is(CookieDatabaseProbe)("denied") // => true
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const CookieDatabaseProbe = LiteralKit(["denied", "missing", "ok"]).pipe(
+  $I.annoteSchema("CookieDatabaseProbe", { description: "Cookie database open result." })
+);
+/**
+ * Decoded cookie database probe.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type CookieDatabaseProbe = typeof CookieDatabaseProbe.Type;
+
 import {
   getBrowserCookieDatabaseName,
   getBrowserCookieDatabaseRelativeSegments,
@@ -35,7 +65,7 @@ export interface BrowserCookieFiles {
   readonly join: (...parts: ReadonlyArray<string>) => string;
   readonly listDirectories: (target: string) => ReadonlyArray<string>;
   readonly now: () => number;
-  readonly openRead: (target: string) => "denied" | "missing" | "ok";
+  readonly openRead: (target: string) => CookieDatabaseProbe;
   readonly platform: string;
   readonly readSample: (target: string) => { readonly head: Uint8Array; readonly size: number } | undefined;
   readonly readText: (target: string) => string | undefined;
@@ -94,11 +124,11 @@ const findFirefoxProfilePath = (files: BrowserCookieFiles, profilesDir: string):
  * @since 0.0.0
  */
 export const probeCookieDatabasePaths: {
-  (files: Pick<BrowserCookieFiles, "openRead">, cookieDbPaths: ReadonlyArray<string>): "denied" | "missing" | "ok";
-  (cookieDbPaths: ReadonlyArray<string>): (files: Pick<BrowserCookieFiles, "openRead">) => "denied" | "missing" | "ok";
+  (files: Pick<BrowserCookieFiles, "openRead">, cookieDbPaths: ReadonlyArray<string>): CookieDatabaseProbe;
+  (cookieDbPaths: ReadonlyArray<string>): (files: Pick<BrowserCookieFiles, "openRead">) => CookieDatabaseProbe;
 } = dual(
   2,
-  (files: Pick<BrowserCookieFiles, "openRead">, cookieDbPaths: ReadonlyArray<string>): "denied" | "missing" | "ok" => {
+  (files: Pick<BrowserCookieFiles, "openRead">, cookieDbPaths: ReadonlyArray<string>): CookieDatabaseProbe => {
     let sawPermissionDenied = false;
     for (const cookieDbPath of cookieDbPaths) {
       const probe = files.openRead(cookieDbPath);
