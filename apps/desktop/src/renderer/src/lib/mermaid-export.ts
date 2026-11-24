@@ -85,6 +85,29 @@ const renderMermaidExportEffect = Effect.fn("renderMermaidExportEffect")(functio
   return yield* encodeMermaidExport(payload, svg, source);
 });
 
+/**
+ * Run Mermaid SVG validation and return the schema failure tag when present.
+ *
+ * **Example** (Read an invalid-dimensions tag)
+ *
+ * ```ts
+ * import { runMermaidSvgValidationExit } from "./mermaid-export.js";
+ * import { InvalidMermaidDimensions } from "./MermaidExport.errors.js";
+ * const exit = await runMermaidSvgValidationExit({
+ *   theme: "light",
+ *   format: "png",
+ *   source: "graph TD",
+ * });
+ * const tag = exit.cause.reasons[0]?.error?._tag;
+ * exit._tag === "Failure" && tag === "InvalidMermaidDimensions"; // => true under fakes
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const runMermaidSvgValidationExit = (payload: MermaidExportPayload) =>
+  Effect.runPromiseExit(renderMermaidSvg(payload));
+
 /** Render with Desktop's Pele plugin and freeze the app palette for standalone image files. */
 export const renderMermaidExport = async (payload: MermaidExportPayload): Promise<MermaidExportImage> =>
   Effect.runPromise(

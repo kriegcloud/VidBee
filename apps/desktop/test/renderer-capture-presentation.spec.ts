@@ -25,6 +25,11 @@ import { SHARE_CAPTURE_READY_CHANNEL, SHARE_CAPTURE_RENDER_CHANNEL } from "../sr
 
 const root = process.cwd();
 const base = "f28d553c";
+const reactRuntime = require("react") as typeof import("react");
+const reactAct = reactRuntime.act.bind(reactRuntime);
+
+let bundleShareCaptureLive = false;
+let bundleShareCaptureSlowWait = false;
 
 const lane = new Set([
   "apps/desktop/src/renderer/src/lib/share-card-fill.ts",
@@ -60,9 +65,11 @@ const stubFor = (absolutePath: string, bundleEntry: string, importer?: string): 
     return "share-capture-card";
   }
   if (importer?.includes("ShareCapture.tsx") && relative.endsWith("capture-prompt-share.ts")) {
+    if (bundleShareCaptureSlowWait) return "capture-wait-slow";
     return "capture-wait-stub";
   }
   if (importer?.includes("ShareCapture.tsx") && relative.endsWith("share-image-layout.ts")) {
+    if (bundleShareCaptureLive) return undefined;
     return "capture-layout-stub";
   }
   if (relative.endsWith("TranscriptCaptionShareCard.tsx") && entryName === "TranscriptCaptionShareCard.tsx") {
@@ -135,6 +142,17 @@ const stubs: Record<string, string> = {
         "data-user-text": props.userText ?? "",
       });
   `,
+  "capture-wait-slow": `
+    exports.waitForShareCard = () =>
+      new Promise((resolve) => {
+        globalThis.__resolveShareCaptureWait = resolve;
+      });
+    exports.exportBaseFileName = (title) => (title && title.trim().length > 0 ? title.trim() : "vidbee-export");
+    exports.exportFileName = (title, ext) => \`\${exports.exportBaseFileName(title)}.\${String(ext || "png").replace(/^\\./, "")}\`;
+    exports.shareImageFileName = (title) => exports.exportFileName(title, "png");
+    exports.captureShareImageBlob = async () => new Blob([]);
+    exports.copyShareImageBlob = async () => undefined;
+  `,
   "capture-wait-stub": `
     exports.waitForShareCard = async () => undefined;
     exports.exportBaseFileName = (title) => (title && title.trim().length > 0 ? title.trim() : "vidbee-export");
@@ -149,13 +167,32 @@ const stubs: Record<string, string> = {
   `,
   "share-capture-card": `
     const React = require("react");
-    exports.AgentResponseShareCard = React.forwardRef((props, ref) =>
-      React.createElement(
-        "article",
-        { ref, "data-share-capture-card": "", style: { display: "block", width: 180, height: 96 } },
+    const measureBox = () => ({
+      width: 180.8,
+      height: 96.3,
+      top: 0,
+      left: 0,
+      right: 180.8,
+      bottom: 96.3,
+      x: 0,
+      y: 0,
+      toJSON: () => ({}),
+    });
+    exports.AgentResponseShareCard = ({ cardRef }) => {
+      const ref = (node) => {
+        if (node !== null) {
+          node.getBoundingClientRect = () => measureBox();
+          if (typeof cardRef === "object" && cardRef !== null && "current" in cardRef) {
+            cardRef.current = node;
+          }
+        }
+      };
+      return React.createElement(
+        "div",
+        { ref, "data-share-capture-card": "", style: { display: "block", width: "180.8px", height: "96.3px" } },
         "share-card"
-      )
-    );
+      );
+    };
   `,
   "chrome-model": `
     exports.shareCardShowsHeader = ({ cover, title, byline }) => Boolean(cover || title || byline);
@@ -217,12 +254,20 @@ const stubs: Record<string, string> = {
   `,
 };
 
+type BundleOptions = {
+  readonly shareCaptureLive?: boolean;
+  readonly shareCaptureSlowWait?: boolean;
+};
+
 const bundle = async (
   entry: string,
   era: "legacy" | "port",
   extension: "ts" | "tsx" = entry.endsWith(".tsx") ? "tsx" : "ts",
-  external: string[] = []
+  external: string[] = [],
+  options: BundleOptions = {}
 ): Promise<string> => {
+  bundleShareCaptureLive = options.shareCaptureLive === true;
+  bundleShareCaptureSlowWait = options.shareCaptureSlowWait === true;
   const built = await esbuild.build({
     absWorkingDir: root,
     stdin: {
@@ -248,6 +293,12 @@ const bundle = async (
         setup: (build) => {
           build.onResolve({ filter: /.*/ }, (args) => {
             if (args.kind === "entry-point") return null;
+            if (
+              entry.endsWith("ShareCapture.tsx") &&
+              (args.path.includes("AgentResponseShareCard") || args.path === "share-capture-card")
+            ) {
+              return { path: "share-capture-card", namespace: "stub" };
+            }
             if (args.path in stubs) return { path: args.path, namespace: "stub" };
             if (args.path.startsWith("~icons/")) return { path: "icon", namespace: "stub" };
             if (args.path === "@vidbee/ui/components/ai-provider-icon") {
@@ -395,6 +446,68 @@ const captureSandbox = (overrides: Record<string, unknown> = {}): Record<string,
   };
 };
 
+const withTextWalkerClientRects = <T>(run: () => T): T => {
+  const rectsForTextRange = () => {
+    const makeRect = (top: number, height: number) => ({
+      bottom: top + height,
+      height,
+      left: 0,
+      right: 140,
+      top,
+      width: 140,
+      x: 0,
+      y: top,
+      toJSON: () => ({}),
+    });
+    const rects = [makeRect(24, 16), makeRect(56, 14)];
+    return {
+      length: rects.length,
+      item: (index: number) => rects[index] ?? null,
+      [Symbol.iterator]: function* (): Iterator<DOMRect> {
+        for (const rect of rects) {
+          yield rect as DOMRect;
+        }
+      },
+    } as DOMRectList;
+  };
+  const rangeProto = dom.window.Range.prototype as Range & {
+    getClientRects?: () => DOMRectList;
+  };
+  const original = rangeProto.getClientRects?.bind(rangeProto);
+  rangeProto.getClientRects = rectsForTextRange;
+  try {
+    return run();
+  } finally {
+    if (original !== undefined) {
+      rangeProto.getClientRects = original;
+    } else {
+      delete rangeProto.getClientRects;
+    }
+  }
+};
+
+const buildTextWalkerLayoutRoot = (): HTMLElement => {
+  const rootEl = dom.document.createElement("article");
+  rootEl.style.width = "360px";
+  rootEl.style.height = "220px";
+  dom.document.body.appendChild(rootEl);
+  const paragraph = dom.document.createElement("p");
+  paragraph.appendChild(dom.document.createTextNode("Visible "));
+  const nested = dom.document.createElement("em");
+  nested.appendChild(dom.document.createTextNode("quoted"));
+  paragraph.appendChild(nested);
+  paragraph.appendChild(dom.document.createTextNode(" copy"));
+  rootEl.appendChild(paragraph);
+  const hidden = dom.document.createElement("span");
+  hidden.setAttribute("aria-hidden", "true");
+  hidden.textContent = "ignored";
+  rootEl.appendChild(hidden);
+  const footer = dom.document.createElement("footer");
+  footer.textContent = "footer";
+  rootEl.appendChild(footer);
+  return rootEl;
+};
+
 const buildPosterRoot = (): HTMLElement => {
   const rootEl = dom.document.createElement("article");
   rootEl.style.width = "540px";
@@ -444,14 +557,65 @@ module.exports.__markup = renderToStaticMarkup(${strictTree});`,
 
 type IpcSend = { channel: string; message: unknown };
 
+const flushBundledReact = async (context: vm.Context): Promise<void> => {
+  const pending = vm.runInContext(
+    `(() => {
+      const React = require("react");
+      return React.act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 0));
+      });
+    })()`,
+    context
+  );
+  await pending;
+};
+
+const dispatchShareCaptureRender = async (
+  context: vm.Context,
+  message: { requestId: number; payload: unknown },
+  options: { awaitEffects?: boolean } = {}
+): Promise<void> => {
+  (dom.window as { __shareRenderMessage?: { requestId: number; payload: unknown } }).__shareRenderMessage = message;
+  const effectSync =
+    options.awaitEffects === false
+      ? ""
+      : `await new Promise((resolve) => setTimeout(resolve, 0));
+        await new Promise((resolve) => setTimeout(resolve, 0));`;
+  const pending = vm.runInContext(
+    `(() => {
+      const React = require("react");
+      return React.act(async () => {
+        window.__shareCaptureOnRender?.(window.__shareRenderMessage);
+        ${effectSync}
+      });
+    })()`,
+    context
+  );
+  await pending;
+};
+
 const mountShareCapture = async (
-  era: "legacy" | "port"
-): Promise<{ sends: IpcSend[]; listeners: Map<string, (...args: unknown[]) => void> }> => {
+  era: "legacy" | "port",
+  options: BundleOptions = {}
+): Promise<{
+  sends: IpcSend[];
+  listeners: Map<string, (...args: unknown[]) => void>;
+  flushReact: () => Promise<void>;
+  dispatchRender: (
+    message: { requestId: number; payload: unknown },
+    options?: { awaitEffects?: boolean }
+  ) => Promise<void>;
+  context: vm.Context;
+  unmount: () => void;
+}> => {
   const sends: IpcSend[] = [];
   const listeners = new Map<string, (...args: unknown[]) => void>();
   const api = {
     on: (channel: string, handler: (...args: unknown[]) => void) => {
       listeners.set(channel, handler);
+      if (channel === SHARE_CAPTURE_RENDER_CHANNEL) {
+        (dom.window as { __shareCaptureOnRender?: (...args: unknown[]) => void }).__shareCaptureOnRender = handler;
+      }
       return handler;
     },
     send: (channel: string, message: unknown) => {
@@ -460,41 +624,108 @@ const mountShareCapture = async (
     removeListener: () => undefined,
   };
   Object.assign(dom.window, { api });
-  const code = await bundle("apps/desktop/src/renderer/src/pages/ShareCapture.tsx", era, "tsx", [
-    "react",
-    "react/jsx-runtime",
-    "react/jsx-dev-runtime",
-    "react-dom/client",
-  ]);
-  const module = load(code, {
+  const code = await bundle(
+    "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
+    era,
+    "tsx",
+    ["react", "react/jsx-runtime", "react/jsx-dev-runtime", "react-dom/client"],
+    options
+  );
+  const module = { exports: {} as Record<string, unknown> };
+  const context = vm.createContext({
+    module,
+    exports: module.exports,
     require,
     console,
     process,
     Error,
+    TypeError,
     window: dom.window,
     document: dom.document,
     HTMLElement: dom.HTMLElement,
+    globalThis: dom.window,
+    URL,
+    Math,
+    Date,
+    Map,
+    Set,
+    Promise,
+    AbortSignal,
+    AbortController,
+    TextEncoder,
+    TextDecoder,
     queueMicrotask,
     setTimeout,
     clearTimeout,
+    Buffer,
+    performance,
+    decodeURIComponent,
+    encodeURI,
+    NodeFilter: dom.NodeFilter,
+    DOMParser: dom.DOMParser,
+    SVGSVGElement: dom.SVGSVGElement,
     requestAnimationFrame: (callback: FrameRequestCallback) => {
       callback(0);
       return 0;
     },
+    cancelAnimationFrame: () => undefined,
+    Blob: globalThis.Blob,
   });
-  const host = dom.document.createElement("div");
-  dom.document.body.appendChild(host);
-  const root = createRoot(host);
-  const ShareCapturePage = module.ShareCapturePage as (
-    props: Record<string, never>
-  ) => ReturnType<typeof createElement>;
-  await act(async () => {
-    root.render(createElement(ShareCapturePage, {}));
+  vm.runInContext(code, context, { filename: "share-capture-bundle.cjs" });
+  await new Promise<void>((resolve) => {
+    queueMicrotask(() => resolve());
   });
-  await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
-  });
-  return { sends, listeners };
+  vm.runInContext(
+    `const React = require("react");
+const { createRoot } = require("react-dom/client");
+const host = document.createElement("div");
+document.body.appendChild(host);
+const root = createRoot(host);
+globalThis.__shareCaptureRoot = root;
+globalThis.__shareCaptureHost = host;
+const page = module.exports.ShareCapturePage;
+React.act(() => {
+  root.render(React.createElement(React.StrictMode, null, React.createElement(page, {})));
+});`,
+    context
+  );
+  await flushBundledReact(context);
+  return {
+    sends,
+    listeners,
+    flushReact: () => flushBundledReact(context),
+    dispatchRender: (message, options) => dispatchShareCaptureRender(context, message, options),
+    context,
+    unmount: () => {
+      vm.runInContext(
+        `globalThis.__shareCaptureRoot.unmount();
+document.body.removeChild(globalThis.__shareCaptureHost);`,
+        context
+      );
+    },
+  };
+};
+
+const waitForShareCaptureReady = async (
+  sends: IpcSend[],
+  baseline: number,
+  requestId: number,
+  flushReact?: () => Promise<void>
+): Promise<IpcSend> => {
+  for (let attempt = 0; attempt < 50; attempt += 1) {
+    const found = sends.find(
+      (entry, index) =>
+        index >= baseline &&
+        entry.channel === SHARE_CAPTURE_READY_CHANNEL &&
+        (entry.message as { requestId?: number }).requestId === requestId
+    );
+    if (found !== undefined) {
+      return found;
+    }
+    await flushReact?.();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+  }
+  throw new Error(`timed out waiting for ready ping requestId=${requestId}`);
 };
 
 const loadUiProviderIcon = async (): Promise<Record<string, unknown>> => {
@@ -543,6 +774,12 @@ Object.assign(globalThis, {
   },
 });
 
+Object.assign(globalThis, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
+Object.assign(dom.window, {
+  IS_REACT_ACT_ENVIRONMENT: true,
+});
 Object.assign(dom, {
   requestAnimationFrame: (callback: FrameRequestCallback) => {
     callback(0);
@@ -614,10 +851,11 @@ it("share fill color math matches legacy", async () => {
     );
   }
   const data = new Uint8ClampedArray([200, 120, 80, 255, 0, 0, 0, 0]);
-  assert.equal(
-    averageRgbaFill(data),
-    (fill.legacy.mixCoverFillColor as (r: number, g: number, b: number) => string)(200, 120, 80)
-  );
+  const legacyMix = fill.legacy.mixCoverFillColor as (r: number, g: number, b: number) => string;
+  const portMix = fill.port.mixCoverFillColor as (r: number, g: number, b: number) => string;
+  assert.equal(averageRgbaFill(data), legacyMix(200, 120, 80));
+  assert.equal(averageRgbaFill(data), portMix(200, 120, 80));
+  assert.notEqual(legacyMix(255, 255, 255), legacyMix(0, 0, 0));
 });
 
 it("gap centers match legacy ordering", () => {
@@ -629,16 +867,29 @@ it("gap centers match legacy ordering", () => {
   assert.deepEqual(gapCenters(bands, 40), [25, 37]);
 });
 
-it("share image layout sources measure text bands with bandForRect", () => {
-  const source = readFileSync(path.join(root, "apps/desktop/src/renderer/src/lib/share-image-layout.ts"), "utf8");
-  const matches = source.match(/bandForRect\(rect, box\.top, box\.height\)/g) ?? [];
-  assert.equal(matches.length >= 2, true);
-});
-
 it("mermaid export keeps InvalidMermaidSvg error copy", () => {
   const source = readFileSync(path.join(root, "apps/desktop/src/renderer/src/lib/mermaid-export.ts"), "utf8");
   assert.match(source, /InvalidMermaidSvg\.make\(\{ message: "Invalid Mermaid SVG" \}\)/);
   assert.equal((source.match(/"Invalid Mermaid SVG"/g) ?? []).length >= 3, true);
+});
+
+it("share image layout text walker bands match legacy", async () => {
+  const layout = {
+    legacy: load(await bundle("apps/desktop/src/renderer/src/lib/share-image-layout.ts", "legacy"), captureSandbox()),
+    port: load(await bundle("apps/desktop/src/renderer/src/lib/share-image-layout.ts", "port"), captureSandbox()),
+  };
+  const rootEl = buildTextWalkerLayoutRoot();
+  const legacy = withTextWalkerClientRects(() =>
+    (layout.legacy.measureShareImageLayout as (node: HTMLElement) => unknown)(rootEl)
+  );
+  const ported = withTextWalkerClientRects(() =>
+    (layout.port.measureShareImageLayout as (node: HTMLElement) => unknown)(rootEl)
+  );
+  same(legacy, ported);
+  const layoutRecord = legacy as { safeBreaks?: number[]; preferredBreaks?: number[] };
+  const breaks = layoutRecord.safeBreaks ?? layoutRecord.preferredBreaks ?? [];
+  assert.equal(breaks.length > 0, true);
+  dom.document.body.removeChild(rootEl);
 });
 
 it("share image layout matches on a synthetic poster", async () => {
@@ -740,6 +991,13 @@ it("pure capture lib rows match the pre-port modules", async () => {
       }
     }
   }
+  const fill = await pair("apps/desktop/src/renderer/src/lib/share-card-fill.ts");
+  const white = (fill.legacy.mixCoverFillColor as (r: number, g: number, b: number) => string)(255, 255, 255);
+  same(white, (fill.port.mixCoverFillColor as (r: number, g: number, b: number) => string)(255, 255, 255));
+  same(
+    (fill.legacy.mixCoverFillColor as (r: number, g: number, b: number) => string)(12, 84, 200),
+    (fill.port.mixCoverFillColor as (r: number, g: number, b: number) => string)(12, 84, 200)
+  );
   assert.equal(typeof share.legacy.waitForShareCard, "function");
   assert.equal(typeof share.port.waitForShareCard, "function");
 });
@@ -761,7 +1019,7 @@ it("renderMermaidExport keeps legacy error messages under fakes", async () => {
       label: "invalid-dimensions",
       install: (sandbox: Record<string, unknown>) => {
         const render = async () => ({
-          svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 0 0"></svg>',
+          svg: '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 0 0" width="0" height="0"></svg>',
         });
         dom.window.__mermaidRender = render;
         sandbox.__mermaidRender = render;
@@ -810,6 +1068,19 @@ it("renderMermaidExport keeps legacy error messages under fakes", async () => {
         }
       ),
     ]);
+    if (sample.label === "invalid-dimensions") {
+      const portSandbox = mermaidSandbox();
+      sample.install(portSandbox);
+      dom.document.body.replaceChildren();
+      const portApi = load(await bundle(entry, "port"), portSandbox);
+      const exit = await (
+        portApi.runMermaidSvgValidationExit as (value: typeof payload) => Promise<{ _tag: string; cause?: unknown }>
+      )(payload);
+      assert.equal(exit._tag, "Failure");
+      const reason = (exit.cause as { reasons?: Array<{ _tag: string; error?: { _tag: string } }> }).reasons?.[0];
+      assert.equal(reason?._tag, "Fail");
+      assert.equal(reason?.error?._tag, "InvalidMermaidDimensions");
+    }
   }
 });
 
@@ -916,7 +1187,7 @@ it("share capture IPC matches legacy pings and render flow", async () => {
 
   for (const era of ["legacy", "port"] as const) {
     dom.document.body.replaceChildren();
-    const { sends, listeners } = await mountShareCapture(era);
+    const { sends, listeners, flushReact, dispatchRender } = await mountShareCapture(era);
     assert.equal(sends.length >= 1, true);
     const initial = sends[0];
     assert.equal(initial !== undefined, true);
@@ -929,12 +1200,133 @@ it("share capture IPC matches legacy pings and render flow", async () => {
     }
     const onRender = listeners.get(SHARE_CAPTURE_RENDER_CHANNEL);
     assert.equal(typeof onRender, "function");
-    await act(async () => {
-      onRender?.({ requestId: 2, payload: shareCapturePayload });
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    });
+    await dispatchRender({ requestId: 2, payload: shareCapturePayload });
     assert.equal(listeners.has(SHARE_CAPTURE_RENDER_CHANNEL), true);
     assert.equal(listeners.has(MERMAID_EXPORT_CHANNEL), true);
+  }
+});
+
+it("share capture ready payload matches legacy after render", async () => {
+  const legacyReady: IpcSend[] = [];
+  const portReady: IpcSend[] = [];
+  for (const [era, readyLog] of [
+    ["legacy", legacyReady],
+    ["port", portReady],
+  ] as const) {
+    dom.document.body.replaceChildren();
+    const { sends, unmount, flushReact, dispatchRender } = await mountShareCapture(era, {
+      shareCaptureLive: true,
+    });
+    assert.equal(sends[0]?.channel, SHARE_CAPTURE_READY_CHANNEL);
+    const initial = sends[0]?.message as { requestId: number; width: number; height: number };
+    assert.equal(initial.requestId, 0);
+    assert.equal(initial.width, 0);
+    assert.equal(initial.height, 0);
+    const baseline = sends.length;
+    await dispatchRender({ requestId: 4, payload: shareCapturePayload });
+    const measured = await waitForShareCaptureReady(sends, baseline, 4, flushReact);
+    const message = measured.message as {
+      requestId: number;
+      width: number;
+      height: number;
+      layout?: unknown;
+    };
+    assert.equal(message.requestId, 4);
+    assert.equal(message.width, Math.ceil(180.8));
+    assert.equal(message.height, Math.ceil(96.3));
+    assert.equal(typeof message.layout, "object");
+    readyLog.push(measured);
+    unmount();
+  }
+  same(legacyReady[0]?.message, portReady[0]?.message);
+});
+
+it("ShareCapture cancels the in-flight ready ping without a late send", async () => {
+  for (const era of ["legacy", "port"] as const) {
+    dom.document.body.replaceChildren();
+    Object.assign(dom.window, { __resolveShareCaptureWait: undefined });
+    const { sends, dispatchRender, flushReact, context } = await mountShareCapture(era, {
+      shareCaptureSlowWait: true,
+    });
+    const baseline = sends.length;
+    (dom.window as { __shareRenderMessage?: { requestId: number; payload: unknown } }).__shareRenderMessage = {
+      requestId: 3,
+      payload: shareCapturePayload,
+    };
+    vm.runInContext(
+      `require("react").act(() => {
+        window.__shareCaptureOnRender?.(window.__shareRenderMessage);
+      });`,
+      context
+    );
+    vm.runInContext(
+      `require("react").act(() => {
+        globalThis.__shareCaptureRoot.unmount();
+      });`,
+      context
+    );
+    const resolveWait = (dom.window as { __resolveShareCaptureWait?: () => void }).__resolveShareCaptureWait;
+    resolveWait?.();
+    await flushReact();
+    const late = sends.find(
+      (entry, index) =>
+        index >= baseline &&
+        entry.channel === SHARE_CAPTURE_READY_CHANNEL &&
+        (entry.message as { requestId?: number }).requestId === 3
+    );
+    assert.equal(late, undefined);
+  }
+});
+
+it("useCoverFillColor ignores late fills after unmount", async () => {
+  let finishDecode: (() => void) | undefined;
+  class SlowDecodeImage extends dom.Image {
+    override complete = false;
+    override naturalWidth = 32;
+    override decode(): Promise<void> {
+      return new Promise((resolve) => {
+        finishDecode = () => {
+          this.complete = true;
+          resolve();
+        };
+      });
+    }
+  }
+  const cover = "https://example.com/cover.png";
+  const { createRoot: bundleCreateRoot } = require("react-dom/client") as typeof import("react-dom/client");
+  const runProbe = async (era: "legacy" | "port") => {
+    const sandbox = captureSandbox();
+    sandbox.Image = SlowDecodeImage;
+    const mod = load(
+      await bundle("apps/desktop/src/renderer/src/lib/share-card-fill.ts", era, "ts", ["react", "react/jsx-runtime"]),
+      sandbox
+    );
+    const useCoverFillColor = mod.useCoverFillColor as (src: string | null) => { color: string; ready: boolean };
+    const states: Array<{ ready: boolean; color: string }> = [];
+    const Probe = () => {
+      const fill = useCoverFillColor(cover);
+      states.push(fill);
+      return reactRuntime.createElement("div", { "data-ready": String(fill.ready), "data-color": fill.color });
+    };
+    const host = dom.document.createElement("div");
+    dom.document.body.appendChild(host);
+    const reactRoot = bundleCreateRoot(host);
+    await reactAct(async () => {
+      reactRoot.render(reactRuntime.createElement(reactRuntime.StrictMode, null, reactRuntime.createElement(Probe)));
+    });
+    const pending = states.at(-1)?.ready === false;
+    assert.equal(pending, true);
+    reactRoot.unmount();
+    dom.document.body.removeChild(host);
+    finishDecode?.();
+    await reactAct(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+    assert.equal(states.at(-1)?.ready, false);
+  };
+  for (const era of ["legacy", "port"] as const) {
+    finishDecode = undefined;
+    await runProbe(era);
   }
 });
 
@@ -1088,7 +1480,7 @@ it("renderMermaidExport encode failures reject like legacy", async () => {
   const previousMermaid = stubs["@vidbee/ui/lib/mermaid-export"];
   const previousStreamdown = stubs.streamdown;
   stubs["@vidbee/ui/lib/mermaid-export"] = "exports.prepareMermaidExport = (source, svg) => source ?? String(svg);";
-  stubs.streamdown = `exports.svgToRasterBlob = async () => { throw new Error("encode failed"); }`;
+  stubs.streamdown = `exports.svgToRasterBlob = async () => { throw new Error("Invalid Mermaid SVG"); }`;
   try {
     for (const era of ["legacy", "port"] as const) {
       const sandbox = mermaidSandbox({
@@ -1100,7 +1492,7 @@ it("renderMermaidExport encode failures reject like legacy", async () => {
         () => (api.renderMermaidExport as (value: typeof mermaidPayload) => Promise<unknown>)(mermaidPayload),
         (error: unknown) => {
           const message = error instanceof Error ? error.message : String(error);
-          return message === "Invalid Mermaid SVG" || (era === "legacy" && message === "encode failed");
+          return message === "Invalid Mermaid SVG";
         }
       );
     }
