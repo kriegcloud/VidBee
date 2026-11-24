@@ -3680,6 +3680,11 @@
       },
       "producer": [
         {
+          "path": "apps/desktop/src/main/lib/DesktopCapture.layer.ts",
+          "line": 504,
+          "kind": "send"
+        },
+        {
           "path": "apps/desktop/src/main/lib/share-capture-window.ts",
           "line": 494,
           "kind": "send"
