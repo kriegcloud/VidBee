@@ -1,16 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ipcServices } from '../lib/ipc'
 import type { LocalPosterInput } from '../lib/local-poster-input'
-import {
-  bindRendererDownloads as bindRendererDownloadsRegistration,
-  documentRendererDownloadClients as documentRendererDownloadClientsRegistration,
-  releaseRendererDownloads as releaseRendererDownloadsRegistration,
-  rendererDownloadClients
-} from './renderer-download-clients'
-
-export const bindRendererDownloads = bindRendererDownloadsRegistration
-export const releaseRendererDownloads = releaseRendererDownloadsRegistration
-export const documentRendererDownloadClients = documentRendererDownloadClientsRegistration
+import { rendererDownloadClients } from './renderer-download-clients'
 
 /**
  * Poster rendered from the media a task saved. gallery-dl routes (OnlyFans,

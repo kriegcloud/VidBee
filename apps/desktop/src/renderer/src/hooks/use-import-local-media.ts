@@ -10,16 +10,7 @@ import { pickAndImportLocalMedia } from '../lib/pick-local-media'
 import { addHistoryRecordAtom } from '../store/downloads'
 import { loadTranscriptMapAtom } from '../store/transcripts'
 import { importApplicationSteps, shouldRequestImport } from './RendererDownload.program'
-import {
-  bindRendererDownloads as bindRendererDownloadsRegistration,
-  documentRendererDownloadClients as documentRendererDownloadClientsRegistration,
-  releaseRendererDownloads as releaseRendererDownloadsRegistration,
-  rendererDownloadClients
-} from './renderer-download-clients'
-
-export const bindRendererDownloads = bindRendererDownloadsRegistration
-export const releaseRendererDownloads = releaseRendererDownloadsRegistration
-export const documentRendererDownloadClients = documentRendererDownloadClientsRegistration
+import { rendererDownloadClients } from './renderer-download-clients'
 
 interface ImportedLocalMedia {
   downloadId: string

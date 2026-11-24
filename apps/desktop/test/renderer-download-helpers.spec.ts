@@ -957,6 +957,7 @@ it("unbound hooks match pre-port ipc calls, including StrictMode, rejection and 
     },
   };
   const sandbox = {
+    __vidbeeRendererDownloadClients: {},
     __logs: logs,
     __toasts: toasts,
     __documentTouches: documentTouches,
@@ -1150,9 +1151,11 @@ it("unbound hooks match pre-port ipc calls, including StrictMode, rejection and 
 
   const runBoundHistory = async (values: unknown[]) => {
     const boundReact = createTrackingReact(sandbox.__store, setters, async () => undefined);
+    const clientsEntry = "apps/desktop/src/renderer/src/hooks/renderer-download-clients.ts";
+    const clientApi = load(await bundle(clientsEntry, "port"), { ...sandbox, __react: boundReact });
     const boundApi = load(await bundle(history, "port"), { ...sandbox, __react: boundReact });
-    (boundApi.bindRendererDownloads as (clients: unknown) => void)(
-      (boundApi.documentRendererDownloadClients as () => unknown)()
+    (clientApi.bindRendererDownloadClients as (clients: unknown) => void)(
+      (clientApi.documentRendererDownloadClients as () => unknown)()
     );
     trace.length = 0;
     replaced.length = 0;

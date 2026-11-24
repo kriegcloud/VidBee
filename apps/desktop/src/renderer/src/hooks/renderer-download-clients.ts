@@ -12,7 +12,7 @@ import {
 } from './RendererDownload.program'
 
 /**
- * Document adapters the hooks use only after `bindRendererDownloads`.
+ * Document adapters the hooks use only after `bindRendererDownloadClients`.
  * Production never calls that registration, and this module does not read
  * `window.vidbeeRpc`. Lane I's service bind is the caller once it lands.
  */
@@ -27,20 +27,33 @@ export interface RendererDownloadClients {
   readonly importLocal: (paths: readonly string[]) => Promise<unknown>
 }
 
-let registration: RendererDownloadClients | undefined
+const isRegistrationSlot = (value: unknown): value is { current?: RendererDownloadClients } =>
+  typeof value === 'object' && value !== null
+
+const registrationSlot = (): { current?: RendererDownloadClients } => {
+  const key = '__vidbeeRendererDownloadClients'
+  const slot = Reflect.get(globalThis, key)
+  if (!isRegistrationSlot(slot)) {
+    const next: { current?: RendererDownloadClients } = {}
+    Reflect.set(globalThis, key, next)
+    return next
+  }
+  return slot
+}
 
 /** Register the document adapters. Production does not call this. */
-export const bindRendererDownloads = (clients: RendererDownloadClients): void => {
-  registration = clients
+export const bindRendererDownloadClients = (clients: RendererDownloadClients): void => {
+  registrationSlot().current = clients
 }
 
 /** Drop the document adapters. The hooks return to the IPC calls. */
-export const releaseRendererDownloads = (): void => {
-  registration = undefined
+export const releaseRendererDownloadClients = (): void => {
+  registrationSlot().current = undefined
 }
 
 /** The explicit registration, or `undefined` while the hooks stay on IPC. */
-export const rendererDownloadClients = (): RendererDownloadClients | undefined => registration
+export const rendererDownloadClients = (): RendererDownloadClients | undefined =>
+  registrationSlot().current
 
 /**
  * A non-array history payload is thrown as itself.
@@ -69,23 +82,23 @@ export const loadHistoryRecords = (): Promise<DownloadHistoryItem[]> =>
 
 /** Resolve one remote thumbnail URL through the document client. */
 export const loadThumbnailPathForHook = (url: string): Promise<string | null> =>
-  run(loadThumbnailPath(url)) as Promise<string | null>
+  run(loadThumbnailPath(url))
 
 /** Render a poster from a saved file or collection directory. */
 export const loadLocalPosterForHook = (input: {
   filePath: string | null
   directory: string | null
-}): Promise<string | null> => run(loadLocalPoster(input)) as Promise<string | null>
+}): Promise<string | null> => run(loadLocalPoster(input))
 
 /** Open the native media file picker through the document client. */
 export const selectMediaFilesForHook = (): Promise<string[]> =>
-  run(selectMediaFilesEffect()) as Promise<string[]>
+  run(selectMediaFilesEffect()).then((paths) => [...paths])
 
 /** Import local media paths through the document client. */
 export const importLocalPathsForHook = (paths: readonly string[]): Promise<unknown> =>
   run(importLocalMedia(paths))
 
-/** The document adapters passed to `bindRendererDownloads` by a test or by lane I. */
+/** The document adapters passed to `bindRendererDownloadClients` by a test or by lane I. */
 export const documentRendererDownloadClients = (): RendererDownloadClients => ({
   loadHistory: () => loadHistoryRecords(),
   thumbnailPath: (url) => loadThumbnailPathForHook(url ?? ''),

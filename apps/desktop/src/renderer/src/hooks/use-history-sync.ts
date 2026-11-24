@@ -3,21 +3,12 @@ import { useEffect } from 'react'
 import { ipcServices } from '../lib/ipc'
 import { logger } from '../lib/logger'
 import { replaceHistoryRecordsAtom } from '../store/downloads'
-import {
-  bindRendererDownloads as bindRendererDownloadsRegistration,
-  documentRendererDownloadClients as documentRendererDownloadClientsRegistration,
-  releaseRendererDownloads as releaseRendererDownloadsRegistration,
-  rendererDownloadClients
-} from './renderer-download-clients'
-
-export const bindRendererDownloads = bindRendererDownloadsRegistration
-export const releaseRendererDownloads = releaseRendererDownloadsRegistration
-export const documentRendererDownloadClients = documentRendererDownloadClientsRegistration
+import { rendererDownloadClients } from './renderer-download-clients'
 
 /**
  * Load the main-process history once. Later terminal rows arrive through download events.
  * Unbound, this is `ipcServices.history.getHistory()`. The document client runs only after
- * `bindRendererDownloads`.
+ * `bindRendererDownloadClients`.
  */
 export function useHistorySync() {
   const replaceHistory = useSetAtom(replaceHistoryRecordsAtom)

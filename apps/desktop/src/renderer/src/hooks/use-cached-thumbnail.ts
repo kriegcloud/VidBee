@@ -3,16 +3,7 @@ import { useEffect, useState } from 'react'
 import { ipcServices } from '../lib/ipc'
 import { logger } from '../lib/logger'
 import { classifyThumbnailUrl } from './RendererDownload.program'
-import {
-  bindRendererDownloads as bindRendererDownloadsRegistration,
-  documentRendererDownloadClients as documentRendererDownloadClientsRegistration,
-  releaseRendererDownloads as releaseRendererDownloadsRegistration,
-  rendererDownloadClients
-} from './renderer-download-clients'
-
-export const bindRendererDownloads = bindRendererDownloadsRegistration
-export const releaseRendererDownloads = releaseRendererDownloadsRegistration
-export const documentRendererDownloadClients = documentRendererDownloadClientsRegistration
+import { rendererDownloadClients } from './renderer-download-clients'
 
 /**
  * Resolve a thumbnail to a renderer-safe local URL via the main-process cache.

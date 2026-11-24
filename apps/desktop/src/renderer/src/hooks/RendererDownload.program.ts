@@ -13,11 +13,25 @@ import { readHistory } from "../store/History.atoms.js";
 import { TranscriptRpcs } from "../transport/census/Transcript.rpc.js";
 import { DocumentDelivery } from "../transport/DocumentDelivery.service.js";
 import { DesktopRpcClient } from "../transport/ElectronRpcClient.layer.js";
+import { RpcArray } from "../transport/RpcField.model.js";
+import { RpcObserved } from "../transport/RpcObservation.model.js";
 import type { Scope } from "effect/Scope";
 import type { AcknowledgementFailure } from "../store/Downloads.atoms.js";
 import type { Cut, Token } from "../transport/DocumentDelivery.model.js";
 
 type HistoryServices = DesktopRpcClient | Scope;
+
+/** Success channel for `Thumbnail.GetThumbnailPath` (frozen RPC contract). */
+const ThumbnailPathSuccess = S.NullOr(S.String).pipe(RpcObserved);
+
+/** Success channel for `Thumbnail.GetLocalPoster`. */
+const LocalPosterPathSuccess = S.NullOr(S.String).pipe(RpcObserved);
+
+/** Success channel for `Files.SelectMediaFiles`. */
+const SelectMediaFilesSuccess = RpcArray(S.String).pipe(RpcObserved);
+
+const decodeCommandSuccess = <C extends S.Constraint>(schema: C, value: unknown) =>
+  S.decodeEffect(schema)(value).pipe(Effect.mapError((error) => acknowledgementFailure(error)));
 
 /**
  * Names the thumbnail read the history rows issue.
@@ -446,13 +460,14 @@ export const loadHistoryFromDocument = Effect.fn("HistorySync.load")(function* (
 export const loadThumbnailPath = Effect.fn("Thumbnail.loadPath")(function* (url: string) {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(ThumbnailRpcs);
-  return yield* Effect.provideService(
+  const raw = yield* Effect.provideService(
     acknowledgeCommand(
       client["Thumbnail.GetThumbnailPath"]({ url }).pipe(Effect.mapError((error) => acknowledgementFailure(error)))
     ),
     DocumentDelivery,
     transport.delivery
   );
+  return yield* decodeCommandSuccess(ThumbnailPathSuccess, raw);
 });
 
 /**
@@ -479,13 +494,14 @@ export const loadLocalPoster = Effect.fn("Thumbnail.loadPoster")(function* (inpu
     filePath: { _tag: "RpcValue", value: input.filePath },
     directory: { _tag: "RpcValue", value: input.directory },
   }).pipe(Effect.mapError((error) => acknowledgementFailure(error)));
-  return yield* Effect.provideService(
+  const raw = yield* Effect.provideService(
     acknowledgeCommand(
       client["Thumbnail.GetLocalPoster"]({ request }).pipe(Effect.mapError((error) => acknowledgementFailure(error)))
     ),
     DocumentDelivery,
     transport.delivery
   );
+  return yield* decodeCommandSuccess(LocalPosterPathSuccess, raw);
 });
 
 /**
@@ -505,13 +521,14 @@ export const loadLocalPoster = Effect.fn("Thumbnail.loadPoster")(function* (inpu
 export const selectMediaFiles = Effect.fn("Files.selectMedia")(function* () {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(FilesRpcs);
-  return yield* Effect.provideService(
+  const raw = yield* Effect.provideService(
     acknowledgeCommand(
       client["Files.SelectMediaFiles"]().pipe(Effect.mapError((error) => acknowledgementFailure(error)))
     ),
     DocumentDelivery,
     transport.delivery
   );
+  return yield* decodeCommandSuccess(SelectMediaFilesSuccess, raw);
 });
 
 /**

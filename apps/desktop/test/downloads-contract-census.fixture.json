@@ -1908,7 +1908,7 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 423,
+          "line": 437,
           "kind": "invoke"
         },
         {
@@ -1997,7 +1997,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/hooks/use-history-sync.ts",
-          "line": 31,
+          "line": 22,
           "kind": "invoke"
         },
         {
@@ -2324,12 +2324,12 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 451,
+          "line": 465,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/hooks/use-cached-thumbnail.ts",
-          "line": 45,
+          "line": 36,
           "kind": "invoke"
         },
         {
@@ -2368,12 +2368,12 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 484,
+          "line": 499,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/hooks/use-local-poster.ts",
-          "line": 39,
+          "line": 30,
           "kind": "invoke"
         },
         {
@@ -2720,12 +2720,12 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
-          "line": 510,
+          "line": 526,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/hooks/use-import-local-media.ts",
-          "line": 117,
+          "line": 108,
           "kind": "invoke"
         },
         {
