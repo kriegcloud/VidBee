@@ -87,6 +87,13 @@ const LegacyReportSchema = Schema.Struct({
     })
   ),
   spacedDir: Schema.String,
+  whitespaceDir: Schema.String,
+  tabDir: Schema.String,
+  powerCycle: JsonTrace,
+  applyConcurrency: Schema.Struct({
+    value: Schema.Literal(true),
+    rejected: Schema.Array(LegacyErrorSchema),
+  }),
   starts: JsonTrace,
   stops: JsonTrace,
   waiting: OutcomeSchema,
@@ -161,6 +168,7 @@ interface HarnessExtra {
   readonly downloadPath?: string;
   readonly exclusion?: boolean;
   readonly immediate?: boolean;
+  readonly powerCycle?: boolean;
   readonly restart?: boolean;
   readonly stops?: boolean;
   readonly waiting?: boolean;
@@ -364,6 +372,45 @@ const harness = Effect.fn("DesktopQueueHost.harness")(function* (
   );
   const body = Effect.gen(function* () {
     const host = yield* DesktopQueueHost;
+    if (extra?.powerCycle === true) {
+      const startFiber = yield* Effect.forkChild(host.start);
+      let spins = 0;
+      let enteredNow = yield* Deferred.isDone(entered);
+      while (spins < 40 && !enteredNow) {
+        yield* Effect.yieldNow;
+        spins += 1;
+        enteredNow = yield* Deferred.isDone(entered);
+      }
+      expect(enteredNow).toBe(true);
+      yield* Deferred.succeed(gate, undefined);
+      yield* Fiber.join(startFiber);
+      yield* host.stop;
+      yield* host.start;
+      yield* host.stop;
+      const persistent = yield* host.persistent;
+      const path = yield* host.dbPath;
+      const first = yield* host.queue;
+      const dir = yield* host.downloadDir;
+      const power = Arr.filter(trace, (event) => event[0] === "power-start" || event[0] === "power-stop");
+      yield* host.dispose;
+      expect(Arr.filter(trace, (event) => event[0] === "power-start" || event[0] === "power-stop")).toEqual(power);
+      return {
+        trace: trace.slice(),
+        host,
+        persistent,
+        path,
+        first,
+        dir,
+        stops: [],
+        starts: [],
+        immediate: undefined,
+        waiting: undefined,
+        disposedUseFailed: false,
+        exclusion: [],
+        owners: owners.slice(),
+        power,
+      };
+    }
     const view = yield* DesktopQueueView;
     const first = yield* host.queue;
     const second = yield* host.queue;
@@ -508,6 +555,7 @@ const harness = Effect.fn("DesktopQueueHost.harness")(function* (
       yield* host.dispose;
       const again = yield* host.queue.pipe(Effect.exit);
       disposedUseFailed = Exit.isFailure(again);
+      expect(Arr.filter(trace, (event) => event[0] === "owned-closed").length).toBe(1);
     }
     const persistent = yield* host.persistent;
     const path = yield* host.dbPath;
@@ -588,6 +636,22 @@ it.effect("cap zero falls back to 4 and download directories keep today's string
     expect(zero.dir).toBe(legacy.spacedDir);
     const blank = yield* harness("persistent", 3, caps, { downloadPath: "" });
     expect(blank.dir).toBe(legacy.blankDir);
+    const whitespace = yield* harness("persistent", 3, caps, { downloadPath: "   " });
+    expect(whitespace.dir).toBe(legacy.whitespaceDir);
+    const tab = yield* harness("persistent", 3, caps, { downloadPath: "\t\n" });
+    expect(tab.dir).toBe(legacy.tabDir);
+  })
+);
+
+it.effect("power save guard runs once per stop cycle", () =>
+  Effect.gen(function* () {
+    const legacy = yield* readLegacy();
+    const noop = Layer.succeed(DesktopQueueCaps, {
+      construction: Effect.fn("DesktopQueueHost.noopConstruction")(function* () {}),
+      restore: Effect.fn("DesktopQueueHost.noopRestore")(function* () {}),
+    });
+    const actual = yield* harness("persistent", 3, noop, { powerCycle: true });
+    expect(actual.power).toEqual(legacy.powerCycle);
   })
 );
 
@@ -665,6 +729,29 @@ it.effect(
       expect(node.plainBegin).toBe(false);
     }),
   20000
+);
+
+it.effect("applyConcurrency swallows cap failures like legacy void", () =>
+  Effect.gen(function* () {
+    const legacy = yield* readLegacy();
+    let constructionCalls = 0;
+    const failingCaps = Layer.succeed(DesktopQueueCaps, {
+      construction: Effect.fn("DesktopQueueHost.failConstruction")(function* () {
+        constructionCalls += 1;
+        if (constructionCalls > 1) {
+          const original = new Error("setMaxPerGroup sentinel");
+          return yield* failure("group", original);
+        }
+      }),
+      restore: Effect.fn("DesktopQueueHost.noopRestore")(function* () {}),
+    });
+    const actual = yield* harness("memory", 3, failingCaps);
+    const exit = yield* actual.host.applyConcurrency.pipe(Effect.exit);
+    expect(legacy.applyConcurrency.value).toBe(true);
+    expect(Exit.isSuccess(exit)).toBe(true);
+    const rejected = legacy.applyConcurrency.rejected[0];
+    expect(rejected?.message).toBe("setMaxPerGroup sentinel");
+  })
 );
 
 it.effect("it.effect executes the generator body", () => Effect.sync(() => expect(1).toBe(1)));

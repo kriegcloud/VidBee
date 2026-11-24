@@ -12,6 +12,46 @@ const spaced = hostHarness(undefined, 'persistent')
 const blank = hostHarness(undefined, 'persistent', (key) =>
   key === 'downloadPath' ? '' : key === 'maxConcurrentDownloads' ? 3 : 2
 )
+const whitespace = hostHarness(undefined, 'persistent', (key) =>
+  key === 'downloadPath' ? '   ' : key === 'maxConcurrentDownloads' ? 3 : 2
+)
+const tabNewline = hostHarness(undefined, 'persistent', (key) =>
+  key === 'downloadPath' ? '\t\n' : key === 'maxConcurrentDownloads' ? 3 : 2
+)
+const powerCycleHost = hostHarness(undefined, 'persistent')
+powerCycleHost.gate.resolve()
+await powerCycleHost.api.startDesktopTaskQueue()
+await powerCycleHost.api.stopDesktopTaskQueue()
+await powerCycleHost.api.startDesktopTaskQueue()
+await powerCycleHost.api.stopDesktopTaskQueue()
+const powerCycle = powerCycleHost.trace.filter(
+  (event) => event[0] === 'power-start' || event[0] === 'power-stop'
+)
+const concurrencyHost = hostHarness(undefined, 'persistent')
+const concurrencyQueue = concurrencyHost.api.getDesktopTaskQueue()
+const originalSetMax = concurrencyQueue.setMaxPerGroup.bind(concurrencyQueue)
+concurrencyQueue.setMaxPerGroup = async (group, maximum) => {
+  if (group === 'conversion') {
+    return Promise.reject(new Error('setMaxPerGroup sentinel'))
+  }
+  return originalSetMax(group, maximum)
+}
+const concurrencyRejections = []
+const onRejection = (reason) => {
+  concurrencyRejections.push(reason)
+}
+process.on('unhandledRejection', onRejection)
+concurrencyHost.api.applyDesktopQueueConcurrency()
+await new Promise((resolve) => setTimeout(resolve, 0))
+process.off('unhandledRejection', onRejection)
+const applyOutcome = {
+  value: true,
+  rejected: concurrencyRejections.map((reason) =>
+    reason instanceof Error
+      ? { name: reason.name, message: reason.message }
+      : { name: 'Error', message: String(reason) }
+  )
+}
 const profiles = hostHarness(undefined, 'persistent')
 profiles.api.getDesktopTaskQueue()
 profiles.api.getDesktopInstagramProfileInspector()
@@ -37,6 +77,10 @@ process.stdout.write(
     cap: constructed?.[1] ?? null,
     spacedDir: spaced.api.resolveDesktopDownloadDir(),
     blankDir: blank.api.resolveDesktopDownloadDir(),
+    whitespaceDir: whitespace.api.resolveDesktopDownloadDir(),
+    tabDir: tabNewline.api.resolveDesktopDownloadDir(),
+    powerCycle,
+    applyConcurrency: applyOutcome,
     stops: profiles.trace.filter(
       (event) => event[0] === 'instagram-stop' || event[0] === 'profile-stop'
     ),

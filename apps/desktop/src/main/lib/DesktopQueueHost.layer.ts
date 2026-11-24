@@ -211,13 +211,16 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
   let disposed = false;
   let persistentFlag = false;
   let dbPathValue: string | null = null;
+  const note = (event: QueueTraceEvent) => observation.event(event);
   const closeOwned = Effect.fn("DesktopQueueHost.closeOwned")(function* () {
     const scope = owned;
     owned = undefined;
-    if (scope !== undefined) yield* Scope.close(scope, Exit.void);
+    if (scope !== undefined) {
+      yield* Scope.close(scope, Exit.void);
+      yield* note(["owned-closed"]);
+    }
   });
   yield* Effect.addFinalizer(() => closeOwned());
-  const note = (event: QueueTraceEvent) => observation.event(event);
   const profile = Effect.fn("DesktopQueueHost.profile")(function* (
     key: string,
     load: Effect.Effect<DedicatedProfileOwner, MainFailure>
