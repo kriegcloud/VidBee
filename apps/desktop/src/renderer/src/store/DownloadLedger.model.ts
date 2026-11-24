@@ -3,6 +3,7 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { dual } from "effect/Function";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as O from "effect/Option";
+import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 
 const $Ledger = $DesktopId.create("renderer/src/store/DownloadLedger.model");
@@ -70,31 +71,93 @@ export interface DownloadSnapshot {
 }
 
 /**
- * Live overlay kept off the structural row.
+ * Known progress fields. `indeterminate` is accepted and then dropped by the legacy merge. Values stay unknown until this schema decodes them, so a string percent and a numeric speed are kept.
  *
- * @category models
+ * **Example** (Keep a string percent)
+ *
+ * ```ts
+ * import { DownloadLiveProgress } from "./DownloadLedger.model.js"
+ * import * as S from "effect/Schema"
+ * import * as Result from "effect/Result"
+ * export const decoded = S.decodeResult(DownloadLiveProgress)({ percent: "12" });
+ * Result.isSuccess(decoded) // => true
+ * ```
+ *
+ * @category schemas
  * @since 0.0.0
  */
-export interface DownloadLivePatch {
-  progress?: DownloadLiveProgress;
-  speed?: string;
-  ytDlpLog?: string;
-}
+export const DownloadLiveProgress = S.Struct({
+  currentSpeed: S.Unknown.pipe(S.optional),
+  downloaded: S.Unknown.pipe(S.optional),
+  eta: S.Unknown.pipe(S.optional),
+  indeterminate: S.Unknown.pipe(S.optional),
+  percent: S.Unknown.pipe(S.optional),
+  total: S.Unknown.pipe(S.optional),
+}).pipe(
+  $Ledger.annoteSchema("DownloadLiveProgress", {
+    description: "Known progress fields kept off the structural download row.",
+  })
+);
+/**
+ * Decoded live progress.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type DownloadLiveProgress = typeof DownloadLiveProgress.Type;
 
 /**
- * Known progress fields. `indeterminate` is accepted and then dropped by the legacy merge.
+ * Live overlay kept off the structural row. Both the unbound split and the bound projection decode with this schema.
  *
- * @category models
+ * **Example** (Keep an empty speed)
+ *
+ * ```ts
+ * import { DownloadLivePatch } from "./DownloadLedger.model.js"
+ * import * as S from "effect/Schema"
+ * import * as Result from "effect/Result"
+ * export const decoded = S.decodeResult(DownloadLivePatch)({ speed: "" });
+ * Result.isSuccess(decoded) // => true
+ * ```
+ *
+ * @category schemas
  * @since 0.0.0
  */
-export interface DownloadLiveProgress {
-  currentSpeed?: string;
-  downloaded?: string;
-  eta?: string;
-  indeterminate?: boolean;
-  percent?: number;
-  total?: string;
-}
+export const DownloadLivePatch = S.Struct({
+  progress: DownloadLiveProgress.pipe(S.optional),
+  speed: S.NullOr(S.String).pipe(S.optional),
+  ytDlpLog: S.NullOr(S.String).pipe(S.optional),
+}).pipe(
+  $Ledger.annoteSchema("DownloadLivePatch", {
+    description: "Live overlay kept off the structural download row.",
+  })
+);
+/**
+ * Decoded live overlay.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type DownloadLivePatch = typeof DownloadLivePatch.Type;
+
+/**
+ * Decode one live overlay. The unbound split and the bound projection both call this.
+ *
+ * **Example** (Drop a value that is not a record)
+ *
+ * ```ts
+ * import { carryLivePatch } from "./DownloadLedger.model.js"
+ * export const empty = carryLivePatch("speed");
+ * empty.speed // => undefined
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const carryLivePatch = (value: unknown): DownloadLivePatch => {
+  const decoded = S.decodeUnknownResult(DownloadLivePatch)(value);
+  if (Result.isFailure(decoded)) return {};
+  return decoded.success;
+};
 
 /**
  * Tells the Jotai projection which maps changed. `playlist` is omitted when playlist cleanup must not run, and when present it is the same array the caller passed.
@@ -269,13 +332,22 @@ const toHistoryRecord = (item: DownloadSnapshot): DownloadSnapshot => ({
 const livePatchHasFields = (patch: DownloadLivePatch): boolean =>
   patch.progress !== undefined || patch.speed !== undefined || patch.ytDlpLog !== undefined;
 
+interface MutableLiveProgress {
+  currentSpeed?: unknown;
+  downloaded?: unknown;
+  eta?: unknown;
+  indeterminate?: unknown;
+  percent?: unknown;
+  total?: unknown;
+}
+
 const mergeProgress = (
   current: DownloadLiveProgress | undefined,
   incoming: DownloadLiveProgress | undefined,
   keepIndeterminate: boolean
 ): DownloadLiveProgress | undefined => {
   if (incoming === undefined) return current;
-  const next: DownloadLiveProgress = { percent: current?.percent ?? 0 };
+  const next: MutableLiveProgress = { percent: current?.percent ?? 0 };
   if (current?.currentSpeed !== undefined) next.currentSpeed = current.currentSpeed;
   if (current?.eta !== undefined) next.eta = current.eta;
   if (current?.downloaded !== undefined) next.downloaded = current.downloaded;
@@ -320,12 +392,18 @@ const sameLivePatch = (
   );
 };
 
+interface MutableLivePatch {
+  progress?: DownloadLiveProgress;
+  speed?: string | null;
+  ytDlpLog?: string | null;
+}
+
 const mergeLivePatch = (
   current: DownloadLivePatch | undefined,
   incoming: DownloadLivePatch,
   keepIndeterminate: boolean
 ): DownloadLivePatch | undefined => {
-  const next: DownloadLivePatch = {};
+  const next: MutableLivePatch = {};
   if (current?.speed !== undefined) next.speed = current.speed;
   if (current?.ytDlpLog !== undefined) next.ytDlpLog = current.ytDlpLog;
   if (incoming.speed !== undefined) next.speed = incoming.speed;

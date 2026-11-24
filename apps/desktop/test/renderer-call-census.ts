@@ -24,6 +24,13 @@ import { HistoryRpcs } from "../src/shared/History.rpc.js";
 
 const emptyCuts = { exit: { _tag: "Success" as const, value: false }, cuts: [] as const };
 
+const ownsKey = (value: object, key: string): boolean => {
+  for (const own of Reflect.ownKeys(value)) {
+    if (own === key) return true;
+  }
+  return false;
+};
+
 const succeeded = <A>(value: A) => ({ exit: { _tag: "Success" as const, value }, cuts: [] as const });
 
 /**
@@ -43,6 +50,8 @@ const succeeded = <A>(value: A) => ({ exit: { _tag: "Success" as const, value },
 export const proveRendererCalls = Effect.fn("Census.proveRendererCalls")(function* () {
   const calls = { history: 0, historyById: 0, start: 0, connection: 0 };
   const downloadSubs: Array<boolean | undefined> = [];
+  const decodedOptions: Array<DownloadOptions> = [];
+  const submittedOptions: Array<unknown> = [];
   const gate = makeDeliveryGate();
   let receiveMain: (value: unknown, session: string, account: string) => void = () => {};
   let receiveRenderer: (value: unknown) => void = () => {};
@@ -69,7 +78,7 @@ export const proveRendererCalls = Effect.fn("Census.proveRendererCalls")(functio
   const rendererLedger = makeRetentionLedger();
   rendererLedger.connect("document", "renderer-window");
   const retained = rendererLedger.document("document") ?? rendererLedger.forWindow("renderer-window");
-  const renderer = yield* makeClientProtocol().pipe(
+  const clientProtocol = yield* makeClientProtocol().pipe(
     Effect.provideService(DesktopRpcConnection, {
       retention: retained,
       session: "document",
@@ -115,6 +124,7 @@ export const proveRendererCalls = Effect.fn("Census.proveRendererCalls")(functio
     group.toLayerHandler("Downloads.StartDownload", (payload: { readonly options: DownloadOptions }) =>
       Effect.sync(() => {
         calls.start += 1;
+        decodedOptions.push(payload.options);
         downloadSubs.push(payload.options.downloadSubs === true ? true : undefined);
         return emptyCuts;
       })
@@ -133,6 +143,24 @@ export const proveRendererCalls = Effect.fn("Census.proveRendererCalls")(functio
       Effect.provideService(RpcServer.Protocol, main.protocol)
     )
   );
+  const renderer = {
+    makeClient: (group: Parameters<typeof clientProtocol.makeClient>[0]) =>
+      clientProtocol.makeClient(group).pipe(
+        Effect.map(
+          (client) =>
+            new Proxy(client, {
+              get(target, property, receiver) {
+                const value: unknown = Reflect.get(target, property, receiver);
+                if (property !== "Downloads.StartDownload" || typeof value !== "function") return value;
+                return (payload: { readonly id: string; readonly options: DownloadOptions }) => {
+                  submittedOptions.push(payload.options);
+                  return Reflect.apply(value, target, [payload]);
+                };
+              },
+            })
+        )
+      ),
+  };
   const token = { document: "d", client: "c", generation: 1, family: "history", serial: 1 };
   const history = yield* Effect.result(
     readHistory(token).pipe(
@@ -173,6 +201,13 @@ export const proveRendererCalls = Effect.fn("Census.proveRendererCalls")(functio
   assert.equal(calls.start, 2, "startDownload skipped the client");
   assert.equal(calls.connection, 1, "readExtensionConnection skipped the client");
   assert.deepEqual(downloadSubs, [true, undefined]);
+  assert.deepEqual(decodedOptions, [options, plain]);
+  assert.deepEqual(submittedOptions, [options, plain]);
+  assert.equal(ownsKey(options, "linkedMedia"), false);
+  assert.equal(ownsKey(plain, "linkedMedia"), false);
+  for (const submitted of submittedOptions) {
+    assert.equal(typeof submitted === "object" && submitted !== null && ownsKey(submitted, "linkedMedia"), false);
+  }
   assert.equal(Result.isSuccess(plainStarted), true);
   assert.equal(Result.isSuccess(history), true);
   assert.equal(Result.isSuccess(byId), true);

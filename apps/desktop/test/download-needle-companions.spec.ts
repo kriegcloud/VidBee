@@ -65,6 +65,10 @@ const format = (fields: {
   vcodec?: string
   acodec?: string
   video_ext?: string
+  protocol?: string
+  tbr?: number
+  filesize?: number
+  height?: number
 }) => fields
 
 it.effect('format presentation matches the legacy picker', () =>
@@ -89,6 +93,64 @@ it.effect('format presentation matches the legacy picker', () =>
     assert.deepEqual(
       strictFormats.getDisplayFormats({ formats, type: 'audio', codec: 'auto' }),
       legacyFormats.getDisplayFormats({ formats, type: 'audio', codec: 'auto' })
+    )
+    const ranked = [
+      format({
+        format_id: '18',
+        ext: 'mp4',
+        vcodec: 'avc1',
+        video_ext: 'mp4',
+        protocol: 'm3u8',
+        tbr: 500,
+        filesize: 20,
+        height: 720
+      }),
+      format({
+        format_id: '96',
+        ext: 'mp4',
+        vcodec: 'avc1',
+        video_ext: 'mp4',
+        protocol: 'http',
+        tbr: 500,
+        filesize: 20,
+        height: 720
+      }),
+      format({
+        format_id: '22',
+        ext: 'mp4',
+        vcodec: 'avc1',
+        video_ext: 'mp4',
+        protocol: 'http',
+        tbr: 800,
+        filesize: 30,
+        height: 720
+      }),
+      format({
+        format_id: '140',
+        ext: 'm4a',
+        acodec: 'mp4a',
+        vcodec: 'none',
+        video_ext: 'none',
+        tbr: 128,
+        filesize: 1
+      }),
+      format({
+        format_id: '141',
+        ext: 'm4a',
+        acodec: 'mp4a',
+        vcodec: 'none',
+        video_ext: 'none',
+        tbr: 128,
+        filesize: 9
+      })
+    ]
+    assert.deepEqual(
+      strictFormats.getDisplayFormats({ formats: ranked, type: 'video' }),
+      legacyFormats.getDisplayFormats({ formats: ranked, type: 'video' })
+    )
+    assert.deepEqual(
+      strictFormats.filterFormatsByType(ranked, 'video'),
+      legacyFormats.filterFormatsByType(ranked, 'video')
     )
   })
 )
@@ -130,6 +192,28 @@ const selectionScript = async (useSelection: typeof useLegacySelection) => {
     current?.toggleSelectAll()
   })
   await render(['a'], ['a'])
+  await render(['a', 'b'], ['a', 'b'])
+  await act(async () => {
+    current?.selectItem('a')
+  })
+  await act(async () => {
+    current?.selectItem('b')
+  })
+  await act(async () => {
+    current?.selectItem('b', { toggle: false })
+  })
+  const toggled =
+    current?.selectedIds instanceof Set
+      ? [...current.selectedIds]
+      : [...(current?.selectedIds ?? [])]
+  await render(['a', 'c'], ['', 'a', 'c'])
+  await act(async () => {
+    current?.selectItem('c', { range: true, anchorId: '', toggle: false })
+  })
+  const ranged =
+    current?.selectedIds instanceof Set
+      ? [...current.selectedIds]
+      : [...(current?.selectedIds ?? [])]
   const selected =
     current?.selectedIds instanceof Set
       ? [...current.selectedIds]
@@ -139,7 +223,7 @@ const selectionScript = async (useSelection: typeof useLegacySelection) => {
     root.unmount()
   })
   host.remove()
-  return { selected, allSelected, seen }
+  return { selected, allSelected, seen, toggled, ranged }
 }
 
 it.effect('selection state matches under StrictMode', () =>
@@ -147,85 +231,131 @@ it.effect('selection state matches under StrictMode', () =>
     const legacy = await selectionScript(useLegacySelection)
     const strict = await selectionScript(useStrictSelection)
     assert.deepEqual(strict.selected, legacy.selected)
+    assert.deepEqual(strict.toggled, legacy.toggled)
+    assert.deepEqual(strict.ranged, ['c'])
+    assert.deepEqual(legacy.ranged, ['c'])
     assert.equal(strict.allSelected, legacy.allSelected)
     assert.deepEqual(strict.seen, legacy.seen)
   })
 )
 
-it.effect('extension connection polls match under StrictMode', () =>
-  Effect.promise(async () => {
-    const calls: string[] = []
-    let next = { connected: false, sites: [] as string[], sources: [] as string[] }
-    const read = async () => {
-      calls.push('read')
-      return next
-    }
-    const changes: number[] = []
-    const legacyMod = await import('../src/renderer/src/hooks/use-extension-cookie-connection')
-    const run = async (kind: 'legacy' | 'strict') => {
-      calls.length = 0
-      changes.length = 0
-      next = { connected: false, sites: [], sources: [] }
-      const host = document.createElement('div')
-      document.body.append(host)
-      const root = createRoot(host)
-      let shown = ''
-      const LegacyProbe = () => {
-        const value = legacyMod.useExtensionCookieConnection(() => {
-          changes.push(1)
-        })
-        shown = `${value.connected}:${value.sites.join(',')}`
-        return null
+it.effect(
+  'extension connection polls match under StrictMode',
+  () =>
+    Effect.promise(async () => {
+      const calls: string[] = []
+      let next: { connected: boolean; sites: unknown[]; sources: unknown[] } = {
+        connected: false,
+        sites: [],
+        sources: []
       }
-      const StrictProbe = () => {
-        const value = useStrictConnection(
-          read,
-          () => {},
-          () => {
+      const read = async () => {
+        calls.push('read')
+        return next
+      }
+      const changes: number[] = []
+      const legacyMod = await import('../src/renderer/src/hooks/use-extension-cookie-connection')
+      const shownOf = (value: {
+        connected: boolean
+        sites: readonly unknown[]
+        sources: readonly unknown[]
+      }) => `${value.connected}:${JSON.stringify(value.sites)}:${JSON.stringify(value.sources)}`
+      const run = async (kind: 'legacy' | 'strict') => {
+        calls.length = 0
+        changes.length = 0
+        next = { connected: true, sites: [undefined], sources: ['one'] }
+        const seen: string[] = []
+        const host = document.createElement('div')
+        document.body.append(host)
+        const root = createRoot(host)
+        let shown = ''
+        const LegacyProbe = () => {
+          const value = legacyMod.useExtensionCookieConnection(() => {
             changes.push(1)
-          }
-        )
-        shown = `${value.connected}:${value.sites.join(',')}`
-        return null
-      }
-      ipcRenderer.invoke = async (channel: string) => {
-        calls.push(channel)
-        if (channel === 'browserCookies.getExtensionConnection') {
-          return next
+          })
+          shown = shownOf(value)
+          seen.push(shown)
+          return null
         }
-        return undefined
-      }
-      await act(async () => {
-        root.render(
-          createElement(
-            StrictMode,
-            null,
-            createElement(kind === 'legacy' ? LegacyProbe : StrictProbe)
+        const StrictProbe = () => {
+          const value = useStrictConnection(
+            read,
+            () => {},
+            () => {
+              changes.push(1)
+            }
           )
-        )
-      })
-      next = { connected: true, sites: ['youtube.com'], sources: [] }
-      await act(async () => {
-        await new Promise((resolve) => setTimeout(resolve, 2100))
-      })
-      const snapshot = { shown, calls: [...calls], changes: changes.length }
-      await act(async () => {
-        root.unmount()
-      })
-      host.remove()
-      return snapshot
-    }
-    const legacy = await run('legacy')
-    const strict = await run('strict')
-    assert.equal(strict.shown, legacy.shown)
-    assert.equal(
-      strict.calls.includes('read') ||
-        strict.calls.includes('browserCookies.getExtensionConnection'),
-      true
-    )
-    assert.equal(legacy.calls.includes('browserCookies.getExtensionConnection'), true)
-    assert.equal(strict.changes > 0, legacy.changes > 0)
-  })
+          shown = shownOf(value)
+          seen.push(shown)
+          return null
+        }
+        ipcRenderer.invoke = async (channel: string) => {
+          calls.push(channel)
+          if (channel === 'browserCookies.getExtensionConnection') {
+            return next
+          }
+          return undefined
+        }
+        await act(async () => {
+          root.render(
+            createElement(
+              StrictMode,
+              null,
+              createElement(kind === 'legacy' ? LegacyProbe : StrictProbe)
+            )
+          )
+        })
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0))
+        })
+        next = { connected: true, sites: [null], sources: ['one'] }
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 2100))
+        })
+        const afterEqualSites = { shown, changes: changes.length, seen: [...seen] }
+        next = { connected: true, sites: [null], sources: ['two'] }
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 2100))
+        })
+        const readCount = () =>
+          calls.filter(
+            (call) => call === 'read' || call === 'browserCookies.getExtensionConnection'
+          ).length
+        const beforeUnmount = readCount()
+        await act(async () => {
+          root.unmount()
+        })
+        host.remove()
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 2100))
+        })
+        return {
+          shown,
+          calls: [...calls],
+          changes: changes.length,
+          seen,
+          afterEqualSites,
+          readsAfterUnmount: readCount() - beforeUnmount
+        }
+      }
+      const legacy = await run('legacy')
+      const strict = await run('strict')
+      assert.equal(strict.shown, legacy.shown)
+      assert.equal(strict.shown.includes('two'), true)
+      assert.equal(strict.afterEqualSites.shown, legacy.afterEqualSites.shown)
+      assert.equal(strict.afterEqualSites.changes, legacy.afterEqualSites.changes)
+      assert.deepEqual(strict.seen, legacy.seen)
+      assert.equal(strict.changes, legacy.changes)
+      assert.equal(
+        strict.calls.includes('read') ||
+          strict.calls.includes('browserCookies.getExtensionConnection'),
+        true
+      )
+      assert.equal(legacy.calls.includes('browserCookies.getExtensionConnection'), true)
+      assert.equal(strict.readsAfterUnmount, 0)
+      assert.equal(legacy.readsAfterUnmount, 0)
+    }),
+  { timeout: 20_000 }
 )
 
 const pack = (store: ReturnType<typeof createStore>) => ({
@@ -244,6 +374,9 @@ it.effect('download events match under StrictMode', () =>
       const calls: string[] = []
       const listeners: Array<{ channel: string; callback: (payload: unknown) => void }> = []
       const store = createStore()
+      const { settingsAtom } = await import('../src/renderer/src/store/settings')
+      const currentSettings = store.get(settingsAtom)
+      store.set(settingsAtom, { ...currentSettings, enableDownloadNotifications: false })
       const invoke = async (channel: string, ...args: readonly unknown[]) => {
         calls.push(`${channel}:${args.map((arg) => JSON.stringify(arg)).join(',')}`)
         if (channel === 'download.getActiveDownloads') {
@@ -365,9 +498,16 @@ it.effect('download events match under StrictMode', () =>
         status: 'pending',
         createdAt: 1
       })
-      await emit('download:progress', { id: 'row', progress: { percent: 10, currentSpeed: '' } })
+      await emit('download:progress', { id: 'row', progress: { percent: 10, currentSpeed: 5 } })
       await emit('download:log', { id: 'row', chunk: 'line' })
       await emit('download:error', { id: 'row', error: 'login required' })
+      await emit('download:completed', 'row')
+      await act(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      })
+      const completedToasts = calls.filter((call) =>
+        call.includes('showDownloadCompletedNotification')
+      ).length
       const state = pack(store)
       const subscribed = calls.filter((call) => call.startsWith('on:')).length
       await act(async () => {
@@ -378,7 +518,8 @@ it.effect('download events match under StrictMode', () =>
         state,
         subscribed,
         removed: calls.filter((call) => call.startsWith('off:')).length,
-        calls
+        calls,
+        completedToasts
       }
     }
     const now = Date.now
@@ -390,6 +531,8 @@ it.effect('download events match under StrictMode', () =>
       assert.equal(strict.subscribed, legacy.subscribed)
       assert.equal(strict.removed, legacy.removed)
       assert.equal(strict.removed, strict.subscribed)
+      assert.equal(strict.completedToasts, 0)
+      assert.equal(legacy.completedToasts, 0)
     } finally {
       Date.now = now
     }

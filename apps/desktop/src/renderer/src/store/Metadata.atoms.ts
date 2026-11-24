@@ -23,32 +23,27 @@ const $Metadata = $DesktopId.create("renderer/src/store/Metadata.atoms");
  * @category predicates
  * @since 0.0.0
  */
-export const hasDownloadableFormats = (
-  formats:
-    | readonly {
-        readonly formatId?: string | null;
-        readonly format_id?: string | null;
-        readonly vcodec?: string | null;
-        readonly acodec?: string | null;
-        readonly videoExt?: string | null;
-        readonly video_ext?: string | null;
-      }[]
-    | undefined
-): boolean => {
+const absent = (value: unknown): boolean => {
+  if (value === null || value === undefined || value === false || value === "") return true;
+  if (typeof value === "number") return value === 0 || Number.isNaN(value);
+  if (typeof value === "bigint") return value === 0n;
+  return false;
+};
+
+export const hasDownloadableFormats = (formats: readonly unknown[] | undefined): boolean => {
   if (formats === undefined) return false;
   return Arr.some(formats, (format) => {
-    const camelId = format.formatId;
-    const snakeId = format.format_id;
-    const formatId = camelId !== undefined && camelId !== null && camelId !== "" ? camelId : snakeId;
-    if (formatId === undefined || formatId === null || formatId === "") return false;
-    const videoExt = format.videoExt ?? format.video_ext;
-    const hasVideo =
-      format.vcodec !== undefined && format.vcodec !== null && format.vcodec !== "" && format.vcodec !== "none";
-    const hasAudio =
-      format.acodec !== undefined && format.acodec !== null && format.acodec !== "" && format.acodec !== "none";
-    const missingVideoExt = videoExt === undefined || videoExt === null || videoExt === "";
+    if (typeof format !== "object" || format === null) return false;
+    const namedId = Reflect.get(format, "formatId");
+    const formatId = absent(namedId) ? Reflect.get(format, "format_id") : namedId;
+    if (absent(formatId)) return false;
+    const videoExt = Reflect.get(format, "videoExt") ?? Reflect.get(format, "video_ext");
+    const vcodec = Reflect.get(format, "vcodec");
+    const acodec = Reflect.get(format, "acodec");
+    const hasVideo = absent(vcodec) === false && vcodec !== "none";
+    const hasAudio = absent(acodec) === false && acodec !== "none";
     return (
-      (videoExt !== "none" && hasVideo) || (hasAudio && (missingVideoExt || videoExt === "none" || hasVideo === false))
+      (videoExt !== "none" && hasVideo) || (hasAudio && (absent(videoExt) || videoExt === "none" || hasVideo === false))
     );
   });
 };
@@ -132,6 +127,28 @@ export const VideoInfoCommandResult = S.Struct({
 export type VideoInfoCommandResult = typeof VideoInfoCommandResult.Type;
 
 /**
+ * Video info stored by the dialog. The same decode is used when a reply is published and when a projection reads it.
+ *
+ * **Example** (Keep a plain info object)
+ *
+ * ```ts
+ * import { VideoProjection } from "./Metadata.atoms.js"
+ * import * as S from "effect/Schema"
+ * import * as Result from "effect/Result"
+ * export const decoded = S.decodeResult(VideoProjection)({ title: "Show" });
+ * Result.isSuccess(decoded) // => true
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const VideoProjection = S.Unknown.pipe(
+  $Metadata.annoteSchema("VideoProjection", {
+    description: "Video info stored by the dialog.",
+  })
+);
+
+/**
  * Dialog fields owned by one metadata session. `command` stays undefined when the reply omitted it.
  *
  * **Example** (Read an empty dialog)
@@ -203,61 +220,26 @@ export const makeMetadataSession = (policy?: MetadataPolicy) => {
     video = null;
     sourceUrl = null;
   };
-  const pickerFormats = (
-    value: unknown
-  ):
-    | ReadonlyArray<{
-        readonly formatId?: string;
-        readonly format_id?: string;
-        readonly vcodec?: string;
-        readonly acodec?: string;
-        readonly videoExt?: string;
-        readonly video_ext?: string;
-      }>
-    | undefined => {
-    if (Arr.isArray(value) === false) return undefined;
-    const formats: Array<{
-      formatId?: string;
-      format_id?: string;
-      vcodec?: string;
-      acodec?: string;
-      videoExt?: string;
-      video_ext?: string;
-    }> = [];
-    for (const item of value) {
-      if (typeof item !== "object" || item === null) return undefined;
-      const format: {
-        formatId?: string;
-        format_id?: string;
-        vcodec?: string;
-        acodec?: string;
-        videoExt?: string;
-        video_ext?: string;
-      } = {};
-      if ("formatId" in item && typeof item.formatId === "string") format.formatId = item.formatId;
-      if ("format_id" in item && typeof item.format_id === "string") format.format_id = item.format_id;
-      if ("vcodec" in item && typeof item.vcodec === "string") format.vcodec = item.vcodec;
-      if ("acodec" in item && typeof item.acodec === "string") format.acodec = item.acodec;
-      if ("videoExt" in item && typeof item.videoExt === "string") format.videoExt = item.videoExt;
-      if ("video_ext" in item && typeof item.video_ext === "string") format.video_ext = item.video_ext;
-      formats.push(format);
-    }
-    return formats;
+  const formatsOf = (info: unknown): readonly unknown[] | undefined => {
+    if (typeof info !== "object" || info === null || !("formats" in info)) return undefined;
+    const formats = Reflect.get(info, "formats");
+    return Arr.isArray(formats) ? formats : undefined;
   };
-  const formatsOf = (info: unknown): unknown => {
-    if (info == null || typeof info !== "object" || !("formats" in info)) return undefined;
-    return info.formats;
+  const projectVideo = (info: unknown): unknown => {
+    const decoded = S.decodeUnknownResult(VideoProjection)(info);
+    return Result.isSuccess(decoded) ? decoded.success : null;
   };
   const publish = (requestId: number, result: VideoInfoCommandResult, url: string, fallback: string) => {
     if (!isCurrentRequest(requestId)) return snapshot();
     command = result.ytDlpCommand;
-    const formats = pickerFormats(formatsOf(result.info));
+    const formats = formatsOf(result.info);
     if (result.info != null && formats !== undefined && hasDownloadableFormats(formats)) {
-      video = result.info;
+      video = projectVideo(result.info);
       sourceUrl = url;
       return snapshot();
     }
-    error = result.error || fallback;
+    const reported = result.error;
+    error = reported === undefined || reported === "" ? fallback : reported;
     return snapshot();
   };
   const fail = (requestId: number, message: string) => {

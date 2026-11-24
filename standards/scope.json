@@ -35632,6 +35632,27 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/store/video.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict video projection beside the byte-stable store.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/cookie-setup.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict cookie projection beside the byte-stable store.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/RendererBinding.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Bound metadata and cookie session cells for the strict projections.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/renderer-call-census.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -35643,6 +35664,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 R1 renderer download state. Legacy projection seam for the strict download ledger.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/video.bound.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Legacy fetch adapter for the bound metadata session.",
       "executable": true
     },
     {

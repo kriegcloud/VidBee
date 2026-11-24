@@ -16,10 +16,6 @@ const assignText = (target: { [key: string]: unknown }, key: string, value: stri
   if (value !== undefined) target[key] = value;
 };
 
-const assignNumber = (target: { [key: string]: unknown }, key: string, value: number | undefined): void => {
-  if (value !== undefined) target[key] = value;
-};
-
 /**
  * Map one desktop format onto the core picker row and keep the desktop value on `original`.
  *
@@ -39,24 +35,16 @@ const assignNumber = (target: { [key: string]: unknown }, key: string, value: nu
  */
 const toCoreFormat = (format: DesktopVideoFormat): PresentedFormat => {
   const core: { [key: string]: unknown } = {
+    ...format,
     formatId: format.format_id,
-    ext: format.ext,
+    filesizeApprox: format.filesize_approx,
+    formatNote: format.format_note,
+    videoExt: format.video_ext,
+    audioExt: format.audio_ext,
     original: format,
   };
-  assignNumber(core, "width", format.width);
-  assignNumber(core, "height", format.height);
-  assignNumber(core, "fps", format.fps);
-  assignText(core, "vcodec", format.vcodec);
-  assignText(core, "acodec", format.acodec);
-  assignNumber(core, "filesize", format.filesize);
-  assignNumber(core, "filesizeApprox", format.filesize_approx);
-  assignText(core, "formatNote", format.format_note);
-  assignNumber(core, "tbr", format.tbr);
-  assignNumber(core, "quality", format.quality);
+  delete core.protocol;
   assignText(core, "protocol", format.protocol);
-  assignText(core, "language", format.language);
-  assignText(core, "videoExt", format.video_ext);
-  assignText(core, "audioExt", format.audio_ext);
   if (!isPresented(core)) throw new Error("desktop format is missing an id");
   return core;
 };

@@ -18,7 +18,7 @@ import {
   cookieSetupAutoPromptedAtom,
   cookieSetupRequestAtom,
   extensionConnectionAtom
-} from '../src/renderer/src/store/cookie-setup.js'
+} from '../src/renderer/src/store/cookie-setup.strict.js'
 import { makeDownloadLedger } from '../src/renderer/src/store/DownloadLedger.model.js'
 import { acknowledgementFailure } from '../src/renderer/src/store/Downloads.atoms.js'
 import {
@@ -240,29 +240,32 @@ const legacyAtoms: Atoms = {
 it.effect('bound ledger matches the pre-port store at each write', () =>
   Effect.sync(() => {
     const previousWindow = globalThis.window
-    Reflect.deleteProperty(globalThis, 'window')
     releaseDownloadLedger()
-    createStore().get(downloadRecordsAtom)
-    Object.assign(globalThis, { window: { vidbeeRpc: { late: true } } })
-    const lateA = createStore()
-    const lateB = createStore()
-    lateA.set(addDownloadAtom, task('late', 1, 'pending'))
-    assert.equal(lateB.get(downloadRecordsAtom).size, 0)
     Object.assign(globalThis, { window: { vidbeeRpc: { ready: true } } })
+    const primedA = createStore()
+    const primedB = createStore()
+    primedA.set(addDownloadAtom, task('primed', 1, 'pending'))
+    assert.equal(primedB.get(downloadRecordsAtom).size, 0)
     try {
       releaseDownloadLedger()
+      Object.assign(globalThis, { window: { vidbeeRpc: { ready: true } } })
       const isolatedA = createStore()
       const isolatedB = createStore()
       isolatedA.set(addDownloadAtom, task('only', 1, 'pending'))
       assert.equal(isolatedB.get(downloadRecordsAtom).size, 0)
-      createStore().get(downloadRecordsAtom)
-      Object.assign(globalThis, { window: { vidbeeRpc: { late: true } } })
-      assert.equal(createStore().get(downloadRecordsAtom).size, 0)
       Object.assign(globalThis, { window: {} })
       const bareA = createStore()
       const bareB = createStore()
       bareA.set(addDownloadAtom, task('bare', 1, 'pending'))
       assert.equal(bareB.get(downloadRecordsAtom).size, 0)
+      releaseDownloadLedger()
+      Object.assign(globalThis, { window: { vidbeeRpc: { ready: true } } })
+      const latchA = createStore()
+      const latchB = createStore()
+      latchA.get(downloadRecordsAtom)
+      assert.equal(latchB.get(downloadRecordsAtom).size, 0)
+      latchA.set(addDownloadAtom, task('latch', 1, 'pending'))
+      assert.equal(latchB.get(downloadRecordsAtom).size, 0)
       Object.assign(globalThis, { window: { vidbeeRpc: { ready: true } } })
       const unbound = drive(createStore(), currentAtoms)
       const original = drive(createStore(), legacyAtoms)
@@ -330,7 +333,11 @@ it.effect('metadata and cookies project one session after an explicit bind', () 
       [{ formatId: '18', vcodec: 'avc1', videoExt: 'mp4' }],
       [{ format_id: '140', acodec: 'mp4a', vcodec: 'none', video_ext: 'none' }],
       [{ vcodec: 'avc1' }],
-      [{ formatId: '', format_id: '18', acodec: 'mp4a', videoExt: 'none' }]
+      [{ formatId: '', format_id: '18', acodec: 'mp4a', videoExt: 'none' }],
+      [{ formatId: '18', vcodec: 0 }],
+      [{ formatId: '18', vcodec: false }],
+      [{ formatId: 0, format_id: '18', acodec: 'mp4a', videoExt: 'none' }],
+      [{ formatId: false, format_id: '18', acodec: false, videoExt: 'none' }]
     ]
     for (const formats of formatCases) {
       assert.equal(hasDownloadableFormats(formats), uiHasDownloadableFormats(formats))
@@ -343,8 +350,29 @@ it.effect('metadata and cookies project one session after an explicit bind', () 
     const firstRight = right.beginRequest()
     left.invalidate()
     right.invalidate()
+    assert.equal(left.beginRequest(), firstLeft + 2)
+    assert.equal(right.beginRequest(), firstRight + 2)
     assert.equal(left.isCurrentRequest(firstLeft), false)
     assert.equal(right.isCurrentRequest(firstRight), false)
+    const errored = makeMetadataSession()
+    const erroredId = errored.beginRequest()
+    errored.fail(erroredId, 'stale')
+    errored.beginLoading()
+    assert.equal(errored.snapshot().error, null)
+    const shown = makeMetadataSession()
+    const shownId = shown.beginRequest()
+    shown.publish(
+      shownId,
+      {
+        info: { title: 'Show', formats: [{ formatId: '18', vcodec: 'avc1', videoExt: 'mp4' }] },
+        ytDlpCommand: 'yt'
+      },
+      'https://example.test/show',
+      'failed'
+    )
+    assert.equal(shown.snapshot().video === null, false)
+    shown.clear()
+    assert.equal(shown.snapshot().video, null)
     const cookies = makeBrowserCookieSession()
     bindRendererDownloads({
       cookies,
@@ -352,11 +380,13 @@ it.effect('metadata and cookies project one session after an explicit bind', () 
       metadata: makeMetadataSession()
     })
     const store = createStore()
-    store.set(cookieSetupRequestAtom, { failureKind: 'needed' })
+    store.set(cookieSetupRequestAtom, { downloadId: 'row', failureKind: 'needed' })
     store.set(cookieSetupAutoPromptedAtom, true)
     store.set(extensionConnectionAtom, { connected: true, sites: [], sources: [] })
     assert.equal(cookies.readAutoPrompted(), true)
     assert.equal(cookies.readRequest()?.failureKind, 'needed')
+    assert.equal(cookies.readRequest()?.downloadId, 'row')
+    assert.equal(store.get(cookieSetupRequestAtom)?.downloadId, 'row')
     assert.equal(cookies.readConnection().connected, true)
     assert.equal(createStore().get(cookieSetupAutoPromptedAtom), true)
     releaseDownloadLedger()
@@ -378,6 +408,10 @@ it.effect('a joined watermark still waits and a parallel hydration does not', ()
         Effect.never
       ).pipe(Effect.provideService(DocumentDelivery, gate))
     )
+    const empty = yield* hydrateHistory([], undefined, Effect.never).pipe(
+      Effect.provideService(DocumentDelivery, gate)
+    )
+    assert.deepEqual(empty, { order: [], values: [] })
     const hydrated = yield* Fiber.join(parallel)
     assert.deepEqual(hydrated.values, ['first', 'second'])
     const serial = yield* Effect.forkChild(
@@ -402,19 +436,163 @@ it.effect('the download service layer owns the ledger and the sessions', () =>
       const context = yield* Layer.build(rendererDownloadsLayer)
       yield* RendererDownloads.use((owned) =>
         Effect.sync(() => {
-          assert.equal(owned.metadata.snapshot().video, null)
-          assert.equal(owned.cookies.readConnection().connected, false)
-          owned.ledger.addDownload({
-            id: 'a',
-            url: 'https://example.test/a',
-            title: 'a',
-            type: 'video',
-            status: 'pending',
-            createdAt: 1
-          })
-          assert.equal(owned.ledger.recordEntries().length, 1)
+          bindRendererDownloads(owned)
+          try {
+            const store = createStore()
+            assert.equal(owned.metadata.snapshot().video, null)
+            assert.equal(owned.cookies.readConnection().connected, false)
+            owned.ledger.addDownload({
+              id: 'a',
+              url: 'https://example.test/a',
+              title: 'a',
+              type: 'video',
+              status: 'pending',
+              createdAt: 1
+            })
+            assert.equal(store.get(downloadRecordsAtom).has('active:a'), true)
+            store.set(cookieSetupRequestAtom, { downloadId: 'row', failureKind: 'needed' })
+            assert.equal(store.get(cookieSetupRequestAtom)?.downloadId, 'row')
+            assert.equal(owned.cookies.readRequest()?.downloadId, 'row')
+            assert.equal(owned.ledger.recordEntries().length, 1)
+          } finally {
+            releaseDownloadLedger()
+          }
         })
       ).pipe(Effect.provide(context))
     })
   )
+)
+
+it.effect('bound and unbound video atoms follow one scripted publish', () =>
+  Effect.promise(async () => {
+    const previousWindow = globalThis.window
+    const gates: Array<{
+      resolve: (value: unknown) => void
+      reject: (reason: unknown) => void
+    }> = []
+    const ipcRenderer = {
+      invoke: () =>
+        new Promise((resolve, reject) => {
+          gates.push({ resolve, reject })
+        })
+    }
+    Object.assign(globalThis, {
+      window: { electron: { ipcRenderer } }
+    })
+    const downloadable = {
+      title: 'Show',
+      formats: [{ format_id: '18', vcodec: 'avc1', video_ext: 'mp4' }]
+    }
+    try {
+      const legacy = await import('../src/renderer/src/store/video.ts')
+      const strict = await import('../src/renderer/src/store/video.strict.js')
+      const session = await import('../src/renderer/src/store/video.bound.ts')
+      const drive = async (kind: 'legacy' | 'strict') => {
+        gates.length = 0
+        const store = createStore()
+        const fetch = kind === 'legacy' ? legacy.fetchVideoInfoAtom : session.fetchVideoInfoAtom
+        const clear = kind === 'legacy' ? legacy.clearVideoInfoAtom : session.clearVideoInfoAtom
+        const video = kind === 'legacy' ? legacy.currentVideoInfoAtom : strict.currentVideoInfoAtom
+        const source =
+          kind === 'legacy'
+            ? legacy.currentVideoInfoSourceUrlAtom
+            : strict.currentVideoInfoSourceUrlAtom
+        const loading =
+          kind === 'legacy' ? legacy.videoInfoLoadingAtom : strict.videoInfoLoadingAtom
+        const error = kind === 'legacy' ? legacy.videoInfoErrorAtom : strict.videoInfoErrorAtom
+        const command =
+          kind === 'legacy' ? legacy.videoInfoCommandAtom : strict.videoInfoCommandAtom
+        const shots: Array<{
+          video: unknown
+          source: unknown
+          loading: unknown
+          error: unknown
+          command: unknown
+        }> = []
+        const take = () => {
+          shots.push({
+            video: store.get(video),
+            source: store.get(source),
+            loading: store.get(loading),
+            error: store.get(error),
+            command: store.get(command)
+          })
+        }
+        const succeed = store.set(fetch, 'https://example.test/ok')
+        const succeeded = gates.shift()
+        if (succeeded === undefined) {
+          throw new Error('missing success reply')
+        }
+        succeeded.resolve({ info: downloadable, ytDlpCommand: 'yt-dlp -j ok' })
+        await succeed
+        take()
+        const failing = store.set(fetch, 'https://example.test/bad')
+        const failed = gates.shift()
+        if (failed === undefined) {
+          throw new Error('missing failure reply')
+        }
+        failed.reject(new Error('boom'))
+        await failing
+        take()
+        const first = store.set(fetch, 'https://example.test/first')
+        const second = store.set(fetch, 'https://example.test/second')
+        const fresh = gates[1]
+        const stale = gates[0]
+        if (fresh === undefined || stale === undefined) {
+          throw new Error('missing superseded replies')
+        }
+        gates.splice(0, 2)
+        fresh.resolve({
+          info: { title: 'Fresh', formats: downloadable.formats },
+          ytDlpCommand: 'fresh'
+        })
+        await second
+        stale.resolve({
+          info: { title: 'Stale', formats: downloadable.formats },
+          ytDlpCommand: 'stale'
+        })
+        await first
+        take()
+        const missing = store.set(fetch, 'https://example.test/missing')
+        const omitted = gates.shift()
+        if (omitted === undefined) {
+          throw new Error('missing omitted-command reply')
+        }
+        omitted.resolve({ info: downloadable })
+        await missing
+        take()
+        store.set(clear)
+        take()
+        return shots
+      }
+      const unbound = await drive('legacy')
+      const metadata = makeMetadataSession()
+      const cookies = makeBrowserCookieSession()
+      bindRendererDownloads({
+        cookies,
+        ledger: makeDownloadLedger(),
+        metadata
+      })
+      const bound = await drive('strict')
+      assert.deepEqual(bound, unbound)
+      const omittedCommand = unbound[3]
+      const cleared = unbound[4]
+      if (omittedCommand === undefined || cleared === undefined) {
+        throw new Error('video script did not record every reply')
+      }
+      assert.equal(omittedCommand.command, undefined)
+      assert.equal(bound[3]?.command, undefined)
+      assert.equal(cleared.command, null)
+      assert.equal(bound[4]?.command, null)
+      assert.equal(cleared.video, null)
+      cookies.registry.dispose()
+    } finally {
+      releaseDownloadLedger()
+      if (previousWindow === undefined) {
+        Reflect.deleteProperty(globalThis, 'window')
+      } else {
+        Object.assign(globalThis, { window: previousWindow })
+      }
+    }
+  })
 )

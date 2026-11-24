@@ -18,7 +18,12 @@ const fieldsOf = (value: unknown): { readonly [key: string]: unknown } | undefin
 
 const text = (value: unknown): string => (typeof value === "string" ? value : "");
 
-const blank = (value: unknown): string => (typeof value === "string" && value !== "" ? value : "");
+const carried = (value: unknown): unknown => {
+  if (value === null || value === undefined || value === false || value === "") return "";
+  if (typeof value === "number") return value === 0 || Number.isNaN(value) ? "" : value;
+  if (typeof value === "bigint") return value === 0n ? "" : value;
+  return value;
+};
 
 const idOf = (value: unknown): string => text(value);
 
@@ -129,16 +134,16 @@ export const useDownloadEvents = (ports: DownloadEventPorts): void => {
       const id = idOf(data?.id);
       if (id === "") return;
       const progress = fieldsOf(data?.progress) ?? {};
-      const currentSpeed = blank(progress.currentSpeed);
+      const currentSpeed = carried(progress.currentSpeed);
       ports.updateDownload({
         id,
         changes: {
           progress: {
             percent: typeof progress.percent === "number" ? progress.percent : 0,
             currentSpeed,
-            eta: blank(progress.eta),
-            downloaded: blank(progress.downloaded),
-            total: blank(progress.total),
+            eta: carried(progress.eta),
+            downloaded: carried(progress.downloaded),
+            total: carried(progress.total),
           },
           speed: currentSpeed,
         },

@@ -117,12 +117,13 @@ export const useDownloadSelection: {
     const toggle = modifiers.toggle ?? true;
     if (!contains(orderedIds, id)) return;
     if (range) {
+      const currentAnchor = anchorRef.current;
       const anchored =
-        anchorRef.current !== null && contains(rangeIds, anchorRef.current)
-          ? anchorRef.current
+        currentAnchor !== null && currentAnchor !== "" && contains(rangeIds, currentAnchor)
+          ? currentAnchor
           : (modifiers.anchorId ?? id);
       anchorRef.current = anchored;
-      const anchorIndex = rangeIds.indexOf(anchored);
+      const anchorIndex = anchored !== "" ? rangeIds.indexOf(anchored) : -1;
       const targetIndex = rangeIds.indexOf(id);
       if (anchorIndex >= 0 && targetIndex >= 0) {
         const ids = rangeIds.slice(Math.min(anchorIndex, targetIndex), Math.max(anchorIndex, targetIndex) + 1);

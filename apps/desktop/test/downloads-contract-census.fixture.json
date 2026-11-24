@@ -1017,8 +1017,13 @@
           "kind": "invoke-proxy"
         },
         {
+          "path": "apps/desktop/src/renderer/src/store/video.bound.ts",
+          "line": 23,
+          "kind": "invoke"
+        },
+        {
           "path": "apps/desktop/src/renderer/src/store/video.ts",
-          "line": 137,
+          "line": 34,
           "kind": "invoke"
         }
       ],

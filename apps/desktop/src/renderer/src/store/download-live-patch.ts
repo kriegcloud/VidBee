@@ -112,34 +112,34 @@ const mergeProgress = (
     return undefined
   }
   const next: DownloadProgress = {
-    percent: current?.percent ?? 0
+    percent: (current?.percent ?? 0) as number
   }
   if (current?.currentSpeed !== undefined) {
-    next.currentSpeed = current.currentSpeed
+    next.currentSpeed = current.currentSpeed as string
   }
   if (current?.eta !== undefined) {
-    next.eta = current.eta
+    next.eta = current.eta as string
   }
   if (current?.downloaded !== undefined) {
-    next.downloaded = current.downloaded
+    next.downloaded = current.downloaded as string
   }
   if (current?.total !== undefined) {
-    next.total = current.total
+    next.total = current.total as string
   }
   if (incoming !== undefined && incoming.percent !== undefined) {
-    next.percent = incoming.percent
+    next.percent = incoming.percent as number
   }
   if (incoming !== undefined && incoming.currentSpeed !== undefined) {
-    next.currentSpeed = incoming.currentSpeed
+    next.currentSpeed = incoming.currentSpeed as string
   }
   if (incoming !== undefined && incoming.eta !== undefined) {
-    next.eta = incoming.eta
+    next.eta = incoming.eta as string
   }
   if (incoming !== undefined && incoming.downloaded !== undefined) {
-    next.downloaded = incoming.downloaded
+    next.downloaded = incoming.downloaded as string
   }
   if (incoming !== undefined && incoming.total !== undefined) {
-    next.total = incoming.total
+    next.total = incoming.total as string
   }
   return next
 }
@@ -189,16 +189,16 @@ export const mergeLivePatch = (
 ): DownloadLivePatch | null => {
   const next: DownloadLivePatch = {}
   if (current?.speed !== undefined) {
-    next.speed = current.speed
+    next.speed = current.speed as string
   }
   if (current?.ytDlpLog !== undefined) {
-    next.ytDlpLog = current.ytDlpLog
+    next.ytDlpLog = current.ytDlpLog as string
   }
   if (incoming.speed !== undefined) {
-    next.speed = incoming.speed
+    next.speed = incoming.speed as string
   }
   if (incoming.ytDlpLog !== undefined) {
-    next.ytDlpLog = incoming.ytDlpLog
+    next.ytDlpLog = incoming.ytDlpLog as string
   }
   const progress = mergeProgress(current?.progress, incoming.progress)
   if (progress !== undefined) {
