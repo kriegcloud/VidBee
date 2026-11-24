@@ -1,5 +1,13 @@
 import { atom, type Getter, type Setter } from 'jotai'
 import type { DownloadHistoryItem, DownloadItem } from '../../../shared/types'
+import type { DownloadSnapshot } from './DownloadLedger.model'
+import {
+  bindDownloadLedger,
+  ledgerIfBridged,
+  onLedgerBind,
+  publishLedgerWrite,
+  recordsRevisionAtom
+} from './download-ledger-bridge'
 import {
   downloadLivePatchesAtom,
   livePatchHasFields,
@@ -9,6 +17,46 @@ import {
   withoutLivePatches
 } from './download-live-patch'
 import { removePlaybackPlaylistItemsAtom } from './transcript-playlist'
+
+export { bindDownloadLedger }
+
+const localRecordsAtom = atom<Map<string, DownloadRecord>>(new Map())
+let recordCache: Map<string, DownloadRecord> | undefined
+let recordGeneration = -1
+onLedgerBind(() => {
+  recordCache = undefined
+  recordGeneration = -1
+})
+
+const snapshotOf = (value: object): DownloadSnapshot => {
+  const snapshot: { [key: string]: unknown } = {}
+  for (const [key, field] of Object.entries(value)) {
+    snapshot[key] = field
+  }
+  return snapshot
+}
+
+const isDownloadRecord = (value: DownloadSnapshot): value is DownloadRecord =>
+  (value.entryType === 'active' || value.entryType === 'history') && typeof value.id === 'string'
+
+const projectRecords = (): Map<string, DownloadRecord> => {
+  const ledger = ledgerIfBridged()
+  if (!ledger) {
+    return recordCache ?? new Map()
+  }
+  if (recordCache && recordGeneration === ledger.recordsGeneration) {
+    return recordCache
+  }
+  const next = new Map<string, DownloadRecord>()
+  for (const [key, value] of ledger.recordEntries()) {
+    if (isDownloadRecord(value)) {
+      next.set(key, value)
+    }
+  }
+  recordGeneration = ledger.recordsGeneration
+  recordCache = next
+  return next
+}
 
 export type DownloadRecord = DownloadItem & {
   entryType: 'active' | 'history'
@@ -113,9 +161,28 @@ const toHistoryRecord = (item: DownloadHistoryItem): DownloadRecord => ({
   downloadedAt: item.downloadedAt
 })
 
-export const downloadRecordsAtom = atom<Map<string, DownloadRecord>>(new Map())
+export const downloadRecordsAtom = atom(
+  (get) => {
+    if (ledgerIfBridged()) {
+      get(recordsRevisionAtom)
+      return projectRecords()
+    }
+    return get(localRecordsAtom)
+  },
+  (_get, set, next: Map<string, DownloadRecord>) => {
+    if (ledgerIfBridged()) {
+      return
+    }
+    set(localRecordsAtom, next)
+  }
+)
 
 export const addDownloadAtom = atom(null, (get, set, item: DownloadItem) => {
+  const ledger = ledgerIfBridged()
+  if (ledger) {
+    publishLedgerWrite(get, set, ledger.addDownload(snapshotOf(item)))
+    return
+  }
   const downloads = new Map(get(downloadRecordsAtom))
   downloads.delete(recordKey('history', item.id))
   downloads.set(recordKey('active', item.id), toActiveRecord(item))
@@ -125,6 +192,15 @@ export const addDownloadAtom = atom(null, (get, set, item: DownloadItem) => {
 export const updateDownloadAtom = atom(
   null,
   (get, set, update: { id: string; changes: Partial<DownloadItem> }) => {
+    const ledger = ledgerIfBridged()
+    if (ledger) {
+      publishLedgerWrite(
+        get,
+        set,
+        ledger.updateDownload({ id: update.id, changes: snapshotOf(update.changes) })
+      )
+      return
+    }
     const existing = get(downloadRecordsAtom).get(recordKey('active', update.id))
     if (!existing) {
       return
@@ -148,6 +224,11 @@ export const updateDownloadAtom = atom(
 )
 
 export const removeDownloadAtom = atom(null, (get, set, id: string) => {
+  const ledger = ledgerIfBridged()
+  if (ledger) {
+    publishLedgerWrite(get, set, ledger.removeDownload(id))
+    return
+  }
   const downloads = new Map(get(downloadRecordsAtom))
   downloads.delete(recordKey('active', id))
   set(downloadRecordsAtom, downloads)
@@ -155,6 +236,11 @@ export const removeDownloadAtom = atom(null, (get, set, id: string) => {
 })
 
 export const clearCompletedAtom = atom(null, (get, set) => {
+  const ledger = ledgerIfBridged()
+  if (ledger) {
+    publishLedgerWrite(get, set, ledger.clearCompleted())
+    return
+  }
   const downloads = new Map(get(downloadRecordsAtom))
   const removed: string[] = []
   for (const [key, item] of downloads.entries()) {
@@ -168,6 +254,11 @@ export const clearCompletedAtom = atom(null, (get, set) => {
 })
 
 export const addHistoryRecordAtom = atom(null, (get, set, item: DownloadHistoryItem) => {
+  const ledger = ledgerIfBridged()
+  if (ledger) {
+    publishLedgerWrite(get, set, ledger.addHistory(snapshotOf(item)))
+    return
+  }
   const current = get(downloadRecordsAtom)
   const activeKey = recordKey('active', item.id)
   const active = current.get(activeKey)
@@ -196,6 +287,15 @@ export const addHistoryRecordAtom = atom(null, (get, set, item: DownloadHistoryI
  * Replace every history row in one write and drop patches for removed or finished tasks.
  */
 export const replaceHistoryRecordsAtom = atom(null, (get, set, items: DownloadHistoryItem[]) => {
+  const ledger = ledgerIfBridged()
+  if (ledger) {
+    const snapshots: DownloadSnapshot[] = []
+    for (const item of items) {
+      snapshots.push(snapshotOf(item))
+    }
+    publishLedgerWrite(get, set, ledger.replaceHistory(snapshots))
+    return
+  }
   const current = get(downloadRecordsAtom)
   const downloads = new Map(current)
   const clearIds: string[] = []
@@ -231,6 +331,11 @@ export const replaceHistoryRecordsAtom = atom(null, (get, set, items: DownloadHi
 
 /** Remove downloads from history and the persisted playback playlist together. */
 export const removeHistoryRecordsAtom = atom(null, (get, set, ids: string[]) => {
+  const ledger = ledgerIfBridged()
+  if (ledger) {
+    publishLedgerWrite(get, set, ledger.removeHistory(ids))
+    return
+  }
   if (ids.length === 0) {
     return
   }
@@ -250,6 +355,11 @@ export const removeHistoryRecordAtom = atom(null, (_get, set, id: string) => {
 
 /** Remove all history records belonging to a downloaded playlist. */
 export const removeHistoryRecordsByPlaylistAtom = atom(null, (get, set, playlistId: string) => {
+  const ledger = ledgerIfBridged()
+  if (ledger) {
+    publishLedgerWrite(get, set, ledger.removeHistoryByPlaylist(playlistId))
+    return
+  }
   if (!playlistId) {
     return
   }
@@ -261,6 +371,11 @@ export const removeHistoryRecordsByPlaylistAtom = atom(null, (get, set, playlist
 
 /** Reset cached history for reloading without changing the playback playlist. */
 export const clearHistoryRecordsAtom = atom(null, (get, set) => {
+  const ledger = ledgerIfBridged()
+  if (ledger) {
+    publishLedgerWrite(get, set, ledger.clearHistory())
+    return
+  }
   const downloads = new Map(get(downloadRecordsAtom))
   const removed: string[] = []
   for (const [key, item] of downloads.entries()) {
@@ -277,6 +392,11 @@ export const clearHistoryRecordsAtom = atom(null, (get, set) => {
 export const clearHistoryRecordsByStatusAtom = atom(
   null,
   (get, set, status: DownloadHistoryItem['status']) => {
+    const ledger = ledgerIfBridged()
+    if (ledger) {
+      publishLedgerWrite(get, set, ledger.clearHistoryByStatus(status))
+      return
+    }
     const ids = Array.from(get(downloadRecordsAtom).values())
       .filter((item) => item.entryType === 'history' && item.status === status)
       .map((item) => item.id)

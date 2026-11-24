@@ -185,7 +185,12 @@
     "src/main/lib/TranscriptEnqueue.service.ts",
     "src/main/lib/VideoLibrary.service.ts",
     "test/desktop-power-save.spec.ts",
-    "test/downloads-contract-census.spec.ts"
+    "test/downloads-contract-census.spec.ts",
+    "src/renderer/src/store/BrowserCookies.atoms.ts",
+    "src/renderer/src/store/DownloadLedger.model.ts",
+    "src/renderer/src/store/Downloads.atoms.ts",
+    "src/renderer/src/store/History.atoms.ts",
+    "src/renderer/src/store/Metadata.atoms.ts"
   ],
   "include": [],
   "compilerOptions": {

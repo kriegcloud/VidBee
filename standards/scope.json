@@ -35553,6 +35553,55 @@
       "classification": "pending-port",
       "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/BrowserCookies.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict cookie prompt atoms over BrowserCookies RPC.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/DownloadLedger.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. One structural ledger and one live-patch ledger.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/Downloads.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Download completions wait for their cuts.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/History.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. History hydration stays detached from event watermarks.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/Metadata.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Metadata replies keep the stale-request guard.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/download-ledger-bridge.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Legacy projection seam for the strict download ledger.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/download-renderer-state.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Differential and delivery-cut tests.",
+      "executable": true
     }
   ]
 }

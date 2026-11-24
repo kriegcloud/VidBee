@@ -4590,6 +4590,48 @@
       "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/BrowserCookies.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/DownloadLedger.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/Downloads.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/History.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/Metadata.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/download-ledger-bridge.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/download-renderer-state.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
     }
   ],
   "renames": []

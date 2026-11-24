@@ -177,7 +177,12 @@
     "src/shared/utils/download-file.ts",
     "src/shared/utils/native-playable.ts",
     "src/shared/utils/pending-download.ts",
-    "src/shared/utils/video-info-metadata.ts"
+    "src/shared/utils/video-info-metadata.ts",
+    "src/renderer/src/store/BrowserCookies.atoms.ts",
+    "src/renderer/src/store/DownloadLedger.model.ts",
+    "src/renderer/src/store/Downloads.atoms.ts",
+    "src/renderer/src/store/History.atoms.ts",
+    "src/renderer/src/store/Metadata.atoms.ts"
   ],
   "include": [],
   "compilerOptions": {

@@ -1,5 +1,63 @@
 import { atom } from 'jotai'
 import type { DownloadItem, DownloadProgress } from '../../../shared/types'
+import type { DownloadLivePatch as LedgerLivePatch } from './DownloadLedger.model'
+import { ledgerIfBridged, liveRevisionAtom, onLedgerBind } from './download-ledger-bridge'
+
+const localLiveAtom = atom<Map<string, DownloadLivePatch>>(new Map())
+let liveCache: Map<string, DownloadLivePatch> | undefined
+let liveGeneration = -1
+onLedgerBind(() => {
+  liveCache = undefined
+  liveGeneration = -1
+})
+
+const projectLivePatch = (value: LedgerLivePatch): DownloadLivePatch => {
+  const next: DownloadLivePatch = {}
+  const progress = value.progress
+  if (progress && typeof progress.percent === 'number') {
+    const projected: DownloadProgress = { percent: progress.percent }
+    if (progress.indeterminate !== undefined) {
+      projected.indeterminate = progress.indeterminate
+    }
+    if (progress.currentSpeed !== undefined) {
+      projected.currentSpeed = progress.currentSpeed
+    }
+    if (progress.eta !== undefined) {
+      projected.eta = progress.eta
+    }
+    if (progress.downloaded !== undefined) {
+      projected.downloaded = progress.downloaded
+    }
+    if (progress.total !== undefined) {
+      projected.total = progress.total
+    }
+    next.progress = projected
+  }
+  if (value.speed !== undefined) {
+    next.speed = value.speed
+  }
+  if (value.ytDlpLog !== undefined) {
+    next.ytDlpLog = value.ytDlpLog
+  }
+  return next
+}
+
+const projectLive = (): Map<string, DownloadLivePatch> => {
+  const ledger = ledgerIfBridged()
+  if (!ledger) {
+    return liveCache ?? new Map()
+  }
+  if (liveCache && liveGeneration === ledger.liveGeneration) {
+    return liveCache
+  }
+  const next = new Map<string, DownloadLivePatch>()
+  for (const [id, patch] of ledger.liveEntries()) {
+    next.set(id, projectLivePatch(patch))
+  }
+  liveGeneration = ledger.liveGeneration
+  liveCache = next
+  return next
+}
 
 /** High-frequency fields kept off the structural download map. */
 export interface DownloadLivePatch {
@@ -8,7 +66,21 @@ export interface DownloadLivePatch {
   ytDlpLog?: string
 }
 
-export const downloadLivePatchesAtom = atom<Map<string, DownloadLivePatch>>(new Map())
+export const downloadLivePatchesAtom = atom(
+  (get) => {
+    if (ledgerIfBridged()) {
+      get(liveRevisionAtom)
+      return projectLive()
+    }
+    return get(localLiveAtom)
+  },
+  (_get, set, next: Map<string, DownloadLivePatch>) => {
+    if (ledgerIfBridged()) {
+      return
+    }
+    set(localLiveAtom, next)
+  }
+)
 
 /**
  * Split a download update into live overlay fields and structural fields.
