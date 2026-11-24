@@ -43,6 +43,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { foundationClients } from '../../lib/foundation'
+import {
+  cookieBrowserLabel,
+  cookieHealthBadgeLabel,
+  cookieHealthBadgeVariant,
+  cookiesHealthDescription,
+  cookiesSourceLabel
+} from './CookiesSetupPresentation.model'
 import { ExtensionCookieSources } from './ExtensionCookieSources'
 
 interface CookiesSetupPanelProps {
@@ -50,137 +57,11 @@ interface CookiesSetupPanelProps {
   platform?: string
 }
 
-type TranslateFn = (key: string, options?: Record<string, string>) => string
-
-/**
- * Translate a browser id using the shared settings labels.
- *
- * @param browser Browser id.
- * @param t i18n function.
- */
-const browserLabel = (browser: string, t: TranslateFn): string => {
-  if (!browser || browser === 'none') {
-    return t('settings.none')
-  }
-  return t(`settings.browserOptions.${browser}`)
-}
-
-/**
- * Status badge label for the current cookie health.
- *
- * @param health Cookie health snapshot.
- * @param t i18n function.
- */
-const healthBadgeLabel = (health: CookieHealth, t: TranslateFn): string => {
-  switch (health.status) {
-    case 'ok':
-      return t('settings.cookiesSetup.statusOk')
-    case 'expired':
-      return t('settings.cookiesSetup.statusExpired')
-    case 'empty':
-      return t('settings.cookiesSetup.statusEmpty')
-    case 'invalid':
-      return t('settings.cookiesSetup.statusInvalid')
-    default:
-      return t('settings.cookiesSetup.statusNotConfigured')
-  }
-}
-
-/**
- * Badge color for the current cookie health.
- *
- * @param health Cookie health snapshot.
- */
-const healthBadgeVariant = (health: CookieHealth): 'default' | 'destructive' | 'outline' => {
-  if (health.status === 'ok') {
-    return 'default'
-  }
-  if (health.status === 'expired' || health.status === 'invalid') {
-    return 'destructive'
-  }
-  return 'outline'
-}
-
-/**
- * Name of the cookie source the next download will use.
- *
- * @param health Cookie health snapshot.
- * @param extensionBrowser Browser reported by the extension bridge.
- * @param t i18n function.
- */
-const sourceLabel = (
-  health: CookieHealth,
-  extensionBrowser: string | undefined,
-  t: TranslateFn
-): string => {
-  if (health.source === 'extension') {
-    const browser = health.browser ?? extensionBrowser
-    return browser
-      ? t('settings.cookiesSetup.statusUsingExtension', { browser: browserLabel(browser, t) })
-      : t('settings.cookiesSetup.extensionTitle')
-  }
-  if (health.source === 'browser' && health.browser) {
-    return t('settings.cookiesSetup.statusUsingBrowser', {
-      browser: browserLabel(health.browser, t)
-    })
-  }
-  if (health.source === 'file') {
-    return t('settings.cookiesSetup.statusUsingFile')
-  }
-  return t('settings.cookiesSetup.statusNotConfigured')
-}
-
-/**
- * Human-readable explanation of the current cookie source.
- *
- * @param health Cookie health snapshot.
- * @param t i18n function.
- */
-const healthDescription = (health: CookieHealth, t: TranslateFn): string => {
-  if (health.status === 'unconfigured') {
-    return t('settings.cookiesSetup.statusNotConfiguredHint')
-  }
-  if (health.source === 'extension') {
-    if (health.status === 'empty') {
-      return t('settings.cookiesSetup.healthEmptyExtension')
-    }
-    return t('settings.cookiesSetup.healthOkExtension', {
-      browser: browserLabel(health.browser ?? '', t)
-    })
-  }
-  if (health.status === 'expired') {
-    return t('settings.cookiesSetup.healthExpired')
-  }
-  if (health.status === 'empty') {
-    return t('settings.cookiesSetup.healthEmpty')
-  }
-  if (health.status === 'invalid') {
-    if (health.reason === 'unsupported-browser') {
-      return t('settings.cookiesSetup.healthUnsupportedBrowser')
-    }
-    if (health.source === 'file') {
-      return t('settings.cookiesSetup.healthInvalidFile')
-    }
-    if (health.reason === 'macos-files-permission') {
-      return t('settings.cookiesSetup.healthMacosFilesPermission')
-    }
-    if (health.reason === 'missing-cookie-db') {
-      return t('settings.cookiesSetup.profileMissingDb')
-    }
-    return t('settings.cookiesSetup.healthInvalidBrowser')
-  }
-  if (health.source === 'browser' && health.browser) {
-    return t('settings.cookiesSetup.healthOkBrowser', {
-      browser: browserLabel(health.browser, t)
-    })
-  }
-  if (health.sites.length > 0) {
-    return t('settings.cookiesSetup.healthOkFile', {
-      sites: health.sites.map((site) => site.label).join(', ')
-    })
-  }
-  return t('settings.cookiesSetup.healthOkFileGeneric')
-}
+const browserLabel = cookieBrowserLabel
+const healthBadgeLabel = cookieHealthBadgeLabel
+const healthBadgeVariant = cookieHealthBadgeVariant
+const sourceLabel = cookiesSourceLabel
+const healthDescription = cookiesHealthDescription
 
 /**
  * Guided cookies setup for Settings and the download-failure dialog.

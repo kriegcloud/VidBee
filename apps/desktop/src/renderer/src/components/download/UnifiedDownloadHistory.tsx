@@ -37,6 +37,7 @@ import {
   indexSavedSocialProfileGroups,
   type SavedSocialProfileGroup
 } from '@vidbee/ui/lib/saved-social-profile-groups'
+import * as Effect from 'effect/Effect'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import { ChevronDown, Layers, ListFilter } from 'lucide-react'
 import {
@@ -51,10 +52,7 @@ import {
 } from 'react'
 import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
-import {
-  buildFilePathCandidates,
-  normalizeSavedFileName
-} from '../../../../compatibility/shared/utils/download-file'
+import { buildFilePathCandidates } from '../../../../compatibility/shared/utils/download-file'
 import { useDownloadOriginContexts } from '../../hooks/use-download-origin-contexts'
 import { useDownloadSelection } from '../../hooks/use-download-selection'
 import { useExtensionCookieConnection } from '../../hooks/use-extension-cookie-connection'
@@ -78,59 +76,36 @@ import { transcriptMapAtom } from '../../store/transcripts'
 import { ScrollArea } from '../ui/scroll-area'
 import { DownloadDialog } from './DownloadDialog'
 import { DownloadHistoryVirtualList } from './DownloadHistoryVirtualList'
+import {
+  type DownloadHistoryConfirmAction,
+  downloadHistorySourceFilterOptions,
+  downloadListFocusRestoreTimeoutMs,
+  resolveDownloadExtensionModel,
+  tryFileOperationPaths
+} from './DownloadRowOperations.model'
 import { DownloadSelectionContextMenuItems } from './DownloadSelectionContextMenuItems'
 import { usePlaylistExpanded } from './playlist-expanded-state'
 
-const SOURCE_FILTER_OPTIONS = [
-  ['all', 'download.allSources'],
-  ['manual', 'download.createdManually'],
-  ['agent', 'download.createdByAgent'],
-  ['subscription', 'download.createdBySubscription']
-] as const
+const SOURCE_FILTER_OPTIONS = downloadHistorySourceFilterOptions
 
-type ConfirmAction =
-  | { type: 'delete-selected'; ids: string[] }
-  | { type: 'delete-playlist'; playlistId: string; title: string; ids: string[] }
+type ConfirmAction = DownloadHistoryConfirmAction
 
 const tryFileOperation = async (
   paths: string[],
   operation: (filePath: string) => Promise<boolean>
-): Promise<boolean> => {
-  for (const filePath of paths) {
-    const success = await operation(filePath)
-    if (success) {
-      return true
-    }
-  }
-  return false
-}
+): Promise<boolean> =>
+  Effect.runPromise(
+    tryFileOperationPaths(paths, (filePath) =>
+      Effect.tryPromise({
+        try: () => operation(filePath),
+        catch: (error) => error
+      }).pipe(Effect.orDie)
+    )
+  )
 
-const getSavedFileExtension = (fileName?: string): string | undefined => {
-  const normalized = normalizeSavedFileName(fileName)
-  if (!normalized) {
-    return undefined
-  }
-  if (!normalized.includes('.')) {
-    return undefined
-  }
-  const ext = normalized.split('.').pop()
-  return ext?.toLowerCase()
-}
+const resolveDownloadExtension = resolveDownloadExtensionModel
 
-/** A returning list may mount before its rows settle, so the reveal gets more than a frame. */
-const FOCUS_RESTORE_TIMEOUT_MS = 2000
-
-const resolveDownloadExtension = (download: DownloadRecord): string => {
-  const savedExt = getSavedFileExtension(download.savedFileName)
-  if (savedExt) {
-    return savedExt
-  }
-  const selectedExt = download.selectedFormat?.ext?.toLowerCase()
-  if (selectedExt) {
-    return selectedExt
-  }
-  return download.type === 'audio' ? 'mp3' : 'mp4'
-}
+const FOCUS_RESTORE_TIMEOUT_MS = downloadListFocusRestoreTimeoutMs
 
 /** Ignore native text selection and editable controls when handling list shortcuts. */
 const isEditableTarget = (target: EventTarget | null): boolean => {
@@ -537,14 +512,14 @@ export function UnifiedDownloadHistory({
     setConfirmBusy(true)
     try {
       if (confirmAction.type === 'delete-selected') {
-        await ipcServices.history.removeHistoryItems(confirmAction.ids)
-        removeHistoryRecords(confirmAction.ids)
+        await ipcServices.history.removeHistoryItems([...confirmAction.ids])
+        removeHistoryRecords([...confirmAction.ids])
         if (alsoDeleteFiles) {
           const idSet = new Set(confirmAction.ids)
           const recordsToDelete = historyRecords.filter((record) => idSet.has(record.id))
           await deleteHistoryFiles(recordsToDelete)
         }
-        pruneSelectedIds(confirmAction.ids)
+        pruneSelectedIds([...confirmAction.ids])
         toast.success(t('notifications.itemsRemoved', { count: confirmAction.ids.length }))
       }
       if (confirmAction.type === 'delete-playlist') {
@@ -553,7 +528,7 @@ export function UnifiedDownloadHistory({
         await ipcServices.history.removeHistoryByPlaylistId(confirmAction.playlistId)
         removeHistoryRecordsByPlaylist(confirmAction.playlistId)
         await deleteHistoryFiles(playlistRecords)
-        pruneSelectedIds(confirmAction.ids)
+        pruneSelectedIds([...confirmAction.ids])
         toast.success(
           t('notifications.playlistHistoryRemoved', { count: confirmAction.ids.length })
         )

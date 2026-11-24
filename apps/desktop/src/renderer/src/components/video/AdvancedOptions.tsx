@@ -9,6 +9,10 @@ import { Label } from '@renderer/components/ui/label'
 import { Switch } from '@renderer/components/ui/switch'
 import { useId } from 'react'
 import { useTranslation } from 'react-i18next'
+import {
+  advancedOptionsNextDownloadSubs,
+  advancedOptionsWrappedInAccordion
+} from './AdvancedOptionsPresentation.model'
 
 interface AdvancedOptionsProps {
   startTime: string
@@ -79,13 +83,13 @@ export function AdvancedOptions({
         <Switch
           checked={downloadSubs}
           label=""
-          onToggle={() => onDownloadSubsChange(!downloadSubs)}
+          onToggle={() => onDownloadSubsChange(advancedOptionsNextDownloadSubs(downloadSubs))}
         />
       </div>
     </div>
   )
 
-  if (!showAccordion) {
+  if (!advancedOptionsWrappedInAccordion(showAccordion)) {
     return content
   }
 

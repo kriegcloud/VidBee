@@ -9,6 +9,7 @@ import { Loader2, Settings2 } from 'lucide-react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DownloadParseErrorBanner } from './DownloadParseErrorBanner'
+import { materializePlaylistSelection } from './PlaylistDownloadPresentation.model'
 
 interface PlaylistDownloadProps {
   playlistPreviewLoading: boolean
@@ -28,20 +29,6 @@ interface PlaylistDownloadProps {
   setEndIndex: Dispatch<SetStateAction<string>>
   setDownloadType: Dispatch<SetStateAction<'video' | 'audio'>>
   onAdvancedOpenChange: (open: boolean) => void
-}
-
-/**
- * Expand range-only selection into explicit entry ids so one checkbox change
- * can uncheck a single video instead of leaving the list stuck on "all".
- */
-const materializeSelection = (
-  previous: Set<string>,
-  playlistInfo: PlaylistInfo | null
-): Set<string> => {
-  if (previous.size > 0 || !playlistInfo) {
-    return new Set(previous)
-  }
-  return new Set(playlistInfo.entries.map((entry) => entry.id))
 }
 
 export function PlaylistDownload({
@@ -70,7 +57,7 @@ export function PlaylistDownload({
    */
   const setEntryChecked = (entryId: string, checked: boolean) => {
     setSelectedEntryIds((previous) => {
-      const next = materializeSelection(previous, playlistInfo)
+      const next = new Set(materializePlaylistSelection([...previous], playlistInfo?.entries))
       if (checked) {
         next.add(entryId)
       } else {

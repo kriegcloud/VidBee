@@ -16,43 +16,17 @@ import { logger } from '@renderer/lib/logger'
 import { plainTranslate } from '@renderer/lib/plain-translate'
 import { type CookieSetupRequest, cookieSetupRequestAtom } from '@renderer/store/cookie-setup'
 import { addDownloadAtom, downloadsArrayAtom } from '@renderer/store/downloads'
-import {
-  type CookieHealth,
-  type CookieSetupFailureKind,
-  unconfiguredCookieHealth
-} from '@vidbee/downloader-core/cookie-setup'
+import { type CookieHealth, unconfiguredCookieHealth } from '@vidbee/downloader-core/cookie-setup'
 import { useAtom, useAtomValue, useSetAtom } from 'jotai'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import {
+  cookiesSetupDialogCanRetry,
+  cookiesSetupFailureDescription
+} from './CookiesSetupDialogPresentation.model'
 
-/**
- * Dialog copy for a classified cookie-setup failure.
- *
- * @param kind Failure kind from yt-dlp output.
- * @param t i18n function.
- */
-const failureDescription = (
-  kind: CookieSetupFailureKind,
-  t: (key: string, options?: Record<string, string>) => string
-): string => {
-  switch (kind) {
-    case 'macos-files-permission':
-      return t('download.cookiesSetupMacFiles')
-    case 'browser-locked':
-      return t('download.cookiesSetupLocked')
-    case 'browser-decrypt':
-      return t('download.cookiesSetupDecrypt')
-    case 'file-invalid':
-      return t('download.cookiesSetupFileInvalid')
-    case 'linux-keyring':
-      return t('download.cookiesSetupKeyring')
-    case 'stale':
-      return t('download.cookiesSetupStale')
-    default:
-      return t('download.cookiesSetupNeeded')
-  }
-}
+const failureDescription = cookiesSetupFailureDescription
 
 /**
  * Global cookies setup dialog opened from failed downloads.
@@ -65,8 +39,10 @@ export function CookiesSetupDialog() {
   const [health, setHealth] = useState<CookieHealth | null>(null)
   const [retrying, setRetrying] = useState(false)
   const open = request !== null
-  const canRetry =
-    Boolean(request?.downloadId) && isCookieHealthReady(health ?? unconfiguredCookieHealth())
+  const canRetry = cookiesSetupDialogCanRetry(
+    request?.downloadId,
+    isCookieHealthReady(health ?? unconfiguredCookieHealth())
+  )
 
   /**
    * Close the dialog and drop the pending retry request.

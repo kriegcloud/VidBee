@@ -7,6 +7,10 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import {
+  isDuplicateExtensionCookieSource,
+  nextExtensionSourceOrder
+} from './ExtensionCookiesPresentation.model'
 
 interface ExtensionCookieSourcesProps {
   connection: ExtensionCookieConnection
@@ -40,15 +44,11 @@ export function ExtensionCookieSources({ connection, onOrderChange }: ExtensionC
 
   /** Move one profile without changing the order of the other sources. */
   const moveSource = async (index: number, destination: number): Promise<void> => {
-    const sources = [...(snapshot.sources ?? [])]
-    const [source] = sources.splice(index, 1)
-    if (!source) {
+    const order = nextExtensionSourceOrder(snapshot, index, destination)
+    if (!order) {
       return
     }
-    sources.splice(destination, 0, source)
-    await updateSources(() =>
-      ipcServices.browserCookies.setExtensionSourceOrder(sources.map((item) => item.id))
-    )
+    await updateSources(() => ipcServices.browserCookies.setExtensionSourceOrder([...order]))
   }
 
   /** Forget an offline source; the main process rejects sources that have reconnected. */
@@ -70,13 +70,7 @@ export function ExtensionCookieSources({ connection, onOrderChange }: ExtensionC
         className="space-y-1 rounded-lg bg-background/70 p-2"
       >
         {snapshot.sources.map((source, index) => {
-          const duplicate = snapshot.sources.some(
-            (item) =>
-              item.id !== source.id &&
-              item.browser === source.browser &&
-              item.variant === source.variant &&
-              !!item.legacy === !!source.legacy
-          )
+          const duplicate = isDuplicateExtensionCookieSource(source, snapshot.sources)
           const browser = [
             t(`settings.browserOptions.${source.browser}`),
             source.variant && t(`settings.cookiesSetup.extensionVariants.${source.variant}`),

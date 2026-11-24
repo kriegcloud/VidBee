@@ -4,10 +4,14 @@ import { selectAtom } from 'jotai/utils'
 import { ChevronDown, ChevronRight, RotateCw, Trash2 } from 'lucide-react'
 import { useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
-import { type DownloadLivePatch, downloadLivePatchesAtom } from '../../store/download-live-patch'
+import { downloadLivePatchesAtom } from '../../store/download-live-patch'
 import type { DownloadRecord } from '../../store/downloads'
 import { Button } from '../ui/button'
 import { Progress } from '../ui/progress'
+import {
+  aggregatePlaylistGroupPercent,
+  playlistGroupRecordIsActive
+} from './PlaylistDownloadGroupPresentation.model'
 
 interface PlaylistDownloadGroupProps {
   expanded: boolean
@@ -23,29 +27,8 @@ interface PlaylistDownloadGroupProps {
   totalCount: number
 }
 
-/**
- * Sum structural completion with live percents.
- * A finished row counts as 1 and is not also counted from its percent.
- * Overlay percent wins. A restored row with no overlay uses record.progress.
- */
-export const aggregatePercent = (
-  records: readonly DownloadRecord[],
-  patches: ReadonlyMap<string, DownloadLivePatch>,
-  totalCount: number
-): number => {
-  const totalProgress = records.reduce((sum, record) => {
-    if (record.status === 'completed') {
-      return sum + 1
-    }
-    const patch = patches.get(record.id)
-    const percent = patch?.progress?.percent ?? record.progress?.percent
-    if (percent && percent > 0) {
-      return sum + Math.min(percent, 100) / 100
-    }
-    return sum
-  }, 0)
-  return totalCount > 0 ? Math.min((totalProgress / totalCount) * 100, 100) : 0
-}
+/** @deprecated Import `aggregatePlaylistGroupPercent` from the presentation model. */
+export const aggregatePercent = aggregatePlaylistGroupPercent
 
 /**
  * Playlist header. Child rows are rendered by the virtual list, not inside this component.
@@ -67,16 +50,14 @@ export function PlaylistDownloadGroup({
   const percentAtom = useMemo(
     () =>
       selectAtom(downloadLivePatchesAtom, (patches) =>
-        aggregatePercent(records, patches, totalCount)
+        aggregatePlaylistGroupPercent(records, patches, totalCount)
       ),
     [records, totalCount]
   )
   const percent = useAtomValue(percentAtom)
   const completedCount = records.filter((record) => record.status === 'completed').length
   const errorCount = records.filter((record) => record.status === 'error').length
-  const activeRecords = records.filter((record) =>
-    ['downloading', 'processing', 'pending'].includes(record.status)
-  )
+  const activeRecords = records.filter((record) => playlistGroupRecordIsActive(record.status))
   const activeCount = activeRecords.length
   const inProgressPhotos = activeRecords.filter((record) => record.mediaKind === 'photo').length
   const inProgressVideos = activeRecords.filter((record) => record.mediaKind === 'video').length

@@ -35973,6 +35973,160 @@
       "classification": "pending-port",
       "reason": "Phase 9.1 C differential against the frozen cookie and capture modules under fixture fakes.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/AgentTaskIndicatorPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/AiTroubleshoot.program.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/CookiesSetupDialogPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadDialog.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download dialog strict companion.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadHistoryVirtualListPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadItem.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadParseError.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadRecordMenu.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadRowOperations.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadTaskTreePresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistDownloadGroupPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistDownloadPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/SingleVideoDownloadPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/playlist/PlaylistPreview.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/ExtensionCookiesPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/ui/RemoteImage.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/ui/ResponsePresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/video/AdvancedOptionsPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/HomePresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-presentation.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
     }
   ]
 }

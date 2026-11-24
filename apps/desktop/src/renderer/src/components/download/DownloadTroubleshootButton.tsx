@@ -3,11 +3,13 @@ import { ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
 import { AGENT_WORKSPACE_ID } from '@shared/agent-chat'
 import { useNavigate } from '@tanstack/react-router'
+import * as Effect from 'effect/Effect'
 import { Loader2, Sparkles } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { AI_CHAT_PROMPT_ID } from '../../../../compatibility/shared/ai-prompts'
+import { runDownloadTroubleshoot } from './AiTroubleshoot.program'
 
 /** Open a dedicated diagnostic conversation and durably send one task-specific request. */
 export function DownloadTroubleshootButton({ taskId }: { taskId: string }) {
@@ -24,15 +26,29 @@ export function DownloadTroubleshootButton({ taskId }: { taskId: string }) {
     pending.current = true
     setBusy(true)
     try {
-      const thread = await ipcServices.ai.createAgentThread({ downloadId: AGENT_WORKSPACE_ID })
-      await ipcServices.ai.sendAgentMessage({
-        downloadId: AGENT_WORKSPACE_ID,
-        promptId: AI_CHAT_PROMPT_ID,
-        threadId: thread.id,
-        text: `$diagnose-task ${t('download.troubleshootPrompt', { taskId })}`,
-        uiLanguage: i18n.language
-      })
-      await navigate({ to: '/chat', search: { thread: thread.id } })
+      await Effect.runPromise(
+        runDownloadTroubleshoot({
+          diagnoseText: t('download.troubleshootPrompt', { taskId }),
+          uiLanguage: i18n.language,
+          workspaceDownloadId: AGENT_WORKSPACE_ID,
+          chatPromptId: AI_CHAT_PROMPT_ID,
+          createThread: (downloadId) =>
+            Effect.tryPromise({
+              try: () => ipcServices.ai.createAgentThread({ downloadId }),
+              catch: (error) => error
+            }).pipe(Effect.orDie),
+          sendMessage: (payload) =>
+            Effect.tryPromise({
+              try: () => ipcServices.ai.sendAgentMessage(payload),
+              catch: (error) => error
+            }).pipe(Effect.orDie),
+          onNavigate: (threadId) =>
+            Effect.tryPromise({
+              try: () => navigate({ to: '/chat', search: { thread: threadId } }),
+              catch: (error) => error
+            }).pipe(Effect.orDie)
+        })
+      )
     } catch (error) {
       logger.error('Failed to start download troubleshooting:', error)
       toast.error(t('download.troubleshootFailed'))

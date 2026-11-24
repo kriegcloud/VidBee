@@ -21,6 +21,10 @@ import { settingsAtom } from '../../store/settings'
 import { pickPreferredAudioFormatId } from './audio-format-preferences'
 import { DownloadParseErrorBanner } from './DownloadParseErrorBanner'
 import { filterFormatsByType, getDisplayFormats } from './format-presentation'
+import {
+  singleVideoCodecShortName,
+  singleVideoFormatDurationLabel
+} from './SingleVideoDownloadPresentation.model'
 
 export interface SingleVideoState {
   title: string
@@ -53,27 +57,8 @@ const qualityPresetToVideoHeight: Record<OneClickQualityPreset, number | null> =
   worst: 360
 }
 
-const formatDuration = (seconds?: number): string => {
-  if (!seconds) {
-    return '00:00'
-  }
-  const hours = Math.floor(seconds / 3600)
-  const minutes = Math.floor((seconds % 3600) / 60)
-  const remainingSeconds = Math.floor(seconds % 60)
-  if (hours > 0) {
-    return `${hours}:${minutes.toString().padStart(2, '0')}:${remainingSeconds
-      .toString()
-      .padStart(2, '0')}`
-  }
-  return `${minutes}:${remainingSeconds.toString().padStart(2, '0')}`
-}
-
-const getCodecShortName = (codec?: string): string => {
-  if (!codec || codec === 'none') {
-    return 'Unknown'
-  }
-  return codec.split('.')[0].toUpperCase()
-}
+const formatDuration = singleVideoFormatDurationLabel
+const getCodecShortName = singleVideoCodecShortName
 
 interface FormatListProps {
   formats: VideoFormat[]

@@ -7,6 +7,7 @@ import {
   LOCAL_DOWNLOAD_PLATFORM_KEY,
   resolveDownloadPlatform
 } from '@vidbee/ui/lib/download-platform'
+import * as Effect from 'effect/Effect'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { Copy, ListPlus, RotateCw, Trash2 } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -15,7 +16,12 @@ import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import { addDownloadAtom, type DownloadRecord } from '../../store/downloads'
 import { transcriptMapAtom } from '../../store/transcripts'
-import { canRetryDownload } from './download-item-utils'
+import {
+  runSelectionCopyLinks,
+  selectionContextRemoteLinks,
+  selectionContextRetryableDownloads,
+  selectionContextRetryableTranscripts
+} from './DownloadSelectionContextMenuPresentation.model'
 
 interface DownloadSelectionContextMenuItemsProps {
   records: DownloadRecord[]
@@ -32,29 +38,35 @@ export function DownloadSelectionContextMenuItems({
   const { t } = useTranslation()
   const addDownload = useSetAtom(addDownloadAtom)
   const transcriptMap = useAtomValue(transcriptMapAtom)
-  const remoteRecords = records.filter(
-    (record) =>
-      record.url && resolveDownloadPlatform(record.url).key !== LOCAL_DOWNLOAD_PLATFORM_KEY
-  )
-  const links = Array.from(new Set(remoteRecords.map((record) => record.url)))
-  const retryableDownloads = remoteRecords.filter((record) => canRetryDownload(record.status))
-  const retryableTranscripts = records.filter(
-    (record) => transcriptMap[record.id]?.listState === 'failed'
-  )
+  const isRemoteUrl = (url: string | null | undefined): url is string =>
+    url !== undefined &&
+    url !== null &&
+    url !== '' &&
+    resolveDownloadPlatform(url).key !== LOCAL_DOWNLOAD_PLATFORM_KEY
+  const links = selectionContextRemoteLinks(records, isRemoteUrl)
+  const retryableDownloads = selectionContextRetryableDownloads(records, isRemoteUrl)
+  const retryableTranscripts = selectionContextRetryableTranscripts(records, transcriptMap)
 
   /** Copy selected source URLs in list order with one URL per line. */
   const handleCopyLinks = async (): Promise<void> => {
-    if (!(links.length > 0 && navigator.clipboard?.writeText)) {
-      toast.error(t('notifications.copyFailed'))
-      return
-    }
-    try {
-      await navigator.clipboard.writeText(links.join('\n'))
-      toast.success(t('notifications.urlCopied'))
-    } catch (error) {
-      logger.error('Failed to copy selected links:', error)
-      toast.error(t('notifications.copyFailed'))
-    }
+    await Effect.runPromise(
+      runSelectionCopyLinks({
+        links,
+        clipboard:
+          navigator.clipboard?.writeText === undefined
+            ? undefined
+            : {
+                writeText: (text) =>
+                  Effect.tryPromise({
+                    try: () => navigator.clipboard.writeText(text),
+                    catch: (error) => error
+                  }).pipe(Effect.orDie)
+              },
+        t,
+        toast: { error: (key) => toast.error(key), success: (key) => toast.success(key) },
+        logError: (error) => logger.error('Failed to copy selected links:', error)
+      })
+    )
   }
 
   /** Retry eligible items serially and keep processing after an individual failure. */
