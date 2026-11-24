@@ -22,6 +22,8 @@ const webmVideoCodecs = HashSet.fromIterable(["av1", "vp8", "vp9"]);
 const webmAudioCodecs = HashSet.fromIterable(["opus", "vorbis"]);
 const copyContainers = HashSet.fromIterable([".m4a", ".mp3", ".mp4", ".webm"]);
 const windowsUnsafe = HashSet.fromIterable(["av1", "h265", "hevc"]);
+const imageCodecs = HashSet.fromIterable(["bmp", "gif", "jpeg", "jpg", "mjpeg", "png", "webp"]);
+const stderrCapBytes = 64 * 1024;
 
 /**
  * One codec probe. Image codecs are already excluded by the caller.
@@ -36,30 +38,45 @@ export interface MediaCodecProbe {
 }
 
 /**
- * One ffmpeg attempt. `code` 0 is success. A signal or other code becomes the legacy exit string.
+ * Child returned by the playable spawn host. Stderr is capped by the layer.
  *
  * @category models
  * @since 0.0.0
  */
-export interface FfmpegRun {
-  readonly code: number | null;
-  readonly signal: string | null;
-  readonly stderr: string;
+export interface PlayableChild {
+  readonly on: (event: "error" | "close", listener: (first: unknown, second?: unknown) => void) => void;
+  readonly pid: number | undefined;
+  readonly stderr: {
+    readonly on: (event: "data", listener: (chunk: Uint8Array) => void) => void;
+  };
 }
 
 /**
- * Filesystem and ffmpeg used to prepare a preview. The cache directory is part of the output path.
+ * Spawn options the legacy preview child uses: ignore both inputs and detach off Windows.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PlayableSpawnOptions {
+  readonly detached: boolean;
+  readonly stdio: readonly ["ignore", "ignore", "pipe"];
+}
+
+/**
+ * Filesystem and ffmpeg used to prepare a preview. The layer parses ffprobe and caps stderr.
  *
  * @category models
  * @since 0.0.0
  */
 export interface PlayableIo {
+  readonly backgroundChildSpawnOptions: () => { readonly detached: boolean };
+  readonly execFile: (command: string, args: ReadonlyArray<string>) => Promise<{ readonly stdout: string }>;
   readonly exists: (filePath: string) => boolean;
-  readonly mkdir: (directory: string) => void;
+  readonly lowerChildPriority: (pid: number | undefined) => void;
+  readonly mkdir: (directory: string, options: { readonly recursive: true }) => void;
   readonly platform: NodeJS.Platform;
-  readonly probe: (ffprobePath: string, filePath: string) => Promise<MediaCodecProbe>;
   readonly rename: (from: string, to: string) => void;
-  readonly run: (ffmpegPath: string, args: ReadonlyArray<string>) => Promise<FfmpegRun>;
+  readonly spawn: (command: string, args: ReadonlyArray<string>, options: PlayableSpawnOptions) => PlayableChild;
   readonly stat: (filePath: string) => { readonly mtimeMs: number; readonly size: number };
   readonly unlink: (filePath: string) => void;
 }
@@ -209,6 +226,58 @@ const buildArgs = (
 const ffprobePathFor = (paths: Path.Path, ffmpegPath: string): string =>
   paths.join(paths.dirname(ffmpegPath), Str.replace("ffmpeg", "ffprobe")(paths.basename(ffmpegPath)));
 
+const probeArgs = (filePath: string): ReadonlyArray<string> => [
+  "-v",
+  "error",
+  "-show_entries",
+  "stream=codec_name,codec_type,pix_fmt",
+  "-of",
+  "csv=p=0",
+  filePath,
+];
+
+/**
+ * First real video and audio codec from ffprobe csv. Image codecs are skipped.
+ *
+ * **Example** (An image codec does not hide the later video stream)
+ *
+ * ```ts
+ * import { parseMediaCodecStdout } from "./PlayableMedia.layer.js"
+ * parseMediaCodecStdout("mjpeg,video,yuvj420p\nh264,video,yuv420p\n").video === "h264"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const parseMediaCodecStdout = (stdout: string): MediaCodecProbe => {
+  let audio: string | null = null;
+  let video: string | null = null;
+  let videoPixFmt: string | null = null;
+  for (const line of Str.split(/\r?\n/)(stdout)) {
+    const parts = Str.split(",")(line);
+    const codec = parts[0];
+    const kind = parts[1];
+    const pixFmt = parts[2];
+    if (codec === undefined || kind === undefined || codec.length === 0 || kind.length === 0) continue;
+    if (kind === "video" && video === null && !HashSet.has(imageCodecs, codec)) {
+      video = codec;
+      videoPixFmt = pixFmt !== undefined && pixFmt.length > 0 ? pixFmt : null;
+    }
+    if (kind === "audio" && audio === null) audio = codec;
+  }
+  return { audio, video, videoPixFmt };
+};
+
+const decodeStderr = (chunks: ReadonlyArray<Uint8Array>, total: number): string => {
+  const merged = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    merged.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return Str.trim(new TextDecoder().decode(merged));
+};
+
 const stagingPath = (paths: Path.Path, outputPath: string): string => {
   const extension = paths.extname(outputPath);
   return extension.length > 0
@@ -231,8 +300,14 @@ const stagingPath = (paths: Path.Path, outputPath: string): string => {
  *   rename: () => undefined,
  *   unlink: () => undefined,
  *   stat: () => ({ mtimeMs: 1, size: 2 }),
- *   probe: () => Promise.resolve({ audio: "aac", video: "h264" }),
- *   run: () => Promise.resolve({ code: 0, signal: null, stderr: "" }),
+ *   backgroundChildSpawnOptions: () => ({ detached: true }),
+ *   lowerChildPriority: () => undefined,
+ *   execFile: () => Promise.resolve({ stdout: "h264,video,yuv420p\n" }),
+ *   spawn: () => ({
+ *     pid: 1,
+ *     stderr: { on: () => undefined },
+ *     on: () => undefined,
+ *   }),
  * }
  * Layer.isLayer(layer(io)) === true
  * ```
@@ -267,12 +342,44 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
     ffmpegPath: string,
     args: ReadonlyArray<string>
   ): Effect.fn.Return<void, MainFailure> {
-    const result = yield* tryHost("prepare", () => io.run(ffmpegPath, args));
-    if (result.code === 0) return;
-    const detail = Str.trim(result.stderr);
-    const reason =
-      result.signal !== null && result.signal.length > 0 ? `signal ${result.signal}` : `code ${result.code}`;
-    return yield* carry("prepare", new Error(detail.length > 0 ? detail : `ffmpeg exited with ${reason}`));
+    yield* Effect.callback<void, MainFailure>((resume) => {
+      let settled = false;
+      const finish = (effect: Effect.Effect<void, MainFailure>): void => {
+        if (settled) return;
+        settled = true;
+        resume(effect);
+      };
+      const child = io.spawn(ffmpegPath, args, {
+        stdio: ["ignore", "ignore", "pipe"],
+        ...io.backgroundChildSpawnOptions(),
+      });
+      io.lowerChildPriority(child.pid);
+      const chunks: Array<Uint8Array> = [];
+      let total = 0;
+      child.stderr.on("data", (chunk) => {
+        if (total >= stderrCapBytes) return;
+        const next = total + chunk.length > stderrCapBytes ? chunk.subarray(0, stderrCapBytes - total) : chunk;
+        chunks.push(next);
+        total += next.length;
+      });
+      child.on("error", (error) => {
+        carry("prepare", error).pipe(Effect.fail, finish);
+      });
+      child.on("close", (code, signal) => {
+        const exitCode = typeof code === "number" ? code : null;
+        const exitSignal = typeof signal === "string" ? signal : null;
+        if (exitCode === 0) {
+          finish(Effect.void);
+          return;
+        }
+        const detail = decodeStderr(chunks, total);
+        const named = exitSignal !== null && exitSignal.length > 0 ? `signal ${exitSignal}` : `code ${exitCode}`;
+        carry("prepare", new Error(detail.length > 0 ? detail : `ffmpeg exited with ${named}`)).pipe(
+          Effect.fail,
+          finish
+        );
+      });
+    });
   });
   const convert = Effect.fn("PlayableMedia.convert")(function* (
     ffmpegPath: string,
@@ -331,12 +438,15 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
       return yield* decodePrepared({ mode: "original", playablePath: filePath });
     }
     const stats = io.stat(filePath);
-    const probed = yield* tryHost("probe", () => io.probe(ffprobePathFor(paths, ffmpegPath), filePath));
+    const probedFile = yield* tryHost("probe", () =>
+      io.execFile(ffprobePathFor(paths, ffmpegPath), probeArgs(filePath))
+    );
+    const probed = parseMediaCodecStdout(probedFile.stdout);
     const outputPath = yield* cachePath(filePath, "mp4", cacheDir, stats);
     const plan = planPlayable(paths, filePath, probed, outputPath, io.platform);
     if (plan.mode === "original") return yield* decodePrepared({ mode: "original", playablePath: filePath });
     if (usable(plan.outputPath)) return yield* decodePrepared({ mode: plan.mode, playablePath: plan.outputPath });
-    io.mkdir(paths.dirname(plan.outputPath));
+    io.mkdir(paths.dirname(plan.outputPath), { recursive: true });
     const converted = yield* Effect.exit(convert(ffmpegPath, filePath, plan));
     if (Exit.isSuccess(converted)) {
       if (!usable(plan.outputPath)) return yield* carry("prepare", new Error("ffmpeg produced an empty preview file"));
@@ -355,7 +465,7 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
     };
     if (usable(fallback.outputPath))
       return yield* decodePrepared({ mode: "transcode", playablePath: fallback.outputPath });
-    io.mkdir(paths.dirname(fallback.outputPath));
+    io.mkdir(paths.dirname(fallback.outputPath), { recursive: true });
     const fallbackExit = yield* Effect.exit(convert(ffmpegPath, filePath, fallback));
     if (Exit.isSuccess(fallbackExit)) {
       if (!usable(fallback.outputPath)) {
@@ -390,7 +500,8 @@ const make = Effect.fn("PlayableMedia.compose")(function* (io: PlayableIo) {
     ffprobePath: string,
     filePath: string
   ): Effect.fn.Return<PreparedMedia, MainFailure> {
-    const probed = yield* tryHost("probe", () => io.probe(ffprobePath, filePath));
+    const probedFile = yield* tryHost("probe", () => io.execFile(ffprobePath, probeArgs(filePath)));
+    const probed = parseMediaCodecStdout(probedFile.stdout);
     return yield* decodePrepared({
       mode: probed.video === null && probed.audio === null ? "transcode" : "original",
       playablePath: filePath,

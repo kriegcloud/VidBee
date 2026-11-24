@@ -1,13 +1,14 @@
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import { PlayerAttachResult } from "../../shared/Downloads.model.js";
+import { MainFailure } from "./MainFailure.errors.js";
 import { carry, tryHost } from "./MediaFiles.driver.js";
 import { Player } from "./Player.service.js";
 import type { AppIconMenuState, PlayerAttachInput } from "../../shared/Downloads.model.js";
-import type { MainFailure } from "./MainFailure.errors.js";
 
 /**
  * Player host. Detach and dispose advance the generation and leave an in-flight prepare running.
@@ -19,8 +20,8 @@ export interface PlayerHostPort {
   readonly cacheDir: () => string;
   readonly exists: (filePath: string) => boolean;
   readonly ffmpegPath: () => Promise<string>;
-  readonly logInfo: (mode: string, playablePath: string) => void;
-  readonly logWarn: (filePath: string, error: unknown) => void;
+  readonly logInfo: (message: string, mode: string, playablePath: string) => void;
+  readonly logWarn: (message: string, filePath: string, error: unknown) => void;
   readonly nativeAudio: (filePath: string) => boolean;
   readonly prepare: (
     ffmpegPath: string,
@@ -72,17 +73,22 @@ export const layer = (host: PlayerHostPort) => {
       return yield* carry("attach", new Error(`Media file is missing: ${input.filePath}`));
     }
     if (host.nativeAudio(input.filePath)) {
-      host.logInfo("original", input.filePath);
+      host.logInfo("Prepared in-page media:", "original", input.filePath);
       return yield* decodeResult({ playablePath: input.filePath });
     }
     const ffmpeg = yield* tryHost("attach", () => host.ffmpegPath());
     const prepared = yield* Effect.exit(tryHost("attach", () => host.prepare(ffmpeg, input.filePath, host.cacheDir())));
     if (Exit.isFailure(prepared)) {
-      host.logWarn(input.filePath, prepared.cause);
+      const failure = Cause.squash(prepared.cause);
+      host.logWarn(
+        "Failed to prepare in-page media:",
+        input.filePath,
+        S.is(MainFailure)(failure) ? failure.original : failure
+      );
       return yield* Effect.failCause(prepared.cause);
     }
     if (current !== generation) return yield* decodeResult({ playablePath: prepared.value.playablePath });
-    host.logInfo(prepared.value.mode, prepared.value.playablePath);
+    host.logInfo("Prepared in-page media:", prepared.value.mode, prepared.value.playablePath);
     return yield* decodeResult({ playablePath: prepared.value.playablePath });
   });
   return Layer.sync(Player, () =>

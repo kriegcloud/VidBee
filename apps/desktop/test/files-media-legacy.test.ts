@@ -12,6 +12,7 @@ import {
   deleteCancelledDownloadParts as legacyDelete,
   cancelledPartTargets as legacyTargets
 } from '../src/main/lib/cancelled-download-parts'
+import { createLimiter } from '../src/main/lib/concurrency-limiter'
 import { buildPosterArgs as portedPosterArgs } from '../src/main/lib/LocalPoster.layer'
 import { buildPosterArgs } from '../src/main/lib/local-poster-args'
 import { markdownToPrintableHtml } from '../src/main/lib/markdown-pdf'
@@ -84,6 +85,28 @@ test('a video poster seek stays in the ffmpeg arguments', () => {
     portedPosterArgs('/fixture/still.png', '/fixture/poster.jpg', 0),
     buildPosterArgs('/fixture/still.png', '/fixture/poster.jpg', 0)
   )
+})
+
+test('a directory stat is not removed and a NaN cap admits nobody', async () => {
+  let removed = false
+  const removedNames = await deleteCancelledDownloadParts('/fixture/downloads', ['clip.mp4'], {
+    readdir: async () => ['clip.mp4.part'],
+    stat: async () => ({ isFile: () => false }),
+    rm: async () => {
+      removed = true
+    }
+  })
+  assert.deepEqual(removedNames, [])
+  assert.equal(removed, false)
+  const limiter = createLimiter(Number.NaN)
+  let ran = false
+  const pending = limiter(() => {
+    ran = true
+    return Promise.resolve(true)
+  })
+  await new Promise((resolve) => setTimeout(resolve, 20))
+  assert.equal(ran, false)
+  pending.catch(() => undefined)
 })
 
 test('the source harness forwards the dialog stub object itself', () => {

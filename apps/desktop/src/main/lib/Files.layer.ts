@@ -3,6 +3,7 @@ import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
@@ -47,12 +48,14 @@ export interface FilesHosts {
   readonly attributeMarkdown: (content: string, thinkingLabel: string | undefined) => string;
   readonly captureShare: (payload: SharePayload, imageCount: number | undefined) => Promise<ReadonlyArray<Uint8Array>>;
   readonly clipboardRead: (format: string) => string;
-  readonly copyFile: (filePath: string) => Promise<void>;
   readonly embedMarkdown: (content: string, threadId: string | undefined) => Promise<string>;
+  readonly execFile: (command: string, args: ReadonlyArray<string>) => Promise<void>;
   readonly fileUrlToPath: (url: string) => string;
   readonly focused: () => boolean;
   readonly homedir: () => string;
   readonly isWebUrl: (url: string) => boolean;
+  readonly logError: (message: string, error: unknown) => void;
+  readonly logWarn: (message: string) => void;
   readonly notify: (
     title: string,
     body: string
@@ -87,9 +90,11 @@ export interface FilesHosts {
   }) => Promise<{ readonly canceled: boolean; readonly filePath?: string }>;
   readonly sourceMarkdown: (content: string, source: ExportVideoSource | undefined) => string;
   readonly stat: (filePath: string) => Promise<FileStat>;
+  readonly toFileUrl: (filePath: string) => string;
   readonly trace: (event: string) => void;
   readonly unlink: (filePath: string) => Promise<void>;
   readonly writeBytes: (filePath: string, bytes: Uint8Array) => Promise<void>;
+  readonly writeClipboard: (format: string, bytes: Uint8Array) => void;
   readonly writePdf: (filePath: string, options: SaveMarkdownOptions) => Promise<void>;
   readonly writeText: (filePath: string, content: string) => Promise<void>;
   readonly xdgDownload: () => string;
@@ -111,6 +116,40 @@ const posixJoin = (paths: Path.Path, left: string, right: string): string => pat
  * @since 0.0.0
  */
 export const sanitizePath = (target: string): string => Str.replace(/^['"]|['"]$/g, "")(Str.trim(target));
+
+const replaceAll = (value: string, from: string, to: string): string => {
+  const parts = Str.split(from)(value);
+  return A.join(parts, to);
+};
+
+const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value);
+
+const utf16le = (value: string): Uint8Array => {
+  const bytes = new Uint8Array(value.length * 2);
+  for (let index = 0; index < value.length; index += 1) {
+    const code = Str.charCodeAt(index)(value).pipe(Option.getOrElse(() => 0));
+    bytes[index * 2] = code & 0xff;
+    bytes[index * 2 + 1] = code >> 8;
+  }
+  return bytes;
+};
+
+const ascii = (value: string): Uint8Array => {
+  const bytes = new Uint8Array(value.length);
+  for (let index = 0; index < value.length; index += 1) {
+    bytes[index] = Str.charCodeAt(index)(value).pipe(Option.getOrElse(() => 0)) & 0x7f;
+  }
+  return bytes;
+};
+
+const escapePlist = (value: string): string =>
+  replaceAll(
+    replaceAll(replaceAll(replaceAll(replaceAll(value, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), '"', "&quot;"),
+    "'",
+    "&apos;"
+  );
+
+const thrownOf = (failure: unknown): unknown => (S.is(MainFailure)(failure) ? failure.original : failure);
 
 const hostCode = (failure: MainFailure): string | undefined => {
   const original = failure.original;
@@ -374,6 +413,73 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(normalized)));
     return Exit.isSuccess(opened) && opened.value.length === 0;
   });
+  const writeClipboard = (format: string, bytes: Uint8Array) =>
+    Effect.try({
+      try: () => {
+        hosts.writeClipboard(format, bytes);
+      },
+      catch: (original) => carry("clipboard", original),
+    });
+  const copyWindows = Effect.fn("Files.copyWindows")(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
+    const escaped = replaceAll(resolved, "'", "''");
+    const copied = yield* Effect.exit(
+      tryHost("clipboard", () =>
+        hosts.execFile("powershell.exe", ["-NoLogo", "-NoProfile", "-Command", `Set-Clipboard -Path '${escaped}'`])
+      )
+    );
+    if (Exit.isSuccess(copied)) return;
+    hosts.logError(
+      "PowerShell clipboard copy failed, falling back to manual buffer:",
+      thrownOf(copied.cause.pipe(Cause.squash))
+    );
+    const encoded = utf16le(`${replaceAll(resolved, "/", "\\")}\u0000\u0000`);
+    const dropFilesStructSize = 20;
+    const buffer = new Uint8Array(dropFilesStructSize + encoded.length);
+    const view = new DataView(buffer.buffer);
+    view.setUint32(0, dropFilesStructSize, true);
+    view.setInt32(4, 0, true);
+    view.setInt32(8, 0, true);
+    view.setUint32(12, 0, true);
+    view.setUint32(16, 1, true);
+    buffer.set(encoded, dropFilesStructSize);
+    const base = paths.basename(resolved);
+    yield* writeClipboard("CF_HDROP", buffer);
+    yield* writeClipboard("Preferred DropEffect", Uint8Array.from([1, 0, 0, 0]));
+    yield* writeClipboard("FileNameW", utf16le(`${base}\u0000`));
+    yield* writeClipboard("FileName", ascii(`${base}\u0000`));
+  });
+  const copyDarwin = Effect.fn("Files.copyDarwin")(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
+    const escaped = replaceAll(replaceAll(resolved, "\\", "\\\\"), '"', '\\"');
+    const copied = yield* Effect.exit(
+      tryHost("clipboard", () => hosts.execFile("osascript", ["-e", `set the clipboard to (POSIX file "${escaped}")`]))
+    );
+    if (Exit.isSuccess(copied)) return;
+    hosts.logError(
+      "osascript clipboard copy failed, falling back to manual buffer:",
+      thrownOf(copied.cause.pipe(Cause.squash))
+    );
+    const plist = utf8(
+      A.join(
+        [
+          '<?xml version="1.0" encoding="UTF-8"?>',
+          '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+          '<plist version="1.0">',
+          "<array>",
+          `  <string>${escapePlist(resolved)}</string>`,
+          "</array>",
+          "</plist>",
+        ],
+        "\n"
+      )
+    );
+    yield* writeClipboard("NSFilenamesPboardType", plist);
+    yield* writeClipboard("public.file-url", utf8(`${hosts.toFileUrl(resolved)}\n`));
+  });
+  const copyLinux = Effect.fn("Files.copyLinux")(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
+    const fileUrl = hosts.toFileUrl(resolved);
+    yield* writeClipboard("x-special/gnome-copied-files", utf8(`copy\n${fileUrl}`));
+    yield* writeClipboard("text/uri-list", utf8(`${fileUrl}\n`));
+  });
   const copyFileToClipboard = Effect.fn("Files.copyFileToClipboard")(function* (
     filePath: string
   ): Effect.fn.Return<boolean, MainFailure> {
@@ -382,12 +488,30 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
     if (stats === null || !stats.isFile()) return false;
     hosts.trace("clipboard-write");
-    const copied = yield* Effect.exit(tryHost("clipboard", () => hosts.copyFile(normalized)));
-    return Exit.isSuccess(copied);
+    const resolved = paths.resolve(normalized);
+    const copied = yield* Effect.exit(
+      hosts.platform === "win32"
+        ? copyWindows(resolved)
+        : hosts.platform === "darwin"
+          ? copyDarwin(resolved)
+          : copyLinux(resolved)
+    );
+    if (Exit.isFailure(copied)) {
+      hosts.logError("Failed to copy file to clipboard:", thrownOf(copied.cause.pipe(Cause.squash)));
+      return false;
+    }
+    return true;
   });
   const openExternal = Effect.fn("Files.openExternal")(function* (url: string): Effect.fn.Return<boolean, MainFailure> {
-    if (!hosts.isWebUrl(url)) return false;
-    yield* tryHost("open", () => hosts.openExternal(url));
+    if (!hosts.isWebUrl(url)) {
+      hosts.logWarn("Refused to open a non-web URL externally");
+      return false;
+    }
+    const opened = yield* Effect.exit(tryHost("open", () => hosts.openExternal(url)));
+    if (Exit.isFailure(opened)) {
+      hosts.logError("Failed to open external URL:", thrownOf(opened.cause.pipe(Cause.squash)));
+      return false;
+    }
     return true;
   });
   const openMacFilesAndFoldersSettings = Effect.fn("Files.openMacFilesAndFoldersSettings")(

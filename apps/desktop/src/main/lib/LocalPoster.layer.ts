@@ -31,7 +31,11 @@ const maxConcurrentRenders = 2;
  * @since 0.0.0
  */
 export interface PosterDisk {
-  readonly exec: (binary: string, args: ReadonlyArray<string>, timeoutMs: number) => Promise<number>;
+  readonly exec: (
+    binary: string,
+    args: ReadonlyArray<string>,
+    options: { readonly timeout: number; readonly windowsHide: boolean }
+  ) => Promise<number>;
   readonly existsSync: (filePath: string) => boolean;
   readonly ffmpeg: () => Promise<string>;
   readonly logDebug: (error: unknown) => void;
@@ -184,7 +188,10 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
     const ffmpeg = yield* step("poster", () => disk.ffmpeg());
     for (const seek of posterSeekPlan(paths, sourcePath)) {
       const code = yield* step("poster", () =>
-        disk.exec(ffmpeg, buildPosterArgs(sourcePath, temporary, seek), posterTimeoutMs)
+        disk.exec(ffmpeg, buildPosterArgs(sourcePath, temporary, seek), {
+          timeout: posterTimeoutMs,
+          windowsHide: true,
+        })
       ).pipe(Effect.orElseSucceed(() => -1));
       if (code !== 0) continue;
       const written = yield* step("poster", () => disk.stat(temporary)).pipe(Effect.orElseSucceed(() => null));

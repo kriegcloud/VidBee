@@ -8,10 +8,11 @@ import * as Layer from "effect/Layer";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import { MainFailure } from "./MainFailure.errors.js";
 import { tryHost } from "./MediaFiles.driver.js";
 import { ThumbnailCache } from "./ThumbnailCache.service.js";
-import type { MainFailure } from "./MainFailure.errors.js";
 
 /** Matches `APP_PROTOCOL_SCHEME` without importing the legacy constants module. */
 const APP_PROTOCOL_SCHEME = "vidbee://";
@@ -33,8 +34,8 @@ export interface ThumbnailDisk {
   readonly fetchThumbnail: (
     url: string
   ) => Promise<{ readonly buffer: Uint8Array; readonly contentType: string | null }>;
-  readonly logError: (error: unknown) => void;
-  readonly mkdirSync: (directory: string) => void;
+  readonly logError: (message: string, error: unknown) => void;
+  readonly mkdirSync: (directory: string, options: { readonly recursive: true }) => void;
   readonly randomId: () => string;
   readonly readFile: (filePath: string) => Promise<Uint8Array>;
   readonly rename: (from: string, to: string) => Promise<void>;
@@ -140,7 +141,7 @@ const make = Effect.fn("ThumbnailCache.compose")(function* (disk: ThumbnailDisk)
   const ensureCacheDir = (): string => {
     if (cacheDir !== undefined) return cacheDir;
     const directory = paths.join(disk.userDataPath(), "thumbnails");
-    if (!disk.existsSync(directory)) disk.mkdirSync(directory);
+    if (!disk.existsSync(directory)) disk.mkdirSync(directory, { recursive: true });
     cacheDir = directory;
     return directory;
   };
@@ -219,7 +220,10 @@ const make = Effect.fn("ThumbnailCache.compose")(function* (disk: ThumbnailDisk)
       Effect.ensuring(Effect.sync(() => MutableHashMap.remove(pending, url)))
     );
     const value = Exit.isSuccess(exit) ? exit.value : null;
-    if (Exit.isFailure(exit)) disk.logError(Cause.squash(exit.cause));
+    if (Exit.isFailure(exit)) {
+      const failure = Cause.squash(exit.cause);
+      disk.logError("Failed to cache thumbnail:", S.is(MainFailure)(failure) ? failure.original : failure);
+    }
     yield* Deferred.succeed(deferred, value);
     return value;
   });
