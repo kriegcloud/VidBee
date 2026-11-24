@@ -22,6 +22,7 @@ import { gapCenters } from "../src/renderer/src/lib/ShareImageLayout.model.js";
 import { buildShareCaptureReady, shouldCaptureCard } from "../src/renderer/src/pages/ShareCapture.program.js";
 import { MERMAID_EXPORT_CHANNEL } from "../src/shared/types/mermaid-export.js";
 import { SHARE_CAPTURE_READY_CHANNEL, SHARE_CAPTURE_RENDER_CHANNEL } from "../src/shared/types/share-card.js";
+import type { ShareImageLayout } from "../src/shared/types/share-card.js";
 
 const root = process.cwd();
 const base = "f28d553c";
@@ -299,6 +300,13 @@ const bundle = async (
             ) {
               return { path: "share-capture-card", namespace: "stub" };
             }
+            if (
+              entry.endsWith("ShareCapture.tsx") &&
+              args.path.includes("share-image-layout") &&
+              bundleShareCaptureLive !== true
+            ) {
+              return { path: "capture-layout-stub", namespace: "stub" };
+            }
             if (args.path in stubs) return { path: args.path, namespace: "stub" };
             if (args.path.startsWith("~icons/")) return { path: "icon", namespace: "stub" };
             if (args.path === "@vidbee/ui/components/ai-provider-icon") {
@@ -486,6 +494,51 @@ const withTextWalkerClientRects = <T>(run: () => T): T => {
   }
 };
 
+const pinTextWalkerLayoutRoot = (rootEl: HTMLElement): void => {
+  const box = {
+    top: 18,
+    left: 4,
+    width: 360,
+    height: 220,
+    bottom: 238,
+    right: 364,
+    x: 4,
+    y: 18,
+    toJSON: () => ({}),
+  };
+  rootEl.getBoundingClientRect = () => box as DOMRect;
+  const paragraph = rootEl.querySelector("p");
+  if (paragraph !== null) {
+    paragraph.getBoundingClientRect = () =>
+      ({
+        top: 20,
+        bottom: 78,
+        height: 58,
+        width: 320,
+        left: 8,
+        right: 328,
+        x: 8,
+        y: 20,
+        toJSON: () => ({}),
+      }) as DOMRect;
+  }
+  const footer = rootEl.querySelector("footer");
+  if (footer !== null) {
+    footer.getBoundingClientRect = () =>
+      ({
+        top: 200,
+        bottom: 230,
+        height: 30,
+        width: 360,
+        left: 4,
+        right: 364,
+        x: 4,
+        y: 200,
+        toJSON: () => ({}),
+      }) as DOMRect;
+  }
+};
+
 const buildTextWalkerLayoutRoot = (): HTMLElement => {
   const rootEl = dom.document.createElement("article");
   rootEl.style.width = "360px";
@@ -505,7 +558,14 @@ const buildTextWalkerLayoutRoot = (): HTMLElement => {
   const footer = dom.document.createElement("footer");
   footer.textContent = "footer";
   rootEl.appendChild(footer);
+  pinTextWalkerLayoutRoot(rootEl);
   return rootEl;
+};
+
+const isStubShareCaptureLayout = (layout: unknown): boolean => {
+  const record = layout as { lines?: Array<{ page?: number; y?: number }> };
+  const first = record.lines?.[0];
+  return first?.page !== undefined && first.y !== undefined;
 };
 
 const buildPosterRoot = (): HTMLElement => {
@@ -879,16 +939,18 @@ it("share image layout text walker bands match legacy", async () => {
     port: load(await bundle("apps/desktop/src/renderer/src/lib/share-image-layout.ts", "port"), captureSandbox()),
   };
   const rootEl = buildTextWalkerLayoutRoot();
-  const legacy = withTextWalkerClientRects(() =>
-    (layout.legacy.measureShareImageLayout as (node: HTMLElement) => unknown)(rootEl)
+  const golden = withTextWalkerClientRects(() =>
+    (layout.legacy.measureShareImageLayout as (node: HTMLElement) => ShareImageLayout)(rootEl)
   );
   const ported = withTextWalkerClientRects(() =>
-    (layout.port.measureShareImageLayout as (node: HTMLElement) => unknown)(rootEl)
+    (layout.port.measureShareImageLayout as (node: HTMLElement) => ShareImageLayout)(rootEl)
   );
-  same(legacy, ported);
-  const layoutRecord = legacy as { safeBreaks?: number[]; preferredBreaks?: number[] };
-  const breaks = layoutRecord.safeBreaks ?? layoutRecord.preferredBreaks ?? [];
-  assert.equal(breaks.length > 0, true);
+  same(golden, ported);
+  assert.equal(golden.width, 360);
+  assert.equal(golden.height, 220);
+  assert.equal(golden.padding, 24);
+  assert.equal(JSON.stringify(golden.safeBreaks), JSON.stringify([2.5, 30, 117, 216.5]));
+  assert.equal(JSON.stringify(golden.preferredBreaks), JSON.stringify([1.5, 120, 216.5]));
   dom.document.body.removeChild(rootEl);
 });
 
@@ -992,12 +1054,13 @@ it("pure capture lib rows match the pre-port modules", async () => {
     }
   }
   const fill = await pair("apps/desktop/src/renderer/src/lib/share-card-fill.ts");
-  const white = (fill.legacy.mixCoverFillColor as (r: number, g: number, b: number) => string)(255, 255, 255);
-  same(white, (fill.port.mixCoverFillColor as (r: number, g: number, b: number) => string)(255, 255, 255));
-  same(
-    (fill.legacy.mixCoverFillColor as (r: number, g: number, b: number) => string)(12, 84, 200),
-    (fill.port.mixCoverFillColor as (r: number, g: number, b: number) => string)(12, 84, 200)
-  );
+  const mixLegacy = fill.legacy.mixCoverFillColor as (r: number, g: number, b: number) => string;
+  const mixPort = fill.port.mixCoverFillColor as (r: number, g: number, b: number) => string;
+  const white = mixLegacy(255, 255, 255);
+  same(white, mixPort(255, 255, 255));
+  assert.equal(white, "rgb(97, 97, 97)");
+  same(mixLegacy(12, 84, 200), mixPort(12, 84, 200));
+  assert.equal(mixLegacy(200, 40, 40), "rgb(200, 40, 40)");
   assert.equal(typeof share.legacy.waitForShareCard, "function");
   assert.equal(typeof share.port.waitForShareCard, "function");
 });
@@ -1073,9 +1136,10 @@ it("renderMermaidExport keeps legacy error messages under fakes", async () => {
       sample.install(portSandbox);
       dom.document.body.replaceChildren();
       const portApi = load(await bundle(entry, "port"), portSandbox);
-      const exit = await (
-        portApi.runMermaidSvgValidationExit as (value: typeof payload) => Promise<{ _tag: string; cause?: unknown }>
-      )(payload);
+      const validateMermaidSvg = portApi.validateMermaidSvg as (
+        value: typeof payload
+      ) => Effect.Effect<unknown, unknown>;
+      const exit = await Effect.runPromiseExit(validateMermaidSvg(payload));
       assert.equal(exit._tag, "Failure");
       const reason = (exit.cause as { reasons?: Array<{ _tag: string; error?: { _tag: string } }> }).reasons?.[0];
       assert.equal(reason?._tag, "Fail");
@@ -1209,6 +1273,7 @@ it("share capture IPC matches legacy pings and render flow", async () => {
 it("share capture ready payload matches legacy after render", async () => {
   const legacyReady: IpcSend[] = [];
   const portReady: IpcSend[] = [];
+  const stubLayouts: unknown[] = [];
   for (const [era, readyLog] of [
     ["legacy", legacyReady],
     ["port", portReady],
@@ -1229,16 +1294,34 @@ it("share capture ready payload matches legacy after render", async () => {
       requestId: number;
       width: number;
       height: number;
-      layout?: unknown;
+      layout?: ShareImageLayout;
     };
     assert.equal(message.requestId, 4);
-    assert.equal(message.width, Math.ceil(180.8));
-    assert.equal(message.height, Math.ceil(96.3));
-    assert.equal(typeof message.layout, "object");
+    assert.equal(message.width, buildShareCaptureReady({ requestId: 4, width: 180.8, height: 96.3 }).width);
+    assert.equal(message.height, buildShareCaptureReady({ requestId: 4, width: 180.8, height: 96.3 }).height);
+    assert.equal(isStubShareCaptureLayout(message.layout), false);
+    assert.equal(message.layout?.width, 180.8);
+    assert.equal(message.layout?.padding, (36 / 540) * 180.8);
+    assert.equal(Array.isArray(message.layout?.safeBreaks), true);
     readyLog.push(measured);
     unmount();
+
+    dom.document.body.replaceChildren();
+    const stubbed = await mountShareCapture(era, { shareCaptureLive: false });
+    const stubBaseline = stubbed.sends.length;
+    await stubbed.dispatchRender({ requestId: 5, payload: shareCapturePayload });
+    const stubMeasured = await waitForShareCaptureReady(stubbed.sends, stubBaseline, 5, stubbed.flushReact);
+    const stubMessage = stubMeasured.message as { layout?: unknown };
+    assert.equal(isStubShareCaptureLayout(stubMessage.layout), true);
+    assert.notEqual(JSON.stringify(stubMessage.layout), JSON.stringify(message.layout));
+    stubLayouts.push(stubMessage.layout);
+    stubbed.unmount();
   }
   same(legacyReady[0]?.message, portReady[0]?.message);
+  const legacyLiveLayout = (legacyReady[0]?.message as { layout?: unknown } | undefined)?.layout;
+  const portLiveLayout = (portReady[0]?.message as { layout?: unknown } | undefined)?.layout;
+  assert.notEqual(JSON.stringify(stubLayouts[0]), JSON.stringify(legacyLiveLayout));
+  assert.notEqual(JSON.stringify(stubLayouts[1]), JSON.stringify(portLiveLayout));
 });
 
 it("ShareCapture cancels the in-flight ready ping without a late send", async () => {

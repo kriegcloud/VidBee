@@ -15,7 +15,24 @@ const applyMermaidTheme = (theme: MermaidExportPayload["theme"]): void => {
   document.documentElement.classList.add(theme);
 };
 
-const renderMermaidSvg = Effect.fn("renderMermaidSvg")(function* (payload: MermaidExportPayload) {
+/**
+ * Validate rendered Mermaid SVG bytes before raster export.
+ *
+ * **Example** (Reject a zero viewBox under test fakes)
+ *
+ * ```ts
+ * import * as Effect from "effect/Effect";
+ * import { validateMermaidSvg } from "./mermaid-export.js";
+ * const exit = await Effect.runPromiseExit(
+ *   validateMermaidSvg({ theme: "light", format: "png", source: "graph TD" })
+ * );
+ * exit._tag === "Failure"; // => true for invalid dimensions fakes
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const validateMermaidSvg = Effect.fn("validateMermaidSvg")(function* (payload: MermaidExportPayload) {
   const { svg: source } = yield* Effect.tryPromise({
     try: () =>
       mermaid
@@ -81,32 +98,9 @@ const encodeMermaidExport = Effect.fn("encodeMermaidExport")(function* (
 
 const renderMermaidExportEffect = Effect.fn("renderMermaidExportEffect")(function* (payload: MermaidExportPayload) {
   applyMermaidTheme(payload.theme);
-  const { svg, source } = yield* renderMermaidSvg(payload);
+  const { svg, source } = yield* validateMermaidSvg(payload);
   return yield* encodeMermaidExport(payload, svg, source);
 });
-
-/**
- * Run Mermaid SVG validation and return the schema failure tag when present.
- *
- * **Example** (Read an invalid-dimensions tag)
- *
- * ```ts
- * import { runMermaidSvgValidationExit } from "./mermaid-export.js";
- * import { InvalidMermaidDimensions } from "./MermaidExport.errors.js";
- * const exit = await runMermaidSvgValidationExit({
- *   theme: "light",
- *   format: "png",
- *   source: "graph TD",
- * });
- * const tag = exit.cause.reasons[0]?.error?._tag;
- * exit._tag === "Failure" && tag === "InvalidMermaidDimensions"; // => true under fakes
- * ```
- *
- * @category utilities
- * @since 0.0.0
- */
-export const runMermaidSvgValidationExit = (payload: MermaidExportPayload) =>
-  Effect.runPromiseExit(renderMermaidSvg(payload));
 
 /** Render with Desktop's Pele plugin and freeze the app palette for standalone image files. */
 export const renderMermaidExport = async (payload: MermaidExportPayload): Promise<MermaidExportImage> =>

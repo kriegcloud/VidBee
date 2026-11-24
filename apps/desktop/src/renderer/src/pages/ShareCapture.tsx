@@ -3,6 +3,7 @@ import { SHARE_CARD_WASH } from "@renderer/components/transcript/TranscriptShare
 import { RemoteImageProvider } from "@renderer/components/ui/remote-image";
 import { waitForShareCard } from "@renderer/lib/capture-prompt-share";
 import { measureShareImageLayout } from "@renderer/lib/share-image-layout";
+import { buildShareCaptureReady } from "@renderer/pages/ShareCapture.program.js";
 import { MERMAID_EXPORT_CHANNEL } from "@shared/types/mermaid-export";
 import { SHARE_CAPTURE_READY_CHANNEL, SHARE_CAPTURE_RENDER_CHANNEL } from "@shared/types/share-card";
 import { ThemeProvider } from "next-themes";
@@ -82,12 +83,12 @@ export function ShareCapturePage() {
         return;
       }
       const rect = node.getBoundingClientRect();
-      const ready: ShareCaptureReadyMessage = {
-        height: Math.ceil(rect.height),
+      const ready = buildShareCaptureReady({
+        height: rect.height,
         layout: measureShareImageLayout(node),
         requestId,
-        width: Math.ceil(rect.width),
-      };
+        width: rect.width,
+      });
       window.api.send(SHARE_CAPTURE_READY_CHANNEL, ready);
     })();
     return () => {
