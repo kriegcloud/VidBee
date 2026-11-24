@@ -206,7 +206,22 @@
     "src/main/lib/Thumbnail.layer.ts",
     "src/main/lib/ThumbnailCache.layer.ts",
     "src/main/lib/ThumbnailHttp.driver.ts",
-    "src/shared/utils/native-playable.ts"
+    "src/shared/utils/native-playable.ts",
+    "src/renderer/src/store/BrowserCookies.atoms.ts",
+    "src/renderer/src/store/DownloadLedger.model.ts",
+    "src/renderer/src/store/Downloads.atoms.ts",
+    "src/renderer/src/store/History.atoms.ts",
+    "src/renderer/src/store/Metadata.atoms.ts",
+    "src/renderer/src/store/RendererDownloads.service.ts",
+    "src/renderer/src/store/VideoRequestCoordinator.atoms.ts",
+    "src/renderer/src/components/download/format-presentation.strict.ts",
+    "src/renderer/src/hooks/use-download-events.strict.ts",
+    "src/renderer/src/hooks/use-download-selection.strict.ts",
+    "src/renderer/src/hooks/use-extension-cookie-connection.strict.ts",
+    "src/renderer/src/store/video.strict.ts",
+    "src/renderer/src/store/cookie-setup.strict.ts",
+    "src/renderer/src/store/RendererBinding.atoms.ts",
+    "test/renderer-call-census.ts"
   ],
   "include": [],
   "compilerOptions": {
