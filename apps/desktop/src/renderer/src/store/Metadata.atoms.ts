@@ -9,6 +9,13 @@ import type { AcknowledgementFailure } from "./Downloads.atoms.js";
 
 const $Metadata = $DesktopId.create("renderer/src/store/Metadata.atoms");
 
+const absent = (value: unknown): boolean => {
+  if (value === null || value === undefined || value === false || value === "") return true;
+  if (typeof value === "number") return value === 0 || Number.isNaN(value);
+  if (typeof value === "bigint") return value === 0n;
+  return false;
+};
+
 /**
  * True when a format list contains a video or audio stream the picker can offer.
  * A null codec and the codec `"none"` are not downloadable.
@@ -23,13 +30,6 @@ const $Metadata = $DesktopId.create("renderer/src/store/Metadata.atoms");
  * @category predicates
  * @since 0.0.0
  */
-const absent = (value: unknown): boolean => {
-  if (value === null || value === undefined || value === false || value === "") return true;
-  if (typeof value === "number") return value === 0 || Number.isNaN(value);
-  if (typeof value === "bigint") return value === 0n;
-  return false;
-};
-
 export const hasDownloadableFormats = (formats: readonly unknown[] | undefined): boolean => {
   if (formats === undefined) return false;
   return Arr.some(formats, (format) => {
