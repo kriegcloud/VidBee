@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
-import { ipcServices } from '../lib/ipc'
 import type { LocalPosterInput } from '../lib/local-poster-input'
+import { loadLocalPosterForHook } from './renderer-download-clients'
 
 /**
  * Poster rendered from the media a task saved. gallery-dl routes (OnlyFans,
@@ -20,8 +20,7 @@ export const useLocalPoster = (input: LocalPosterInput | null): string | undefin
       return
     }
     let active = true
-    void ipcServices.thumbnail
-      .getLocalPoster({ directory, filePath })
+    void loadLocalPosterForHook({ directory, filePath })
       .then((url) => {
         if (active) {
           setPoster(url ?? undefined)

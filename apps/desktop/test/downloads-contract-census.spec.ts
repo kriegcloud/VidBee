@@ -708,8 +708,10 @@ export const deriveCensus = (input: {
     anchor("apps/desktop/src/renderer/src/lib/ipc.ts", line, "invoke-proxy")
   );
   let invokes = HashMap.empty<string, ReadonlyArray<CensusAnchor>>();
+  let bracketInvokes = HashMap.empty<string, ReadonlyArray<CensusAnchor>>();
   const invokePattern =
     /(?:ipcServices|window\.api)\s*\.\s*(download|history|thumbnail|player|fs|browserCookies)\s*\.\s*([A-Za-z0-9_]+)\b/g;
+  const bracketPattern = /\[["']([A-Za-z][A-Za-z0-9]*\.[A-Za-z0-9_]+)["']\]/g;
   for (const source of stripped) {
     if (!Str.includes("/renderer/")(source.path) && !Str.includes("/preload/")(source.path)) continue;
     for (const match of Str.matchAll(invokePattern)(source.text)) {
@@ -721,6 +723,14 @@ export const deriveCensus = (input: {
       const current = HashMap.get(invokes, key);
       const list = Option.isSome(current) ? current.value : [];
       invokes = HashMap.set(invokes, key, [...list, anchor(source.path, line, "invoke")]);
+    }
+    for (const match of Str.matchAll(bracketPattern)(source.text)) {
+      const procedure = match[1];
+      if (procedure === undefined) continue;
+      const line = lineAt(source.text, (match.index ?? 0) + match[0].length - 1);
+      const current = HashMap.get(bracketInvokes, procedure);
+      const list = Option.isSome(current) ? current.value : [];
+      bracketInvokes = HashMap.set(bracketInvokes, procedure, [...list, anchor(source.path, line, "invoke")]);
     }
   }
   return A.map(input.procedures, (item) => {
@@ -819,6 +829,8 @@ export const deriveCensus = (input: {
     }
     if (item.stream) preload.push(...subscribeProxy);
     if (item.procedure === "ShareCapture.Ready") preload.push(...sendProxy);
+    const bracketFound = HashMap.get(bracketInvokes, item.procedure);
+    if (Option.isSome(bracketFound)) renderer.push(...bracketFound.value);
     const direct = A.filter(renderer, (itemAnchor) => itemAnchor.kind !== "invoke-proxy");
     const producerGap =
       producer.length === 0
