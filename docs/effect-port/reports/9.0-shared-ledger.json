@@ -2974,13 +2974,8 @@
         "apps/desktop/src/main/lib/share-image-split.ts",
         "apps/desktop/src/main/mcp/export-tools.ts",
         "apps/desktop/src/renderer/src/components/agent/AgentChat.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/AgentResponseShareCard.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptShareCardChrome.tsx",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
-        "apps/desktop/src/renderer/src/lib/capture-prompt-share.ts",
-        "apps/desktop/src/renderer/src/lib/share-image-layout.ts",
         "apps/desktop/src/renderer/src/main.tsx",
-        "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
         "apps/desktop/src/renderer/src/pages/Transcript.tsx"
       ],
       "originalSignatures": [
@@ -3735,13 +3730,8 @@
         "apps/desktop/src/main/lib/share-image-split.ts",
         "apps/desktop/src/main/mcp/export-tools.ts",
         "apps/desktop/src/renderer/src/components/agent/AgentChat.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/AgentResponseShareCard.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptShareCardChrome.tsx",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
-        "apps/desktop/src/renderer/src/lib/capture-prompt-share.ts",
-        "apps/desktop/src/renderer/src/lib/share-image-layout.ts",
         "apps/desktop/src/renderer/src/main.tsx",
-        "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
         "apps/desktop/src/renderer/src/pages/Transcript.tsx"
       ],
       "tests": [

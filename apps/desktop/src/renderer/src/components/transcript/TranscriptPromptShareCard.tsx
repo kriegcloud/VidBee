@@ -1,24 +1,24 @@
-import { TranscriptShareCardChrome } from '@renderer/components/transcript/TranscriptShareCardChrome'
-import type { AgentArtifact } from '@shared/agent-chat'
-import { AgentUserPrompt } from '@vidbee/ui/components/agent-user-prompt'
-import type { AgentSkillLabel } from '@vidbee/ui/lib/agent-skill-text'
-import { Brain } from 'lucide-react'
-import type { Ref } from 'react'
-import { useTranslation } from 'react-i18next'
-import { AgentResponseContent } from './AgentResponseContent'
+import { TranscriptShareCardChrome } from "@renderer/components/transcript/TranscriptShareCardChrome";
+import { AgentUserPrompt } from "@vidbee/ui/components/agent-user-prompt";
+import { Brain } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { AgentResponseContent } from "./AgentResponseContent";
+import type { AgentArtifact } from "@shared/agent-chat";
+import type { AgentSkillLabel } from "@vidbee/ui/lib/agent-skill-text";
+import type { Ref } from "react";
 
 interface TranscriptPromptShareCardProps {
-  artifacts?: AgentArtifact[]
-  runId?: string
-  cardRef?: Ref<HTMLDivElement>
-  coverSrc?: string | null
-  markdown: string
-  sourceByline?: string | null
-  sourceTitle?: string | null
-  tagline: string
-  thinkingLabel?: string
-  userText?: string | null
-  userSkills?: AgentSkillLabel[]
+  artifacts?: AgentArtifact[];
+  cardRef?: Ref<HTMLDivElement>;
+  coverSrc?: string | null;
+  markdown: string;
+  runId?: string;
+  sourceByline?: string | null;
+  sourceTitle?: string | null;
+  tagline: string;
+  thinkingLabel?: string;
+  userSkills?: AgentSkillLabel[];
+  userText?: string | null;
 }
 
 /**
@@ -45,9 +45,9 @@ export function TranscriptPromptShareCard({
   tagline,
   thinkingLabel,
   userText,
-  userSkills
+  userSkills,
 }: TranscriptPromptShareCardProps) {
-  const { t } = useTranslation()
+  const { t } = useTranslation();
   return (
     <TranscriptShareCardChrome
       cardRef={cardRef}
@@ -81,14 +81,9 @@ export function TranscriptPromptShareCard({
           </p>
         ) : null}
         <div className="text-white">
-          <AgentResponseContent
-            artifacts={artifacts ?? []}
-            ownRunId={runId}
-            share
-            text={markdown}
-          />
+          <AgentResponseContent artifacts={artifacts ?? []} ownRunId={runId} share text={markdown} />
         </div>
       </div>
     </TranscriptShareCardChrome>
-  )
+  );
 }

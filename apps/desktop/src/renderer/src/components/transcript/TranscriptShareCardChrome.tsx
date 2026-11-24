@@ -1,54 +1,30 @@
-import { SHARE_CARD_LOGO_SRC } from '@renderer/components/transcript/share-card-logo'
-import { RemoteImage } from '@renderer/components/ui/remote-image'
-import { SHARE_CARD_WASH, useCoverFillColor } from '@renderer/lib/share-card-fill'
-import { EXPORT_BRAND } from '@vidbee/ui/lib/export-brand'
-import type { CSSProperties, ReactNode, Ref } from 'react'
-import { SHARE_CARD_WIDTH } from '../../../../compatibility/shared/types/share-card'
+import {
+  shareCardProgressRatio,
+  shareCardShowsHeader,
+  shareCardTheme,
+} from "@renderer/components/transcript/ShareCardChrome.model.js";
+import { SHARE_CARD_LOGO_SRC } from "@renderer/components/transcript/share-card-logo";
+import { RemoteImage } from "@renderer/components/ui/remote-image";
+import { SHARE_CARD_WASH, useCoverFillColor } from "@renderer/lib/share-card-fill";
+import { SHARE_CARD_WIDTH } from "@shared/types/share-card";
+import { EXPORT_BRAND } from "@vidbee/ui/lib/export-brand";
+import type { ReactNode, Ref } from "react";
 
-export { SHARE_CARD_WASH, SHARE_CARD_WIDTH }
-
-export const SHARE_CARD_THEME = {
-  colorScheme: 'dark',
-  backgroundColor: SHARE_CARD_WASH,
-  color: '#ffffff',
-  '--background': SHARE_CARD_WASH,
-  '--foreground': '#ffffff',
-  '--card': SHARE_CARD_WASH,
-  '--card-foreground': '#ffffff',
-  '--surface-1': 'color-mix(in oklab, var(--background) 75%, black)',
-  '--muted': '#44403c',
-  '--muted-foreground': 'rgba(255,255,255,0.55)',
-  '--border': 'rgba(255,255,255,0.2)',
-  '--primary': '#ffffff',
-  '--sidebar': SHARE_CARD_WASH
-} as CSSProperties
+export { SHARE_CARD_WASH, SHARE_CARD_WIDTH };
 
 interface TranscriptShareCardChromeProps {
-  cardRef?: Ref<HTMLDivElement>
-  children: ReactNode
-  coverSrc?: string | null
-  durationLabel?: string
-  progressRatio?: number
-  sourceByline?: string | null
-  sourceTitle?: string | null
-  startLabel?: string
-  tagline: string
-  testId?: string
-  variant?: 'fill' | 'poster'
+  cardRef?: Ref<HTMLDivElement>;
+  children: ReactNode;
+  coverSrc?: string | null;
+  durationLabel?: string;
+  progressRatio?: number;
+  sourceByline?: string | null;
+  sourceTitle?: string | null;
+  startLabel?: string;
+  tagline: string;
+  testId?: string;
+  variant?: "fill" | "poster";
 }
-
-/**
- * Build inline theme tokens, overriding the wash when the cover was sampled.
- *
- * @param fillColor Solid background sampled from the cover, or the default wash.
- */
-const shareCardTheme = (fillColor: string): CSSProperties & Record<`--${string}`, string> => ({
-  ...SHARE_CARD_THEME,
-  backgroundColor: fillColor,
-  '--background': fillColor,
-  '--card': fillColor,
-  '--sidebar': fillColor
-})
 
 /**
  * Poster or cover-fill chrome with a local dark palette for previews and PNG captures.
@@ -74,32 +50,32 @@ export function TranscriptShareCardChrome({
   sourceTitle,
   startLabel,
   testId,
-  variant = 'poster'
+  variant = "poster",
 }: TranscriptShareCardChromeProps) {
-  const title = sourceTitle?.trim() || ''
-  const byline = sourceByline?.trim() || ''
-  const cover = coverSrc?.trim() || ''
-  const showHeader = Boolean(cover || title || byline)
-  const ratio = progressRatio === undefined ? null : Math.min(1, Math.max(0, progressRatio))
-  const showProgress = Boolean(startLabel && durationLabel)
-  const isPoster = variant === 'poster'
-  const fill = useCoverFillColor(isPoster ? null : coverSrc)
+  const title = sourceTitle?.trim() || "";
+  const byline = sourceByline?.trim() || "";
+  const cover = coverSrc?.trim() || "";
+  const showHeader = shareCardShowsHeader({ cover, title, byline });
+  const ratio = shareCardProgressRatio(progressRatio);
+  const showProgress = Boolean(startLabel && durationLabel);
+  const isPoster = variant === "poster";
+  const fill = useCoverFillColor(isPoster ? null : coverSrc);
   return (
     <div
       className="dark relative box-border overflow-hidden text-white"
-      data-share-fill={isPoster ? undefined : fill.ready ? 'ready' : 'pending'}
+      data-share-fill={isPoster ? undefined : fill.ready ? "ready" : "pending"}
       data-testid={testId}
       ref={cardRef}
       style={{
         ...shareCardTheme(isPoster ? SHARE_CARD_WASH : fill.color),
-        width: SHARE_CARD_WIDTH
+        width: SHARE_CARD_WIDTH,
       }}
     >
       {isPoster && cover ? (
         <div aria-hidden className="pointer-events-none absolute inset-0 overflow-hidden">
           <div
             className="size-full origin-center scale-[2.2]"
-            style={{ filter: 'blur(18px) saturate(1.32) brightness(1.12)' }}
+            style={{ filter: "blur(18px) saturate(1.32) brightness(1.12)" }}
           >
             <RemoteImage alt="" className="h-full w-full object-cover" src={cover} />
           </div>
@@ -116,7 +92,7 @@ export function TranscriptShareCardChrome({
                 data-testid="transcript-share-card-cover"
               >
                 <RemoteImage
-                  alt={title || 'VidBeep'}
+                  alt={title || "VidBeep"}
                   className="h-full w-auto"
                   imgClassName="block h-full w-auto object-contain"
                   src={cover}
@@ -125,9 +101,7 @@ export function TranscriptShareCardChrome({
             ) : null}
             {title || byline ? (
               <div className="min-w-0 flex-1 overflow-hidden">
-                {title ? (
-                  <p className="line-clamp-2 font-semibold text-[18px] leading-snug">{title}</p>
-                ) : null}
+                {title ? <p className="line-clamp-2 font-semibold text-[18px] leading-snug">{title}</p> : null}
                 {byline ? (
                   <p
                     className="not-first:mt-1 truncate text-[13px] text-white/65 leading-snug"
@@ -161,7 +135,7 @@ export function TranscriptShareCardChrome({
           style={{
             gap: EXPORT_BRAND.gap,
             paddingTop: EXPORT_BRAND.dividerGap,
-            fontSize: EXPORT_BRAND.fontSize
+            fontSize: EXPORT_BRAND.fontSize,
           }}
         >
           <span
@@ -183,5 +157,5 @@ export function TranscriptShareCardChrome({
         </footer>
       </div>
     </div>
-  )
+  );
 }
