@@ -277,7 +277,10 @@
       "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
       "apps/desktop/src/renderer/src/hooks/transcript-playback-position.runtime.ts",
       "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.ts",
-      "apps/desktop/test/renderer-transcript-playback.spec.ts"
+      "apps/desktop/test/renderer-transcript-playback.spec.ts",
+      "apps/desktop/test/renderer-transcript-playback-ui.spec.ts",
+      "apps/desktop/test/renderer-transcript-playback-hooks.spec.ts",
+      "apps/desktop/test/transcript-playback-bundle.ts"
     ]
   },
   "css": {

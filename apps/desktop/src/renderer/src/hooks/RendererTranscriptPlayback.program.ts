@@ -114,6 +114,7 @@ export const prepareTranscriptMedia = Effect.fn("prepareTranscriptMedia")(functi
  * @since 0.0.0
  */
 export const detachTranscriptMedia = Effect.fn("detachTranscriptMedia")(function* (ports: TranscriptMediaPlayerPorts) {
-  yield* ports.detach;
+  const { detach } = ports;
+  yield* detach;
   return Option.none<string>();
 });

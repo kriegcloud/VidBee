@@ -1,6 +1,7 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
-import type { TaskCreationMetadata } from "@vidbee/task-queue";
-import type { SpeakerCount } from "@vidbee/transcription/asr";
+import { TaskCreationMetadata } from "@vidbee/task-queue/Task.model";
+import { SpeakerCount } from "@vidbee/transcription/Literal.model";
+import * as S from "effect/Schema";
 
 /**
  * Compact transcript list status for library rows.
@@ -74,71 +75,87 @@ export const TranscriptBodySourceKind = LiteralKit(["asr", "captions"]);
 /** @category type-level @since 0.0.0 */
 export type TranscriptBodySourceKind = typeof TranscriptBodySourceKind.Type;
 
-/** @category models @since 0.0.0 */
-export interface TranscriptSpeakerView {
-  readonly displayName: string;
-  readonly id: string;
-  readonly sortIndex: number;
-  readonly speakerKey: string;
-}
+/** @category schemas @since 0.0.0 */
+export const TranscriptSpeakerView = S.Struct({
+  displayName: S.String,
+  id: S.String,
+  sortIndex: S.Int,
+  speakerKey: S.String,
+});
 
-/** @category models @since 0.0.0 */
-export interface TranscriptWordView {
-  readonly endMs: number;
-  readonly startMs: number;
-  readonly text: string;
-}
+/** @category type-level @since 0.0.0 */
+export type TranscriptSpeakerView = typeof TranscriptSpeakerView.Type;
 
-/** @category models @since 0.0.0 */
-export interface TranscriptSegmentView {
-  readonly confidence: number | null;
-  readonly endMs: number;
-  readonly id: string;
-  readonly sortIndex: number;
-  readonly speakerId: string | null;
-  readonly startMs: number;
-  readonly text: string;
-  readonly words?: TranscriptWordView[];
-}
+/** @category schemas @since 0.0.0 */
+export const TranscriptWordView = S.Struct({
+  endMs: S.Finite,
+  startMs: S.Finite,
+  text: S.String,
+});
 
-/** @category models @since 0.0.0 */
-export interface TranscriptSnapshotView {
-  readonly asrTier?: string | null;
-  readonly bodyStale?: boolean;
-  readonly bodyUpdatedAt?: number;
-  readonly creation?: TaskCreationMetadata;
-  readonly downloadTaskId: string;
-  readonly error: string | null;
-  readonly listState: TranscriptListState;
-  readonly record: {
-    readonly asrTier?: string | null;
-    readonly createdAt?: number;
-    readonly id: string;
-    readonly language?: string | null;
-    readonly modelVersion?: string;
-    readonly resultKind: TranscriptResultKind;
-    readonly segments?: TranscriptSegmentView[];
-    readonly segmentsLoaded?: boolean;
-    readonly sourceKind?: TranscriptBodySourceKind;
-    readonly speakers?: TranscriptSpeakerView[];
-    readonly updatedAt?: number;
-  } | null;
-  readonly rediarize?: boolean;
-  readonly sourceFilePath: string | null;
-  readonly sourceKind?: TranscriptBodySourceKind | null;
-  readonly sources?: Array<{
-    auto: boolean;
-    key: string;
-    kind: TranscriptBodySourceKind;
-    language: string | null;
-    languageCode: string | null;
-    selected: boolean;
-  }>;
-  readonly speakerCount?: SpeakerCount;
-  readonly stage: string | null;
-  readonly stageHistory?: Array<{ stage: string; startedAt: number }>;
-  readonly title?: string | null;
-  readonly transcriptId: string | null;
-  readonly transcriptionTaskId: string | null;
-  readonly updatedAt?: number;
-}
+/** @category type-level @since 0.0.0 */
+export type TranscriptWordView = typeof TranscriptWordView.Type;
+
+/** @category schemas @since 0.0.0 */
+export const TranscriptSegmentView = S.Struct({
+  confidence: S.NullOr(S.Finite),
+  endMs: S.Finite,
+  id: S.String,
+  sortIndex: S.Int,
+  speakerId: S.NullOr(S.String),
+  startMs: S.Finite,
+  text: S.String,
+  words: TranscriptWordView.pipe(S.Array, S.mutable, S.optional),
+});
+
+/** @category type-level @since 0.0.0 */
+export type TranscriptSegmentView = typeof TranscriptSegmentView.Type;
+
+const TranscriptSourceOption = S.Struct({
+  auto: S.Boolean,
+  key: S.String,
+  kind: TranscriptBodySourceKind,
+  language: S.NullOr(S.String),
+  languageCode: S.NullOr(S.String),
+  selected: S.Boolean,
+});
+
+const TranscriptRecordView = S.Struct({
+  asrTier: S.String.pipe(S.NullOr, S.optional),
+  createdAt: S.Finite.pipe(S.optional),
+  id: S.String,
+  language: S.String.pipe(S.NullOr, S.optional),
+  modelVersion: S.String.pipe(S.optional),
+  resultKind: TranscriptResultKind,
+  segments: TranscriptSegmentView.pipe(S.Array, S.mutable, S.optional),
+  segmentsLoaded: S.Boolean.pipe(S.optional),
+  sourceKind: TranscriptBodySourceKind.pipe(S.optional),
+  speakers: TranscriptSpeakerView.pipe(S.Array, S.mutable, S.optional),
+  updatedAt: S.Finite.pipe(S.optional),
+});
+
+/** @category schemas @since 0.0.0 */
+export const TranscriptSnapshotView = S.Struct({
+  asrTier: S.String.pipe(S.NullOr, S.optional),
+  bodyStale: S.Boolean.pipe(S.optional),
+  bodyUpdatedAt: S.Finite.pipe(S.optional),
+  creation: TaskCreationMetadata.pipe(S.optional, S.mutableKey),
+  downloadTaskId: S.String,
+  error: S.NullOr(S.String),
+  listState: TranscriptListState,
+  record: S.NullOr(TranscriptRecordView),
+  rediarize: S.Boolean.pipe(S.optional),
+  sourceFilePath: S.NullOr(S.String),
+  sourceKind: TranscriptBodySourceKind.pipe(S.NullOr, S.optional),
+  sources: TranscriptSourceOption.pipe(S.Array, S.mutable, S.optional),
+  speakerCount: SpeakerCount.pipe(S.optional),
+  stage: S.NullOr(S.String),
+  stageHistory: S.Struct({ stage: S.String, startedAt: S.Finite }).pipe(S.Array, S.mutable, S.optional),
+  title: S.String.pipe(S.NullOr, S.optional),
+  transcriptId: S.NullOr(S.String),
+  transcriptionTaskId: S.NullOr(S.String),
+  updatedAt: S.Finite.pipe(S.optional),
+});
+
+/** @category type-level @since 0.0.0 */
+export type TranscriptSnapshotView = typeof TranscriptSnapshotView.Type;

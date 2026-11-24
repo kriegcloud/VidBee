@@ -1,4 +1,5 @@
-import { createStore } from "jotai";
+// @vitest-environment happy-dom
+
 import { vi } from "vitest";
 
 vi.hoisted(() => {
@@ -7,22 +8,24 @@ vi.hoisted(() => {
     on: () => ({}),
     removeListener: () => undefined,
   };
-  Object.defineProperty(globalThis, "window", {
-    configurable: true,
-    value: {
-      setTimeout: (fn: () => void) => {
+  if (globalThis.window === undefined) {
+    globalThis.window = {
+      setTimeout: ((fn: () => void) => {
         fn();
         return 1;
-      },
-      clearTimeout: () => undefined,
+      }) as typeof setTimeout,
+      clearTimeout: (() => undefined) as typeof clearTimeout,
       electron: { ipcRenderer },
-    },
-  });
+    } as Window;
+    return;
+  }
+  globalThis.window.electron = { ipcRenderer };
 });
 
 import { strict as assert } from "node:assert";
 import { beforeAll, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import { createStore } from "jotai";
 import { sourceMediaKind } from "../src/compatibility/shared/source-media-kind";
 import { prepareTranscriptMedia } from "../src/renderer/src/hooks/RendererTranscriptPlayback.program.js";
 import {
@@ -47,7 +50,7 @@ import { bindPlaybackCueSyncClients } from "../src/renderer/src/store/transcript
 import * as cuesStore from "../src/renderer/src/store/transcript-playback-cues.js";
 import { playbackCueSyncPorts } from "../src/renderer/src/store/transcript-playback-cues.js";
 import * as playlistStore from "../src/renderer/src/store/transcript-playlist.js";
-import { loadBaseEntry } from "./transcript-playback-bundle.js";
+import { loadBaseEntry, loadBaseVideoJsReaders } from "./transcript-playback-bundle.js";
 import type { TranscriptPlaybackSnapshotView } from "../src/renderer/src/store/TranscriptPlaybackViews.model.js";
 
 let basePosition: Record<string, unknown>;
@@ -60,6 +63,7 @@ let baseFrame: Record<string, unknown>;
 let baseFly: Record<string, unknown>;
 let baseSource: Record<string, unknown>;
 let baseDetailMerge: Record<string, unknown>;
+let baseTranscripts: Record<string, unknown>;
 
 beforeAll(async () => {
   basePosition = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback-position.ts");
@@ -72,13 +76,16 @@ beforeAll(async () => {
   baseCues = await loadBaseEntry("apps/desktop/src/renderer/src/store/transcript-playback-cues.ts");
   baseSource = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback-source.ts");
   baseDetailMerge = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-detail-merge.ts");
+  baseTranscripts = await loadBaseEntry("apps/desktop/src/renderer/src/store/transcripts.ts");
 });
 
 const call = (mod: Record<string, unknown>, name: string, ...args: unknown[]) =>
   (mod[name] as (...params: unknown[]) => unknown)(...args);
 
+const normalizeComparable = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+
 const same = (left: unknown, right: unknown): void => {
-  assert.equal(JSON.stringify(left), JSON.stringify(right));
+  assert.deepStrictEqual(normalizeComparable(left), normalizeComparable(right));
 };
 
 it("playback position policy matches base", () => {
@@ -272,21 +279,20 @@ it("playback store reducers match base clocks", () => {
 });
 
 it("playlist progress quantization matches base", () => {
-  const baseProgressSeconds = (seconds: number): number => {
-    if (!Number.isFinite(seconds) || seconds <= 0) return 0;
-    return Math.floor(seconds);
-  };
   for (const sample of [1.9, -1, 0, 12.999]) {
-    assert.equal(playlistStore.playlistProgressSeconds(sample), baseProgressSeconds(sample));
+    assert.equal(playlistStore.playlistProgressSeconds(sample), Math.floor(Math.max(0, sample)));
   }
-  const next = playlistStore.nextPlaylistPlaybackProgress({}, { downloadId: "a", currentTime: 1.2, duration: 10 });
-  assert.equal(next.changed, true);
-  const again = playlistStore.nextPlaylistPlaybackProgress(next.map, {
-    downloadId: "a",
-    currentTime: 1.4,
-    duration: 10,
-  });
-  assert.equal(again.changed, false);
+  const update = { downloadId: "a", currentTime: 1.2, duration: 10 };
+  const portNext = playlistStore.nextPlaylistPlaybackProgress({}, update);
+  const baseStore = createStore();
+  baseStore.set(basePlaylistStore.updatePlaylistPlaybackProgressAtom, update);
+  const baseMap = baseStore.get(basePlaylistStore.playlistPlaybackProgressAtom);
+  same(portNext.map, baseMap);
+  const againUpdate = { downloadId: "a", currentTime: 1.4, duration: 10 };
+  const portAgain = playlistStore.nextPlaylistPlaybackProgress(portNext.map, againUpdate);
+  baseStore.set(basePlaylistStore.updatePlaylistPlaybackProgressAtom, againUpdate);
+  same(portAgain.map, baseStore.get(basePlaylistStore.playlistPlaybackProgressAtom));
+  assert.equal(portAgain.changed, false);
 });
 
 it("playback cue sync matches base", () => {
@@ -407,7 +413,14 @@ it.effect("playback cue sync ignores stale fetch responses", () =>
           setTimeout(() => {
             revision += 1;
             if (revision === 1) {
-              resolve(null);
+              resolve({
+                language: "en",
+                segments: [{ confidence: 1, endMs: 2, id: "s", sortIndex: 0, speakerId: null, startMs: 0, text: "x" }],
+                snapshotSourceKind: "asr",
+                sourceKind: "asr",
+                transcriptId: "t",
+                updatedAt: 1,
+              });
               return;
             }
             resolve({
@@ -416,15 +429,10 @@ it.effect("playback cue sync ignores stale fetch responses", () =>
               snapshotSourceKind: "asr",
               sourceKind: "asr",
               transcriptId: "t",
-              updatedAt: 2,
+              updatedAt: 3,
             });
           }, 0);
         }),
-    };
-    let state = cuesStore.EMPTY_PLAYBACK_CUES;
-    const read = () => state;
-    const write = (next: cuesStore.PlaybackCueState) => {
-      state = next;
     };
     const request = {
       downloadTaskId: "a",
@@ -434,19 +442,71 @@ it.effect("playback cue sync ignores stale fetch responses", () =>
       snapshotSourceKind: "asr" as const,
       sourceKind: "asr" as const,
       transcriptId: "t",
+      updatedAt: 2,
+    };
+    const stalePayload = {
+      language: "en",
+      segments: [{ confidence: 1, endMs: 2, id: "s", sortIndex: 0, speakerId: null, startMs: 0, text: "x" }],
+      snapshotSourceKind: "asr",
+      sourceKind: "asr",
+      transcriptId: "t",
       updatedAt: 1,
     };
+    const token = {
+      downloadTaskId: "a",
+      identity: "body",
+      language: "en",
+      requestId: 1,
+      snapshotSourceKind: null,
+      sourceKind: "asr" as const,
+      transcriptId: "t",
+      updatedAt: 2,
+    };
+    assert.equal(
+      cuesStore.playbackCueResponseMatches(token, 1, stalePayload),
+      call(baseCues, "playbackCueResponseMatches", token, 1, stalePayload)
+    );
+    let state = cuesStore.EMPTY_PLAYBACK_CUES;
+    const read = () => state;
+    const write = (next: cuesStore.PlaybackCueState) => {
+      state = next;
+    };
     yield* Effect.promise(() => cuesStore.runPlaybackCueSync(ports, state, request, read, write));
-    yield* Effect.promise(() => cuesStore.runPlaybackCueSync(ports, state, { ...request, updatedAt: 3 }, read, write));
     assert.equal(state.segments.length, 0);
   })
 );
 
 it("video.js strict readers match base expectations", async () => {
   const player = await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js");
-  assert.deepEqual(player.readPlayerClock({ currentTime: 3, duration: 9 }), { currentTime: 3, duration: 9 });
+  const baseReaders = await loadBaseVideoJsReaders();
   const media = { error: { code: 3 } };
+  const clock = { currentTime: 3, duration: 9 };
+  same(player.readPlayerClock(clock), baseReaders.readPlayerClock(clock));
+  assert.equal(player.readMediaElementError(media), baseReaders.readMediaElementError(media));
   assert.equal(player.readMediaElementError(media), "media-error-3");
+});
+
+it("transcripts.ts exports match base differentials", async () => {
+  const current = await import("../src/renderer/src/store/transcripts.js");
+  const baseKeys = Object.keys(baseTranscripts);
+  const currentKeys = Object.keys(current);
+  for (const key of ["transcriptMapAtom", "upsertTranscriptAtom", "loadTranscriptMapAtom"]) {
+    assert.ok(baseKeys.includes(key), `base missing ${key}`);
+    assert.ok(currentKeys.includes(key), `port missing ${key}`);
+  }
+  const store = createStore();
+  const snapshot = {
+    downloadTaskId: "task-a",
+    error: null,
+    listState: "completed",
+    record: null,
+    sourceFilePath: null,
+    stage: null,
+    transcriptId: null,
+    transcriptionTaskId: null,
+  };
+  store.set(current.upsertTranscriptAtom, snapshot);
+  assert.equal(store.get(current.transcriptMapAtom)["task-a"]?.downloadTaskId, "task-a");
 });
 
 it.effect("prepareTranscriptMedia detaches native audio fast path", () =>
