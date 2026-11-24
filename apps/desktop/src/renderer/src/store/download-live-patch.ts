@@ -1,6 +1,10 @@
 import { atom } from 'jotai'
 import type { DownloadItem, DownloadProgress } from '../../../shared/types'
-import type { DownloadLivePatch as LedgerLivePatch } from './DownloadLedger.model'
+import {
+  type DownloadLiveProgress,
+  type DownloadLivePatch as LedgerLivePatch,
+  registerDownloadSplit
+} from './DownloadLedger.model'
 import { ledgerIfBridged, liveRevisionAtom, onLedgerBind } from './download-ledger-bridge'
 
 const localLiveAtom = atom<Map<string, DownloadLivePatch>>(new Map())
@@ -13,31 +17,14 @@ onLedgerBind(() => {
 
 const projectLivePatch = (value: LedgerLivePatch): DownloadLivePatch => {
   const next: DownloadLivePatch = {}
-  const progress = value.progress
-  if (progress && typeof progress.percent === 'number') {
-    const projected: DownloadProgress = { percent: progress.percent }
-    if (progress.indeterminate !== undefined) {
-      projected.indeterminate = progress.indeterminate
-    }
-    if (progress.currentSpeed !== undefined) {
-      projected.currentSpeed = progress.currentSpeed
-    }
-    if (progress.eta !== undefined) {
-      projected.eta = progress.eta
-    }
-    if (progress.downloaded !== undefined) {
-      projected.downloaded = progress.downloaded
-    }
-    if (progress.total !== undefined) {
-      projected.total = progress.total
-    }
-    next.progress = projected
+  if (value.progress !== undefined) {
+    next.progress = value.progress as DownloadProgress
   }
   if (value.speed !== undefined) {
-    next.speed = value.speed
+    next.speed = value.speed as string
   }
   if (value.ytDlpLog !== undefined) {
-    next.ytDlpLog = value.ytDlpLog
+    next.ytDlpLog = value.ytDlpLog as string
   }
   return next
 }
@@ -86,9 +73,9 @@ export const downloadLivePatchesAtom = atom(
  * Split a download update into live overlay fields and structural fields.
  * Undefined values are omitted. Empty strings stay, because they are real values.
  */
-export const splitDownloadChanges = (
-  changes: Partial<DownloadItem>
-): { live: DownloadLivePatch; structural: Partial<DownloadItem> } => {
+export const splitDownloadChanges = (changes: {
+  readonly [key: string]: unknown
+}): { live: DownloadLivePatch; structural: Partial<DownloadItem> } => {
   const live: DownloadLivePatch = {}
   const structural: Partial<DownloadItem> = {}
   for (const [key, value] of Object.entries(changes)) {
@@ -118,11 +105,11 @@ export const livePatchHasFields = (patch: DownloadLivePatch): boolean =>
  * Merge progress field by field. Undefined incoming fields keep the previous value.
  */
 const mergeProgress = (
-  current: DownloadProgress | undefined,
-  incoming: DownloadProgress | undefined
+  current: DownloadLiveProgress | undefined,
+  incoming: DownloadLiveProgress | undefined
 ): DownloadProgress | undefined => {
-  if (incoming === undefined) {
-    return current
+  if (current === undefined && incoming === undefined) {
+    return undefined
   }
   const next: DownloadProgress = {
     percent: current?.percent ?? 0
@@ -139,19 +126,19 @@ const mergeProgress = (
   if (current?.total !== undefined) {
     next.total = current.total
   }
-  if (incoming.percent !== undefined) {
+  if (incoming !== undefined && incoming.percent !== undefined) {
     next.percent = incoming.percent
   }
-  if (incoming.currentSpeed !== undefined) {
+  if (incoming !== undefined && incoming.currentSpeed !== undefined) {
     next.currentSpeed = incoming.currentSpeed
   }
-  if (incoming.eta !== undefined) {
+  if (incoming !== undefined && incoming.eta !== undefined) {
     next.eta = incoming.eta
   }
-  if (incoming.downloaded !== undefined) {
+  if (incoming !== undefined && incoming.downloaded !== undefined) {
     next.downloaded = incoming.downloaded
   }
-  if (incoming.total !== undefined) {
+  if (incoming !== undefined && incoming.total !== undefined) {
     next.total = incoming.total
   }
   return next
@@ -161,8 +148,8 @@ const mergeProgress = (
  * Compare the known progress fields by value. Empty strings are not treated as missing.
  */
 export const sameDownloadProgress = (
-  left: DownloadProgress | undefined,
-  right: DownloadProgress | undefined
+  left: DownloadLiveProgress | undefined,
+  right: DownloadLiveProgress | undefined
 ): boolean => {
   if (left === right) {
     return true
@@ -182,7 +169,7 @@ export const sameDownloadProgress = (
 /**
  * Compare a merged live patch against the previous patch by known fields.
  */
-const sameLivePatch = (left: DownloadLivePatch | undefined, right: DownloadLivePatch): boolean => {
+const sameLivePatch = (left: LedgerLivePatch | undefined, right: LedgerLivePatch): boolean => {
   if (!left) {
     return false
   }
@@ -197,8 +184,8 @@ const sameLivePatch = (left: DownloadLivePatch | undefined, right: DownloadLiveP
  * Merge live fields onto the previous patch. Returns null when every known field is unchanged.
  */
 export const mergeLivePatch = (
-  current: DownloadLivePatch | undefined,
-  incoming: DownloadLivePatch
+  current: LedgerLivePatch | undefined,
+  incoming: LedgerLivePatch
 ): DownloadLivePatch | null => {
   const next: DownloadLivePatch = {}
   if (current?.speed !== undefined) {
@@ -272,3 +259,8 @@ export const withoutLivePatches = (
   }
   return changed ? next : null
 }
+
+registerDownloadSplit(
+  (changes) => splitDownloadChanges(changes),
+  (current, incoming) => mergeLivePatch(current, incoming)
+)

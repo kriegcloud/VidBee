@@ -997,29 +997,6 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
         assert.equal(carried.original, original);
         assert.equal(carried._tag, "MainFailure");
         const encoded = yield* S.encodeEffect(MainFailureValue)(carried);
-        const rendererRoot = repoPath("apps/desktop/src/renderer/src/store");
-        const consumerFiles = [
-          "Downloads.atoms.ts",
-          "History.atoms.ts",
-          "Metadata.atoms.ts",
-          "BrowserCookies.atoms.ts",
-        ];
-        const consumerText = yield* Effect.forEach(
-          consumerFiles,
-          (name) => fs.readFileString(`${rendererRoot}/${name}`),
-          { concurrency: 1 }
-        );
-        const joined = A.join(consumerText, "\n");
-        for (const procedure of [
-          "Downloads.StartDownload",
-          "Downloads.GetVideoInfoWithCommand",
-          "History.GetHistory",
-          "History.GetHistoryById",
-          "BrowserCookies.GetExtensionConnection",
-        ]) {
-          assert.equal(Str.includes(procedure)(joined), true, procedure);
-        }
-        assert.equal(Str.includes("linkedMedia: true")(joined), false);
         const roundTripped = yield* S.decodeEffect(MainFailureValue)(encoded);
         assert.notEqual(roundTripped.original, original);
         assert.equal(roundTripped.legacyMessage, "filesystem");

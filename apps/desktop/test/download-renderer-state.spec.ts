@@ -2,15 +2,15 @@ import { strict as assert } from "node:assert";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Result from "effect/Result";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
-import * as Rpc from "effect/rpc/Rpc";
-import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as S from "effect/Schema";
+import * as Stream from "effect/Stream";
 import { createStore } from "jotai/vanilla";
 import { ElectronRpcAdmission, makeAdmission } from "../src/main/ipc/ElectronRpcAdmission.service.js";
 import { ElectronRpcWire, makeServerProtocol } from "../src/main/ipc/ElectronRpcServer.layer.js";
@@ -21,10 +21,10 @@ import {
 import { makeDownloadLedger } from "../src/renderer/src/store/DownloadLedger.model.js";
 import {
   AcknowledgementFailure,
-  acknowledgeCommand,
   CompletionPolicy,
   exposeCompletion,
   StartDownloadProcedure,
+  startDownload,
 } from "../src/renderer/src/store/Downloads.atoms.js";
 import { downloadLivePatchesAtom } from "../src/renderer/src/store/download-live-patch.js";
 import {
@@ -58,10 +58,15 @@ import {
   VideoInfoCommandProcedure,
 } from "../src/renderer/src/store/Metadata.atoms.js";
 import { playbackPlaylistAtom } from "../src/renderer/src/store/transcript-playlist.js";
-import { Completion } from "../src/renderer/src/transport/DocumentDelivery.model.js";
 import { DocumentDelivery, makeDeliveryGate } from "../src/renderer/src/transport/DocumentDelivery.service.js";
 import { Input, makeRetentionLedger } from "../src/renderer/src/transport/ElectronRpc.model.js";
-import { DesktopRpcConnection, makeClientProtocol } from "../src/renderer/src/transport/ElectronRpcClient.layer.js";
+import {
+  DesktopRpcClient,
+  DesktopRpcConnection,
+  makeClientProtocol,
+} from "../src/renderer/src/transport/ElectronRpcClient.layer.js";
+import { DownloadEvent, DownloadItem, DownloadOptions } from "../src/shared/Downloads.model.js";
+import { DownloadsRpcs } from "../src/shared/Downloads.rpc.js";
 import type { MetadataSession } from "../src/renderer/src/store/Metadata.atoms.js";
 
 type Store = ReturnType<typeof createStore>;
@@ -455,24 +460,18 @@ it.effect("cookie prompt atoms start empty and do not auto-prompt", () =>
   })
 );
 
-const Reply = Rpc.make("Downloads.StartDownload", {
-  payload: { id: S.String },
-  success: Completion({ success: S.Boolean, error: S.String }),
-  error: S.String,
-});
-const ReplyRpcs = RpcGroup.make(Reply);
-
 it.effect("start acknowledgement waits on the production protocol pair", () =>
   Effect.scoped(
     Effect.gen(function* () {
       const gate = makeDeliveryGate();
       const queued = yield* Deferred.make<void>();
+      let sawQueued = false;
       let receiveMain: (value: unknown, session: string, account: string) => void = () => {};
       let receiveRenderer: (value: unknown) => void = () => {};
       const admission = makeAdmission();
       admission.connectNow("document", "window");
       const main = yield* makeServerProtocol({
-        isStream: () => false,
+        isStream: (tag) => tag === "Downloads.Watch",
         encodeFailure: () => Effect.succeed(null),
       }).pipe(
         Effect.provideService(ElectronRpcAdmission, admission),
@@ -485,6 +484,11 @@ it.effect("start acknowledgement waits on the production protocol pair", () =>
           account: () => Effect.succeed("window"),
           send: (_session, frame) =>
             Effect.sync(() => {
+              const text = typeof frame === "string" ? frame : JSON.stringify(frame);
+              if (text.includes("Queued")) {
+                sawQueued = true;
+                Deferred.doneUnsafe(queued, Exit.void);
+              }
               receiveRenderer(frame);
             }),
         })
@@ -508,32 +512,70 @@ it.effect("start acknowledgement waits on the production protocol pair", () =>
             }),
         })
       );
-      const handlers = ReplyRpcs.toLayer({
-        "Downloads.StartDownload": () =>
-          Effect.sync(() => ({
-            exit: { _tag: "Success" as const, value: false },
-            cuts: [cut(9)],
-          })),
+      const options = yield* S.decodeEffect(DownloadOptions)({
+        url: "https://example.test/watch",
+        type: "video",
       });
+      const item = yield* S.decodeEffect(DownloadItem)({
+        id: "task",
+        url: "https://example.test/watch",
+        title: "task",
+        type: "video",
+        status: "pending",
+        createdAt: 1,
+      });
+      const queuedEvent = yield* S.decodeEffect(DownloadEvent)({ _tag: "Queued", item });
+      const handlers = Layer.mergeAll(
+        DownloadsRpcs.toLayerHandler("Downloads.Watch", () =>
+          Stream.make({
+            _tag: "Observation" as const,
+            token: { document: "d", client: "c", generation: 1, family: "downloads", serial: 1 },
+            epoch: "epoch",
+            sequence: 1,
+            value: queuedEvent,
+          })
+        ),
+        DownloadsRpcs.toLayerHandler("Downloads.StartDownload", () =>
+          Deferred.await(queued).pipe(
+            Effect.as({
+              exit: { _tag: "Success" as const, value: false },
+              cuts: [] as const,
+            })
+          )
+        )
+      );
       const handlerContext = yield* Layer.build(handlers);
       yield* Effect.forkScoped(
-        RpcServer.make(ReplyRpcs, { disableFatalDefects: true, onRequest: main.onRequest }).pipe(
+        RpcServer.make(DownloadsRpcs, { disableFatalDefects: true, onRequest: main.onRequest }).pipe(
           Effect.provideContext(handlerContext),
           Effect.provideService(RpcServer.Protocol, main.protocol)
         )
       );
-      const client = yield* renderer.makeClient(ReplyRpcs);
       const fiber = yield* Effect.forkChild(
-        acknowledgeCommand(client["Downloads.StartDownload"]({ id: "task" })).pipe(gateLayer(gate))
+        startDownload({ id: "task", options }).pipe(
+          Effect.provideService(DesktopRpcClient, renderer),
+          Effect.provideService(DocumentDelivery, gate)
+        )
       );
       yield* Effect.yieldNow;
       yield* Effect.yieldNow;
       assert.equal(fiber.pollUnsafe() === undefined, true);
       assert.equal(Option.isNone(yield* Deferred.poll(queued)), true);
-      gate.applied(cut(9));
+      const watch = yield* Effect.forkChild(
+        renderer.makeClient(DownloadsRpcs).pipe(
+          Effect.flatMap((client) => Stream.runDrain(client["Downloads.Watch"]().pipe(Stream.take(1)))),
+          Effect.provideService(DocumentDelivery, gate)
+        )
+      );
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      yield* Effect.yieldNow;
+      if (Option.isNone(yield* Deferred.poll(queued))) assert.fail("Queued frame was not sent");
+      assert.equal(sawQueued, true);
       const value: unknown = yield* Fiber.join(fiber);
       assert.equal(value, false);
       assert.equal(typeof value, "boolean");
+      yield* Fiber.interrupt(watch);
     })
   )
 );

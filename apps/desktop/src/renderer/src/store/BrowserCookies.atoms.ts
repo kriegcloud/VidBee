@@ -3,10 +3,12 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Effect from "effect/Effect";
 import * as Atom from "effect/reactivity/Atom";
+import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as S from "effect/Schema";
 import { BrowserCookiesRpcs } from "../../../shared/BrowserCookies.rpc.js";
 import { DesktopRpcClient } from "../transport/ElectronRpcClient.layer.js";
 import { acknowledgeCommand, acknowledgementFailure } from "./Downloads.atoms.js";
+import type { ExtensionCookieConnection } from "../../../shared/extension-cookies.js";
 
 const $Cookies = $DesktopId.create("renderer/src/store/BrowserCookies.atoms");
 
@@ -26,7 +28,11 @@ const $Cookies = $DesktopId.create("renderer/src/store/BrowserCookies.atoms");
  * @category schemas
  * @since 0.0.0
  */
-export const ExtensionConnectionProcedure = LiteralKit(["BrowserCookies.GetExtensionConnection"]);
+export const ExtensionConnectionProcedure = LiteralKit(["BrowserCookies.GetExtensionConnection"]).pipe(
+  $Cookies.annoteSchema("ExtensionConnectionProcedure", {
+    description: "Extension-connection read.",
+  })
+);
 
 /**
  * One cookie-setup prompt. `downloadId` is omitted when the prompt is not tied to a task.
@@ -54,6 +60,12 @@ export class CookieSetupRequest extends S.Class<CookieSetupRequest, { readonly b
   })
 ) {}
 
+const initialConnection = (): ExtensionCookieConnection => ({
+  connected: false,
+  sites: [],
+  sources: [],
+});
+
 /**
  * Document-owned cookie prompt state. The request starts null and the auto-prompt flag starts false.
  *
@@ -74,7 +86,57 @@ export class CookieSetupRequest extends S.Class<CookieSetupRequest, { readonly b
 export const makeBrowserCookieAtoms = () => ({
   request: Atom.make<CookieSetupRequest | null>(null).pipe(Atom.keepAlive),
   autoPrompted: Atom.make(false).pipe(Atom.keepAlive),
+  connection: Atom.make<ExtensionCookieConnection>(initialConnection()).pipe(Atom.keepAlive),
 });
+
+/**
+ * One cookie registry. Prompt, auto-prompt guard and extension connection live here together.
+ *
+ * **Example** (Read the initial connection)
+ *
+ * ```ts
+ * import { makeBrowserCookieSession } from "./BrowserCookies.atoms.js"
+ * export const session = makeBrowserCookieSession();
+ * session.readConnection().connected // => false
+ * session.registry.dispose()
+ * ```
+ *
+ * @category atoms
+ * @since 0.0.0
+ */
+export const makeBrowserCookieSession = () => {
+  const atoms = makeBrowserCookieAtoms();
+  const registry = AtomRegistry.make();
+  return {
+    atoms,
+    registry,
+    readRequest: () => registry.get(atoms.request),
+    writeRequest: (
+      next: {
+        readonly downloadId?: string;
+        readonly failureKind: CookieSetupFailureKind;
+      } | null
+    ) => {
+      registry.set(atoms.request, next === null ? null : CookieSetupRequest.make(next));
+    },
+    readAutoPrompted: () => registry.get(atoms.autoPrompted),
+    writeAutoPrompted: (next: boolean) => {
+      registry.set(atoms.autoPrompted, next);
+    },
+    readConnection: () => registry.get(atoms.connection),
+    writeConnection: (next: ExtensionCookieConnection) => {
+      registry.set(atoms.connection, next);
+    },
+  };
+};
+
+/**
+ * Cookie prompt, guard and extension connection owned by one registry.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type BrowserCookieSession = ReturnType<typeof makeBrowserCookieSession>;
 
 /**
  * Reads the extension connection through the document client. The reply is exposed only after its cuts.

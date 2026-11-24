@@ -35590,6 +35590,55 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/store/RendererDownloads.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. One service owns the ledger and the metadata and cookie sessions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/VideoRequestCoordinator.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. One stale-request counter for video info.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/format-presentation.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict format picker beside the needle file.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-download-events.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict download-event algorithm beside the needle file.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-download-selection.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict selection algorithm beside the needle file.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-extension-cookie-connection.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict extension-connection poll beside the needle file.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-call-census.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Call-derived census of the strict download clients.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/store/download-ledger-bridge.ts",
       "package": "vidbee",
       "classification": "pending-port",

@@ -2,12 +2,12 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
-import { DownloadOptions } from "../../../shared/Downloads.model.js";
 import { DownloadsRpcs } from "../../../shared/Downloads.rpc.js";
+import { Cut } from "../transport/DocumentDelivery.model.js";
 import { DocumentDelivery } from "../transport/DocumentDelivery.service.js";
 import { DesktopRpcClient } from "../transport/ElectronRpcClient.layer.js";
 import { makeDownloadLedger } from "./DownloadLedger.model.js";
-import type { Cut } from "../transport/DocumentDelivery.model.js";
+import type { DownloadOptions } from "../../../shared/Downloads.model.js";
 
 const $Downloads = $DesktopId.create("renderer/src/store/Downloads.atoms");
 
@@ -27,7 +27,11 @@ const $Downloads = $DesktopId.create("renderer/src/store/Downloads.atoms");
  * @category schemas
  * @since 0.0.0
  */
-export const StartDownloadProcedure = LiteralKit(["Downloads.StartDownload"]);
+export const StartDownloadProcedure = LiteralKit(["Downloads.StartDownload"]).pipe(
+  $Downloads.annoteSchema("StartDownloadProcedure", {
+    description: "Download command whose boolean acknowledgement must stay false.",
+  })
+);
 
 /**
  * Names the metadata read the dialog issues for one URL.
@@ -45,20 +49,44 @@ export const StartDownloadProcedure = LiteralKit(["Downloads.StartDownload"]);
  * @category schemas
  * @since 0.0.0
  */
-export const VideoInfoProcedure = LiteralKit(["Downloads.GetVideoInfoWithCommand"]);
+export const VideoInfoProcedure = LiteralKit(["Downloads.GetVideoInfoWithCommand"]).pipe(
+  $Downloads.annoteSchema("VideoInfoProcedure", {
+    description: "Metadata read the dialog issues for one URL.",
+  })
+);
 
 /**
- * A completed RPC reply. Callers await `cuts` before reading `exit`.
+ * A completed RPC reply. Callers await `cuts` before reading `exit`. Boolean false stays on `value`.
  *
- * @category models
+ * **Example** (Keep a false acknowledgement)
+ *
+ * ```ts
+ * import type { DownloadCompletion } from "./Downloads.atoms.js"
+ * export const completion: DownloadCompletion = {
+ *   cuts: [],
+ *   exit: { _tag: "Success", value: false },
+ * };
+ * completion.exit._tag // => "Success"
+ * ```
+ *
+ * @category schemas
  * @since 0.0.0
  */
-export interface DownloadCompletion {
-  readonly cuts: ReadonlyArray<Cut>;
-  readonly exit:
-    | { readonly _tag: "Success"; readonly value: unknown }
-    | { readonly _tag: "Failure"; readonly error: unknown };
-}
+export const DownloadCompletion = S.Struct({
+  cuts: S.Array(Cut),
+  exit: S.Union([S.TaggedStruct("Success", { value: S.Unknown }), S.TaggedStruct("Failure", { error: S.Unknown })]),
+}).pipe(
+  $Downloads.annoteSchema("DownloadCompletion", {
+    description: "RPC reply held until its cuts are applied.",
+  })
+);
+/**
+ * Decoded download completion.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type DownloadCompletion = typeof DownloadCompletion.Type;
 
 /**
  * A command failed after its cuts. The message keeps a string failure, an Error message, or a fixed fallback.
@@ -195,16 +223,12 @@ export const acknowledgeCommand = Effect.fn("Downloads.acknowledgeCommand")(func
  * @since 0.0.0
  */
 export const startDownload = Effect.fn("Downloads.startDownload")(function* (
-  payload: { readonly id: string; readonly options: { readonly url: string; readonly type: "video" | "audio" } },
+  payload: { readonly id: string; readonly options: DownloadOptions },
   policy?: CompletionPolicy
 ) {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(DownloadsRpcs);
-  const options = yield* S.decodeEffect(DownloadOptions)({
-    url: payload.options.url,
-    type: payload.options.type,
-  }).pipe(Effect.mapError((error) => acknowledgementFailure(error)));
-  const completion = yield* client["Downloads.StartDownload"]({ id: payload.id, options }).pipe(
+  const completion = yield* client["Downloads.StartDownload"]({ id: payload.id, options: payload.options }).pipe(
     Effect.mapError((error) => acknowledgementFailure(error))
   );
   return yield* exposeCompletion(completion, policy);

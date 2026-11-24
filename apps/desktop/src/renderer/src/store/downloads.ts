@@ -37,7 +37,7 @@ const snapshotOf = (value: object): DownloadSnapshot => {
 }
 
 const isDownloadRecord = (value: DownloadSnapshot): value is DownloadRecord =>
-  (value.entryType === 'active' || value.entryType === 'history') && typeof value.id === 'string'
+  value.entryType === 'active' || value.entryType === 'history'
 
 const projectRecords = (): Map<string, DownloadRecord> => {
   const ledger = ledgerIfBridged()

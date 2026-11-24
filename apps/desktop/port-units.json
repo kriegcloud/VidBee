@@ -4622,6 +4622,48 @@
       "environments": ["node", "web", "test"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/store/RendererDownloads.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/VideoRequestCoordinator.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/format-presentation.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-download-events.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-download-selection.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-extension-cookie-connection.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-call-census.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/store/download-ledger-bridge.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
@@ -4629,6 +4671,18 @@
     },
     {
       "file": "apps/desktop/test/download-renderer-state.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/download-ledger-differential.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/download-needle-companions.spec.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
       "environments": ["test"]

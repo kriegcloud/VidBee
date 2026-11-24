@@ -1,5 +1,6 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
+import { dual } from "effect/Function";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as O from "effect/Option";
 import * as S from "effect/Schema";
@@ -22,7 +23,11 @@ const $Ledger = $DesktopId.create("renderer/src/store/DownloadLedger.model");
  * @category schemas
  * @since 0.0.0
  */
-export const DownloadEntryKind = LiteralKit(["active", "history"]);
+export const DownloadEntryKind = LiteralKit(["active", "history"]).pipe(
+  $Ledger.annoteSchema("DownloadEntryKind", {
+    description: "Active or history side of one download task.",
+  })
+);
 /**
  * Decoded active-or-history tag.
  *
@@ -119,7 +124,65 @@ const isFinalStatus = (status: unknown): boolean =>
 
 const recordKey = (entryType: DownloadEntryKind, id: string): string => `${entryType}:${id}`;
 
-const taskId = (item: DownloadSnapshot): string => (typeof item.id === "string" ? item.id : "");
+const taskId = (item: DownloadSnapshot): string => {
+  const id = item.id;
+  return typeof id === "string" ? id : `${id}`;
+};
+
+type SplitResult = {
+  readonly live: DownloadLivePatch;
+  readonly structural: DownloadSnapshot;
+};
+
+let splitChanges: ((changes: DownloadSnapshot) => SplitResult) | undefined;
+let mergePatch:
+  | ((current: DownloadLivePatch | undefined, incoming: DownloadLivePatch) => DownloadLivePatch | null)
+  | undefined;
+
+/**
+ * Install the one live-field split shared with the legacy projection. The ledger does not keep a second type guard.
+ *
+ * **Example** (Register the projection split)
+ *
+ * ```ts
+ * import { registerDownloadSplit } from "./DownloadLedger.model.js"
+ * registerDownloadSplit(
+ *   () => ({ live: {}, structural: {} }),
+ *   () => null
+ * );
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const registerDownloadSplit: {
+  (
+    split: (changes: DownloadSnapshot) => SplitResult,
+    merge: (current: DownloadLivePatch | undefined, incoming: DownloadLivePatch) => DownloadLivePatch | null
+  ): void;
+  (
+    merge: (current: DownloadLivePatch | undefined, incoming: DownloadLivePatch) => DownloadLivePatch | null
+  ): (split: (changes: DownloadSnapshot) => SplitResult) => void;
+} = dual(
+  2,
+  (
+    split: (changes: DownloadSnapshot) => SplitResult,
+    merge: (current: DownloadLivePatch | undefined, incoming: DownloadLivePatch) => DownloadLivePatch | null
+  ): void => {
+    splitChanges = split;
+    mergePatch = merge;
+  }
+);
+
+const requireSplit = (): {
+  readonly merge: (current: DownloadLivePatch | undefined, incoming: DownloadLivePatch) => DownloadLivePatch | null;
+  readonly split: (changes: DownloadSnapshot) => SplitResult;
+} => {
+  if (splitChanges === undefined || mergePatch === undefined) {
+    throw new Error("download split is not registered");
+  }
+  return { split: splitChanges, merge: mergePatch };
+};
 
 const writeOf = (records: boolean, live: boolean, playlist?: string[]): LedgerWrite =>
   playlist === undefined ? { records, live } : { records, live, playlist };
@@ -202,26 +265,6 @@ const toHistoryRecord = (item: DownloadSnapshot): DownloadSnapshot => ({
   entryType: "history",
   downloadedAt: item.downloadedAt,
 });
-
-const isLiveProgress = (value: unknown): value is DownloadLiveProgress => typeof value === "object" && value !== null;
-
-const isText = (value: unknown): value is string => typeof value === "string";
-
-const splitDownloadChanges = (
-  changes: DownloadSnapshot
-): { readonly live: DownloadLivePatch; readonly structural: DownloadSnapshot } => {
-  const live: DownloadLivePatch = {};
-  const structural: { [key: string]: unknown } = {};
-  for (const key in changes) {
-    const value = changes[key];
-    if (value === undefined) continue;
-    if (key === "progress" && isLiveProgress(value)) live.progress = value;
-    else if (key === "speed" && isText(value)) live.speed = value;
-    else if (key === "ytDlpLog" && isText(value)) live.ytDlpLog = value;
-    else structural[key] = value;
-  }
-  return { live, structural };
-};
 
 const livePatchHasFields = (patch: DownloadLivePatch): boolean =>
   patch.progress !== undefined || patch.speed !== undefined || patch.ytDlpLog !== undefined;
@@ -398,11 +441,14 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
   const updateDownload = (update: { readonly id: string; readonly changes: DownloadSnapshot }): LedgerWrite => {
     const existing = readRecord(recordKey("active", update.id));
     if (existing === undefined) return writeOf(false, false);
-    const split = splitDownloadChanges(update.changes);
+    const tools = requireSplit();
+    const split = tools.split(update.changes);
     let liveChanged = false;
     if (livePatchHasFields(split.live)) {
-      const nextPatch = mergeLivePatch(readLive(update.id), split.live, keepIndeterminate);
-      if (nextPatch !== undefined) {
+      const nextPatch = keepIndeterminate
+        ? mergeLivePatch(readLive(update.id), split.live, true)
+        : tools.merge(readLive(update.id), split.live);
+      if (nextPatch != null) {
         putLive(update.id, nextPatch);
         liveChanged = true;
       }
@@ -424,9 +470,9 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
   const clearCompleted = (): LedgerWrite => {
     const removed: string[] = [];
     for (const [key, item] of entriesOf(recordOrder, readRecord)) {
-      if (item.entryType === "active" && item.status === "completed" && typeof item.id === "string") {
+      if (item.entryType === "active" && item.status === "completed") {
         if (!retainRemoved) deleteRecord(key);
-        removed.push(item.id);
+        removed.push(taskId(item));
       }
     }
     touchRecords();
@@ -457,7 +503,7 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
     for (const [key, item] of entriesOf(recordOrder, readRecord)) {
       if (item.entryType !== "history") continue;
       deleteRecord(key);
-      if (typeof item.id === "string") clearIds.push(item.id);
+      clearIds.push(taskId(item));
       changed = true;
     }
     for (const item of items) {
@@ -489,8 +535,7 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
     if (playlistId === "") return writeOf(false, false);
     const ids: string[] = [];
     for (const [, item] of entriesOf(recordOrder, readRecord)) {
-      if (item.entryType === "history" && item.playlistId === playlistId && typeof item.id === "string")
-        ids.push(item.id);
+      if (item.entryType === "history" && item.playlistId === playlistId) ids.push(taskId(item));
     }
     return removeHistory(ids);
   };
@@ -498,9 +543,9 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
   const clearHistory = (): LedgerWrite => {
     const removed: string[] = [];
     for (const [key, item] of entriesOf(recordOrder, readRecord)) {
-      if (item.entryType !== "history" || typeof item.id !== "string") continue;
+      if (item.entryType !== "history") continue;
       if (!retainRemoved) deleteRecord(key);
-      removed.push(item.id);
+      removed.push(taskId(item));
     }
     touchRecords();
     return writeOf(true, dropLive(removed));
@@ -509,7 +554,7 @@ export const makeDownloadLedger = (policy: LedgerPolicy = {}) => {
   const clearHistoryByStatus = (status: string): LedgerWrite => {
     const ids: string[] = [];
     for (const [, item] of entriesOf(recordOrder, readRecord)) {
-      if (item.entryType === "history" && item.status === status && typeof item.id === "string") ids.push(item.id);
+      if (item.entryType === "history" && item.status === status) ids.push(taskId(item));
     }
     return removeHistory(ids);
   };

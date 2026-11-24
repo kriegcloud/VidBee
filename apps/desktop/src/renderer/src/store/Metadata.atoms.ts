@@ -1,11 +1,57 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
+import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
+import { createVideoRequestCoordinator } from "./VideoRequestCoordinator.atoms.js";
 import type { AcknowledgementFailure } from "./Downloads.atoms.js";
 
 const $Metadata = $DesktopId.create("renderer/src/store/Metadata.atoms");
+
+/**
+ * True when a format list contains a video or audio stream the picker can offer.
+ * A null codec and the codec `"none"` are not downloadable.
+ *
+ * **Example** (Reject a video codec of none)
+ *
+ * ```ts
+ * import { hasDownloadableFormats } from "./Metadata.atoms.js"
+ * hasDownloadableFormats([{ formatId: "18", vcodec: "none" }]) // => false
+ * ```
+ *
+ * @category predicates
+ * @since 0.0.0
+ */
+export const hasDownloadableFormats = (
+  formats:
+    | readonly {
+        readonly formatId?: string | null;
+        readonly format_id?: string | null;
+        readonly vcodec?: string | null;
+        readonly acodec?: string | null;
+        readonly videoExt?: string | null;
+        readonly video_ext?: string | null;
+      }[]
+    | undefined
+): boolean => {
+  if (formats === undefined) return false;
+  return Arr.some(formats, (format) => {
+    const camelId = format.formatId;
+    const snakeId = format.format_id;
+    const formatId = camelId !== undefined && camelId !== null && camelId !== "" ? camelId : snakeId;
+    if (formatId === undefined || formatId === null || formatId === "") return false;
+    const videoExt = format.videoExt ?? format.video_ext;
+    const hasVideo =
+      format.vcodec !== undefined && format.vcodec !== null && format.vcodec !== "" && format.vcodec !== "none";
+    const hasAudio =
+      format.acodec !== undefined && format.acodec !== null && format.acodec !== "" && format.acodec !== "none";
+    const missingVideoExt = videoExt === undefined || videoExt === null || videoExt === "";
+    return (
+      (videoExt !== "none" && hasVideo) || (hasAudio && (missingVideoExt || videoExt === "none" || hasVideo === false))
+    );
+  });
+};
 
 /**
  * Names the command that returns video info and the yt-dlp command line together.
@@ -23,7 +69,11 @@ const $Metadata = $DesktopId.create("renderer/src/store/Metadata.atoms");
  * @category schemas
  * @since 0.0.0
  */
-export const VideoInfoCommandProcedure = LiteralKit(["Downloads.GetVideoInfoWithCommand"]);
+export const VideoInfoCommandProcedure = LiteralKit(["Downloads.GetVideoInfoWithCommand"]).pipe(
+  $Metadata.annoteSchema("VideoInfoCommandProcedure", {
+    description: "Command that returns video info and the yt-dlp command line together.",
+  })
+);
 
 /**
  * IR-5 switch. Production leaves it unset so an older request cannot overwrite a newer one.
@@ -51,80 +101,74 @@ export class MetadataPolicy extends S.Class<MetadataPolicy, { readonly brand: un
 ) {}
 
 /**
- * One format row, checked the same way as the media picker.
+ * Video-info command result consumed by the dialog. `info: null` is absent, the same way the video atom treats it.
  *
- * @category models
- * @since 0.0.0
- */
-export interface MetadataFormat {
-  readonly acodec?: string;
-  readonly format_id?: string;
-  readonly formatId?: string;
-  readonly vcodec?: string;
-  readonly video_ext?: string;
-  readonly videoExt?: string;
-}
-
-/**
- * Video-info command result consumed by the dialog.
- *
- * @category models
- * @since 0.0.0
- */
-export interface VideoInfoCommandResult {
-  readonly error?: string;
-  readonly info?: { readonly formats?: ReadonlyArray<MetadataFormat> };
-  readonly ytDlpCommand?: string;
-}
-
-/**
- * Dialog fields owned by one metadata session. Empty fields stay null, matching the video-info atoms.
- *
- * @category models
- * @since 0.0.0
- */
-export interface MetadataSnapshot {
-  readonly command: string | null;
-  readonly error: string | null;
-  readonly loading: boolean;
-  readonly sourceUrl: string | null;
-  readonly video: unknown;
-}
-
-const presentText = (value: string | undefined): boolean => value !== undefined && value !== "";
-
-/**
- * True when a format can be downloaded as video or audio. This matches the shared picker, including audio-only rows.
- *
- * **Example** (Reject a row without a format id)
+ * **Example** (Keep a null info result absent)
  *
  * ```ts
- * import { hasDownloadableFormats } from "./Metadata.atoms.js"
- * export const rejected = hasDownloadableFormats([{ vcodec: "avc1" }]);
- * rejected // => false
+ * import { VideoInfoCommandResult } from "./Metadata.atoms.js"
+ * export const absent: VideoInfoCommandResult = { info: null };
+ * absent.info // => null
  * ```
  *
- * @category predicates
+ * @category schemas
  * @since 0.0.0
  */
-export const hasDownloadableFormats = (formats: ReadonlyArray<MetadataFormat> | undefined): boolean => {
-  if (formats === undefined) return false;
-  for (const format of formats) {
-    const formatId = presentText(format.formatId) ? format.formatId : format.format_id;
-    if (!presentText(formatId)) continue;
-    const videoExt = format.videoExt ?? format.video_ext;
-    const hasVideo = presentText(format.vcodec) && format.vcodec !== "none";
-    const hasAudio = presentText(format.acodec) && format.acodec !== "none";
-    const videoExtAbsent = videoExt === undefined || videoExt === "";
-    if (
-      (videoExt !== "none" && hasVideo) ||
-      (hasAudio && (videoExtAbsent || videoExt === "none" || hasVideo === false))
-    ) {
-      return true;
-    }
-  }
-  return false;
-};
+export const VideoInfoCommandResult = S.Struct({
+  error: S.String.pipe(S.optional),
+  info: S.Unknown.pipe(S.NullOr, S.optional),
+  ytDlpCommand: S.String.pipe(S.optional),
+}).pipe(
+  $Metadata.annoteSchema("VideoInfoCommandResult", {
+    description: "Video info, its command line, and the dialog error.",
+  })
+);
+/**
+ * Decoded video-info command result.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type VideoInfoCommandResult = typeof VideoInfoCommandResult.Type;
+
+/**
+ * Dialog fields owned by one metadata session. `command` stays undefined when the reply omitted it.
+ *
+ * **Example** (Read an empty dialog)
+ *
+ * ```ts
+ * import type { MetadataSnapshot } from "./Metadata.atoms.js"
+ * export const empty: MetadataSnapshot = {
+ *   command: null,
+ *   error: null,
+ *   loading: false,
+ *   sourceUrl: null,
+ *   video: null,
+ * };
+ * empty.loading // => false
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const MetadataSnapshot = S.Struct({
+  command: S.UndefinedOr(S.String).pipe(S.NullOr),
+  error: S.String.pipe(S.NullOr),
+  loading: S.Boolean,
+  sourceUrl: S.String.pipe(S.NullOr),
+  video: S.Unknown.pipe(S.NullOr),
+}).pipe(
+  $Metadata.annoteSchema("MetadataSnapshot", {
+    description: "Video dialog fields projected from one metadata session.",
+  })
+);
+/**
+ * Decoded metadata dialog snapshot.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type MetadataSnapshot = typeof MetadataSnapshot.Type;
 
 /**
  * Owns the single-video request generation. A newer begin or an invalidate makes older replies stale.
@@ -143,14 +187,14 @@ export const hasDownloadableFormats = (formats: ReadonlyArray<MetadataFormat> | 
  * @since 0.0.0
  */
 export const makeMetadataSession = (policy?: MetadataPolicy) => {
-  let currentRequestId = 0;
+  const requests = createVideoRequestCoordinator();
   let video: unknown = null;
   let sourceUrl: string | null = null;
   let loading = false;
   let error: string | null = null;
-  let command: string | null = null;
+  let command: string | null | undefined = null;
   const isCurrentRequest = (requestId: number): boolean =>
-    policy?.acceptStale === true ? true : requestId === currentRequestId;
+    policy?.acceptStale === true ? true : requests.isCurrentRequest(requestId);
   const snapshot = (): MetadataSnapshot => ({ video, sourceUrl, loading, error, command });
   const beginLoading = () => {
     loading = true;
@@ -159,10 +203,56 @@ export const makeMetadataSession = (policy?: MetadataPolicy) => {
     video = null;
     sourceUrl = null;
   };
+  const pickerFormats = (
+    value: unknown
+  ):
+    | ReadonlyArray<{
+        readonly formatId?: string;
+        readonly format_id?: string;
+        readonly vcodec?: string;
+        readonly acodec?: string;
+        readonly videoExt?: string;
+        readonly video_ext?: string;
+      }>
+    | undefined => {
+    if (Arr.isArray(value) === false) return undefined;
+    const formats: Array<{
+      formatId?: string;
+      format_id?: string;
+      vcodec?: string;
+      acodec?: string;
+      videoExt?: string;
+      video_ext?: string;
+    }> = [];
+    for (const item of value) {
+      if (typeof item !== "object" || item === null) return undefined;
+      const format: {
+        formatId?: string;
+        format_id?: string;
+        vcodec?: string;
+        acodec?: string;
+        videoExt?: string;
+        video_ext?: string;
+      } = {};
+      if ("formatId" in item && typeof item.formatId === "string") format.formatId = item.formatId;
+      if ("format_id" in item && typeof item.format_id === "string") format.format_id = item.format_id;
+      if ("vcodec" in item && typeof item.vcodec === "string") format.vcodec = item.vcodec;
+      if ("acodec" in item && typeof item.acodec === "string") format.acodec = item.acodec;
+      if ("videoExt" in item && typeof item.videoExt === "string") format.videoExt = item.videoExt;
+      if ("video_ext" in item && typeof item.video_ext === "string") format.video_ext = item.video_ext;
+      formats.push(format);
+    }
+    return formats;
+  };
+  const formatsOf = (info: unknown): unknown => {
+    if (info == null || typeof info !== "object" || !("formats" in info)) return undefined;
+    return info.formats;
+  };
   const publish = (requestId: number, result: VideoInfoCommandResult, url: string, fallback: string) => {
     if (!isCurrentRequest(requestId)) return snapshot();
-    command = result.ytDlpCommand === undefined ? null : result.ytDlpCommand;
-    if (result.info !== undefined && hasDownloadableFormats(result.info.formats)) {
+    command = result.ytDlpCommand;
+    const formats = pickerFormats(formatsOf(result.info));
+    if (result.info != null && formats !== undefined && hasDownloadableFormats(formats)) {
       video = result.info;
       sourceUrl = url;
       return snapshot();
@@ -180,12 +270,18 @@ export const makeMetadataSession = (policy?: MetadataPolicy) => {
     return snapshot();
   };
   return {
-    beginRequest: () => {
-      currentRequestId += 1;
-      return currentRequestId;
-    },
+    beginRequest: () => requests.beginRequest(),
     invalidate: () => {
-      currentRequestId += 1;
+      requests.invalidate();
+    },
+    clear: () => {
+      requests.invalidate();
+      video = null;
+      sourceUrl = null;
+      loading = false;
+      error = null;
+      command = null;
+      return snapshot();
     },
     isCurrentRequest,
     snapshot,

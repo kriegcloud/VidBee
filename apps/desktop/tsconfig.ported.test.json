@@ -190,7 +190,14 @@
     "src/renderer/src/store/DownloadLedger.model.ts",
     "src/renderer/src/store/Downloads.atoms.ts",
     "src/renderer/src/store/History.atoms.ts",
-    "src/renderer/src/store/Metadata.atoms.ts"
+    "src/renderer/src/store/Metadata.atoms.ts",
+    "src/renderer/src/store/RendererDownloads.service.ts",
+    "src/renderer/src/store/VideoRequestCoordinator.atoms.ts",
+    "src/renderer/src/components/download/format-presentation.strict.ts",
+    "src/renderer/src/hooks/use-download-events.strict.ts",
+    "src/renderer/src/hooks/use-download-selection.strict.ts",
+    "src/renderer/src/hooks/use-extension-cookie-connection.strict.ts",
+    "test/renderer-call-census.ts"
   ],
   "include": [],
   "compilerOptions": {

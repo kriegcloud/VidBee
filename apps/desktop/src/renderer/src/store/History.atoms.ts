@@ -27,7 +27,11 @@ const $History = $DesktopId.create("renderer/src/store/History.atoms");
  * @category schemas
  * @since 0.0.0
  */
-export const HistoryListProcedure = LiteralKit(["History.GetHistory"]);
+export const HistoryListProcedure = LiteralKit(["History.GetHistory"]).pipe(
+  $History.annoteSchema("HistoryListProcedure", {
+    description: "History list read. Hydration waits for that reply's own cuts.",
+  })
+);
 
 /**
  * Names the single-row history read used after a terminal download.
@@ -45,7 +49,11 @@ export const HistoryListProcedure = LiteralKit(["History.GetHistory"]);
  * @category schemas
  * @since 0.0.0
  */
-export const HistoryByIdProcedure = LiteralKit(["History.GetHistoryById"]);
+export const HistoryByIdProcedure = LiteralKit(["History.GetHistoryById"]).pipe(
+  $History.annoteSchema("HistoryByIdProcedure", {
+    description: "Single-row history read used after a terminal download.",
+  })
+);
 
 /**
  * IR-5 switch. Production leaves it unset so two hydrations finish in the order their own cuts arrive.
@@ -126,7 +134,6 @@ export const hydrateHistory = Effect.fn("History.hydrate")(function* (
     current: number
   ) {
     const value = yield* acknowledgeCommand(read);
-    if (watermark !== undefined) yield* watermark;
     order.push(current);
     values.push(value);
     return value;
@@ -137,6 +144,7 @@ export const hydrateHistory = Effect.fn("History.hydrate")(function* (
       if (read === undefined) continue;
       yield* exposeOne(read, index);
     }
+    if (watermark !== undefined) yield* watermark;
     return { order, values };
   }
   const fibers: Array<Fiber.Fiber<unknown, AcknowledgementFailure>> = [];
