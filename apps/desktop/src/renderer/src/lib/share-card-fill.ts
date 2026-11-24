@@ -3,22 +3,16 @@ import {
   averageRgbaFill,
   coverSrcEmpty,
   initialCoverFillState,
+  mixCoverFillColor as modelMixCoverFillColor,
   SHARE_CARD_WASH,
   SHARE_FILL_SAMPLE_SIZE,
-  SHARE_FILL_TARGET_LUMINANCE,
 } from "./ShareCardFill.model.js";
 
 export { SHARE_CARD_WASH };
 
 /** Darken an average cover color just enough that white text stays readable. */
-export const mixCoverFillColor = (red: number, green: number, blue: number): string => {
-  const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
-  const scale = luminance > SHARE_FILL_TARGET_LUMINANCE ? SHARE_FILL_TARGET_LUMINANCE / luminance : 1;
-  const nextRed = Math.round(Math.min(255, Math.max(0, red * scale)));
-  const nextGreen = Math.round(Math.min(255, Math.max(0, green * scale)));
-  const nextBlue = Math.round(Math.min(255, Math.max(0, blue * scale)));
-  return `rgb(${nextRed}, ${nextGreen}, ${nextBlue})`;
-};
+export const mixCoverFillColor = (red: number, green: number, blue: number): string =>
+  modelMixCoverFillColor({ red, green, blue });
 
 /**
  * Average a painted image into a solid fill color.

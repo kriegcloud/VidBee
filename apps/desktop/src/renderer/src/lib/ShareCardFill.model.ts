@@ -60,7 +60,28 @@ export const SHARE_FILL_MIN_ALPHA = 16;
  */
 export const SHARE_FILL_TARGET_LUMINANCE = 0.38;
 
-const mixCoverFillColorBody = (red: number, green: number, blue: number): string => {
+/**
+ * Darken an average cover color just enough that white text stays readable.
+ *
+ * **Example** (Darken a bright average)
+ *
+ * ```ts
+ * import { mixCoverFillColor } from "./ShareCardFill.model.js";
+ * mixCoverFillColor({ red: 255, green: 255, blue: 255 }); // => "rgb(97, 97, 97)"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const mixCoverFillColor = ({
+  red,
+  green,
+  blue,
+}: {
+  readonly red: number;
+  readonly green: number;
+  readonly blue: number;
+}): string => {
   const luminance = (0.2126 * red + 0.7152 * green + 0.0722 * blue) / 255;
   const scale = luminance > SHARE_FILL_TARGET_LUMINANCE ? SHARE_FILL_TARGET_LUMINANCE / luminance : 1;
   const nextRed = Math.round(Math.min(255, Math.max(0, red * scale)));
@@ -97,7 +118,7 @@ export const averageRgbaFill = (data: Uint8ClampedArray): string | null => {
     count += 1;
   }
   if (count === 0) return null;
-  return mixCoverFillColorBody(red / count, green / count, blue / count);
+  return mixCoverFillColor({ red: red / count, green: green / count, blue: blue / count });
 };
 
 /**
