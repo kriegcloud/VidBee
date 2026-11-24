@@ -1196,6 +1196,12 @@
       "environments": ["node"]
     },
     {
+      "file": "apps/desktop/src/main/lib/desktop-queue-attachment.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/task-queue-migrate-policy.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -4472,6 +4478,24 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/DesktopQueueHost.service.ts",
       "partition": "strict",
       "capability": "9.1-downloads",
@@ -4672,6 +4696,18 @@
     {
       "file": "apps/desktop/test/desktop-power-save.spec.ts",
       "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-queue-host.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-queue-host-attachment.test.ts",
+      "partition": "legacy",
       "capability": "9.1-downloads",
       "environments": ["test"]
     },
