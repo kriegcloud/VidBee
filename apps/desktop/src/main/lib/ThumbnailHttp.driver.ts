@@ -1,3 +1,4 @@
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Str from "effect/String";
 import { makeLimiter } from "./Concurrency.layer.js";
@@ -30,7 +31,7 @@ export interface ThumbnailFetch {
 }
 
 const imageType = (contentType: string | null): boolean => {
-  if (contentType === null) return true;
+  if (contentType === null || Str.isEmpty(contentType)) return true;
   const type = Str.toLowerCase(contentType);
   return Str.startsWith("image/")(type) || Str.startsWith("application/octet-stream")(type);
 };
@@ -100,34 +101,75 @@ export const thumbnailFetchSlots = maxConcurrentFetches;
  * @category constructors
  * @since 0.0.0
  */
+let readyLimiter: { readonly run: <A, E>(job: Effect.Effect<A, E>) => Effect.Effect<A, E> } | undefined;
+let pendingLimiter:
+  | Deferred.Deferred<{ readonly run: <A, E>(job: Effect.Effect<A, E>) => Effect.Effect<A, E> }>
+  | undefined;
+
+const processLimiter = Effect.suspend(() => {
+  if (readyLimiter !== undefined) return Effect.succeed(readyLimiter);
+  if (pendingLimiter !== undefined) return Deferred.await(pendingLimiter);
+  const deferred = Deferred.makeUnsafe<{ readonly run: <A, E>(job: Effect.Effect<A, E>) => Effect.Effect<A, E> }>();
+  pendingLimiter = deferred;
+  return makeLimiter(maxConcurrentFetches).pipe(
+    Effect.tap((created) =>
+      Effect.sync(() => {
+        readyLimiter = created;
+        pendingLimiter = undefined;
+      })
+    ),
+    Effect.tap((created) => Deferred.succeed(deferred, created))
+  );
+});
+
+const fetchAdmitted = Effect.fn("ThumbnailHttp.fetchAdmitted")(function* (
+  host: ThumbnailFetch,
+  url: string,
+  maxBytes: number,
+  timeoutMs: number
+): Effect.fn.Return<ThumbnailBody, MainFailure> {
+  const response = yield* Effect.tryPromise({
+    try: () => host.fetch(url, AbortSignal.timeout(timeoutMs)),
+    catch: (original) => carry("thumbnail", original),
+  });
+  const contentType = response.headers.get("content-type");
+  const length = Number(response.headers.get("content-length"));
+  if (!response.ok || length > maxBytes || !imageType(contentType)) {
+    const body = response.body;
+    if (body !== null) {
+      yield* Effect.tryPromise({
+        try: () => body.cancel().then(() => undefined),
+        catch: (original) => carry("thumbnail", original),
+      });
+    }
+    return yield* carry("thumbnail", new Error(`Invalid thumbnail response (${response.status})`));
+  }
+  const buffer = yield* readBody(response, maxBytes);
+  return { buffer, contentType };
+});
+
+/**
+ * Process-wide thumbnail fetch. Four slots are shared and the timeout starts after admission.
+ *
+ * **Example** (The constructor is an effect)
+ *
+ * ```ts
+ * import { makeThumbnailHttp } from "./ThumbnailHttp.driver.js"
+ * typeof makeThumbnailHttp === "function"
+ * ```
+ *
+ * @category drivers
+ * @since 0.0.0
+ */
 export const makeThumbnailHttp = (host: ThumbnailFetch) =>
-  Effect.map(makeLimiter(maxConcurrentFetches), (limiter) => {
+  Effect.map(processLimiter, (limiter) => {
     const fetchThumbnail = Effect.fn("ThumbnailHttp.fetch")(function* (
       url: string,
       options?: { readonly maxBytes?: number; readonly timeoutMs?: number }
     ): Effect.fn.Return<ThumbnailBody, MainFailure> {
       const maxBytes = options?.maxBytes ?? defaultMaxBytes;
-      return yield* limiter.run(
-        Effect.gen(function* () {
-          const timeoutMs = options?.timeoutMs ?? defaultTimeoutMs;
-          const response = yield* Effect.tryPromise({
-            try: () => host.fetch(url, AbortSignal.timeout(timeoutMs)),
-            catch: (original) => carry("thumbnail", original),
-          });
-          const contentType = response.headers.get("content-type");
-          const length = Number(response.headers.get("content-length"));
-          if (!response.ok || length > maxBytes || !imageType(contentType)) {
-            const body = response.body;
-            yield* Effect.tryPromise({
-              try: () => (body === null ? Promise.resolve(undefined) : body.cancel().then(() => undefined)),
-              catch: (original) => carry("thumbnail", original),
-            }).pipe(Effect.ignore);
-            return yield* carry("thumbnail", new Error(`Invalid thumbnail response (${response.status})`));
-          }
-          const buffer = yield* readBody(response, maxBytes);
-          return { buffer, contentType };
-        })
-      );
+      const timeoutMs = options?.timeoutMs ?? defaultTimeoutMs;
+      return yield* limiter.run(fetchAdmitted(host, url, maxBytes, timeoutMs));
     });
     return { fetchThumbnail };
   });

@@ -1,18 +1,19 @@
 import * as A from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
-import * as Option from "effect/Option";
+import * as Path from "effect/Path";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { PathResult, Validation } from "../../shared/Downloads.model.js";
 import { Files } from "./Files.service.js";
 import { mediaFileDialogFilters } from "./LocalMediaDialog.model.js";
+import { MainFailure } from "./MainFailure.errors.js";
 import { carry, tryHost } from "./MediaFiles.driver.js";
 import type { ExportVideoSource, SharePayload } from "../../shared/Downloads.model.js";
 import type { SaveMarkdownOptions, SaveTextOptions } from "./Files.service.js";
-import type { MainFailure } from "./MainFailure.errors.js";
 
 /**
  * File stats used by existence, open and delete.
@@ -57,7 +58,7 @@ export interface FilesHosts {
     body: string
   ) => {
     readonly supported: boolean;
-    readonly onClick: (handle: () => void) => void;
+    readonly onClick: (handle: Effect.Effect<void, MainFailure>) => void;
     readonly show: () => void;
   };
   readonly openExternal: (url: string) => Promise<void>;
@@ -77,12 +78,12 @@ export interface FilesHosts {
   readonly showOpen: (options: {
     readonly filters?: ReadonlyArray<DialogFilter>;
     readonly properties: ReadonlyArray<string>;
-    readonly focused: boolean;
+    readonly parented: boolean;
   }) => Promise<{ readonly canceled: boolean; readonly filePaths: ReadonlyArray<string> }>;
   readonly showSave: (options: {
     readonly defaultPath: string;
     readonly filters: ReadonlyArray<DialogFilter>;
-    readonly focused: boolean;
+    readonly parented: boolean;
   }) => Promise<{ readonly canceled: boolean; readonly filePath?: string }>;
   readonly sourceMarkdown: (content: string, source: ExportVideoSource | undefined) => string;
   readonly stat: (filePath: string) => Promise<FileStat>;
@@ -94,61 +95,7 @@ export interface FilesHosts {
   readonly xdgDownload: () => string;
 }
 
-const posixParts = (filePath: string): { readonly absolute: boolean; readonly parts: Array<string> } => {
-  const absolute = Str.startsWith("/")(filePath);
-  const parts: Array<string> = [];
-  for (const part of Str.split("/")(filePath)) {
-    if (Str.isEmpty(part) || part === ".") continue;
-    if (part === "..") {
-      const previous = parts[parts.length - 1];
-      if (previous !== undefined && previous !== "..") parts.pop();
-      else if (!absolute) parts.push("..");
-      continue;
-    }
-    parts.push(part);
-  }
-  return { absolute, parts };
-};
-
-const posixNormalize = (filePath: string): string => {
-  if (Str.isEmpty(filePath)) return ".";
-  const { absolute, parts } = posixParts(filePath);
-  const body = A.join(parts, "/");
-  if (absolute) return Str.isEmpty(body) ? "/" : `/${body}`;
-  return Str.isEmpty(body) ? "." : body;
-};
-
-const posixJoin = (left: string, right: string): string => {
-  if (Str.startsWith("/")(right)) return posixNormalize(right);
-  if (Str.isEmpty(left)) return posixNormalize(right);
-  return posixNormalize(`${Str.replace(/\/+$/, "")(left)}/${right}`);
-};
-
-const posixBasename = (filePath: string): string => {
-  const stripped = Str.replace(/\/+$/, "")(filePath);
-  const body = Str.isEmpty(stripped) ? (Str.isEmpty(filePath) ? "" : "/") : stripped;
-  return Option.match(Str.lastIndexOf("/")(body), {
-    onNone: () => body,
-    onSome: (index) => Str.slice(index + 1)(body),
-  });
-};
-
-const posixExtname = (filePath: string): string => {
-  const name = posixBasename(filePath);
-  return Option.match(Str.lastIndexOf(".")(name), {
-    onNone: () => "",
-    onSome: (dot) => (dot <= 0 ? "" : Str.slice(dot)(name)),
-  });
-};
-
-const posixDirname = (filePath: string): string => {
-  const stripped = Str.replace(/\/+$/, "")(filePath);
-  if (Str.isEmpty(stripped)) return Str.isEmpty(filePath) ? "." : "/";
-  return Option.match(Str.lastIndexOf("/")(stripped), {
-    onNone: () => ".",
-    onSome: (index) => (index === 0 ? "/" : Str.slice(0, index)(stripped)),
-  });
-};
+const posixJoin = (paths: Path.Path, left: string, right: string): string => paths.join(left, right);
 
 /**
  * Quote and trim a dialog or clipboard path the way the legacy facade does.
@@ -194,36 +141,61 @@ const decodeValidation = (valid: boolean, reason?: string): Effect.Effect<Valida
   return Result.isSuccess(decoded) ? Effect.succeed(decoded.success) : Effect.fail(carry("cookies", decoded.failure));
 };
 
-const openSelection = (hosts: FilesHosts, properties: ReadonlyArray<string>, filters?: ReadonlyArray<DialogFilter>) =>
+const openSelection = (
+  hosts: FilesHosts,
+  properties: ReadonlyArray<string>,
+  parented: boolean,
+  filters?: ReadonlyArray<DialogFilter>
+) =>
   tryHost("dialog", () =>
     hosts.showOpen({
       ...(filters === undefined ? {} : { filters }),
       properties,
-      focused: hosts.focused(),
+      parented,
     })
   );
 
-const saveDirectory = (hosts: FilesHosts): string => (hosts.portableDir !== null ? hosts.portableDir : hosts.homedir());
+const downloadDirectory = (hosts: FilesHosts, paths: Path.Path): string => {
+  if (hosts.portableDir !== null && Str.isNonEmpty(hosts.portableDir)) return hosts.portableDir;
+  if (hosts.platform === "linux" || hosts.platform === "freebsd") {
+    hosts.trace("xdg");
+    try {
+      const xdg = Str.trim(hosts.xdgDownload());
+      if (Str.isNonEmpty(xdg)) return xdg;
+    } catch {
+      return posixJoin(paths, hosts.homedir(), "Downloads");
+    }
+  }
+  return posixJoin(paths, hosts.homedir(), "Downloads");
+};
 
-const saveDialog = (hosts: FilesHosts, defaultFileName: string, filters: ReadonlyArray<DialogFilter>) => {
+const saveDialog = (
+  hosts: FilesHosts,
+  defaultFileName: string,
+  filters: ReadonlyArray<DialogFilter>,
+  paths: Path.Path
+) => {
   hosts.trace("download-dir");
   return tryHost("dialog", () =>
     hosts.showSave({
-      defaultPath: posixJoin(saveDirectory(hosts), defaultFileName),
+      defaultPath: posixJoin(paths, downloadDirectory(hosts, paths), defaultFileName),
       filters,
-      focused: hosts.focused(),
+      parented: hosts.focused(),
     })
   );
 };
 
-const chosenSave = (result: {
-  readonly canceled: boolean;
-  readonly filePath?: string;
-}): Effect.Effect<string | null, MainFailure> =>
+const chosenSave = (
+  result: {
+    readonly canceled: boolean;
+    readonly filePath?: string;
+  },
+  paths: Path.Path
+): Effect.Effect<string | null, MainFailure> =>
   Effect.succeed(
     result.canceled || result.filePath === undefined || Str.isEmpty(result.filePath)
       ? null
-      : posixNormalize(sanitizePath(result.filePath))
+      : paths.normalize(sanitizePath(result.filePath))
   );
 
 const namedOr = (fileName: string, fallback: string): string => (Str.isEmpty(fileName) ? fallback : fileName);
@@ -231,8 +203,8 @@ const namedOr = (fileName: string, fallback: string): string => (Str.isEmpty(fil
 const withSuffix = (fileName: string, suffix: string): string =>
   Str.endsWith(suffix)(Str.toLowerCase(fileName)) ? fileName : `${fileName}${suffix}`;
 
-const extensionName = (fileName: string): string => {
-  const extension = Str.replace(".", "")(posixExtname(fileName));
+const extensionName = (fileName: string, paths: Path.Path): string => {
+  const extension = Str.replace(".", "")(paths.extname(fileName));
   return Str.isEmpty(extension) ? "txt" : extension;
 };
 
@@ -249,19 +221,20 @@ const extensionName = (fileName: string): string => {
  * @category layers
  * @since 0.0.0
  */
-export const layer = (hosts: FilesHosts) => {
+const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
+  const paths = yield* Path.Path;
   const selectDirectory = Effect.fn("Files.selectDirectory")(function* (): Effect.fn.Return<
     string | null,
     MainFailure
   > {
     hosts.trace("dialog");
-    const result = yield* openSelection(hosts, ["openDirectory", "createDirectory"]);
+    const result = yield* openSelection(hosts, ["openDirectory", "createDirectory"], false);
     if (result.canceled || result.filePaths.length === 0) return null;
     return result.filePaths[0] ?? null;
   });
   const selectFile = Effect.fn("Files.selectFile")(function* (): Effect.fn.Return<string | null, MainFailure> {
     hosts.trace("dialog");
-    const result = yield* openSelection(hosts, ["openFile"]);
+    const result = yield* openSelection(hosts, ["openFile"], false);
     if (result.canceled || result.filePaths.length === 0) return null;
     return result.filePaths[0] ?? null;
   });
@@ -270,19 +243,27 @@ export const layer = (hosts: FilesHosts) => {
     MainFailure
   > {
     hosts.trace("dialog");
-    const result = yield* openSelection(hosts, ["openFile", "multiSelections"], mediaFileDialogFilters());
+    const result = yield* openSelection(
+      hosts,
+      ["openFile", "multiSelections"],
+      hosts.focused(),
+      mediaFileDialogFilters()
+    );
     if (result.canceled || result.filePaths.length === 0) return [];
     return result.filePaths;
   });
   const saveTextFile = Effect.fn("Files.saveTextFile")(function* (
     options: SaveTextOptions
   ): Effect.fn.Return<PathResult | null, MainFailure> {
-    const fileName = posixBasename(namedOr(options.defaultFileName, "transcript.txt"));
-    const extension = extensionName(fileName);
-    const saved = yield* saveDialog(hosts, fileName, [
-      { extensions: [extension], name: extension === "md" ? "Markdown" : "Text" },
-    ]);
-    const normalized = yield* chosenSave(saved);
+    const fileName = paths.basename(namedOr(options.defaultFileName, "transcript.txt"));
+    const extension = extensionName(fileName, paths);
+    const saved = yield* saveDialog(
+      hosts,
+      fileName,
+      [{ extensions: [extension], name: extension === "md" ? "Markdown" : "Text" }],
+      paths
+    );
+    const normalized = yield* chosenSave(saved, paths);
     if (normalized === null) return null;
     let content = yield* tryHost("export", () => hosts.embedMarkdown(options.content, options.threadId));
     if (options.threadId !== undefined && Str.isNonEmpty(options.threadId)) {
@@ -296,9 +277,9 @@ export const layer = (hosts: FilesHosts) => {
   const saveMarkdownPdf = Effect.fn("Files.saveMarkdownPdf")(function* (
     options: SaveMarkdownOptions
   ): Effect.fn.Return<PathResult | null, MainFailure> {
-    const fileName = withSuffix(posixBasename(namedOr(options.defaultFileName, "VidBeep.pdf")), ".pdf");
-    const saved = yield* saveDialog(hosts, fileName, [{ extensions: ["pdf"], name: "PDF" }]);
-    const normalized = yield* chosenSave(saved);
+    const fileName = withSuffix(paths.basename(namedOr(options.defaultFileName, "VidBeep.pdf")), ".pdf");
+    const saved = yield* saveDialog(hosts, fileName, [{ extensions: ["pdf"], name: "PDF" }], paths);
+    const normalized = yield* chosenSave(saved, paths);
     if (normalized === null) return null;
     hosts.trace("pdf");
     yield* tryHost("pdf", () => hosts.writePdf(normalized, options));
@@ -308,9 +289,9 @@ export const layer = (hosts: FilesHosts) => {
     readonly data: Uint8Array;
     readonly defaultFileName: string;
   }): Effect.fn.Return<PathResult | null, MainFailure> {
-    const fileName = withSuffix(posixBasename(namedOr(options.defaultFileName, "VidBeep.png")), ".png");
-    const saved = yield* saveDialog(hosts, fileName, [{ extensions: ["png"], name: "PNG" }]);
-    const normalized = yield* chosenSave(saved);
+    const fileName = withSuffix(paths.basename(namedOr(options.defaultFileName, "VidBeep.png")), ".png");
+    const saved = yield* saveDialog(hosts, fileName, [{ extensions: ["png"], name: "PNG" }], paths);
+    const normalized = yield* chosenSave(saved, paths);
     if (normalized === null) return null;
     hosts.trace("write");
     yield* tryHost("write", () => hosts.writeBytes(normalized, options.data));
@@ -322,7 +303,7 @@ export const layer = (hosts: FilesHosts) => {
     readonly imageCount?: number;
   }): Effect.fn.Return<{ readonly path: string; readonly count: number } | null, MainFailure> {
     hosts.trace("dialog");
-    const selected = yield* openSelection(hosts, ["openDirectory", "createDirectory"]);
+    const selected = yield* openSelection(hosts, ["openDirectory", "createDirectory"], false);
     if (selected.canceled || selected.filePaths.length === 0) return null;
     const directory = selected.filePaths[0];
     if (directory === undefined || Str.isEmpty(directory)) return null;
@@ -334,15 +315,23 @@ export const layer = (hosts: FilesHosts) => {
     readonly fileName: string;
   }): Effect.fn.Return<boolean, MainFailure> {
     if (hosts.platform !== "darwin") return false;
-    return yield* tryHost("share", () => hosts.share(options.fileName, options.data));
+    const base = paths.basename(Str.isEmpty(options.fileName) ? "VidBeep.png" : options.fileName);
+    const fileName = Str.replace(/[<>:"/\\|?*]+/g, "_")(base);
+    const shared = yield* Effect.exit(tryHost("share", () => hosts.share(fileName, options.data)));
+    return Exit.isSuccess(shared) ? shared.value : false;
   });
   const validateCookiesFile = Effect.fn("Files.validateCookiesFile")(function* (
     filePath: string
   ): Effect.fn.Return<Validation, MainFailure> {
     if (Str.isEmpty(filePath)) return yield* decodeValidation(false, "not-found");
-    const normalized = posixNormalize(sanitizePath(filePath));
-    const sample = yield* missingAsNull(tryHost("cookies", () => hosts.readSample(normalized)));
-    if (sample === null) return yield* decodeValidation(false, "not-found");
+    const normalized = paths.normalize(sanitizePath(filePath));
+    const read = yield* Effect.exit(tryHost("cookies", () => hosts.readSample(normalized)));
+    if (Exit.isFailure(read)) {
+      const failure = Cause.squash(read.cause);
+      const code = S.is(MainFailure)(failure) ? hostCode(failure) : undefined;
+      return yield* decodeValidation(false, code === "ENOENT" ? "not-found" : "binary");
+    }
+    const sample = read.value.subarray(0, 1024);
     const text = new TextDecoder().decode(sample);
     if (sample.length >= 16 && Str.startsWith("SQLite format 3")(text)) {
       return yield* decodeValidation(false, "sqlite");
@@ -360,35 +349,41 @@ export const layer = (hosts: FilesHosts) => {
     filePath: string
   ): Effect.fn.Return<boolean, MainFailure> {
     if (Str.isEmpty(filePath)) return false;
-    const normalized = posixNormalize(sanitizePath(filePath));
+    const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
     if (stats !== null && stats.isFile()) {
       hosts.trace("reveal");
       hosts.reveal(normalized);
       return true;
     }
-    const target = stats !== null && stats.isDirectory() ? normalized : posixDirname(normalized);
-    const opened = yield* tryHost("open", () => hosts.openPath(target));
-    return opened.length === 0;
+    if (stats !== null && stats.isDirectory()) {
+      const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(normalized)));
+      return Exit.isSuccess(opened) && opened.value.length === 0;
+    }
+    const parent = paths.dirname(normalized);
+    const parentStats = yield* tryHost("stat", () => hosts.stat(parent)).pipe(Effect.orElseSucceed(() => null));
+    if (parentStats === null || !parentStats.isDirectory()) return false;
+    const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(parent)));
+    return Exit.isSuccess(opened) && opened.value.length === 0;
   });
   const openFile = Effect.fn("Files.openFile")(function* (filePath: string): Effect.fn.Return<boolean, MainFailure> {
     if (Str.isEmpty(filePath)) return false;
-    const normalized = posixNormalize(sanitizePath(filePath));
+    const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
     if (stats === null || !(stats.isFile() || stats.isDirectory())) return false;
-    const opened = yield* tryHost("open", () => hosts.openPath(normalized));
-    return opened.length === 0;
+    const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(normalized)));
+    return Exit.isSuccess(opened) && opened.value.length === 0;
   });
   const copyFileToClipboard = Effect.fn("Files.copyFileToClipboard")(function* (
     filePath: string
   ): Effect.fn.Return<boolean, MainFailure> {
     if (Str.isEmpty(filePath)) return false;
-    const normalized = posixNormalize(sanitizePath(filePath));
-    const stats = yield* tryHost("stat", () => hosts.stat(normalized));
-    if (!stats.isFile()) return false;
+    const normalized = paths.normalize(sanitizePath(filePath));
+    const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
+    if (stats === null || !stats.isFile()) return false;
     hosts.trace("clipboard-write");
-    yield* tryHost("clipboard", () => hosts.copyFile(normalized));
-    return true;
+    const copied = yield* Effect.exit(tryHost("clipboard", () => hosts.copyFile(normalized)));
+    return Exit.isSuccess(copied);
   });
   const openExternal = Effect.fn("Files.openExternal")(function* (url: string): Effect.fn.Return<boolean, MainFailure> {
     if (!hosts.isWebUrl(url)) return false;
@@ -413,16 +408,16 @@ export const layer = (hosts: FilesHosts) => {
     filePath: string
   ): Effect.fn.Return<boolean, MainFailure> {
     if (Str.isEmpty(filePath)) return false;
-    const normalized = posixNormalize(sanitizePath(filePath));
+    const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
     return stats !== null && stats.isFile();
   });
-  const deleteFile = Effect.fn("Files.deleteFile")(function* (
+  const deleteBody = Effect.fn("Files.deleteBody")(function* (
     filePath: string,
-    allowMissing = false
+    allowMissing: boolean
   ): Effect.fn.Return<boolean, MainFailure> {
     if (Str.isEmpty(filePath)) return false;
-    const normalized = posixNormalize(sanitizePath(filePath));
+    const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* missingAsNull(tryHost("stat", () => hosts.stat(normalized)));
     if (stats === null) return allowMissing;
     if (stats.isFile()) {
@@ -437,74 +432,102 @@ export const layer = (hosts: FilesHosts) => {
     if (stats.isDirectory()) {
       const entries = yield* tryHost("readdir", () => hosts.readdir(normalized));
       if (entries.length === 0) {
-        yield* tryHost("rmdir", () => hosts.rmdir(normalized));
+        yield* tryHost("rmdir", () => hosts.rmdir(normalized)).pipe(
+          Effect.catchIf(
+            (failure) => hostCode(failure) === "ENOENT",
+            () => Effect.void
+          )
+        );
         return true;
       }
     }
     return false;
   });
-  return Layer.sync(Files, () =>
-    Files.of({
-      readClipboardFilePaths: Effect.sync(() => {
-        hosts.trace("clipboard");
-        if (hosts.platform !== "darwin") return [];
-        try {
-          const raw = hosts.clipboardRead("public.file-url");
-          if (Str.isEmpty(Str.trim(raw))) return [];
-          return A.filterMap(Str.split(/\r?\n/)(raw), (line) => {
-            const trimmed = Str.trim(line);
-            if (Str.isEmpty(trimmed)) return Result.failVoid;
-            if (!Str.startsWith("file:")(Str.toLowerCase(trimmed))) return Result.succeed(trimmed);
-            try {
-              return Result.succeed(hosts.fileUrlToPath(trimmed));
-            } catch {
-              return Result.succeed(trimmed);
-            }
-          });
-        } catch {
-          return [];
-        }
-      }),
-      selectDirectory: selectDirectory(),
-      selectFile: selectFile(),
-      selectMediaFiles: selectMediaFiles(),
-      saveTextFile,
-      saveMarkdownPdf,
-      saveBinaryFile,
-      saveSplitShareImage,
-      shareFile,
-      validateCookiesFile,
-      getDefaultDownloadPath: Effect.sync(() => {
-        if (hosts.portableDir !== null && Str.isNonEmpty(hosts.portableDir)) return hosts.portableDir;
-        if (hosts.platform === "linux" || hosts.platform === "freebsd") {
-          hosts.trace("xdg");
-          const xdg = Str.trim(hosts.xdgDownload());
-          if (Str.isNonEmpty(xdg)) return xdg;
-        }
-        return posixJoin(hosts.homedir(), "Downloads");
-      }),
-      openFileLocation,
-      openFile,
-      copyFileToClipboard,
-      openExternal,
-      openMacFilesAndFoldersSettings: openMacFilesAndFoldersSettings(),
-      showDownloadCompletedNotification: Effect.fn("Files.showDownloadCompletedNotification")(function* (input: {
-        readonly title: string;
-        readonly body: string;
-        readonly filePaths: ReadonlyArray<string>;
-        readonly downloadPath: string;
-      }): Effect.fn.Return<boolean, MainFailure> {
-        const notification = hosts.notify(input.title, input.body);
-        if (!notification.supported) return false;
-        notification.onClick(() => {
-          hosts.trace("notification-click");
+  const deleteFile = Effect.fn("Files.deleteFile")(function* (
+    filePath: string,
+    allowMissing = false
+  ): Effect.fn.Return<boolean, MainFailure> {
+    const exit = yield* Effect.exit(deleteBody(filePath, allowMissing));
+    return Exit.isSuccess(exit) ? exit.value : false;
+  });
+  return Files.of({
+    readClipboardFilePaths: Effect.sync(() => {
+      hosts.trace("clipboard");
+      if (hosts.platform !== "darwin") return [];
+      try {
+        const raw = hosts.clipboardRead("public.file-url");
+        if (Str.isEmpty(Str.trim(raw))) return [];
+        return A.filterMap(Str.split(/\r?\n/)(raw), (line) => {
+          const trimmed = Str.trim(line);
+          if (Str.isEmpty(trimmed)) return Result.failVoid;
+          if (!Str.startsWith("file:")(Str.toLowerCase(trimmed))) return Result.succeed(trimmed);
+          try {
+            return Result.succeed(hosts.fileUrlToPath(trimmed));
+          } catch {
+            return Result.succeed(trimmed);
+          }
         });
-        notification.show();
-        hosts.trace("show");
-        return true;
-      }),
-      fileExists,
-      deleteFile,
-    })
-  );
-};
+      } catch {
+        return [];
+      }
+    }),
+    selectDirectory: selectDirectory(),
+    selectFile: selectFile(),
+    selectMediaFiles: selectMediaFiles(),
+    saveTextFile,
+    saveMarkdownPdf,
+    saveBinaryFile,
+    saveSplitShareImage,
+    shareFile,
+    validateCookiesFile,
+    getDefaultDownloadPath: Effect.sync(() => downloadDirectory(hosts, paths)),
+    openFileLocation,
+    openFile,
+    copyFileToClipboard,
+    openExternal,
+    openMacFilesAndFoldersSettings: openMacFilesAndFoldersSettings(),
+    showDownloadCompletedNotification: Effect.fn("Files.showDownloadCompletedNotification")(function* (input: {
+      readonly title: string;
+      readonly body: string;
+      readonly filePaths: ReadonlyArray<string>;
+      readonly downloadPath: string;
+    }): Effect.fn.Return<boolean, MainFailure> {
+      const notification = hosts.notify(input.title, input.body);
+      if (!notification.supported) return false;
+      const openTarget = Effect.fn("Files.openNotification")(function* (): Effect.fn.Return<void, MainFailure> {
+        hosts.trace("notification-click");
+        for (const filePath of input.filePaths) {
+          const normalized = paths.normalize(sanitizePath(filePath));
+          const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
+          if (stats === null || !stats.isFile()) continue;
+          const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(normalized)));
+          if (Exit.isSuccess(opened) && opened.value.length === 0) return;
+        }
+        if (Str.isEmpty(input.downloadPath)) return;
+        const directory = paths.normalize(sanitizePath(input.downloadPath));
+        yield* tryHost("open", () => hosts.openPath(directory)).pipe(Effect.ignore);
+      });
+      notification.onClick(openTarget());
+      notification.show();
+      hosts.trace("show");
+      return true;
+    }),
+    fileExists,
+    deleteFile,
+  });
+});
+
+/**
+ * Native file service layer. Path operations use the POSIX service.
+ *
+ * **Example** (Sanitize a quoted path)
+ *
+ * ```ts
+ * import { sanitizePath } from "./Files.layer.js"
+ * sanitizePath('"clip.mp4"') === "clip.mp4"
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+export const layer = (hosts: FilesHosts) => Layer.effect(Files, make(hosts)).pipe(Layer.provide(Path.layer));

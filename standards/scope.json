@@ -35557,8 +35557,8 @@
     {
       "file": "apps/desktop/src/main/lib/CancelledParts.model.ts",
       "package": "vidbee",
-      "classification": "active",
-      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
       "executable": true
     },
     {
@@ -35678,6 +35678,13 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 F legacy parity for cancellation order, poster arguments and printable export HTML.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/files-media-differential.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F differential between the strict layers and the characterized legacy modules.",
       "executable": true
     }
   ]

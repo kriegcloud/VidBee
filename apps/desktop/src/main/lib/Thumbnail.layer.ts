@@ -13,6 +13,25 @@ const present = (value: string | null | undefined): value is string =>
 const hasPosterInput = (request: LocalPosterRequest | null | undefined): request is LocalPosterRequest =>
   request !== undefined && request !== null && (present(request.filePath) || present(request.directory));
 
+const compose = Effect.fn("Thumbnail.compose")(function* () {
+  const cache = yield* ThumbnailCache;
+  const poster = yield* LocalPoster;
+  return Thumbnail.of({
+    getThumbnailPath: Effect.fn("Thumbnail.getThumbnailPath")(function* (
+      url?: string | null
+    ): Effect.fn.Return<string | null, MainFailure> {
+      if (url === undefined || url === null || Str.isEmpty(url)) return null;
+      return yield* cache.pathFor(url);
+    }),
+    getLocalPoster: Effect.fn("Thumbnail.getLocalPoster")(function* (
+      request?: LocalPosterRequest | null
+    ): Effect.fn.Return<string | null, MainFailure> {
+      if (!hasPosterInput(request)) return null;
+      return yield* poster.pathFor(request);
+    }),
+  });
+});
+
 /**
  * Thumbnail and poster service over the cache and poster owners.
  *
@@ -27,24 +46,4 @@ const hasPosterInput = (request: LocalPosterRequest | null | undefined): request
  * @category layers
  * @since 0.0.0
  */
-export const layer = Layer.effect(
-  Thumbnail,
-  Effect.gen(function* () {
-    const cache = yield* ThumbnailCache;
-    const poster = yield* LocalPoster;
-    return Thumbnail.of({
-      getThumbnailPath: Effect.fn("Thumbnail.getThumbnailPath")(function* (
-        url?: string | null
-      ): Effect.fn.Return<string | null, MainFailure> {
-        if (url === undefined || url === null || Str.isEmpty(url)) return null;
-        return yield* cache.pathFor(url);
-      }),
-      getLocalPoster: Effect.fn("Thumbnail.getLocalPoster")(function* (
-        request?: LocalPosterRequest | null
-      ): Effect.fn.Return<string | null, MainFailure> {
-        if (!hasPosterInput(request)) return null;
-        return yield* poster.pathFor(request);
-      }),
-    });
-  }).pipe(Effect.withSpan("Thumbnail.compose"))
-);
+export const layer = Layer.effect(Thumbnail, compose().pipe(Effect.withSpan("Thumbnail.compose")));

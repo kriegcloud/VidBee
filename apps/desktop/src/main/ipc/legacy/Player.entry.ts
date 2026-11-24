@@ -1,10 +1,20 @@
+import type { AppIconMenuState } from '@shared/app-icon-menu'
 import type { IpcContext } from 'electron-ipc-decorator'
 import { registerLegacy } from '../../legacy/registrar.js'
-import type { PlayerService } from '../services/player-service.js'
+
+/** Channels registered for the historical player service. */
+export interface PlayerChannels {
+  attach(
+    context: IpcContext,
+    input: { readonly filePath: string }
+  ): Promise<{ readonly playablePath: string }>
+  detach(context: IpcContext): Promise<void>
+  syncIconMenu(context: IpcContext, state: AppIconMenuState): void
+}
 
 /** Keeps the historical decorator text without recording decorator metadata. */
 export function IpcMethod() {
-  return (_target, _key, descriptor) => descriptor
+  return (_target: object, _key: string | symbol, descriptor: PropertyDescriptor) => descriptor
 }
 
 const registered: string[] = []
@@ -33,14 +43,12 @@ const once = <A extends unknown[], R>(
  * @category registration
  * @since 0.0.0
  */
-export const bindPlayer = (service: PlayerService): void => {
-  once('player.attach', (context: IpcContext, input: Parameters<PlayerService['attach']>[1]) =>
+export const bindPlayer = (service: PlayerChannels): void => {
+  once('player.attach', (context: IpcContext, input: { readonly filePath: string }) =>
     service.attach(context, input)
   )
   once('player.detach', (context: IpcContext) => service.detach(context))
-  once(
-    'player.syncIconMenu',
-    (context: IpcContext, state: Parameters<PlayerService['syncIconMenu']>[1]) =>
-      service.syncIconMenu(context, state)
+  once('player.syncIconMenu', (context: IpcContext, state: AppIconMenuState) =>
+    service.syncIconMenu(context, state)
   )
 }

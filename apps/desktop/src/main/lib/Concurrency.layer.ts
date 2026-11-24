@@ -1,5 +1,6 @@
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 
 /**
  * FIFO gate. A finished job, including a failed one, releases the next waiter before a later arrival.
@@ -42,7 +43,15 @@ export const makeLimiter = (maxConcurrent: number) =>
       }
       const deferred = yield* Deferred.make<void>();
       waiting.push(deferred);
-      yield* Deferred.await(deferred);
+      yield* Deferred.await(deferred).pipe(
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            if (Exit.isSuccess(exit)) return;
+            const index = waiting.indexOf(deferred);
+            if (index >= 0) waiting.splice(index, 1);
+          })
+        )
+      );
     });
     const release = Effect.fn("Concurrency.release")(function* (): Effect.fn.Return<void> {
       const next = waiting.shift();
@@ -53,9 +62,6 @@ export const makeLimiter = (maxConcurrent: number) =>
       running -= 1;
     });
     const run = <A, E>(job: Effect.Effect<A, E>): Effect.Effect<A, E> =>
-      acquire().pipe(
-        Effect.flatMap(() => job),
-        Effect.ensuring(release())
-      );
+      acquire().pipe(Effect.flatMap(() => job.pipe(Effect.ensuring(release()))));
     return { cap, run };
   });

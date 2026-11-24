@@ -1,10 +1,48 @@
 import type { IpcContext } from 'electron-ipc-decorator'
+import type { ShareCardPayload } from '../../../shared/types/share-card'
 import { registerLegacy } from '../../legacy/registrar.js'
-import type { FileSystemService } from '../services/file-system-service.js'
+
+/** Channels registered for the historical file service. */
+export interface FilesChannels {
+  copyFileToClipboard(context: IpcContext, filePath: string): unknown
+  deleteFile(context: IpcContext, filePath: string, allowMissing?: boolean): unknown
+  fileExists(context: IpcContext, filePath: string): unknown
+  getDefaultDownloadPath(context: IpcContext): unknown
+  openExternal(context: IpcContext, url: string): unknown
+  openFile(context: IpcContext, filePath: string): unknown
+  openFileLocation(context: IpcContext, filePath: string): unknown
+  openMacFilesAndFoldersSettings(context: IpcContext): unknown
+  readClipboardFilePaths(context: IpcContext): unknown
+  saveBinaryFile(
+    context: IpcContext,
+    options: { data: ArrayBuffer; defaultFileName: string }
+  ): unknown
+  saveMarkdownPdf(
+    context: IpcContext,
+    options: { markdown: string; defaultFileName: string }
+  ): unknown
+  saveSplitShareImage(
+    context: IpcContext,
+    options: { payload: ShareCardPayload; defaultFileName: string; imageCount?: number }
+  ): unknown
+  saveTextFile(context: IpcContext, options: { content: string; defaultFileName: string }): unknown
+  selectDirectory(context: IpcContext): unknown
+  selectFile(context: IpcContext): unknown
+  selectMediaFiles(context: IpcContext): unknown
+  shareFile(context: IpcContext, options: { data: ArrayBuffer; fileName: string }): unknown
+  showDownloadCompletedNotification(
+    context: IpcContext,
+    title: string,
+    body: string,
+    filePaths: readonly string[],
+    downloadPath: string
+  ): unknown
+  validateCookiesFile(context: IpcContext, filePath: string): unknown
+}
 
 /** Keeps the historical decorator text without recording decorator metadata. */
 export function IpcMethod() {
-  return (_target, _key, descriptor) => descriptor
+  return (_target: object, _key: string | symbol, descriptor: PropertyDescriptor) => descriptor
 }
 
 const registered: string[] = []
@@ -33,7 +71,7 @@ const once = <A extends unknown[], R>(
  * @category registration
  * @since 0.0.0
  */
-export const bindFiles = (service: FileSystemService): void => {
+export const bindFiles = (service: FilesChannels): void => {
   once('fs.readClipboardFilePaths', (context: IpcContext) =>
     service.readClipboardFilePaths(context)
   )
@@ -42,28 +80,28 @@ export const bindFiles = (service: FileSystemService): void => {
   once('fs.selectMediaFiles', (context: IpcContext) => service.selectMediaFiles(context))
   once(
     'fs.saveTextFile',
-    (context: IpcContext, options: Parameters<FileSystemService['saveTextFile']>[1]) =>
+    (context: IpcContext, options: { content: string; defaultFileName: string }) =>
       service.saveTextFile(context, options)
   )
   once(
     'fs.saveMarkdownPdf',
-    (context: IpcContext, options: Parameters<FileSystemService['saveMarkdownPdf']>[1]) =>
+    (context: IpcContext, options: { markdown: string; defaultFileName: string }) =>
       service.saveMarkdownPdf(context, options)
   )
   once(
     'fs.saveBinaryFile',
-    (context: IpcContext, options: Parameters<FileSystemService['saveBinaryFile']>[1]) =>
+    (context: IpcContext, options: { data: ArrayBuffer; defaultFileName: string }) =>
       service.saveBinaryFile(context, options)
   )
   once(
     'fs.saveSplitShareImage',
-    (context: IpcContext, options: Parameters<FileSystemService['saveSplitShareImage']>[1]) =>
-      service.saveSplitShareImage(context, options)
+    (
+      context: IpcContext,
+      options: { payload: ShareCardPayload; defaultFileName: string; imageCount?: number }
+    ) => service.saveSplitShareImage(context, options)
   )
-  once(
-    'fs.shareFile',
-    (context: IpcContext, options: Parameters<FileSystemService['shareFile']>[1]) =>
-      service.shareFile(context, options)
+  once('fs.shareFile', (context: IpcContext, options: { data: ArrayBuffer; fileName: string }) =>
+    service.shareFile(context, options)
   )
   once('fs.validateCookiesFile', (context: IpcContext, filePath: string) =>
     service.validateCookiesFile(context, filePath)

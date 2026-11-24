@@ -7,19 +7,48 @@ import * as Fiber from "effect/Fiber";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import { vi } from "vitest";
+import { bindFiles } from "../src/main/ipc/legacy/Files.entry.js";
+import { bindPlayer } from "../src/main/ipc/legacy/Player.entry.js";
+import { bindThumbnail } from "../src/main/ipc/legacy/Thumbnail.entry.js";
 import { makeLimiter } from "../src/main/lib/Concurrency.layer.js";
 import { layer as exportLayer } from "../src/main/lib/DesktopExport.layer.js";
 import { DesktopExport } from "../src/main/lib/DesktopExport.service.js";
 import { layer as filesLayer, sanitizePath } from "../src/main/lib/Files.layer.js";
 import { Files } from "../src/main/lib/Files.service.js";
+import { layer as posterLayer } from "../src/main/lib/LocalPoster.layer.js";
+import { LocalPoster } from "../src/main/lib/LocalPoster.service.js";
 import { MainFailure } from "../src/main/lib/MainFailure.errors.js";
 import { adaptFilesFailure, carry, carryMapped, tryHost, unwrapLegacy } from "../src/main/lib/MediaFiles.driver.js";
+import { layer as playableLayer } from "../src/main/lib/PlayableMedia.layer.js";
+import { PlayableMedia } from "../src/main/lib/PlayableMedia.service.js";
 import { layer as playerLayer } from "../src/main/lib/Player.layer.js";
 import { Player } from "../src/main/lib/Player.service.js";
-import { runPoster } from "../src/main/lib/PosterProcess.driver.js";
+import { layer as cacheLayer } from "../src/main/lib/ThumbnailCache.layer.js";
+import { ThumbnailCache } from "../src/main/lib/ThumbnailCache.service.js";
 import { makeThumbnailHttp } from "../src/main/lib/ThumbnailHttp.driver.js";
-import { DownloadsFailure, ExportVideoSource, PlayerAttachInput } from "../src/shared/Downloads.model.js";
+import {
+  AgentArtifact,
+  DownloadsFailure,
+  ExportVideoSource,
+  PlayerAttachInput,
+} from "../src/shared/Downloads.model.js";
+import type { IpcContext } from "electron-ipc-decorator";
 import type { FilesHosts } from "../src/main/lib/Files.layer.js";
+
+const ipc = vi.hoisted(() => {
+  const handles: Array<{ channel: string; listener: (event: unknown, ...args: ReadonlyArray<unknown>) => unknown }> =
+    [];
+  return { handles };
+});
+
+vi.mock("electron", () => ({
+  ipcMain: {
+    handle: (channel: string, listener: (event: unknown, ...args: ReadonlyArray<unknown>) => unknown) => {
+      ipc.handles.push({ channel, listener });
+    },
+  },
+}));
 
 const statFile = { isFile: () => true, isDirectory: () => false };
 
@@ -184,8 +213,9 @@ it.effect("host adoption waits a turn on success and on failure", () =>
   })
 );
 
-it.effect("the limiter releases the earliest waiter and a fifth thumbnail waits outside the slot", () =>
-  Effect.gen(function* () {
+it.effect("the limiter releases the earliest waiter and a fifth thumbnail waits outside the slot", () => {
+  expect.assertions(4);
+  return Effect.gen(function* () {
     const limiter = yield* makeLimiter(1);
     const release = yield* Deferred.make<void>();
     const order: Array<string> = [];
@@ -235,16 +265,20 @@ it.effect("the limiter releases the earliest waiter and a fifth thumbnail waits 
     gate.resolve();
     yield* Effect.forEach(fibers, (fiber) => Fiber.join(fiber), { concurrency: 1 });
     expect(calls).toEqual(["0", "1", "2", "3", "4"]);
-  })
-);
+  });
+});
 
 const missing = Object.assign(new Error("Media file is missing: /clip.mp4"), { code: "ENOENT" });
 
 it.layer(
   playerLayer({
-    attach: () => Promise.reject(missing),
-    detach: () => Promise.resolve(undefined),
-    dispose: () => Promise.resolve(undefined),
+    exists: () => true,
+    nativeAudio: () => false,
+    cacheDir: () => "/fixture/preview",
+    ffmpegPath: () => Promise.resolve("ffmpeg"),
+    prepare: () => Promise.reject(missing),
+    logInfo: () => undefined,
+    logWarn: () => undefined,
     syncIconMenu: () => undefined,
   })
 )((test) => {
@@ -256,11 +290,33 @@ it.layer(
       const thumbnailExit = yield* Effect.exit(http.fetchThumbnail("http://fixture/thumb"));
       const thumbnail = failureError(thumbnailExit);
       expect(thumbnail?.legacyMessage).toBe("Invalid thumbnail response (404)");
-      const posterExit = yield* Effect.exit(runPoster({ run: () => Promise.resolve(3) }, "ffmpeg", ["-i", "in"], 1000));
-      const poster = failureError(posterExit);
-      const posterError = poster?.original;
-      expect(posterError instanceof Error && posterError.message).toBe("ffmpeg exited 3");
-      expect(posterError instanceof Error && "code" in posterError && posterError.code).toBe(3);
+      let posterExec = 0;
+      const poster = yield* LocalPoster.pipe(
+        Effect.flatMap((service) => service.pathFor({ filePath: "/clip.mp4", directory: "/library" })),
+        Effect.provide(
+          posterLayer({
+            userDataPath: () => "/fixture",
+            existsSync: () => true,
+            mkdirSync: () => undefined,
+            stat: () => Promise.reject(Object.assign(new Error("missing"), { code: "ENOENT" })),
+            readdir: () => {
+              posterExec += 1;
+              return Promise.resolve(["still.png"]);
+            },
+            rename: () => Promise.resolve(undefined),
+            rm: () => Promise.resolve(undefined),
+            ffmpeg: () => Promise.resolve("ffmpeg"),
+            exec: () => {
+              posterExec += 1;
+              return Promise.resolve(3);
+            },
+            pid: 7,
+            logDebug: () => undefined,
+          })
+        )
+      );
+      expect(poster).toBe(null);
+      expect(posterExec).toBe(0);
       const decoded = S.decodeResult(PlayerAttachInput)({ filePath: "/clip.mp4" });
       expect(Result.isSuccess(decoded)).toBe(true);
       if (!Result.isSuccess(decoded)) return;
@@ -281,6 +337,7 @@ it.layer(
       const url = source === undefined ? "" : source.url;
       return `Made with VidBeep\n${markdown}\n${url}`;
     },
+    loadArtifacts: () => Promise.resolve(undefined),
     printPdf: (html) => Promise.resolve(new TextEncoder().encode(html)),
     writeFile: (_path, bytes) => {
       written.push(bytes);
@@ -308,3 +365,765 @@ it.layer(
     })
   );
 });
+
+const codeError = (code: string): Error => Object.assign(new Error(code), { code });
+
+it.effect("files dialogs, cookies, delete and notification follow the legacy boundaries", () =>
+  Effect.gen(function* () {
+    const saves: Array<{ readonly defaultPath: string; readonly parented: boolean }> = [];
+    const opens: Array<{ readonly properties: ReadonlyArray<string>; readonly parented: boolean }> = [];
+    let focusedCalls = 0;
+    const saveFiles = yield* Files.pipe(
+      Effect.provide(
+        filesLayer(
+          hosts({
+            focused: () => {
+              focusedCalls += 1;
+              return true;
+            },
+            showSave: (options) => {
+              saves.push({ defaultPath: options.defaultPath, parented: options.parented });
+              return Promise.resolve({ canceled: true });
+            },
+            showOpen: (options) => {
+              opens.push({ properties: options.properties, parented: options.parented });
+              return Promise.resolve({ canceled: true, filePaths: [] });
+            },
+          })
+        )
+      )
+    );
+    yield* saveFiles.saveTextFile({ content: "hello", defaultFileName: "note.txt" });
+    yield* saveFiles.selectDirectory;
+    yield* saveFiles.selectFile;
+    yield* saveFiles.selectMediaFiles;
+    expect(saves[0]?.defaultPath).toBe("/fixture/downloads/note.txt");
+    expect(saves[0]?.parented).toBe(true);
+    expect(opens[0]?.parented).toBe(false);
+    expect(opens[1]?.parented).toBe(false);
+    expect(opens[2]?.parented).toBe(true);
+    expect(focusedCalls).toBe(2);
+
+    const fallback = yield* Files.pipe(
+      Effect.flatMap((files) => files.getDefaultDownloadPath),
+      Effect.provide(
+        filesLayer(
+          hosts({
+            xdgDownload: () => {
+              throw new Error("xdg-down");
+            },
+          })
+        )
+      )
+    );
+    expect(fallback).toBe("/fixture/home/Downloads");
+
+    const inside = new Uint8Array(16);
+    inside[0] = 35;
+    inside[3] = 0;
+    const binary = yield* Files.pipe(
+      Effect.flatMap((files) => files.validateCookiesFile("/fixture/cookies.txt")),
+      Effect.provide(filesLayer(hosts({ readSample: () => Promise.resolve(inside) })))
+    );
+    expect(binary.valid).toBe(false);
+    const binaryReason = binary.reason;
+    const binaryText =
+      typeof binaryReason === "string"
+        ? binaryReason
+        : typeof binaryReason === "object" && binaryReason !== null && "value" in binaryReason
+          ? binaryReason.value
+          : undefined;
+    expect(binaryText).toBe("binary");
+    const past = new Uint8Array(1100);
+    past.fill(32);
+    const prefix = new TextEncoder().encode("# Netscape HTTP Cookie File\n");
+    past.set(prefix, 0);
+    past[1099] = 0;
+    const valid = yield* Files.pipe(
+      Effect.flatMap((files) => files.validateCookiesFile("/fixture/cookies.txt")),
+      Effect.provide(filesLayer(hosts({ readSample: () => Promise.resolve(past) })))
+    );
+    expect(valid.valid).toBe(true);
+
+    const removed = yield* Files.pipe(
+      Effect.flatMap((files) => files.deleteFile("/fixture/empty")),
+      Effect.provide(
+        filesLayer(
+          hosts({
+            stat: () => Promise.resolve({ isFile: () => false, isDirectory: () => true }),
+            readdir: () => Promise.resolve([]),
+            rmdir: () => Promise.reject(codeError("ENOENT")),
+          })
+        )
+      )
+    );
+    expect(removed).toBe(true);
+    const busy = yield* Files.pipe(
+      Effect.flatMap((files) => files.deleteFile("/fixture/busy")),
+      Effect.provide(filesLayer(hosts({ stat: () => Promise.reject(codeError("EIO")) })))
+    );
+    expect(busy).toBe(false);
+    const occupied = yield* Files.pipe(
+      Effect.flatMap((files) => files.deleteFile("/fixture/full")),
+      Effect.provide(
+        filesLayer(
+          hosts({
+            stat: () => Promise.resolve({ isFile: () => false, isDirectory: () => true }),
+            readdir: () => Promise.resolve(["clip.mp4"]),
+          })
+        )
+      )
+    );
+    expect(occupied).toBe(false);
+
+    const opened: Array<string> = [];
+    const located = yield* Files.pipe(
+      Effect.flatMap((files) => files.openFileLocation("/fixture/missing.mp4")),
+      Effect.provide(
+        filesLayer(
+          hosts({
+            stat: (filePath) =>
+              filePath === "/fixture"
+                ? Promise.resolve({ isFile: () => false, isDirectory: () => true })
+                : Promise.reject(codeError("ENOENT")),
+            openPath: (filePath) => {
+              opened.push(filePath);
+              return Promise.resolve("");
+            },
+          })
+        )
+      )
+    );
+    expect(located).toBe(true);
+    expect(opened).toEqual(["/fixture"]);
+
+    let click: Effect.Effect<void, MainFailure> | undefined;
+    const targets: Array<string> = [];
+    const shown = yield* Files.pipe(
+      Effect.flatMap((files) =>
+        files.showDownloadCompletedNotification({
+          title: "Done",
+          body: "Saved",
+          filePaths: ["/fixture/a.mp4", "/fixture/b.mp4"],
+          downloadPath: "/fixture/downloads",
+        })
+      ),
+      Effect.provide(
+        filesLayer(
+          hosts({
+            notify: () => ({
+              supported: true,
+              onClick: (handle) => {
+                click = handle;
+              },
+              show: () => undefined,
+            }),
+            stat: (filePath) =>
+              Promise.resolve({
+                isFile: () => filePath === "/fixture/b.mp4",
+                isDirectory: () => false,
+              }),
+            openPath: (filePath) => {
+              targets.push(filePath);
+              return Promise.resolve("");
+            },
+          })
+        )
+      )
+    );
+    expect(shown).toBe(true);
+    if (click === undefined) return;
+    yield* click;
+    expect(targets).toEqual(["/fixture/b.mp4"]);
+
+    const directoryTargets: Array<string> = [];
+    let directoryClick: Effect.Effect<void, MainFailure> | undefined;
+    yield* Files.pipe(
+      Effect.flatMap((files) =>
+        files.showDownloadCompletedNotification({
+          title: "Done",
+          body: "Saved",
+          filePaths: ["/fixture/missing.mp4"],
+          downloadPath: "/fixture/downloads",
+        })
+      ),
+      Effect.provide(
+        filesLayer(
+          hosts({
+            notify: () => ({
+              supported: true,
+              onClick: (handle) => {
+                directoryClick = handle;
+              },
+              show: () => undefined,
+            }),
+            stat: () => Promise.reject(codeError("ENOENT")),
+            openPath: (filePath) => {
+              directoryTargets.push(filePath);
+              return Promise.resolve("");
+            },
+          })
+        )
+      )
+    );
+    if (directoryClick !== undefined) yield* directoryClick;
+    expect(directoryTargets).toEqual(["/fixture/downloads"]);
+
+    const openedFile = yield* Files.pipe(
+      Effect.flatMap((files) => files.openFile("/fixture/clip.mp4")),
+      Effect.provide(filesLayer(hosts({ openPath: () => Promise.reject(codeError("EIO")) })))
+    );
+    expect(openedFile).toBe(false);
+    const copied = yield* Files.pipe(
+      Effect.flatMap((files) => files.copyFileToClipboard("/fixture/clip.mp4")),
+      Effect.provide(filesLayer(hosts({ copyFile: () => Promise.reject(codeError("EIO")) })))
+    );
+    expect(copied).toBe(false);
+    const sharedNames: Array<string> = [];
+    const shared = yield* Files.pipe(
+      Effect.flatMap((files) => files.shareFile({ data: Uint8Array.from([1]), fileName: "bad<name>.png" })),
+      Effect.provide(
+        filesLayer(
+          hosts({
+            platform: "darwin",
+            share: (fileName) => {
+              sharedNames.push(fileName);
+              return Promise.reject(codeError("EIO"));
+            },
+          })
+        )
+      )
+    );
+    expect(shared).toBe(false);
+    expect(sharedNames).toEqual(["bad_name_.png"]);
+    const unread = yield* Files.pipe(
+      Effect.flatMap((files) => files.validateCookiesFile("/fixture/cookies.txt")),
+      Effect.provide(filesLayer(hosts({ readSample: () => Promise.reject(codeError("EIO")) })))
+    );
+    expect(unread.valid).toBe(false);
+  })
+);
+
+it.effect("an interrupted waiter leaves the slot with the holder and the earlier waiter runs first", () =>
+  Effect.gen(function* () {
+    const limiter = yield* makeLimiter(1);
+    const hold = yield* Deferred.make<void>();
+    const earlyHold = yield* Deferred.make<void>();
+    const earlyStarted = yield* Deferred.make<void>();
+    let running = 0;
+    let maxRunning = 0;
+    const holder = yield* Effect.forkChild(
+      limiter.run(
+        Effect.gen(function* () {
+          running += 1;
+          maxRunning = Math.max(maxRunning, running);
+          yield* Deferred.await(hold);
+          running -= 1;
+        })
+      )
+    );
+    yield* Effect.yieldNow;
+    let waiterRan = false;
+    const waiter = yield* Effect.forkChild(
+      limiter.run(
+        Effect.gen(function* () {
+          waiterRan = true;
+          running += 1;
+          maxRunning = Math.max(maxRunning, running);
+          running -= 1;
+        })
+      )
+    );
+    yield* Effect.yieldNow;
+    yield* Fiber.interrupt(waiter);
+    yield* Effect.yieldNow;
+    expect(maxRunning).toBe(1);
+    expect(waiterRan).toBe(false);
+    yield* Deferred.succeed(hold, undefined);
+    yield* Fiber.join(holder);
+    const early = yield* Effect.forkChild(
+      limiter.run(
+        Effect.gen(function* () {
+          yield* Deferred.succeed(earlyStarted, undefined);
+          yield* Deferred.await(earlyHold);
+        })
+      )
+    );
+    yield* Effect.yieldNow;
+    let lateRan = false;
+    const late = yield* Effect.forkChild(
+      limiter.run(
+        Effect.sync(() => {
+          lateRan = true;
+        })
+      )
+    );
+    yield* Effect.yieldNow;
+    yield* Deferred.await(earlyStarted);
+    expect(waiterRan).toBe(false);
+    expect(lateRan).toBe(false);
+    yield* Deferred.succeed(earlyHold, undefined);
+    yield* Fiber.join(early);
+    yield* Fiber.join(late);
+    expect(lateRan).toBe(true);
+
+    const queueHold = yield* Deferred.make<void>();
+    const earlierHold = yield* Deferred.make<void>();
+    const queued = yield* makeLimiter(1);
+    const occupied = yield* Effect.forkChild(queued.run(Deferred.await(queueHold)));
+    yield* Effect.yieldNow;
+    let earlierRan = false;
+    let laterRan = false;
+    const earlier = yield* Effect.forkChild(
+      queued.run(
+        Effect.gen(function* () {
+          earlierRan = true;
+          yield* Deferred.await(earlierHold);
+        })
+      )
+    );
+    const later = yield* Effect.forkChild(
+      queued.run(
+        Effect.sync(() => {
+          laterRan = true;
+        })
+      )
+    );
+    yield* Effect.yieldNow;
+    yield* Deferred.succeed(queueHold, undefined);
+    yield* Fiber.join(occupied);
+    yield* Effect.yieldNow;
+    expect(earlierRan).toBe(true);
+    expect(laterRan).toBe(false);
+    yield* Deferred.succeed(earlierHold, undefined);
+    yield* Fiber.join(earlier);
+    yield* Fiber.join(later);
+  })
+);
+
+it.effect("thumbnail fetches share four slots, allow an empty type, and time out only after admission", () =>
+  Effect.gen(function* () {
+    const gate = Promise.withResolvers<void>();
+    const calls: Array<string> = [];
+    const signals: Array<AbortSignal> = [];
+    const fetch = (url: string, signal: AbortSignal) => {
+      calls.push(url);
+      signals.push(signal);
+      if (signal.aborted) return Promise.reject(signal.reason ?? new Error("aborted"));
+      return gate.promise.then(
+        () => new Response(Uint8Array.from([1, 2, 3]), { status: 200, headers: { "content-type": "image/png" } })
+      );
+    };
+    const first = yield* makeThumbnailHttp({ fetch });
+    const second = yield* makeThumbnailHttp({ fetch });
+    const fibers = yield* Effect.forEach(
+      [0, 1, 2, 3],
+      (index) => Effect.forkChild(first.fetchThumbnail(String(index))),
+      {
+        concurrency: 1,
+      }
+    );
+    yield* Effect.yieldNow;
+    const extra = yield* Effect.forkChild(second.fetchThumbnail("extra", { timeoutMs: 20 }));
+    const raced = yield* Effect.race(
+      Fiber.join(extra).pipe(
+        Effect.as("done"),
+        Effect.catch(() => Effect.succeed("failed"))
+      ),
+      Effect.callback((resume) => {
+        const timer = setTimeout(() => resume(Effect.succeed("pending")), 60);
+        return Effect.sync(() => clearTimeout(timer));
+      })
+    );
+    expect(calls).toEqual(["0", "1", "2", "3"]);
+    expect(raced).toBe("pending");
+    expect(signals.every((signal) => signal.aborted === false)).toBe(true);
+    gate.resolve();
+    yield* Effect.forEach(fibers, (fiber) => Fiber.join(fiber), { concurrency: 1 });
+    yield* Fiber.join(extra);
+
+    const emptyHeaders = new Headers();
+    const empty = new Response(Uint8Array.from([1, 2, 3]), { status: 200 });
+    empty.headers.get = (name: string) => (Str.toLowerCase(name) === "content-type" ? "" : emptyHeaders.get(name));
+    const allowed = yield* makeThumbnailHttp({
+      fetch: () => Promise.resolve(empty),
+    });
+    const body = yield* allowed.fetchThumbnail("http://fixture/empty");
+    expect(body.contentType).toBe("");
+
+    const rejected = new Response(Uint8Array.from([1]), { status: 404 });
+    const responseBody = rejected.body;
+    if (responseBody !== null) {
+      responseBody.cancel = () => Promise.reject(new Error("cancel failed"));
+    }
+    const failedHttp = yield* makeThumbnailHttp({
+      fetch: () => Promise.resolve(rejected),
+    });
+    const failed = yield* Effect.exit(failedHttp.fetchThumbnail("http://fixture/cancel"));
+    expect(failureError(failed)?.legacyMessage).toBe("cancel failed");
+    const oversized = new Response(Uint8Array.from([1]), {
+      status: 200,
+      headers: { "content-type": "image/png", "content-length": "99999999" },
+    });
+    const plain = new Response(Uint8Array.from([1]), { status: 200, headers: { "content-type": "text/plain" } });
+    const quirk = yield* makeThumbnailHttp({
+      fetch: (url) => Promise.resolve(url.endsWith("big") ? oversized : plain),
+    });
+    const big = failureError(yield* Effect.exit(quirk.fetchThumbnail("http://fixture/big")));
+    const typed = failureError(yield* Effect.exit(quirk.fetchThumbnail("http://fixture/text")));
+    expect(big?.legacyMessage).toBe("Invalid thumbnail response (200)");
+    expect(typed?.legacyMessage).toBe("Invalid thumbnail response (200)");
+  })
+);
+
+const posterDisk = {
+  userDataPath: () => "/fixture",
+  existsSync: () => true,
+  mkdirSync: () => undefined,
+  readdir: () => Promise.resolve(["still.png"]),
+  rename: () => Promise.resolve(undefined),
+  rm: () => Promise.resolve(undefined),
+  ffmpeg: () => Promise.resolve("ffmpeg"),
+  pid: 7,
+  logDebug: () => undefined,
+};
+
+it.effect("a cached poster short-circuits and a failed render returns null", () =>
+  Effect.gen(function* () {
+    const execs: Array<ReadonlyArray<string>> = [];
+    const cached = yield* LocalPoster.pipe(
+      Effect.flatMap((service) => service.pathFor({ filePath: "/library/clip.mp4", directory: "/library" })),
+      Effect.provide(
+        posterLayer({
+          ...posterDisk,
+          stat: (filePath) =>
+            Promise.resolve({
+              isFile: () => true,
+              mtimeMs: 5,
+              size: filePath.includes("poster-") ? 12 : 40,
+            }),
+          exec: (binary, args) => {
+            execs.push(args);
+            return Promise.resolve(0);
+          },
+        })
+      )
+    );
+    expect(Str.startsWith("vidbee://")(cached ?? "")).toBe(true);
+    expect(Str.includes("poster-")(cached ?? "")).toBe(true);
+    expect(execs.length).toBe(0);
+    const missed = yield* LocalPoster.pipe(
+      Effect.flatMap((service) => service.pathFor({ filePath: "/library/clip.mp4" })),
+      Effect.provide(
+        posterLayer({
+          ...posterDisk,
+          stat: (filePath) =>
+            filePath.includes("poster-")
+              ? Promise.reject(codeError("ENOENT"))
+              : Promise.resolve({ isFile: () => true, mtimeMs: 5, size: 40 }),
+          exec: (_binary, args) => {
+            execs.push(args);
+            return Promise.resolve(3);
+          },
+        })
+      )
+    );
+    expect(missed).toBe(null);
+    expect(execs.some((args) => args.includes("-ss") && args.includes("1"))).toBe(true);
+  })
+);
+
+it.effect("detach during prepare keeps the in-flight path and skips the info log", () =>
+  Effect.gen(function* () {
+    const release = yield* Deferred.make<void>();
+    const logs: Array<string> = [];
+    const prepared = Promise.withResolvers<{ readonly mode: string; readonly playablePath: string }>();
+    const player = yield* Player.pipe(
+      Effect.provide(
+        playerLayer({
+          exists: () => true,
+          nativeAudio: () => false,
+          cacheDir: () => "/fixture/preview",
+          ffmpegPath: () => Promise.resolve("ffmpeg"),
+          prepare: (_ffmpeg, _file, cacheDir) => {
+            logs.push(cacheDir);
+            return prepared.promise;
+          },
+          logInfo: (mode) => {
+            logs.push(mode);
+          },
+          logWarn: () => undefined,
+          syncIconMenu: () => undefined,
+        })
+      )
+    );
+    const decoded = S.decodeResult(PlayerAttachInput)({ filePath: "/clip.mp4" });
+    if (!Result.isSuccess(decoded)) return;
+    const fiber = yield* Effect.forkChild(player.attach(decoded.success));
+    yield* Effect.yieldNow;
+    yield* player.detach;
+    prepared.resolve({ mode: "remux", playablePath: "/fixture/preview/clip.mp4" });
+    const attached = yield* Fiber.join(fiber);
+    expect(attached.playablePath).toBe("/fixture/preview/clip.mp4");
+    expect(logs).toEqual(["/fixture/preview"]);
+    yield* Deferred.succeed(release, undefined);
+  })
+);
+
+it.effect("prepare keeps the cache directory, the empty preview, and the original remux exit", () =>
+  Effect.gen(function* () {
+    const directories: Array<string> = [];
+    let runs = 0;
+    const remux = yield* Effect.exit(
+      PlayableMedia.pipe(
+        Effect.flatMap((media) => media.prepare("ffmpeg", "/library/clip.mkv", "/fixture/preview")),
+        Effect.provide(
+          playableLayer({
+            platform: "linux",
+            exists: () => false,
+            mkdir: (directory) => {
+              directories.push(directory);
+            },
+            rename: () => undefined,
+            unlink: () => undefined,
+            stat: () => ({ mtimeMs: 4, size: 8 }),
+            probe: () => Promise.resolve({ audio: "aac", video: "h264", videoPixFmt: "yuv420p" }),
+            run: () => {
+              runs += 1;
+              return Promise.resolve({ code: runs === 1 ? 7 : 9, signal: null, stderr: "" });
+            },
+          })
+        )
+      )
+    );
+    expect(directories[0]).toBe("/fixture/preview");
+    expect(failureError(remux)?.legacyMessage).toBe("ffmpeg exited with code 7");
+    const empty = yield* Effect.exit(
+      PlayableMedia.pipe(
+        Effect.flatMap((media) => media.prepare("ffmpeg", "/library/clip.mkv", "/fixture/preview")),
+        Effect.provide(
+          playableLayer({
+            platform: "linux",
+            exists: () => false,
+            mkdir: () => undefined,
+            rename: () => undefined,
+            unlink: () => undefined,
+            stat: () => ({ mtimeMs: 4, size: 8 }),
+            probe: () => Promise.resolve({ audio: "aac", video: "h264", videoPixFmt: "yuv420p" }),
+            run: () => Promise.resolve({ code: 0, signal: null, stderr: "" }),
+          })
+        )
+      )
+    );
+    expect(failureError(empty)?.legacyMessage).toBe("ffmpeg produced an empty preview file");
+    const signaled = yield* Effect.exit(
+      PlayableMedia.pipe(
+        Effect.flatMap((media) => media.prepare("ffmpeg", "/library/clip.mkv", "/fixture/preview")),
+        Effect.provide(
+          playableLayer({
+            platform: "linux",
+            exists: () => false,
+            mkdir: () => undefined,
+            rename: () => undefined,
+            unlink: () => undefined,
+            stat: () => ({ mtimeMs: 4, size: 8 }),
+            probe: () => Promise.resolve({ audio: "ac3", video: "mpeg2", videoPixFmt: null }),
+            run: () => Promise.resolve({ code: null, signal: "SIGKILL", stderr: "" }),
+          })
+        )
+      )
+    );
+    expect(failureError(signaled)?.legacyMessage).toBe("ffmpeg exited with signal SIGKILL");
+  })
+);
+
+it.effect("an omitted export artifact loads the thread and a false overwrite uses wx", () =>
+  Effect.gen(function* () {
+    const flags: Array<string> = [];
+    const loaded: Array<string> = [];
+    const exporter = yield* DesktopExport.pipe(
+      Effect.provide(
+        exportLayer({
+          embed: (markdown, artifacts) => Promise.resolve(`${markdown}\n${artifacts[0]?.name ?? ""}`),
+          loadArtifacts: (threadId) => {
+            loaded.push(threadId);
+            const decoded = S.decodeUnknownResult(AgentArtifact)({
+              id: "artifact-1",
+              threadId,
+              runId: "run-1",
+              kind: "image",
+              name: "shot.png",
+              path: "/fixture/shot.png",
+              start: 0,
+            });
+            return Promise.resolve(Result.isSuccess(decoded) ? [decoded.success] : undefined);
+          },
+          renderHtml: (markdown) => markdown,
+          printPdf: (html) => Promise.resolve(new TextEncoder().encode(html)),
+          writeFile: (_path, _bytes, flag) => {
+            flags.push(flag);
+            return Promise.resolve(undefined);
+          },
+        })
+      )
+    );
+    yield* exporter.writePdf("/fixture/out.pdf", { markdown: "Body", threadId: "thread-1" });
+    expect(loaded).toEqual(["thread-1"]);
+    expect(flags).toEqual(["w"]);
+    yield* exporter.writePdf("/fixture/out.pdf", {
+      markdown: "Body",
+      threadId: "thread-1",
+      artifacts: [],
+      overwrite: false,
+    });
+    expect(loaded).toEqual(["thread-1"]);
+    expect(flags).toEqual(["w", "wx"]);
+  })
+);
+
+it.effect("thumbnail cache keeps app file and data urls and evicts a bad image", () =>
+  Effect.gen(function* () {
+    const unlinked: Array<string> = [];
+    const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 1]);
+    const cache = yield* ThumbnailCache.pipe(
+      Effect.provide(
+        cacheLayer({
+          userDataPath: () => "/fixture",
+          existsSync: () => true,
+          mkdirSync: () => undefined,
+          randomId: () => "id",
+          logError: () => undefined,
+          readFile: () => Promise.resolve(new Uint8Array()),
+          rename: () => Promise.resolve(undefined),
+          rm: () => Promise.resolve(undefined),
+          stat: () => Promise.reject(codeError("ENOENT")),
+          unlink: (filePath) => {
+            unlinked.push(filePath);
+            return Promise.resolve(undefined);
+          },
+          writeFile: () => Promise.resolve(undefined),
+          fetchThumbnail: () => Promise.reject(new Error("fetch failed")),
+        })
+      )
+    );
+    expect(yield* cache.pathFor("vidbee://thumbnails/a.jpg")).toBe("vidbee://thumbnails/a.jpg");
+    expect(yield* cache.pathFor("file:///clip.png")).toBe("file:///clip.png");
+    expect(yield* cache.pathFor("data:image/png;base64,aaaa")).toBe("data:image/png;base64,aaaa");
+    const missed = yield* cache.pathFor("https://cdn.example/thumb.png");
+    expect(missed).toBe(null);
+    expect(missed).not.toBe("https://cdn.example/thumb.png");
+    const stored: { [path: string]: Uint8Array } = {};
+    const replaced = yield* ThumbnailCache.pipe(
+      Effect.flatMap((service) => service.pathFor("https://cdn.example/bad.jpg")),
+      Effect.provide(
+        cacheLayer({
+          userDataPath: () => "/fixture",
+          existsSync: () => true,
+          mkdirSync: () => undefined,
+          randomId: () => "id",
+          logError: () => undefined,
+          readFile: () => Promise.resolve(png),
+          rename: (from, to) => {
+            const bytes = stored[from];
+            if (bytes !== undefined) stored[to] = bytes;
+            return Promise.resolve(undefined);
+          },
+          rm: () => Promise.resolve(undefined),
+          stat: (filePath) =>
+            filePath.endsWith(".jpg") || stored[filePath] !== undefined
+              ? Promise.resolve({ isFile: () => true, size: 9 })
+              : Promise.reject(codeError("ENOENT")),
+          unlink: (filePath) => {
+            unlinked.push(filePath);
+            delete stored[filePath];
+            return Promise.resolve(undefined);
+          },
+          writeFile: (filePath, bytes) => {
+            stored[filePath] = bytes;
+            return Promise.resolve(undefined);
+          },
+          fetchThumbnail: () => Promise.resolve({ buffer: png, contentType: "image/png" }),
+        })
+      )
+    );
+    expect(unlinked.some((filePath) => filePath.endsWith(".jpg"))).toBe(true);
+    expect(replaced === null || Str.startsWith("vidbee://")(replaced)).toBe(true);
+  })
+);
+
+it.effect("historical thumbnail player and fs channels register once", () =>
+  Effect.sync(() => {
+    const before = ipc.handles.length;
+    const thumbnail = {
+      getThumbnailPath: (_context: IpcContext, _url: string | null | undefined) => Promise.resolve(null),
+      getLocalPoster: (
+        _context: IpcContext,
+        _request: { filePath?: string | null; directory?: string | null } | null | undefined
+      ) => Promise.resolve(null),
+    };
+    bindThumbnail(thumbnail);
+    const first = ipc.handles.find((row) => row.channel === "thumbnail.getThumbnailPath");
+    bindThumbnail(thumbnail);
+    const thumbnailHandles = ipc.handles.filter((row) => row.channel === "thumbnail.getThumbnailPath");
+    expect(thumbnailHandles.length).toBe(1);
+    expect(
+      first !== undefined &&
+        thumbnailHandles[0] !== undefined &&
+        Object.is(thumbnailHandles[0].listener, first.listener)
+    ).toBe(true);
+    bindPlayer({
+      attach: (_context: IpcContext, _input: { readonly filePath: string }) =>
+        Promise.resolve({ playablePath: "/clip.mp4" }),
+      detach: (_context: IpcContext) => Promise.resolve(undefined),
+      syncIconMenu: (_context: IpcContext, _state: { readonly icon?: string }) => undefined,
+    });
+    bindFiles({
+      copyFileToClipboard: () => false,
+      deleteFile: () => false,
+      fileExists: () => false,
+      getDefaultDownloadPath: () => "/fixture",
+      openExternal: () => false,
+      openFile: () => false,
+      openFileLocation: () => false,
+      openMacFilesAndFoldersSettings: () => false,
+      readClipboardFilePaths: () => [],
+      saveBinaryFile: () => null,
+      saveMarkdownPdf: () => null,
+      saveSplitShareImage: () => null,
+      saveTextFile: () => null,
+      selectDirectory: () => null,
+      selectFile: () => null,
+      selectMediaFiles: () => [],
+      shareFile: () => false,
+      showDownloadCompletedNotification: () => false,
+      validateCookiesFile: () => ({ valid: true }),
+    });
+    const channels = ipc.handles.slice(before).map((row) => row.channel);
+    expect(channels).toEqual([
+      "thumbnail.getThumbnailPath",
+      "thumbnail.getLocalPoster",
+      "player.attach",
+      "player.detach",
+      "player.syncIconMenu",
+      "fs.readClipboardFilePaths",
+      "fs.selectDirectory",
+      "fs.selectFile",
+      "fs.selectMediaFiles",
+      "fs.saveTextFile",
+      "fs.saveMarkdownPdf",
+      "fs.saveBinaryFile",
+      "fs.saveSplitShareImage",
+      "fs.shareFile",
+      "fs.validateCookiesFile",
+      "fs.getDefaultDownloadPath",
+      "fs.openFileLocation",
+      "fs.openFile",
+      "fs.copyFileToClipboard",
+      "fs.openExternal",
+      "fs.openMacFilesAndFoldersSettings",
+      "fs.showDownloadCompletedNotification",
+      "fs.fileExists",
+      "fs.deleteFile",
+    ]);
+  })
+);

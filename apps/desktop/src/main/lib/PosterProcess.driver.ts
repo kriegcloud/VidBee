@@ -1,6 +1,6 @@
-import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
-import { carry, tryHost } from "./MediaFiles.driver.js";
+import { tryHost } from "./MediaFiles.driver.js";
+import type * as Effect from "effect/Effect";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 /**
@@ -18,15 +18,7 @@ const runPosterBody = (
   binary: string,
   args: ReadonlyArray<string>,
   timeoutMs: number
-): Effect.Effect<void, MainFailure> =>
-  Effect.flatMap(
-    tryHost("poster", () => process.run(binary, args, timeoutMs)),
-    (code) => {
-      if (code === 0) return Effect.void;
-      const original = Object.assign(new Error(`ffmpeg exited ${code}`), { code });
-      return Effect.fail(carry("poster", original));
-    }
-  );
+): Effect.Effect<number, MainFailure> => tryHost("poster", () => process.run(binary, args, timeoutMs));
 
 /**
  * Runs ffmpeg for one poster seek. A non-zero exit is carried as that error object.
@@ -46,11 +38,11 @@ export const runPoster: {
     binary: string,
     args: ReadonlyArray<string>,
     timeoutMs: number
-  ): (process: PosterProcess) => Effect.Effect<void, MainFailure>;
+  ): (process: PosterProcess) => Effect.Effect<number, MainFailure>;
   (
     process: PosterProcess,
     binary: string,
     args: ReadonlyArray<string>,
     timeoutMs: number
-  ): Effect.Effect<void, MainFailure>;
+  ): Effect.Effect<number, MainFailure>;
 } = Object.defineProperty(dual(4, runPosterBody), "name", { value: "runPoster" });

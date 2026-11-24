@@ -42,7 +42,7 @@ export function sourceLoader(overrides = {}) {
     console: overrides.$console ?? console, Buffer, TextDecoder, TextEncoder, URL, navigator: overrides.$navigator,
     Date: overrides.$Date ?? Date, Intl: overrides.$Intl ?? Intl, __glob: overrides.$glob, AbortController,
     fetch: overrides.$fetch, process: overrides.$process ?? process, window: overrides.$window,
-    queueMicrotask, setTimeout: overrides.$setTimeout ?? setTimeout, clearTimeout, setInterval, clearInterval })
+    queueMicrotask, setTimeout: overrides.$setTimeout ?? setTimeout, clearTimeout, setInterval, clearInterval, AbortSignal, AbortController: overrides.$AbortController ?? AbortController })
   // Public characterization entry requests keep their legacy API contract while
   // production imports resolve the strict implementation at the original path.
   function load(relative, dependency = false) {
@@ -89,7 +89,9 @@ export function sourceLoader(overrides = {}) {
         (id === '../../lib/LocalMediaDialog.model' || id === '../../lib/LocalMediaDialog.model.js') &&
         Object.hasOwn(overrides, '../../lib/import-local-media')
       ) {
-        return overrides['../../lib/import-local-media']
+        const forwarded = overrides['../../lib/import-local-media']
+        overrides.$onDialogModule?.(forwarded)
+        return forwarded
       }
       if (filename.includes('/main/lib/legacy/') && id === '@vidbee/task-queue-legacy/runtime') return load('packages/task-queue-legacy/src/bridge/runtime.ts', true)
       if (filename.includes('/main/lib/legacy/')) {

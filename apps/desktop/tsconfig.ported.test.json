@@ -197,7 +197,7 @@
     "src/main/lib/Thumbnail.layer.ts",
     "src/main/lib/ThumbnailCache.layer.ts",
     "src/main/lib/ThumbnailHttp.driver.ts",
-    "test/files-media-native.spec.ts"
+    "src/shared/utils/native-playable.ts"
   ],
   "include": [],
   "compilerOptions": {
