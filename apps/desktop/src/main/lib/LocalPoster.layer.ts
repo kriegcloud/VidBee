@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Digest from "effect/crypto/Digest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -8,12 +9,13 @@ import * as Layer from "effect/Layer";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { makeLimiter } from "./Concurrency.layer.js";
 import { LocalPoster } from "./LocalPoster.service.js";
+import { MainFailure } from "./MainFailure.errors.js";
 import { tryHost } from "./MediaFiles.driver.js";
 import type { LocalPosterRequest } from "../../shared/Downloads.model.js";
-import type { MainFailure } from "./MainFailure.errors.js";
 
 /** Matches `APP_PROTOCOL_SCHEME` without importing the legacy constants module. */
 const APP_PROTOCOL_SCHEME = "vidbee://";
@@ -38,12 +40,12 @@ export interface PosterDisk {
   ) => Promise<number>;
   readonly existsSync: (filePath: string) => boolean;
   readonly ffmpeg: () => Promise<string>;
-  readonly logDebug: (error: unknown) => void;
+  readonly logDebug: (message: string, error: unknown) => void;
   readonly mkdirSync: (directory: string) => void;
   readonly pid: number;
   readonly readdir: (directory: string) => Promise<ReadonlyArray<string>>;
   readonly rename: (from: string, to: string) => Promise<void>;
-  readonly rm: (filePath: string) => Promise<void>;
+  readonly rm: (filePath: string, options: { readonly force: true }) => Promise<void>;
   readonly stat: (filePath: string) => Promise<{
     readonly isFile: () => boolean;
     readonly mtimeMs: number;
@@ -200,7 +202,7 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
         return appUrl(paths, disk.userDataPath(), target);
       }
     }
-    yield* step("poster", () => disk.rm(temporary)).pipe(Effect.ignore);
+    yield* step("poster", () => disk.rm(temporary, { force: true }));
     const posterMiss = null;
     return posterMiss;
   });
@@ -211,8 +213,9 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
     const temporary = `${target}.${disk.pid}.tmp`;
     const exit = yield* Effect.exit(renderBody(sourcePath, target, temporary));
     if (Exit.isSuccess(exit)) return exit.value;
-    disk.logDebug(exit.cause);
-    yield* step("poster", () => disk.rm(temporary)).pipe(Effect.ignore);
+    const failure = Cause.squash(exit.cause);
+    disk.logDebug("Failed to render local poster:", S.is(MainFailure)(failure) ? failure.original : failure);
+    yield* step("poster", () => disk.rm(temporary, { force: true })).pipe(Effect.ignore);
     return null;
   });
   const limiter = yield* makeLimiter(maxConcurrentRenders);

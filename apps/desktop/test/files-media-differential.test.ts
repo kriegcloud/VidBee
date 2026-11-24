@@ -242,6 +242,12 @@ test('thumbnail cache matches mkdir, wx rename, the log prefix and same-url dedu
       url: remote,
       seed: [],
       fetchBody: () => Promise.reject(new Error('fetch failed'))
+    },
+    {
+      url: 'https://cdn.example/plain.txt',
+      seed: [],
+      fetchBody: () =>
+        Promise.resolve({ buffer: Uint8Array.from([1, 2, 3, 4]), contentType: 'text/plain' })
     }
   ]
   for (const item of cases) {
@@ -261,6 +267,15 @@ test('thumbnail cache matches mkdir, wx rename, the log prefix and same-url dedu
     )
     assert.equal(ported, legacy)
     same(portSide.trace, legacySide.trace)
+    if (item.url.endsWith('plain.txt')) {
+      assert.equal(ported, null)
+      assert.equal(
+        portSide.trace.some(
+          (row) => row[0] === 'log' && row[2] === 'Thumbnail response is not an image'
+        ),
+        true
+      )
+    }
   }
   let release: (value?: unknown) => void
   const gate = new Promise((resolve) => {
@@ -326,7 +341,7 @@ const posterStat = (files) => async (filePath) => {
   return { isFile: () => true, size: info.size, mtimeMs: info.mtimeMs }
 }
 
-const loadPoster = (files, _trace, execFile) => {
+const loadPoster = (files, notes, execFile, hooks = {}) => {
   const load = sourceLoader({
     $require: (id, filename) => {
       const name = String(filename)
@@ -337,11 +352,21 @@ const loadPoster = (files, _trace, execFile) => {
         return { app: { getPath: () => '/fixture/user' } }
       }
       if (id === '../utils/logger') {
-        return { scopedLoggers: { thumbnail: { debug() {}, error() {} } } }
+        return {
+          scopedLoggers: {
+            thumbnail: {
+              debug: (...args) => notes?.push(['debug', ...args]),
+              error() {}
+            }
+          }
+        }
       }
       if (id === './ffmpeg-manager') {
         return {
-          ffmpegManager: { ensureInitialized: async () => 'ffmpeg', getPath: () => 'ffmpeg' }
+          ffmpegManager: {
+            ensureInitialized: hooks.ensureInitialized ?? (async () => 'ffmpeg'),
+            getPath: () => 'ffmpeg'
+          }
         }
       }
       if (id === 'node:fs') {
@@ -352,7 +377,12 @@ const loadPoster = (files, _trace, execFile) => {
           stat: posterStat(files),
           readdir: async () => ['still.png'],
           rename: async () => undefined,
-          rm: async () => undefined
+          rm: async (filePath, options) => {
+            notes?.push(['rm', filePath, options ?? null])
+            if (hooks.rm) {
+              await hooks.rm(filePath, options)
+            }
+          }
         }
       }
       if (id === 'node:child_process') {
@@ -379,12 +409,9 @@ test('local poster matches seek order, exec options, the render cap and same-key
     release = resolve
   })
   const record = (trace, args, options) => {
-    trace.push({
-      args: [...args],
-      options: { timeout: options?.timeout ?? null, windowsHide: options?.windowsHide ?? null }
-    })
+    trace.push({ args: [...args], options: { ...options } })
   }
-  const legacyModule = loadPoster(files, legacyTrace, (_binary, args, options, callback) => {
+  const legacyModule = loadPoster(files, null, (_binary, args, options, callback) => {
     record(legacyTrace, args, options)
     gate.then(() => callback(Object.assign(new Error('ffmpeg exited 3'), { code: 3 })))
   })
@@ -439,7 +466,11 @@ test('local poster matches seek order, exec options, the render cap and same-key
   assert.equal(portSeek[0].args.includes('-ss'), true)
   assert.equal(portSeek[0].args.includes('1'), true)
   assert.equal(portSeek[1].args.includes('-ss'), false)
-  assert.deepEqual(portSeek[0].options, { timeout: 20_000, windowsHide: true })
+  const legacySeek = legacyTrace.filter((row) =>
+    row.args.some((arg) => String(arg).endsWith('/library/a.mp4'))
+  )
+  same(portSeek[0].options, legacySeek[0].options)
+  same(portSeek[0].options, { timeout: 20_000, windowsHide: true })
 
   const dedupeLegacy: unknown[] = []
   const dedupePort: unknown[] = []
@@ -447,7 +478,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
   const dedupeGate = new Promise((resolve) => {
     dedupeRelease = resolve
   })
-  const dedupeModule = loadPoster(files, dedupeLegacy, (_binary, args, options, callback) => {
+  const dedupeModule = loadPoster(files, null, (_binary, args, options, callback) => {
     record(dedupeLegacy, args, options)
     dedupeGate.then(() => callback(Object.assign(new Error('ffmpeg exited 3'), { code: 3 })))
   })
@@ -473,6 +504,193 @@ test('local poster matches seek order, exec options, the render cap and same-key
   same([await first, await second], [null, null])
   same(await Promise.all([portFirst, portSecond]), [null, null])
   same(dedupePort, dedupeLegacy)
+})
+
+const posterDisk = (files, notes, exec, hooks = {}) => ({
+  userDataPath: () => '/fixture/user',
+  existsSync: () => true,
+  mkdirSync: () => undefined,
+  stat: posterStat(files),
+  readdir: async () => ['still.png'],
+  rename: async () => undefined,
+  rm: async (filePath, options) => {
+    notes.push(['rm', filePath, options ?? null])
+    if (hooks.rm) {
+      await hooks.rm(filePath, options)
+    }
+  },
+  ffmpeg: hooks.ffmpeg ?? (async () => 'ffmpeg'),
+  exec,
+  pid: process.pid,
+  logDebug: (message, error) => {
+    notes.push(['debug', message, error])
+  }
+})
+
+test('poster outer failure logs the legacy debug line and removes the temp file with force', async () => {
+  const files = new Map([['/library/clip.mp4', { size: 40, mtimeMs: 9 }]])
+  const boom = new Error('ffmpeg missing')
+  const legacyNotes: unknown[] = []
+  const portNotes: unknown[] = []
+  const legacyModule = loadPoster(
+    files,
+    legacyNotes,
+    () => {
+      throw new Error('exec should not run')
+    },
+    {
+      ensureInitialized: async () => {
+        throw boom
+      }
+    }
+  )
+  const legacy = await new legacyModule.LocalPosterCache('/fixture/user', 2).getPosterUrl({
+    filePath: '/library/clip.mp4'
+  })
+  const ported = await runPort(
+    LocalPoster.pipe(
+      Effect.flatMap((poster) => poster.pathFor({ filePath: '/library/clip.mp4' })),
+      Effect.provide(
+        posterLayer(
+          posterDisk(
+            files,
+            portNotes,
+            async () => {
+              throw new Error('exec should not run')
+            },
+            {
+              ffmpeg: async () => {
+                throw boom
+              }
+            }
+          )
+        )
+      )
+    )
+  )
+  assert.equal(ported, legacy)
+  assert.equal(ported, null)
+  same(portNotes, legacyNotes)
+  assert.equal(portNotes[0][0], 'debug')
+  assert.equal(portNotes[0][1], 'Failed to render local poster:')
+  assert.equal(portNotes[0][2], boom)
+  assert.equal(legacyNotes[0][2], boom)
+  same(
+    portNotes.filter((row) => row[0] === 'rm').map((row) => row[2]),
+    [{ force: true }]
+  )
+})
+
+test('poster miss removes the temp file with force and does not debug an exit code', async () => {
+  const files = new Map([['/library/still.png', { size: 8, mtimeMs: 3 }]])
+  const legacyNotes: unknown[] = []
+  const portNotes: unknown[] = []
+  const legacyModule = loadPoster(files, legacyNotes, (_binary, _args, _options, callback) => {
+    callback(Object.assign(new Error('ffmpeg exited 3'), { code: 3 }))
+  })
+  const legacy = await new legacyModule.LocalPosterCache('/fixture/user', 2).getPosterUrl({
+    filePath: '/library/still.png'
+  })
+  const ported = await runPort(
+    LocalPoster.pipe(
+      Effect.flatMap((poster) => poster.pathFor({ filePath: '/library/still.png' })),
+      Effect.provide(posterLayer(posterDisk(files, portNotes, async () => 3)))
+    )
+  )
+  assert.equal(ported, legacy)
+  assert.equal(ported, null)
+  same(portNotes, legacyNotes)
+  same(
+    portNotes.filter((row) => row[0] === 'debug'),
+    []
+  )
+  same(
+    portNotes.filter((row) => row[0] === 'rm').map((row) => row[2]),
+    [{ force: true }]
+  )
+})
+
+test('poster miss with a failing temp rm debugs that error and removes again', async () => {
+  const files = new Map([['/library/still.png', { size: 8, mtimeMs: 3 }]])
+  const rmError = new Error('rm refused')
+  const failFirst = () => {
+    let calls = 0
+    return {
+      rm: async () => {
+        calls += 1
+        if (calls === 1) {
+          throw rmError
+        }
+      }
+    }
+  }
+  const legacyNotes: unknown[] = []
+  const portNotes: unknown[] = []
+  const legacyModule = loadPoster(
+    files,
+    legacyNotes,
+    (_binary, _args, _options, callback) => {
+      callback(Object.assign(new Error('ffmpeg exited 3'), { code: 3 }))
+    },
+    failFirst()
+  )
+  const legacy = await new legacyModule.LocalPosterCache('/fixture/user', 2).getPosterUrl({
+    filePath: '/library/still.png'
+  })
+  const ported = await runPort(
+    LocalPoster.pipe(
+      Effect.flatMap((poster) => poster.pathFor({ filePath: '/library/still.png' })),
+      Effect.provide(posterLayer(posterDisk(files, portNotes, async () => 3, failFirst())))
+    )
+  )
+  assert.equal(ported, legacy)
+  assert.equal(ported, null)
+  same(portNotes, legacyNotes)
+  same(
+    portNotes.filter((row) => row[0] !== 'exec').map((row) => row[0]),
+    ['rm', 'debug', 'rm']
+  )
+  assert.equal(portNotes.find((row) => row[0] === 'debug')?.[2], rmError)
+  assert.equal(legacyNotes.find((row) => row[0] === 'debug')?.[2], rmError)
+})
+
+test('cached poster urls are equal', async () => {
+  const filePath = '/library/clip.mp4'
+  const info = { size: 40, mtimeMs: 9 }
+  const key = crypto
+    .createHash('sha1')
+    .update(`${filePath}:${info.mtimeMs}:${info.size}`)
+    .digest('hex')
+  const cached = path.join('/fixture/user', 'thumbnails', `poster-${key}.jpg`)
+  const files = new Map([
+    [filePath, info],
+    [cached, { size: 12, mtimeMs: 2 }]
+  ])
+  const legacyNotes: unknown[] = []
+  const portNotes: unknown[] = []
+  const legacyModule = loadPoster(files, legacyNotes, () => {
+    throw new Error('cached poster must not exec')
+  })
+  const legacyHit = await new legacyModule.LocalPosterCache('/fixture/user', 2).getPosterUrl({
+    filePath
+  })
+  const portHit = await runPort(
+    LocalPoster.pipe(
+      Effect.flatMap((poster) => poster.pathFor({ filePath })),
+      Effect.provide(
+        posterLayer(
+          posterDisk(files, portNotes, async () => {
+            throw new Error('cached poster must not exec')
+          })
+        )
+      )
+    )
+  )
+  assert.equal(portHit, legacyHit)
+  same(portHit, legacyHit)
+  assert.equal(String(portHit).startsWith(`${APP_PROTOCOL_SCHEME}thumbnails/poster-`), true)
+  same(portNotes, [])
+  same(legacyNotes, [])
 })
 
 test('player mode, success and warn logs, and dispose match the legacy host', async () => {
@@ -505,7 +723,10 @@ test('player mode, success and warn logs, and dispose match the legacy host', as
         }
         if (id === './ffmpeg-manager') {
           return {
-            ffmpegManager: { ensureInitialized: async () => 'ffmpeg', getPath: () => 'ffmpeg' }
+            ffmpegManager: {
+              ensureInitialized: async () => '/resolved/ffmpeg',
+              getPath: () => '/resolved/ffmpeg'
+            }
           }
         }
         if (id === './playable-media') {
@@ -518,11 +739,16 @@ test('player mode, success and warn logs, and dispose match the legacy host', as
   }
   const legacyLogs: unknown[] = []
   const portLogs: unknown[] = []
-  const legacy = loadHost(async () => prepared, legacyLogs)
+  const legacyPrepared: unknown[] = []
+  const portPrepared: unknown[] = []
+  const legacy = loadHost(async (ffmpeg, filePath, options) => {
+    legacyPrepared.push([ffmpeg, filePath, options?.cacheDir])
+    return prepared
+  }, legacyLogs)
   const host = {
     cacheDir: () => path.join('/fixture', 'html5-preview'),
     exists: (filePath) => filePath !== '/missing.mp4',
-    ffmpegPath: async () => 'ffmpeg',
+    ffmpegPath: async () => '/resolved/ffmpeg',
     logInfo: (...args) => {
       portLogs.push(['info', ...args])
     },
@@ -531,7 +757,10 @@ test('player mode, success and warn logs, and dispose match the legacy host', as
     },
     nativeAudio: (filePath) => String(filePath).endsWith('.mp3'),
     syncIconMenu: () => undefined,
-    prepare: async () => prepared
+    prepare: async (ffmpeg, filePath, cacheDir) => {
+      portPrepared.push([ffmpeg, filePath, cacheDir])
+      return prepared
+    }
   }
   const legacySuccess = await legacy.attach({ filePath: '/clip.mp3' })
   const portSuccess = await runPort(
@@ -542,6 +771,16 @@ test('player mode, success and warn logs, and dispose match the legacy host', as
   )
   same(portSuccess, legacySuccess)
   assert.equal(portSuccess.playablePath, '/clip.mp3')
+  const legacyVideo = await legacy.attach({ filePath: '/clip.mkv' })
+  const portVideo = await runPort(
+    Player.pipe(
+      Effect.flatMap((player) => player.attach({ filePath: '/clip.mkv' })),
+      Effect.provide(playerLayer(host))
+    )
+  )
+  same(portVideo, legacyVideo)
+  same(portPrepared, legacyPrepared)
+  same(portPrepared, [['/resolved/ffmpeg', '/clip.mkv', path.join('/fixture', 'html5-preview')]])
   same(portLogs, legacyLogs)
   assert.equal(
     portLogs.some(
@@ -622,12 +861,62 @@ test('player mode, success and warn logs, and dispose match the legacy host', as
   assert.equal(portDisposeLogs.length, 0)
 })
 
+test('player syncIconMenu forwards the icon state', async () => {
+  const state = { canNext: false, canPrevious: true, canToggle: true, playing: false }
+  const legacyStates: unknown[] = []
+  const portStates: unknown[] = []
+  const load = sourceLoader({
+    $require: (id, filename) => {
+      if (!String(filename).endsWith('player-service.ts')) {
+        return undefined
+      }
+      if (id === '../../lib/app-icon-menu') {
+        return { setAppIconMenuState: (next) => legacyStates.push(next) }
+      }
+      if (id === '../../lib/player-host') {
+        return { getPlayerHost: () => ({}) }
+      }
+      if (id === '../legacy/Player.entry') {
+        return { bindPlayer() {}, IpcMethod: () => () => {} }
+      }
+      if (id === 'electron-ipc-decorator') {
+        return { IpcService: class {}, IpcMethod: () => () => {} }
+      }
+      return undefined
+    }
+  })
+  const legacy = new (load('apps/desktop/src/main/ipc/services/player-service.ts').PlayerService)()
+  legacy.syncIconMenu({}, state)
+  await runPort(
+    Player.pipe(
+      Effect.flatMap((player) => player.syncIconMenu(state)),
+      Effect.provide(
+        playerLayer({
+          cacheDir: () => '/fixture/preview',
+          exists: () => true,
+          ffmpegPath: async () => '/resolved/ffmpeg',
+          logInfo: () => undefined,
+          logWarn: () => undefined,
+          nativeAudio: () => false,
+          prepare: async () => ({ mode: 'original', playablePath: '/clip.mp4' }),
+          syncIconMenu: (next) => portStates.push(next)
+        })
+      )
+    )
+  )
+  same(portStates, legacyStates)
+  same(portStates, [state])
+})
+
 const childOf = (script) => {
   const child = new EventEmitter()
   child.stderr = new EventEmitter()
   child.pid = 4
   const next = script.shift()
   queueMicrotask(() => {
+    if (next?.error && child.listenerCount('error') > 0) {
+      child.emit('error', next.error)
+    }
     if (next?.stderr) {
       child.stderr.emit('data', next.stderr)
     }
@@ -637,7 +926,17 @@ const childOf = (script) => {
   return child
 }
 
-const playableLoader = (platform, script, trace) => {
+const spawnOptionsOf = (options) => {
+  const recorded = {}
+  for (const key of Object.keys(options)) {
+    recorded[key] = key === 'stdio' ? [...options.stdio] : options[key]
+  }
+  return recorded
+}
+
+const playableLoader = (platform, script, trace, host = {}) => {
+  const exists = host.exists ?? (() => false)
+  const stat = host.stat ?? (() => ({ mtimeMs: 5, size: 9, isFile: () => true }))
   const spawnOptions = () => ({ detached: platform !== 'win32' })
   const load = sourceLoader({
     $process: new Proxy(process, {
@@ -657,12 +956,12 @@ const playableLoader = (platform, script, trace) => {
       }
       if (id === 'node:fs') {
         return {
-          existsSync: () => false,
+          existsSync: (filePath) => exists(filePath),
           mkdirSync: (directory, options) => {
             trace.push(['mkdir', directory, options])
           },
           renameSync() {},
-          statSync: () => ({ mtimeMs: 5, size: 9, isFile: () => true }),
+          statSync: (filePath) => stat(filePath),
           unlinkSync() {}
         }
       }
@@ -671,15 +970,15 @@ const playableLoader = (platform, script, trace) => {
           execFile: (command, args, options, callback) => {
             const done = typeof callback === 'function' ? callback : options
             trace.push(['execFile', command, [...args]])
-            done(null, { stdout: script.stdout, stderr: '' })
+            const finish = () => done(null, { stdout: script.stdout, stderr: '' })
+            if (script.hold) {
+              script.hold.then(finish)
+              return
+            }
+            finish()
           },
           spawn: (command, args, options) => {
-            trace.push([
-              'spawn',
-              command,
-              [...args],
-              { detached: options.detached, stdio: [...options.stdio] }
-            ])
+            trace.push(['spawn', command, [...args], spawnOptionsOf(options)])
             return childOf(script.closes)
           }
         }
@@ -690,12 +989,19 @@ const playableLoader = (platform, script, trace) => {
   return load('apps/desktop/src/main/lib/playable-media.ts')
 }
 
-const runPlayable = async (filePath, platform, stdout, closes) => {
+const runPlayable = async (filePath, platform, stdout, closes, host = {}) => {
   const legacyTrace: unknown[] = []
   const portTrace: unknown[] = []
   const legacyCloses = closes.map((row) => ({ ...row }))
   const portCloses = closes.map((row) => ({ ...row }))
-  const legacy = playableLoader(platform, { stdout, closes: legacyCloses }, legacyTrace)
+  const exists = host.exists ?? (() => false)
+  const stat = host.stat ?? (() => ({ mtimeMs: 5, size: 9 }))
+  const legacy = playableLoader(
+    platform,
+    { stdout, closes: legacyCloses, hold: host.hold },
+    legacyTrace,
+    { exists, stat: (filePath) => ({ ...stat(filePath), isFile: () => true }) }
+  )
   const legacyResult = await legacy
     .preparePlayableMedia('ffmpeg', filePath, { cacheDir: '/fixture/preview' })
     .then(
@@ -710,33 +1016,37 @@ const runPlayable = async (filePath, platform, stdout, closes) => {
         Effect.provide(
           playableLayer({
             platform,
-            exists: () => false,
+            exists,
             mkdir: (directory, options) => {
               portTrace.push(['mkdir', directory, options])
             },
             rename: () => undefined,
             unlink: () => undefined,
-            stat: () => ({ mtimeMs: 5, size: 9 }),
+            stat,
             backgroundChildSpawnOptions: () => ({ detached: platform !== 'win32' }),
             lowerChildPriority: (pid) => {
               portTrace.push(['priority', pid])
             },
             execFile: (command, args) => {
               portTrace.push(['execFile', command, [...args]])
+              if (host.hold) {
+                return host.hold.then(() => ({ stdout }))
+              }
               return Promise.resolve({ stdout })
             },
             spawn: (command, args, options) => {
-              portTrace.push([
-                'spawn',
-                command,
-                [...args],
-                { detached: options.detached, stdio: [...options.stdio] }
-              ])
+              portTrace.push(['spawn', command, [...args], spawnOptionsOf(options)])
               const next = portCloses[index] ?? { code: 0, signal: null }
               index += 1
               const stderrListeners: unknown[] = []
               const closeListeners: unknown[] = []
+              const errorListeners: unknown[] = []
               queueMicrotask(() => {
+                if (next.error && errorListeners.length > 0) {
+                  for (const listener of errorListeners) {
+                    listener(next.error)
+                  }
+                }
                 if (next.stderr) {
                   for (const listener of stderrListeners) {
                     listener(next.stderr)
@@ -752,6 +1062,9 @@ const runPlayable = async (filePath, platform, stdout, closes) => {
                 on: (event, listener) => {
                   if (event === 'close') {
                     closeListeners.push(listener)
+                  }
+                  if (event === 'error') {
+                    errorListeners.push(listener)
                   }
                 }
               }
@@ -844,130 +1157,425 @@ test('playable prepare matches probe argv, stderr, pixfmt, webm and win32 codecs
     []
   )
   assert.equal(image.value.mode, 'original')
+  const spawned = yuv.trace.find((row) => row[0] === 'spawn')
+  same(spawned[3], { detached: true, stdio: ['ignore', 'ignore', 'pipe'] })
+  const spaced = await runPlayable(
+    '/library/clip.mkv',
+    'linux',
+    'mpeg2video,video,\nac3,audio,\n',
+    [{ code: 3, signal: null, stderr: Buffer.from('  boom \n') }]
+  )
+  assert.equal(messageOf(spaced.error), 'boom')
 })
 
-test('export bytes, mkdtemp, partition and rm match a nonempty store', async () => {
-  const artifact = { name: 'shot.png' }
+test('playable child error matches the legacy rejection', async () => {
+  const boom = new Error('spawn failed')
+  const failed = await runPlayable(
+    '/library/clip.mkv',
+    'linux',
+    'mpeg2video,video,\nac3,audio,\n',
+    [{ error: boom, code: 7, signal: null, stderr: Buffer.alloc(0) }]
+  )
+  assert.equal(messageOf(failed.error), 'spawn failed')
+  assert.equal(failed.error, boom)
+})
+
+test('playable inflight key includes mtime and size', async () => {
+  let release = () => undefined
+  const hold = new Promise((resolve) => {
+    release = resolve
+  })
+  let legacyMtime = 10
+  let portMtime = 10
   const legacyTrace: unknown[] = []
   const portTrace: unknown[] = []
-  const html = new Map()
-  const load = sourceLoader({
-    $require: (id, filename) => {
-      if (!String(filename).endsWith('markdown-export.ts')) {
-        return undefined
-      }
-      if (id === 'electron') {
-        return {
-          BrowserWindow: class {
-            constructor(options) {
-              legacyTrace.push(['partition', options.webPreferences.partition])
-            }
-            isDestroyed() {
-              return false
-            }
-            destroy() {}
-            webContents = { setWindowOpenHandler() {} }
-          }
-        }
-      }
-      if (id === './agent-chat-store') {
-        return { getAgentChatStore: () => ({ get: () => ({ artifacts: [artifact] }) }) }
-      }
-      if (id === './agent-media') {
-        return { readAgentArtifactImage: async () => new Uint8Array() }
-      }
-      if (id === '../../compatibility/shared/agent-markdown') {
-        return {
-          embedArtifactImages: async (markdown, artifacts) =>
-            `${markdown}\n${artifacts[0]?.name ?? ''}`
-        }
-      }
-      if (id === './markdown-pdf') {
-        return {
-          markdownToPrintableHtml: (markdown) => markdown,
-          printHtmlToPdf: async (htmlPath, createWindow) => {
-            createWindow()
-            return Buffer.from(html.get(htmlPath) ?? '')
-          }
-        }
-      }
-      if (id === 'node:fs/promises') {
-        return {
-          mkdtemp: async (prefix) => {
-            legacyTrace.push(['mkdtemp', prefix])
-            return `${prefix}dir`
-          },
-          rm: async (directory, options) => {
-            legacyTrace.push(['rm', directory, options])
-          },
-          writeFile: async (file, bytes, options) => {
-            if (typeof options === 'string' || options === undefined) {
-              html.set(file, String(bytes))
-              legacyTrace.push(['html', file, String(bytes)])
-              return
-            }
-            legacyTrace.push(['output', file, Buffer.from(bytes).toString('utf8'), options.flag])
-          }
-        }
-      }
-      if (id === 'node:os') {
-        return { tmpdir: () => '/fixture/tmp' }
-      }
-      return undefined
+  const legacy = playableLoader(
+    'linux',
+    { stdout: 'mpeg2video,video,\nac3,audio,\n', closes: [], hold },
+    legacyTrace,
+    {
+      stat: () => ({ mtimeMs: legacyMtime++, size: 4, isFile: () => true })
     }
-  })
-  const legacy = load('apps/desktop/src/main/lib/markdown-export.ts')
-  await legacy.writeMarkdownPdf(
-    '/fixture/out.pdf',
-    { markdown: 'Body', threadId: 'thread-1' },
-    undefined,
-    true
   )
-  const stored = new Map()
-  await runPort(
-    DesktopExport.pipe(
-      Effect.flatMap((service) =>
-        service.writePdf('/fixture/out.pdf', { markdown: 'Body', threadId: 'thread-1' })
-      ),
+  const legacyFirst = legacy.preparePlayableMedia('ffmpeg', '/library/clip.mkv', {
+    cacheDir: '/fixture/preview'
+  })
+  await pause()
+  const legacySecond = legacy.preparePlayableMedia('ffmpeg', '/library/clip.mkv', {
+    cacheDir: '/fixture/preview'
+  })
+  await pause()
+  assert.equal(legacyTrace.filter((row) => row[0] === 'execFile').length, 2)
+  let index = 0
+  const portCloses = [
+    { code: 0, signal: null },
+    { code: 0, signal: null }
+  ]
+  const ported = await runPort(
+    PlayableMedia.pipe(
       Effect.provide(
-        exportLayer({
-          embed: async (markdown, artifacts) => `${markdown}\n${artifacts[0]?.name ?? ''}`,
-          loadArtifacts: async () => [{ name: 'shot.png' }],
-          renderHtml: (markdown) => markdown,
-          tmpdir: () => '/fixture/tmp',
-          mkdtemp: async (prefix) => {
-            portTrace.push(['mkdtemp', prefix])
-            return `${prefix}dir`
+        playableLayer({
+          platform: 'linux',
+          exists: () => false,
+          mkdir: () => undefined,
+          rename: () => undefined,
+          unlink: () => undefined,
+          stat: () => ({ mtimeMs: portMtime++, size: 4 }),
+          backgroundChildSpawnOptions: () => ({ detached: true }),
+          lowerChildPriority: () => undefined,
+          execFile: (command, args) => {
+            portTrace.push(['execFile', command, [...args]])
+            return hold.then(() => ({ stdout: 'mpeg2video,video,\nac3,audio,\n' }))
           },
-          writeHtml: async (file, contents) => {
-            stored.set(file, contents)
-            portTrace.push(['html', file, contents])
-          },
-          printPdf: async (htmlPath, options) => {
-            portTrace.push(['partition', options.partition])
-            return new TextEncoder().encode(stored.get(htmlPath) ?? '')
-          },
-          rm: async (directory, options) => {
-            portTrace.push(['rm', directory, options])
-          },
-          writeFile: async (file, bytes, flag) => {
-            portTrace.push(['output', file, new TextDecoder().decode(bytes), flag])
+          spawn: () => {
+            const next = portCloses[index] ?? { code: 0, signal: null }
+            index += 1
+            const closeListeners: unknown[] = []
+            queueMicrotask(() => {
+              for (const listener of closeListeners) {
+                listener(next.code, next.signal)
+              }
+            })
+            return {
+              pid: 4,
+              stderr: { on: () => undefined },
+              on: (event, listener) => {
+                if (event === 'close') {
+                  closeListeners.push(listener)
+                }
+              }
+            }
           }
         })
       )
     )
   )
-  same(portTrace, legacyTrace)
-  assert.equal(String(portTrace.find((row) => row[0] === 'output')?.[2]).includes('shot.png'), true)
+  const portFirst = runPort(ported.prepare('ffmpeg', '/library/clip.mkv', '/fixture/preview'))
+  await pause()
+  const portSecond = runPort(ported.prepare('ffmpeg', '/library/clip.mkv', '/fixture/preview'))
+  await pause()
+  assert.equal(portTrace.filter((row) => row[0] === 'execFile').length, 2)
+  same(
+    portTrace.filter((row) => row[0] === 'execFile').length,
+    legacyTrace.filter((row) => row[0] === 'execFile').length
+  )
+  release()
+  await Promise.allSettled([legacyFirst, legacySecond, portFirst, portSecond])
+})
+
+test('playable probe with no codecs is transcode', async () => {
+  const legacyTrace: unknown[] = []
+  const portTrace: unknown[] = []
+  const legacy = playableLoader('linux', { stdout: '\n', closes: [] }, legacyTrace)
+  const codecs = await legacy.probeMediaCodecs('ffprobe', '/library/clip.mkv')
+  const probed = await runPort(
+    PlayableMedia.pipe(
+      Effect.flatMap((media) => media.probe('ffprobe', '/library/clip.mkv')),
+      Effect.provide(
+        playableLayer({
+          platform: 'linux',
+          exists: () => false,
+          mkdir: () => undefined,
+          rename: () => undefined,
+          unlink: () => undefined,
+          stat: () => ({ mtimeMs: 5, size: 9 }),
+          backgroundChildSpawnOptions: () => ({ detached: true }),
+          lowerChildPriority: () => undefined,
+          execFile: (command, args) => {
+            portTrace.push(['execFile', command, [...args]])
+            return Promise.resolve({ stdout: '\n' })
+          },
+          spawn: () => ({ pid: 4, stderr: { on: () => undefined }, on: () => undefined })
+        })
+      )
+    )
+  )
+  same({ audio: codecs.audio ?? null, video: codecs.video ?? null }, { audio: null, video: null })
+  same(
+    portTrace.filter((row) => row[0] === 'execFile'),
+    legacyTrace.filter((row) => row[0] === 'execFile')
+  )
+  assert.equal(probed.mode, 'transcode')
+  assert.equal(probed.playablePath, '/library/clip.mkv')
+})
+
+test('playable empty file is unusable', async () => {
+  const empty = await runPlayable(
+    '/library/clip.mkv',
+    'linux',
+    'mpeg2video,video,\nac3,audio,\n',
+    [{ code: 0, signal: null, stderr: Buffer.alloc(0) }],
+    { exists: () => true, stat: () => ({ mtimeMs: 5, size: 0 }) }
+  )
+  assert.equal(messageOf(empty.error), 'ffmpeg produced an empty preview file')
   assert.equal(
-    String(portTrace.find((row) => row[0] === 'mkdtemp')?.[1]).endsWith('vidbee-pdf-'),
+    empty.trace.some((row) => row[0] === 'spawn'),
     true
   )
-  assert.equal(portTrace.find((row) => row[0] === 'partition')?.[1], 'vidbee-pdf-vidbee-pdf-dir')
-  assert.deepEqual(portTrace.find((row) => row[0] === 'rm')?.slice(1), [
-    '/fixture/tmp/vidbee-pdf-dir',
-    { recursive: true, force: true }
-  ])
+})
+
+let exportTimeoutGate = Promise.resolve()
+const withExportTimeout = async (run) => {
+  const previous = exportTimeoutGate
+  let release = () => undefined
+  exportTimeoutGate = new Promise((resolve) => {
+    release = resolve
+  })
+  await previous
+  const delays: unknown[] = []
+  const original = AbortSignal.timeout
+  AbortSignal.timeout = (milliseconds) => {
+    delays.push(milliseconds)
+    return original.call(AbortSignal, milliseconds)
+  }
+  try {
+    return await run(delays)
+  } finally {
+    AbortSignal.timeout = original
+    release()
+  }
+}
+
+test('export bytes, mkdtemp, partition and rm match a nonempty store', async () => {
+  await withExportTimeout(async (delays) => {
+    const artifact = { name: 'shot.png' }
+    const legacyTrace: unknown[] = []
+    const portTrace: unknown[] = []
+    const html = new Map()
+    const load = sourceLoader({
+      $require: (id, filename) => {
+        if (!String(filename).endsWith('markdown-export.ts')) {
+          return undefined
+        }
+        if (id === 'electron') {
+          return {
+            BrowserWindow: class {
+              constructor(options) {
+                legacyTrace.push(['partition', options.webPreferences.partition])
+              }
+              isDestroyed() {
+                return false
+              }
+              destroy() {}
+              webContents = { setWindowOpenHandler() {} }
+            }
+          }
+        }
+        if (id === './agent-chat-store') {
+          return { getAgentChatStore: () => ({ get: () => ({ artifacts: [artifact] }) }) }
+        }
+        if (id === './agent-media') {
+          return { readAgentArtifactImage: async () => new Uint8Array() }
+        }
+        if (id === '../../compatibility/shared/agent-markdown') {
+          return {
+            embedArtifactImages: async (markdown, artifacts) =>
+              `${markdown}\n${artifacts[0]?.name ?? ''}`
+          }
+        }
+        if (id === './markdown-pdf') {
+          return {
+            markdownToPrintableHtml: (markdown) => markdown,
+            printHtmlToPdf: async (htmlPath, createWindow) => {
+              createWindow()
+              return Buffer.from(html.get(htmlPath) ?? '')
+            }
+          }
+        }
+        if (id === 'node:fs/promises') {
+          return {
+            mkdtemp: async (prefix) => {
+              legacyTrace.push(['mkdtemp', prefix])
+              return `${prefix}dir`
+            },
+            rm: async (directory, options) => {
+              legacyTrace.push(['rm', directory, options])
+            },
+            writeFile: async (file, bytes, options) => {
+              if (typeof options === 'string' || options === undefined) {
+                html.set(file, String(bytes))
+                legacyTrace.push(['html', file, String(bytes)])
+                return
+              }
+              legacyTrace.push(['output', file, Buffer.from(bytes).toString('utf8'), options.flag])
+            }
+          }
+        }
+        if (id === 'node:os') {
+          return { tmpdir: () => '/fixture/tmp' }
+        }
+        return undefined
+      }
+    })
+    const legacy = load('apps/desktop/src/main/lib/markdown-export.ts')
+    await legacy.writeMarkdownPdf(
+      '/fixture/out.pdf',
+      { markdown: 'Body', threadId: 'thread-1' },
+      undefined,
+      true
+    )
+    const stored = new Map()
+    await runPort(
+      DesktopExport.pipe(
+        Effect.flatMap((service) =>
+          service.writePdf('/fixture/out.pdf', { markdown: 'Body', threadId: 'thread-1' })
+        ),
+        Effect.provide(
+          exportLayer({
+            embed: async (markdown, artifacts) => `${markdown}\n${artifacts[0]?.name ?? ''}`,
+            loadArtifacts: async () => [{ name: 'shot.png' }],
+            renderHtml: (markdown) => markdown,
+            tmpdir: () => '/fixture/tmp',
+            mkdtemp: async (prefix) => {
+              portTrace.push(['mkdtemp', prefix])
+              return `${prefix}dir`
+            },
+            writeHtml: async (file, contents) => {
+              stored.set(file, contents)
+              portTrace.push(['html', file, contents])
+            },
+            printPdf: async (htmlPath, options) => {
+              portTrace.push(['partition', options.partition])
+              return new TextEncoder().encode(stored.get(htmlPath) ?? '')
+            },
+            rm: async (directory, options) => {
+              portTrace.push(['rm', directory, options])
+            },
+            writeFile: async (file, bytes, flag) => {
+              portTrace.push(['output', file, new TextDecoder().decode(bytes), flag])
+            }
+          })
+        )
+      )
+    )
+    same(portTrace, legacyTrace)
+    assert.equal(
+      String(portTrace.find((row) => row[0] === 'output')?.[2]).includes('shot.png'),
+      true
+    )
+    assert.equal(
+      String(portTrace.find((row) => row[0] === 'mkdtemp')?.[1]).endsWith('vidbee-pdf-'),
+      true
+    )
+    assert.equal(portTrace.find((row) => row[0] === 'partition')?.[1], 'vidbee-pdf-vidbee-pdf-dir')
+    assert.deepEqual(portTrace.find((row) => row[0] === 'rm')?.slice(1), [
+      '/fixture/tmp/vidbee-pdf-dir',
+      { recursive: true, force: true }
+    ])
+    same(delays, [60_000, 60_000])
+  })
+})
+
+test('export aborts before embed and keeps the 60s timeout', async () => {
+  const reason = new Error('stopped')
+  const controller = new AbortController()
+  controller.abort(reason)
+  const legacyEmbeds: unknown[] = []
+  const portEmbeds: unknown[] = []
+  await withExportTimeout(async (delays) => {
+    const load = sourceLoader({
+      $require: (id, filename) => {
+        if (!String(filename).endsWith('markdown-export.ts')) {
+          return undefined
+        }
+        if (id === 'electron') {
+          return {
+            BrowserWindow: class {
+              isDestroyed() {
+                return false
+              }
+              destroy() {}
+            }
+          }
+        }
+        if (id === './agent-chat-store') {
+          return {
+            getAgentChatStore: () => ({
+              get: () => {
+                legacyEmbeds.push('load')
+                return { artifacts: [{ name: 'shot.png' }] }
+              }
+            })
+          }
+        }
+        if (id === './agent-media') {
+          return { readAgentArtifactImage: async () => new Uint8Array() }
+        }
+        if (id === '../../compatibility/shared/agent-markdown') {
+          return {
+            embedArtifactImages: async () => {
+              legacyEmbeds.push('embed')
+              return 'embedded'
+            }
+          }
+        }
+        if (id === './markdown-pdf') {
+          return {
+            markdownToPrintableHtml: (markdown) => markdown,
+            printHtmlToPdf: async () => Buffer.from('')
+          }
+        }
+        if (id === 'node:fs/promises') {
+          return {
+            mkdtemp: async (prefix) => `${prefix}dir`,
+            rm: async () => undefined,
+            writeFile: async () => undefined
+          }
+        }
+        if (id === 'node:os') {
+          return { tmpdir: () => '/fixture/tmp' }
+        }
+        return undefined
+      }
+    })
+    const legacy = load('apps/desktop/src/main/lib/markdown-export.ts')
+    await assert.rejects(
+      () =>
+        legacy.writeMarkdownPdf(
+          '/fixture/out.pdf',
+          { markdown: 'Body', threadId: 'thread-1' },
+          controller.signal,
+          true
+        ),
+      (error) => error === reason
+    )
+    const portExit = await runPort(
+      Effect.exit(
+        DesktopExport.pipe(
+          Effect.flatMap((service) =>
+            service.writePdf(
+              '/fixture/out.pdf',
+              { markdown: 'Body', threadId: 'thread-1' },
+              controller.signal
+            )
+          ),
+          Effect.provide(
+            exportLayer({
+              embed: async () => {
+                portEmbeds.push('embed')
+                return 'embedded'
+              },
+              loadArtifacts: async () => {
+                portEmbeds.push('load')
+                return [{ name: 'shot.png' }]
+              },
+              renderHtml: (markdown) => markdown,
+              tmpdir: () => '/fixture/tmp',
+              mkdtemp: async (prefix) => `${prefix}dir`,
+              writeHtml: async () => undefined,
+              printPdf: async () => new Uint8Array(),
+              rm: async () => undefined,
+              writeFile: async () => undefined
+            })
+          )
+        )
+      )
+    )
+    assert.equal(thrownOf(portExit), reason)
+    same(portEmbeds, legacyEmbeds)
+    same(portEmbeds, [])
+    same(delays, [60_000, 60_000])
+  })
 })
 
 const loadFiles = (platform, electron, logs) => {
@@ -1217,4 +1825,285 @@ test('files external open, clipboard payloads and non-darwin share match the leg
       same(read, [])
     }
   }
+})
+
+const mediaFilesHost = (overrides) => ({
+  platform: 'linux',
+  portableDir: null,
+  homedir: () => '/fixture/home',
+  xdgDownload: () => '/fixture/downloads',
+  clipboardRead: () => '',
+  fileUrlToPath: (url) => url,
+  showOpen: async () => ({ canceled: true, filePaths: [] }),
+  showSave: async () => ({ canceled: true }),
+  focused: () => false,
+  stat: async () => ({ isFile: () => true, isDirectory: () => false }),
+  writeText: async () => undefined,
+  writeBytes: async () => undefined,
+  readSample: async () => new Uint8Array(),
+  unlink: async () => undefined,
+  rmdir: async () => undefined,
+  readdir: async () => [],
+  openPath: async () => '',
+  openExternal: async () => undefined,
+  reveal: () => undefined,
+  isWebUrl: (url) => String(url).startsWith('https:'),
+  execFile: async () => undefined,
+  logWarn: () => undefined,
+  logError: () => undefined,
+  toFileUrl: (filePath) => pathToFileURL(filePath).toString(),
+  writeClipboard: () => undefined,
+  share: async () => true,
+  notify: () => ({ supported: true, onClick: () => undefined, show: () => undefined }),
+  trace: () => undefined,
+  embedMarkdown: async (content) => content,
+  attributeMarkdown: (content) => content,
+  sourceMarkdown: (content) => content,
+  writePdf: async () => undefined,
+  captureShare: async () => [],
+  saveShareParts: async () => ({ path: '/fixture/parts', count: 0 }),
+  ...overrides
+})
+
+test('non-darwin mac files settings returns false', async () => {
+  const legacyOpens: unknown[] = []
+  const portOpens: unknown[] = []
+  const legacyLogs: unknown[] = []
+  const portLogs: unknown[] = []
+  const electron = {
+    shell: {
+      openExternal: async (url) => {
+        legacyOpens.push(url)
+      }
+    },
+    clipboard: {},
+    Notification: { isSupported: () => false },
+    ShareMenu: class {},
+    BrowserWindow: {},
+    dialog: {}
+  }
+  const legacyModule = loadFiles('linux', electron, legacyLogs)
+  const legacy = await new legacyModule.FileSystemService().openMacFilesAndFoldersSettings({})
+  const ported = await runPort(
+    Files.pipe(
+      Effect.flatMap((files) => files.openMacFilesAndFoldersSettings),
+      Effect.provide(
+        filesLayer(
+          mediaFilesHost({
+            platform: 'linux',
+            openExternal: async (url) => {
+              portOpens.push(url)
+            },
+            logError: (message, error) => portLogs.push([message, error])
+          })
+        )
+      )
+    )
+  )
+  assert.equal(ported, legacy)
+  assert.equal(ported, false)
+  same(portOpens, legacyOpens)
+  same(portOpens, [])
+  same(portLogs, legacyLogs)
+})
+
+test('darwin mac files settings tries both urls and logs the legacy failure', async () => {
+  const first = new Error('first settings url failed')
+  const legacyOpens: unknown[] = []
+  const portOpens: unknown[] = []
+  const legacyLogs: unknown[] = []
+  const portLogs: unknown[] = []
+  let attempt = 0
+  const electron = {
+    shell: {
+      openExternal: async (url) => {
+        legacyOpens.push(url)
+        attempt += 1
+        if (attempt === 1) {
+          throw first
+        }
+      }
+    },
+    clipboard: {},
+    Notification: { isSupported: () => false },
+    ShareMenu: class {},
+    BrowserWindow: {},
+    dialog: {}
+  }
+  const openedModule = loadFiles('darwin', electron, legacyLogs)
+  const opened = await new openedModule.FileSystemService().openMacFilesAndFoldersSettings({})
+  let portAttempt = 0
+  const portOpened = await runPort(
+    Files.pipe(
+      Effect.flatMap((files) => files.openMacFilesAndFoldersSettings),
+      Effect.provide(
+        filesLayer(
+          mediaFilesHost({
+            platform: 'darwin',
+            openExternal: async (url) => {
+              portOpens.push(url)
+              portAttempt += 1
+              if (portAttempt === 1) {
+                throw first
+              }
+            },
+            logError: (message, error) => portLogs.push([message, error ?? null])
+          })
+        )
+      )
+    )
+  )
+  assert.equal(portOpened, opened)
+  assert.equal(portOpened, true)
+  same(portOpens, legacyOpens)
+  same(portOpens, [
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders',
+    'x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders'
+  ])
+  same(portLogs, [])
+
+  const failedOpens: unknown[] = []
+  const failedLogs: unknown[] = []
+  const failedPortOpens: unknown[] = []
+  const failedPortLogs: unknown[] = []
+  const failing = {
+    shell: {
+      openExternal: async (url) => {
+        failedOpens.push(url)
+        throw first
+      }
+    },
+    clipboard: {},
+    Notification: { isSupported: () => false },
+    ShareMenu: class {},
+    BrowserWindow: {},
+    dialog: {}
+  }
+  const failedModule = loadFiles('darwin', failing, failedLogs)
+  const failed = await new failedModule.FileSystemService().openMacFilesAndFoldersSettings({})
+  const portFailed = await runPort(
+    Files.pipe(
+      Effect.flatMap((files) => files.openMacFilesAndFoldersSettings),
+      Effect.provide(
+        filesLayer(
+          mediaFilesHost({
+            platform: 'darwin',
+            openExternal: async (url) => {
+              failedPortOpens.push(url)
+              throw first
+            },
+            logError: (...args) => failedPortLogs.push(args)
+          })
+        )
+      )
+    )
+  )
+  assert.equal(portFailed, failed)
+  assert.equal(portFailed, false)
+  same(failedPortOpens, failedOpens)
+  same(failedPortLogs, failedLogs)
+  same(failedPortLogs, [['Failed to open Files & Folders settings']])
+})
+
+test('darwin share writes the legacy temp path', async () => {
+  const now = 1_700_000_000_000
+  const pid = 42
+  const legacyWrites: unknown[] = []
+  const legacyMenus: unknown[] = []
+  const load = sourceLoader({
+    $Date: class extends Date {
+      static now() {
+        return now
+      }
+    },
+    $process: new Proxy(process, {
+      get: (target, key) => {
+        if (key === 'platform') {
+          return 'darwin'
+        }
+        if (key === 'pid') {
+          return pid
+        }
+        const value = target[key]
+        return typeof value === 'function' ? value.bind(target) : value
+      }
+    }),
+    $require: (id, filename) => {
+      if (!String(filename).endsWith('file-system-service.ts')) {
+        return undefined
+      }
+      if (id === 'node:os') {
+        return { tmpdir: () => '/fixture/tmp' }
+      }
+      if (id === 'node:fs/promises') {
+        return {
+          writeFile: async (filePath, bytes) => {
+            legacyWrites.push([filePath, Buffer.from(bytes).toString('hex')])
+          },
+          stat: async () => ({ isFile: () => true, isDirectory: () => false })
+        }
+      }
+      if (id === 'electron') {
+        return {
+          ShareMenu: class {
+            constructor(options) {
+              legacyMenus.push(options)
+            }
+            popup(options) {
+              options.callback()
+            }
+          },
+          BrowserWindow: { getFocusedWindow: () => undefined },
+          shell: {},
+          clipboard: {},
+          Notification: { isSupported: () => false },
+          dialog: {}
+        }
+      }
+      if (id === 'electron-ipc-decorator') {
+        return { IpcService: class {}, IpcMethod: () => () => {} }
+      }
+      if (id === '@vidbee/ui/lib/url-kind') {
+        return { isBrowserOpenableUrl: () => false }
+      }
+      if (id === '../../utils/logger') {
+        return { scopedLoggers: { system: { warn() {}, error() {} } } }
+      }
+      if (id === '../legacy/Files.entry') {
+        return { bindFiles() {}, IpcMethod: () => () => {} }
+      }
+      if (id.startsWith('node:')) {
+        return undefined
+      }
+      return {}
+    }
+  })
+  const legacy = new (load(
+    'apps/desktop/src/main/ipc/services/file-system-service.ts'
+  ).FileSystemService)()
+  const bytes = Uint8Array.from([1, 2, 3])
+  const shared = await legacy.shareFile({}, { data: bytes.buffer, fileName: 'dir/a<b>.png' })
+  const portShares: unknown[] = []
+  const portShared = await runPort(
+    Files.pipe(
+      Effect.flatMap((files) => files.shareFile({ data: bytes, fileName: 'dir/a<b>.png' })),
+      Effect.provide(
+        filesLayer(
+          mediaFilesHost({
+            platform: 'darwin',
+            share: async (fileName, data) => {
+              portShares.push([fileName, Buffer.from(data).toString('hex')])
+              return true
+            }
+          })
+        )
+      )
+    )
+  )
+  const expectedPath = path.join('/fixture/tmp', `vidbee-share-${pid}-${now}-a_b_.png`)
+  assert.equal(shared, true)
+  assert.equal(portShared, shared)
+  same(legacyWrites, [[expectedPath, Buffer.from(bytes).toString('hex')]])
+  same(legacyMenus, [{ filePaths: [expectedPath] }])
+  same(portShares, [['a_b_.png', Buffer.from(bytes).toString('hex')]])
 })
