@@ -1,0 +1,259 @@
+import * as Digest from "effect/crypto/Digest";
+import * as Deferred from "effect/Deferred";
+import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
+import { dual } from "effect/Function";
+import * as HashSet from "effect/HashSet";
+import * as Layer from "effect/Layer";
+import * as MutableHashMap from "effect/MutableHashMap";
+import * as Option from "effect/Option";
+import * as Path from "effect/Path";
+import * as Str from "effect/String";
+import { makeLimiter } from "./Concurrency.layer.js";
+import { LocalPoster } from "./LocalPoster.service.js";
+import { tryHost } from "./MediaFiles.driver.js";
+import type { LocalPosterRequest } from "../../shared/Downloads.model.js";
+import type { MainFailure } from "./MainFailure.errors.js";
+
+/** Matches `APP_PROTOCOL_SCHEME` without importing the legacy constants module. */
+const APP_PROTOCOL_SCHEME = "vidbee://";
+const imageExtensions = HashSet.fromIterable([".jpg", ".jpeg", ".png", ".webp", ".gif", ".avif", ".bmp"]);
+const videoExtensions = HashSet.fromIterable([".mp4", ".mkv", ".webm", ".mov", ".m4v", ".avi", ".ts", ".flv"]);
+const posterWidth = 320;
+const videoSeekSeconds = 1;
+const posterTimeoutMs = 20_000;
+const maxConcurrentRenders = 2;
+
+/**
+ * Disk, ffmpeg and log used to render one poster. A failed render stays null.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PosterDisk {
+  readonly exec: (
+    binary: string,
+    args: ReadonlyArray<string>,
+    options: { readonly timeout: number; readonly windowsHide: boolean }
+  ) => Promise<number>;
+  readonly existsSync: (filePath: string) => boolean;
+  readonly ffmpeg: () => Promise<string>;
+  readonly logDebug: (error: unknown) => void;
+  readonly mkdirSync: (directory: string) => void;
+  readonly pid: number;
+  readonly readdir: (directory: string) => Promise<ReadonlyArray<string>>;
+  readonly rename: (from: string, to: string) => Promise<void>;
+  readonly rm: (filePath: string) => Promise<void>;
+  readonly stat: (filePath: string) => Promise<{
+    readonly isFile: () => boolean;
+    readonly mtimeMs: number;
+    readonly size: number;
+  }>;
+  readonly userDataPath: () => string;
+}
+
+const extensionOf = (paths: Path.Path, filePath: string): string => Str.toLowerCase(paths.extname(filePath));
+
+const isPosterSource = (paths: Path.Path, filePath: string): boolean =>
+  HashSet.has(imageExtensions, extensionOf(paths, filePath)) ||
+  HashSet.has(videoExtensions, extensionOf(paths, filePath));
+
+const isVideoSource = (paths: Path.Path, filePath: string): boolean =>
+  HashSet.has(videoExtensions, extensionOf(paths, filePath));
+
+/**
+ * ffmpeg arguments for one poster frame. A positive seek is placed before the input.
+ *
+ * **Example** (A one-second seek stays in the argument list)
+ *
+ * ```ts
+ * import { buildPosterArgs } from "./LocalPoster.layer.js"
+ * buildPosterArgs("/clip.mp4", "/poster.jpg", 1).includes("-ss") === true
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const buildPosterArgs: {
+  (target: string, seekSeconds?: number): (source: string) => ReadonlyArray<string>;
+  (source: string, target: string, seekSeconds?: number): ReadonlyArray<string>;
+} = dual(
+  (args) => args.length >= 2 && typeof args[1] === "string",
+  (source: string, target: string, seekSeconds = 0): ReadonlyArray<string> => [
+    "-hide_banner",
+    "-loglevel",
+    "error",
+    "-y",
+    ...(seekSeconds > 0 ? ["-ss", String(seekSeconds)] : []),
+    "-i",
+    source,
+    "-frames:v",
+    "1",
+    "-vf",
+    `scale='min(${posterWidth},iw)':-2`,
+    "-f",
+    "image2",
+    target,
+  ]
+);
+
+const posterSeekPlan = (paths: Path.Path, filePath: string): ReadonlyArray<number> =>
+  isVideoSource(paths, filePath) ? [videoSeekSeconds, 0] : [0];
+
+const appUrl = (paths: Path.Path, userData: string, filePath: string): string => {
+  const relativePath = Str.replace(/\\/g, "/")(paths.relative(userData, filePath));
+  return `${APP_PROTOCOL_SCHEME}${relativePath}`;
+};
+
+/**
+ * Local poster cache. A recognized missing file does not fall back to its directory.
+ *
+ * **Example** (The layer is a layer)
+ *
+ * ```ts
+ * import { layer } from "./LocalPoster.layer.js"
+ * import * as Layer from "effect/Layer"
+ * const disk = {
+ *   userDataPath: () => "/fixture",
+ *   existsSync: () => true,
+ *   mkdirSync: () => undefined,
+ *   stat: () => Promise.reject(new Error("missing")),
+ *   readdir: () => Promise.resolve([]),
+ *   rename: () => Promise.resolve(),
+ *   rm: () => Promise.resolve(),
+ *   ffmpeg: () => Promise.resolve("ffmpeg"),
+ *   exec: () => Promise.resolve(0),
+ *   pid: 1,
+ *   logDebug: () => undefined,
+ * }
+ * Layer.isLayer(layer(disk)) === true
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
+  const paths = yield* Path.Path;
+  const digest = yield* Digest.Digest;
+  let cacheDir: string | undefined;
+  const pending = MutableHashMap.empty<string, Deferred.Deferred<string | null>>();
+  const step = <A>(operation: string, run: () => Promise<A>) => tryHost(operation, run);
+  const ensureCacheDir = (): string => {
+    if (cacheDir !== undefined) return cacheDir;
+    const directory = paths.join(disk.userDataPath(), "thumbnails");
+    if (!disk.existsSync(directory)) disk.mkdirSync(directory);
+    cacheDir = directory;
+    return directory;
+  };
+  const firstMedia = Effect.fn("LocalPoster.firstMedia")(function* (
+    directory: string
+  ): Effect.fn.Return<string | null, MainFailure> {
+    const entries = yield* step("poster", () => disk.readdir(directory)).pipe(Effect.orElseSucceed(() => null));
+    if (entries === null) return null;
+    const names: Array<string> = [];
+    for (const entry of entries) {
+      if (!isPosterSource(paths, entry)) continue;
+      const info = yield* step("poster", () => disk.stat(paths.join(directory, entry))).pipe(
+        Effect.orElseSucceed(() => null)
+      );
+      if (info?.isFile() === true && info.size > 0) names.push(entry);
+    }
+    names.sort((left, right) => Str.localeCompare(right)(left));
+    const first = names[0];
+    return first === undefined ? null : paths.join(directory, first);
+  });
+  const resolveSource = Effect.fn("LocalPoster.resolve")(function* (
+    request: LocalPosterRequest
+  ): Effect.fn.Return<{ readonly key: string; readonly path: string } | null, MainFailure> {
+    let candidate: string | null = null;
+    if (request.filePath !== undefined && request.filePath !== null && isPosterSource(paths, request.filePath)) {
+      candidate = request.filePath;
+    } else if (request.directory !== undefined && request.directory !== null && Str.isNonEmpty(request.directory)) {
+      candidate = yield* firstMedia(request.directory);
+    }
+    if (candidate === null) return null;
+    const info = yield* step("poster", () => disk.stat(candidate)).pipe(Effect.orElseSucceed(() => null));
+    if (info === null || !(info.isFile() && info.size > 0)) return null;
+    const key = yield* digest.digestHex(
+      Digest.sha1,
+      new TextEncoder().encode(`${candidate}:${info.mtimeMs}:${info.size}`)
+    );
+    return { key, path: candidate };
+  });
+  const renderBody = Effect.fn("LocalPoster.renderBody")(function* (
+    sourcePath: string,
+    target: string,
+    temporary: string
+  ): Effect.fn.Return<string | null, MainFailure> {
+    const ffmpeg = yield* step("poster", () => disk.ffmpeg());
+    for (const seek of posterSeekPlan(paths, sourcePath)) {
+      const code = yield* step("poster", () =>
+        disk.exec(ffmpeg, buildPosterArgs(sourcePath, temporary, seek), {
+          timeout: posterTimeoutMs,
+          windowsHide: true,
+        })
+      ).pipe(Effect.orElseSucceed(() => -1));
+      if (code !== 0) continue;
+      const written = yield* step("poster", () => disk.stat(temporary)).pipe(Effect.orElseSucceed(() => null));
+      if (written?.isFile() === true && written.size > 0) {
+        yield* step("poster", () => disk.rename(temporary, target));
+        return appUrl(paths, disk.userDataPath(), target);
+      }
+    }
+    yield* step("poster", () => disk.rm(temporary)).pipe(Effect.ignore);
+    const posterMiss = null;
+    return posterMiss;
+  });
+  const render = Effect.fn("LocalPoster.render")(function* (
+    sourcePath: string,
+    target: string
+  ): Effect.fn.Return<string | null, MainFailure> {
+    const temporary = `${target}.${disk.pid}.tmp`;
+    const exit = yield* Effect.exit(renderBody(sourcePath, target, temporary));
+    if (Exit.isSuccess(exit)) return exit.value;
+    disk.logDebug(exit.cause);
+    yield* step("poster", () => disk.rm(temporary)).pipe(Effect.ignore);
+    return null;
+  });
+  const limiter = yield* makeLimiter(maxConcurrentRenders);
+  const pathFor = Effect.fn("LocalPoster.pathFor")(function* (
+    request: LocalPosterRequest
+  ): Effect.fn.Return<string | null, MainFailure> {
+    const source = yield* resolveSource(request);
+    if (source === null) return null;
+    const waiting = MutableHashMap.get(pending, source.key);
+    if (Option.isSome(waiting)) return yield* Deferred.await(waiting.value);
+    const deferred = yield* Deferred.make<string | null>();
+    MutableHashMap.set(pending, source.key, deferred);
+    const target = paths.join(ensureCacheDir(), `poster-${source.key}.jpg`);
+    const existing = yield* step("poster", () => disk.stat(target)).pipe(Effect.orElseSucceed(() => null));
+    let value: string | null = null;
+    if (existing?.isFile() === true && existing.size > 0) {
+      value = appUrl(paths, disk.userDataPath(), target);
+    } else {
+      value = yield* limiter.run(render(source.path, target));
+    }
+    MutableHashMap.remove(pending, source.key);
+    yield* Deferred.succeed(deferred, value);
+    return value;
+  });
+  return LocalPoster.of({ pathFor });
+});
+
+/**
+ * Local poster layer. A recognized missing file stays missing and a cached poster short-circuits.
+ *
+ * **Example** (The layer is a layer)
+ *
+ * ```ts
+ * import { layer, type PosterDisk } from "./LocalPoster.layer.js"
+ * import * as Layer from "effect/Layer"
+ * declare const disk: PosterDisk
+ * Layer.isLayer(layer(disk)) === true
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+export const layer = (disk: PosterDisk) =>
+  Layer.effect(LocalPoster, make(disk)).pipe(Layer.provide(Path.layer), Layer.provide(Digest.layerWebCrypto));

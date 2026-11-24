@@ -35555,6 +35555,139 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/CancelledParts.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Concurrency.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopExport.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Files.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalPoster.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MediaFiles.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Player.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PosterProcess.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Thumbnail.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailCache.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailHttp.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/files-media-native.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F native file, thumbnail, player and export proofs.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Files.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Player.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Thumbnail.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/player-host.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/files-media-legacy.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F legacy parity for cancellation order, poster arguments and printable export HTML.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/files-media-differential.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F differential between the strict layers and the characterized legacy modules.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/BrowserCookieFiles.driver.ts",
       "package": "vidbee",
       "classification": "active",

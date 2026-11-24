@@ -42,7 +42,7 @@ export function sourceLoader(overrides = {}) {
     console: overrides.$console ?? console, Buffer, TextDecoder, TextEncoder, URL, navigator: overrides.$navigator,
     Date: overrides.$Date ?? Date, Intl: overrides.$Intl ?? Intl, __glob: overrides.$glob, AbortController,
     fetch: overrides.$fetch, process: overrides.$process ?? process, window: overrides.$window,
-    queueMicrotask, setTimeout: overrides.$setTimeout ?? setTimeout, clearTimeout, setInterval, clearInterval })
+    queueMicrotask, setTimeout: overrides.$setTimeout ?? setTimeout, clearTimeout, setInterval, clearInterval, AbortSignal, AbortController: overrides.$AbortController ?? AbortController })
   // Public characterization entry requests keep their legacy API contract while
   // production imports resolve the strict implementation at the original path.
   function load(relative, dependency = false) {
@@ -83,6 +83,16 @@ export function sourceLoader(overrides = {}) {
         }}}
       }
       if (Object.hasOwn(overrides, id)) return overrides[id]
+      // Lane F moved the dialog-filter import to LocalMediaDialog.model. Characterization
+      // cases still stub the former specifier. Honor that stub only when it is present.
+      if (
+        (id === '../../lib/LocalMediaDialog.model' || id === '../../lib/LocalMediaDialog.model.js') &&
+        Object.hasOwn(overrides, '../../lib/import-local-media')
+      ) {
+        const forwarded = overrides['../../lib/import-local-media']
+        overrides.$onDialogModule?.(forwarded)
+        return forwarded
+      }
       if (filename.includes('/main/lib/legacy/') && id === '@vidbee/task-queue-legacy/runtime') return load('packages/task-queue-legacy/src/bridge/runtime.ts', true)
       if (filename.includes('/main/lib/legacy/')) {
         const former = id.replace(/\.compatibility$/, '').replace(/^\.\.\/\.\.\//, '../').replace(/^\.\.\/(?!utils\/)/, './')
@@ -127,6 +137,16 @@ export function sourceLoader(overrides = {}) {
         if (injected !== undefined) return {startFoundationTransport:()=>{}, registerFoundationWindow:()=>{},publishFoundationKernel:()=>{}}
       }
 
+      // Lane F registers historical channels from ipc/legacy entries. Cases that
+      // stub the decorator and omit ipcMain never installed handlers; keep that.
+      if (
+        filename.includes('/main/ipc/legacy/') &&
+        (id === '../../legacy/registrar' || id === '../../legacy/registrar.js') &&
+        !overrides.electron?.ipcMain &&
+        overrides['electron-ipc-decorator']
+      ) {
+        return { registerLegacy: () => {} }
+      }
       if (filename.includes('/main/legacy/')) {
         if (id === './registrar' && !overrides.electron?.ipcMain && overrides['electron-ipc-decorator']) return {registerLegacy:()=>{}}
 

@@ -185,7 +185,18 @@
     "src/shared/utils/download-file.ts",
     "src/shared/utils/native-playable.ts",
     "src/shared/utils/pending-download.ts",
-    "src/shared/utils/video-info-metadata.ts"
+    "src/shared/utils/video-info-metadata.ts",
+    "src/main/lib/Concurrency.layer.ts",
+    "src/main/lib/DesktopExport.layer.ts",
+    "src/main/lib/Files.layer.ts",
+    "src/main/lib/LocalPoster.layer.ts",
+    "src/main/lib/MediaFiles.driver.ts",
+    "src/main/lib/PlayableMedia.layer.ts",
+    "src/main/lib/Player.layer.ts",
+    "src/main/lib/PosterProcess.driver.ts",
+    "src/main/lib/Thumbnail.layer.ts",
+    "src/main/lib/ThumbnailCache.layer.ts",
+    "src/main/lib/ThumbnailHttp.driver.ts"
   ],
   "include": [],
   "compilerOptions": {

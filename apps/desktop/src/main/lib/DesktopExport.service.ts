@@ -36,6 +36,7 @@ export class DesktopExport extends Context.Service<
         readonly thinkingLabel?: string;
         readonly source?: ExportVideoSource;
         readonly artifacts?: ReadonlyArray<AgentArtifact>;
+        readonly overwrite?: boolean;
       },
       signal?: AbortSignal
     ) => Effect.Effect<void, MainFailure>;

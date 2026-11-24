@@ -194,7 +194,19 @@
     "src/main/lib/VideoLibrary.service.ts",
     "test/desktop-power-save.spec.ts",
     "test/cookies-capture.spec.ts",
-    "test/downloads-contract-census.spec.ts"
+    "test/downloads-contract-census.spec.ts",
+    "src/main/lib/Concurrency.layer.ts",
+    "src/main/lib/DesktopExport.layer.ts",
+    "src/main/lib/Files.layer.ts",
+    "src/main/lib/LocalPoster.layer.ts",
+    "src/main/lib/MediaFiles.driver.ts",
+    "src/main/lib/PlayableMedia.layer.ts",
+    "src/main/lib/Player.layer.ts",
+    "src/main/lib/PosterProcess.driver.ts",
+    "src/main/lib/Thumbnail.layer.ts",
+    "src/main/lib/ThumbnailCache.layer.ts",
+    "src/main/lib/ThumbnailHttp.driver.ts",
+    "src/shared/utils/native-playable.ts"
   ],
   "include": [],
   "compilerOptions": {

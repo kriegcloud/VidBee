@@ -6,9 +6,9 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
 import { BrowserWindow, clipboard, dialog, Notification, ShareMenu, shell } from 'electron'
-import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
+import { type IpcContext, IpcService } from 'electron-ipc-decorator'
 import type { ShareCardPayload } from '../../../compatibility/shared/types/share-card'
-import { mediaFileDialogFilters } from '../../lib/import-local-media'
+import { mediaFileDialogFilters } from '../../lib/LocalMediaDialog.model'
 import { markdownWithEmbeddedImages, writeMarkdownPdf } from '../../lib/markdown-export'
 import {
   type ExportVideoSource,
@@ -19,12 +19,12 @@ import { captureShareCardPages } from '../../lib/share-capture-window'
 import { saveSplitShareImageFiles } from '../../lib/share-image-split'
 import { getPortableDownloadsPath, isPortableMode } from '../../portable'
 import { scopedLoggers } from '../../utils/logger'
+import { bindFiles, IpcMethod } from '../legacy/Files.entry'
 
 const execFileAsync = promisify(execFile)
 
 class FileSystemService extends IpcService {
   static readonly groupName = 'fs'
-
   /**
    * Read file paths currently on the system clipboard (Finder / Explorer copy).
    */
@@ -89,7 +89,7 @@ class FileSystemService extends IpcService {
   @IpcMethod()
   async selectMediaFiles(_context: IpcContext): Promise<string[]> {
     const options = {
-      filters: mediaFileDialogFilters(),
+      filters: [...mediaFileDialogFilters()],
       properties: ['openFile', 'multiSelections'] as Array<'openFile' | 'multiSelections'>
     }
     const window = BrowserWindow.getFocusedWindow()
@@ -727,6 +727,11 @@ class FileSystemService extends IpcService {
       scopedLoggers.system.error('Failed to delete file:', error)
       return false
     }
+  }
+
+  constructor() {
+    super()
+    bindFiles(this)
   }
 }
 

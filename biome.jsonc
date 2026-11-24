@@ -226,6 +226,18 @@
       "apps/desktop/src/shared/utils/native-playable.ts",
       "apps/desktop/src/shared/utils/pending-download.ts",
       "apps/desktop/src/shared/utils/video-info-metadata.ts",
+      "apps/desktop/src/main/lib/Concurrency.layer.ts",
+      "apps/desktop/src/main/lib/DesktopExport.layer.ts",
+      "apps/desktop/src/main/lib/Files.layer.ts",
+      "apps/desktop/src/main/lib/LocalPoster.layer.ts",
+      "apps/desktop/src/main/lib/MediaFiles.driver.ts",
+      "apps/desktop/src/main/lib/PlayableMedia.layer.ts",
+      "apps/desktop/src/main/lib/Player.layer.ts",
+      "apps/desktop/src/main/lib/PosterProcess.driver.ts",
+      "apps/desktop/src/main/lib/Thumbnail.layer.ts",
+      "apps/desktop/src/main/lib/ThumbnailCache.layer.ts",
+      "apps/desktop/src/main/lib/ThumbnailHttp.driver.ts",
+      "apps/desktop/test/files-media-native.spec.ts",
       "!packages/logger/src/script.mjs"
     ]
   },

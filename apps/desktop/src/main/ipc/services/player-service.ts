@@ -1,12 +1,12 @@
 import type { AppIconMenuState } from '@shared/app-icon-menu'
-import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
+import { type IpcContext, IpcService } from 'electron-ipc-decorator'
 import type { PlayerAttachInput, PlayerAttachResult } from '../../../shared/types/player'
 import { setAppIconMenuState } from '../../lib/app-icon-menu'
 import { getPlayerHost } from '../../lib/player-host'
+import { bindPlayer, IpcMethod } from '../legacy/Player.entry'
 
 class PlayerService extends IpcService {
   static readonly groupName = 'player'
-
   /**
    * Prepare a Chromium-playable local file for the in-page player.
    */
@@ -29,6 +29,11 @@ class PlayerService extends IpcService {
   @IpcMethod()
   syncIconMenu(_context: IpcContext, state: AppIconMenuState): void {
     setAppIconMenuState(state)
+  }
+
+  constructor() {
+    super()
+    bindPlayer(this)
   }
 }
 
