@@ -1,3 +1,4 @@
+import { useTranscriptPlaybackCues as useTranscriptPlaybackCuesStrict } from '@renderer/hooks/use-transcript-playback-cues'
 import { ipcServices } from '@renderer/lib/ipc'
 import {
   bindPlaybackCueSyncPorts,
@@ -17,3 +18,19 @@ export const bindPlaybackCueSyncClients = (ports?: PlaybackCueSyncPorts): void =
 }
 
 export { releasePlaybackCueSyncPorts }
+
+let productionCuePortsBound = false
+
+const ensurePlaybackCueSyncClients = (): void => {
+  if (productionCuePortsBound) {
+    return
+  }
+  bindPlaybackCueSyncClients()
+  productionCuePortsBound = true
+}
+
+/** Production hook: IPC cue sync at the call site. */
+export const useTranscriptPlaybackCues = (): ReturnType<typeof useTranscriptPlaybackCuesStrict> => {
+  ensurePlaybackCueSyncClients()
+  return useTranscriptPlaybackCuesStrict()
+}

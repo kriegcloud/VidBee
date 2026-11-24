@@ -5064,6 +5064,24 @@
       "partition": "legacy",
       "capability": "9.3-transcription",
       "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback-hooks.spec.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback-ui.spec.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/transcript-playback-bundle.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
     }
   ],
   "renames": []

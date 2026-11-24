@@ -9,7 +9,8 @@ import {
 import {
   bindTranscriptMediaPlayerClients,
   releaseTranscriptMediaPlayerClients,
-  type TranscriptMediaPlayerClients
+  type TranscriptMediaPlayerClients,
+  useTranscriptMediaPlayer as useTranscriptMediaPlayerStrict
 } from './use-transcript-media-player'
 
 const ipcPorts = (): TranscriptMediaPlayerPorts => ({
@@ -56,3 +57,21 @@ export const bindTranscriptMediaPlayerClientsFromIpc = (
 }
 
 export { releaseTranscriptMediaPlayerClients }
+
+let productionMediaClientsBound = false
+
+const ensureTranscriptMediaPlayerClientsFromIpc = (): void => {
+  if (productionMediaClientsBound) {
+    return
+  }
+  bindTranscriptMediaPlayerClientsFromIpc()
+  productionMediaClientsBound = true
+}
+
+/** Production hook: IPC-backed media preparation at the call site. */
+export const useTranscriptMediaPlayer = (
+  input: Parameters<typeof useTranscriptMediaPlayerStrict>[0]
+): ReturnType<typeof useTranscriptMediaPlayerStrict> => {
+  ensureTranscriptMediaPlayerClientsFromIpc()
+  return useTranscriptMediaPlayerStrict(input)
+}

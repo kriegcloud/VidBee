@@ -10,15 +10,8 @@ import { isShareCaptureHash } from '../../compatibility/shared/types/share-card'
 import App from './App'
 import { ShareCapturePage } from './pages/ShareCapture'
 import './i18n'
-import { bindTranscriptMediaPlayerClientsFromIpc } from './hooks/transcript-media-player-clients'
-import { bindTranscriptPlaybackPositionClients } from './hooks/transcript-playback-position.clients'
 import i18n from './i18n'
 import { logger } from './lib/logger'
-import { bindPlaybackCueSyncClients } from './store/transcript-playback-cues.clients'
-
-bindTranscriptMediaPlayerClientsFromIpc()
-bindPlaybackCueSyncClients()
-bindTranscriptPlaybackPositionClients()
 
 /** Effect logging runner for document-owned work. */
 export const rendererLogging = getDesktopDocument().runtime

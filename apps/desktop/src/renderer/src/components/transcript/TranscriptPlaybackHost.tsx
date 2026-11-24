@@ -1,9 +1,8 @@
 import { TranscriptVideoJsPlayer } from '@renderer/components/transcript/TranscriptVideoJsPlayer'
 import './transcript-player.css'
+import { useTranscriptMediaPlayer } from '@renderer/hooks/transcript-media-player-clients'
+import { useTranscriptPlaybackPosition } from '@renderer/hooks/transcript-playback-position.clients'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
-import { useTranscriptMediaPlayer } from '@renderer/hooks/use-transcript-media-player'
-import { useTranscriptPlaybackCues } from '@renderer/hooks/use-transcript-playback-cues'
-import { useTranscriptPlaybackPosition } from '@renderer/hooks/use-transcript-playback-position'
 import { toLocalFileSrc } from '@renderer/lib/local-file-src'
 import {
   attachPlaybackPlayer,
@@ -42,6 +41,7 @@ import {
   shouldPublishPlaybackClock,
   takePlaybackSessionAtom
 } from '@renderer/store/transcript-playback'
+import { useTranscriptPlaybackCues } from '@renderer/store/transcript-playback-cues.clients'
 import {
   finishPlaybackPlaylistItemAtom,
   playbackPlaylistAtom,

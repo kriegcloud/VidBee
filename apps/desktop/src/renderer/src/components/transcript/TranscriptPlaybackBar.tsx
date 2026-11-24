@@ -1,6 +1,5 @@
 import { TranscriptPlaybackBarView } from '@renderer/components/transcript/TranscriptPlaybackBarView'
 import { TranscriptPlaylistPopover } from '@renderer/components/transcript/TranscriptPlaylistPopover'
-import { useTranscriptPlaybackCues } from '@renderer/hooks/use-transcript-playback-cues'
 import { prefersReducedMotion } from '@renderer/lib/transcript-follow'
 import { segmentAtTime } from '@renderer/lib/transcript-index'
 import {
@@ -24,6 +23,7 @@ import {
   playbackSessionAtom,
   playbackVolumeAtom
 } from '@renderer/store/transcript-playback'
+import { useTranscriptPlaybackCues } from '@renderer/store/transcript-playback-cues.clients'
 import { playbackPlaylistAtom } from '@renderer/store/transcript-playlist'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom } from 'jotai'

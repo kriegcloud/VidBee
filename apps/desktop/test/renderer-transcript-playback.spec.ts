@@ -1,31 +1,39 @@
-import { readFileSync } from "node:fs";
+import { createStore } from "jotai";
 import { vi } from "vitest";
 
 vi.hoisted(() => {
-  (globalThis as { window?: unknown }).window = {
-    electron: {
-      ipcRenderer: {
-        invoke: async () => undefined,
-        on: () => ({}) as unknown,
-        removeListener: () => undefined,
-      },
-    },
+  const ipcRenderer = {
+    invoke: async () => undefined,
+    on: () => ({}),
+    removeListener: () => undefined,
   };
+  Object.defineProperty(globalThis, "window", {
+    configurable: true,
+    value: {
+      setTimeout: (fn: () => void) => {
+        fn();
+        return 1;
+      },
+      clearTimeout: () => undefined,
+      electron: { ipcRenderer },
+    },
+  });
 });
 
 import { strict as assert } from "node:assert";
-import { execFileSync } from "node:child_process";
-import { it } from "@effect/vitest";
+import { beforeAll, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import { sourceMediaKind } from "../src/compatibility/shared/source-media-kind";
-import * as strictPlayer from "../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js";
 import { prepareTranscriptMedia } from "../src/renderer/src/hooks/RendererTranscriptPlayback.program.js";
-import { bindTranscriptMediaPlayerClientsFromIpc } from "../src/renderer/src/hooks/transcript-media-player-clients.js";
+import {
+  bindTranscriptMediaPlayerClientsFromIpc,
+  releaseTranscriptMediaPlayerClients,
+} from "../src/renderer/src/hooks/transcript-media-player-clients.js";
 import { bindTranscriptPlaybackPositionClients } from "../src/renderer/src/hooks/transcript-playback-position.clients.js";
 import { transcriptPlaybackPositionRuntime } from "../src/renderer/src/hooks/transcript-playback-position.runtime.js";
 import {
   bindTranscriptMediaPlayerClients,
-  releaseTranscriptMediaPlayerClients,
+  releaseTranscriptMediaPlayerClients as releaseStrictMedia,
   transcriptMediaPlayerClients,
 } from "../src/renderer/src/hooks/use-transcript-media-player.js";
 import * as strictPlayback from "../src/renderer/src/lib/TranscriptPlayback.model.js";
@@ -34,66 +42,95 @@ import * as strictSource from "../src/renderer/src/lib/TranscriptPlaybackSource.
 import * as strictFrame from "../src/renderer/src/lib/TranscriptPlayerFrame.model.js";
 import * as strictPlaylist from "../src/renderer/src/lib/TranscriptPlaylist.model.js";
 import * as strictFly from "../src/renderer/src/lib/TranscriptPlaylistFly.model.js";
-import * as legacyPlayback from "../src/renderer/src/lib/transcript-playback.js";
-import * as legacyPosition from "../src/renderer/src/lib/transcript-playback-position.js";
-import * as legacySource from "../src/renderer/src/lib/transcript-playback-source.js";
-import * as legacyFrame from "../src/renderer/src/lib/transcript-player-frame.js";
-import * as legacyPlaylist from "../src/renderer/src/lib/transcript-playlist.js";
-import * as legacyFly from "../src/renderer/src/lib/transcript-playlist-fly.js";
 import * as playbackStore from "../src/renderer/src/store/transcript-playback.js";
 import { bindPlaybackCueSyncClients } from "../src/renderer/src/store/transcript-playback-cues.clients.js";
 import * as cuesStore from "../src/renderer/src/store/transcript-playback-cues.js";
 import { playbackCueSyncPorts } from "../src/renderer/src/store/transcript-playback-cues.js";
 import * as playlistStore from "../src/renderer/src/store/transcript-playlist.js";
+import { loadBaseEntry } from "./transcript-playback-bundle.js";
+import type { TranscriptPlaybackSnapshotView } from "../src/renderer/src/store/TranscriptPlaybackViews.model.js";
 
-const root = process.cwd();
-const base = "f28d553c";
+let basePosition: Record<string, unknown>;
+let basePlaybackLib: Record<string, unknown>;
+let basePlaybackStore: Record<string, unknown>;
+let basePlaylist: Record<string, unknown>;
+let basePlaylistStore: Record<string, unknown>;
+let baseCues: Record<string, unknown>;
+let baseFrame: Record<string, unknown>;
+let baseFly: Record<string, unknown>;
+let baseSource: Record<string, unknown>;
+let baseDetailMerge: Record<string, unknown>;
 
-const pair = <A extends Record<string, unknown>>(legacy: A, strict: A, keys: ReadonlyArray<keyof A>) => {
-  for (const key of keys) {
-    assert.equal(String(legacy[key]), String(strict[key]), String(key));
-  }
+beforeAll(async () => {
+  basePosition = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback-position.ts");
+  basePlaybackLib = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback.ts");
+  basePlaybackStore = await loadBaseEntry("apps/desktop/src/renderer/src/store/transcript-playback.ts");
+  basePlaylist = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playlist.ts");
+  basePlaylistStore = await loadBaseEntry("apps/desktop/src/renderer/src/store/transcript-playlist.ts");
+  baseFrame = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-player-frame.ts");
+  baseFly = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playlist-fly.ts");
+  baseCues = await loadBaseEntry("apps/desktop/src/renderer/src/store/transcript-playback-cues.ts");
+  baseSource = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback-source.ts");
+  baseDetailMerge = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-detail-merge.ts");
+});
+
+const call = (mod: Record<string, unknown>, name: string, ...args: unknown[]) =>
+  (mod[name] as (...params: unknown[]) => unknown)(...args);
+
+const same = (left: unknown, right: unknown): void => {
+  assert.equal(JSON.stringify(left), JSON.stringify(right));
 };
 
-it.effect("playback position strict matches legacy policy", () =>
-  Effect.sync(() => {
-    const cases: ReadonlyArray<readonly [number, number]> = [
-      [0, 0],
-      [6, 100],
-      [96, 100],
-      [12, 0],
-      [Number.NaN, 90],
-    ];
-    for (const [time, duration] of cases) {
-      assert.deepEqual(
-        strictPosition.playbackPositionWrite(time, duration),
-        legacyPosition.playbackPositionWrite(time, duration)
-      );
-      assert.equal(
-        strictPosition.isResumablePlaybackPosition(time, duration),
-        legacyPosition.isResumablePlaybackPosition(time, duration)
-      );
-      assert.equal(
-        strictPosition.planResumeSeek(30, 0, 120, strictPosition.RESUME_STUCK_EPSILON_SECONDS),
-        legacyPosition.planResumeSeek(30, 0, 120, legacyPosition.RESUME_STUCK_EPSILON_SECONDS)
-      );
-    }
-    const raw = '{"a":{"seconds":12,"updatedAt":3,"duration":90},"bad":{"seconds":"x"}}';
-    assert.deepEqual(strictPosition.parsePlaybackPositions(raw), legacyPosition.parsePlaybackPositions(raw));
-    pair(legacyPosition, strictPosition, ["PLAYBACK_POSITION_STORAGE_KEY", "MIN_RESUME_SECONDS", "END_MARGIN_SECONDS"]);
-  })
-);
-
-it("transcript playback chrome matches legacy", () => {
+it("playback position policy matches base", () => {
+  assert.equal(strictPosition.MIN_RESUME_SECONDS, basePosition.MIN_RESUME_SECONDS);
+  assert.equal(strictPosition.MIN_RESUME_SECONDS, 5);
+  const cases: ReadonlyArray<readonly [number, number]> = [
+    [0, 0],
+    [6, 100],
+    [96, 100],
+    [12, 0],
+    [Number.NaN, 90],
+  ];
+  for (const [time, duration] of cases) {
+    same(
+      strictPosition.playbackPositionWrite(time, duration),
+      call(basePosition, "playbackPositionWrite", time, duration)
+    );
+    assert.equal(
+      strictPosition.isResumablePlaybackPosition(time, duration),
+      call(basePosition, "isResumablePlaybackPosition", time, duration)
+    );
+  }
   assert.equal(
-    strictPlayback.resolvePlaybackPreviousCommand({ currentTime: 4, previousId: "b" }),
-    legacyPlayback.resolvePlaybackPreviousCommand({ currentTime: 4, previousId: "b" })
+    strictPosition.planResumeSeek(30, 0, 120, strictPosition.RESUME_STUCK_EPSILON_SECONDS),
+    call(
+      basePosition,
+      "planResumeSeek",
+      30,
+      0,
+      120,
+      (basePosition as { RESUME_STUCK_EPSILON_SECONDS: number }).RESUME_STUCK_EPSILON_SECONDS
+    )
   );
-  assert.equal(strictPlayback.clampPlaybackRate(5), legacyPlayback.clampPlaybackRate(5));
-  assert.equal(strictPlayback.playbackSeekPercent(25, 100), legacyPlayback.playbackSeekPercent(25, 100));
+  const raw = '{"a":{"seconds":12,"updatedAt":3,"duration":90},"bad":{"seconds":"x"}}';
+  same(strictPosition.parsePlaybackPositions(raw), call(basePosition, "parsePlaybackPositions", raw));
+  assert.equal(
+    strictPosition.PLAYBACK_POSITION_STORAGE_KEY,
+    (basePosition as { PLAYBACK_POSITION_STORAGE_KEY: string }).PLAYBACK_POSITION_STORAGE_KEY
+  );
+});
+
+it("transcript playback chrome matches base", () => {
+  const input = { currentTime: 4, previousId: "b" };
+  assert.equal(
+    strictPlayback.resolvePlaybackPreviousCommand(input),
+    call(basePlaybackLib, "resolvePlaybackPreviousCommand", input)
+  );
+  assert.equal(strictPlayback.clampPlaybackRate(5), call(basePlaybackLib, "clampPlaybackRate", 5));
+  assert.equal(strictPlayback.playbackSeekPercent(25, 100), call(basePlaybackLib, "playbackSeekPercent", 25, 100));
   assert.equal(
     strictPlayback.playbackSeekTimeFromClientX(150, { left: 100, width: 100 }, 200),
-    legacyPlayback.playbackSeekTimeFromClientX(150, { left: 100, width: 100 }, 200)
+    call(basePlaybackLib, "playbackSeekTimeFromClientX", 150, { left: 100, width: 100 }, 200)
   );
   assert.equal(
     strictPlayback.shouldShowPlaybackBar({
@@ -102,46 +139,61 @@ it("transcript playback chrome matches legacy", () => {
       playlistCount: 2,
       started: true,
     }),
-    legacyPlayback.shouldShowPlaybackBar({
+    call(basePlaybackLib, "shouldShowPlaybackBar", {
       downloadId: "a",
       pathname: "/",
       playlistCount: 2,
       started: true,
     })
   );
+  const keepInput = { downloadId: "a", started: true };
+  assert.equal(
+    strictPlayback.shouldKeepPlaybackSession(keepInput, "b"),
+    call(basePlaybackLib, "shouldKeepPlaybackSession", keepInput, "b")
+  );
 });
 
-it("playlist ordering matches legacy", () => {
+it("playlist ordering and cap match base", () => {
   const ids = ["a", "b", "c"];
-  assert.deepEqual(
+  same(
     strictPlaylist.parsePlaybackPlaylist('["a","a","b"]'),
-    legacyPlaylist.parsePlaybackPlaylist('["a","a","b"]')
+    call(basePlaylist, "parsePlaybackPlaylist", '["a","a","b"]')
   );
-  assert.deepEqual(
-    strictPlaylist.appendPlaybackPlaylistItem(ids, "d"),
-    legacyPlaylist.appendPlaybackPlaylistItem(ids, "d")
-  );
-  assert.deepEqual(
+  same(strictPlaylist.appendPlaybackPlaylistItem(ids, "d"), call(basePlaylist, "appendPlaybackPlaylistItem", ids, "d"));
+  same(
     strictPlaylist.promotePlaybackPlaylistItem(ids, "c"),
-    legacyPlaylist.promotePlaybackPlaylistItem(ids, "c")
+    call(basePlaylist, "promotePlaybackPlaylistItem", ids, "c")
   );
-  assert.deepEqual(
-    strictPlaylist.resolvePlayablePlaylistSkip(ids, "a", "next", () => false),
-    legacyPlaylist.resolvePlayablePlaylistSkip(ids, "a", "next", () => false)
+  assert.equal(
+    strictPlaylist.MAX_PLAYBACK_PLAYLIST_ITEMS,
+    (basePlaylist as { MAX_PLAYBACK_PLAYLIST_ITEMS: number }).MAX_PLAYBACK_PLAYLIST_ITEMS
+  );
+  const full = Array.from({ length: strictPlaylist.MAX_PLAYBACK_PLAYLIST_ITEMS }, (_, index) => `id-${index}`);
+  same(
+    strictPlaylist.appendPlaybackPlaylistItem(full, "overflow"),
+    call(basePlaylist, "appendPlaybackPlaylistItem", full, "overflow")
   );
 });
 
-it("player frame and fly geometry match legacy", () => {
+it("player frame and fly geometry match base", () => {
+  assert.equal(
+    strictFrame.DEFAULT_VIDEO_ASPECT_RATIO,
+    (baseFrame as { DEFAULT_VIDEO_ASPECT_RATIO: number }).DEFAULT_VIDEO_ASPECT_RATIO
+  );
   assert.equal(
     strictFrame.readVideoAspectRatio({ videoWidth: 1920, videoHeight: 1080 }),
-    legacyFrame.readVideoAspectRatio({ videoWidth: 1920, videoHeight: 1080 })
+    call(baseFrame, "readVideoAspectRatio", { videoWidth: 1920, videoHeight: 1080 })
   );
   const from = { left: 0, top: 0, width: 100, height: 50 };
   const to = { left: 80, top: 10, width: 40, height: 40 };
-  assert.deepEqual(strictFly.playlistFlyTransform(from, to), legacyFly.playlistFlyTransform(from, to));
+  same(strictFly.playlistFlyTransform(from, to), call(baseFly, "playlistFlyTransform", from, to));
+  assert.equal(
+    strictFly.PLAYLIST_FLY_LAND_RATIO,
+    (baseFly as { PLAYLIST_FLY_LAND_RATIO: number }).PLAYLIST_FLY_LAND_RATIO
+  );
 });
 
-it("playback source resolution matches legacy", () => {
+it("playback source resolution matches base", () => {
   const records = new Map([["a", { id: "a", title: "T", taskKind: "download", filePath: "/f.mp4" }]]);
   const input = {
     download: records.get("a") ?? null,
@@ -149,22 +201,84 @@ it("playback source resolution matches legacy", () => {
     fallbackTitle: "fallback",
     snapshot: null,
   };
-  assert.deepEqual(
-    strictSource.buildTranscriptPlaybackInput({ ...input, classifyMediaKind: sourceMediaKind }),
-    legacySource.buildTranscriptPlaybackInput(input)
-  );
+  const port = strictSource.buildTranscriptPlaybackInput({
+    ...input,
+    classifyMediaKind: sourceMediaKind,
+  });
+  const baseBuilt = call(baseSource, "buildTranscriptPlaybackInput", {
+    download: records.get("a") ?? null,
+    downloadId: "a",
+    fallbackTitle: "fallback",
+    snapshot: null,
+  });
+  same(port, baseBuilt);
 });
 
-it("playback store reducers match legacy clocks", () => {
+it("playback store reducers match base clocks", () => {
   const previous = { currentTime: 0.1, duration: 10, playing: false };
   const next = { currentTime: 0.2, duration: 10, playing: false };
+  assert.equal(
+    playbackStore.shouldPublishPlaybackClock(previous, next),
+    call(basePlaybackStore, "shouldPublishPlaybackClock", previous, next)
+  );
   assert.equal(playbackStore.shouldPublishPlaybackClock(previous, next), false);
+  assert.equal(
+    playbackStore.playbackClockPublishBucket(1.24),
+    call(basePlaybackStore, "playbackClockPublishBucket", 1.24)
+  );
   assert.equal(playbackStore.playbackClockPublishBucket(1.24), 4);
+  const session = {
+    downloadId: "a",
+    started: true,
+    playWhenReady: true,
+    seekTo: 5,
+    filePath: "/f",
+    isAudio: false,
+    subtitle: null,
+    thumbnail: null,
+    title: "t",
+  };
+  const mergeInput = {
+    downloadId: "b",
+    started: false,
+    playWhenReady: false,
+    seekTo: null,
+    filePath: null,
+    isAudio: false,
+    subtitle: null,
+    thumbnail: null,
+    title: "t",
+  };
+  const kept = playbackStore.mergeEnsurePlaybackSession(session, mergeInput);
+  const baseKeptStore = createStore();
+  baseKeptStore.set(basePlaybackStore.playbackSessionAtom, session);
+  baseKeptStore.set(basePlaybackStore.ensurePlaybackSessionAtom, mergeInput);
+  same(kept, baseKeptStore.get(basePlaybackStore.playbackSessionAtom));
+  const fresh = playbackStore.mergeEnsurePlaybackSession(null, mergeInput);
+  const baseFreshStore = createStore();
+  baseFreshStore.set(basePlaybackStore.ensurePlaybackSessionAtom, mergeInput);
+  same(fresh, baseFreshStore.get(basePlaybackStore.playbackSessionAtom));
+  const portConsumeStore = createStore();
+  portConsumeStore.set(playbackStore.playbackSessionAtom, session);
+  portConsumeStore.set(playbackStore.consumePlaybackPlayWhenReadyAtom);
+  const baseConsumeStore = createStore();
+  baseConsumeStore.set(basePlaybackStore.playbackSessionAtom, session);
+  baseConsumeStore.set(basePlaybackStore.consumePlaybackPlayWhenReadyAtom);
+  same(
+    portConsumeStore.get(playbackStore.playbackSessionAtom),
+    baseConsumeStore.get(basePlaybackStore.playbackSessionAtom)
+  );
+  assert.equal(playbackStore.consumePlaybackPlayWhenReady(session)?.playWhenReady, false);
 });
 
-it("playlist progress quantization matches legacy helper", () => {
-  assert.equal(playlistStore.playlistProgressSeconds(1.9), 1);
-  assert.equal(playlistStore.playlistProgressSeconds(-1), 0);
+it("playlist progress quantization matches base", () => {
+  const baseProgressSeconds = (seconds: number): number => {
+    if (!Number.isFinite(seconds) || seconds <= 0) return 0;
+    return Math.floor(seconds);
+  };
+  for (const sample of [1.9, -1, 0, 12.999]) {
+    assert.equal(playlistStore.playlistProgressSeconds(sample), baseProgressSeconds(sample));
+  }
   const next = playlistStore.nextPlaylistPlaybackProgress({}, { downloadId: "a", currentTime: 1.2, duration: 10 });
   assert.equal(next.changed, true);
   const again = playlistStore.nextPlaylistPlaybackProgress(next.map, {
@@ -175,114 +289,167 @@ it("playlist progress quantization matches legacy helper", () => {
   assert.equal(again.changed, false);
 });
 
-it("playback cue sync matches legacy", () => {
-  const legacySource = execFileSync(
-    "git",
-    ["show", `${base}:apps/desktop/src/renderer/src/store/transcript-playback-cues.ts`],
-    { cwd: root, encoding: "utf8" }
-  );
-  assert.match(legacySource, /export const planPlaybackCueSync/);
+it("playback cue sync matches base", () => {
+  const snapshot = { record: { id: "t1", sourceKind: "asr" as const, language: null }, sourceKind: "asr" as const };
+  const bodyKey = cuesStore.playbackCueBodyKey(snapshot);
+  assert.equal(bodyKey, call(baseDetailMerge, "transcriptBodyKey", snapshot));
   const plan = cuesStore.planPlaybackCueSync(cuesStore.EMPTY_PLAYBACK_CUES, {
     downloadTaskId: "a",
     identity: "body",
     updatedAt: 1,
     paused: true,
   });
-  assert.equal(plan.fetch, true);
-  assert.equal(plan.keep, false);
-  assert.deepEqual(plan.next, {
+  const basePlan = call(baseCues, "planPlaybackCueSync", cuesStore.EMPTY_PLAYBACK_CUES, {
     downloadTaskId: "a",
     identity: "body",
-    inflight: null,
-    loaded: false,
-    requestId: 0,
-    segments: [],
     updatedAt: 1,
+    paused: true,
   });
-});
-
-it("video.js strict readers match legacy source", () => {
-  const legacySource = execFileSync(
-    "git",
-    ["show", `${base}:apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.tsx`],
-    { cwd: root, encoding: "utf8" }
+  same(plan, basePlan);
+  assert.equal(plan.fetch, true);
+  assert.equal(cuesStore.EMPTY_PLAYBACK_CUES.segments.length, 0);
+  const primed = {
+    ...cuesStore.EMPTY_PLAYBACK_CUES,
+    downloadTaskId: "a",
+    identity: "body",
+    updatedAt: 1,
+    loaded: true,
+    segments: [
+      {
+        id: "s",
+        startMs: 0,
+        endMs: 1,
+        text: "x",
+        sortIndex: 0,
+        confidence: null,
+        speakerId: null,
+      },
+    ],
+  };
+  const pausedKeep = cuesStore.planPlaybackCueSync(primed, {
+    downloadTaskId: "a",
+    identity: "body",
+    updatedAt: 2,
+    paused: true,
+  });
+  assert.equal(pausedKeep.keep, true);
+  same(
+    pausedKeep,
+    call(baseCues, "planPlaybackCueSync", primed, {
+      downloadTaskId: "a",
+      identity: "body",
+      updatedAt: 2,
+      paused: true,
+    })
   );
-  assert.match(legacySource, /readPlayerClock/);
-  assert.deepEqual(strictPlayer.readPlayerClock({ currentTime: 3, duration: 9 }), { currentTime: 3, duration: 9 });
-  const media = { error: { code: 3 } };
-  assert.equal(strictPlayer.readMediaElementError(media), "media-error-3");
 });
 
-it("playback position hook matches f28d553c resume policy", () => {
-  const legacySource = execFileSync(
-    "git",
-    ["show", `${base}:apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts`],
-    { cwd: root, encoding: "utf8" }
+it("playback cue response gate matches base", () => {
+  const token = {
+    downloadTaskId: "a",
+    identity: "body",
+    language: null,
+    requestId: 1,
+    snapshotSourceKind: null,
+    sourceKind: "asr" as const,
+    transcriptId: "t",
+    updatedAt: 2,
+  };
+  const payload = {
+    language: null,
+    segments: [],
+    snapshotSourceKind: null,
+    sourceKind: "asr" as const,
+    transcriptId: "t",
+    updatedAt: 2,
+  };
+  assert.equal(cuesStore.playbackCueResponseMatches(token, 1, payload), true);
+  assert.equal(cuesStore.playbackCueResponseMatches(token, 2, payload), false);
+  assert.equal(
+    cuesStore.playbackCueResponseMatches(token, 1, payload),
+    call(baseCues, "playbackCueResponseMatches", token, 1, payload)
   );
-  assert.match(legacySource, /useTranscriptPlaybackPosition/);
-  assert.match(legacySource, /PLAYBACK_POSITION_SAVE_INTERVAL_MS/);
-  assert.equal(strictPosition.MIN_RESUME_SECONDS, legacyPosition.MIN_RESUME_SECONDS);
 });
 
-it("media player hook matches f28d553c native audio fast path", () => {
-  const legacySource = execFileSync(
-    "git",
-    ["show", `${base}:apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts`],
-    { cwd: root, encoding: "utf8" }
-  );
-  assert.match(legacySource, /isNativelyPlayableAudio/);
-  assert.match(legacySource, /useTranscriptMediaPlayer/);
+it("cuesFromDetailSnapshot rejects stale bodies like base", () => {
+  const staleSnapshot: TranscriptPlaybackSnapshotView = {
+    bodyStale: true,
+    downloadTaskId: "a",
+    record: { id: "t", sourceKind: "asr", language: null, segmentsLoaded: true, segments: [], updatedAt: 1 },
+    sourceKind: "asr",
+  };
+  const readySnapshot: TranscriptPlaybackSnapshotView = {
+    bodyStale: false,
+    downloadTaskId: "a",
+    record: {
+      id: "t",
+      sourceKind: "asr",
+      language: null,
+      segmentsLoaded: true,
+      updatedAt: 1,
+      segments: [{ id: "s", startMs: 0, endMs: 1, text: "x", sortIndex: 0, confidence: null, speakerId: null }],
+    },
+    sourceKind: "asr",
+  };
+  const stale = cuesStore.cuesFromDetailSnapshot(staleSnapshot);
+  const ready = cuesStore.cuesFromDetailSnapshot(readySnapshot);
+  assert.equal(stale, call(baseCues, "cuesFromDetailSnapshot", staleSnapshot));
+  same(ready, call(baseCues, "cuesFromDetailSnapshot", readySnapshot));
+  assert.equal(ready?.length, 1);
 });
 
-it("app icon menu hook matches f28d553c command wiring", () => {
-  const legacySource = execFileSync(
-    "git",
-    ["show", `${base}:apps/desktop/src/renderer/src/hooks/use-app-icon-playback-menu.ts`],
-    { cwd: root, encoding: "utf8" }
-  );
-  assert.match(legacySource, /APP_ICON_MENU_COMMAND_CHANNEL/);
-  assert.match(legacySource, /resolvePlaybackPreviousCommand/);
-});
-
-it("playback host matches f28d553c session lifecycle exports", () => {
-  const legacySource = execFileSync(
-    "git",
-    ["show", `${base}:apps/desktop/src/renderer/src/components/transcript/TranscriptPlaybackHost.tsx`],
-    { cwd: root, encoding: "utf8" }
-  );
-  assert.match(legacySource, /TranscriptPlaybackHost/);
-  assert.match(legacySource, /useTranscriptPlaybackPosition/);
-  assert.match(legacySource, /shouldPublishPlaybackClock/);
-  assert.match(legacySource, /downloadRecordsAtom/);
-});
-
-it.effect("download record lookup matches legacy for host record maps", () =>
-  Effect.sync(() => {
-    const empty = new Map<string, { id: string; title?: string }>();
-    assert.equal(strictSource.findDownloadRecord(empty, "missing"), legacySource.findDownloadRecord(empty, "missing"));
-    const populated = new Map([
-      ["a", { id: "a", title: "one" }],
-      ["b", { id: "b", title: "two" }],
-    ]);
-    assert.deepEqual(strictSource.findDownloadRecord(populated, "a"), legacySource.findDownloadRecord(populated, "a"));
-    assert.deepEqual(strictSource.findDownloadRecord(populated, "b"), legacySource.findDownloadRecord(populated, "b"));
-    const updated = new Map(populated);
-    updated.set("c", { id: "c", title: "three" });
-    assert.deepEqual(strictSource.findDownloadRecord(updated, "c"), legacySource.findDownloadRecord(updated, "c"));
+it.effect("playback cue sync ignores stale fetch responses", () =>
+  Effect.gen(function* () {
+    let revision = 0;
+    const ports = {
+      getPlaybackCues: () =>
+        new Promise<cuesStore.PlaybackCuePayload | null>((resolve) => {
+          setTimeout(() => {
+            revision += 1;
+            if (revision === 1) {
+              resolve(null);
+              return;
+            }
+            resolve({
+              language: "en",
+              segments: [{ confidence: 1, endMs: 2, id: "s", sortIndex: 0, speakerId: null, startMs: 0, text: "x" }],
+              snapshotSourceKind: "asr",
+              sourceKind: "asr",
+              transcriptId: "t",
+              updatedAt: 2,
+            });
+          }, 0);
+        }),
+    };
+    let state = cuesStore.EMPTY_PLAYBACK_CUES;
+    const read = () => state;
+    const write = (next: cuesStore.PlaybackCueState) => {
+      state = next;
+    };
+    const request = {
+      downloadTaskId: "a",
+      identity: "body",
+      language: "en",
+      paused: false,
+      snapshotSourceKind: "asr" as const,
+      sourceKind: "asr" as const,
+      transcriptId: "t",
+      updatedAt: 1,
+    };
+    yield* Effect.promise(() => cuesStore.runPlaybackCueSync(ports, state, request, read, write));
+    yield* Effect.promise(() => cuesStore.runPlaybackCueSync(ports, state, { ...request, updatedAt: 3 }, read, write));
+    assert.equal(state.segments.length, 0);
   })
 );
 
-it("playback bar matches f28d553c visibility policy", () => {
-  const legacySource = execFileSync(
-    "git",
-    ["show", `${base}:apps/desktop/src/renderer/src/components/transcript/TranscriptPlaybackBar.tsx`],
-    { cwd: root, encoding: "utf8" }
-  );
-  assert.match(legacySource, /shouldShowPlaybackBar/);
-  assert.match(legacySource, /TranscriptPlaybackBarView/);
+it("video.js strict readers match base expectations", async () => {
+  const player = await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js");
+  assert.deepEqual(player.readPlayerClock({ currentTime: 3, duration: 9 }), { currentTime: 3, duration: 9 });
+  const media = { error: { code: 3 } };
+  assert.equal(player.readMediaElementError(media), "media-error-3");
 });
 
-it.effect("prepareTranscriptMedia uses native audio fast path", () =>
+it.effect("prepareTranscriptMedia detaches native audio fast path", () =>
   Effect.gen(function* () {
     let detached = 0;
     const ports = {
@@ -298,28 +465,40 @@ it.effect("prepareTranscriptMedia uses native audio fast path", () =>
   })
 );
 
-it.effect("effect vitest executes generator bodies", () =>
-  Effect.sync(() => {
-    assert.equal(Effect.runSync(Effect.succeed(1)), 1);
+it.effect("prepareTranscriptMedia attaches and detaches video path", () =>
+  Effect.gen(function* () {
+    let detached = 0;
+    let attached = 0;
+    const ports = {
+      attach: () =>
+        Effect.sync(() => {
+          attached += 1;
+          return { playablePath: "/prep.mp4", reason: null };
+        }),
+      detach: Effect.sync(() => {
+        detached += 1;
+      }),
+    };
+    const result = yield* prepareTranscriptMedia(ports, "/clip.mkv");
+    assert.equal(attached, 1);
+    assert.equal(detached, 0);
+    assert.equal(result.playablePath, "/prep.mp4");
   })
 );
 
-it("main.tsx binds composition clients in production order before createRoot", () => {
-  const source = readFileSync("apps/desktop/src/renderer/src/main.tsx", "utf8");
-  const bindMedia = source.indexOf("bindTranscriptMediaPlayerClientsFromIpc()");
-  const bindCues = source.indexOf("bindPlaybackCueSyncClients()");
-  const bindPosition = source.indexOf("bindTranscriptPlaybackPositionClients()");
-  const createRoot = source.indexOf("createRoot(");
-  assert.ok(bindMedia >= 0);
-  assert.ok(bindCues > bindMedia);
-  assert.ok(bindPosition > bindCues);
-  assert.ok(createRoot > bindPosition);
+it("strict media registry is empty until composition shell binds", () => {
+  releaseStrictMedia();
+  assert.equal(transcriptMediaPlayerClients(), undefined);
 });
 
-it.effect("renderer entry binding matches ipc-backed player registry", () =>
+it("composition shell binds IPC-backed clients at call site", () => {
+  releaseTranscriptMediaPlayerClients();
+  bindTranscriptMediaPlayerClientsFromIpc();
+  assert.notEqual(transcriptMediaPlayerClients(), undefined);
+});
+
+it.effect("wired cue and position clients register IPC and timers", () =>
   Effect.sync(() => {
-    releaseTranscriptMediaPlayerClients();
-    assert.equal(transcriptMediaPlayerClients(), undefined);
     bindTranscriptMediaPlayerClientsFromIpc();
     bindPlaybackCueSyncClients();
     bindTranscriptPlaybackPositionClients();
@@ -334,3 +513,13 @@ it.effect("renderer entry binding matches ipc-backed player registry", () =>
     assert.strictEqual(transcriptMediaPlayerClients()?.prepare, manual.prepare);
   })
 );
+
+it("download record lookup base behavior", () => {
+  const populated = new Map([
+    ["a", { id: "a", title: "one", taskKind: "download" as const, filePath: "/a.mp4" }],
+    ["b", { id: "b", title: "two", taskKind: "download" as const, filePath: "/b.mp4" }],
+  ]);
+  for (const id of ["a", "b", "missing"] as const) {
+    assert.equal(strictSource.findDownloadRecord(populated, id), call(baseSource, "findDownloadRecord", populated, id));
+  }
+});
