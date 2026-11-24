@@ -54,7 +54,7 @@ export interface FilesHosts {
   readonly focused: () => boolean;
   readonly homedir: () => string;
   readonly isWebUrl: (url: string) => boolean;
-  readonly logError: (message: string, error: unknown) => void;
+  readonly logError: (message: string, error?: unknown) => void;
   readonly logWarn: (message: string) => void;
   readonly notify: (
     title: string,
@@ -525,6 +525,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
         const opened = yield* Effect.exit(tryHost("open", () => hosts.openExternal(url)));
         if (Exit.isSuccess(opened)) return true;
       }
+      hosts.logError("Failed to open Files & Folders settings");
       return false;
     }
   );
