@@ -1,3 +1,4 @@
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import { dual } from "effect/Function";
 import * as Option from "effect/Option";
@@ -10,7 +11,8 @@ import * as Option from "effect/Option";
  * @category models
  * @since 0.0.0
  */
-export type AgentTaskRunStatus = "running" | "completed" | "aborted" | "error" | "interrupted";
+export const AgentTaskRunStatus = LiteralKit(["running", "completed", "aborted", "error", "interrupted"]);
+export type AgentTaskRunStatus = typeof AgentTaskRunStatus.Type;
 
 /**
  * Distinct model chips rendered before overflow moves to the tooltip.
@@ -50,7 +52,16 @@ export const agentTaskVidbeeCloudModelId = "vidbee-cloud" as const;
  * @category models
  * @since 0.0.0
  */
-export type AgentTaskStatusKey = "running" | "completed" | "failed" | "stopped";
+export const AgentTaskStatusKey = LiteralKit(["running", "completed", "failed", "stopped"]);
+export type AgentTaskStatusKey = typeof AgentTaskStatusKey.Type;
+
+const agentTaskStatusKeyLookup: Record<AgentTaskRunStatus, AgentTaskStatusKey> = {
+  running: "running",
+  completed: "completed",
+  error: "failed",
+  aborted: "stopped",
+  interrupted: "stopped",
+};
 
 /**
  * Normalize agent run status to download-row chip status keys.
@@ -65,8 +76,7 @@ export type AgentTaskStatusKey = "running" | "completed" | "failed" | "stopped";
  * @category utilities
  * @since 0.0.0
  */
-export const agentTaskStatusKey = (status: AgentTaskRunStatus): AgentTaskStatusKey =>
-  status === "running" ? "running" : status === "completed" ? "completed" : status === "error" ? "failed" : "stopped";
+export const agentTaskStatusKey = (status: AgentTaskRunStatus): AgentTaskStatusKey => agentTaskStatusKeyLookup[status];
 
 /**
  * Tooltip status text classes keyed by chip status.

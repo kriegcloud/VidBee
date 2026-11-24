@@ -142,7 +142,6 @@ const normalizeTrace = (trace: unknown[]) => JSON.parse(JSON.stringify(stripRequ
 it("single-video dialog strict traces match continuation-r legacy", async () => {
   const legacyRows = await rCases["R/single-dialog-false-start-selected-format-next-request"](null);
   for (const { mode, trace: legacyTrace } of legacyRows) {
-    if (mode === "no-info") continue;
     const strictTrace = normalizeTrace(await collectStrictSingleVideoTrace(mode));
     const legacy = normalizeTrace(legacyTrace);
     assert.deepEqual(strictTrace, legacy, `single-video mode ${mode}`);

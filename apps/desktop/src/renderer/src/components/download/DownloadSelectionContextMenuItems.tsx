@@ -17,10 +17,12 @@ import { logger } from '../../lib/logger'
 import { addDownloadAtom, type DownloadRecord } from '../../store/downloads'
 import { transcriptMapAtom } from '../../store/transcripts'
 import {
+  runSelectionBulkRetry,
   runSelectionCopyLinks,
   selectionContextRemoteLinks,
   selectionContextRetryableDownloads,
-  selectionContextRetryableTranscripts
+  selectionContextRetryableTranscripts,
+  selectionRemoteUrlPredicate
 } from './DownloadSelectionContextMenuPresentation.model'
 
 interface DownloadSelectionContextMenuItemsProps {
@@ -38,11 +40,10 @@ export function DownloadSelectionContextMenuItems({
   const { t } = useTranslation()
   const addDownload = useSetAtom(addDownloadAtom)
   const transcriptMap = useAtomValue(transcriptMapAtom)
-  const isRemoteUrl = (url: string | null | undefined): url is string =>
-    url !== undefined &&
-    url !== null &&
-    url !== '' &&
-    resolveDownloadPlatform(url).key !== LOCAL_DOWNLOAD_PLATFORM_KEY
+  const isRemoteUrl = selectionRemoteUrlPredicate(
+    resolveDownloadPlatform,
+    LOCAL_DOWNLOAD_PLATFORM_KEY
+  )
   const links = selectionContextRemoteLinks(records, isRemoteUrl)
   const retryableDownloads = selectionContextRetryableDownloads(records, isRemoteUrl)
   const retryableTranscripts = selectionContextRetryableTranscripts(records, transcriptMap)
@@ -72,38 +73,36 @@ export function DownloadSelectionContextMenuItems({
   /** Retry eligible items serially and keep processing after an individual failure. */
   const handleRetry = async (kind: 'download' | 'transcript'): Promise<void> => {
     const targets = kind === 'download' ? retryableDownloads : retryableTranscripts
-    let failed = false
-    let alreadyQueued = false
-    for (const record of targets) {
-      try {
-        if (kind === 'transcript') {
-          await ipcServices.transcript.retry(record.id)
-          continue
-        }
-        const retried = await ipcServices.download.retryDownload(record.id)
-        if (!retried) {
-          alreadyQueued = true
-          continue
-        }
-        addDownload({
-          ...record,
-          status: 'pending',
-          progress: { percent: 0 },
-          error: undefined
-        })
-      } catch (error) {
-        failed = true
-        logger.error('Failed to retry selected item:', { downloadId: record.id, kind, error })
-      }
-    }
-    if (alreadyQueued) {
-      toast.info(t('notifications.downloadAlreadyQueued'))
-    }
-    if (failed) {
-      toast.error(
-        t(kind === 'download' ? 'notifications.downloadFailed' : 'transcript.retryFailed')
-      )
-    }
+    await Effect.runPromise(
+      runSelectionBulkRetry({
+        kind,
+        targets,
+        retryDownload: (id) =>
+          Effect.tryPromise({
+            try: () => ipcServices.download.retryDownload(id),
+            catch: (error) => error
+          }).pipe(Effect.orDie),
+        retryTranscript: (id) =>
+          Effect.tryPromise({
+            try: () => ipcServices.transcript.retry(id),
+            catch: (error) => error
+          }).pipe(Effect.orDie),
+        addDownload: (record) =>
+          addDownload({
+            ...record,
+            progress: record.progress ?? { percent: 0 },
+            status: record.status ?? 'pending'
+          } as DownloadRecord),
+        t: (key) => t(key),
+        toast: { info: (key) => toast.info(key), error: (key) => toast.error(key) },
+        logError: (error, context) =>
+          logger.error('Failed to retry selected item:', {
+            downloadId: context.downloadId,
+            kind: context.kind,
+            error
+          })
+      })
+    )
   }
 
   return (

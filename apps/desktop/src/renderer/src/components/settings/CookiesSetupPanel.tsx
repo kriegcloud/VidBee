@@ -44,6 +44,10 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { foundationClients } from '../../lib/foundation'
 import {
+  cookiesSetupSelectedBrowserValue,
+  cookiesSetupShowProfileField
+} from './CookiesSetupPanelPresentation.model'
+import {
   cookieBrowserLabel,
   cookieHealthBadgeLabel,
   cookieHealthBadgeVariant,
@@ -91,12 +95,11 @@ export function CookiesSetupPanel({
   const hasBrowserProfileValue = browserCookiesProfileValue.trim().length > 0
   const browserActive = health.source === 'browser'
   const fileActive = health.source === 'file'
-  const selectedBrowserValue = selectableBrowsers.includes(
-    browserForCookiesValue as CookieBrowserId
+  const selectedBrowserValue = cookiesSetupSelectedBrowserValue(
+    browserForCookiesValue,
+    selectableBrowsers
   )
-    ? browserForCookiesValue
-    : 'none'
-  const showProfileField = selectedBrowserValue !== 'none'
+  const showProfileField = cookiesSetupShowProfileField(selectedBrowserValue)
   const showBrowserProfileWarning =
     hasBrowserProfileValue && !profileValidation.valid && profileValidation.reason !== 'empty'
 

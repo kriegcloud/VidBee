@@ -5028,6 +5028,24 @@
       "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadEditableTarget.web.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanelPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
     }
   ],
   "renames": []

@@ -1,0 +1,453 @@
+import * as Arr from "effect/Array";
+import * as Effect from "effect/Effect";
+import { dual } from "effect/Function";
+import * as HashSet from "effect/HashSet";
+import * as Option from "effect/Option";
+import * as Str from "effect/String";
+import type { DownloadHistoryConfirmAction } from "./DownloadRowOperations.model";
+
+type HistoryRecordShape = {
+  readonly id: string;
+  readonly entryType?: string;
+  readonly origin?: string;
+  readonly url?: string | null;
+  readonly status?: string;
+  readonly title?: string;
+  readonly progress?: { readonly percent: number };
+  readonly error?: unknown;
+};
+
+type ListRowShape = {
+  readonly kind: string;
+  readonly record?: { readonly id: string };
+};
+
+/**
+ * History record ids still visible after platform and origin filtering.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const downloadHistoryVisibleIdsBody = (filtered: readonly HistoryRecordShape[]): readonly string[] => {
+  const ids: string[] = [];
+  for (const record of filtered) {
+    if (record.entryType === "history") {
+      ids.push(record.id);
+    }
+  }
+  return ids;
+};
+
+export const downloadHistoryVisibleIds = downloadHistoryVisibleIdsBody;
+
+/**
+ * Filter downloads by platform and origin, matching unified history toolbar state.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const downloadHistoryFilteredRecords: {
+  <T extends HistoryRecordShape>(
+    records: readonly T[],
+    platformFilter: string,
+    originFilter: string,
+    matchesPlatform: (url: string | null | undefined, filter: string) => boolean
+  ): readonly T[];
+  <T extends HistoryRecordShape>(
+    platformFilter: string,
+    originFilter: string,
+    matchesPlatform: (url: string | null | undefined, filter: string) => boolean
+  ): (records: readonly T[]) => readonly T[];
+} = dual(
+  4,
+  <T extends HistoryRecordShape>(
+    records: readonly T[],
+    platformFilter: string,
+    originFilter: string,
+    matchesPlatform: (url: string | null | undefined, filter: string) => boolean
+  ): readonly T[] =>
+    Arr.filter(
+      records,
+      (record) =>
+        matchesPlatform(record.url, platformFilter) &&
+        (originFilter === "all" || (record.origin ?? "manual") === originFilter)
+    )
+);
+
+/**
+ * Reset the platform filter when the active key no longer appears in counts.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const shouldResetDownloadPlatformFilterBody = (
+  platformFilter: string,
+  allFilterKey: string,
+  platformKeys: readonly { readonly key: string }[]
+): boolean => {
+  if (platformFilter === allFilterKey) return false;
+  return !Arr.some(platformKeys, (platform) => platform.key === platformFilter);
+};
+
+export const shouldResetDownloadPlatformFilter: {
+  (platformFilter: string, allFilterKey: string, platformKeys: readonly { readonly key: string }[]): boolean;
+  (allFilterKey: string, platformKeys: readonly { readonly key: string }[]): (platformFilter: string) => boolean;
+} = dual(3, shouldResetDownloadPlatformFilterBody);
+
+/**
+ * Selectable history row ids intersected with list model locations.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const downloadHistorySelectableIdsBody = (
+  locationKeys: Iterable<string>,
+  visibleHistoryIds: readonly string[]
+): readonly string[] => {
+  const matching = HashSet.fromIterable(visibleHistoryIds);
+  const ids: string[] = [];
+  for (const id of locationKeys) {
+    if (HashSet.has(matching, id)) ids.push(id);
+  }
+  return ids;
+};
+
+export const downloadHistorySelectableIds: {
+  (locationKeys: Iterable<string>, visibleHistoryIds: readonly string[]): readonly string[];
+  (visibleHistoryIds: readonly string[]): (locationKeys: Iterable<string>) => readonly string[];
+} = dual(2, downloadHistorySelectableIdsBody);
+
+/**
+ * Ordered task row ids that participate in range selection.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const downloadHistoryRangeIdsBody = (
+  rows: readonly ListRowShape[],
+  selectableIds: readonly string[]
+): readonly string[] => {
+  const selectable = HashSet.fromIterable(selectableIds);
+  return Arr.flatMap(rows, (row) =>
+    row.kind === "task" && row.record !== undefined && HashSet.has(selectable, row.record.id) ? [row.record.id] : []
+  );
+};
+
+export const downloadHistoryRangeIds: {
+  (rows: readonly ListRowShape[], selectableIds: readonly string[]): readonly string[];
+  (selectableIds: readonly string[]): (rows: readonly ListRowShape[]) => readonly string[];
+} = dual(2, downloadHistoryRangeIdsBody);
+
+/**
+ * Selected history records in toolbar order.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const downloadHistorySelectedRecordsBody = <T extends HistoryRecordShape>(
+  historyRecords: readonly T[],
+  selectableIds: readonly string[],
+  selectedIds: ReadonlySet<string>
+): readonly T[] =>
+  Arr.flatMap(selectableIds, (id) => {
+    const record = Option.getOrUndefined(Arr.findFirst(historyRecords, (row) => row.id === id));
+    return record !== undefined && selectedIds.has(id) ? [record] : [];
+  });
+
+export const downloadHistorySelectedRecords: {
+  <T extends HistoryRecordShape>(
+    historyRecords: readonly T[],
+    selectableIds: readonly string[],
+    selectedIds: ReadonlySet<string>
+  ): readonly T[];
+  <T extends HistoryRecordShape>(
+    selectableIds: readonly string[],
+    selectedIds: ReadonlySet<string>
+  ): (historyRecords: readonly T[]) => readonly T[];
+} = dual(3, downloadHistorySelectedRecordsBody);
+
+/**
+ * Context-menu open selection outcome.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadHistoryContextMenuSelectDecision = "keep" | "select" | "clear";
+
+/**
+ * Decide whether opening a row context menu should change the selection.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const downloadHistoryContextMenuSelectDecisionBody = (
+  id: string,
+  selectedIds: ReadonlySet<string>,
+  selectableIds: readonly string[]
+): DownloadHistoryContextMenuSelectDecision => {
+  if (selectedIds.has(id)) return "keep";
+  if (Arr.contains(selectableIds, id)) return "select";
+  return "clear";
+};
+
+export const downloadHistoryContextMenuSelectDecision: {
+  (
+    id: string,
+    selectedIds: ReadonlySet<string>,
+    selectableIds: readonly string[]
+  ): DownloadHistoryContextMenuSelectDecision;
+  (
+    selectedIds: ReadonlySet<string>,
+    selectableIds: readonly string[]
+  ): (id: string) => DownloadHistoryContextMenuSelectDecision;
+} = dual(3, downloadHistoryContextMenuSelectDecisionBody);
+
+/**
+ * Copy for the history confirm dialog from the queued action.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const downloadHistoryConfirmDialogCopyBody = (
+  action: DownloadHistoryConfirmAction | null,
+  t: (key: string, opts?: Record<string, unknown>) => string
+): { readonly title: string; readonly description: string; readonly actionLabel: string } | null => {
+  if (action === null) return null;
+  if (action.type === "delete-selected") {
+    return {
+      title: t("history.confirmDeleteSelectedTitle"),
+      description: t("history.confirmDeleteSelectedDescription", { count: action.ids.length }),
+      actionLabel: t("history.removeAction"),
+    };
+  }
+  if (action.type === "delete-playlist") {
+    return {
+      title: t("history.confirmDeletePlaylistTitle"),
+      description: t("history.confirmDeletePlaylistDescription", {
+        count: action.ids.length,
+        title: action.title,
+      }),
+      actionLabel: t("history.removeAction"),
+    };
+  }
+  return null;
+};
+
+export const downloadHistoryConfirmDialogCopy: {
+  (
+    action: DownloadHistoryConfirmAction | null,
+    t: (key: string, opts?: Record<string, unknown>) => string
+  ): { readonly title: string; readonly description: string; readonly actionLabel: string } | null;
+  (
+    t: (key: string, opts?: Record<string, unknown>) => string
+  ): (
+    action: DownloadHistoryConfirmAction | null
+  ) => { readonly title: string; readonly description: string; readonly actionLabel: string } | null;
+} = dual(2, downloadHistoryConfirmDialogCopyBody);
+
+/**
+ * Remove deleted ids from a React selection set, returning undefined when unchanged.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const downloadHistoryPruneSelectedIdsBody = (
+  prev: ReadonlySet<string>,
+  ids: readonly string[]
+): readonly string[] | undefined => {
+  if (ids.length === 0) return undefined;
+  let working = HashSet.fromIterable(prev);
+  let changed = false;
+  for (const id of ids) {
+    if (HashSet.has(working, id)) {
+      working = HashSet.remove(working, id);
+      changed = true;
+    }
+  }
+  if (!changed) return undefined;
+  return HashSet.reduce(working, [] as string[], (acc, value) => [...acc, value]);
+};
+
+export const downloadHistoryPruneSelectedIds: {
+  (prev: ReadonlySet<string>, ids: readonly string[]): readonly string[] | undefined;
+  (ids: readonly string[]): (prev: ReadonlySet<string>) => readonly string[] | undefined;
+} = dual(2, downloadHistoryPruneSelectedIdsBody);
+
+/**
+ * Key event descriptor for unified history selection shortcuts.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadHistorySelectionKeyInput = {
+  readonly defaultPrevented: boolean;
+  readonly confirmActionActive: boolean;
+  readonly editableTarget: boolean;
+  readonly targetIsElement: boolean;
+  readonly inListScope: boolean;
+  readonly inOverlayRole: boolean;
+  readonly key: string;
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly selectedCount: number;
+  readonly selectableCount: number;
+};
+
+/**
+ * Selection shortcut action implied by a key event.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadHistorySelectionKeyAction = "none" | "clear-selection" | "select-all";
+
+/**
+ * Pure keyboard guard for unified download history selection.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const downloadHistorySelectionKeyActionBody = (
+  input: DownloadHistorySelectionKeyInput
+): DownloadHistorySelectionKeyAction => {
+  if (input.defaultPrevented || input.confirmActionActive || input.editableTarget) return "none";
+  if (!input.targetIsElement || !input.inListScope) return "none";
+  if (input.inOverlayRole) return "none";
+  if (input.key === "Escape" && input.selectedCount > 0) return "clear-selection";
+  if ((input.metaKey || input.ctrlKey) && Str.toLowerCase(input.key) === "a" && input.selectableCount > 0) {
+    return "select-all";
+  }
+  return "none";
+};
+
+export const downloadHistorySelectionKeyAction = downloadHistorySelectionKeyActionBody;
+
+/**
+ * Background click descriptor for clearing list selection.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadHistoryBackgroundClickInput = {
+  readonly contained: boolean;
+  readonly interactiveTarget: boolean;
+  readonly metaKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly shiftKey: boolean;
+};
+
+/**
+ * Whether a scrollport background click should clear the selection.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+const downloadHistoryBackgroundClickClearsSelectionBody = (input: DownloadHistoryBackgroundClickInput): boolean => {
+  if (!input.contained) return false;
+  if (input.interactiveTarget) return false;
+  return !(input.metaKey || input.ctrlKey || input.shiftKey);
+};
+
+export const downloadHistoryBackgroundClickClearsSelection = downloadHistoryBackgroundClickClearsSelectionBody;
+
+/**
+ * Retry every failed download in one profile or playlist group.
+ *
+ * @category effects
+ * @since 0.0.0
+ */
+export const runDownloadHistoryRetryGroupFailed = Effect.fn("runDownloadHistoryRetryGroupFailed")(function* (input: {
+  readonly records: readonly HistoryRecordShape[];
+  readonly retryDownload: (id: string) => Effect.Effect<boolean, never>;
+  readonly addDownload: (record: HistoryRecordShape) => void;
+  readonly t: (key: string, opts?: Record<string, unknown>) => string;
+  readonly toast: {
+    readonly info: (key: string) => void;
+    readonly success: (key: string, opts?: Record<string, unknown>) => void;
+  };
+  readonly logError: (error: unknown) => void;
+}) {
+  const failed = Arr.filter(input.records, (record) => record.status === "error" && Boolean(record.url));
+  if (failed.length === 0) return;
+  let retried = 0;
+  for (const record of failed) {
+    const ok = yield* input.retryDownload(record.id).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          input.logError(cause);
+        }).pipe(Effect.as(false as boolean))
+      )
+    );
+    if (!ok) continue;
+    yield* Effect.sync(() => {
+      input.addDownload({ ...record, error: undefined, progress: { percent: 0 }, status: "pending" });
+    });
+    retried += 1;
+  }
+  if (retried === 0) {
+    yield* Effect.sync(() => input.toast.info(input.t("notifications.downloadAlreadyQueued")));
+    return;
+  }
+  yield* Effect.sync(() => input.toast.success(input.t("playlist.groupRetriedFailed", { count: retried })));
+});
+
+/**
+ * Execute a queued history confirm action.
+ *
+ * @category effects
+ * @since 0.0.0
+ */
+export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConfirmAction")(function* (input: {
+  readonly confirmAction: DownloadHistoryConfirmAction;
+  readonly alsoDeleteFiles: boolean;
+  readonly historyRecords: readonly HistoryRecordShape[];
+  readonly removeHistoryItems: (ids: readonly string[]) => Effect.Effect<void, never>;
+  readonly removeHistoryByPlaylist: (playlistId: string) => Effect.Effect<void, never>;
+  readonly removeHistoryRecords: (ids: readonly string[]) => void;
+  readonly removeHistoryRecordsByPlaylist: (playlistId: string) => void;
+  readonly deleteHistoryFiles: (records: readonly HistoryRecordShape[]) => Effect.Effect<void, never>;
+  readonly onPruneSelected: (ids: readonly string[]) => void;
+  readonly t: (key: string, opts?: Record<string, unknown>) => string;
+  readonly toast: {
+    readonly success: (key: string, opts?: Record<string, unknown>) => void;
+    readonly error: (key: string) => void;
+  };
+  readonly logError: (message: string, error: unknown) => void;
+}) {
+  const { confirmAction } = input;
+  if (confirmAction.type === "delete-selected") {
+    yield* input.removeHistoryItems(confirmAction.ids).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          input.removeHistoryRecords([...confirmAction.ids]);
+        })
+      )
+    );
+    if (input.alsoDeleteFiles) {
+      const idSet = HashSet.fromIterable(confirmAction.ids);
+      const recordsToDelete = Arr.filter(input.historyRecords, (record) => HashSet.has(idSet, record.id));
+      yield* input.deleteHistoryFiles(recordsToDelete);
+    }
+    yield* Effect.sync(() => input.onPruneSelected(confirmAction.ids));
+    yield* Effect.sync(() =>
+      input.toast.success(input.t("notifications.itemsRemoved", { count: confirmAction.ids.length }))
+    );
+    return;
+  }
+  if (confirmAction.type === "delete-playlist") {
+    const idSet = HashSet.fromIterable(confirmAction.ids);
+    const playlistRecords = Arr.filter(input.historyRecords, (record) => HashSet.has(idSet, record.id));
+    yield* input.removeHistoryByPlaylist(confirmAction.playlistId).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          input.removeHistoryRecordsByPlaylist(confirmAction.playlistId);
+        })
+      )
+    );
+    yield* input.deleteHistoryFiles(playlistRecords);
+    yield* Effect.sync(() => input.onPruneSelected(confirmAction.ids));
+    yield* Effect.sync(() =>
+      input.toast.success(input.t("notifications.playlistHistoryRemoved", { count: confirmAction.ids.length }))
+    );
+  }
+});

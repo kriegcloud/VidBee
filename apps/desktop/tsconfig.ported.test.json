@@ -248,7 +248,10 @@
     "src/renderer/src/components/ui/RemoteImage.model.ts",
     "src/renderer/src/components/ui/ResponsePresentation.model.ts",
     "src/renderer/src/components/video/AdvancedOptionsPresentation.model.ts",
-    "src/renderer/src/pages/HomePresentation.model.ts"
+    "src/renderer/src/pages/HomePresentation.model.ts",
+    "src/renderer/src/components/download/DownloadEditableTarget.web.model.ts",
+    "src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model.ts",
+    "src/renderer/src/components/settings/CookiesSetupPanelPresentation.model.ts"
   ],
   "include": [],
   "compilerOptions": {

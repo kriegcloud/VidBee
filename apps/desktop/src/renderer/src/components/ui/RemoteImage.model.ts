@@ -2,6 +2,15 @@ import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 
 /**
+ * Prefix bundle parameterized by the desktop app protocol scheme.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const buildDesktopLocalImagePrefixes = (appProtocolScheme: string) =>
+  [appProtocolScheme, "file://", "data:"] as const;
+
+/**
  * Local URL prefixes the desktop image cache treats as already loadable.
  *
  * **Example** (Local vidbee scheme)
@@ -14,7 +23,7 @@ import { dual } from "effect/Function";
  * @category models
  * @since 0.0.0
  */
-export const desktopLocalImagePrefixes = ["vidbee://", "file://", "data:"] as const;
+export const desktopLocalImagePrefixes = buildDesktopLocalImagePrefixes("vidbee://");
 
 /**
  * Thumbnail path lookup through an injected client.

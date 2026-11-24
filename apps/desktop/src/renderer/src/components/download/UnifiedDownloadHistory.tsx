@@ -44,6 +44,7 @@ import {
   type KeyboardEvent,
   type MouseEvent,
   type ReactNode,
+  useCallback,
   useEffect,
   useId,
   useMemo,
@@ -75,6 +76,7 @@ import { addPlaybackPlaylistItemsAtom } from '../../store/transcript-playlist'
 import { transcriptMapAtom } from '../../store/transcripts'
 import { ScrollArea } from '../ui/scroll-area'
 import { DownloadDialog } from './DownloadDialog'
+import { isEditableKeyboardTarget } from './DownloadEditableTarget.web.model'
 import { DownloadHistoryVirtualList } from './DownloadHistoryVirtualList'
 import {
   type DownloadHistoryConfirmAction,
@@ -85,6 +87,21 @@ import {
 } from './DownloadRowOperations.model'
 import { DownloadSelectionContextMenuItems } from './DownloadSelectionContextMenuItems'
 import { usePlaylistExpanded } from './playlist-expanded-state'
+import {
+  downloadHistoryBackgroundClickClearsSelection,
+  downloadHistoryConfirmDialogCopy,
+  downloadHistoryContextMenuSelectDecision,
+  downloadHistoryFilteredRecords,
+  downloadHistoryPruneSelectedIds,
+  downloadHistoryRangeIds,
+  downloadHistorySelectableIds,
+  downloadHistorySelectedRecords,
+  downloadHistorySelectionKeyAction,
+  downloadHistoryVisibleIds,
+  runDownloadHistoryConfirmAction,
+  runDownloadHistoryRetryGroupFailed,
+  shouldResetDownloadPlatformFilter
+} from './UnifiedDownloadHistoryPresentation.model'
 
 const SOURCE_FILTER_OPTIONS = downloadHistorySourceFilterOptions
 
@@ -107,18 +124,6 @@ const resolveDownloadExtension = resolveDownloadExtensionModel
 
 const FOCUS_RESTORE_TIMEOUT_MS = downloadListFocusRestoreTimeoutMs
 
-/** Ignore native text selection and editable controls when handling list shortcuts. */
-const isEditableTarget = (target: EventTarget | null): boolean => {
-  if (!(target && target instanceof HTMLElement)) {
-    return false
-  }
-  if (target.isContentEditable) {
-    return true
-  }
-  const tagName = target.tagName
-  return tagName === 'INPUT' || tagName === 'TEXTAREA' || tagName === 'SELECT'
-}
-
 interface UnifiedDownloadHistoryProps {
   topContent?: ReactNode
   onOpenSupportedSites?: () => void
@@ -133,6 +138,21 @@ export function UnifiedDownloadHistory({
   onOpenCookiesSettings
 }: UnifiedDownloadHistoryProps) {
   const { t } = useTranslation()
+  const translate = useCallback(
+    (key: string, opts?: Record<string, unknown>): string => {
+      if (opts === undefined) {
+        return t(key)
+      }
+      const result = t(key, opts as never)
+      return typeof result === 'string' ? result : String(result)
+    },
+    [t]
+  )
+  const matchDownloadPlatform = useCallback(
+    (url: string | null | undefined, filter: string): boolean =>
+      matchesDownloadPlatformFilter(url ?? '', filter),
+    []
+  )
   const allRecords = useAtomValue(downloadsArrayAtom)
   const addDownload = useSetAtom(addDownloadAtom)
   const removeHistoryRecords = useSetAtom(removeHistoryRecordsAtom)
@@ -214,20 +234,23 @@ export function UnifiedDownloadHistory({
     [allRecords]
   )
 
-  const filteredRecords = useMemo(() => {
-    return allRecords.filter(
-      (record) =>
-        matchesDownloadPlatformFilter(record.url, platformFilter) &&
-        (originFilter === 'all' || (record.origin ?? 'manual') === originFilter)
-    )
-  }, [allRecords, platformFilter, originFilter])
+  const filteredRecords = useMemo(
+    () =>
+      downloadHistoryFilteredRecords(
+        allRecords,
+        platformFilter,
+        originFilter,
+        matchDownloadPlatform
+      ),
+    [allRecords, platformFilter, originFilter]
+  )
   const originContexts = useDownloadOriginContexts(allRecords, originFilter, platformFilter)
   const { expand, isExpanded, toggle } = usePlaylistExpanded()
   const listModel = useMemo(
     () =>
       buildDownloadListModel({
         contexts: originContexts,
-        filtered: filteredRecords,
+        filtered: [...filteredRecords],
         isExpanded,
         records: allRecords,
         savedProfileGroups,
@@ -262,8 +285,7 @@ export function UnifiedDownloadHistory({
   }, [hasRows, viewport])
 
   const visibleHistoryIds = useMemo(
-    () =>
-      filteredRecords.filter((record) => record.entryType === 'history').map((record) => record.id),
+    () => downloadHistoryVisibleIds(filteredRecords),
     [filteredRecords]
   )
 
@@ -291,25 +313,26 @@ export function UnifiedDownloadHistory({
   }, [allRecords.length, platformCounts, t])
 
   useEffect(() => {
-    if (platformFilter === ALL_DOWNLOAD_PLATFORM_FILTER) {
-      return
-    }
-    if (platformCounts.some((platform) => platform.key === platformFilter)) {
+    if (
+      !shouldResetDownloadPlatformFilter(
+        platformFilter,
+        ALL_DOWNLOAD_PLATFORM_FILTER,
+        platformCounts
+      )
+    ) {
       return
     }
     setPlatformFilter(ALL_DOWNLOAD_PLATFORM_FILTER)
   }, [platformCounts, platformFilter])
 
-  const selectableIds = useMemo(() => {
-    const matchingHistory = new Set(visibleHistoryIds)
-    return [...listModel.locations.keys()].filter((id) => matchingHistory.has(id))
-  }, [listModel.locations, visibleHistoryIds])
-  const rangeIds = useMemo(() => {
-    const selectable = new Set(selectableIds)
-    return listModel.rows.flatMap((row) =>
-      row.kind === 'task' && selectable.has(row.record.id) ? [row.record.id] : []
-    )
-  }, [listModel.rows, selectableIds])
+  const selectableIds = useMemo(
+    () => downloadHistorySelectableIds(listModel.locations.keys(), visibleHistoryIds),
+    [listModel.locations, visibleHistoryIds]
+  )
+  const rangeIds = useMemo(
+    () => downloadHistoryRangeIds(listModel.rows, selectableIds),
+    [listModel.rows, selectableIds]
+  )
   const {
     allSelected,
     clearSelection,
@@ -319,27 +342,25 @@ export function UnifiedDownloadHistory({
     selectItem,
     setSelectedIds,
     toggleSelectAll
-  } = useDownloadSelection(selectableIds, rangeIds)
+  } = useDownloadSelection([...selectableIds], [...rangeIds])
   const selectedCount = selectedIds.size
-  const selectedRecords = useMemo(() => {
-    const byId = new Map(historyRecords.map((record) => [record.id, record]))
-    return selectableIds.flatMap((id) => {
-      const record = byId.get(id)
-      return record && selectedIds.has(id) ? [record] : []
-    })
-  }, [historyRecords, selectableIds, selectedIds])
+  const selectedRecords = useMemo(
+    () => downloadHistorySelectedRecords(historyRecords, selectableIds, selectedIds),
+    [historyRecords, selectableIds, selectedIds]
+  )
   const selectionSummary = t('history.selectedCount', { count: selectedCount })
 
   /** Keep the selection on selected rows and retarget it when opening another row's menu. */
   const handleContextMenuSelect = (id: string): void => {
-    if (selectedIds.has(id)) {
+    const decision = downloadHistoryContextMenuSelectDecision(id, selectedIds, selectableIds)
+    if (decision === 'keep') {
       return
     }
-    if (selectableIds.includes(id)) {
+    if (decision === 'select') {
       selectItem(id, { toggle: false })
-    } else {
-      clearSelection()
+      return
     }
+    clearSelection()
   }
 
   /** Confirm removal of the same selection used by the toolbar and context menu. */
@@ -400,27 +421,25 @@ export function UnifiedDownloadHistory({
    * Retry every failed download in one profile or playlist group.
    */
   const handleRetryGroupFailed = async (records: DownloadRecord[]) => {
-    const failed = records.filter((record) => record.status === 'error' && record.url)
-    if (failed.length === 0) {
-      return
-    }
-    let retried = 0
-    for (const record of failed) {
-      try {
-        if (!(await ipcServices.download.retryDownload(record.id))) {
-          continue
-        }
-        addDownload({ ...record, error: undefined, progress: { percent: 0 }, status: 'pending' })
-        retried += 1
-      } catch (error) {
-        logger.error('Failed to retry download:', error)
-      }
-    }
-    if (retried === 0) {
-      toast.info(t('notifications.downloadAlreadyQueued'))
-      return
-    }
-    toast.success(t('playlist.groupRetriedFailed', { count: retried }))
+    await Effect.runPromise(
+      runDownloadHistoryRetryGroupFailed({
+        records,
+        retryDownload: (id) =>
+          Effect.tryPromise({
+            try: () => ipcServices.download.retryDownload(id),
+            catch: (error) => error
+          }).pipe(Effect.orDie),
+        addDownload: (record) =>
+          addDownload({
+            ...record,
+            progress: record.progress ?? { percent: 0 },
+            status: record.status ?? 'pending'
+          } as DownloadRecord),
+        t: translate,
+        toast: { info: (key) => toast.info(key), success: (key, opts) => toast.success(key, opts) },
+        logError: (error) => logger.error('Failed to retry download:', error)
+      })
+    )
   }
 
   const handleRequestDeletePlaylist = (playlistId: string, title: string, ids: string[]) => {
@@ -431,49 +450,16 @@ export function UnifiedDownloadHistory({
   }
 
   const pruneSelectedIds = (ids: string[]) => {
-    if (ids.length === 0) {
-      return
-    }
     setSelectedIds((prev) => {
-      const next = new Set(prev)
-      let changed = false
-      ids.forEach((id) => {
-        if (next.delete(id)) {
-          changed = true
-        }
-      })
-      return changed ? next : prev
+      const next = downloadHistoryPruneSelectedIds(prev, ids)
+      return next === undefined ? prev : new Set(next)
     })
   }
 
-  const confirmContent = useMemo(() => {
-    if (!confirmAction) {
-      return null
-    }
-    switch (confirmAction.type) {
-      case 'delete-selected': {
-        return {
-          title: t('history.confirmDeleteSelectedTitle'),
-          description: t('history.confirmDeleteSelectedDescription', {
-            count: confirmAction.ids.length
-          }),
-          actionLabel: t('history.removeAction')
-        }
-      }
-      case 'delete-playlist': {
-        return {
-          title: t('history.confirmDeletePlaylistTitle'),
-          description: t('history.confirmDeletePlaylistDescription', {
-            count: confirmAction.ids.length,
-            title: confirmAction.title
-          }),
-          actionLabel: t('history.removeAction')
-        }
-      }
-      default:
-        return null
-    }
-  }, [confirmAction, t])
+  const confirmContent = useMemo(
+    () => downloadHistoryConfirmDialogCopy(confirmAction, translate),
+    [confirmAction, translate]
+  )
 
   const deleteHistoryFiles = async (records: DownloadRecord[]) => {
     const failedIds: string[] = []
@@ -510,37 +496,47 @@ export function UnifiedDownloadHistory({
       return
     }
     setConfirmBusy(true)
+    const activeAction = confirmAction
     try {
-      if (confirmAction.type === 'delete-selected') {
-        await ipcServices.history.removeHistoryItems([...confirmAction.ids])
-        removeHistoryRecords([...confirmAction.ids])
-        if (alsoDeleteFiles) {
-          const idSet = new Set(confirmAction.ids)
-          const recordsToDelete = historyRecords.filter((record) => idSet.has(record.id))
-          await deleteHistoryFiles(recordsToDelete)
-        }
-        pruneSelectedIds([...confirmAction.ids])
-        toast.success(t('notifications.itemsRemoved', { count: confirmAction.ids.length }))
-      }
-      if (confirmAction.type === 'delete-playlist') {
-        const idSet = new Set(confirmAction.ids)
-        const playlistRecords = historyRecords.filter((record) => idSet.has(record.id))
-        await ipcServices.history.removeHistoryByPlaylistId(confirmAction.playlistId)
-        removeHistoryRecordsByPlaylist(confirmAction.playlistId)
-        await deleteHistoryFiles(playlistRecords)
-        pruneSelectedIds([...confirmAction.ids])
-        toast.success(
-          t('notifications.playlistHistoryRemoved', { count: confirmAction.ids.length })
-        )
-      }
+      await Effect.runPromise(
+        runDownloadHistoryConfirmAction({
+          confirmAction: activeAction,
+          alsoDeleteFiles,
+          historyRecords,
+          removeHistoryItems: (ids) =>
+            Effect.tryPromise({
+              try: () => ipcServices.history.removeHistoryItems([...ids]),
+              catch: (error) => error
+            }).pipe(Effect.orDie),
+          removeHistoryByPlaylist: (playlistId) =>
+            Effect.tryPromise({
+              try: () => ipcServices.history.removeHistoryByPlaylistId(playlistId),
+              catch: (error) => error
+            }).pipe(Effect.orDie),
+          removeHistoryRecords: (ids) => removeHistoryRecords([...ids]),
+          removeHistoryRecordsByPlaylist,
+          deleteHistoryFiles: (records) =>
+            Effect.tryPromise({
+              try: () => deleteHistoryFiles([...records] as DownloadRecord[]),
+              catch: (error) => error
+            }).pipe(Effect.orDie),
+          onPruneSelected: (ids) => pruneSelectedIds([...ids]),
+          t: translate,
+          toast: {
+            success: (key, opts) => toast.success(key, opts),
+            error: (key) => toast.error(key)
+          },
+          logError: (message, error) => logger.error(message, error)
+        })
+      )
       setConfirmAction(null)
       setAlsoDeleteFiles(false)
     } catch (error) {
-      if (confirmAction.type === 'delete-selected') {
+      if (activeAction.type === 'delete-selected') {
         logger.error('Failed to remove selected history items:', error)
         toast.error(t('notifications.itemsRemoveFailed'))
       }
-      if (confirmAction.type === 'delete-playlist') {
+      if (activeAction.type === 'delete-playlist') {
         logger.error('Failed to remove playlist history:', error)
         toast.error(t('notifications.playlistHistoryRemoveFailed'))
       }
@@ -551,34 +547,36 @@ export function UnifiedDownloadHistory({
 
   /** Handle selection shortcuts only while focus belongs to the list or its toolbar. */
   const handleSelectionKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
-    if (event.defaultPrevented || confirmAction || isEditableTarget(event.target)) {
-      return
-    }
     const target = event.target
-    if (!(target instanceof HTMLElement)) {
-      return
-    }
-    if (
-      !(
-        listRef.current?.contains(target) ||
-        target === viewport ||
-        target.closest('[data-download-selection-toolbar]')
-      )
-    ) {
-      return
-    }
-    if (target.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')) {
-      return
-    }
-    if (event.key === 'Escape' && selectedCount > 0) {
+    const targetIsElement = target instanceof HTMLElement
+    const action = downloadHistorySelectionKeyAction({
+      defaultPrevented: event.defaultPrevented,
+      confirmActionActive: confirmAction !== null,
+      editableTarget: isEditableKeyboardTarget(event.target),
+      targetIsElement,
+      inListScope:
+        targetIsElement &&
+        Boolean(
+          listRef.current?.contains(target) ||
+            target === viewport ||
+            target.closest('[data-download-selection-toolbar]')
+        ),
+      inOverlayRole:
+        targetIsElement &&
+        Boolean(target.closest('[role="dialog"], [role="alertdialog"], [role="menu"]')),
+      key: event.key,
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      selectedCount,
+      selectableCount: selectableIds.length
+    })
+    if (action === 'clear-selection') {
       event.preventDefault()
       clearSelection()
       listRef.current?.focus({ preventScroll: true })
-    } else if (
-      (event.metaKey || event.ctrlKey) &&
-      event.key.toLowerCase() === 'a' &&
-      selectableIds.length > 0
-    ) {
+      return
+    }
+    if (action === 'select-all') {
       event.preventDefault()
       selectAll()
     }
@@ -586,18 +584,20 @@ export function UnifiedDownloadHistory({
 
   /** Clear the selection when clicking unused scrollport space rather than rows or controls. */
   const handleBackgroundClick = (event: MouseEvent<HTMLDivElement>): void => {
-    if (!(event.target instanceof Node && event.currentTarget.contains(event.target))) {
-      return
-    }
-    if (
-      event.target instanceof Element &&
-      event.target.closest(
-        '[data-download-id], button, a, input, [role="checkbox"], [data-download-list-prefix]'
-      )
-    ) {
-      return
-    }
-    if (!(event.metaKey || event.ctrlKey || event.shiftKey)) {
+    const clears = downloadHistoryBackgroundClickClearsSelection({
+      contained: event.target instanceof Node && event.currentTarget.contains(event.target),
+      interactiveTarget:
+        event.target instanceof Element &&
+        Boolean(
+          event.target.closest(
+            '[data-download-id], button, a, input, [role="checkbox"], [data-download-list-prefix]'
+          )
+        ),
+      metaKey: event.metaKey,
+      ctrlKey: event.ctrlKey,
+      shiftKey: event.shiftKey
+    })
+    if (clears) {
       clearSelection()
       listRef.current?.focus({ preventScroll: true })
     }
@@ -760,7 +760,7 @@ export function UnifiedDownloadHistory({
                   <DownloadSelectionContextMenuItems
                     onAddToPlaylist={handleAddSelectedToPlaylist}
                     onDelete={handleRequestDeleteSelected}
-                    records={selectedRecords}
+                    records={[...selectedRecords] as DownloadRecord[]}
                   />
                 ) : undefined
               }

@@ -3,11 +3,15 @@ import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import { canRetryDownload } from "./DownloadPresentation.model";
 
-type DownloadRecordShape = {
-  readonly id: string;
-  readonly url?: string | null;
-  readonly status?: string;
-};
+type DownloadPlatformShape = { readonly key: string };
+
+/**
+ * Platform resolver supplied by the renderer facade.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadPlatformResolver = (url: string) => DownloadPlatformShape;
 
 /**
  * Predicate supplied by the legacy facade (uses platform resolution).
@@ -18,6 +22,48 @@ type DownloadRecordShape = {
  * @since 0.0.0
  */
 export type SelectionRemoteUrl = (url: string | null | undefined) => url is string;
+
+type DownloadRecordShape = {
+  readonly id: string;
+  readonly url?: string | null;
+  readonly status?: string;
+};
+
+const isRemoteDownloadUrlBody = (
+  url: string | null | undefined,
+  resolvePlatform: DownloadPlatformResolver,
+  localPlatformKey: string
+): url is string => url !== undefined && url !== null && url !== "" && resolvePlatform(url).key !== localPlatformKey;
+
+/**
+ * Remote URL predicate derived from platform resolution.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const isRemoteDownloadUrl: {
+  (url: string | null | undefined, resolvePlatform: DownloadPlatformResolver, localPlatformKey: string): url is string;
+  (
+    resolvePlatform: DownloadPlatformResolver,
+    localPlatformKey: string
+  ): (url: string | null | undefined) => url is string;
+} = dual(3, isRemoteDownloadUrlBody);
+
+/**
+ * Build the selection-menu remote URL guard from one resolver call site.
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const selectionRemoteUrlPredicate: {
+  (resolvePlatform: DownloadPlatformResolver, localPlatformKey: string): SelectionRemoteUrl;
+  (localPlatformKey: string): (resolvePlatform: DownloadPlatformResolver) => SelectionRemoteUrl;
+} = dual(
+  2,
+  (resolvePlatform: DownloadPlatformResolver, localPlatformKey: string): SelectionRemoteUrl =>
+    (url) =>
+      isRemoteDownloadUrl(url, resolvePlatform, localPlatformKey)
+);
 
 /**
  * Remote source URLs from a multi-select, stable and deduplicated.
@@ -140,4 +186,74 @@ export const runSelectionCopyLinks = Effect.fn("runSelectionCopyLinks")(function
       })
     )
   );
+});
+
+type RetryableRecord = DownloadRecordShape & {
+  readonly status?: string;
+  readonly progress?: { readonly percent: number };
+  readonly error?: unknown;
+};
+
+/**
+ * Retry eligible context-menu targets serially.
+ *
+ * @category effects
+ * @since 0.0.0
+ */
+export const runSelectionBulkRetry = Effect.fn("runSelectionBulkRetry")(function* (input: {
+  readonly kind: "download" | "transcript";
+  readonly targets: readonly RetryableRecord[];
+  readonly retryDownload: (id: string) => Effect.Effect<boolean, never>;
+  readonly retryTranscript: (id: string) => Effect.Effect<void, never>;
+  readonly addDownload: (record: RetryableRecord) => void;
+  readonly t: (key: string) => string;
+  readonly toast: {
+    readonly info: (key: string) => void;
+    readonly error: (key: string) => void;
+  };
+  readonly logError: (error: unknown, context: { readonly downloadId: string; readonly kind: string }) => void;
+}) {
+  let failed = false;
+  let alreadyQueued = false;
+  for (const record of input.targets) {
+    if (input.kind === "transcript") {
+      yield* input.retryTranscript(record.id).pipe(
+        Effect.catchCause((cause) =>
+          Effect.sync(() => {
+            failed = true;
+            input.logError(cause, { downloadId: record.id, kind: input.kind });
+          })
+        )
+      );
+      continue;
+    }
+    const retried = yield* input.retryDownload(record.id).pipe(
+      Effect.catchCause((cause) =>
+        Effect.sync(() => {
+          failed = true;
+          input.logError(cause, { downloadId: record.id, kind: input.kind });
+        }).pipe(Effect.as(false as boolean))
+      )
+    );
+    if (!retried) {
+      alreadyQueued = true;
+      continue;
+    }
+    yield* Effect.sync(() => {
+      input.addDownload({
+        ...record,
+        status: "pending",
+        progress: { percent: 0 },
+        error: undefined,
+      });
+    });
+  }
+  if (alreadyQueued) {
+    yield* Effect.sync(() => input.toast.info(input.t("notifications.downloadAlreadyQueued")));
+  }
+  if (failed) {
+    yield* Effect.sync(() =>
+      input.toast.error(input.t(input.kind === "download" ? "notifications.downloadFailed" : "transcript.retryFailed"))
+    );
+  }
 });

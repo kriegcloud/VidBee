@@ -1,3 +1,4 @@
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import { dual } from "effect/Function";
 
@@ -68,7 +69,8 @@ export const aggregatePlaylistGroupPercent: {
  * @category models
  * @since 0.0.0
  */
-export const playlistGroupActiveStatuses = ["downloading", "processing", "pending"] as const;
+export const PlaylistGroupActiveStatus = LiteralKit(["downloading", "processing", "pending"]);
+export const playlistGroupActiveStatuses = PlaylistGroupActiveStatus.literals;
 
 /**
  * Whether a record counts as actively downloading for the group header.
