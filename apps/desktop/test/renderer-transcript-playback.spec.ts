@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import vm from "node:vm";
 import { vi } from "vitest";
 
 vi.hoisted(() => {
@@ -83,6 +84,22 @@ beforeAll(async () => {
 
 const call = (mod: Record<string, unknown>, name: string, ...args: unknown[]) =>
   (mod[name] as (...params: unknown[]) => unknown)(...args);
+
+/**
+ * Captures a thrown error's name and message. Native property-read messages are engine text
+ * (JavaScriptCore under Bun quotes base's local variable name; V8 in Electron quotes the key), so
+ * eras are compared by error name, and the port's message is pinned to the V8 text production shows.
+ */
+const thrownBy = (run: () => unknown): { readonly name: unknown; readonly message: unknown } => {
+  const seen: Array<{ readonly name: unknown; readonly message: unknown }> = [];
+  assert.throws(run, (error: unknown) => {
+    seen.push({ name: Reflect.get(Object(error), "name"), message: Reflect.get(Object(error), "message") });
+    return true;
+  });
+  const [first] = seen;
+  assert.ok(first, "expected a throw");
+  return first;
+};
 
 it("playback position policy matches base", () => {
   assert.equal(strictPosition.MIN_RESUME_SECONDS, basePosition.MIN_RESUME_SECONDS);
@@ -506,17 +523,29 @@ it("video.js strict readers match base expectations", async () => {
   const player = await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js");
   const baseReaders = await loadBaseVideoJsReaders();
   const errorStates: ReadonlyArray<unknown> = [
+    new Error("state error"),
+    42,
+    "state",
     {},
     { error: null },
     { error: undefined },
     { error: "" },
     { error: "decode failed" },
+    { error: new Error("real error") },
+    { error: { message: 42 } },
     { error: { message: "player fault", name: "Error" } },
     { error: { message: "" } },
     { error: { message: "from-object" } },
     { error: { code: 1 } },
     { error: 42 },
   ];
+  for (const state of [null, undefined]) {
+    const portThrow = thrownBy(() => player.readPlayerError(state));
+    const baseThrow = thrownBy(() => baseReaders.readPlayerError(state));
+    assert.equal(portThrow.name, "TypeError");
+    assert.equal(baseThrow.name, "TypeError");
+    assert.equal(portThrow.message, `Cannot read properties of ${String(state)} (reading 'error')`);
+  }
   for (const state of errorStates) {
     same(player.readPlayerError(state), baseReaders.readPlayerError(state));
   }
@@ -539,6 +568,9 @@ it("video.js strict readers match base expectations", async () => {
   }
   assert.equal(player.readMediaElementError({ error: { code: 3 } }), "media-error-3");
   const clockCases: ReadonlyArray<unknown> = [
+    new Error("state error"),
+    42,
+    "state",
     {},
     { currentTime: Number.NaN, duration: Number.POSITIVE_INFINITY },
     { currentTime: -3, duration: -0 },
@@ -546,6 +578,13 @@ it("video.js strict readers match base expectations", async () => {
     { duration: 50 },
     { currentTime: "bad", duration: "bad" },
   ];
+  for (const clock of [null, undefined]) {
+    const portThrow = thrownBy(() => player.readPlayerClock(clock));
+    const baseThrow = thrownBy(() => baseReaders.readPlayerClock(clock));
+    assert.equal(portThrow.name, "TypeError");
+    assert.equal(baseThrow.name, "TypeError");
+    assert.equal(portThrow.message, `Cannot read properties of ${String(clock)} (reading 'currentTime')`);
+  }
   for (const clock of clockCases) {
     same(player.readPlayerClock(clock), baseReaders.readPlayerClock(clock));
   }
@@ -567,37 +606,57 @@ it("transcripts.ts exports match base differentials", async () => {
     transcriptionTaskId: null,
   };
   const snapshotB = { ...snapshot, downloadTaskId: "task-b" };
-  const portStore = createStore();
-  const baseStore = createStore();
-  const baseUpsert = baseTranscripts.upsertTranscriptAtom as typeof current.upsertTranscriptAtom;
-  const baseMapAtom = baseTranscripts.transcriptMapAtom as typeof current.transcriptMapAtom;
-  same(portStore.get(current.transcriptMapAtom), baseStore.get(baseMapAtom));
-  portStore.set(current.upsertTranscriptAtom, snapshot);
-  portStore.set(current.upsertTranscriptAtom, snapshotB);
-  baseStore.set(baseUpsert, snapshot);
-  baseStore.set(baseUpsert, snapshotB);
-  same(portStore.get(current.transcriptMapAtom), baseStore.get(baseMapAtom));
-
-  const statusMap = {
-    "task-c": { ...snapshot, downloadTaskId: "task-c", listState: "running" as const },
-  };
-  globalThis.__transcriptStatusMap = statusMap;
-  const ipcRenderer = window.electron.ipcRenderer;
-  const priorInvoke = ipcRenderer.invoke.bind(ipcRenderer);
-  ipcRenderer.invoke = async (channel: string, ...args: unknown[]) => {
-    if (channel.endsWith("getStatusMap")) {
-      return statusMap;
+  const run = async (era: "base" | "port") => {
+    const mod = era === "base" ? (baseTranscripts as typeof current) : current;
+    const store = createStore();
+    const observations: unknown[] = [];
+    const ipc: unknown[] = [];
+    let response: unknown = {};
+    let reject = false;
+    const priorInvoke = window.electron.ipcRenderer.invoke;
+    window.electron.ipcRenderer.invoke = async (channel: string, ...args: unknown[]) => {
+      ipc.push({ channel, args });
+      if (reject) throw new Error("status unavailable");
+      return response;
+    };
+    const observe = () =>
+      observations.push([
+        store.get(mod.transcriptMapAtom),
+        store.get(mod.upsertTranscriptAtom),
+        store.get(mod.loadTranscriptMapAtom),
+      ]);
+    try {
+      observe();
+      for (const item of [snapshot, snapshotB, { ...snapshot, error: "replaced" }]) {
+        store.set(mod.upsertTranscriptAtom, item);
+        observe();
+      }
+      response = { "task-c": { ...snapshot, downloadTaskId: "task-c", listState: "running" } };
+      await store.set(mod.loadTranscriptMapAtom);
+      observe();
+      response = { "task-a": { ...snapshot, listState: "running" } };
+      await store.set(mod.loadTranscriptMapAtom);
+      observe();
+      store.set(mod.transcriptMapAtom, { "task-b": snapshotB });
+      observe();
+      reject = true;
+      await assert.rejects(store.set(mod.loadTranscriptMapAtom), /status unavailable/);
+      observe();
+      store.set(mod.transcriptMapAtom, {});
+      observe();
+    } finally {
+      window.electron.ipcRenderer.invoke = priorInvoke;
     }
-    return priorInvoke(channel, ...args);
+    return { observations, ipc };
   };
-  await portStore.set(current.loadTranscriptMapAtom);
-  ipcRenderer.invoke = priorInvoke;
-  const mergedBaseMap = call(baseLibrary, "mergeTranscriptMaps", baseStore.get(baseMapAtom), statusMap);
-  baseStore.set(baseMapAtom, mergedBaseMap as Record<string, typeof snapshot>);
-  same(portStore.get(current.transcriptMapAtom), baseStore.get(baseMapAtom));
-  assert.equal(portStore.get(current.transcriptMapAtom)["task-c"]?.listState, "running");
-  assert.equal(baseStore.get(baseMapAtom)["task-c"]?.listState, "running");
-  delete globalThis.__transcriptStatusMap;
+  const base = await run("base");
+  const port = await run("port");
+  same(port, base);
+  same(base.ipc, [
+    { channel: "transcript.getStatusMap", args: [] },
+    { channel: "transcript.getStatusMap", args: [] },
+    { channel: "transcript.getStatusMap", args: [] },
+  ]);
 });
 
 it.effect("prepareTranscriptMedia detaches native audio fast path", () =>
@@ -673,4 +732,44 @@ it("download record lookup base behavior", () => {
   for (const id of ["a", "b", "missing"] as const) {
     assert.equal(strictSource.findDownloadRecord(populated, id), call(baseSource, "findDownloadRecord", populated, id));
   }
+});
+
+it("comparator rejects five lossy structural counterexamples", () => {
+  same(vm.runInNewContext("new Map([[1, 2]])"), vm.runInNewContext("new Map([[1, 2]])"));
+  same(
+    {
+      callback: function callback(value: unknown) {
+        return value;
+      },
+    },
+    {
+      callback: function callback(value: unknown) {
+        return value;
+      },
+    }
+  );
+  assert.throws(() => same(vm.runInNewContext("new globalThis.Set([1])"), [1]));
+  assert.throws(() => same(vm.runInNewContext("new Map([[1, 2]])"), vm.runInNewContext("new Map([[1, 3]])")));
+  const symbol = Symbol("extra");
+  assert.throws(() => same({ a: 1, [symbol]: 2 }, { a: 1 }));
+  assert.throws(() => same({ 0: "x", length: 1, extra: true }, { 0: "x", length: 1 }));
+  assert.throws(() =>
+    same(
+      {
+        a: 1,
+        callback: function act(value: unknown) {
+          return value;
+        },
+      },
+      { a: 1 }
+    )
+  );
+  assert.throws(() => same(Object.assign([1], { extra: 2 }), [1]));
+  const sparse: unknown[] = [];
+  sparse.length = 2;
+  sparse[1] = 1;
+  assert.throws(() => same(sparse, [undefined, 1]));
+  assert.throws(() => same({ x: undefined }, {}));
+  assert.throws(() => same(Number.NaN, null));
+  assert.throws(() => same(-0, 0));
 });

@@ -2,14 +2,12 @@ import { useTranscriptPlaybackCues as useTranscriptPlaybackCuesStrict } from '@r
 import { ipcServices } from '@renderer/lib/ipc'
 import {
   bindPlaybackCueSyncPorts,
-  type PlaybackCuePayload,
   type PlaybackCueSyncPorts,
   releasePlaybackCueSyncPorts
 } from './transcript-playback-cues'
 
 const ipcPorts = (): PlaybackCueSyncPorts => ({
-  getPlaybackCues: (downloadTaskId) =>
-    ipcServices.transcript.getPlaybackCues(downloadTaskId) as Promise<PlaybackCuePayload | null>
+  getPlaybackCues: (downloadTaskId) => ipcServices.transcript.getPlaybackCues(downloadTaskId)
 })
 
 /** Wire transcript IPC cue fetch into strict playback cue atoms. */

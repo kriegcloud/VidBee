@@ -259,6 +259,9 @@ const isPlaybackPositionRow = (
 ): value is { duration?: unknown; seconds?: unknown; updatedAt?: unknown } =>
   value !== null && typeof value === "object" && !A.isArray(value);
 
+const isPositionMap = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !A.isArray(value);
+
 /**
  * Parse a stored playback-position map, ignoring corrupt or partial rows.
  *
@@ -277,11 +280,12 @@ export const parsePlaybackPositions = (raw: string | null): PlaybackPositions =>
     return {};
   }
   const decoded = S.decodeOption(S.fromJsonString(S.Unknown))(raw);
-  if (O.isNone(decoded) || typeof decoded.value !== "object" || decoded.value === null || A.isArray(decoded.value)) {
+  if (O.isNone(decoded) || !isPositionMap(decoded.value)) {
     return {};
   }
   const next: Record<string, PlaybackPositionEntry> = {};
-  for (const [id, value] of R.toEntries(decoded.value as Record<string, unknown>)) {
+  for (const id of R.keys(decoded.value)) {
+    const value: unknown = Reflect.get(decoded.value, id);
     if (id.length === 0 || value === null || value === undefined || !isPlaybackPositionRow(value)) {
       continue;
     }

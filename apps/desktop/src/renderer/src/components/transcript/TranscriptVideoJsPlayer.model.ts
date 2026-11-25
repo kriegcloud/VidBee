@@ -1,5 +1,12 @@
 import { dual } from "effect/Function";
 
+const readField = (value: unknown, key: string): unknown => {
+  if (value === null || value === undefined) {
+    throw new TypeError(`Cannot read properties of ${String(value)} (reading '${key}')`);
+  }
+  return Reflect.get(Object(value), key);
+};
+
 const seekPlayerBody = (
   store: { readonly seek?: (seconds: number) => unknown },
   media: unknown,
@@ -9,8 +16,7 @@ const seekPlayerBody = (
     void store.seek(seconds);
   }
   if (media !== null && media !== undefined && typeof media === "object" && "currentTime" in media) {
-    const element = media as { currentTime: number };
-    element.currentTime = seconds;
+    media.currentTime = seconds;
   }
 };
 
@@ -45,7 +51,7 @@ export const seekPlayer: {
  * @since 0.0.0
  */
 export const readPlayerClock = (state: unknown): { readonly currentTime: number; readonly duration: number } => {
-  const clock = state as { currentTime?: unknown; duration?: unknown };
+  const clock = { currentTime: readField(state, "currentTime"), duration: readField(state, "duration") };
   return {
     currentTime: typeof clock.currentTime === "number" ? clock.currentTime : 0,
     duration: typeof clock.duration === "number" ? clock.duration : 0,
@@ -65,13 +71,13 @@ export const readPlayerClock = (state: unknown): { readonly currentTime: number;
  * @since 0.0.0
  */
 export const readPlayerError = (state: unknown): string | null => {
-  const snapshot = state as { error?: unknown };
+  const snapshot = { error: readField(state, "error") };
   if (typeof snapshot.error === "string" && snapshot.error.length > 0) {
     return snapshot.error;
   }
   const errorValue = snapshot.error;
   if (errorValue !== null && errorValue !== undefined && typeof errorValue === "object" && "message" in errorValue) {
-    const message = (errorValue as { readonly message?: unknown }).message;
+    const message = errorValue.message;
     if (typeof message === "string" && message.length > 0) {
       return message;
     }
@@ -95,12 +101,14 @@ export const readMediaElementError = (media: unknown): string | null => {
   if (media === null || media === undefined || typeof media !== "object" || !("error" in media)) {
     return null;
   }
-  const mediaError = (media as { readonly error?: { code?: number; message?: string } | null }).error ?? null;
+  const mediaError = media.error ?? null;
   if (mediaError === null) {
     return null;
   }
-  if (typeof mediaError.message === "string" && mediaError.message.length > 0) {
-    return mediaError.message;
+  if (typeof readField(mediaError, "message") === "string" && String(readField(mediaError, "message")).length > 0) {
+    return String(readField(mediaError, "message"));
   }
-  return typeof mediaError.code === "number" ? `media-error-${mediaError.code}` : "media-error";
+  return typeof readField(mediaError, "code") === "number"
+    ? `media-error-${String(readField(mediaError, "code"))}`
+    : "media-error";
 };

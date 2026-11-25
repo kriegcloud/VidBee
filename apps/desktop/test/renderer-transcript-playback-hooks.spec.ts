@@ -4,27 +4,27 @@ import { strict as assert } from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { beforeEach, it } from "@effect/vitest";
 import { isNativelyPlayableAudio } from "@shared/utils/native-playable";
-import { createElement, StrictMode, useEffect, useState } from "react";
+import { act, createElement, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vitest";
 import {
-  assertIpcTracesEqualWithAttachContract,
+  assertIpcTracesEqual,
   assertLegacyAttachThenDetach,
-  assertMediaTimelinesEqualWithAttachContract,
+  assertMediaTimelinesEqual,
+  bundleLegacyComponent,
   bundleLegacyMediaHook,
+  bundlePortComponent,
   gitText,
   installWindowMediaIpc,
-  bundleLegacyComponent,
-  bundlePortComponent,
 } from "./transcript-playback-bundle.js";
-import type { MediaIpcCall, MediaIpcTrace } from "./transcript-playback-bundle.js";
 import type { FC } from "react";
 import type { Root } from "react-dom/client";
+import type { MediaIpcCall, MediaIpcTrace } from "./transcript-playback-bundle.js";
 
 const root = process.cwd();
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 type IpcTrace = MediaIpcTrace;
 
@@ -104,14 +104,12 @@ const bindPortMediaClients = async (ipcTrace: IpcTrace): Promise<void> => {
 const loadLegacyMediaHook = async (): Promise<
   (input: { filePath: string | null }) => PlaybackFrame & { retry: () => void }
 > => {
-  const legacyTrace: IpcTrace = [];
-  globalThis.__legacyMediaIpcTrace = legacyTrace;
   const legacyBundle = await bundleLegacyMediaHook();
   const cacheDir = path.join(root, ".cache/9.1-R3");
   mkdirSync(cacheDir, { recursive: true });
-  const legacyPath = path.join(cacheDir, "legacy-media-hook-parity.mjs");
+  const legacyPath = path.join(cacheDir, "legacy-media-hook-parity.cjs");
   writeFileSync(legacyPath, legacyBundle);
-  const { useTranscriptMediaPlayer } = await import(pathToFileURL(legacyPath).href);
+  const { useTranscriptMediaPlayer } = createRequire(legacyPath)(legacyPath);
   return useTranscriptMediaPlayer;
 };
 
@@ -134,131 +132,101 @@ const loadPortProductionMediaHook = async (
   return useTranscriptMediaPlayer;
 };
 
+type MediaControls = {
+  firePageHide: () => void;
+  setPath: (next: string | null) => void;
+  retry: () => void;
+  unmount: () => void;
+  wait: (ms: number) => Promise<void>;
+};
+
 const recordMediaTimeline = async (
-  useHook: (input: { filePath: string | null }) => PlaybackFrame,
-  steps: (controls: {
-    firePageHide: () => void;
-    setPath: (next: string | null) => void;
-    unmount: () => void;
-    wait: (ms: number) => Promise<void>;
-  }) => Promise<void>
+  useHook: (input: { filePath: string | null }) => PlaybackFrame & { retry?: () => void },
+  steps: (controls: MediaControls) => Promise<void>,
+  timeline: TimelineEntry[] = []
 ): Promise<TimelineEntry[]> => {
-  const timeline: TimelineEntry[] = [];
-  const pushFrame = (frame: PlaybackFrame): void => {
-    const last = timeline[timeline.length - 1];
-    if (last?.kind === "render" && last.frame.playablePath === frame.playablePath && last.frame.error === frame.error) {
-      return;
-    }
-    timeline.push({ kind: "render", frame });
-  };
+  let retry = () => {};
   const Probe: FC<{ filePath: string | null }> = ({ filePath }) => {
     const snapshot = useHook({ filePath });
-    pushFrame({ playablePath: snapshot.playablePath, error: snapshot.error });
+    retry = snapshot.retry ?? (() => {});
+    timeline.push({ kind: "render", frame: { playablePath: snapshot.playablePath, error: snapshot.error } });
     return null;
-  };
-  let stepsFinished: Promise<void> = Promise.resolve();
-  const PathDriver: FC = () => {
-    const [filePath, setFilePath] = useState<string | null>(null);
-    useEffect(() => {
-      stepsFinished = steps({
-        setPath: (next) => setFilePath(next),
-        wait: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
-        unmount: () => {
-          reactRoot.unmount();
-          host.remove();
-        },
-        firePageHide: () => {
-          window.dispatchEvent(new Event("pagehide"));
-        },
-      });
-    }, []);
-    return createElement(Probe, { filePath });
   };
   const host = document.createElement("div");
   document.body.appendChild(host);
   const reactRoot = createRoot(host);
-  reactRoot.render(createElement(StrictMode, null, createElement(PathDriver)));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  reactRoot.render(createElement(StrictMode, null, createElement(PathDriver)));
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  await stepsFinished;
-  await new Promise((resolve) => setTimeout(resolve, 0));
-  if (host.isConnected) {
+  const setPath = (next: string | null): void => {
+    reactRoot.render(createElement(StrictMode, null, createElement(Probe, { filePath: next })));
+  };
+  const unmount = (): void => {
     reactRoot.unmount();
     host.remove();
-  }
+  };
+  await act(async () => setPath(null));
+  await steps({
+    setPath: (next) => {
+      act(() => setPath(next));
+    },
+    retry: () => {
+      act(() => retry());
+    },
+    wait: async () => {
+      await act(async () => {
+        await Promise.resolve();
+      });
+    },
+    firePageHide: () => {
+      act(() => window.dispatchEvent(new Event("pagehide")));
+    },
+    unmount: () => {
+      act(unmount);
+    },
+  });
+  if (host.isConnected) await act(async () => unmount());
   return timeline;
 };
 
 const recordMediaTimelineWithIpc = async (
   era: "legacy" | "port" | "port-production",
-  steps: (controls: {
-    firePageHide: () => void;
-    setPath: (next: string | null) => void;
-    unmount: () => void;
-    wait: (ms: number) => Promise<void>;
-  }) => Promise<void>
+  steps: (controls: MediaControls) => Promise<void>
 ): Promise<TimelineEntry[]> => {
+  const timeline: TimelineEntry[] = [];
   const ipcTrace: IpcTrace = [];
+  ipcTrace.push = (...calls) => {
+    for (const call of calls) timeline.push({ kind: "ipc", call });
+    return Array.prototype.push.apply(ipcTrace, calls);
+  };
+  installWindowMediaIpc(ipcTrace);
   const useHook =
     era === "legacy"
       ? await loadLegacyMediaHook()
       : era === "port-production"
         ? await loadPortProductionMediaHook(ipcTrace)
         : await loadPortMediaHook(ipcTrace);
-  const legacyTrace = globalThis.__legacyMediaIpcTrace ?? [];
-  const timeline = await recordMediaTimeline(useHook, steps);
-  const trace = era === "legacy" ? legacyTrace : ipcTrace;
-  for (const call of trace) {
-    timeline.push({ kind: "ipc", call });
-  }
-  return timeline;
+  return recordMediaTimeline(useHook, steps, timeline);
 };
 
-const assertMediaParity = async (
-  steps: (controls: {
-    firePageHide: () => void;
-    setPath: (next: string | null) => void;
-    unmount: () => void;
-    wait: (ms: number) => Promise<void>;
-  }) => Promise<void>
-): Promise<void> => {
+const assertMediaParity = async (steps: (controls: MediaControls) => Promise<void>): Promise<void> => {
   const legacy = await recordMediaTimelineWithIpc("legacy", steps);
   vi.resetModules();
   globalThis.__mediaAttachHandler = globalThis.__mediaAttachHandler ?? defaultAttachHandler;
   const port = await recordMediaTimelineWithIpc("port", steps);
-  assertMediaTimelinesEqualWithAttachContract(port, legacy);
+  assertMediaTimelinesEqual(port, legacy);
 };
 
-const assertProductionMediaParity = async (
-  steps: (controls: {
-    firePageHide: () => void;
-    setPath: (next: string | null) => void;
-    unmount: () => void;
-    wait: (ms: number) => Promise<void>;
-  }) => Promise<void>
-): Promise<void> => {
+const assertProductionMediaParity = async (steps: (controls: MediaControls) => Promise<void>): Promise<void> => {
   const legacy = await recordMediaTimelineWithIpc("legacy", steps);
   vi.resetModules();
   globalThis.__mediaAttachHandler = globalThis.__mediaAttachHandler ?? defaultAttachHandler;
   const port = await recordMediaTimelineWithIpc("port-production", steps);
-  assertMediaTimelinesEqualWithAttachContract(port, legacy);
+  assertMediaTimelinesEqual(port, legacy);
 };
 
-const recordPortRenderFrames = async (
-  steps: (controls: {
-    firePageHide: () => void;
-    setPath: (next: string | null) => void;
-    unmount: () => void;
-    wait: (ms: number) => Promise<void>;
-  }) => Promise<void>
-): Promise<PlaybackFrame[]> => {
+const recordPortRenderFrames = async (steps: (controls: MediaControls) => Promise<void>): Promise<PlaybackFrame[]> => {
   const ipcTrace: IpcTrace = [];
   const useHook = await loadPortMediaHook(ipcTrace);
   const timeline = await recordMediaTimeline(useHook, steps);
-  return timeline
-    .filter((entry): entry is { frame: PlaybackFrame; kind: "render" } => entry.kind === "render")
-    .map((entry) => entry.frame);
+  return timeline.flatMap((entry) => (entry.kind === "render" ? [entry.frame] : []));
 };
 
 it("media hook clears playablePath synchronously when attach path changes", async () => {
@@ -383,12 +351,13 @@ it("media hook production clients match base ipc and render timeline", async () 
 it("media hook matches base StrictMode ipc order", async () => {
   const legacyTrace: IpcTrace = [];
   globalThis.__legacyMediaIpcTrace = legacyTrace;
+  installWindowMediaIpc(legacyTrace);
   const legacyBundle = await bundleLegacyMediaHook();
   const cacheDir = path.join(root, ".cache/9.1-R3");
   mkdirSync(cacheDir, { recursive: true });
-  const legacyPath = path.join(cacheDir, "legacy-media-hook.mjs");
+  const legacyPath = path.join(cacheDir, "legacy-media-hook.cjs");
   writeFileSync(legacyPath, legacyBundle);
-  const { useTranscriptMediaPlayer: useLegacyMediaPlayer } = await import(pathToFileURL(legacyPath).href);
+  const { useTranscriptMediaPlayer: useLegacyMediaPlayer } = createRequire(legacyPath)(legacyPath);
   await runStrictModeMedia(useLegacyMediaPlayer, "/clip.mkv");
 
   const portTrace: IpcTrace = [];
@@ -399,7 +368,7 @@ it("media hook matches base StrictMode ipc order", async () => {
   releaseTranscriptMediaPlayerClients();
   await runStrictModeMedia(useTranscriptMediaPlayer, "/clip.mkv");
 
-  assertIpcTracesEqualWithAttachContract(portTrace, legacyTrace);
+  assertIpcTracesEqual(portTrace, legacyTrace);
   assertLegacyAttachThenDetach(legacyTrace);
 });
 
@@ -517,4 +486,98 @@ it("position hook matches base save timer and pagehide", async () => {
   assert.deepStrictEqual(port.saves, legacy.saves);
   assert.equal(port.pagehide, legacy.pagehide);
   assert.deepStrictEqual(port.timers, legacy.timers);
+});
+
+it("media hook retries and ignores late settlements with raw chronological IPC", async () => {
+  const scenario = async (era: "legacy" | "port-production") => {
+    const pending: Array<(result: MediaAttachResult) => void> = [];
+    globalThis.__mediaAttachHandler = () => new Promise((resolve) => pending.push(resolve));
+    return recordMediaTimelineWithIpc(era, async ({ setPath, wait, retry, firePageHide }) => {
+      setPath("/a.mkv");
+      await wait(0);
+      setPath("/b.mkv");
+      await wait(0);
+      await act(async () => pending[0]?.({ playablePath: "/late-a.mp4", reason: null }));
+      await act(async () => pending[1]?.({ playablePath: null, reason: "try again" }));
+      retry();
+      await wait(0);
+      await act(async () => pending[2]?.({ playablePath: "/b.mp4", reason: null }));
+      firePageHide();
+      await wait(0);
+      setPath("/native.flac");
+      await wait(0);
+      setPath(null);
+      await wait(0);
+    });
+  };
+  const legacy = await scenario("legacy");
+  vi.resetModules();
+  const port = await scenario("port-production");
+  assertMediaTimelinesEqual(port, legacy);
+  assert.ok(legacy.some((entry) => entry.kind === "render" && entry.frame.playablePath === "/b.mp4"));
+});
+
+it("position hook resume and restart match base with two saved ids", async () => {
+  const run = async (era: "legacy" | "port") => {
+    localStorage.clear();
+    const seed = JSON.stringify({
+      "task-a": { seconds: 24, duration: 120, updatedAt: FIXED_PLAYBACK_NOW_MS },
+      "task-b": { seconds: 48, duration: 120, updatedAt: FIXED_PLAYBACK_NOW_MS },
+    });
+    localStorage.setItem("vidbee.transcript.playback-position", seed);
+    const now = Date.now;
+    Date.now = () => FIXED_PLAYBACK_NOW_MS;
+    const cacheDir = path.join(root, ".cache/9.1-R3");
+    const file = path.join(cacheDir, `resume-${era}.cjs`);
+    const entry =
+      era === "legacy"
+        ? "apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts"
+        : "apps/desktop/src/renderer/src/hooks/transcript-playback-position.clients.ts";
+    writeFileSync(file, await (era === "legacy" ? bundleLegacyComponent(entry) : bundlePortComponent(entry)));
+    const mod = createRequire(file)(file);
+    const observations: unknown[] = [];
+    let latest: {
+      getStartAt: () => number;
+      persistTime: (time: number, duration: number) => void;
+      restartPlayback: () => void;
+      startAt: number;
+    };
+    const Probe = ({ id }: { id: string }) => {
+      latest = mod.useTranscriptPlaybackPosition(id, "/clip.mp4");
+      return null;
+    };
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const reactRoot = createRoot(host);
+    const observe = () =>
+      observations.push({
+        startAt: latest.startAt,
+        getStartAt: latest.getStartAt(),
+        storage: localStorage.getItem("vidbee.transcript.playback-position"),
+      });
+    try {
+      await act(async () => reactRoot.render(createElement(Probe, { id: "task-a" })));
+      observe();
+      await act(async () => latest.persistTime(0, 120));
+      observe();
+      await act(async () => latest.persistTime(35, 120));
+      observe();
+      await act(async () => latest.restartPlayback());
+      observe();
+      await act(async () => reactRoot.render(createElement(Probe, { id: "task-b" })));
+      observe();
+      await act(async () => latest.restartPlayback());
+      observe();
+      await act(async () => reactRoot.unmount());
+      return observations;
+    } finally {
+      host.remove();
+      Date.now = now;
+    }
+  };
+  const legacy = await run("legacy");
+  vi.resetModules();
+  const port = await run("port");
+  assert.deepStrictEqual(port, legacy);
+  assert.equal(legacy[0].getStartAt, 24);
 });

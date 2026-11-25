@@ -3,16 +3,15 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 
+const PlayerAttachResultSchema = S.Struct({ playablePath: S.NullOr(S.String), reason: S.NullOr(S.String) });
+
 /**
  * Result returned after attaching non-native media for playback.
  *
  * @category models
  * @since 0.0.0
  */
-export interface PlayerAttachResult {
-  readonly playablePath: string | null;
-  readonly reason: string | null;
-}
+export type PlayerAttachResult = typeof PlayerAttachResultSchema.Type;
 
 /**
  * Player attach failure surfaced from strict renderer ports.
@@ -32,6 +31,8 @@ export class TranscriptMediaPlayerFailure extends S.TaggedError<
   { readonly brand: unique symbol }
 >()("TranscriptMediaPlayerFailure", { message: S.String }) {}
 
+const PlayerAttachInputSchema = S.Struct({ filePath: S.String });
+
 /**
  * Player attach ports for strict transcript media preparation.
  *
@@ -39,11 +40,13 @@ export class TranscriptMediaPlayerFailure extends S.TaggedError<
  * @since 0.0.0
  */
 export interface TranscriptMediaPlayerPorts {
-  readonly attach: (input: {
-    readonly filePath: string;
-  }) => Effect.Effect<PlayerAttachResult, TranscriptMediaPlayerFailure>;
+  readonly attach: (
+    input: typeof PlayerAttachInputSchema.Type
+  ) => Effect.Effect<PlayerAttachResult, TranscriptMediaPlayerFailure>;
   readonly detach: Effect.Effect<void, TranscriptMediaPlayerFailure>;
 }
+
+const TranscriptMediaPrepareResultSchema = S.Struct({ error: S.NullOr(S.String), playablePath: S.NullOr(S.String) });
 
 /**
  * Prepared media path outcome for the in-page player.
@@ -51,10 +54,7 @@ export interface TranscriptMediaPlayerPorts {
  * @category models
  * @since 0.0.0
  */
-export interface TranscriptMediaPrepareResult {
-  readonly error: string | null;
-  readonly playablePath: string | null;
-}
+export type TranscriptMediaPrepareResult = typeof TranscriptMediaPrepareResultSchema.Type;
 
 /**
  * Prepare a Chromium-playable local path for the in-page Video.js player.

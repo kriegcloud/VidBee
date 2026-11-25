@@ -4,12 +4,11 @@ import { strict as assert } from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
-import { pathToFileURL } from "node:url";
 import { afterEach, beforeAll, it } from "@effect/vitest";
 import * as esbuild from "esbuild";
 import { Window } from "happy-dom";
 import { createStore, Provider } from "jotai";
-import { createElement, StrictMode } from "react";
+import { act, createElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vitest";
 
@@ -34,10 +33,11 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { renderToStaticMarkup } from "react-dom/server";
 import {
-  assertIpcTracesEqualWithAttachContract,
+  assertIpcTracesEqual,
   assertLegacyAttachThenDetach,
   bundleLegacyComponent,
   bundleLegacyMediaHook,
+  bundlePortComponent,
   evaluateShareCaptureMainEntry,
   gitText,
   installWindowMediaIpc,
@@ -48,6 +48,7 @@ import {
 import type { MediaIpcTrace } from "./transcript-playback-bundle.js";
 
 const root = process.cwd();
+Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
 const installRendererWindow = (): void => {
   Object.assign(window, {
@@ -379,12 +380,13 @@ it("media client shell wires production IPC at the hook boundary", async () => {
   vi.resetModules();
   const legacyTrace: MediaIpcTrace = [];
   globalThis.__legacyMediaIpcTrace = legacyTrace;
+  installWindowMediaIpc(legacyTrace);
   const legacyBundle = await bundleLegacyMediaHook();
   const cacheDir = path.join(root, ".cache/9.1-R3");
   mkdirSync(cacheDir, { recursive: true });
-  const legacyPath = path.join(cacheDir, "legacy-media-hook-ui.mjs");
+  const legacyPath = path.join(cacheDir, "legacy-media-hook-ui.cjs");
   writeFileSync(legacyPath, legacyBundle);
-  const { useTranscriptMediaPlayer: useLegacyMediaPlayer } = await import(pathToFileURL(legacyPath).href);
+  const { useTranscriptMediaPlayer: useLegacyMediaPlayer } = createRequire(legacyPath)(legacyPath);
   await runStrictModeMedia(useLegacyMediaPlayer, "/clip.mkv");
 
   vi.resetModules();
@@ -396,7 +398,7 @@ it("media client shell wires production IPC at the hook boundary", async () => {
   releaseTranscriptMediaPlayerClients();
   await runStrictModeMedia(useTranscriptMediaPlayer, "/clip.mkv");
 
-  assertIpcTracesEqualWithAttachContract(portTrace, legacyTrace);
+  assertIpcTracesEqual(portTrace, legacyTrace);
   assertLegacyAttachThenDetach(legacyTrace);
 });
 
@@ -420,155 +422,219 @@ it("media and position composition hooks bind on call site", async () => {
   assert.notEqual(transcriptPlaybackPositionRuntime(), undefined);
 });
 
-type PlaybackShellTrace = {
-  markup: string;
-  timers: number[];
-  ipc: string[];
-  videoJs: string[];
-  cleanups: number;
-};
+const componentStateExports = `
+export * from "@renderer/store/transcript-playback";
+export * from "@renderer/store/transcript-playlist";
+`;
 
-const minimalVideoProps = {
-  captionsSrc: null,
-  chrome: "mini" as const,
-  currentSpeakerName: null,
-  currentSpeakerSortIndex: null,
-  isAudio: false,
-  onAspectRatio: () => undefined,
-  onControlsReady: () => undefined,
-  onEnded: () => undefined,
-  onPlaybackRate: () => undefined,
-  onReady: () => undefined,
-  onTimeUpdate: () => undefined,
-  onVolume: () => undefined,
-  playbackRate: 1,
-  playablePath: "/clip.mp4",
-  startAt: 0,
-  volume: { muted: false, volume: 1 },
-};
-
-const runStrictPlaybackComponent = async (
-  entry: string,
-  era: "legacy" | "port",
-  componentName: string,
-  props: Record<string, unknown>
-): Promise<PlaybackShellTrace> => {
-  const timers: number[] = [];
-  const ipc: string[] = [];
-  const videoJs: string[] = [];
-  let cleanups = 0;
-  const originalSetTimeout = window.setTimeout;
-  window.setTimeout = ((handler: TimerHandler, timeout?: number) => {
-    timers.push(timeout ?? 0);
-    const id = originalSetTimeout(handler, 0);
-    return id;
-  }) as typeof window.setTimeout;
-  const originalClearTimeout = window.clearTimeout;
-  window.clearTimeout = (() => {
-    cleanups += 1;
-  }) as typeof window.clearTimeout;
-  Object.assign(window, {
-    electron: {
-      ipcRenderer: {
-        invoke: async (channel: string) => {
-          ipc.push(channel);
-          return undefined;
-        },
-        on: () => () => undefined,
-        removeListener: () => undefined,
+const runActiveComponent = async (componentName: string, era: "legacy" | "port") => {
+  const trace: unknown[] = [];
+  const frames: unknown[] = [];
+  const ipc: MediaIpcTrace = [];
+  const originalNow = Date.now;
+  Date.now = () => 1_700_000_123_000;
+  localStorage.clear();
+  installWindowMediaIpc(ipc);
+  const media = document.createElement("video");
+  let paused = true;
+  Object.defineProperties(media, {
+    paused: { get: () => paused },
+    duration: { get: () => 120 },
+    videoWidth: { get: () => 1280 },
+    videoHeight: { get: () => 720 },
+    play: {
+      value: () => {
+        paused = false;
+        trace.push(["play"]);
+        media.dispatchEvent(new Event("play"));
+        return Promise.resolve();
+      },
+    },
+    pause: {
+      value: () => {
+        paused = true;
+        trace.push(["pause"]);
+        media.dispatchEvent(new Event("pause"));
       },
     },
   });
-  globalThis.__videoJsTrace = videoJs;
+  const playerState = {
+    currentTime: 0,
+    duration: 120,
+    error: null,
+    seek: (s: number) => trace.push(["store.seek", s]),
+  };
+  Reflect.set(globalThis, "__activeMedia", media);
+  Reflect.set(globalThis, "__activePlayerState", playerState);
   const cacheDir = path.join(root, ".cache/9.1-R3");
   mkdirSync(cacheDir, { recursive: true });
-  let Component: (props: Record<string, unknown>) => unknown;
-  if (era === "legacy") {
-    const bundlePath = path.join(cacheDir, `${componentName}-legacy.cjs`);
-    writeFileSync(bundlePath, await bundleLegacyComponent(entry));
-    globalThis.__videoJsTrace = videoJs;
-    const react = await import("react");
-    globalThis.React = react.default;
-    const legacyMod = createRequire(bundlePath)(bundlePath) as Record<string, unknown>;
-    Component = legacyMod[componentName] as (props: Record<string, unknown>) => unknown;
-  } else {
-    const { bindTranscriptMediaPlayerClientsFromIpc, releaseTranscriptMediaPlayerClients } = await import(
-      "../src/renderer/src/hooks/transcript-media-player-clients.js"
-    );
-    const { bindTranscriptPlaybackPositionClients } = await import(
-      "../src/renderer/src/hooks/transcript-playback-position.clients.js"
-    );
-    releaseTranscriptMediaPlayerClients();
-    bindTranscriptMediaPlayerClientsFromIpc();
-    bindTranscriptPlaybackPositionClients();
-    const portMod =
-      componentName === "TranscriptVideoJsPlayer"
-        ? await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js")
-        : componentName === "TranscriptPlaybackHost"
-          ? await import("../src/renderer/src/components/transcript/TranscriptPlaybackHost.js")
-          : await import("../src/renderer/src/components/transcript/TranscriptPlaybackBar.js");
-    Component = portMod[componentName as keyof typeof portMod] as (props: Record<string, unknown>) => unknown;
-  }
+  const entry = `apps/desktop/src/renderer/src/components/transcript/${componentName}.tsx`;
+  const bundlePath = path.join(cacheDir, `${componentName}-active-${era}.cjs`);
+  writeFileSync(
+    bundlePath,
+    await (era === "legacy"
+      ? bundleLegacyComponent(entry, componentStateExports)
+      : bundlePortComponent(entry, componentStateExports))
+  );
+  const react = await import("react");
+  globalThis.React = react.default;
+  const mod = createRequire(bundlePath)(bundlePath);
   const store = createStore();
+  const session = {
+    downloadId: "task-a",
+    filePath: "/clip.mp4",
+    isAudio: false,
+    playWhenReady: false,
+    seekTo: null,
+    started: componentName !== "TranscriptPlaybackHost",
+    subtitle: null,
+    thumbnail: null,
+    title: "Active clip",
+  };
+  store.set(mod.playbackSessionAtom, session);
+  store.set(mod.playbackPlaylistAtom, ["task-a", "task-b"]);
+  store.set(mod.playbackClockAtom, { currentTime: 24, duration: 120, playing: false });
+  const controls = {
+    play: () => {
+      void media.play();
+    },
+    pause: () => media.pause(),
+    toggle: () => {
+      trace.push(["toggle"]);
+    },
+    seek: (s: number) => trace.push(["seek", s]),
+    setVolume: (s: number) => trace.push(["volume", s]),
+    setPlaybackRate: (s: number) => trace.push(["rate", s]),
+    toggleMute: () => trace.push(["mute"]),
+  };
+  store.set(mod.playbackControlsAtom, controls);
+  let seek = (_s: number) => {};
+  let liveControls = controls;
+  const props = {
+    captionsSrc: null,
+    chrome: "full",
+    isAudio: false,
+    src: "/clip.mp4",
+    title: "Active clip",
+    onSeekReady: (next: typeof seek) => {
+      seek = next;
+      trace.push(["seekReady"]);
+    },
+    onControlsReady: (next: typeof controls) => {
+      liveControls = next;
+      trace.push(["controlsReady"]);
+    },
+    onTime: (time: number, duration: number) => trace.push(["time", time, duration]),
+    onPlaying: (value: boolean) => trace.push(["playing", value]),
+    onEnded: () => trace.push(["ended"]),
+    onAspectRatio: (n: number) => trace.push(["aspect", n]),
+    onVolume: (value: unknown) => trace.push(["volumeState", value]),
+    onPlaybackRate: (n: number) => trace.push(["playbackRate", n]),
+  };
   const host = document.createElement("div");
   document.body.appendChild(host);
   const reactRoot = createRoot(host);
-  reactRoot.render(
-    createElement(Provider, { store }, createElement(StrictMode, null, createElement(Component, props)))
-  );
-  await new Promise((resolve) => setTimeout(resolve, 20));
-  const markup = host.innerHTML;
-  reactRoot.unmount();
-  host.remove();
-  window.setTimeout = originalSetTimeout;
-  window.clearTimeout = originalClearTimeout;
-  globalThis.__videoJsTrace = undefined;
-  globalThis.React = undefined;
-  return { markup, timers, ipc, videoJs, cleanups };
+  const render = (src = "/clip.mp4") =>
+    reactRoot.render(
+      createElement(
+        Provider,
+        { store },
+        createElement(StrictMode, null, createElement(mod[componentName], { ...props, src }))
+      )
+    );
+  const observe = () =>
+    frames.push({
+      markup: host.innerHTML,
+      session: store.get(mod.playbackSessionAtom),
+      clock: store.get(mod.playbackClockAtom),
+      playlist: store.get(mod.playbackPlaylistAtom),
+      progress: store.get(mod.playlistPlaybackProgressAtom),
+      storage: localStorage.getItem("vidbee.transcript.playback-position"),
+      mediaTime: media.currentTime,
+    });
+  try {
+    await act(async () => render());
+    observe();
+    if (componentName === "TranscriptPlaybackBar") {
+      assert.ok(host.innerHTML.includes("Active clip"), "active bar must render");
+      const toggle =
+        host.querySelector('[aria-label="transcript.player.play"]') ??
+        host.querySelector('button[data-testid="transcript-playback-toggle"]');
+      const buttons = [...host.querySelectorAll("button")];
+      const play = toggle ?? buttons.find((button) => button.innerHTML.includes('data-icon="play"'));
+      assert.ok(play, "visible toggle");
+      await act(async () => play.click());
+      observe();
+      const slider = host.querySelector('input[type="range"]');
+      assert.ok(slider, "visible seek slider");
+      slider.getBoundingClientRect = () => ({
+        left: 0,
+        width: 200,
+        top: 0,
+        bottom: 10,
+        right: 200,
+        height: 10,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      });
+      await act(async () => {
+        Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(slider, "60");
+        slider.dispatchEvent(new Event("input", { bubbles: true }));
+        slider.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      observe();
+    } else {
+      await act(async () => {
+        void media.play();
+      });
+      observe();
+      await act(async () => {
+        media.currentTime = 24;
+        media.dispatchEvent(new Event("timeupdate"));
+      });
+      observe();
+      await act(async () => {
+        window.dispatchEvent(new Event("pagehide"));
+      });
+      observe();
+      await act(async () => media.pause());
+      observe();
+      await act(async () => {
+        if (componentName === "TranscriptPlaybackHost") store.get(mod.playbackControlsAtom)?.seek(37);
+        else {
+          seek(37);
+          liveControls.toggle();
+          liveControls.pause();
+          liveControls.play();
+        }
+      });
+      observe();
+      await act(async () => media.dispatchEvent(new Event("ended")));
+      observe();
+      await act(async () => render("/changed.mp4"));
+      observe();
+    }
+    await act(async () => reactRoot.unmount());
+    observe();
+    trace.push(["post-unmount"]);
+    media.dispatchEvent(new Event("play"));
+    media.dispatchEvent(new Event("timeupdate"));
+    media.dispatchEvent(new Event("ended"));
+    return { trace, frames, ipc };
+  } finally {
+    host.remove();
+    Date.now = originalNow;
+    Reflect.deleteProperty(globalThis, "__activeMedia");
+    Reflect.deleteProperty(globalThis, "__activePlayerState");
+  }
 };
 
-it("TranscriptVideoJsPlayer StrictMode traces match base", async () => {
-  const entry = "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.tsx";
-  const legacy = await runStrictPlaybackComponent(entry, "legacy", "TranscriptVideoJsPlayer", minimalVideoProps);
-  vi.resetModules();
-  const port = await runStrictPlaybackComponent(entry, "port", "TranscriptVideoJsPlayer", minimalVideoProps);
-  sameTrace(
-    {
-      markup: legacy.markup,
-      timers: legacy.timers,
-      ipc: legacy.ipc,
-      videoJs: legacy.videoJs,
-      cleanups: legacy.cleanups,
-    },
-    {
-      markup: port.markup,
-      timers: port.timers,
-      ipc: port.ipc,
-      videoJs: port.videoJs,
-      cleanups: port.cleanups,
-    }
-  );
-});
-
-it("TranscriptPlaybackHost StrictMode traces match base", async () => {
-  const entry = "apps/desktop/src/renderer/src/components/transcript/TranscriptPlaybackHost.tsx";
-  const legacy = await runStrictPlaybackComponent(entry, "legacy", "TranscriptPlaybackHost", {});
-  vi.resetModules();
-  const port = await runStrictPlaybackComponent(entry, "port", "TranscriptPlaybackHost", {});
-  assert.equal(legacy.markup, port.markup);
-  sameTrace(
-    { timers: legacy.timers, ipc: legacy.ipc, videoJs: legacy.videoJs, cleanups: legacy.cleanups },
-    { timers: port.timers, ipc: port.ipc, videoJs: port.videoJs, cleanups: port.cleanups }
-  );
-});
-
-it("TranscriptPlaybackBar StrictMode traces match base", async () => {
-  const entry = "apps/desktop/src/renderer/src/components/transcript/TranscriptPlaybackBar.tsx";
-  const legacy = await runStrictPlaybackComponent(entry, "legacy", "TranscriptPlaybackBar", {});
-  vi.resetModules();
-  const port = await runStrictPlaybackComponent(entry, "port", "TranscriptPlaybackBar", {});
-  sameTrace(
-    { markup: legacy.markup, timers: legacy.timers, ipc: legacy.ipc, cleanups: legacy.cleanups },
-    { markup: port.markup, timers: port.timers, ipc: port.ipc, cleanups: port.cleanups }
-  );
-});
+for (const component of ["TranscriptVideoJsPlayer", "TranscriptPlaybackHost", "TranscriptPlaybackBar"]) {
+  it(`${component} active StrictMode behavior matches base`, async () => {
+    const legacy = await runActiveComponent(component, "legacy");
+    vi.resetModules();
+    const port = await runActiveComponent(component, "port");
+    same(port, legacy);
+  });
+}
