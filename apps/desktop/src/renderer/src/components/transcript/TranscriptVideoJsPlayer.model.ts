@@ -4,8 +4,17 @@ const readField = (value: unknown, key: string): unknown => {
   if (value === null || value === undefined) {
     throw new TypeError(`Cannot read properties of ${String(value)} (reading '${key}')`);
   }
-  return Reflect.get(Object(value), key);
+  return Reflect.get(Object(value), key, value);
 };
+
+const hasField = (value: unknown, key: string): boolean => {
+  if ((typeof value !== "object" || value === null) && typeof value !== "function") {
+    throw new TypeError("Cannot use in operator on a non-object");
+  }
+  return Reflect.has(value, key);
+};
+
+const hasCurrentTime = (media: object): media is object & { currentTime: unknown } => Reflect.has(media, "currentTime");
 
 const seekPlayerBody = (
   store: { readonly seek?: (seconds: number) => unknown },
@@ -15,7 +24,7 @@ const seekPlayerBody = (
   if (typeof store.seek === "function") {
     void store.seek(seconds);
   }
-  if (media !== null && media !== undefined && typeof media === "object" && "currentTime" in media) {
+  if (media !== null && media !== undefined && typeof media === "object" && hasCurrentTime(media)) {
     media.currentTime = seconds;
   }
 };
@@ -51,7 +60,14 @@ export const seekPlayer: {
  * @since 0.0.0
  */
 export const readPlayerClock = (state: unknown): { readonly currentTime: number; readonly duration: number } => {
-  const clock = { currentTime: readField(state, "currentTime"), duration: readField(state, "duration") };
+  const clock = {
+    get currentTime(): unknown {
+      return readField(state, "currentTime");
+    },
+    get duration(): unknown {
+      return readField(state, "duration");
+    },
+  };
   return {
     currentTime: typeof clock.currentTime === "number" ? clock.currentTime : 0,
     duration: typeof clock.duration === "number" ? clock.duration : 0,
@@ -71,16 +87,28 @@ export const readPlayerClock = (state: unknown): { readonly currentTime: number;
  * @since 0.0.0
  */
 export const readPlayerError = (state: unknown): string | null => {
-  const snapshot = { error: readField(state, "error") };
+  const snapshot = {
+    get error(): unknown {
+      return readField(state, "error");
+    },
+  };
   if (typeof snapshot.error === "string" && snapshot.error.length > 0) {
     return snapshot.error;
   }
-  const errorValue = snapshot.error;
-  if (errorValue !== null && errorValue !== undefined && typeof errorValue === "object" && "message" in errorValue) {
-    const message = errorValue.message;
-    if (typeof message === "string" && message.length > 0) {
-      return message;
-    }
+  const message = {
+    get value(): unknown {
+      return readField(snapshot.error, "message");
+    },
+  };
+  const hasError = Boolean(snapshot.error);
+  if (
+    hasError &&
+    typeof snapshot.error === "object" &&
+    hasField(snapshot.error, "message") &&
+    typeof message.value === "string" &&
+    message.value.length > 0
+  ) {
+    return message.value;
   }
   return null;
 };
@@ -98,17 +126,24 @@ export const readPlayerError = (state: unknown): string | null => {
  * @since 0.0.0
  */
 export const readMediaElementError = (media: unknown): string | null => {
-  if (media === null || media === undefined || typeof media !== "object" || !("error" in media)) {
+  if (media === null || media === undefined || typeof media !== "object" || !Reflect.has(media, "error")) {
     return null;
   }
-  const mediaError = media.error ?? null;
-  if (mediaError === null) {
+  const mediaError = readField(media, "error");
+  const hasMediaError = Boolean(mediaError);
+  if (!hasMediaError) {
     return null;
   }
-  if (typeof readField(mediaError, "message") === "string" && String(readField(mediaError, "message")).length > 0) {
-    return String(readField(mediaError, "message"));
+  const fields = {
+    get message(): unknown {
+      return readField(mediaError, "message");
+    },
+    get code(): unknown {
+      return readField(mediaError, "code");
+    },
+  };
+  if (typeof fields.message === "string" && fields.message.length > 0) {
+    return fields.message;
   }
-  return typeof readField(mediaError, "code") === "number"
-    ? `media-error-${String(readField(mediaError, "code"))}`
-    : "media-error";
+  return typeof fields.code === "number" ? `media-error-${fields.code}` : "media-error";
 };

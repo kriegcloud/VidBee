@@ -773,3 +773,230 @@ it("comparator rejects five lossy structural counterexamples", () => {
   assert.throws(() => same(Number.NaN, null));
   assert.throws(() => same(-0, 0));
 });
+
+it("live player readers preserve every getter and proxy access", async () => {
+  const port = await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js");
+  const base = await loadBaseVideoJsReaders();
+  for (const proxy of [false, true]) {
+    for (const mode of ["clock", "clock-short", "clock-changing", "string", "object", "empty", "message-short"]) {
+      const run = (reader: (input: unknown) => unknown) => {
+        const trace: unknown[] = [];
+        let count = 0;
+        let messages = 0;
+        const error = {
+          get message(): unknown {
+            trace.push(["message", ++messages]);
+            return mode === "message-short" ? 0 : `message-${messages}`;
+          },
+        };
+        const target = {
+          get currentTime(): unknown {
+            trace.push("currentTime");
+            return mode === "clock-short" || (mode === "clock-changing" && count > 0) ? "bad" : ++count;
+          },
+          get duration(): unknown {
+            trace.push("duration");
+            return ++count;
+          },
+          get error(): unknown {
+            trace.push(["error", ++count]);
+            return mode === "string" ? `${count}` : mode === "empty" ? null : error;
+          },
+        };
+        const input = proxy
+          ? new Proxy(target, {
+              get: (object, key, receiver) => {
+                trace.push(["get", key]);
+                return Reflect.get(object, key, receiver);
+              },
+              has: (object, key) => {
+                trace.push(["has", key]);
+                return Reflect.has(object, key);
+              },
+            })
+          : target;
+        return { result: reader(input), trace };
+      };
+      const name = mode.startsWith("clock") ? "readPlayerClock" : "readPlayerError";
+      same(run(port[name]), run(base[name]));
+    }
+  }
+});
+
+it("player error changing getters preserve failure names and full access traces", async () => {
+  const port = await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js");
+  const base = await loadBaseVideoJsReaders();
+  for (const mode of ["message", "error"]) {
+    const run = (reader: (input: unknown) => unknown) => {
+      const trace: unknown[] = [];
+      let count = 0;
+      const error = new Proxy(
+        {
+          get message(): unknown {
+            return ++count === 1 ? "first" : undefined;
+          },
+        },
+        {
+          get: (object, key, receiver) => {
+            trace.push(["get", key]);
+            return Reflect.get(object, key, receiver);
+          },
+          has: (object, key) => {
+            trace.push(["has", key]);
+            return Reflect.has(object, key);
+          },
+        }
+      );
+      const state = {
+        get error(): unknown {
+          trace.push("error");
+          return mode === "message" ? error : ++count === 1 ? "first" : undefined;
+        },
+      };
+      return { errorName: thrownBy(() => reader(state)).name, trace };
+    };
+    same(run(port.readPlayerError), run(base.readPlayerError));
+  }
+});
+
+it("native media errors preserve falsy scalars and changing message traces", async () => {
+  const port = await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js");
+  const base = await loadBaseVideoJsReaders();
+  for (const error of [false, 0, "", Number.NaN, null, undefined, true, 1, "fault"]) {
+    same(port.readMediaElementError({ error }), base.readMediaElementError({ error }));
+  }
+  for (const values of [["first", undefined], ["first", "second", "third"], ["", "unused"], [42]]) {
+    const run = (reader: (input: unknown) => unknown) => {
+      const trace: unknown[] = [];
+      let index = 0;
+      const error = new Proxy(
+        {
+          get message(): unknown {
+            return values[index++];
+          },
+          get code(): unknown {
+            return index++;
+          },
+        },
+        {
+          get: (object, key, receiver) => {
+            trace.push(["get", key]);
+            return Reflect.get(object, key, receiver);
+          },
+          has: (object, key) => {
+            trace.push(["has", key]);
+            return Reflect.has(object, key);
+          },
+        }
+      );
+      const media = new Proxy(
+        { error },
+        {
+          get: (object, key, receiver) => {
+            trace.push(["get", key]);
+            return Reflect.get(object, key, receiver);
+          },
+          has: (object, key) => {
+            trace.push(["has", key]);
+            return Reflect.has(object, key);
+          },
+        }
+      );
+      if (values[1] === undefined && values[0] === "first") {
+        return { errorName: thrownBy(() => reader(media)).name, trace };
+      }
+      return { result: reader(media), trace };
+    };
+    same(run(port.readMediaElementError), run(base.readMediaElementError));
+  }
+});
+
+it("frame readers preserve inherited accessors and avoid proxy has traps", () => {
+  for (const kind of ["Video", "Image"] as const) {
+    const name = `read${kind}AspectRatio` as const;
+    const keys = kind === "Video" ? ["videoWidth", "videoHeight"] : ["naturalWidth", "naturalHeight"];
+    for (const mode of ["inherited", "has-false", "has-throws", "changing"]) {
+      const run = (reader: (input: unknown) => unknown) => {
+        const trace: unknown[] = [];
+        let count = 0;
+        const prototype = Object.defineProperties(
+          {},
+          {
+            [keys[0]]: {
+              get: () => {
+                trace.push(keys[0]);
+                return mode === "changing" ? 100 + ++count : 1920;
+              },
+            },
+            [keys[1]]: {
+              get: () => {
+                trace.push(keys[1]);
+                return 1080;
+              },
+            },
+          }
+        );
+        const target = Object.create(prototype);
+        const input =
+          mode === "inherited"
+            ? target
+            : new Proxy(target, {
+                get: (object, key, receiver) => {
+                  trace.push(["get", key]);
+                  return Reflect.get(object, key, receiver);
+                },
+                has: (_object, key) => {
+                  trace.push(["has", key]);
+                  if (mode === "has-throws") throw new Error("unexpected has");
+                  return false;
+                },
+              });
+        return { result: reader(input), trace };
+      };
+      same(
+        run(kind === "Video" ? strictFrame.readVideoAspectRatio : strictFrame.readImageAspectRatio),
+        run((input) => call(baseFrame, name, input))
+      );
+    }
+  }
+});
+
+it("comparator distinguishes intrinsic bytes prototypes descriptors and decorated functions", () => {
+  same(vm.runInNewContext("({ x: [1, 2] })"), { x: [1, 2] });
+  same(vm.runInNewContext("/a/g"), /a/g);
+  assert.throws(() => same(/a/g, /b/i));
+  assert.throws(() => same(Uint8Array.of(1).buffer, Uint8Array.of(2).buffer));
+  assert.throws(() => same(new DataView(Uint8Array.of(1).buffer), new DataView(Uint8Array.of(2).buffer)));
+  assert.throws(() => same(Uint16Array.of(1), Uint16Array.of(2)));
+  assert.throws(() => same(Object.create(null), {}));
+  assert.throws(() => same(Object.create({ x: 1 }), Object.create({ x: 2 })));
+  class First {
+    x = 1;
+  }
+  class Second {
+    x = 1;
+  }
+  assert.throws(() => same(new First(), new Second()));
+  assert.throws(() =>
+    same(
+      {
+        get x() {
+          return 1;
+        },
+      },
+      { x: 1 }
+    )
+  );
+  assert.throws(() => same(Object.defineProperty({}, "x", { value: 1 }), { x: 1 }));
+  const left = Object.assign(function callback() {}, { x: 1 });
+  const right = Object.assign(function callback() {}, { x: 2 });
+  assert.throws(() => same(left, right));
+  const error = (message: string, code: number, name = "Error") =>
+    Object.assign(new Error(message), { stack: "fixed stack", code, name });
+  assert.throws(() => same(error("a", 1), error("a", 2)));
+  assert.throws(() => same(error("a", 1), error("b", 1)));
+  assert.throws(() => same(error("a", 1), error("a", 1, "CustomError")));
+  same(vm.runInNewContext("new Uint8Array([1,2]).buffer"), Uint8Array.of(1, 2).buffer);
+  same(vm.runInNewContext("new DataView(new Uint8Array([1,2]).buffer)"), new DataView(Uint8Array.of(1, 2).buffer));
+  assert.throws(() => same(new WeakMap(), new WeakMap()), /Unsupported intrinsic/);
+});

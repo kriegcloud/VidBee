@@ -32,8 +32,16 @@ export const readVideoAspectRatio = (media: unknown): number | null => {
   if (media === null || media === undefined || typeof media !== "object") {
     return null;
   }
-  const width = "videoWidth" in media && typeof media.videoWidth === "number" ? media.videoWidth : 0;
-  const height = "videoHeight" in media && typeof media.videoHeight === "number" ? media.videoHeight : 0;
+  const node = {
+    get videoWidth(): unknown {
+      return Reflect.get(media, "videoWidth");
+    },
+    get videoHeight(): unknown {
+      return Reflect.get(media, "videoHeight");
+    },
+  };
+  const width = typeof node.videoWidth === "number" ? node.videoWidth : 0;
+  const height = typeof node.videoHeight === "number" ? node.videoHeight : 0;
   if (width <= 0 || height <= 0) {
     return null;
   }
@@ -57,8 +65,16 @@ export const readImageAspectRatio = (image: unknown): number | null => {
   if (image === null || image === undefined || typeof image !== "object") {
     return null;
   }
-  const width = "naturalWidth" in image && typeof image.naturalWidth === "number" ? image.naturalWidth : 0;
-  const height = "naturalHeight" in image && typeof image.naturalHeight === "number" ? image.naturalHeight : 0;
+  const node = {
+    get naturalWidth(): unknown {
+      return Reflect.get(image, "naturalWidth");
+    },
+    get naturalHeight(): unknown {
+      return Reflect.get(image, "naturalHeight");
+    },
+  };
+  const width = typeof node.naturalWidth === "number" ? node.naturalWidth : 0;
+  const height = typeof node.naturalHeight === "number" ? node.naturalHeight : 0;
   if (width <= 0 || height <= 0) {
     return null;
   }

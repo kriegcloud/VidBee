@@ -485,7 +485,7 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
     filePath: "/clip.mp4",
     isAudio: false,
     playWhenReady: false,
-    seekTo: null,
+    seekTo: componentName === "TranscriptPlaybackHost" ? 19 : null,
     started: componentName !== "TranscriptPlaybackHost",
     subtitle: null,
     thumbnail: null,
@@ -551,10 +551,23 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
       progress: store.get(mod.playlistPlaybackProgressAtom),
       storage: localStorage.getItem("vidbee.transcript.playback-position"),
       mediaTime: media.currentTime,
+      mediaVolume: media.volume,
+      mediaMuted: media.muted,
     });
   try {
     await act(async () => render());
     observe();
+    if (componentName === "TranscriptPlaybackHost") {
+      await act(async () => media.dispatchEvent(new Event("loadedmetadata")));
+      observe();
+    }
+    if (componentName === "TranscriptVideoJsPlayer") {
+      await act(async () => {
+        liveControls.setVolume(0.4);
+        media.dispatchEvent(new Event("volumechange"));
+      });
+      observe();
+    }
     if (componentName === "TranscriptPlaybackBar") {
       assert.ok(host.innerHTML.includes("Active clip"), "active bar must render");
       const toggle =

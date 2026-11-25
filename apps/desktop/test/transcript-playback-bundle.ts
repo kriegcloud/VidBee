@@ -6,21 +6,46 @@ import path from "node:path";
 import vm from "node:vm";
 import * as esbuild from "esbuild";
 
-/** Structural copy retaining container kinds, own-key order and primitive distinctions. */
+/** Structural encoding of supported values, including descriptors and intrinsic state. */
 export const toPlain = (value: unknown): unknown => {
-  if (value === null || (typeof value !== "object" && typeof value !== "function")) return value;
-  const tag = Object.prototype.toString.call(value).slice(8, -1);
-  if (typeof value !== "object") return { tag: "Function", name: value.name, arity: value.length };
-  const properties = Reflect.ownKeys(value).map((key) => [key, toPlain(Reflect.get(value, key))]);
-  if (tag === "Map")
-    return {
-      tag,
-      entries: Array.from(Map.prototype.entries.call(value), ([key, entry]) => [toPlain(key), toPlain(entry)]),
-      properties,
-    };
-  if (tag === "Set") return { tag, values: Array.from(Set.prototype.values.call(value), toPlain), properties };
-  if (tag === "Date") return { tag, value: Date.prototype.getTime.call(value), properties };
-  return { tag, properties };
+  const seen = new WeakMap<object, number>();
+  let nextId = 0;
+  const encode = (input: unknown): unknown => {
+    if (input === null || (typeof input !== "object" && typeof input !== "function")) return input;
+    const previous = seen.get(input);
+    if (typeof previous === "number") return { reference: previous };
+    seen.set(input, nextId++);
+    const tag = Object.prototype.toString.call(input).slice(8, -1);
+    const proto = Object.getPrototypeOf(input);
+    const prototype = proto === null ? "null" : Array.isArray(input) ? "array" :
+      Object.getPrototypeOf(proto) === null && proto.constructor?.name === "Object" ? "plain" :
+      `constructor:${proto.constructor?.name ?? "anonymous"}`;
+    const properties = Reflect.ownKeys(input).map((key) => {
+      const descriptor = Object.getOwnPropertyDescriptor(input, key);
+      if (descriptor === undefined) throw new Error("own property disappeared during comparison");
+      const attributes = { enumerable: descriptor.enumerable, configurable: descriptor.configurable };
+      return [key, "value" in descriptor
+        ? { ...attributes, kind: "data", writable: descriptor.writable, value: encode(descriptor.value) }
+        : { ...attributes, kind: "accessor", get: encode(descriptor.get), set: encode(descriptor.set) }];
+    });
+    const prototypeProperties = tag === "Object" && proto !== null && prototype !== "plain" ? encode(proto) : undefined;
+    const common = { tag, prototype, prototypeProperties, properties };
+    if (typeof input !== "object") return { ...common, name: input.name, arity: input.length };
+    if (tag === "Map") return { ...common,
+      entries: Array.from(Map.prototype.entries.call(input), ([key, entry]) => [encode(key), encode(entry)]) };
+    if (tag === "Set") return { ...common, values: Array.from(Set.prototype.values.call(input), encode) };
+    if (tag === "Date") return { ...common, value: Date.prototype.getTime.call(input) };
+    if (tag === "RegExp") return { ...common,
+      source: Object.getOwnPropertyDescriptor(RegExp.prototype, "source")?.get?.call(input),
+      flags: Object.getOwnPropertyDescriptor(RegExp.prototype, "flags")?.get?.call(input) };
+    if (tag === "ArrayBuffer") return { ...common, bytes: Array.from(new Uint8Array(input)) };
+    if (ArrayBuffer.isView(input)) return { ...common,
+      bytes: Array.from(new Uint8Array(input.buffer, input.byteOffset, input.byteLength)) };
+    if (tag === "Error") return { ...common, name: Reflect.get(input, "name"), message: Reflect.get(input, "message") };
+    if (tag === "Object" || tag === "Array") return common;
+    throw new Error(`Unsupported intrinsic in comparison: ${tag}`);
+  };
+  return encode(value);
 };
 
 /** Assert port and base sandbox values match structurally. */
@@ -177,18 +202,6 @@ exports.AudioSkin = () => null;`,
   "tanstack-router-stub":
     'exports.useNavigate = () => () => undefined; exports.useRouterState = (input) => { const state = { location: { pathname: "/" } }; if (input instanceof Function) return input(state); if (input && input.select instanceof Function) return input.select(state); return state; };',
 };
-
-stubModules["vidbee-ui-stub"] = `
-  const React = require("react");
-  exports.Button = ({ children, ...props }) => React.createElement("button", props, children);
-  exports.buttonVariants = () => "";
-  exports.RemoteImage = () => null;
-  exports.RemoteImageProvider = ({ children }) => children;
-  for (const name of ["Popover", "PopoverTrigger", "PopoverContent", "PopoverAnchor", "DropdownMenu", "DropdownMenuContent", "DropdownMenuItem", "DropdownMenuSeparator", "DropdownMenuTrigger"]) {
-    exports[name] = ({ children }) => React.createElement("div", {}, children);
-  }
-
-`;
 
 const EXTERNALS = new Set([
   "jotai",
@@ -413,7 +426,6 @@ const componentStubs: Record<string, string> = {
   "videojs-react-stub": fakeVideoJsStubCjs,
   "videojs-audio-stub": fakeVideoJsStubCjs,
   "videojs-video-stub": fakeVideoJsStubCjs,
-  "vidbee-ui-stub": stubModules["vidbee-ui-stub"],
   "tanstack-router-stub": stubModules["tanstack-router-stub"],
 };
 
@@ -436,10 +448,10 @@ const legacyComponentPlugins = (): esbuild.Plugin[] => [
       }));
       build.onResolve({ filter: /^react/ }, (args) => ({ path: args.path, external: true }));
       build.onResolve({ filter: /^jotai/ }, (args) => ({ path: args.path, external: true }));
-      build.onResolve({ filter: /^@vidbee\/ui/ }, () => ({
-        path: "vidbee-ui-stub",
-        namespace: "stub",
-      }));
+      build.onResolve({ filter: /^@vidbee\/ui\// }, (args) => {
+        const rel = "packages/ui/src/" + args.path.slice("@vidbee/ui/".length);
+        return { path: resolveGitPath("", rel), namespace: "git" };
+      });
       build.onResolve({ filter: /^@tanstack\/react-router$/ }, () => ({
         path: "tanstack-router-stub",
         namespace: "stub",
@@ -509,10 +521,10 @@ const portComponentPlugins = (): esbuild.Plugin[] => [
       }));
       build.onResolve({ filter: /^react/ }, (args) => ({ path: args.path, external: true }));
       build.onResolve({ filter: /^jotai/ }, (args) => ({ path: args.path, external: true }));
-      build.onResolve({ filter: /^@vidbee\/ui/ }, () => ({
-        path: "vidbee-ui-stub",
-        namespace: "stub",
-      }));
+      build.onResolve({ filter: /^@vidbee\/ui\// }, (args) => {
+        const rel = "packages/ui/src/" + args.path.slice("@vidbee/ui/".length);
+        return { path: resolveCurrentPath("", rel), namespace: "port" };
+      });
       build.onResolve({ filter: /^@tanstack\/react-router$/ }, () => ({
         path: "tanstack-router-stub",
         namespace: "stub",
