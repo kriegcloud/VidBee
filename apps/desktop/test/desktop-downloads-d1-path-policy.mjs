@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert/strict'
 import { test } from 'node:test'
+import { importAtCommit } from './d1-git-base.mjs'
 
 const fixtures = [
   {
@@ -60,17 +61,23 @@ const fixtures = [
   }
 ]
 
-test('resolveStartupDownloadPath matches f28d553c base', async () => {
+test('resolveStartupDownloadPath matches f28d553c base in-run', async () => {
+  const base = await importAtCommit('apps/desktop/src/main/lib/download-path-policy.ts')
   const { resolveStartupDownloadPath } = await import(
     new URL('../src/main/lib/download-path-policy.ts', import.meta.url).href
-  )
-  const base = await import(
-    new URL(
-      '../../../scripts/desktop-foundation/fixtures/d1-download-path-policy-f28d553c.ts',
-      import.meta.url
-    ).href
   )
   for (const fixture of fixtures) {
     assert.equal(resolveStartupDownloadPath(fixture), base.resolveStartupDownloadPath(fixture))
   }
+  assert.equal(
+    resolveStartupDownloadPath({
+      currentPath: false,
+      defaultPath: '/downloads',
+      oldDefaultPath: '/old',
+      portableMode: false,
+      portableRoot: '/root',
+      previousPortableRoot: '/prev'
+    }),
+    '/downloads'
+  )
 })

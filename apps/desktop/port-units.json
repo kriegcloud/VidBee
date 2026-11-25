@@ -5148,6 +5148,42 @@
       "partition": "legacy",
       "capability": "9.1-downloads",
       "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CommandUtils.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopDeepLinkFanout.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-coalescer-eight.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-coalescer-golden.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-watch-coalescing.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-fix2-guards.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
     }
   ],
   "renames": []

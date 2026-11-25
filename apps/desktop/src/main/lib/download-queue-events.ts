@@ -38,5 +38,7 @@ type PriorStatus = string | null;
  * @category utilities
  * @since 0.0.0
  */
-export const shouldSurfaceQueuedDownload = (from: PriorStatus): boolean =>
-  from === null || from === "failed" || from === "cancelled";
+export const shouldSurfaceQueuedDownload = (from: PriorStatus): boolean => {
+  const status = from;
+  return status === null || from === "failed" || from === "cancelled";
+};

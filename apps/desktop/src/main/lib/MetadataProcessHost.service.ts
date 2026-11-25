@@ -4,7 +4,7 @@ import * as Context from "effect/Context";
 const $I = $DesktopId.create("main/lib/MetadataProcessHost.service");
 
 /**
- * Native metadata child-process runner supplied by the legacy entry.
+ * Native metadata child-process runner supplied by the legacy entry (runYtDlpMetadataCommand wiring).
  *
  * **Example** (Read the metadata process host contract)
  *

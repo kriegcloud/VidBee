@@ -3,6 +3,8 @@ import { it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as TestClock from "effect/testing/TestClock";
 import { makeKeyedCoalescer } from "../src/main/lib/KeyedCoalescer.layer.js";
+import { PROGRESS_IPC_INTERVAL_MS } from "../src/main/lib/KeyedCoalescer.service.js";
+import { goldenKeyedCoalescerTimeline } from "./desktop-downloads-d1-coalescer-golden.js";
 
 type Step =
   | { readonly kind: "push"; readonly key: string; readonly value: number }
@@ -23,13 +25,6 @@ const timeline: readonly Step[] = [
   { kind: "push", key: "b", value: 10 },
   { kind: "advance", millis: 250 },
 ];
-
-/** Golden timeline from legacy `createKeyedCoalescer` at `f28d553c` with fake timers. */
-const goldenTimeline = [
-  { at: 300, key: "a", value: 3 },
-  { at: 550, key: "b", value: 9 },
-  { at: 800, key: "b", value: 10 },
-] as const;
 
 const runStrictBody = Effect.fn("runStrict")(function* (steps: readonly Step[], intervalMs: number) {
   const emissions: Array<{ at: number; key: string; value: unknown }> = [];
@@ -59,9 +54,10 @@ const runStrictBody = Effect.fn("runStrict")(function* (steps: readonly Step[], 
 
 const runStrict = (steps: readonly Step[], intervalMs: number) => runStrictBody(steps, intervalMs).pipe(Effect.scoped);
 
-it.effect("strict KeyedCoalescer timeline matches legacy f28d553c golden", () =>
+it.effect("strict KeyedCoalescer timeline matches legacy f28d553c in-run", () =>
   Effect.gen(function* () {
-    const strict = yield* runStrict(timeline, 250);
-    assert.deepEqual(strict, goldenTimeline);
+    assert.equal(PROGRESS_IPC_INTERVAL_MS, 250);
+    const strict = yield* runStrict(timeline, PROGRESS_IPC_INTERVAL_MS);
+    assert.deepEqual(strict, goldenKeyedCoalescerTimeline);
   })
 );

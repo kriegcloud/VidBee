@@ -253,7 +253,9 @@
     "src/main/lib/KeyedCoalescer.layer.ts",
     "test/desktop-downloads-d1-pure.spec.ts",
     "test/desktop-downloads-d1-snapshot.spec.ts",
-    "test/desktop-downloads-d1-coalescer.spec.ts"
+    "test/desktop-downloads-d1-coalescer.spec.ts",
+    "test/desktop-downloads-d1-coalescer-golden.ts",
+    "test/desktop-downloads-d1-watch-coalescing.spec.ts"
   ],
   "include": [],
   "compilerOptions": {

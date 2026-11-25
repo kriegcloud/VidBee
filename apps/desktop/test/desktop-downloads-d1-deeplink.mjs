@@ -1,31 +1,37 @@
 import { strict as assert } from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
-import { fileURLToPath } from 'node:url'
+import { fanoutDownloadDeeplink } from '../src/main/lib/DesktopDeepLinkFanout.ts'
 
-const indexPath = fileURLToPath(new URL('../src/main/index.ts', import.meta.url))
-const source = readFileSync(indexPath, 'utf8')
-
-const extractBlock = (name) => {
-  const start = source.indexOf(`const ${name}`)
-  assert.ok(start >= 0, name)
-  const end = source.indexOf('\nconst ', start + 1)
-  return source.slice(start, end > start ? end : start + 1200)
-}
-
-test('deliverDeepLink sends download:deeplink before publishDownloadDeeplink', () => {
-  const block = extractBlock('deliverDeepLink')
-  const send = block.indexOf("sendToRenderer('download:deeplink'")
-  const publish = block.indexOf('publishDownloadDeeplink(data)')
-  assert.ok(send >= 0)
-  assert.ok(publish > send)
+test('fanoutDownloadDeeplink sends before publish', () => {
+  const trace = []
+  const data = { url: 'https://example.test/v', type: 'single' }
+  fanoutDownloadDeeplink(
+    (payload) => trace.push(['send', payload.url]),
+    (payload) => trace.push(['publish', payload.url]),
+    data
+  )
+  assert.deepEqual(trace, [
+    ['send', 'https://example.test/v'],
+    ['publish', 'https://example.test/v']
+  ])
 })
 
-test('flushPendingDeepLinks keeps send then publish per pending row', () => {
-  const block = extractBlock('flushPendingDeepLinks')
-  const send = block.indexOf("sendToRenderer('download:deeplink'")
-  const publish = block.indexOf('publishDownloadDeeplink(data)')
-  assert.ok(send >= 0)
-  assert.ok(publish > send)
-  assert.equal((block.match(/sendToRenderer\('download:deeplink'/g) ?? []).length, 1)
+test('flush fan-out keeps per-row send then publish', () => {
+  const trace = []
+  for (const data of [
+    { url: 'https://a.test', type: 'single' },
+    { url: 'https://b.test', type: 'playlist' }
+  ]) {
+    fanoutDownloadDeeplink(
+      (payload) => trace.push(`send:${payload.url}`),
+      (payload) => trace.push(`publish:${payload.url}`),
+      data
+    )
+  }
+  assert.deepEqual(trace, [
+    'send:https://a.test',
+    'publish:https://a.test',
+    'send:https://b.test',
+    'publish:https://b.test'
+  ])
 })

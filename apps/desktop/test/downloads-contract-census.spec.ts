@@ -663,15 +663,21 @@ const constantNamesForValues = (
 const ipcMethodLines = (text: string, method: string): ReadonlyArray<number> => {
   const lines = Str.split("\n")(stripComments(text));
   const found: number[] = [];
+  const methodPattern = new RegExp(`^(?:async\\s+)?${method}\\s*\\(`);
   for (let index = 0; index < lines.length; index += 1) {
     const current = lines[index];
-    if (current === undefined || !Str.includes("@IpcMethod")(current)) continue;
-    for (let cursor = index + 1; cursor < Math.min(index + 12, lines.length); cursor += 1) {
-      const line = Str.trim(lines[cursor] ?? "");
-      if (Str.isEmpty(line) || Str.startsWith("*")(line) || Str.startsWith("@")(line)) continue;
-      if (new RegExp(`^(?:async\\s+)?${method}\\s*\\(`).test(line)) found.push(cursor + 1);
-      break;
+    if (current === undefined) continue;
+    if (Str.includes("@IpcMethod")(current)) {
+      for (let cursor = index + 1; cursor < Math.min(index + 12, lines.length); cursor += 1) {
+        const line = Str.trim(lines[cursor] ?? "");
+        if (Str.isEmpty(line) || Str.startsWith("*")(line) || Str.startsWith("@")(line)) continue;
+        if (methodPattern.test(line)) found.push(cursor + 1);
+        break;
+      }
+      continue;
     }
+    const trimmed = Str.trim(current);
+    if (methodPattern.test(trimmed)) found.push(index + 1);
   }
   return found;
 };
@@ -862,7 +868,7 @@ export const deriveCensus = (input: {
       producer.length === 0
         ? item.stream
           ? `no main send or ipcMain.on anchor for ${item.procedure}`
-          : `no @IpcMethod ${camel(localOf(item.procedure))} in the legacy service`
+          : `no download-service handler for ${camel(localOf(item.procedure))}`
         : wireLines.length === 0
           ? `no Rpc.make for ${item.procedure}`
           : null;

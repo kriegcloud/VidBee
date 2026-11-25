@@ -5,7 +5,7 @@ import type { procedureDependencies, streamDependencies } from "../../shared/Dow
 const $I = $DesktopId.create("main/ipc/DownloadsDelivery.service");
 
 /**
- * Frozen download capability ledgers. Handlers bind here instead of inventing transport policy.
+ * Frozen download capability ledgers. Handlers bind through DownloadsStreams wiring in the layer.
  *
  * **Example** (Read the unary ledger)
  *

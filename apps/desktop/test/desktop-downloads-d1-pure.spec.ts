@@ -3,7 +3,7 @@ import { it } from "@effect/vitest";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { shouldSurfaceQueuedDownload } from "../src/main/lib/download-queue-events.js";
+import { SurfacedDownloadStatus, shouldSurfaceQueuedDownload } from "../src/main/lib/download-queue-events.js";
 
 it.effect("it.effect runs failing effects", () =>
   Effect.gen(function* () {
@@ -25,6 +25,10 @@ it.effect("shouldSurfaceQueuedDownload matches base queue surfacing", () =>
     for (const [status, surface] of expected) {
       assert.equal(shouldSurfaceQueuedDownload(status), surface, String(status));
     }
+    assert.equal(shouldSurfaceQueuedDownload(null), true);
+    assert.equal(shouldSurfaceQueuedDownload("cancelled"), true);
+    assert.equal(shouldSurfaceQueuedDownload("failed"), true);
+    assert.ok(SurfacedDownloadStatus.literals.includes("cancelled"));
     assert.equal(A.length(expected), 6);
   })
 );

@@ -1,20 +1,17 @@
 import { strict as assert } from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { spawnSync } from 'node:child_process'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-const needles = [
-  'return downloadEngine.getQueueStatus()',
-  'return downloadEngine.pauseDownload(id)',
-  'return downloadEngine.resumeDownload(id)'
-]
+const harness = fileURLToPath(
+  new URL('./desktop-downloads-d1-download-service-harness.mjs', import.meta.url)
+)
 
-test('download-service.ts preserves fix1-mutation needle strings (needs oracle)', () => {
-  const path = fileURLToPath(
-    new URL('../src/main/ipc/services/download-service.ts', import.meta.url)
+test('download-service handlers forward pause resume and queue status', () => {
+  const result = spawnSync(
+    process.execPath,
+    ['--experimental-test-module-mocks', '--import', 'tsx', harness],
+    { encoding: 'utf8' }
   )
-  const onDisk = readFileSync(path, 'utf8')
-  for (const needle of needles) {
-    assert.match(onDisk, new RegExp(needle.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')))
-  }
+  assert.equal(result.status, 0, result.stderr || result.stdout)
 })

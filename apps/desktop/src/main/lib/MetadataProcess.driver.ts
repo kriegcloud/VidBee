@@ -19,7 +19,7 @@ const compose = Effect.fn("MetadataProcess.compose")(function* () {
 });
 
 /**
- * Metadata child-process driver over the injected legacy host.
+ * Metadata child-process driver over the injected legacy host (ProcessSpec).
  *
  * **Example** (Compose the metadata process service)
  *

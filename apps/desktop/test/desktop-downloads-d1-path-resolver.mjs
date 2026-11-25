@@ -1,5 +1,6 @@
 import { strict as assert } from 'node:assert/strict'
 import { test } from 'node:test'
+import { importAtCommit } from './d1-git-base.mjs'
 
 const fixtures = [
   {
@@ -20,6 +21,15 @@ const fixtures = [
       url: 'https://example/watch',
       type: 'video',
       format: 'best',
+      customDownloadPath: '/keep/explicit'
+    },
+    settings: { downloadPath: '/downloads', downloadWithoutChannelSubfolders: false }
+  },
+  {
+    options: {
+      url: 'https://example/watch',
+      type: 'video',
+      format: 'best',
       title: 'Episode',
       uploader: 'Channel'
     },
@@ -27,13 +37,10 @@ const fixtures = [
   }
 ]
 
-test('applyAutoVideoDownloadPath matches port/9.1-int base', async () => {
+test('applyAutoVideoDownloadPath matches f28d553c base in-run', async () => {
+  const base = await importAtCommit('apps/desktop/src/main/lib/path-resolver.ts')
   const { applyAutoVideoDownloadPath } = await import(
     new URL('../src/main/lib/path-resolver.ts', import.meta.url).href
-  )
-  const base = await import(
-    new URL('../../../scripts/desktop-foundation/fixtures/d1-path-resolver-int.ts', import.meta.url)
-      .href
   )
   for (const fixture of fixtures) {
     assert.deepEqual(
@@ -41,4 +48,31 @@ test('applyAutoVideoDownloadPath matches port/9.1-int base', async () => {
       base.applyAutoVideoDownloadPath(fixture.options, fixture.settings)
     )
   }
+  const explicit = applyAutoVideoDownloadPath(
+    {
+      url: 'https://example/watch',
+      type: 'video',
+      format: 'best',
+      customDownloadPath: '/keep/explicit'
+    },
+    { downloadPath: '/downloads', downloadWithoutChannelSubfolders: false }
+  )
+  assert.equal(explicit.customDownloadPath, '/keep/explicit')
+  const trimmedFixture = {
+    options: {
+      url: 'https://example/watch',
+      type: 'video',
+      format: 'best',
+      customDownloadPath: '  /trimmed  '
+    },
+    settings: { downloadPath: '/downloads', downloadWithoutChannelSubfolders: false }
+  }
+  assert.deepEqual(
+    applyAutoVideoDownloadPath(trimmedFixture.options, trimmedFixture.settings),
+    base.applyAutoVideoDownloadPath(trimmedFixture.options, trimmedFixture.settings)
+  )
+  assert.notEqual(
+    applyAutoVideoDownloadPath(trimmedFixture.options, trimmedFixture.settings).customDownloadPath,
+    false
+  )
 })

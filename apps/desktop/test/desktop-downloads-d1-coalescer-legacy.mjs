@@ -4,7 +4,7 @@ import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
-import { pathToFileURL } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const bundle = () => {
   const source = execFileSync(
@@ -68,7 +68,11 @@ export const goldenKeyedCoalescerTimeline = [
 ]
 
 /** @param {ReadonlyArray<{ kind: string, key?: string, value?: unknown, millis?: number }>} steps */
-export const runLegacyCoalescerTimeline = async (steps, intervalMs) => {
+export const runLegacyCoalescerTimeline = async (
+  steps,
+  intervalMs,
+  merge = (_pending, next) => next
+) => {
   const timers = installFakeTimers()
   try {
     const emissions = []
@@ -76,7 +80,7 @@ export const runLegacyCoalescerTimeline = async (steps, intervalMs) => {
     const { createKeyedCoalescer } = await import(pathToFileURL(bundle()).href)
     const coalescer = createKeyedCoalescer({
       intervalMs,
-      merge: (_pending, next) => next,
+      merge,
       emit: (key, value) => {
         emissions.push({ at, key, value })
       }
@@ -91,6 +95,8 @@ export const runLegacyCoalescerTimeline = async (steps, intervalMs) => {
         coalescer.flush(step.key)
       } else if (step.kind === 'clear') {
         coalescer.clear(step.key)
+      } else if (step.kind === 'dispose') {
+        coalescer.dispose()
       }
     }
     return emissions
@@ -113,7 +119,13 @@ const timeline = [
   { kind: 'advance', millis: 250 }
 ]
 
-test('legacy createKeyedCoalescer at f28d553c matches golden timeline', async () => {
-  const legacy = await runLegacyCoalescerTimeline(timeline, 250)
-  assert.deepEqual(legacy, goldenKeyedCoalescerTimeline)
-})
+const isDirectRun =
+  process.argv[1] !== undefined &&
+  fileURLToPath(import.meta.url) === fileURLToPath(new URL(process.argv[1], import.meta.url).href)
+
+if (isDirectRun) {
+  test('legacy createKeyedCoalescer at f28d553c matches golden timeline', async () => {
+    const legacy = await runLegacyCoalescerTimeline(timeline, 250)
+    assert.deepEqual(legacy, goldenKeyedCoalescerTimeline)
+  })
+}

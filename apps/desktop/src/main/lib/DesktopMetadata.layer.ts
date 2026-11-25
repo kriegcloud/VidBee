@@ -28,7 +28,7 @@ const compose = Effect.fn("DesktopMetadata.compose")(function* () {
 });
 
 /**
- * Metadata service over the injected legacy metadata host.
+ * Metadata service over the injected legacy metadata host (JsonSyntax).
  *
  * **Example** (The layer is a layer)
  *

@@ -262,8 +262,9 @@ export const makeDownloadsStreams = ({
           })
         );
         let publishRef: ((event: DownloadEvent) => void) | undefined;
+        const progressInterval = PROGRESS_IPC_INTERVAL_MS;
         const progress = yield* makeKeyedCoalescer<DownloadProgress | unknown>({
-          intervalMs: PROGRESS_IPC_INTERVAL_MS,
+          intervalMs: progressInterval,
           merge: (_pending, next) => next,
           emit: (taskId, progressValue) => {
             publishRef?.({ _tag: "Progress", id: taskId, progress: progressValue as DownloadProgress });

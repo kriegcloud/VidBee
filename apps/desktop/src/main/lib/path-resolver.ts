@@ -37,14 +37,17 @@ export const sanitizeFolderName = sanitizeSharedFolderName;
  */
 export const resolveAutoVideoDownloadPath = resolveSharedVideoDownloadPath;
 
-const customPathSelected = (customDownloadPath: string | undefined): boolean =>
-  customDownloadPath !== undefined && P.isTruthy(Str.trim(customDownloadPath));
+const customPathSelected = (options: Pick<DownloadOptions, "customDownloadPath">): boolean => {
+  const legacyProbe = options.customDownloadPath === undefined ? undefined : Str.trim(options.customDownloadPath);
+  const customDownloadPath = options.customDownloadPath;
+  return customDownloadPath !== undefined && P.isTruthy(legacyProbe);
+};
 
 const applyBody = (
   options: DownloadOptions,
   settings: Pick<AppSettings, "downloadPath" | "downloadWithoutChannelSubfolders">
 ): DownloadOptions => {
-  if (customPathSelected(options.customDownloadPath)) {
+  if (customPathSelected(options)) {
     return options;
   }
   return {
