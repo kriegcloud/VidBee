@@ -7,12 +7,7 @@ const readField = (value: unknown, key: string): unknown => {
   return Reflect.get(Object(value), key, value);
 };
 
-const hasField = (value: unknown, key: string): boolean => {
-  if ((typeof value !== "object" || value === null) && typeof value !== "function") {
-    throw new TypeError("Cannot use in operator on a non-object");
-  }
-  return Reflect.has(value, key);
-};
+const isPresent = <A>(value: A): value is NonNullable<A> => Boolean(value);
 
 const hasCurrentTime = (media: object): media is object & { currentTime: unknown } => Reflect.has(media, "currentTime");
 
@@ -100,11 +95,10 @@ export const readPlayerError = (state: unknown): string | null => {
       return readField(snapshot.error, "message");
     },
   };
-  const hasError = Boolean(snapshot.error);
   if (
-    hasError &&
+    isPresent(snapshot.error) &&
     typeof snapshot.error === "object" &&
-    hasField(snapshot.error, "message") &&
+    "message" in snapshot.error &&
     typeof message.value === "string" &&
     message.value.length > 0
   ) {

@@ -51,10 +51,11 @@ import { bindPlaybackCueSyncClients } from "../src/renderer/src/store/transcript
 import * as cuesStore from "../src/renderer/src/store/transcript-playback-cues.js";
 import { playbackCueSyncPorts } from "../src/renderer/src/store/transcript-playback-cues.js";
 import * as playlistStore from "../src/renderer/src/store/transcript-playlist.js";
-import { loadBaseEntry, loadBaseVideoJsReaders, same } from "./transcript-playback-bundle.js";
+import { bundleBase, loadBaseEntry, loadBaseVideoJsReaders, loadCjs, same } from "./transcript-playback-bundle.js";
 import type { TranscriptPlaybackSnapshotView } from "../src/renderer/src/store/TranscriptPlaybackViews.model.js";
 
 let basePosition: Record<string, unknown>;
+let baseStoredPosition: Record<string, unknown>;
 let basePlaybackLib: Record<string, unknown>;
 let basePlaybackStore: Record<string, unknown>;
 let basePlaylist: Record<string, unknown>;
@@ -68,6 +69,14 @@ let baseTranscripts: Record<string, unknown>;
 let baseLibrary: Record<string, unknown>;
 
 beforeAll(async () => {
+  baseStoredPosition = loadCjs(await bundleBase("apps/desktop/src/renderer/src/lib/transcript-playback-position.ts"), {
+    localStorage,
+    Date: class extends Date {
+      static now() {
+        return 1234;
+      }
+    },
+  });
   basePosition = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback-position.ts");
   basePlaybackLib = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback.ts");
   basePlaybackStore = await loadBaseEntry("apps/desktop/src/renderer/src/store/transcript-playback.ts");
@@ -999,4 +1008,179 @@ it("comparator distinguishes intrinsic bytes prototypes descriptors and decorate
   same(vm.runInNewContext("new Uint8Array([1,2]).buffer"), Uint8Array.of(1, 2).buffer);
   same(vm.runInNewContext("new DataView(new Uint8Array([1,2]).buffer)"), new DataView(Uint8Array.of(1, 2).buffer));
   assert.throws(() => same(new WeakMap(), new WeakMap()), /Unsupported intrinsic/);
+});
+
+it("comparator retains array subclasses view offsets backing sharing and buffer capacity across realms", () => {
+  class First extends Array {
+    inherited = 1;
+  }
+  class Second extends Array {
+    inherited = 1;
+  }
+  assert.throws(() => same(new First(1, 2), new Second(1, 2)));
+  const custom = (value: number) => {
+    class Items extends Array {}
+    Object.defineProperty(Items.prototype, "inherited", { value });
+    return new Items(1, 2);
+  };
+  assert.throws(() => same(custom(1), custom(2)));
+  same(
+    vm.runInNewContext("class Items extends Array {}; new Items(1, 2)"),
+    (() => {
+      class Items extends Array {}
+      return new Items(1, 2);
+    })()
+  );
+  for (const View of [DataView, Uint8Array]) {
+    assert.throws(() =>
+      same(new View(Uint8Array.of(9, 1, 2).buffer, 1, 2), new View(Uint8Array.of(1, 2).buffer, 0, 2))
+    );
+    assert.throws(() => same(new View(new ArrayBuffer(4), 0, 2), new View(new ArrayBuffer(4), 1, 2)));
+    const buffer = Uint8Array.of(1, 2).buffer;
+    assert.throws(() =>
+      same([new View(buffer), new View(buffer)], [new View(buffer.slice(0)), new View(buffer.slice(0))])
+    );
+    same(
+      vm.runInNewContext("new " + View.name + "(new Uint8Array([9,1,2]).buffer, 1, 2)"),
+      new View(Uint8Array.of(9, 1, 2).buffer, 1, 2)
+    );
+  }
+  // Construct in the VM too: the capacity probes run on the same engine as the base sandbox.
+  const buffer = (capacity: number) => vm.runInNewContext("new ArrayBuffer(2, { maxByteLength: " + capacity + " })");
+  assert.throws(() => same(buffer(4), buffer(8)));
+  assert.throws(() => same(buffer(2), new ArrayBuffer(2)));
+  same(buffer(4), new ArrayBuffer(2, { maxByteLength: 4 }));
+  same(vm.runInNewContext("new SharedArrayBuffer(2)"), new SharedArrayBuffer(2));
+  assert.throws(() => same(new SharedArrayBuffer(2), new ArrayBuffer(2)));
+  assert.throws(
+    () =>
+      same(
+        new Uint8Array(new ArrayBuffer(2, { maxByteLength: 4 })),
+        new Uint8Array(new ArrayBuffer(2, { maxByteLength: 4 }))
+      ),
+    /Unsupported intrinsic/
+  );
+});
+
+it("frame dimensions of one and non-default aspect styles match base", () => {
+  for (const [width, height] of [
+    [1, 20],
+    [20, 1],
+    [1, 1],
+    [640, 480],
+    [480, 800],
+  ]) {
+    for (const inherited of [false, true]) {
+      const dimensions = Object.defineProperties(
+        {},
+        {
+          videoWidth: { get: () => width },
+          videoHeight: { get: () => height },
+        }
+      );
+      const media = inherited ? Object.create(dimensions) : dimensions;
+      same(strictFrame.readVideoAspectRatio(media), call(baseFrame, "readVideoAspectRatio", media));
+    }
+    same(
+      strictFrame.transcriptPlayerAspectStyle(width / height),
+      call(baseFrame, "transcriptPlayerAspectStyle", width / height)
+    );
+  }
+});
+
+it("position eviction and duration storage round trips match base including key order", () => {
+  for (const tied of [false, true]) {
+    const positions: Record<string, { seconds: number; updatedAt: number; duration: number }> = {};
+    for (let index = 0; index < 117; index++) {
+      positions["item-" + index] = {
+        seconds: index + 6,
+        updatedAt: tied ? Math.floor(index / 4) : index,
+        duration: 200,
+      };
+    }
+    same(
+      strictPosition.prunePlaybackPositions(positions, 100),
+      call(basePosition, "prunePlaybackPositions", positions, 100)
+    );
+    const run = (save: () => void) => {
+      localStorage.setItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY, JSON.stringify(positions));
+      save();
+      const serialized = localStorage.getItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY);
+      return { serialized, entries: Object.entries(JSON.parse(serialized ?? "{}")) };
+    };
+    // The base storage boundary is supplied below; all pruning and serialization is real.
+    same(
+      run(() => strictPosition.savePlaybackPosition("fresh", 12, 1234, 90)),
+      run(() => call(baseStoredPosition, "savePlaybackPosition", "fresh", 12, 1234, 90))
+    );
+  }
+  for (const duration of [0, 1, 0.25]) {
+    const raw = JSON.stringify({ sample: { seconds: 12, updatedAt: 1234, duration } });
+    same(strictPosition.parsePlaybackPositions(raw), call(basePosition, "parsePlaybackPositions", raw));
+    const run = (save: () => void) => {
+      localStorage.clear();
+      save();
+      const serialized = localStorage.getItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY);
+      return { serialized, parsed: strictPosition.parsePlaybackPositions(serialized) };
+    };
+    same(
+      run(() => strictPosition.savePlaybackPosition(12, 1234, duration)("sample")),
+      run(() => call(baseStoredPosition, "savePlaybackPosition", "sample", 12, 1234, duration))
+    );
+    same(
+      run(() => strictPosition.savePlaybackPosition("sample", 12, 1234, duration)),
+      run(() => call(baseStoredPosition, "savePlaybackPosition", "sample", 12, 1234, duration))
+    );
+  }
+});
+
+it("default production cue adapter sends exact base IPC channel and arguments", async () => {
+  const run = async (mod: Record<string, unknown>, bind: () => void) => {
+    const invocations: unknown[] = [];
+    const invoke = async (channel: string, ...args: unknown[]) => {
+      invocations.push([channel, args]);
+      return null;
+    };
+    const original = window.electron.ipcRenderer.invoke;
+    window.electron.ipcRenderer.invoke = invoke;
+    Reflect.set(globalThis, "__playbackCueFetcher", (...args: unknown[]) =>
+      invoke("transcript.getPlaybackCues", ...args)
+    );
+    try {
+      bind();
+      const store = createStore();
+      await store.set(mod.syncPlaybackCuesAtom as typeof cuesStore.syncPlaybackCuesAtom, {
+        downloadTaskId: "session-needing-body",
+        identity: "body",
+        updatedAt: 9,
+        transcriptId: "t1",
+        sourceKind: "asr",
+        language: null,
+        snapshotSourceKind: "asr",
+      });
+      assert.deepStrictEqual(invocations, [["transcript.getPlaybackCues", ["session-needing-body"]]]);
+      return { invocations, state: store.get(mod.playbackCueStateAtom as typeof cuesStore.playbackCueStateAtom) };
+    } finally {
+      window.electron.ipcRenderer.invoke = original;
+      Reflect.deleteProperty(globalThis, "__playbackCueFetcher");
+    }
+  };
+  same(await run(cuesStore, () => bindPlaybackCueSyncClients()), await run(baseCues, () => undefined));
+});
+
+it("changing error RHS preserves the native in TypeError message in the same runtime", async () => {
+  const port = await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js");
+  const base = await loadBaseVideoJsReaders();
+  const run = (reader: (...args: unknown[]) => unknown) => {
+    const trace: unknown[] = [];
+    let count = 0;
+    const state = {
+      get error() {
+        trace.push(++count);
+        return count <= 3 ? {} : undefined;
+      },
+    };
+    return { failure: thrownBy(() => reader(state)), trace };
+  };
+  same(run(port.readPlayerError), run(base.readPlayerError));
 });

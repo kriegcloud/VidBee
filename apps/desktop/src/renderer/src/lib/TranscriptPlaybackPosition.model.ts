@@ -594,9 +594,12 @@ const savePlaybackPositionBody = (downloadId: string, seconds: number, now: numb
 export const savePlaybackPosition: {
   (seconds: number, now: number, duration?: number): (downloadId: string) => void;
   (downloadId: string, seconds: number, now: number, duration?: number): void;
-} = dual(3, (downloadId: string, seconds: number, now: number, duration?: number): void => {
-  savePlaybackPositionBody(downloadId, seconds, now, duration);
-});
+} = dual(
+  (args) => typeof args[0] === "string",
+  (downloadId: string, seconds: number, now: number, duration?: number): void => {
+    savePlaybackPositionBody(downloadId, seconds, now, duration);
+  }
+);
 
 /**
  * Read one resume point from the in-memory store.
