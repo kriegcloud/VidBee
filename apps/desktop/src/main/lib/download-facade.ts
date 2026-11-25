@@ -1,4 +1,6 @@
 /**
+ * needs oracle — observe.mjs loads `downloadEngine`; mutations target guarded regions.
+ *
  * Desktop download facade (NEX-131 A段 收尾).
  *
  * Replaces the legacy `download-engine.ts` EventEmitter with a thin shim

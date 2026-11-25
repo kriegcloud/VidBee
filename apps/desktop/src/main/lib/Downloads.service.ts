@@ -38,7 +38,14 @@ type SocialItems = {
   readonly ids: ReadonlyArray<string>;
   readonly destination?: string;
 };
-type SocialRequest = {
+
+/**
+ * Wire payload for multi-category social bulk download requests.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SocialRequest = {
   readonly url: string;
   readonly categories?: ReadonlyArray<string>;
   readonly options?: typeof Social.SocialMediaOptionsSchema.Encoded;

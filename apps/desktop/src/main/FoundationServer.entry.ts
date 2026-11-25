@@ -8,9 +8,18 @@ import * as RpcServer from "effect/rpc/RpcServer";
 import * as S from "effect/Schema";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
 import { DesktopRpcs } from "../shared/Desktop.rpc.js";
+import { DownloadsRpcs } from "../shared/Downloads.rpc.js";
 import { makeFoundationHandlers } from "./FoundationHandlers.layer.js";
+import { makeDownloadsHandlers } from "./ipc/DownloadsDelivery.layer.js";
 import { ElectronRpcAdmission } from "./ipc/ElectronRpcAdmission.service.js";
 import { ElectronRpcServer, ElectronRpcWire, makeServerProtocol } from "./ipc/ElectronRpcServer.layer.js";
+
+const rpcForTag = (tag: string) => DesktopRpcs.requests.get(tag) ?? DownloadsRpcs.requests.get(tag);
+
+const withServer =
+  (server: ElectronRpcServer["Service"]) =>
+  <A, E, R>(layer: Layer.Layer<A, E, R>): Layer.Layer<A, E, Exclude<R, ElectronRpcServer>> =>
+    layer.pipe(Layer.provide(Layer.succeed(ElectronRpcServer, server)));
 
 /** Starts one scoped foundation server on the supplied native wire, using the application's existing admission ledger and services. Ready runs only after the protocol and handler workers are installed; interrupt this effect during owned shutdown.
  * **Example** (Create the bootstrap Effect)
@@ -26,36 +35,48 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
   readonly wire: ElectronRpcWire["Service"];
   readonly admission: ElectronRpcAdmission["Service"];
   readonly handlers: Parameters<typeof makeFoundationHandlers>[0];
+  readonly mountDownloads?: boolean;
   readonly ready: () => void;
 }) {
-  return yield* Effect.scoped(
+  const mountDownloads = options.mountDownloads === true;
+  const scoped = Effect.scoped(
     Effect.gen(function* () {
       const server = yield* makeServerProtocol({
         isStream: (tag) => {
-          const rpc = DesktopRpcs.requests.get(tag);
+          const rpc = mountDownloads ? rpcForTag(tag) : DesktopRpcs.requests.get(tag);
           return rpc !== undefined && RpcSchema.isStreamSchema(rpc.successSchema);
         },
         encodeFailure: (tag, error) => {
-          const rpc = DesktopRpcs.requests.get(tag);
+          const rpc = mountDownloads ? rpcForTag(tag) : DesktopRpcs.requests.get(tag);
           if (rpc === undefined) return Effect.fail(failure("UnknownProcedure"));
           return S.encodeEffect(RpcSerialization.json.codecFor(Rpc.exitSchema(rpc)))(error.pipe(Exit.fail)).pipe(
             Effect.mapError(() => failure("EncodeFailed"))
           );
         },
       });
-      const handlers = yield* Layer.build(
-        makeFoundationHandlers(options.handlers).pipe(Layer.provide(Layer.succeed(ElectronRpcServer, server)))
-      );
+      const foundationHandlers = yield* Layer.build(makeFoundationHandlers(options.handlers).pipe(withServer(server)));
       yield* Effect.forkScoped(
         RpcServer.make(DesktopRpcs, { disableFatalDefects: true, onRequest: server.onRequest }).pipe(
-          Effect.provideContext(handlers),
+          Effect.provideContext(foundationHandlers),
           Effect.provideService(RpcServer.Protocol, server.protocol)
         )
       );
+      if (mountDownloads) {
+        const downloadsHandlers = yield* Layer.build(
+          makeDownloadsHandlers({ epoch: options.handlers.epoch }).pipe(withServer(server))
+        );
+        yield* Effect.forkScoped(
+          RpcServer.make(DownloadsRpcs, { disableFatalDefects: true, onRequest: server.onRequest }).pipe(
+            Effect.provideContext(downloadsHandlers),
+            Effect.provideService(RpcServer.Protocol, server.protocol)
+          )
+        );
+      }
       yield* Effect.sync(options.ready);
       return yield* Effect.never;
     })
-  ).pipe(
+  );
+  return yield* scoped.pipe(
     Effect.provideService(ElectronRpcWire, options.wire),
     Effect.provideService(ElectronRpcAdmission, options.admission)
   );

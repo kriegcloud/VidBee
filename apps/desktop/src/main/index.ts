@@ -39,6 +39,7 @@ import {
   LOG_IPC_INTERVAL_MS,
   PROGRESS_IPC_INTERVAL_MS
 } from './lib/ipc-coalescer'
+import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
 import { stopPlayerHost } from './lib/player-host'
 import {
   installPrivilegedSchemeCollector,
@@ -397,6 +398,7 @@ const deliverDeepLink = (data: DeepLinkData): void => {
   }
   window.focus()
   sendToRenderer('download:deeplink', data)
+  publishDownloadDeeplink(data)
 }
 
 const flushPendingDeepLinks = (): void => {
@@ -410,6 +412,7 @@ const flushPendingDeepLinks = (): void => {
   const pending = pendingDeepLinkUrls.splice(0, pendingDeepLinkUrls.length)
   for (const data of pending) {
     sendToRenderer('download:deeplink', data)
+    publishDownloadDeeplink(data)
   }
 }
 

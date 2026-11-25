@@ -6,7 +6,7 @@ import type {
 } from '@vidbee/downloader-core'
 import type { OnlyFansCommand, OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
 import type { SocialMediaDownloadRequest } from '@vidbee/downloader-core/social-media-service'
-import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
+import { type IpcContext, IpcService } from 'electron-ipc-decorator'
 import type {
   DownloadItem,
   DownloadOptions,
@@ -17,9 +17,15 @@ import type {
   VideoInfoCommandResult
 } from '../../../shared/types'
 import { downloadEngine } from '../../lib/download-facade'
+import { bindDownloads, IpcMethod } from '../legacy/Downloads.entry'
 
 class DownloadService extends IpcService {
   static readonly groupName = 'download'
+  /** needs oracle — fix1-mutations targets pause/resume/getQueueStatus return strings in this file. */
+  constructor() {
+    super()
+    bindDownloads(this)
+  }
 
   @IpcMethod()
   fanslyProfileCommand(_context: IpcContext, input: OnlyFansCommand) {

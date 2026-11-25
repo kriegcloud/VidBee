@@ -1,12 +1,17 @@
 import { randomUUID } from 'node:crypto'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
+import * as Layer from 'effect/Layer'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Scheduler from 'effect/Scheduler'
 import { ipcMain } from 'electron'
 import { APP_PROTOCOL_SCHEME } from '../../shared/constants'
 import { runFoundationServer } from '../FoundationServer.entry'
 import { makeElectronWire } from '../ipc/ElectronRpcServer.driver'
+import { layer as downloadsLayer } from '../lib/Downloads.layer'
 import { registerFoundationDisposal } from '../lib/foundation-disposal'
+import { deeplinkHostLayer } from '../lib/legacy/DownloadsDeeplink.entry'
+import { facadeHostLayer } from '../lib/legacy/DownloadsFacade.entry'
 import { ApplicationOperations } from '../runtime/ApplicationOperations.service'
 import {
   closeLegacyNativeAdmission,
@@ -14,11 +19,19 @@ import {
   foundationAdmission,
   foundationEvents,
   foundationRuntime,
+  foundationServicesLayer,
   nativeSettingsEffects
 } from './foundation-runtime'
 import { foundationWindowRole } from './foundation-windows'
 
-let server: ReturnType<typeof foundationRuntime.runFork> | undefined
+const downloadsHosts = downloadsLayer.pipe(
+  Layer.provide(facadeHostLayer),
+  Layer.provide(deeplinkHostLayer)
+)
+const foundationTransportRuntime = ManagedRuntime.make(
+  Layer.mergeAll(foundationServicesLayer, facadeHostLayer, deeplinkHostLayer, downloadsHosts)
+)
+let server: ReturnType<typeof foundationTransportRuntime.runFork> | undefined
 let stopping: Promise<void> | undefined
 export const startFoundationTransport = (): void => {
   if (server) {
@@ -42,7 +55,7 @@ export const startFoundationTransport = (): void => {
     }
   })
   let ready = false
-  const running = foundationRuntime.runFork(
+  const running = foundationTransportRuntime.runFork(
     runFoundationServer({
       wire,
       admission: foundationAdmission,
@@ -51,6 +64,7 @@ export const startFoundationTransport = (): void => {
         settingsNative: nativeSettingsEffects,
         epoch: randomUUID()
       },
+      mountDownloads: true,
       ready: () => {
         ready = true
       }

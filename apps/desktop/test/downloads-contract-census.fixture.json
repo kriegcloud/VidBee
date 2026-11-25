@@ -481,12 +481,12 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 399,
+          "line": 400,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 412,
+          "line": 414,
           "kind": "send"
         }
       ],
@@ -525,7 +525,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 25,
+          "line": 31,
           "kind": "ipc-method"
         }
       ],
@@ -564,7 +564,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 29,
+          "line": 35,
           "kind": "ipc-method"
         }
       ],
@@ -603,7 +603,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 33,
+          "line": 39,
           "kind": "ipc-method"
         }
       ],
@@ -642,7 +642,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 38,
+          "line": 44,
           "kind": "ipc-method"
         }
       ],
@@ -681,7 +681,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 43,
+          "line": 49,
           "kind": "ipc-method"
         }
       ],
@@ -725,7 +725,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 48,
+          "line": 54,
           "kind": "ipc-method"
         }
       ],
@@ -764,7 +764,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 53,
+          "line": 59,
           "kind": "ipc-method"
         }
       ],
@@ -808,7 +808,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 58,
+          "line": 64,
           "kind": "ipc-method"
         }
       ],
@@ -847,7 +847,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 63,
+          "line": 69,
           "kind": "ipc-method"
         }
       ],
@@ -886,7 +886,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 78,
+          "line": 84,
           "kind": "ipc-method"
         }
       ],
@@ -925,7 +925,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 104,
+          "line": 110,
           "kind": "ipc-method"
         }
       ],
@@ -964,7 +964,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 99,
+          "line": 105,
           "kind": "ipc-method"
         }
       ],
@@ -998,7 +998,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 109,
+          "line": 115,
           "kind": "ipc-method"
         }
       ],
@@ -1042,7 +1042,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 117,
+          "line": 123,
           "kind": "ipc-method"
         }
       ],
@@ -1081,7 +1081,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 127,
+          "line": 133,
           "kind": "ipc-method"
         }
       ],
@@ -1120,7 +1120,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 68,
+          "line": 74,
           "kind": "ipc-method"
         }
       ],
@@ -1164,7 +1164,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 73,
+          "line": 79,
           "kind": "ipc-method"
         }
       ],
@@ -1203,7 +1203,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 83,
+          "line": 89,
           "kind": "ipc-method"
         }
       ],
@@ -1242,7 +1242,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 94,
+          "line": 100,
           "kind": "ipc-method"
         }
       ],
@@ -1286,7 +1286,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 122,
+          "line": 128,
           "kind": "ipc-method"
         }
       ],
@@ -1325,7 +1325,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 132,
+          "line": 138,
           "kind": "ipc-method"
         }
       ],
@@ -1369,7 +1369,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 141,
+          "line": 147,
           "kind": "ipc-method"
         }
       ],
@@ -1418,7 +1418,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 153,
+          "line": 159,
           "kind": "ipc-method"
         }
       ],
@@ -1457,7 +1457,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 170,
+          "line": 176,
           "kind": "ipc-method"
         }
       ],
@@ -1496,7 +1496,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 182,
+          "line": 188,
           "kind": "ipc-method"
         }
       ],
@@ -1535,7 +1535,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 187,
+          "line": 193,
           "kind": "ipc-method"
         }
       ],
@@ -1589,7 +1589,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 158,
+          "line": 164,
           "kind": "ipc-method"
         }
       ],
@@ -1628,7 +1628,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 192,
+          "line": 198,
           "kind": "ipc-method"
         }
       ],
@@ -1662,7 +1662,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 197,
+          "line": 203,
           "kind": "ipc-method"
         }
       ],
@@ -1701,7 +1701,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 202,
+          "line": 208,
           "kind": "ipc-method"
         }
       ],
@@ -1735,7 +1735,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 207,
+          "line": 213,
           "kind": "ipc-method"
         }
       ],
@@ -1779,7 +1779,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/ipc/services/download-service.ts",
-          "line": 215,
+          "line": 221,
           "kind": "ipc-method"
         }
       ],
@@ -1818,47 +1818,47 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 747,
+          "line": 750,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 755,
+          "line": 758,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 786,
+          "line": 789,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 794,
+          "line": 797,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 798,
+          "line": 801,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 802,
+          "line": 805,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 815,
+          "line": 818,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 820,
+          "line": 823,
           "kind": "send"
         },
         {
           "path": "apps/desktop/src/main/index.ts",
-          "line": 825,
+          "line": 828,
           "kind": "send"
         }
       ],
