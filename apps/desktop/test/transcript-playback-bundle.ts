@@ -17,7 +17,7 @@ export const toPlain = (value: unknown): unknown => {
     seen.set(input, nextId++);
     const tag = Object.prototype.toString.call(input).slice(8, -1);
     const proto = Object.getPrototypeOf(input);
-    const prototype = proto === null ? "null" : Array.isArray(input) ? "array" :
+    const prototype = proto === null ? "null" : Array.isArray(input) && Object.hasOwn(proto, "constructor") && proto.constructor?.name === "Array" ? "array" :
       Object.getPrototypeOf(proto) === null && proto.constructor?.name === "Object" ? "plain" :
       `constructor:${proto.constructor?.name ?? "anonymous"}`;
     const properties = Reflect.ownKeys(input).map((key) => {
@@ -28,7 +28,7 @@ export const toPlain = (value: unknown): unknown => {
         ? { ...attributes, kind: "data", writable: descriptor.writable, value: encode(descriptor.value) }
         : { ...attributes, kind: "accessor", get: encode(descriptor.get), set: encode(descriptor.set) }];
     });
-    const prototypeProperties = tag === "Object" && proto !== null && prototype !== "plain" ? encode(proto) : undefined;
+    const prototypeProperties = (tag === "Object" || tag === "Array") && proto !== null && prototype !== "plain" && prototype !== "array" ? encode(proto) : undefined;
     const common = { tag, prototype, prototypeProperties, properties };
     if (typeof input !== "object") return { ...common, name: input.name, arity: input.length };
     if (tag === "Map") return { ...common,
@@ -38,8 +38,15 @@ export const toPlain = (value: unknown): unknown => {
     if (tag === "RegExp") return { ...common,
       source: Object.getOwnPropertyDescriptor(RegExp.prototype, "source")?.get?.call(input),
       flags: Object.getOwnPropertyDescriptor(RegExp.prototype, "flags")?.get?.call(input) };
-    if (tag === "ArrayBuffer") return { ...common, bytes: Array.from(new Uint8Array(input)) };
+    if (tag === "ArrayBuffer" || tag === "SharedArrayBuffer") return { ...common,
+      byteLength: Reflect.get(input, "byteLength"),
+      resizable: Reflect.get(input, "resizable"), maxByteLength: Reflect.get(input, "maxByteLength"),
+      growable: Reflect.get(input, "growable"), bytes: Array.from(new Uint8Array(input)) };
+    if (ArrayBuffer.isView(input) && (Reflect.get(input.buffer, "resizable") === true || Reflect.get(input.buffer, "growable") === true)) {
+      throw new Error("Unsupported intrinsic in comparison: view over a resizable backing buffer");
+    }
     if (ArrayBuffer.isView(input)) return { ...common,
+      byteOffset: input.byteOffset, byteLength: input.byteLength, buffer: encode(input.buffer),
       bytes: Array.from(new Uint8Array(input.buffer, input.byteOffset, input.byteLength)) };
     if (tag === "Error") return { ...common, name: Reflect.get(input, "name"), message: Reflect.get(input, "message") };
     if (tag === "Object" || tag === "Array") return common;
@@ -655,6 +662,8 @@ export const bundleLegacyComponent = async (entry: string, extra = ""): Promise<
   return output;
 };
 
+// This entry probe observes import-time binding side effects only. App, ShareCapturePage,
+// the hash predicate and hook bodies are substitutes; it makes no render/routing parity claim.
 const shareMainStubModules: Record<string, string> = {
   "style-stub": "module.exports = {}",
   "desktop-document-stub": `

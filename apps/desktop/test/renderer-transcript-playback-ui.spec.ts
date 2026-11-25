@@ -289,7 +289,7 @@ it("composition shells wire playback clients under StrictMode", async () => {
   assert.ok(cueChannels.includes("task-a"));
 });
 
-it("share capture main entry does not bind transcript clients at import", async () => {
+it("entry binding side effects: share capture import does not bind transcript clients", async () => {
   const legacyTrace: string[] = [];
   const portTrace: string[] = [];
   await evaluateShareCaptureMainEntry("legacy", legacyTrace);
@@ -437,11 +437,12 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
   installWindowMediaIpc(ipc);
   const media = document.createElement("video");
   let paused = true;
+  let dimensions = [640, 480];
   Object.defineProperties(media, {
     paused: { get: () => paused },
     duration: { get: () => 120 },
-    videoWidth: { get: () => 1280 },
-    videoHeight: { get: () => 720 },
+    videoWidth: { get: () => dimensions[0] },
+    videoHeight: { get: () => dimensions[1] },
     play: {
       value: () => {
         paused = false;
@@ -553,6 +554,9 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
       mediaTime: media.currentTime,
       mediaVolume: media.volume,
       mediaMuted: media.muted,
+      volumeState: store.get(mod.playbackVolumeAtom),
+      playbackRate: media.playbackRate,
+      defaultPlaybackRate: media.defaultPlaybackRate,
     });
   try {
     await act(async () => render());
@@ -567,6 +571,43 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
         media.dispatchEvent(new Event("volumechange"));
       });
       observe();
+    }
+    if (componentName !== "TranscriptPlaybackBar") {
+      for (const muted of [true, false]) {
+        await act(async () => {
+          media.muted = muted;
+          media.dispatchEvent(new Event("volumechange"));
+        });
+        observe();
+        await act(async () => render());
+        observe();
+        for (let toggle = 0; toggle < 2; toggle++) {
+          await act(async () => {
+            const published =
+              componentName === "TranscriptPlaybackHost" ? store.get(mod.playbackControlsAtom) : liveControls;
+            published?.toggleMute();
+            media.dispatchEvent(new Event("volumechange"));
+          });
+          observe();
+        }
+      }
+      await act(async () => {
+        const published =
+          componentName === "TranscriptPlaybackHost" ? store.get(mod.playbackControlsAtom) : liveControls;
+        published?.setPlaybackRate(1.5);
+        media.dispatchEvent(new Event("ratechange"));
+      });
+      observe();
+      for (const size of [
+        [480, 800],
+        [800, 600],
+      ]) {
+        await act(async () => {
+          dimensions = size;
+          media.dispatchEvent(new Event("resize"));
+        });
+        observe();
+      }
     }
     if (componentName === "TranscriptPlaybackBar") {
       assert.ok(host.innerHTML.includes("Active clip"), "active bar must render");
