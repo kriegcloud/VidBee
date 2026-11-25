@@ -3420,8 +3420,8 @@
     {
       "file": "apps/desktop/src/main/lib/task-queue-migrate-policy.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 strict migration eligibility policy with executed base differential.",
       "executable": true
     },
     {
@@ -6118,13 +6118,6 @@
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
       "executable": false
-    },
-    {
-      "file": "apps/desktop/test/gallery-source.test.ts",
-      "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
-      "executable": true
     },
     {
       "file": "apps/desktop/test/golden/boot--log.json",
@@ -9760,21 +9753,7 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/test/upstream-history-sync.test.ts",
-      "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
-      "executable": true
-    },
-    {
       "file": "apps/desktop/test/vendored-runtime.test.ts",
-      "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/test/video-library-files.test.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
@@ -36070,6 +36049,223 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 R4 capture presentation. Differential tests against the pre-port sources.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/gallery-source-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/upstream-history-sync-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/video-library-files-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/IpcCoalescer.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 migration policy and coalescer implementation and differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/IpcCoalescer.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 migration policy and coalescer implementation and differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/migration-policy-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 migration policy and coalescer implementation and differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/ipc-coalescer-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 migration policy and coalescer implementation and differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SourceSelection.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 source selection and executed base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/source-file-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 source selection and executed base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SocialMediaSelection.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 social manifest selection and executed base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SocialManifest.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 social manifest selection and executed base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/social-media-file-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 social manifest selection and executed base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/SocialMediaFile.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 synchronous compatibility runtime over the strict social resolver.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SourceFiles.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 native SourceFiles service binding.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/IpcCoalescerTimers.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 connected coalescer timer ownership and immutable-base qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/IpcCoalescer.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected coalescer timer ownership and immutable-base qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/ipc-coalescer-host-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected coalescer timer ownership and immutable-base qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryGrouping.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 ordered library grouping and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryGrouping.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 ordered library grouping and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/video-library-grouping-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 ordered library grouping and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/VideoGroupingOracle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 immutable-base Promise observation boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryPublication.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 exact library publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryPublication.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 exact library publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrary.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 exact library publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/video-library-publication-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 exact library publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadProjection.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 complete renderer projection and immutable-base ordered differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadProjection.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 complete renderer projection and immutable-base ordered differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/projection-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 complete renderer projection and immutable-base ordered differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/History.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 derived history and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/HistoryOracle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 derived history and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/history-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 derived history and immutable-base differential.",
       "executable": true
     }
   ]

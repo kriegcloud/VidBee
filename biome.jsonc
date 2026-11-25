@@ -8,6 +8,37 @@
   "root": true,
   "files": {
     "includes": [
+      "apps/desktop/src/main/lib/VideoLibraryPublication.model.ts",
+      "apps/desktop/src/main/lib/VideoLibraryPublication.program.ts",
+      "apps/desktop/src/main/lib/VideoLibrary.layer.ts",
+      "apps/desktop/test/video-library-publication-d2.spec.ts",
+      "apps/desktop/src/main/lib/DownloadProjection.program.ts",
+      "apps/desktop/src/main/lib/DownloadProjection.layer.ts",
+      "apps/desktop/test/projection-d2.spec.ts",
+      "apps/desktop/src/main/lib/History.layer.ts",
+      "apps/desktop/test/HistoryOracle.driver.ts",
+      "apps/desktop/test/history-d2.spec.ts",
+
+      "apps/desktop/test/VideoGroupingOracle.driver.ts",
+      "apps/desktop/src/main/lib/VideoLibraryGrouping.model.ts",
+      "apps/desktop/src/main/lib/VideoLibraryGrouping.program.ts",
+      "apps/desktop/test/video-library-grouping-d2.spec.ts",
+
+      "apps/desktop/src/main/lib/IpcCoalescerTimers.driver.ts",
+      "apps/desktop/src/main/lib/SourceFiles.layer.ts",
+      "apps/desktop/src/main/lib/SocialMediaSelection.model.ts",
+      "apps/desktop/src/main/lib/SocialManifest.driver.ts",
+      "apps/desktop/test/social-media-file-d2.spec.ts",
+
+      "apps/desktop/src/main/lib/SourceSelection.model.ts",
+      "apps/desktop/test/source-file-d2.spec.ts",
+
+      "apps/desktop/src/main/lib/task-queue-migrate-policy.ts",
+      "apps/desktop/src/main/lib/IpcCoalescer.service.ts",
+      "apps/desktop/src/main/lib/IpcCoalescer.layer.ts",
+      "apps/desktop/test/migration-policy-d2.spec.ts",
+      "apps/desktop/test/ipc-coalescer-d2.spec.ts",
+
       "scripts/desktop-foundation/KernelOracle.entry.mjs",
       "scripts/desktop-foundation/kernel-binaries.test.mjs",
       "apps/desktop/src/main/lib/KernelHost.layer.ts",
