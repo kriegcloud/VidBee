@@ -312,17 +312,17 @@ export const parsePlaybackPositions = (raw: string | null): PlaybackPositions =>
  *
  * ```ts
  * import { planResumeSeek } from "./TranscriptPlaybackPosition.model.js"
- * planResumeSeek(30, 0, 120) // => "seek"
+ * planResumeSeek(30, 0, 120, undefined) // => "seek"
  * ```
  *
  * @category utilities
  * @since 0.0.0
  */
 export const planResumeSeek: {
-  (currentTime: number, duration: number, stuckEpsilon?: number): (startAt: number) => ResumeSeekPlan;
-  (startAt: number, currentTime: number, duration: number, stuckEpsilon?: number): ResumeSeekPlan;
+  (currentTime: number, duration: number, stuckEpsilon: number | undefined): (startAt: number) => ResumeSeekPlan;
+  (startAt: number, currentTime: number, duration: number, stuckEpsilon: number | undefined): ResumeSeekPlan;
 } = dual(
-  3,
+  4,
   (
     startAt: number,
     currentTime: number,

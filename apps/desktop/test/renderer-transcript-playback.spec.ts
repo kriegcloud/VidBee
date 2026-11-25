@@ -46,6 +46,7 @@ import * as strictSource from "../src/renderer/src/lib/TranscriptPlaybackSource.
 import * as strictFrame from "../src/renderer/src/lib/TranscriptPlayerFrame.model.js";
 import * as strictPlaylist from "../src/renderer/src/lib/TranscriptPlaylist.model.js";
 import * as strictFly from "../src/renderer/src/lib/TranscriptPlaylistFly.model.js";
+import * as portPositionFacade from "../src/renderer/src/lib/transcript-playback-position.js";
 import * as playbackStore from "../src/renderer/src/store/transcript-playback.js";
 import { bindPlaybackCueSyncClients } from "../src/renderer/src/store/transcript-playback-cues.clients.js";
 import * as cuesStore from "../src/renderer/src/store/transcript-playback-cues.js";
@@ -140,6 +141,21 @@ it("playback position policy matches base", () => {
       120,
       (basePosition as { RESUME_STUCK_EPSILON_SECONDS: number }).RESUME_STUCK_EPSILON_SECONDS
     )
+  );
+  const resumeCases: ReadonlyArray<readonly [number, number, number, number | undefined]> = [
+    [30, 29, 120, 0.5],
+    [30, 29, 120, 2],
+    [30, 28.5, 120, undefined],
+    [30, 20, 120, 12],
+  ];
+  for (const [startAt, currentTime, duration, stuckEpsilon] of resumeCases) {
+    const expected = call(basePosition, "planResumeSeek", startAt, currentTime, duration, stuckEpsilon);
+    assert.equal(strictPosition.planResumeSeek(startAt, currentTime, duration, stuckEpsilon), expected);
+    assert.equal(portPositionFacade.planResumeSeek(startAt, currentTime, duration, stuckEpsilon), expected);
+  }
+  assert.equal(
+    strictPosition.planResumeSeek(28.5, 120, 0.5)(30),
+    call(basePosition, "planResumeSeek", 30, 28.5, 120, 0.5)
   );
   const raw = '{"a":{"seconds":12,"updatedAt":3,"duration":90},"bad":{"seconds":"x"}}';
   same(strictPosition.parsePlaybackPositions(raw), call(basePosition, "parsePlaybackPositions", raw));
