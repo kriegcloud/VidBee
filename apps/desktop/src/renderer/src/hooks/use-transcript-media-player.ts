@@ -1,3 +1,4 @@
+import { isNativelyPlayableAudio } from "@shared/utils/native-playable";
 import { useCallback, useEffect, useState } from "react";
 import type { TranscriptMediaPlayerPorts, TranscriptMediaPrepareResult } from "./RendererTranscriptPlayback.program";
 
@@ -118,22 +119,36 @@ export const useTranscriptMediaPlayer = ({
       return;
     }
 
+    setError(null);
     if (filePath == null || filePath.length === 0 || attempt < 0) {
-      setError(null);
       setPlayablePath(null);
       void clients.detach();
       return;
     }
+    if (isNativelyPlayableAudio(filePath)) {
+      setPlayablePath(filePath);
+      void clients.detach();
+      return;
+    }
 
+    setPlayablePath(null);
     let cancelled = false;
-    setError(null);
-    void clients.prepare(filePath).then((result) => {
-      if (cancelled) {
-        return;
-      }
-      setPlayablePath(result.playablePath);
-      setError(result.error);
-    });
+    void clients
+      .prepare(filePath)
+      .then((result) => {
+        if (cancelled) {
+          return;
+        }
+        setPlayablePath(result.playablePath);
+        setError(result.error);
+      })
+      .catch((attachError: unknown) => {
+        if (cancelled) {
+          return;
+        }
+        setPlayablePath(null);
+        setError(attachError instanceof Error ? attachError.message : String(attachError));
+      });
 
     return () => {
       cancelled = true;
