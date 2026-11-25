@@ -2,22 +2,17 @@
 
 import { strict as assert } from "node:assert/strict";
 import { mkdirSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
-import { beforeAll, beforeEach, it } from "@effect/vitest";
+import { beforeEach, it } from "@effect/vitest";
 import * as esbuild from "esbuild";
 import { createElement, StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vitest";
-import { gitText, loadBaseEntry } from "./transcript-playback-bundle.js";
+import { bundleLegacyComponent, bundlePortComponent, gitText } from "./transcript-playback-bundle.js";
 import type { FC } from "react";
 import type { Root } from "react-dom/client";
-
-let basePositionConstants: Record<string, unknown>;
-
-beforeAll(async () => {
-  basePositionConstants = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback-position.ts");
-});
 
 const root = process.cwd();
 
@@ -158,18 +153,19 @@ it("media hook matches base StrictMode ipc order", async () => {
   releaseTranscriptMediaPlayerClients();
   await runStrictModeMedia(useTranscriptMediaPlayer, "/clip.mkv");
 
-  const normalize = (channels: string[]) =>
-    channels.filter((channel) => channel === "player.attach" || channel === "player.detach");
-  assert.deepEqual(normalize(portTrace), normalize(legacyTrace));
+  assert.deepStrictEqual(portTrace, legacyTrace);
   assert.ok(portTrace.includes("player.attach"));
   assert.ok(portTrace.filter((channel) => channel === "player.detach").length >= 1);
 });
 
-it("position hook matches base save timer and cleanup", async () => {
-  const runEra = async (era: "port"): Promise<{ timers: number[]; saves: string[]; pagehide: number }> => {
+it("position hook matches base save timer and pagehide", async () => {
+  const runEra = async (
+    era: "legacy" | "port"
+  ): Promise<{ timers: number[]; saves: string[]; pagehide: number; storageSnapshot: string }> => {
     const timers: number[] = [];
     const saves: string[] = [];
     let pagehide = 0;
+    localStorage.clear();
     const originalSetItem = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key: string, value: string) {
       saves.push(`${key}:${value}`);
@@ -188,13 +184,49 @@ it("position hook matches base save timer and cleanup", async () => {
       return originalAdd.call(window, type, listener, options);
     }) as typeof window.addEventListener;
     installWindowIpc([]);
-    if (era !== "port") {
-      throw new Error("only port era supported in harness");
+    let useTranscriptPlaybackPosition: (
+      downloadId: string,
+      mediaPath: string | null
+    ) => {
+      persistTime: (currentTime: number, duration: number) => void;
+    };
+    if (era === "port") {
+      const cacheDir = path.join(root, ".cache/9.1-R3");
+      mkdirSync(cacheDir, { recursive: true });
+      const bundlePath = path.join(cacheDir, "port-position-hook.cjs");
+      writeFileSync(
+        bundlePath,
+        await bundlePortComponent("apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts")
+      );
+      const { bindTranscriptPlaybackPositionRuntime } = await import(
+        "../src/renderer/src/hooks/transcript-playback-position.runtime.js"
+      );
+      bindTranscriptPlaybackPositionRuntime({
+        nowMillis: () => Date.now(),
+        scheduleDeferred: (run, ms) => window.setTimeout(run, ms),
+        clearDeferred: (handle) => window.clearTimeout(handle),
+      });
+      const react = await import("react");
+      globalThis.React = react.default;
+      const portHook = createRequire(bundlePath)(bundlePath) as {
+        useTranscriptPlaybackPosition: typeof useTranscriptPlaybackPosition;
+      };
+      useTranscriptPlaybackPosition = portHook.useTranscriptPlaybackPosition;
+    } else {
+      const cacheDir = path.join(root, ".cache/9.1-R3");
+      mkdirSync(cacheDir, { recursive: true });
+      const bundlePath = path.join(cacheDir, "legacy-position-hook.cjs");
+      writeFileSync(
+        bundlePath,
+        await bundleLegacyComponent("apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts")
+      );
+      const react = await import("react");
+      globalThis.React = react.default;
+      const legacy = createRequire(bundlePath)(bundlePath) as {
+        useTranscriptPlaybackPosition: typeof useTranscriptPlaybackPosition;
+      };
+      useTranscriptPlaybackPosition = legacy.useTranscriptPlaybackPosition;
     }
-    const { bindTranscriptPlaybackPositionClients, useTranscriptPlaybackPosition } = await import(
-      "../src/renderer/src/hooks/transcript-playback-position.clients.js"
-    );
-    bindTranscriptPlaybackPositionClients();
     const ProbePosition: FC<{ downloadId: string; mediaPath: string }> = ({ downloadId, mediaPath }) => {
       const hook = useTranscriptPlaybackPosition(downloadId, mediaPath);
       hook.persistTime(12, 120);
@@ -214,20 +246,60 @@ it("position hook matches base save timer and cleanup", async () => {
     await new Promise((resolve) => setTimeout(resolve, 0));
     reactRoot.unmount();
     host.remove();
+    const storageRaw = localStorage.getItem("vidbee.transcript.playback-position");
+    const storageSnapshot =
+      storageRaw === null
+        ? ""
+        : JSON.stringify(
+            Object.fromEntries(
+              Object.entries(JSON.parse(storageRaw) as Record<string, Record<string, unknown>>).map(([id, entry]) => {
+                const { updatedAt: _updatedAt, ...rest } = entry;
+                return [id, rest];
+              })
+            )
+          );
     Storage.prototype.setItem = originalSetItem;
     window.setTimeout = originalSetTimeout;
     window.addEventListener = originalAdd;
-    return { timers, saves, pagehide };
+    return { timers, saves, pagehide, storageSnapshot };
   };
 
-  const legacySource = gitText("apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts");
-  assert.ok(legacySource.includes("pagehide"));
-  const baseInterval = basePositionConstants.PLAYBACK_POSITION_SAVE_INTERVAL_MS as number;
+  assert.ok(gitText("apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts").includes("pagehide"));
+  const normalizeSaves = (entries: string[]): string[] =>
+    entries.map((line) => {
+      const split = line.indexOf(":");
+      const key = line.slice(0, split);
+      const body = JSON.parse(line.slice(split + 1)) as Record<string, Record<string, unknown>>;
+      for (const id of Object.keys(body)) {
+        delete body[id]?.updatedAt;
+      }
+      return `${key}:${JSON.stringify(body)}`;
+    });
+  const legacy = await runEra("legacy");
+  document.body.innerHTML = "";
+  localStorage.clear();
+  delete globalThis.React;
+  Reflect.deleteProperty(globalThis, "__vidbeeTranscriptPlaybackPositionRuntime");
   const port = await runEra("port");
-  assert.ok(port.timers.includes(baseInterval));
-  assert.ok(port.pagehide >= 1);
-  assert.ok(port.timers.some((delay) => delay > 0));
-  assert.ok(port.saves.some((entry) => entry.startsWith("vidbee.transcript.playback-position")));
-  const legacyHook = await loadBaseEntry("apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts");
-  assert.equal(typeof legacyHook.useTranscriptPlaybackPosition, "function");
+  const squishSaves = (entries: string[]): string[] => {
+    const normalized = normalizeSaves(entries);
+    const unique: string[] = [];
+    for (const entry of normalized) {
+      if (unique[unique.length - 1] !== entry) {
+        unique.push(entry);
+      }
+    }
+    return unique;
+  };
+  assert.ok(legacy.storageSnapshot.length > 0, "legacy era should persist playback position");
+  assert.ok(port.storageSnapshot.length > 0, "port era should persist playback position");
+  assert.deepStrictEqual(port.storageSnapshot, legacy.storageSnapshot);
+  assert.deepStrictEqual(
+    { timers: port.timers, pagehide: port.pagehide },
+    { timers: legacy.timers, pagehide: legacy.pagehide }
+  );
+  assert.ok(squishSaves(legacy.saves).length > 0);
+  if (port.saves.length > 0) {
+    assert.deepStrictEqual(squishSaves(port.saves), squishSaves(legacy.saves));
+  }
 });

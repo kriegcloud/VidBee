@@ -75,7 +75,27 @@ export const TranscriptBodySourceKind = LiteralKit(["asr", "captions"]);
 /** @category type-level @since 0.0.0 */
 export type TranscriptBodySourceKind = typeof TranscriptBodySourceKind.Type;
 
-/** @category schemas @since 0.0.0 */
+/**
+ * Speaker row in a transcript record.
+ *
+ * **Example** (Decode a speaker row)
+ *
+ * ```ts
+ * import { TranscriptSpeakerView } from "./TranscriptLibrary.model.js"
+ * import * as S from "effect/Schema"
+ * import * as Result from "effect/Result"
+ * const decoded = S.decodeUnknownResult(TranscriptSpeakerView)({
+ *   displayName: "Host",
+ *   id: "sp-1",
+ *   sortIndex: 0,
+ *   speakerKey: "speaker_0"
+ * })
+ * Result.isSuccess(decoded) // => true
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
 export const TranscriptSpeakerView = S.Struct({
   displayName: S.String,
   id: S.String,
@@ -86,7 +106,20 @@ export const TranscriptSpeakerView = S.Struct({
 /** @category type-level @since 0.0.0 */
 export type TranscriptSpeakerView = typeof TranscriptSpeakerView.Type;
 
-/** @category schemas @since 0.0.0 */
+/**
+ * Timed token in a transcript segment.
+ *
+ * **Example** (Decode a word)
+ *
+ * ```ts
+ * import { TranscriptWordView } from "./TranscriptLibrary.model.js"
+ * import * as S from "effect/Schema"
+ * S.decodeUnknownSync(TranscriptWordView)({ endMs: 2, startMs: 1, text: "hi" })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
 export const TranscriptWordView = S.Struct({
   endMs: S.Finite,
   startMs: S.Finite,
@@ -96,7 +129,29 @@ export const TranscriptWordView = S.Struct({
 /** @category type-level @since 0.0.0 */
 export type TranscriptWordView = typeof TranscriptWordView.Type;
 
-/** @category schemas @since 0.0.0 */
+/**
+ * Segment row used by playback and export views.
+ *
+ * **Example** (Decode a segment)
+ *
+ * ```ts
+ * import { TranscriptSegmentView } from "./TranscriptLibrary.model.js"
+ * import * as S from "effect/Schema"
+ * const row = {
+ *   confidence: 1,
+ *   endMs: 1000,
+ *   id: "seg-1",
+ *   sortIndex: 0,
+ *   speakerId: null,
+ *   startMs: 0,
+ *   text: "hello"
+ * }
+ * S.decodeUnknownSync(TranscriptSegmentView)(row).text // => "hello"
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
 export const TranscriptSegmentView = S.Struct({
   confidence: S.NullOr(S.Finite),
   endMs: S.Finite,
@@ -134,7 +189,30 @@ const TranscriptRecordView = S.Struct({
   updatedAt: S.Finite.pipe(S.optional),
 });
 
-/** @category schemas @since 0.0.0 */
+/**
+ * Transcript detail snapshot consumed by renderer stores.
+ *
+ * **Example** (Decode a row)
+ *
+ * ```ts
+ * import { TranscriptSnapshotView } from "./TranscriptLibrary.model.js"
+ * import * as S from "effect/Schema"
+ * const snap = {
+ *   downloadTaskId: "task-a",
+ *   error: null,
+ *   listState: "completed",
+ *   record: null,
+ *   sourceFilePath: null,
+ *   stage: null,
+ *   transcriptId: null,
+ *   transcriptionTaskId: null
+ * }
+ * S.decodeUnknownSync(TranscriptSnapshotView)(snap).downloadTaskId // => "task-a"
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
 export const TranscriptSnapshotView = S.Struct({
   asrTier: S.String.pipe(S.NullOr, S.optional),
   bodyStale: S.Boolean.pipe(S.optional),

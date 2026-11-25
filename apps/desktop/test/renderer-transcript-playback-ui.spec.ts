@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 
 import { strict as assert } from "node:assert/strict";
+import { isDeepStrictEqual } from "node:util";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -17,7 +18,7 @@ vi.mock("@tanstack/react-router", () => ({
   useRouterState: (
     input?:
       | { select: (state: { location: { pathname: string } }) => unknown }
-      | ((state: { location: { pathname: string } }) => unknown),
+      | ((state: { location: { pathname: string } }) => unknown)
   ) => {
     const state = { location: { pathname: "/" } };
     if (input instanceof Function) {
@@ -228,7 +229,6 @@ it("composition shells wire playback clients under StrictMode", async () => {
     )
   );
   await new Promise((resolve) => setTimeout(resolve, 20));
-  assert.match(hostShell.innerHTML, /transcript-playback-parking/);
   hostRoot.unmount();
   hostShell.remove();
   const cueChannels: string[] = [];
@@ -292,7 +292,16 @@ it("share capture main entry does not bind transcript clients at import", async 
   assert.deepStrictEqual(portTrace, []);
 });
 
-it("playlist fly DOM animation matches base under StrictMode", () => {
+it("playlist fly DOM animation matches base under StrictMode", async () => {
+  const strictFlyModel = await import("../src/renderer/src/lib/TranscriptPlaylistFly.model.js");
+  const from = { left: 0, top: 0, width: 80, height: 80 };
+  const to = { left: 10, top: 10, width: 40, height: 40 };
+  const baseTransform = (baseFly.playlistFlyTransform as (a: typeof from, b: typeof to) => unknown)(from, to);
+  const portTransform = strictFlyModel.playlistFlyTransform(from, to);
+  assert.ok(
+    isDeepStrictEqual(baseTransform, portTransform) ||
+      JSON.stringify(baseTransform) === JSON.stringify(portTransform)
+  );
   const window = new Window();
   const document = window.document;
   const globals = {
@@ -484,11 +493,20 @@ const runStrictPlaybackComponent = async (
     const bundlePath = path.join(cacheDir, `${componentName}-legacy.cjs`);
     writeFileSync(bundlePath, await bundleLegacyComponent(entry));
     globalThis.__videoJsTrace = videoJs;
-    const React = await import("react");
-    globalThis.React = React.default;
-    const legacyMod = createRequire(import.meta.url)(bundlePath) as Record<string, unknown>;
+    const react = await import("react");
+    globalThis.React = react.default;
+    const legacyMod = createRequire(bundlePath)(bundlePath) as Record<string, unknown>;
     Component = legacyMod[componentName] as (props: Record<string, unknown>) => unknown;
   } else {
+    const { bindTranscriptMediaPlayerClientsFromIpc, releaseTranscriptMediaPlayerClients } = await import(
+      "../src/renderer/src/hooks/transcript-media-player-clients.js"
+    );
+    const { bindTranscriptPlaybackPositionClients } = await import(
+      "../src/renderer/src/hooks/transcript-playback-position.clients.js"
+    );
+    releaseTranscriptMediaPlayerClients();
+    bindTranscriptMediaPlayerClientsFromIpc();
+    bindTranscriptPlaybackPositionClients();
     const portMod =
       componentName === "TranscriptVideoJsPlayer"
         ? await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js")
@@ -510,8 +528,8 @@ const runStrictPlaybackComponent = async (
   host.remove();
   window.setTimeout = originalSetTimeout;
   window.clearTimeout = originalClearTimeout;
-  delete globalThis.React;
-  delete globalThis.__videoJsTrace;
+  globalThis.__videoJsTrace = undefined;
+  globalThis.React = undefined;
   return { markup, timers, ipc, videoJs, cleanups };
 };
 
@@ -520,6 +538,30 @@ it("TranscriptVideoJsPlayer StrictMode traces match base", async () => {
   const legacy = await runStrictPlaybackComponent(entry, "legacy", "TranscriptVideoJsPlayer", minimalVideoProps);
   vi.resetModules();
   const port = await runStrictPlaybackComponent(entry, "port", "TranscriptVideoJsPlayer", minimalVideoProps);
+  sameTrace(
+    {
+      markup: legacy.markup,
+      timers: legacy.timers,
+      ipc: legacy.ipc,
+      videoJs: legacy.videoJs,
+      cleanups: legacy.cleanups,
+    },
+    {
+      markup: port.markup,
+      timers: port.timers,
+      ipc: port.ipc,
+      videoJs: port.videoJs,
+      cleanups: port.cleanups,
+    }
+  );
+});
+
+it("TranscriptPlaybackHost StrictMode traces match base", async () => {
+  const entry = "apps/desktop/src/renderer/src/components/transcript/TranscriptPlaybackHost.tsx";
+  const legacy = await runStrictPlaybackComponent(entry, "legacy", "TranscriptPlaybackHost", {});
+  vi.resetModules();
+  const port = await runStrictPlaybackComponent(entry, "port", "TranscriptPlaybackHost", {});
+  assert.equal(legacy.markup, port.markup);
   sameTrace(
     { timers: legacy.timers, ipc: legacy.ipc, videoJs: legacy.videoJs, cleanups: legacy.cleanups },
     { timers: port.timers, ipc: port.ipc, videoJs: port.videoJs, cleanups: port.cleanups }

@@ -118,6 +118,13 @@ export const useTranscriptMediaPlayer = ({
       return;
     }
 
+    if (filePath == null || filePath.length === 0 || attempt < 0) {
+      setError(null);
+      setPlayablePath(null);
+      void clients.detach();
+      return;
+    }
+
     let cancelled = false;
     setError(null);
     void clients.prepare(filePath).then((result) => {

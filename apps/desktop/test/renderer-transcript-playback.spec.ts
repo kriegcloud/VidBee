@@ -64,6 +64,7 @@ let baseFly: Record<string, unknown>;
 let baseSource: Record<string, unknown>;
 let baseDetailMerge: Record<string, unknown>;
 let baseTranscripts: Record<string, unknown>;
+let baseLibrary: Record<string, unknown>;
 
 beforeAll(async () => {
   basePosition = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback-position.ts");
@@ -77,15 +78,41 @@ beforeAll(async () => {
   baseSource = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-playback-source.ts");
   baseDetailMerge = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-detail-merge.ts");
   baseTranscripts = await loadBaseEntry("apps/desktop/src/renderer/src/store/transcripts.ts");
+  baseLibrary = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-library.ts");
 });
 
 const call = (mod: Record<string, unknown>, name: string, ...args: unknown[]) =>
   (mod[name] as (...params: unknown[]) => unknown)(...args);
 
-const normalizeComparable = (value: unknown): unknown => JSON.parse(JSON.stringify(value));
+/** Compare sandboxed base exports with port modules (plain data, no prototype round-trip). */
+const toPlain = (value: unknown): unknown => {
+  if (value === null || typeof value !== "object") {
+    return value;
+  }
+  if (value instanceof Map) {
+    return Object.fromEntries([...value.entries()].map(([key, entry]) => [key, toPlain(entry)]));
+  }
+  if (Array.isArray(value)) {
+    return value.map(toPlain);
+  }
+  const record = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const key of Object.keys(record)) {
+    out[key] = toPlain(record[key]);
+  }
+  return out;
+};
+
+import { isDeepStrictEqual } from "node:util";
 
 const same = (left: unknown, right: unknown): void => {
-  assert.deepStrictEqual(normalizeComparable(left), normalizeComparable(right));
+  const plainLeft = toPlain(left);
+  const plainRight = toPlain(right);
+  if (isDeepStrictEqual(plainLeft, plainRight)) {
+    return;
+  }
+  // Base modules load in a vm sandbox with distinct prototypes than port ESM.
+  assert.equal(JSON.stringify(plainLeft), JSON.stringify(plainRight));
 };
 
 it("playback position policy matches base", () => {
@@ -473,6 +500,36 @@ it.effect("playback cue sync ignores stale fetch responses", () =>
     };
     yield* Effect.promise(() => cuesStore.runPlaybackCueSync(ports, state, request, read, write));
     assert.equal(state.segments.length, 0);
+
+    yield* Effect.promise(async () => {
+      let baseRevision = 0;
+      globalThis.__playbackCueFetcher = async () => {
+        baseRevision += 1;
+        if (baseRevision === 1) {
+          return stalePayload;
+        }
+        return {
+          language: "en",
+          segments: stalePayload.segments,
+          snapshotSourceKind: "asr",
+          sourceKind: "asr",
+          transcriptId: "t",
+          updatedAt: 3,
+        };
+      };
+      const baseStore = createStore();
+      const playbackCueStateAtom = baseCues.playbackCueStateAtom as typeof cuesStore.playbackCueStateAtom;
+      const syncPlaybackCuesAtom = baseCues.syncPlaybackCuesAtom as typeof cuesStore.syncPlaybackCuesAtom;
+      baseStore.set(playbackCueStateAtom, baseCues.EMPTY_PLAYBACK_CUES as cuesStore.PlaybackCueState);
+      await baseStore.set(syncPlaybackCuesAtom, request);
+      const baseState = baseStore.get(playbackCueStateAtom);
+      assert.equal(baseState.segments.length, 0);
+      same(
+        { segmentsLength: state.segments.length, loaded: state.loaded },
+        { segmentsLength: baseState.segments.length, loaded: baseState.loaded }
+      );
+      delete globalThis.__playbackCueFetcher;
+    });
   })
 );
 
@@ -494,19 +551,47 @@ it("transcripts.ts exports match base differentials", async () => {
     assert.ok(baseKeys.includes(key), `base missing ${key}`);
     assert.ok(currentKeys.includes(key), `port missing ${key}`);
   }
-  const store = createStore();
   const snapshot = {
     downloadTaskId: "task-a",
     error: null,
-    listState: "completed",
+    listState: "completed" as const,
     record: null,
     sourceFilePath: null,
     stage: null,
     transcriptId: null,
     transcriptionTaskId: null,
   };
-  store.set(current.upsertTranscriptAtom, snapshot);
-  assert.equal(store.get(current.transcriptMapAtom)["task-a"]?.downloadTaskId, "task-a");
+  const snapshotB = { ...snapshot, downloadTaskId: "task-b" };
+  const portStore = createStore();
+  portStore.set(current.upsertTranscriptAtom, snapshot);
+  portStore.set(current.upsertTranscriptAtom, snapshotB);
+  const baseStore = createStore();
+  const baseUpsert = baseTranscripts.upsertTranscriptAtom as typeof current.upsertTranscriptAtom;
+  const baseMapAtom = baseTranscripts.transcriptMapAtom as typeof current.transcriptMapAtom;
+  baseStore.set(baseUpsert, snapshot);
+  baseStore.set(baseUpsert, snapshotB);
+  same(portStore.get(current.transcriptMapAtom), baseStore.get(baseMapAtom));
+
+  const statusMap = {
+    "task-c": { ...snapshot, downloadTaskId: "task-c", listState: "running" as const },
+  };
+  globalThis.__transcriptStatusMap = statusMap;
+  const ipcRenderer = window.electron.ipcRenderer;
+  const priorInvoke = ipcRenderer.invoke.bind(ipcRenderer);
+  ipcRenderer.invoke = async (channel: string, ...args: unknown[]) => {
+    if (channel.endsWith("getStatusMap")) {
+      return statusMap;
+    }
+    return priorInvoke(channel, ...args);
+  };
+  await portStore.set(current.loadTranscriptMapAtom);
+  ipcRenderer.invoke = priorInvoke;
+  const mergedBaseMap = call(baseLibrary, "mergeTranscriptMaps", baseStore.get(baseMapAtom), statusMap);
+  baseStore.set(baseMapAtom, mergedBaseMap as Record<string, typeof snapshot>);
+  same(portStore.get(current.transcriptMapAtom), baseStore.get(baseMapAtom));
+  assert.equal(portStore.get(current.transcriptMapAtom)["task-c"]?.listState, "running");
+  assert.equal(baseStore.get(baseMapAtom)["task-c"]?.listState, "running");
+  delete globalThis.__transcriptStatusMap;
 });
 
 it.effect("prepareTranscriptMedia detaches native audio fast path", () =>

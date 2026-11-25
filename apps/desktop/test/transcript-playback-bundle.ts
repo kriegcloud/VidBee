@@ -1,4 +1,5 @@
 import { execFileSync, spawnSync } from "node:child_process";
+import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import vm from "node:vm";
@@ -73,12 +74,82 @@ export const resolveGitPath = (fromRelDir: string, request: string): string => {
   return resolved;
 };
 
+const existsOnDisk = (relativePath: string): boolean => existsSync(path.join(root, relativePath));
+
+export const lookupCurrentPath = (fromRelDir: string, request: string): string | null => {
+  const baseDir = path.join(root, fromRelDir);
+  const raw = request.startsWith(".") ? path.normalize(path.join(baseDir, request)) : path.join(root, request);
+  const relRoot = path.relative(root, raw).replace(/\\/g, "/");
+  if (relRoot.startsWith("..")) {
+    throw new Error(`current resolve escaped repo: ${request} from ${fromRelDir}`);
+  }
+  const relBase = relRoot.replace(/\.(js|jsx|mjs|cjs)$/, "");
+  for (const ext of GIT_EXT) {
+    const candidate = `${relBase}${ext}`;
+    if (existsOnDisk(candidate)) {
+      return candidate;
+    }
+  }
+  if (!request.startsWith(".")) {
+    if (request.startsWith("@shared/")) {
+      const alias = `apps/desktop/src/shared/${request.replace(/^@shared\//, "").replace(/\.js$/, "")}`;
+      for (const ext of GIT_EXT) {
+        const candidate = `${alias}${ext}`;
+        if (existsOnDisk(candidate)) {
+          return candidate;
+        }
+      }
+    }
+    const alias = `apps/desktop/src/renderer/src/${request.replace(/^@renderer\//, "").replace(/\.js$/, "")}`;
+    for (const ext of GIT_EXT) {
+      const candidate = `${alias}${ext}`;
+      if (existsOnDisk(candidate)) {
+        return candidate;
+      }
+    }
+    const shared = `apps/desktop/src/${request.replace(/^@shared\//, "shared/").replace(/\.js$/, "")}`;
+    for (const ext of GIT_EXT) {
+      const candidate = `${shared}${ext}`;
+      if (existsOnDisk(candidate)) {
+        return candidate;
+      }
+    }
+    const compat = `apps/desktop/src/compatibility/${request.replace(/^@\/compatibility\//, "").replace(/^\.\.\/\.\.\/\.\.\/compatibility\//, "")}`;
+    for (const ext of GIT_EXT) {
+      const candidate = `${compat}${ext}`;
+      if (existsOnDisk(candidate)) {
+        return candidate;
+      }
+    }
+  }
+  return null;
+};
+
+export const resolveCurrentPath = (fromRelDir: string, request: string): string => {
+  const resolved = lookupCurrentPath(fromRelDir, request);
+  if (resolved === null) {
+    throw bundleError(`missing on disk: ${request} (from ${fromRelDir})`);
+  }
+  return resolved;
+};
+
 const stubModules: Record<string, string> = {
   ipc: `const { createIpcProxy } = require("electron-ipc-decorator/client");
+const playbackCues = async (downloadTaskId) => {
+  const handler = globalThis.__playbackCueFetcher;
+  if (handler instanceof Function) {
+    return handler(downloadTaskId);
+  }
+  return null;
+};
 exports.ipcServices = createIpcProxy({
   invoke: async () => undefined,
   on: () => () => undefined,
   removeListener: () => undefined,
+  transcript: {
+    getPlaybackCues: playbackCues,
+    getStatusMap: async () => globalThis.__transcriptStatusMap ?? {},
+  },
 });`,
   "style-stub": "module.exports = {}",
   "react-i18next-stub": "exports.useTranslation = () => ({ t: (key) => key })",
@@ -294,29 +365,11 @@ export const loadBaseVideoJsReaders = async (): Promise<Record<string, (...args:
     if (match === null) {
       throw bundleError(`base reader missing: ${name}`);
     }
-    return match[0];
+    return match[0].replace(`const ${name}`, `export const ${name}`);
   };
-  const wrapped = `type PlayerClockState = { readonly currentTime: number; readonly duration: number }\n${pick(
-    "readPlayerClock"
-  )}\n${pick("readPlayerError")}\n${pick("readMediaElementError")}`;
-  const compiled = (await esbuild.transform(wrapped, { loader: "ts", target: "es2022" })).code;
-  const sandbox: Record<string, unknown> = {
-    Math,
-    Number,
-    String,
-    isFinite: Number.isFinite,
-    globalThis: {},
-  };
-  sandbox.globalThis = sandbox;
-  vm.runInNewContext(
-    `${compiled}\nglobalThis.__baseVideoJsReaders = { readPlayerClock, readPlayerError, readMediaElementError };`,
-    sandbox
-  );
-  const readers = sandbox.__baseVideoJsReaders;
-  if (readers === undefined || typeof readers !== "object" || readers === null) {
-    throw bundleError("base video.js readers evaluation failed");
-  }
-  return readers as Record<string, (...args: unknown[]) => unknown>;
+  const wrapped = `${pick("readPlayerClock")}\n${pick("readPlayerError")}\n${pick("readMediaElementError")}`;
+  const compiled = (await esbuild.transform(wrapped, { format: "cjs", loader: "ts", target: "es2022" })).code;
+  return loadCjs(compiled) as Record<string, (...args: unknown[]) => unknown>;
 };
 
 const fakeVideoJsStubCjs = `
@@ -419,6 +472,122 @@ const legacyComponentPlugins = (): esbuild.Plugin[] => [
   },
 ];
 
+const portComponentPlugins = (): esbuild.Plugin[] => [
+  {
+    name: "port-component",
+    setup: (build) => {
+      build.onResolve({ filter: /\.css$/ }, () => ({ path: "style-stub", namespace: "stub" }));
+      build.onResolve({ filter: /^react-i18next$/ }, () => ({
+        path: "react-i18next-stub",
+        namespace: "stub",
+      }));
+      build.onResolve({ filter: /^@videojs\/react/ }, (args) => {
+        const leaf = args.path.includes("/audio") ? "videojs-audio-stub" : "videojs-video-stub";
+        return { path: leaf, namespace: "stub" };
+      });
+      build.onResolve({ filter: /^@videojs\/react\/audio/ }, () => ({
+        path: "videojs-audio-stub",
+        namespace: "stub",
+      }));
+      build.onResolve({ filter: /^react/ }, (args) => ({ path: args.path, external: true }));
+      build.onResolve({ filter: /^jotai/ }, (args) => ({ path: args.path, external: true }));
+      build.onResolve({ filter: /^@vidbee\/ui/ }, () => ({
+        path: "vidbee-ui-stub",
+        namespace: "stub",
+      }));
+      build.onResolve({ filter: /^@tanstack\/react-router$/ }, () => ({
+        path: "tanstack-router-stub",
+        namespace: "stub",
+      }));
+      build.onResolve({ filter: /^@tanstack\// }, (args) => ({ path: args.path, external: true }));
+      build.onResolve({ filter: /^effect/ }, (args) => ({ path: args.path, external: true }));
+      build.onResolve({ filter: /^@renderer\// }, (args) => {
+        const fromRel = path.relative(root, args.resolveDir).replace(/\\/g, "/");
+        const rel = resolveCurrentPath(fromRel, args.path);
+        return { path: rel, namespace: "port" };
+      });
+      build.onResolve({ filter: /^@shared\// }, (args) => {
+        const fromRel = path.relative(root, args.resolveDir).replace(/\\/g, "/");
+        const rel = resolveCurrentPath(fromRel, args.path);
+        return { path: rel, namespace: "port" };
+      });
+      build.onResolve({ filter: /^\./ }, (args) => {
+        const fromRel = path.relative(root, args.resolveDir).replace(/\\/g, "/");
+        const rel = resolveCurrentPath(fromRel, args.path);
+        return { path: rel, namespace: "port" };
+      });
+      build.onResolve({ filter: /.*/ }, (args) => {
+        if (args.path in componentStubs) {
+          return { path: args.path, namespace: "stub" };
+        }
+        if (args.kind === "entry-point") {
+          return null;
+        }
+        if (args.path.startsWith(".") || args.path.startsWith("@renderer/")) {
+          return null;
+        }
+        return { path: args.path, external: true };
+      });
+      build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => {
+        const contents = componentStubs[args.path];
+        if (contents === undefined) {
+          throw bundleError(`unstubbed component stub: ${args.path}`);
+        }
+        return { contents, loader: "js" };
+      });
+      build.onLoad({ filter: /.*/, namespace: "port" }, (args) => ({
+        contents: readFileSync(path.join(root, args.path), "utf8"),
+        loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
+        resolveDir: path.join(root, path.dirname(args.path)),
+      }));
+    },
+  },
+];
+
+export const bundlePortComponent = async (entry: string): Promise<string> => {
+  const entryPath = path.join(root, entry);
+  const built = await esbuild
+    .build({
+      absWorkingDir: root,
+      entryPoints: [entryPath],
+      bundle: true,
+      format: "cjs",
+      platform: "node",
+      write: false,
+      logLevel: "silent",
+      external: [...EXTERNALS, "react", "react-dom", "react-dom/client", "react/jsx-runtime"],
+      plugins: [
+        ...portComponentPlugins(),
+        {
+          name: "port-ipc",
+          setup: (build) => {
+            build.onResolve({ filter: /^@renderer\/lib\/ipc/ }, () => ({
+              path: "ipc",
+              namespace: "stub",
+            }));
+            build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => {
+              if (args.path === "ipc") {
+                return { contents: stubModules.ipc, loader: "js" };
+              }
+              return null;
+            });
+          },
+        },
+      ],
+    })
+    .then(
+      (value) => value,
+      (error: Error) => {
+        throw bundleError(`port component ${entry}: ${error.message}`);
+      }
+    );
+  const output = built.outputFiles[0]?.text;
+  if (output === undefined) {
+    throw bundleError(`no port component bundle for ${entry}`);
+  }
+  return output;
+};
+
 export const bundleLegacyComponent = async (entry: string): Promise<string> => {
   const built = await esbuild
     .build({
@@ -427,7 +596,7 @@ export const bundleLegacyComponent = async (entry: string): Promise<string> => {
         contents: gitText(entry),
         resolveDir: path.join(root, path.dirname(entry)),
         sourcefile: entry,
-        loader: "tsx",
+        loader: entry.endsWith(".tsx") ? "tsx" : "ts",
       },
       bundle: true,
       format: "cjs",
