@@ -1,10 +1,10 @@
 // @vitest-environment happy-dom
 
 import { strict as assert } from "node:assert/strict";
-import { isDeepStrictEqual } from "node:util";
 import { mkdirSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { afterEach, beforeAll, it } from "@effect/vitest";
 import * as esbuild from "esbuild";
 import { Window } from "happy-dom";
@@ -34,12 +34,18 @@ vi.mock("@tanstack/react-router", () => ({
 
 import { renderToStaticMarkup } from "react-dom/server";
 import {
+  assertIpcTracesEqualWithAttachContract,
+  assertLegacyAttachThenDetach,
   bundleLegacyComponent,
+  bundleLegacyMediaHook,
   evaluateShareCaptureMainEntry,
   gitText,
+  installWindowMediaIpc,
   loadCjs,
   resolveGitPath,
+  same,
 } from "./transcript-playback-bundle.js";
+import type { MediaIpcTrace } from "./transcript-playback-bundle.js";
 
 const root = process.cwd();
 
@@ -298,10 +304,7 @@ it("playlist fly DOM animation matches base under StrictMode", async () => {
   const to = { left: 10, top: 10, width: 40, height: 40 };
   const baseTransform = (baseFly.playlistFlyTransform as (a: typeof from, b: typeof to) => unknown)(from, to);
   const portTransform = strictFlyModel.playlistFlyTransform(from, to);
-  assert.ok(
-    isDeepStrictEqual(baseTransform, portTransform) ||
-      JSON.stringify(baseTransform) === JSON.stringify(portTransform)
-  );
+  same(baseTransform, portTransform);
   const window = new Window();
   const document = window.document;
   const globals = {
@@ -354,56 +357,47 @@ it("playlist fly DOM animation matches base under StrictMode", async () => {
 });
 
 it("media client shell wires production IPC at the hook boundary", async () => {
-  const ipcTrace: string[] = [];
+  const runStrictModeMedia = async (
+    useHook: (input: { filePath: string | null }) => void,
+    filePath: string
+  ): Promise<void> => {
+    const Probe = () => {
+      useHook({ filePath });
+      return null;
+    };
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const reactRoot = createRoot(host);
+    reactRoot.render(createElement(StrictMode, null, createElement(Probe)));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    reactRoot.render(createElement(StrictMode, null, createElement(Probe)));
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    reactRoot.unmount();
+    host.remove();
+  };
+
   vi.resetModules();
-  Object.assign(window, {
-    electron: {
-      ipcRenderer: {
-        invoke: async (channel: string) => {
-          ipcTrace.push(channel);
-          if (channel === "player.attach") {
-            return { playablePath: "/ipc-prepared.mp4", reason: null };
-          }
-          return undefined;
-        },
-        on: () => ({}),
-        removeListener: () => undefined,
-      },
-    },
-    api: {
-      on: () => () => undefined,
-      removeListener: () => undefined,
-      send: () => undefined,
-      getPathForFile: () => null,
-    },
-  });
+  const legacyTrace: MediaIpcTrace = [];
+  globalThis.__legacyMediaIpcTrace = legacyTrace;
+  const legacyBundle = await bundleLegacyMediaHook();
+  const cacheDir = path.join(root, ".cache/9.1-R3");
+  mkdirSync(cacheDir, { recursive: true });
+  const legacyPath = path.join(cacheDir, "legacy-media-hook-ui.mjs");
+  writeFileSync(legacyPath, legacyBundle);
+  const { useTranscriptMediaPlayer: useLegacyMediaPlayer } = await import(pathToFileURL(legacyPath).href);
+  await runStrictModeMedia(useLegacyMediaPlayer, "/clip.mkv");
 
-  const { bindTranscriptMediaPlayerClientsFromIpc, releaseTranscriptMediaPlayerClients, useTranscriptMediaPlayer } =
-    await import("../src/renderer/src/hooks/transcript-media-player-clients.js");
-  releaseTranscriptMediaPlayerClients();
-  bindTranscriptMediaPlayerClientsFromIpc();
-  const { transcriptMediaPlayerClients } = await import("../src/renderer/src/hooks/use-transcript-media-player.js");
-  await transcriptMediaPlayerClients()?.prepare("/clip.mkv");
-
-  const host = document.createElement("div");
-  document.body.appendChild(host);
-  const reactRoot = createRoot(host);
-  reactRoot.render(
-    createElement(
-      StrictMode,
-      null,
-      createElement(() => {
-        useTranscriptMediaPlayer({ filePath: "/clip.mkv" });
-        return null;
-      })
-    )
+  vi.resetModules();
+  const portTrace: MediaIpcTrace = [];
+  installWindowMediaIpc(portTrace);
+  const { releaseTranscriptMediaPlayerClients, useTranscriptMediaPlayer } = await import(
+    "../src/renderer/src/hooks/transcript-media-player-clients.js"
   );
-  await new Promise((resolve) => setTimeout(resolve, 30));
-  reactRoot.unmount();
-  host.remove();
+  releaseTranscriptMediaPlayerClients();
+  await runStrictModeMedia(useTranscriptMediaPlayer, "/clip.mkv");
 
-  assert.ok(ipcTrace.includes("player.attach"));
-  assert.ok(ipcTrace.filter((channel) => channel === "player.detach").length >= 1);
+  assertIpcTracesEqualWithAttachContract(portTrace, legacyTrace);
+  assertLegacyAttachThenDetach(legacyTrace);
 });
 
 it("media and position composition hooks bind on call site", async () => {

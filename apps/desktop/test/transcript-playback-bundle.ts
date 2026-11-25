@@ -1,9 +1,70 @@
+import { strict as assert } from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import vm from "node:vm";
 import * as esbuild from "esbuild";
+
+/** Structural copy for cross-sandbox comparisons (no JSON round-trip). */
+export const toPlain = (value: unknown): unknown => {
+  if (
+    typeof value === "number" ||
+    typeof value === "bigint" ||
+    typeof value === "boolean" ||
+    typeof value === "string"
+  ) {
+    return value;
+  }
+  if (typeof value === "symbol") {
+    return value;
+  }
+  if (value === undefined || value === null) {
+    return value;
+  }
+  if (value instanceof Date) {
+    return { __type: "Date", value: value.toISOString() };
+  }
+  if (value instanceof Map) {
+    return {
+      __type: "Map",
+      entries: [...value.entries()].map(([key, entry]) => [toPlain(key), toPlain(entry)]),
+    };
+  }
+  if (value instanceof Set) {
+    return { __type: "Set", values: [...value].map((entry) => toPlain(entry)) };
+  }
+  if (Array.isArray(value) || (typeof value === "object" && value !== null && "length" in value)) {
+    return Array.from(value as ArrayLike<unknown>).map((entry) => toPlain(entry));
+  }
+  const out: Record<string, unknown> = {};
+  for (const key of Reflect.ownKeys(value)) {
+    if (typeof key !== "string") {
+      continue;
+    }
+    const entry = (value as Record<string, unknown>)[key];
+    if (Object.prototype.toString.call(entry) === "[object Function]") {
+      continue;
+    }
+    out[key] = toPlain(entry);
+  }
+  return out;
+};
+
+const flattenComparable = (value: unknown): unknown => {
+  if (value instanceof Set) {
+    return [...value].map((entry) => flattenComparable(entry));
+  }
+  if (value instanceof Map) {
+    return [...value.entries()].map(([key, entry]) => [flattenComparable(key), flattenComparable(entry)]);
+  }
+  return value;
+};
+
+/** Assert port and base sandbox values match structurally. */
+export const same = (left: unknown, right: unknown): void => {
+  assert.deepStrictEqual(toPlain(flattenComparable(left)), toPlain(flattenComparable(right)));
+};
 
 export const BASE = "f28d553c";
 const root = process.cwd();
@@ -853,3 +914,188 @@ export const evaluateShareCaptureMainEntry = async (era: "legacy" | "port", bind
     reactDomClient.createRoot = originalCreateRoot;
   }
 };
+
+export type MediaIpcCall = { args: readonly unknown[]; channel: string };
+
+export type MediaIpcTrace = MediaIpcCall[];
+
+const defaultMediaAttachResult = async (): Promise<{ playablePath: string | null; reason: string | null }> => ({
+  playablePath: "/prep.mp4",
+  reason: null,
+});
+
+const resolveAttachFilePath = (args: readonly unknown[]): string => {
+  if (args.length === 0 || args[0] === null || typeof args[0] !== "object" || !("filePath" in args[0])) {
+    return "";
+  }
+  const filePath = (args[0] as { filePath: unknown }).filePath;
+  return typeof filePath === "string" ? filePath : "";
+};
+
+/** Record renderer IPC invokes the way StrictMode media shell tests expect. */
+export const createTestIpcRenderer = (trace: MediaIpcTrace) => ({
+  invoke: async (channel: string, ...args: unknown[]) => {
+    trace.push({ channel, args });
+    if (channel === "player.attach") {
+      const handler = globalThis.__mediaAttachHandler ?? defaultMediaAttachResult;
+      const attached = await handler(resolveAttachFilePath(args));
+      return { playablePath: attached.playablePath, reason: attached.reason };
+    }
+    return undefined;
+  },
+  on: () => ({}),
+  removeListener: () => undefined,
+});
+
+export const installWindowMediaIpc = (trace: MediaIpcTrace): void => {
+  const ipcRenderer = createTestIpcRenderer(trace);
+  Object.assign(window, {
+    electron: { ipcRenderer },
+    api: {
+      on: () => () => undefined,
+      removeListener: () => undefined,
+      send: () => undefined,
+      getPathForFile: () => null,
+    },
+  });
+};
+
+/** Bundle the base media hook with a legacy ipc stub that records attach path as a string. */
+export const bundleLegacyMediaHook = async (): Promise<string> => {
+  const built = await esbuild.build({
+    absWorkingDir: root,
+    stdin: {
+      contents: gitText("apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts"),
+      resolveDir: path.join(root, "apps/desktop/src/renderer/src/hooks"),
+      sourcefile: "use-transcript-media-player.ts",
+      loader: "ts",
+    },
+    bundle: true,
+    format: "esm",
+    platform: "neutral",
+    write: false,
+    logLevel: "silent",
+    external: ["react", "react-dom"],
+    plugins: [
+      {
+        name: "legacy-media-hook",
+        setup: (build) => {
+          build.onResolve({ filter: /^@renderer\/lib\/ipc$/ }, () => ({
+            path: "legacy-ipc",
+            namespace: "stub",
+          }));
+          build.onResolve({ filter: /^@shared\// }, () => ({
+            path: "shared-stub",
+            namespace: "stub",
+          }));
+          build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => {
+            if (args.path === "legacy-ipc") {
+              return {
+                contents: `
+                  const push = (channel, ...args) => {
+                    globalThis.__legacyMediaIpcTrace?.push({ channel, args });
+                  };
+                  export const ipcServices = {
+                    player: {
+                      attach: async ({ filePath }) => {
+                        push("player.attach", filePath);
+                        const handler = globalThis.__mediaAttachHandler;
+                        if (handler instanceof Function) {
+                          return handler(filePath);
+                        }
+                        return { playablePath: "/prep.mp4", reason: null };
+                      },
+                      detach: async () => {
+                        push("player.detach");
+                      },
+                    },
+                  };
+                `,
+                loader: "js",
+              };
+            }
+            return {
+              contents: `
+                export const isNativelyPlayableAudio = (filePath) =>
+                  typeof filePath === "string" && filePath.endsWith(".mp3");
+              `,
+              loader: "js",
+            };
+          });
+        },
+      },
+    ],
+  });
+  const output = built.outputFiles[0]?.text;
+  if (output === undefined) {
+    throw new Error("legacy media hook bundle missing");
+  }
+  return output;
+};
+
+export const assertPlayerAttachCallPair = (legacy: MediaIpcCall, port: MediaIpcCall): void => {
+  assert.equal(legacy.channel, "player.attach");
+  assert.equal(port.channel, "player.attach");
+  assert.equal(legacy.args.length, 1);
+  assert.equal(typeof legacy.args[0], "string");
+  const legacyPath = legacy.args[0];
+  assert.equal(port.args.length, 1);
+  assert.ok(port.args[0] !== null && typeof port.args[0] === "object");
+  const portRecord = port.args[0] as Record<string, unknown>;
+  assert.deepStrictEqual(Object.keys(portRecord).sort(), ["filePath"]);
+  assert.equal(portRecord.filePath, legacyPath);
+};
+
+export const assertIpcTracesEqualWithAttachContract = (port: MediaIpcTrace, legacy: MediaIpcTrace): void => {
+  assert.equal(port.length, legacy.length, "ipc trace length");
+  for (let index = 0; index < legacy.length; index++) {
+    const legacyCall = legacy[index]!;
+    const portCall = port[index]!;
+    assert.equal(portCall.channel, legacyCall.channel, `ipc channel at ${index}`);
+    if (legacyCall.channel === "player.attach") {
+      assertPlayerAttachCallPair(legacyCall, portCall);
+    } else {
+      assert.deepStrictEqual(portCall.args, legacyCall.args, `ipc args for ${legacyCall.channel} at ${index}`);
+    }
+  }
+};
+
+export const assertLegacyAttachThenDetach = (legacy: MediaIpcTrace): void => {
+  assert.ok(legacy.length > 0, "legacy ipc trace should be non-empty");
+  const attachIndex = legacy.findIndex((entry) => entry.channel === "player.attach");
+  assert.ok(attachIndex >= 0, "legacy ipc trace should include player.attach");
+  const detachIndex = legacy.findIndex((entry, index) => entry.channel === "player.detach" && index > attachIndex);
+  assert.ok(detachIndex >= 0, "legacy ipc trace should include player.detach after attach");
+};
+
+type MediaTimelineEntry =
+  | { call: MediaIpcCall; kind: "ipc" }
+  | { frame: { error: string | null; playablePath: string | null }; kind: "render" };
+
+export const assertMediaTimelinesEqualWithAttachContract = (port: MediaTimelineEntry[], legacy: MediaTimelineEntry[]): void => {
+  assert.equal(port.length, legacy.length);
+  for (let index = 0; index < legacy.length; index++) {
+    const portEntry = port[index]!;
+    const legacyEntry = legacy[index]!;
+    assert.equal(portEntry.kind, legacyEntry.kind);
+    if (portEntry.kind === "render" && legacyEntry.kind === "render") {
+      assert.deepStrictEqual(portEntry.frame, legacyEntry.frame);
+      continue;
+    }
+    if (portEntry.kind === "ipc" && legacyEntry.kind === "ipc") {
+      if (portEntry.call.channel === "player.attach" && legacyEntry.call.channel === "player.attach") {
+        assertPlayerAttachCallPair(legacyEntry.call, portEntry.call);
+      } else {
+        assert.deepStrictEqual(portEntry.call, legacyEntry.call);
+      }
+    }
+  }
+};
+
+declare global {
+  // Test-only attach behaviour shared by legacy and port eras.
+  var __mediaAttachHandler:
+    | ((filePath: string) => Promise<{ playablePath: string | null; reason: string | null }>)
+    | undefined;
+  var __legacyMediaIpcTrace: MediaIpcTrace | undefined;
+}

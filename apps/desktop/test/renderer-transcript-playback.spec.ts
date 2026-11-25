@@ -50,7 +50,7 @@ import { bindPlaybackCueSyncClients } from "../src/renderer/src/store/transcript
 import * as cuesStore from "../src/renderer/src/store/transcript-playback-cues.js";
 import { playbackCueSyncPorts } from "../src/renderer/src/store/transcript-playback-cues.js";
 import * as playlistStore from "../src/renderer/src/store/transcript-playlist.js";
-import { loadBaseEntry, loadBaseVideoJsReaders } from "./transcript-playback-bundle.js";
+import { loadBaseEntry, loadBaseVideoJsReaders, same } from "./transcript-playback-bundle.js";
 import type { TranscriptPlaybackSnapshotView } from "../src/renderer/src/store/TranscriptPlaybackViews.model.js";
 
 let basePosition: Record<string, unknown>;
@@ -83,37 +83,6 @@ beforeAll(async () => {
 
 const call = (mod: Record<string, unknown>, name: string, ...args: unknown[]) =>
   (mod[name] as (...params: unknown[]) => unknown)(...args);
-
-/** Compare sandboxed base exports with port modules (plain data, no prototype round-trip). */
-const toPlain = (value: unknown): unknown => {
-  if (value === null || typeof value !== "object") {
-    return value;
-  }
-  if (value instanceof Map) {
-    return Object.fromEntries([...value.entries()].map(([key, entry]) => [key, toPlain(entry)]));
-  }
-  if (Array.isArray(value)) {
-    return value.map(toPlain);
-  }
-  const record = value as Record<string, unknown>;
-  const out: Record<string, unknown> = {};
-  for (const key of Object.keys(record)) {
-    out[key] = toPlain(record[key]);
-  }
-  return out;
-};
-
-import { isDeepStrictEqual } from "node:util";
-
-const same = (left: unknown, right: unknown): void => {
-  const plainLeft = toPlain(left);
-  const plainRight = toPlain(right);
-  if (isDeepStrictEqual(plainLeft, plainRight)) {
-    return;
-  }
-  // Base modules load in a vm sandbox with distinct prototypes than port ESM.
-  assert.equal(JSON.stringify(plainLeft), JSON.stringify(plainRight));
-};
 
 it("playback position policy matches base", () => {
   assert.equal(strictPosition.MIN_RESUME_SECONDS, basePosition.MIN_RESUME_SECONDS);
@@ -536,21 +505,57 @@ it.effect("playback cue sync ignores stale fetch responses", () =>
 it("video.js strict readers match base expectations", async () => {
   const player = await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js");
   const baseReaders = await loadBaseVideoJsReaders();
-  const media = { error: { code: 3 } };
-  const clock = { currentTime: 3, duration: 9 };
-  same(player.readPlayerClock(clock), baseReaders.readPlayerClock(clock));
-  assert.equal(player.readMediaElementError(media), baseReaders.readMediaElementError(media));
-  assert.equal(player.readMediaElementError(media), "media-error-3");
+  const errorStates: ReadonlyArray<unknown> = [
+    {},
+    { error: null },
+    { error: undefined },
+    { error: "" },
+    { error: "decode failed" },
+    { error: { message: "player fault", name: "Error" } },
+    { error: { message: "" } },
+    { error: { message: "from-object" } },
+    { error: { code: 1 } },
+    { error: 42 },
+  ];
+  for (const state of errorStates) {
+    same(player.readPlayerError(state), baseReaders.readPlayerError(state));
+  }
+  const mediaCases: ReadonlyArray<unknown> = [
+    null,
+    undefined,
+    {},
+    { error: null },
+    { error: { message: "net" } },
+    { error: { code: 1 } },
+    { error: { code: 2 } },
+    { error: { code: 3 } },
+    { error: { code: 4 } },
+    { error: { code: 4, message: "" } },
+    { error: { message: "" } },
+    "not-media",
+  ];
+  for (const media of mediaCases) {
+    same(player.readMediaElementError(media), baseReaders.readMediaElementError(media));
+  }
+  assert.equal(player.readMediaElementError({ error: { code: 3 } }), "media-error-3");
+  const clockCases: ReadonlyArray<unknown> = [
+    {},
+    { currentTime: Number.NaN, duration: Number.POSITIVE_INFINITY },
+    { currentTime: -3, duration: -0 },
+    { currentTime: 3, duration: 9 },
+    { duration: 50 },
+    { currentTime: "bad", duration: "bad" },
+  ];
+  for (const clock of clockCases) {
+    same(player.readPlayerClock(clock), baseReaders.readPlayerClock(clock));
+  }
 });
 
 it("transcripts.ts exports match base differentials", async () => {
   const current = await import("../src/renderer/src/store/transcripts.js");
-  const baseKeys = Object.keys(baseTranscripts);
-  const currentKeys = Object.keys(current);
-  for (const key of ["transcriptMapAtom", "upsertTranscriptAtom", "loadTranscriptMapAtom"]) {
-    assert.ok(baseKeys.includes(key), `base missing ${key}`);
-    assert.ok(currentKeys.includes(key), `port missing ${key}`);
-  }
+  const baseKeys = Object.keys(baseTranscripts).sort();
+  const currentKeys = Object.keys(current).sort();
+  assert.deepStrictEqual(currentKeys, baseKeys);
   const snapshot = {
     downloadTaskId: "task-a",
     error: null,
@@ -563,11 +568,12 @@ it("transcripts.ts exports match base differentials", async () => {
   };
   const snapshotB = { ...snapshot, downloadTaskId: "task-b" };
   const portStore = createStore();
-  portStore.set(current.upsertTranscriptAtom, snapshot);
-  portStore.set(current.upsertTranscriptAtom, snapshotB);
   const baseStore = createStore();
   const baseUpsert = baseTranscripts.upsertTranscriptAtom as typeof current.upsertTranscriptAtom;
   const baseMapAtom = baseTranscripts.transcriptMapAtom as typeof current.transcriptMapAtom;
+  same(portStore.get(current.transcriptMapAtom), baseStore.get(baseMapAtom));
+  portStore.set(current.upsertTranscriptAtom, snapshot);
+  portStore.set(current.upsertTranscriptAtom, snapshotB);
   baseStore.set(baseUpsert, snapshot);
   baseStore.set(baseUpsert, snapshotB);
   same(portStore.get(current.transcriptMapAtom), baseStore.get(baseMapAtom));
