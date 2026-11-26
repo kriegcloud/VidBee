@@ -2,14 +2,17 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import path from 'node:path'
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import * as Cause from 'effect/Cause'
+import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Fiber from 'effect/Fiber'
+import * as Layer from 'effect/Layer'
 import * as Scheduler from 'effect/Scheduler'
 import * as S from 'effect/Schema'
+import * as Scope from 'effect/Scope'
 import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness.mjs'
 import { posterKey } from '../src/main/ipc/legacy/Thumbnail.entry'
 import { layer as exportLayer } from '../src/main/lib/DesktopExport.layer'
@@ -19,6 +22,7 @@ import { Files } from '../src/main/lib/Files.service'
 import { layer as posterLayer } from '../src/main/lib/LocalPoster.layer'
 import { LocalPoster } from '../src/main/lib/LocalPoster.service'
 import { MainFailure } from '../src/main/lib/MainFailure.errors'
+import { makePosterTask } from '../src/main/lib/MediaFiles.driver'
 import { layer as playableLayer } from '../src/main/lib/PlayableMedia.layer'
 import { PlayableMedia } from '../src/main/lib/PlayableMedia.service'
 import { layer as playerLayer } from '../src/main/lib/Player.layer'
@@ -26,6 +30,21 @@ import { Player } from '../src/main/lib/Player.service'
 import { layer as cacheLayer } from '../src/main/lib/ThumbnailCache.layer'
 import { ThumbnailCache } from '../src/main/lib/ThumbnailCache.service'
 import { APP_PROTOCOL_SCHEME } from '../src/shared/constants'
+
+// Extracted services must keep their Layer scope alive through all requests.
+const posterScopes = new Set<Scope.Closeable>()
+const livePoster = async (disk) => {
+  const scope = Scope.makeUnsafe()
+  posterScopes.add(scope)
+  const context = await Effect.runPromise(Layer.buildWithScope(posterLayer(disk), scope))
+  return Context.get(context, LocalPoster)
+}
+afterEach(async () => {
+  for (const scope of posterScopes) {
+    await Effect.runPromise(Scope.close(scope, Exit.void))
+  }
+  posterScopes.clear()
+})
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0x00])
@@ -377,7 +396,7 @@ const loadPoster = (files, notes, execFile, hooks = {}) => {
       if (id === 'node:fs/promises') {
         return {
           stat: hooks.stat ?? posterStat(files),
-          readdir: async () => ['still.png'],
+          readdir: hooks.readdir ?? (async () => ['still.png']),
           rename: hooks.rename ?? (async () => undefined),
           rm: async (filePath, options) => {
             notes?.push(['rm', filePath, options ?? null])
@@ -437,7 +456,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
     pid: process.pid,
     logDebug: () => undefined
   }
-  const portService = await runPort(LocalPoster.pipe(Effect.provide(posterLayer(disk))))
+  const portService = await livePoster(disk)
   const legacyJobs = ['/library/a.mp4', '/library/b.mp4', '/library/c.mp4'].map((filePath) =>
     legacyCache.getPosterUrl({ filePath })
   )
@@ -498,7 +517,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
       return dedupeGate.then(() => 3)
     }
   }
-  const dedupeService = await runPort(LocalPoster.pipe(Effect.provide(posterLayer(dedupeDisk))))
+  const dedupeService = await livePoster(dedupeDisk)
   const portFirst = runPort(dedupeService.pathFor({ filePath: '/library/clip.mp4' }))
   await nextTurn()
   const portSecond = runPort(dedupeService.pathFor({ filePath: '/library/clip.mp4' }))
@@ -516,9 +535,9 @@ const posterDisk = (files, notes, exec, hooks = {}) => ({
   userDataPath: () => '/fixture/user',
   existsSync: () => true,
   mkdirSync: () => undefined,
-  stat: posterStat(files),
-  readdir: async () => ['still.png'],
-  rename: async () => undefined,
+  stat: hooks.stat ?? posterStat(files),
+  readdir: hooks.readdir ?? (async () => ['still.png']),
+  rename: hooks.rename ?? (async () => undefined),
   rm: async (filePath, options) => {
     notes.push(['rm', filePath, options ?? null])
     if (hooks.rm) {
@@ -2136,20 +2155,14 @@ test('local poster preserves admission when an asynchronous digest would finish 
     legacyTrace.push({ args: [...args], options: { ...options } })
     callback(Object.assign(new Error('ffmpeg exited 3'), { code: 3 }))
   })
-  const service = await runPort(
-    LocalPoster.pipe(
-      Effect.provide(
-        posterLayer(
-          posterDisk(files, [], async (_binary, args, options) => {
-            portTrace.push({ args: [...args], options: { ...options } })
-            if (args.includes('/library/b.mp4')) {
-              held.resolve()
-            }
-            return 3
-          })
-        )
-      )
-    )
+  const service = await livePoster(
+    posterDisk(files, [], async (_binary, args, options) => {
+      portTrace.push({ args: [...args], options: { ...options } })
+      if (args.includes('/library/b.mp4')) {
+        held.resolve()
+      }
+      return 3
+    })
   )
   const legacy = new legacyModule.LocalPosterCache('/fixture/user', 2)
   const inputs = ['/library/a.mp4', '/library/b.mp4', '/library/c.mp4']
@@ -2230,7 +2243,7 @@ test('local poster waiting jobs and retries follow base across controlled host c
       }
     )
     const legacy = new legacyModule.LocalPosterCache('/fixture/user', 2)
-    const service = await runPort(LocalPoster.pipe(Effect.provide(posterLayer(right.host))))
+    const service = await livePoster(right.host)
     const leftJobs = inputs.map((filePath) => legacy.getPosterUrl({ filePath }))
     const rightJobs = inputs.map((filePath) =>
       runPort(
@@ -2362,7 +2375,7 @@ const posterScheduleSuite = () => {
   const Base = load('apps/desktop/src/main/lib/local-poster.ts').LocalPosterCache
   const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
   const coverage = new Set()
-  const run = async (seed, small = false) => {
+  const run = async (seed, small = false, reviewer = false) => {
     const make = () => {
       const trace: unknown[][] = []
       const pending: Array<{ label: string; settle: () => void }> = []
@@ -2408,11 +2421,22 @@ const posterScheduleSuite = () => {
           completion(
             'stat',
             [p],
-            { isFile: () => true, size: 4, mtimeMs: 1 },
+            {
+              isFile: () => {
+                if (reviewer && seed % 5 === 0 && p.includes('poster-') && !p.endsWith('.tmp')) {
+                  throw new Error('shared rejected')
+                }
+                return true
+              },
+              size: 4,
+              mtimeMs: 1
+            },
             p.includes('poster-')
               ? p.endsWith('.tmp')
                 ? !small && seed % 3 === 0
-                : small || seed % 11 !== 0
+                : reviewer && seed % 5 === 0
+                  ? false
+                  : small || seed % 11 !== 0
               : !small && seed % 13 === 0 && p.endsWith('/1.mp4')
           ),
         readdir: (p) => completion('readdir', [p], ['b.mp4', 'a.png', 'no.txt'], seed % 17 === 0),
@@ -2435,10 +2459,10 @@ const posterScheduleSuite = () => {
     const right = make()
     active = left
     const legacy = new Base('/fixture/user', 2)
-    const service = await observePoster(LocalPoster.pipe(Effect.provide(posterLayer(right.host))))
+    const service = await livePoster(right.host)
     const count = small ? 2 : 3 + (seed % 4)
     const inputs = Array.from({ length: count }, (_, i) =>
-      i === count - 1 || small
+      i === count - 1 || small || (reviewer && i < 3)
         ? { filePath: '/media/0.mp4' }
         : seed % 4 === 0 && i === 1
           ? { directory: '/media/dir' }
@@ -2473,8 +2497,12 @@ const posterScheduleSuite = () => {
     inputs.forEach((request, index) => {
       launch(right, request, index, index < 2)
     })
-    let state = seed
+    let state = reviewer ? seed + 2_654_435_769 : seed
     const draw = () => {
+      if (reviewer) {
+        state = (state * 48_271) % 2_147_483_647
+        return state
+      }
       state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296
       return state
     }
@@ -2566,7 +2594,7 @@ const comparePosterReentry = async (reject) => {
       '/fixture/user',
       2
     )
-    const service = await observePoster(LocalPoster.pipe(Effect.provide(posterLayer(host))))
+    const service = await livePoster(host)
     const request = (filePath) =>
       ported ? observePoster(service.pathFor({ filePath })) : base.getPosterUrl({ filePath })
     const jobs = [0, 1].map((index) => {
@@ -2622,3 +2650,352 @@ test('local poster complete traces match base over 2400 seeded schedules', async
     assert.ok(suite.coverage.has(branch), branch)
   }
 })
+
+const posterTick = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+for (const held of ['stat', 'readdir', 'ffmpeg']) {
+  test(`poster caller interruption during ${held} preserves base production`, async () => {
+    const side = async (ported) => {
+      const trace: unknown[][] = []
+      const gate = Promise.withResolvers<void>()
+      const entered = Promise.withResolvers<void>()
+      const hold = async (op) => {
+        if (op === held) {
+          entered.resolve()
+          await gate.promise
+        }
+      }
+      const stat = async (p) => {
+        trace.push(['stat', p])
+        if (!p.includes('poster-')) {
+          await hold('stat')
+        }
+        if (p.includes('poster-') && !p.endsWith('.tmp')) {
+          throw new Error('missing')
+        }
+        return { isFile: () => true, size: 4, mtimeMs: 1 }
+      }
+      const readdir = async (p) => {
+        trace.push(['readdir', p])
+        await hold('readdir')
+        return ['still.png']
+      }
+      const ffmpeg = async () => {
+        trace.push(['ffmpeg'])
+        await hold('ffmpeg')
+        return 'ffmpeg'
+      }
+      const rename = async (p, q) => {
+        trace.push(['rename', p, q])
+      }
+      const exec = (_b, args, options) => {
+        trace.push(['exec', [...args], { ...options }])
+      }
+      const base = loadPoster(
+        new Map(),
+        [],
+        (_b, args, options, callback) => {
+          exec(_b, args, options)
+          callback(null)
+        },
+        { stat, readdir, rename, ensureInitialized: ffmpeg }
+      )
+      const service = await livePoster(
+        posterDisk(
+          new Map(),
+          [],
+          async (...args) => {
+            exec(...args)
+            return 0
+          },
+          { stat, readdir, rename, ffmpeg }
+        )
+      )
+      const request =
+        held === 'readdir' ? { directory: '/library' } : { filePath: '/library/still.png' }
+      const fiber = ported ? Effect.runFork(service.pathFor(request)) : undefined
+      const promise = ported
+        ? undefined
+        : new base.LocalPosterCache('/fixture/user', 2).getPosterUrl(request)
+      try {
+        await entered.promise
+        if (fiber) {
+          await Effect.runPromise(Fiber.interrupt(fiber))
+          assert(Exit.isFailure(fiber.pollUnsafe()))
+        }
+      } finally {
+        gate.resolve()
+      }
+      if (promise) {
+        await promise
+      }
+      for (let i = 0; i < 3; i += 1) {
+        await posterTick()
+      }
+      assert.equal(
+        trace.some((row) => row[0] === 'rename'),
+        true,
+        'abandoned request must still render and rename'
+      )
+      return trace
+    }
+    assert.deepEqual(await side(true), await side(false))
+  })
+}
+
+for (const held of ['exec', 'stat']) {
+  test(`poster supervisor drains held ${held} before releasing hosts`, async () => {
+    const scope = Scope.makeUnsafe()
+    const trace: string[] = []
+    let released = false
+    let closed = false
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    const record = (op) => {
+      assert.equal(released, false, `${op} must not access released hosts`)
+      trace.push(op)
+    }
+    await Effect.runPromise(
+      Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          released = true
+          trace.push('hosts released')
+        })
+      )
+    )
+    const disk = posterDisk(
+      new Map(),
+      [],
+      async () => {
+        record('exec')
+        if (held === 'exec') {
+          entered.resolve()
+          await gate.promise
+        }
+        return 0
+      },
+      {
+        stat: async (p) => {
+          record('stat')
+          if (!p.includes('poster-') && held === 'stat') {
+            entered.resolve()
+            await gate.promise
+          }
+          if (p.includes('poster-') && !p.endsWith('.tmp')) {
+            throw new Error('missing')
+          }
+          return { isFile: () => true, size: 4, mtimeMs: 1 }
+        },
+        ffmpeg: async () => {
+          record('ffmpeg')
+          return 'ffmpeg'
+        },
+        rename: async () => {
+          record('rename')
+        }
+      }
+    )
+    const context = await Effect.runPromise(Layer.buildWithScope(posterLayer(disk), scope))
+    const service = Context.get(context, LocalPoster)
+    const job = observePoster(service.pathFor({ filePath: '/library/still.png' }))
+    await entered.promise
+    const close = Effect.runPromise(Scope.close(scope, Exit.void)).then(() => {
+      closed = true
+      trace.push('closed')
+    })
+    try {
+      await posterTick()
+      assert.equal(closed, false, 'scope close must wait for active production')
+      assert.equal(released, false, 'hosts stay acquired during drain')
+      const before = [...trace]
+      assert.equal(await observePoster(service.pathFor({ filePath: '/late.png' })), null)
+      assert.deepEqual(trace, before, 'closing supervisor must refuse new discovery')
+    } finally {
+      gate.resolve()
+      await job
+      await close
+    }
+    assert.deepEqual(trace.slice(-3), ['rename', 'hosts released', 'closed'])
+    const after = [...trace]
+    assert.equal(await observePoster(service.pathFor({ filePath: '/after.png' })), null)
+    await posterTick()
+    assert.deepEqual(trace, after, 'no host operation after close returns')
+  })
+}
+
+test('poster duplicate discovery attaches by completion order, not request order', async () => {
+  const side = async (ported) => {
+    const trace: unknown[][] = []
+    const stats = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()]
+    let discoveries = 0
+    const render = Promise.withResolvers<void>()
+    const stat = async (p) => {
+      if (!p.includes('poster-')) {
+        const index = discoveries++
+        trace.push(['discover', index])
+        await stats[index].promise
+        trace.push(['discovered', index])
+      } else if (!p.endsWith('.tmp')) {
+        throw new Error('missing')
+      }
+      return { isFile: () => true, size: 4, mtimeMs: 1 }
+    }
+    const base = loadPoster(
+      new Map(),
+      [],
+      (_b, _a, _o, callback) => {
+        trace.push(['exec'])
+        render.promise.then(() => callback(null))
+      },
+      { stat }
+    )
+    const service = await livePoster(
+      posterDisk(
+        new Map(),
+        [],
+        async () => {
+          trace.push(['exec'])
+          await render.promise
+          return 0
+        },
+        { stat }
+      )
+    )
+    const legacy = new base.LocalPosterCache('/fixture/user', 2)
+    const jobs = [0, 1, 2].map((index) =>
+      (ported
+        ? observePoster(service.pathFor({ filePath: '/same.png' }))
+        : legacy.getPosterUrl({ filePath: '/same.png' })
+      ).then(() => {
+        trace.push(['result', index])
+      })
+    )
+    try {
+      for (const index of [1, 2, 0]) {
+        stats[index].resolve()
+        await posterTick()
+      }
+      assert.equal(trace.filter((row) => row[0] === 'exec').length, 1)
+    } finally {
+      for (const gate of stats) {
+        gate.resolve()
+      }
+      render.resolve()
+      await Promise.all(jobs)
+    }
+    assert.deepEqual(
+      trace.filter((row) => row[0] === 'result'),
+      [
+        ['result', 1],
+        ['result', 2],
+        ['result', 0]
+      ]
+    )
+    return trace
+  }
+  assert.deepEqual(await side(true), await side(false))
+})
+
+test('local poster reviewer shapes match base over 2400 additional schedules', async () => {
+  const suite = posterScheduleSuite()
+  for (let seed = 1; seed <= 2400; seed += 1) {
+    await suite.run(seed, false, true)
+  }
+})
+
+test('poster late adoption between completion and cleanup keeps both exits', async () => {
+  for (const failed of [false, true]) {
+    let cleaned = false
+    const task = makePosterTask(() => {
+      cleaned = true
+    })
+    const expected = failed
+      ? Exit.fail(
+          MainFailure.make({
+            operation: 'poster',
+            legacyMessage: 'shared rejected',
+            original: new Error('shared rejected')
+          })
+        )
+      : Exit.succeed('vidbee://poster.jpg')
+    task.complete(expected)
+    assert.equal(cleaned, false, 'completion precedes native finally cleanup')
+    const late = observePoster(Effect.exit(task.adopt))
+    assert.deepEqual(await late, expected)
+    assert.equal(cleaned, true, 'adoption observes the finalized completion')
+  }
+})
+
+for (const seed of [13, 7]) {
+  test(`poster discovery scheduler protection retains seed ${seed}`, async () => {
+    await posterScheduleSuite().run(seed)
+  })
+}
+
+test('poster scheduler protection restores caller and independent fiber references', async () => {
+  const before = await Effect.runPromise(Scheduler.PreventSchedulerYield)
+  const service = await livePoster(posterDisk(new Map(), [], async () => 0))
+  const after = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* service.pathFor({ filePath: '/missing.png' })
+      return yield* Scheduler.PreventSchedulerYield
+    })
+  )
+  assert.equal(before, false)
+  assert.equal(after, false)
+  assert.equal(await Effect.runPromise(Scheduler.PreventSchedulerYield), false)
+})
+
+for (const rejected of [false, true]) {
+  test(`poster abandoned subscribers preserve shared completion and retry (rejected=${rejected})`, async () => {
+    const gate = Promise.withResolvers<void>()
+    let productions = 0
+    let renders = 0
+    const service = await livePoster(
+      posterDisk(
+        new Map(),
+        [],
+        async () => {
+          renders += 1
+          return 0
+        },
+        {
+          stat: async (p) => {
+            if (p.includes('poster-') && !p.endsWith('.tmp')) {
+              productions += 1
+              await gate.promise
+              if (rejected) {
+                return {
+                  isFile: () => {
+                    throw new Error('shared rejected')
+                  },
+                  size: 4,
+                  mtimeMs: 1
+                }
+              }
+              throw new Error('missing')
+            }
+            return { isFile: () => true, size: 4, mtimeMs: 1 }
+          }
+        }
+      )
+    )
+    const first = Effect.runFork(service.pathFor({ filePath: '/same.png' }))
+    await posterTick()
+    const second = Effect.runFork(service.pathFor({ filePath: '/same.png' }))
+    await posterTick()
+    try {
+      assert.equal(productions, 1)
+      await Effect.runPromise(Fiber.interrupt(first))
+      await Effect.runPromise(Fiber.interrupt(second))
+    } finally {
+      gate.resolve()
+    }
+    await posterTick()
+    const retry = await observePoster(Effect.exit(service.pathFor({ filePath: '/same.png' })))
+    assert.equal(productions, 2, 'abandoned task removes pending before retry')
+    assert.equal(Exit.isFailure(retry), rejected)
+    assert.equal(renders, rejected ? 0 : 2)
+  })
+}

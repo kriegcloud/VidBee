@@ -1,6 +1,7 @@
 import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import { dual } from "effect/Function";
 import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
@@ -9,6 +10,7 @@ import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Scheduler from "effect/Scheduler";
 import * as S from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Str from "effect/String";
 import { makeLimiter } from "./Concurrency.layer.js";
 import { LocalPoster } from "./LocalPoster.service.js";
@@ -138,6 +140,18 @@ const appUrl = (paths: Path.Path, userData: string, filePath: string): string =>
  */
 const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
   const paths = yield* Path.Path;
+  const supervisor = yield* Scope.make();
+  const workers = MutableHashMap.empty<number, Fiber.Fiber<string | null, MainFailure>>();
+  let closing = false;
+  yield* Effect.addFinalizer(() =>
+    Effect.sync(() => {
+      closing = true;
+    }).pipe(
+      // Keep the supervisor open while admitted discovery can still fork production.
+      Effect.andThen(Effect.suspend(() => workers.pipe(MutableHashMap.values, Fiber.awaitAll))),
+      Effect.andThen(Scope.close(supervisor, Exit.void))
+    )
+  );
   let cacheDir: string | undefined;
   const pending = MutableHashMap.empty<string, PosterTask>();
   const step = <A>(operation: string, run: () => Promise<A>) => tryHost(operation, run);
@@ -227,7 +241,7 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
   // after the protected body returns, delaying public completion behind hosts.
   // Keep this boundary untraced and protect discovery as well as admission:
   // producer-only protection changes independently completed source ordering.
-  const pathFor = Effect.fnUntraced(
+  const requestWork = Effect.fnUntraced(
     function* (request: LocalPosterRequest): Effect.fn.Return<string | null, MainFailure> {
       const source = yield* resolveSource(request);
       // getPosterUrl awaits the async resolvePosterSource return.
@@ -261,9 +275,21 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
             task.complete(exit);
           })
         ),
-        Effect.forkDetach({ startImmediately: true })
+        Effect.forkIn(supervisor, { startImmediately: true, uninterruptible: true })
       );
       return yield* task.adopt;
+    },
+    Effect.provideService(Scheduler.PreventSchedulerYield, true)
+  );
+  const pathFor = Effect.fnUntraced(
+    function* (request: LocalPosterRequest): Effect.fn.Return<string | null, MainFailure> {
+      if (closing) return null;
+      const worker = yield* requestWork(request).pipe(
+        Effect.forkIn(supervisor, { startImmediately: true, uninterruptible: true })
+      );
+      MutableHashMap.set(workers, worker.id, worker);
+      worker.addObserver(() => MutableHashMap.remove(workers, worker.id));
+      return yield* Fiber.join(worker);
     },
     Effect.provideService(Scheduler.PreventSchedulerYield, true)
   );
