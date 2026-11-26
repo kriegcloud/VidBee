@@ -1,11 +1,12 @@
 import { strict as assert } from "node:assert/strict";
-import { execFileSync, spawnSync } from "node:child_process";
+import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import vm from "node:vm";
 import { types } from "node:util";
 import * as esbuild from "esbuild";
+import * as HashSet from "effect/HashSet";
 import * as Predicate from "effect/Predicate";
 
 /**
@@ -153,8 +154,14 @@ const req = createRequire(import.meta.url);
 export const gitText = (relativePath: string): string =>
   execFileSync("git", ["show", `${BASE}:${relativePath}`], { cwd: root, encoding: "utf8" });
 
-const existsAtBase = (relativePath: string): boolean =>
-  spawnSync("git", ["cat-file", "-e", `${BASE}:${relativePath}`], { cwd: root }).status === 0;
+// The oracle commit is immutable. Index its trees and blobs once instead of
+// starting a Git process for every extension probe during component bundling.
+const basePaths = HashSet.fromIterable(
+  execFileSync("git", ["ls-tree", "-r", "-t", "-z", "--name-only", BASE], { cwd: root, encoding: "utf8" })
+    .split("\0")
+);
+
+const existsAtBase = (relativePath: string): boolean => HashSet.has(basePaths, relativePath);
 
 const GIT_EXT = ["", ".ts", ".tsx", ".js", "/index.ts", "/index.tsx", "/index.js"] as const;
 

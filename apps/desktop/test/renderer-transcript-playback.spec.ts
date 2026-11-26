@@ -1961,3 +1961,161 @@ for (const rejectA of [false, true])
     };
     same(await run("port"), await run("legacy"));
   });
+
+for (const kind of ["subclass", "thenable", "thenable-reject"]) {
+  it(`production cue assimilation preserves full base chronology for ${kind}`, async () => {
+    const run = async (era: "legacy" | "port") => {
+      const trace: unknown[] = [];
+      const calls: unknown[] = [];
+      let returned = false;
+      let thenBeforeReturn = false;
+      const noteThen = () => {
+        thenBeforeReturn ||= !returned;
+        trace.push(["boundary.then", returned]);
+      };
+      const mod = await cueClientModule(
+        era,
+        (channel, ...args) => {
+          calls.push([channel, args]);
+          trace.push("invoke");
+          return mod.boundaryResult(kind, cueClientPayload("d"), noteThen);
+        },
+        `
+export const boundaryResult = (kind, payload, noteThen) => {
+  if (kind === "subclass") {
+    class P extends Promise {
+      then(...args) { noteThen(); return super.then(...args); }
+    }
+    return P.resolve(payload);
+  }
+  return { then(resolve, reject) {
+    noteThen();
+    if (kind === "thenable-reject") return reject(new Error("boundary rejection"));
+    return resolve(payload);
+  } };
+};`
+      );
+      const store = createStore();
+      const unsubscribe = store.sub(mod.playbackCueStateAtom, () => {
+        trace.push(["state", store.get(mod.playbackCueStateAtom)]);
+      });
+      try {
+        trace.push(["initial", store.get(mod.playbackCueStateAtom)]);
+        const operation = store.set(mod.syncPlaybackCuesAtom, cueClientRequest("d"));
+        returned = true;
+        trace.push("atom-returned");
+        assert.deepEqual(calls, [["transcript.getPlaybackCues", ["d"]]], "IPC prefix remains synchronous");
+        assert.equal(thenBeforeReturn, false, "boundary then must wait until after the atom call returns");
+        let settled = false;
+        const observed = operation.then(
+          (value) => {
+            settled = true;
+            trace.push(["settled", value]);
+          },
+          (error) => {
+            settled = true;
+            trace.push(["rejected", error.message]);
+          }
+        );
+        for (let tick = 1; tick <= 8; tick++) {
+          await Promise.resolve();
+          trace.push(["tick", tick, store.get(mod.playbackCueStateAtom), settled]);
+        }
+        await observed;
+        assert.equal(await operation, undefined, "cue operation resolves void");
+        assert.equal(settled, true, "observer includes caller settlement");
+        assert.equal(store.get(mod.playbackCueStateAtom).loaded, kind !== "thenable-reject");
+        return { calls, trace, thenBeforeReturn, final: store.get(mod.playbackCueStateAtom) };
+      } finally {
+        unsubscribe();
+      }
+    };
+    const base = await run("legacy");
+    same(await run("port"), base);
+  });
+}
+
+for (const fault of ["projection", "read", "write"]) {
+  it(`production cue fulfillment recovery matches base and retries after ${fault} fault`, async () => {
+    const run = async (era: "legacy" | "port") => {
+      const calls: unknown[] = [];
+      const trace: unknown[] = [];
+      let armed = false;
+      let faultCount = 0;
+      const mod = await cueClientModule(
+        era,
+        (channel, ...args) => {
+          calls.push([channel, args]);
+          const payload = cueClientPayload("d");
+          if (calls.length === 1) {
+            armed = true;
+            if (fault === "projection") {
+              Object.defineProperty(payload, "segments", {
+                get() {
+                  faultCount++;
+                  throw new Error("projection fault");
+                },
+              });
+            }
+          }
+          return mod.resolvedPayload(payload);
+        },
+        "\nexport const resolvedPayload = (payload) => Promise.resolve(payload);"
+      );
+      const store = createStore();
+      // Invoke the actual atom writer with faulting accessors, retaining its real client and IPC proxy.
+      const get = (target) => {
+        if (armed && fault === "read") {
+          armed = false;
+          faultCount++;
+          throw new Error("read fault");
+        }
+        return store.get(target);
+      };
+      const set = (target, next) => {
+        if (armed && fault === "write") {
+          armed = false;
+          faultCount++;
+          throw new Error("write fault");
+        }
+        trace.push(["write", next]);
+        return store.set(target, next);
+      };
+      const sync = () =>
+        fault === "projection"
+          ? store.set(mod.syncPlaybackCuesAtom, cueClientRequest("d"))
+          : mod.syncPlaybackCuesAtom.write(get, set, cueClientRequest("d"));
+      const initial = store.get(mod.playbackCueStateAtom);
+      const operation = sync();
+      const pending = store.get(mod.playbackCueStateAtom);
+      assert.deepEqual(calls, [["transcript.getPlaybackCues", ["d"]]], "fault attempt invokes synchronously");
+      await assert.doesNotReject(operation, "fulfillment fault recovers to resolved void");
+      assert.equal(await operation, undefined, "recovered result is void");
+      assert.equal(faultCount, 1, "fault must be exercised exactly once");
+      const recovered = store.get(mod.playbackCueStateAtom);
+      same(recovered, { ...pending, inflight: null });
+      assert.equal(recovered.loaded, false, "failed processing leaves request retryable");
+      const retry = sync();
+      assert.deepEqual(
+        calls,
+        [
+          ["transcript.getPlaybackCues", ["d"]],
+          ["transcript.getPlaybackCues", ["d"]],
+        ],
+        "identical retry invokes immediately"
+      );
+      const retryPending = store.get(mod.playbackCueStateAtom);
+      assert.equal(await retry, undefined, "identical retry resolves void");
+      const final = store.get(mod.playbackCueStateAtom);
+      assert.equal(final.loaded, true, "retry publishes successful cues");
+      assert.equal(final.inflight, null);
+      assert.equal(final.requestId, 2);
+      same(final.segments, [
+        { confidence: null, endMs: 1000, id: "s", sortIndex: 0, speakerId: null, startMs: 0, text: "d" },
+      ]);
+      return { calls, trace, initial, pending, recovered, retryPending, final, faultCount };
+    };
+    const base = await run("legacy");
+    same(await run("port"), base);
+  });
+}

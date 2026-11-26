@@ -435,9 +435,9 @@ const runPlaybackCueSyncImpl = (
       write(cleared);
     }
   };
-  // Attach recovery to the original Promise: a fulfillment-only then would delay it one microtask.
+  // Assimilate like await; attach both handlers without an extra rejection microtask.
   try {
-    return ports.getPlaybackCues(inflight.downloadTaskId).then((snapshot) => {
+    return Promise.resolve(ports.getPlaybackCues(inflight.downloadTaskId)).then((snapshot) => {
       try {
         const current = read();
         if (!playbackCueResponseMatches(inflight, current.requestId, snapshot)) {
