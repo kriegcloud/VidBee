@@ -58,6 +58,13 @@ const metadata = load(metadataCode, {
   'effect/Order': Order,
   'effect/Predicate': P
 })
+const observedTrim = function () {
+  this.trace.push(['trim-call', this.field, this === this.owner])
+  if (this.failure) {
+    throw this.failure
+  }
+  return this.trimResult
+}
 const fixture = (scenario) => {
   const controller = new AbortController()
   const original = new Error('fixture metadata failure')
@@ -94,6 +101,23 @@ const fixture = (scenario) => {
       viewCount: 0,
       duration: null
     }
+  }
+  if (scenario.startsWith('trim-')) {
+    const field = scenario.includes('thumbnail') ? 'thumbnail' : 'title'
+    const observed = { trimResult: scenario.endsWith('truthy') ? 7 : '' }
+    Object.defineProperties(observed, {
+      trace: { value: trace },
+      field: { value: field },
+      owner: { value: observed },
+      failure: { value: scenario.endsWith('throws') ? original : undefined },
+      trim: {
+        get() {
+          trace.push(['trim-get', field])
+          return scenario.endsWith('noncallable') ? null : observedTrim
+        }
+      }
+    })
+    options = { ...options, [field]: observed }
   }
   if (scenario === 'uploader-fallback') {
     info = { ...info, uploader: null }
@@ -180,19 +204,41 @@ const fixture = (scenario) => {
     return Promise.resolve(info)
   }
   const warn = (message, error) => {
-    trace.push(['warn', message, error === original])
+    trace.push(['warn', message, error.name, error.message, error === original])
     if (scenario === 'warning-throw') {
       throw original
     }
   }
-  return { options, info, original, trace, controller, fetchVideoInfo, warn, release }
+  return {
+    options,
+    info,
+    original,
+    trace,
+    controller,
+    fetchVideoInfo,
+    warn,
+    release,
+    trimScenario: scenario.startsWith('trim-')
+  }
 }
 const outcome = (promise, fixture) =>
   promise.then(
     (value) => ({
-      value: Object.getOwnPropertyDescriptor(value, 'url')?.get
-        ? { keys: Object.keys(value), urlGetter: true }
-        : value,
+      value: fixture.trimScenario
+        ? {
+            ...value,
+            title:
+              value.title === fixture.options.title && typeof value.title === 'object'
+                ? { retainedTrimValue: true }
+                : value.title,
+            thumbnail:
+              value.thumbnail === fixture.options.thumbnail && typeof value.thumbnail === 'object'
+                ? { retainedTrimValue: true }
+                : value.thumbnail
+          }
+        : Object.getOwnPropertyDescriptor(value, 'url')?.get
+          ? { keys: Object.keys(value), urlGetter: true }
+          : value,
       retainedInput: value === fixture.options
     }),
     (error) => ({
@@ -273,6 +319,14 @@ const run = async (strict, scenario, compatibility = false) => {
   return { ...(compatibility ? { prefix, turns } : {}), outcome: await observed, trace: f.trace }
 }
 for (const scenario of [
+  'trim-title-empty',
+  'trim-title-truthy',
+  'trim-title-throws',
+  'trim-title-noncallable',
+  'trim-thumbnail-empty',
+  'trim-thumbnail-truthy',
+  'trim-thumbnail-throws',
+  'trim-thumbnail-noncallable',
   'complete',
   'partial',
   'empty',
@@ -293,6 +347,14 @@ for (const scenario of [
 }
 
 for (const scenario of [
+  'trim-title-empty',
+  'trim-title-truthy',
+  'trim-title-throws',
+  'trim-title-noncallable',
+  'trim-thumbnail-empty',
+  'trim-thumbnail-truthy',
+  'trim-thumbnail-throws',
+  'trim-thumbnail-noncallable',
   'complete',
   'partial',
   'empty',

@@ -22,6 +22,7 @@ import {
   captureMetadata,
   fetchMetadata,
   fetchMetadataWithCommand,
+  inflateMetadataSizes,
   interpretCapturedMetadata,
   interpretPlaylistMetadata,
   interpretVideoMetadata,
@@ -449,6 +450,7 @@ const run = async (strict, scenario, method, throughDownloads = false, compatibi
         fetchMetadata,
         fetchMetadataWithCommand,
         interpretVideoMetadata,
+        inflateMetadataSizes,
         interpretCapturedMetadata,
         interpretPlaylistMetadata,
         metadataSettingsForUrl,
@@ -766,3 +768,250 @@ test('DesktopMetadata native interruption during retry sleep cancels the retry c
   assert.equal(released, 1)
   assert.equal(f.trace.filter((row) => row[0] === 'run').length, 1)
 })
+
+const baseInflationCode = (
+  await transform(
+    baseSource.slice(
+      baseSource.indexOf('const inflateEstimatedSizes'),
+      baseSource.indexOf('const parseVideoInfoPayload')
+    ),
+    { loader: 'ts' }
+  )
+).code
+const baseInflation = new Function(
+  `"use strict"; ${baseInflationCode}; return inflateEstimatedSizes`
+)()
+
+for (const scenario of [
+  'plain',
+  'zero',
+  'negative',
+  'missing',
+  'string',
+  'infinite',
+  'null-root',
+  'null-format',
+  'missing-formats',
+  'object-formats',
+  'sized',
+  'approximate',
+  'zero-rate',
+  'negative-rate',
+  'string-rate',
+  'throw-set',
+  'readonly-estimate',
+  'getter-only-estimate',
+  'nonextensible-format',
+  'rejecting-proxy',
+  'undefined-root',
+  'undefined-format',
+  'primitive-root',
+  'array-format',
+  'throw-formats',
+  'throw-duration',
+  'throw-filesize',
+  'throw-filesize_approx',
+  'throw-tbr'
+]) {
+  test(`shared inflation observes live base property order and identity: ${scenario}`, () => {
+    const run = (inflate) => {
+      const trace = []
+      const original = new Error('inflation setter failed')
+      let estimate
+      let format = scenario === 'array-format' ? [] : {}
+      for (const [key, value] of [
+        ['filesize', scenario === 'sized' ? 3 : undefined],
+        ['filesize_approx', scenario === 'approximate' ? 4 : undefined],
+        [
+          'tbr',
+          scenario === 'zero-rate'
+            ? 0
+            : scenario === 'negative-rate'
+              ? -1
+              : scenario === 'string-rate'
+                ? '8'
+                : 8
+        ]
+      ]) {
+        Object.defineProperty(format, key, {
+          enumerable: true,
+          configurable: true,
+          get() {
+            trace.push(['read', key])
+            if (scenario === `throw-${key}`) {
+              throw original
+            }
+            if (key === 'filesize_approx' && estimate !== undefined) {
+              return estimate
+            }
+            return value
+          },
+          set(next) {
+            trace.push(['write', key, next])
+            if (scenario === 'throw-set') {
+              throw original
+            }
+            estimate = next
+          }
+        })
+      }
+      if (scenario === 'readonly-estimate') {
+        Object.defineProperty(format, 'filesize_approx', { value: undefined, writable: false })
+      }
+      if (scenario === 'getter-only-estimate') {
+        Object.defineProperty(format, 'filesize_approx', { set: undefined })
+      }
+      if (scenario === 'nonextensible-format') {
+        Reflect.deleteProperty(format, 'filesize_approx')
+        Object.preventExtensions(format)
+      }
+      if (scenario === 'rejecting-proxy') {
+        format = new Proxy(format, {
+          set(_target, key, value) {
+            trace.push(['proxy-set', key, value])
+            return false
+          }
+        })
+      }
+      const duration =
+        scenario === 'zero'
+          ? 0
+          : scenario === 'negative'
+            ? -1
+            : scenario === 'missing'
+              ? undefined
+              : scenario === 'string'
+                ? '2'
+                : scenario === 'infinite'
+                  ? Number.POSITIVE_INFINITY
+                  : 2
+      const formats =
+        scenario === 'null-format'
+          ? [null]
+          : scenario === 'undefined-format'
+            ? [undefined]
+            : scenario === 'missing-formats'
+              ? undefined
+              : scenario === 'object-formats'
+                ? {}
+                : [format]
+      const info =
+        scenario === 'null-root'
+          ? null
+          : scenario === 'undefined-root'
+            ? undefined
+            : scenario === 'primitive-root'
+              ? 3
+              : Object.defineProperties(
+                  {},
+                  {
+                    duration: {
+                      get() {
+                        trace.push(['read', 'duration'])
+                        if (scenario === 'throw-duration') {
+                          throw original
+                        }
+                        return duration
+                      }
+                    },
+                    formats: {
+                      get() {
+                        trace.push(['read', 'formats'])
+                        if (scenario === 'throw-formats') {
+                          throw original
+                        }
+                        return formats
+                      }
+                    }
+                  }
+                )
+      try {
+        const result = inflate(info)
+        return { trace, estimate, retained: result === info }
+      } catch (error) {
+        if (error !== original && !(error instanceof TypeError)) {
+          throw error
+        }
+        return {
+          trace,
+          estimate,
+          original: error === original,
+          error: {
+            name: error.name,
+            message: error.message
+          }
+        }
+      }
+    }
+    assert.deepEqual(run(inflateMetadataSizes), run(baseInflation))
+  })
+}
+
+for (const scenario of [
+  'bigint-duration',
+  'boxed-bigint-duration',
+  'late-bigint-rate',
+  'late-boxed-rate',
+  'throw-duration-coercion',
+  'throw-rate-coercion'
+]) {
+  test(`shared inflation retains native arithmetic against live base: ${scenario}`, () => {
+    const run = (inflate) => {
+      const trace = []
+      const original = new Error('original arithmetic conversion failure')
+      const observed = (label, value, throws) => ({
+        [Symbol.toPrimitive](hint) {
+          trace.push(['coerce', label, hint])
+          if (throws) {
+            throw original
+          }
+          return value
+        }
+      })
+      let reads = 0
+      const format = {
+        get tbr() {
+          reads += 1
+          trace.push(['rate', reads])
+          if (reads < 3) {
+            return 8
+          }
+          if (scenario === 'late-bigint-rate') {
+            return 8n
+          }
+          if (scenario === 'late-boxed-rate') {
+            return observed('rate', 8n, false)
+          }
+          if (scenario === 'throw-rate-coercion') {
+            return observed('rate', 8, true)
+          }
+          return 8
+        }
+      }
+      const duration =
+        scenario === 'bigint-duration'
+          ? 2n
+          : scenario === 'boxed-bigint-duration'
+            ? observed('duration', 2n, false)
+            : scenario === 'throw-duration-coercion'
+              ? observed('duration', 2, true)
+              : 2
+      const info = { formats: [format], duration }
+      try {
+        const result = inflate(info)
+        return { trace, retained: result === info, estimate: format.filesize_approx }
+      } catch (error) {
+        if (error !== original && !(error instanceof TypeError)) {
+          throw error
+        }
+        return {
+          trace,
+          estimate: format.filesize_approx,
+          original: error === original,
+          error: { name: error.name, message: error.message }
+        }
+      }
+    }
+    assert.deepEqual(run(inflateMetadataSizes), run(baseInflation))
+  })
+}

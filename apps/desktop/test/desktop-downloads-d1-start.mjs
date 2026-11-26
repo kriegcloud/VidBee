@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { resolveDownloadTaskKind } from '@vidbee/downloader-core'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
+import { $DesktopId } from '@vidbee/identity/packages'
 import { downloadIdentity, PRIORITY_USER } from '@vidbee/task-queue-legacy'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
@@ -12,15 +13,21 @@ import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
 import * as Scheduler from 'effect/Scheduler'
 import * as S from 'effect/Schema'
+import * as Str from 'effect/String'
 import { transform } from 'esbuild'
 import { toSharedSettings } from '../src/main/download-engine/args-builder.ts'
+import { hydrateMetadata } from '../src/main/lib/DesktopMetadata.layer.ts'
 import { DesktopMetadata } from '../src/main/lib/DesktopMetadata.service.ts'
 import { layer as downloadsLayer } from '../src/main/lib/Downloads.layer.ts'
 import { Downloads } from '../src/main/lib/Downloads.service.ts'
 import * as Control from '../src/main/lib/DownloadsControl.driver.ts'
 import { DownloadsFacadeHost } from '../src/main/lib/DownloadsFacadeHost.service.ts'
 import * as QueueEvents from '../src/main/lib/download-queue-events.ts'
+import { tryHost } from '../src/main/lib/MediaFiles.driver.ts'
 import { applyAutoVideoDownloadPath } from '../src/main/lib/path-resolver.ts'
+import { DownloadOptions } from '../src/shared/types/Desktop.model.ts'
+import * as PendingDownload from '../src/shared/utils/pending-download.ts'
+import { buildVideoInfoDownloadMetadata } from '../src/shared/utils/video-info-metadata.ts'
 
 const compile = async (source) => (await transform(source, { loader: 'ts', format: 'cjs' })).code
 const base = await compile(
@@ -37,21 +44,26 @@ const supplierCode = await compile(
 const entryCode = await compile(
   readFileSync(new URL('../src/main/lib/legacy/DownloadsCleanup.entry.ts', import.meta.url), 'utf8')
 )
-const load = (code, imports) => {
+const load = (code, imports, clock = Date) => {
   const module = { exports: {} }
-  new Function('module', 'exports', 'require', code)(module, module.exports, (id) => {
-    if (Object.hasOwn(imports, id)) {
-      return imports[id]
-    }
-    return new Proxy(
-      {},
-      {
-        get: (_target, key) => () => {
-          throw new Error(`unexpected start provider ${id}.${String(key)}`)
-        }
+  new Function('module', 'exports', 'require', 'Date', code)(
+    module,
+    module.exports,
+    (id) => {
+      if (Object.hasOwn(imports, id)) {
+        return imports[id]
       }
-    )
-  })
+      return new Proxy(
+        {},
+        {
+          get: (_target, key) => () => {
+            throw new Error(`unexpected start provider ${id}.${String(key)}`)
+          }
+        }
+      )
+    },
+    clock
+  )
   return module.exports
 }
 const entry = load(entryCode, {
@@ -61,8 +73,60 @@ const entry = load(entryCode, {
   'effect/Scheduler': Scheduler,
   '../DownloadsControl.driver.js': Control
 })
+const baseRecordFunction = load(
+  await compile(
+    execFileSync('git', ['show', 'f28d553c:apps/desktop/src/shared/RecordFunction.ts'], {
+      encoding: 'utf8'
+    })
+  ),
+  {}
+)
+const basePending = load(
+  await compile(
+    execFileSync('git', ['show', 'f28d553c:apps/desktop/src/shared/utils/pending-download.ts'], {
+      encoding: 'utf8'
+    })
+  ),
+  {
+    '@vidbee/identity/packages': { $DesktopId },
+    'effect/Schema': S,
+    'effect/String': Str,
+    '../RecordFunction.js': baseRecordFunction,
+    '../types/Desktop.model.js': { DownloadOptions }
+  }
+)
+const pendingCompatibility = await compile(
+  readFileSync(
+    new URL('../src/compatibility/shared/utils/pending-download.ts', import.meta.url),
+    'utf8'
+  )
+)
+const basePendingCompatibility = await compile(
+  execFileSync(
+    'git',
+    ['show', 'f28d553c:apps/desktop/src/compatibility/shared/utils/pending-download.ts'],
+    { encoding: 'utf8' }
+  )
+)
+const hydrationCode = await compile(
+  readFileSync(new URL('../src/main/lib/download-metadata.ts', import.meta.url), 'utf8')
+)
+const baseHydrationCode = await compile(
+  execFileSync('git', ['show', 'f28d553c:apps/desktop/src/main/lib/download-metadata.ts'], {
+    encoding: 'utf8'
+  })
+)
+const clock = { now: () => 1_700_000_000_000 }
 const original = new Error('original start failure')
-const fixture = (scenario, shape) => {
+const fixture = (scenario, shape, mode) => {
+  const pending = load(
+    mode === 'base' ? basePendingCompatibility : pendingCompatibility,
+    {
+      '../../../shared/utils/pending-download': mode === 'base' ? basePending : PendingDownload
+    },
+    clock
+  )
+
   const trace = []
   const options = { url: 'https://youtube.com/watch?v=x', type: 'video', ...shape }
   const settings = { downloadPath: '/root', sequentialFilenames: true }
@@ -184,7 +248,7 @@ const fixture = (scenario, shape) => {
         if (scenario === 'pending-item-throw') {
           throw original
         }
-        return { id, title: value.title }
+        return pending.buildPendingDownloadItem(id, value)
       }
     },
     '../settings.compatibility': {
@@ -241,6 +305,51 @@ const fixture = (scenario, shape) => {
       }
     }
   }
+  if (scenario.startsWith('composed-hydration')) {
+    imports['./download-metadata'] = load(mode === 'base' ? baseHydrationCode : hydrationCode, {
+      'effect/Effect': Effect,
+      '../../compatibility/shared/utils/pending-download': pending,
+      '../../shared/utils/video-info-metadata': { buildVideoInfoDownloadMetadata },
+      '../utils/logger': {
+        scopedLoggers: {
+          download: {
+            warn: (message, error) => {
+              trace.push([
+                'hydration-warning',
+                message,
+                error.name,
+                error.message,
+                error === original
+              ])
+            }
+          }
+        }
+      },
+      './DesktopMetadata.layer': { hydrateMetadata },
+      './legacy/DownloadsCleanup.entry': entry,
+      './MediaFiles.driver': { tryHost },
+      './yt-dlp-info': {
+        fetchVideoInfo: (url, signal) => {
+          trace.push(['metadata-fetch', url, signal])
+          if (scenario === 'composed-hydration-throw') {
+            throw original
+          }
+          if (scenario === 'composed-hydration-reject') {
+            return Promise.reject(original)
+          }
+          return Promise.resolve({
+            title: 'Fetched title',
+            thumbnail: 'fetched cover',
+            uploader: 'Fetched uploader',
+            extractor_key: 'Youtube',
+            view_count: 3,
+            duration: 4,
+            formats: []
+          })
+        }
+      }
+    })
+  }
   for (const name of ['get', 'findDuplicateDownload']) {
     const method = queue[name]
     Object.defineProperty(queue, name, {
@@ -267,7 +376,7 @@ const fixture = (scenario, shape) => {
   }
 }
 const run = async (mode, scenario, shape) => {
-  const f = fixture(scenario, shape)
+  const f = fixture(scenario, shape, mode)
   if (mode === 'curried') {
     f.imports['./DownloadsControl.driver'] = {
       ...Control,
@@ -311,6 +420,11 @@ const run = async (mode, scenario, shape) => {
         )
       )
     )
+  }
+  if (mode === 'native') {
+    engine.startDownload = () => {
+      throw new Error('Native Start delegated to the compatibility operation')
+    }
   }
   if (scenario === 'pending-id') {
     engine.pendingStarts.set('client', { cancelled: false, identity: null })
@@ -356,6 +470,15 @@ const run = async (mode, scenario, shape) => {
           value instanceof Error ? { message: value.message, original: value === original } : value
         )
       ])
+      if (scenario === 'pending-field-identity' && name === 'download-queued') {
+        const [item] = args
+        f.trace.push([
+          'pending-field-identity',
+          ...['thumbnail', 'description', 'channel', 'uploader', 'selectedFormat', 'tags'].map(
+            (field) => [field, item[field] === f.options[field]]
+          )
+        ])
+      }
       if (scenario === 'queued-listener-throw' && name === 'download-queued') {
         throw original
       }
@@ -423,11 +546,34 @@ const shapes = [
   {},
   { url: 'https://x.com/person/status/123', socialMedia: { media: 'images' } },
   { type: 'audio', customDownloadPath: '/custom' },
-  { url: 'https://www.instagram.com/p/ABC/', singleVideo: true }
+  { url: 'https://www.instagram.com/p/ABC/', singleVideo: true },
+  { title: '  Authored title  ', thumbnail: 'cover', origin: 'manual', tags: ['first', 'second'] },
+  { title: null, thumbnail: '', description: '', viewCount: 0, duration: 0 },
+  {
+    title: '   ',
+    thumbnail: { url: 'observed cover' },
+    description: ['observed description'],
+    channel: { name: 'observed channel' },
+    uploader: 'Uploader',
+    selectedFormat: { format_id: 'source', ext: 'mp4' }
+  },
+  {
+    url: 'https://x.com/person/status/123',
+    socialMedia: {},
+    title: 'Social post',
+    thumbnail: 'social cover',
+    batchId: 'batch',
+    batchTitle: 'Batch',
+    batchOrder: 0
+  }
 ]
 const scenarios = [
   'success',
   'borrowed-routing',
+  'pending-field-identity',
+  'composed-hydration',
+  'composed-hydration-throw',
+  'composed-hydration-reject',
   'identity-throw',
   ...[1, 2, 3, 4].map((count) => `queue-acquire-${count}-throw`),
   ...['get', 'findDuplicateDownload'].map((method) => `${method}-acquire-throw`),

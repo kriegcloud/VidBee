@@ -20,7 +20,7 @@ import * as S from 'effect/Schema'
 import { transform } from 'esbuild'
 import { toSharedSettings } from '../src/main/download-engine/args-builder.ts'
 import { DesktopMetadata } from '../src/main/lib/DesktopMetadata.service.ts'
-import { layer } from '../src/main/lib/Downloads.layer.ts'
+import { layer, socialRequestFromWire } from '../src/main/lib/Downloads.layer.ts'
 import { Downloads } from '../src/main/lib/Downloads.service.ts'
 import * as Control from '../src/main/lib/DownloadsControl.driver.ts'
 import { DownloadsFacadeHost } from '../src/main/lib/DownloadsFacadeHost.service.ts'
@@ -1573,7 +1573,11 @@ const runAcquisition = async (strict, method, scenario) => {
   let running
   if (strict === true) {
     running = Effect.runPromise(
-      Effect.flatMap(Downloads, (service) => service[method](...args)).pipe(
+      Effect.flatMap(Downloads, (service) =>
+        service[method](
+          ...(method === 'downloadSocialMedia' ? [socialRequestFromWire(args[0])] : args)
+        )
+      ).pipe(
         Effect.provide(layer),
         Effect.provide(loadActualSupplier(f)),
         Effect.provideService(DesktopMetadata, {}),
@@ -1858,7 +1862,7 @@ for (const method of ['cancelDownload', 'cancelAllDownloads']) {
   }
 }
 
-const observeProfileAdmission = async (compiled, method, scenario) => {
+const observeProfileAdmission = async (compiled, method, scenario, wire = false) => {
   const f = profileFixture('normal')
   const providerName = method === 'downloadFanslyProfile' ? 'fansly' : 'onlyfans'
   let release
@@ -1960,7 +1964,22 @@ const observeProfileAdmission = async (compiled, method, scenario) => {
     retained: {}
   }
   let outcome
-  const running = engine[method](request)
+  if (wire) {
+    for (const field of Object.keys(request)) {
+      const value = request[field]
+      Object.defineProperty(request, field, {
+        enumerable: true,
+        get: () => {
+          f.trace.push(['request-field', field])
+          fail(`request-${field}-throw`)
+          return value
+        }
+      })
+    }
+  }
+  const running = engine[method](
+    wire && compiled === currentFacadeCode ? socialRequestFromWire(request) : request
+  )
   assert.ok(running instanceof Promise, 'profile admission retains Promise signature')
   void running.then(
     (value) => {
@@ -1968,7 +1987,6 @@ const observeProfileAdmission = async (compiled, method, scenario) => {
       outcome = { value }
     },
     (error) => {
-      assert.equal(error, original, 'original profile failure')
       outcome = { rejected: error }
     }
   )
@@ -1984,6 +2002,9 @@ const observeProfileAdmission = async (compiled, method, scenario) => {
     snapshots.push({ trace: [...f.trace], outcome })
   }
   assert.ok(outcome, 'profile admission settles after release')
+  if (Object.hasOwn(outcome, 'rejected')) {
+    assert.equal(outcome.rejected, original, 'original profile failure')
+  }
   return snapshots
 }
 for (const method of [
@@ -2505,4 +2526,190 @@ for (const scenario of ['invalid-url', 'invalid-action', 'invalid-category']) {
       nativeExpected
     )
   })
+}
+
+for (const scenario of [
+  'normal',
+  'acquire-queue',
+  'acquire-on',
+  'subscribe-throw',
+  'start-throw',
+  'start-reject',
+  'held-start',
+  'settings-throw',
+  'enqueue-throw',
+  'enqueue-reject',
+  'held-enqueue',
+  ...['url', 'ids', 'categories', 'settings', 'retained'].map((field) => `request-${field}-throw`)
+]) {
+  test(`social wire composition ${scenario} getters, identities and every Promise turn equal live base`, async () => {
+    const expected = await observeProfileAdmission(code, 'downloadSocialMedia', scenario, true)
+    const actual = await observeProfileAdmission(
+      currentFacadeCode,
+      'downloadSocialMedia',
+      scenario,
+      true
+    )
+    assert.deepEqual(actual, expected, 'social wire preserves startup before request observation')
+  })
+}
+
+const observeSupplierRead = async (mode, method, ownerName, field, scenario) => {
+  const f = profileFixture('normal')
+  const owner = f[ownerName]
+  f.acquireSocial = () => f.social
+  f.acquireFansly = () => f.fansly
+  f.acquireOnlyFans = () => f.onlyfans
+  f.acquireInstagram = () => f.instagram
+  const result = { retained: ownerName }
+  const args =
+    method === 'getSocialProfile' ||
+    method === 'stopSocialProfile' ||
+    method === 'cancelInstagramProfileMapping'
+      ? ['https://fixture.invalid/profile']
+      : []
+  let release
+  const held = new Promise((resolve, reject) => {
+    release = scenario === 'held-reject' ? () => reject(original) : () => resolve(result)
+  })
+  const fail = (point) => {
+    if (scenario === point) {
+      throw original
+    }
+  }
+  Object.defineProperty(owner, field, {
+    get: () => {
+      f.trace.push(['method', field])
+      fail('method-throw')
+      return function (...actual) {
+        assert.equal(this, owner, 'provider receiver identity')
+        assert.deepEqual(actual, args, 'provider argument order and values')
+        f.trace.push(['invoke', field, ...actual])
+        fail('invoke-throw')
+        if (scenario === 'reject') {
+          return Promise.reject(original)
+        }
+        if (scenario === 'held' || scenario === 'held-reject') {
+          return held
+        }
+        return scenario === 'promise' ? Promise.resolve(result) : result
+      }
+    }
+  })
+  const acquire = () => {
+    f.trace.push(['acquire', ownerName])
+    fail('acquire-throw')
+    return owner
+  }
+  if (ownerName === 'social') {
+    f.acquireSocial = acquire
+  }
+  if (ownerName === 'fansly') {
+    f.acquireFansly = acquire
+  }
+  if (ownerName === 'onlyfans') {
+    f.acquireOnlyFans = acquire
+  }
+  if (ownerName === 'instagram') {
+    f.acquireInstagram = acquire
+  }
+  const success = (value) => {
+    assert.equal(value, result, 'provider result identity')
+    return { success: true }
+  }
+  const failure = (error) => {
+    assert.equal(error, original, 'original provider failure identity')
+    return { failure: true }
+  }
+  let returned
+  let running
+  if (mode === 'native') {
+    running = Effect.runPromise(
+      Effect.flatMap(Downloads, (service) =>
+        method.startsWith('list') ? service[method] : service[method](...args)
+      ).pipe(
+        Effect.provide(layer),
+        Effect.provide(loadActualSupplier(f)),
+        Effect.provideService(DesktopMetadata, {}),
+        Effect.match({ onSuccess: success, onFailure: (error) => failure(error.original) })
+      )
+    )
+  } else {
+    const engine = loadBase(f, mode === 'base' ? code : currentFacadeCode)
+    running = Effect.runSync(
+      Effect.try({
+        try: () => {
+          returned = engine[method](...args)
+          return Promise.resolve(returned).then(success, failure)
+        },
+        catch: failure
+      }).pipe(
+        Effect.match({ onSuccess: (value) => value, onFailure: (value) => Promise.resolve(value) })
+      )
+    )
+    if (scenario === 'held' || scenario === 'held-reject') {
+      assert.equal(returned, held, 'compatibility preserves exact provider Promise')
+    }
+  }
+  let settled = false
+  const observed = running.then((outcome) => {
+    settled = true
+    return outcome
+  })
+  const snapshot = () => ({ trace: [...f.trace], settled })
+  const prefix = [...f.trace]
+  const snapshots = [snapshot()]
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push(snapshot())
+  }
+  if (scenario === 'held' || scenario === 'held-reject') {
+    assert.equal(settled, false, 'held supplier read cannot settle before release')
+  }
+  release()
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push(snapshot())
+  }
+  const outcome = await observed
+  return { prefix, trace: [...f.trace], outcome, snapshots }
+}
+for (const [method, owner, field] of [
+  ['getSocialProfile', 'social', 'get'],
+  ['listSocialProfiles', 'social', 'list'],
+  ['stopSocialProfile', 'social', 'stop'],
+  ['listFanslyProfiles', 'fansly', 'list'],
+  ['listOnlyFansProfiles', 'onlyfans', 'list'],
+  ['listInstagramProfiles', 'instagram', 'list'],
+  ['cancelInstagramProfileMapping', 'instagram', 'cancel']
+]) {
+  for (const scenario of [
+    'direct',
+    'acquire-throw',
+    'method-throw',
+    'invoke-throw',
+    ...(method === 'stopSocialProfile' ? ['promise', 'reject', 'held', 'held-reject'] : [])
+  ]) {
+    test(`actual supplier read ${method} ${scenario} retains acquisition, receiver, identity and timing`, async () => {
+      const expected = await observeSupplierRead('base', method, owner, field, scenario)
+      assert.deepEqual(
+        await observeSupplierRead('current', method, owner, field, scenario),
+        expected,
+        'compatibility synchronous prefix and every Promise turn equal live base'
+      )
+      const actual = await observeSupplierRead('native', method, owner, field, scenario)
+      assert.deepEqual(
+        actual.prefix,
+        expected.prefix,
+        'native supplier synchronous prefix equals live base'
+      )
+      assert.deepEqual(
+        actual.trace,
+        expected.trace,
+        'native supplier complete call trace equals live base'
+      )
+      assert.deepEqual(actual.outcome, expected.outcome, 'native supplier outcome equals live base')
+      assert.equal(actual.snapshots.length, 61, 'all native Promise turns observed')
+    })
+  }
 }
