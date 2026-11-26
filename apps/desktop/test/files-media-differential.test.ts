@@ -2,14 +2,19 @@ import assert from 'node:assert/strict'
 import crypto from 'node:crypto'
 import { EventEmitter } from 'node:events'
 import path from 'node:path'
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import { pathToFileURL } from 'node:url'
 import * as Cause from 'effect/Cause'
+import * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Fiber from 'effect/Fiber'
+import * as Layer from 'effect/Layer'
+import * as Scheduler from 'effect/Scheduler'
 import * as S from 'effect/Schema'
+import * as Scope from 'effect/Scope'
 import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness.mjs'
+import { posterKey } from '../src/main/ipc/legacy/Thumbnail.entry'
 import { layer as exportLayer } from '../src/main/lib/DesktopExport.layer'
 import { DesktopExport } from '../src/main/lib/DesktopExport.service'
 import { layer as filesLayer } from '../src/main/lib/Files.layer'
@@ -17,6 +22,7 @@ import { Files } from '../src/main/lib/Files.service'
 import { layer as posterLayer } from '../src/main/lib/LocalPoster.layer'
 import { LocalPoster } from '../src/main/lib/LocalPoster.service'
 import { MainFailure } from '../src/main/lib/MainFailure.errors'
+import { makePosterTask } from '../src/main/lib/MediaFiles.driver'
 import { layer as playableLayer } from '../src/main/lib/PlayableMedia.layer'
 import { PlayableMedia } from '../src/main/lib/PlayableMedia.service'
 import { layer as playerLayer } from '../src/main/lib/Player.layer'
@@ -24,6 +30,21 @@ import { Player } from '../src/main/lib/Player.service'
 import { layer as cacheLayer } from '../src/main/lib/ThumbnailCache.layer'
 import { ThumbnailCache } from '../src/main/lib/ThumbnailCache.service'
 import { APP_PROTOCOL_SCHEME } from '../src/shared/constants'
+
+// Extracted services must keep their Layer scope alive through all requests.
+const posterScopes = new Set<Scope.Closeable>()
+const livePoster = async (disk) => {
+  const scope = Scope.makeUnsafe()
+  posterScopes.add(scope)
+  const context = await Effect.runPromise(Layer.buildWithScope(posterLayer(disk), scope))
+  return Context.get(context, LocalPoster)
+}
+afterEach(async () => {
+  for (const scope of posterScopes) {
+    await Effect.runPromise(Scope.close(scope, Exit.void))
+  }
+  posterScopes.clear()
+})
 
 const png = Uint8Array.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const jpeg = Uint8Array.from([0xff, 0xd8, 0xff, 0x00])
@@ -374,9 +395,9 @@ const loadPoster = (files, notes, execFile, hooks = {}) => {
       }
       if (id === 'node:fs/promises') {
         return {
-          stat: posterStat(files),
-          readdir: async () => ['still.png'],
-          rename: async () => undefined,
+          stat: hooks.stat ?? posterStat(files),
+          readdir: hooks.readdir ?? (async () => ['still.png']),
+          rename: hooks.rename ?? (async () => undefined),
           rm: async (filePath, options) => {
             notes?.push(['rm', filePath, options ?? null])
             if (hooks.rm) {
@@ -395,6 +416,8 @@ const loadPoster = (files, notes, execFile, hooks = {}) => {
 }
 
 test('local poster matches seek order, exec options, the render cap and same-key dedup', async () => {
+  // The fake host settles in microtasks. Drain a turn, not a timed sleep.
+  const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
   const files = new Map([
     ['/library/still.png', { size: 8, mtimeMs: 3 }],
     ['/library/a.mp4', { size: 4, mtimeMs: 1 }],
@@ -417,6 +440,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
   })
   const legacyCache = new legacyModule.LocalPosterCache('/fixture/user', 2)
   const disk = {
+    key: posterKey,
     userDataPath: () => '/fixture/user',
     existsSync: () => true,
     mkdirSync: () => undefined,
@@ -432,7 +456,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
     pid: process.pid,
     logDebug: () => undefined
   }
-  const portService = await runPort(LocalPoster.pipe(Effect.provide(posterLayer(disk))))
+  const portService = await livePoster(disk)
   const legacyJobs = ['/library/a.mp4', '/library/b.mp4', '/library/c.mp4'].map((filePath) =>
     legacyCache.getPosterUrl({ filePath })
   )
@@ -443,7 +467,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
         (filePath) => Effect.forkChild(portService.pathFor({ filePath })),
         { concurrency: 1 }
       )
-      yield* Effect.promise(() => pause())
+      yield* Effect.promise(() => nextTurn())
       return yield* Effect.sync(() => {
         assert.equal(legacyTrace.length, 2)
         assert.equal(portTrace.length, 2)
@@ -484,7 +508,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
   })
   const dedupeCache = new dedupeModule.LocalPosterCache('/fixture/user', 2)
   const first = dedupeCache.getPosterUrl({ filePath: '/library/clip.mp4' })
-  await pause()
+  await nextTurn()
   const second = dedupeCache.getPosterUrl({ filePath: '/library/clip.mp4' })
   const dedupeDisk = {
     ...disk,
@@ -493,11 +517,11 @@ test('local poster matches seek order, exec options, the render cap and same-key
       return dedupeGate.then(() => 3)
     }
   }
-  const dedupeService = await runPort(LocalPoster.pipe(Effect.provide(posterLayer(dedupeDisk))))
+  const dedupeService = await livePoster(dedupeDisk)
   const portFirst = runPort(dedupeService.pathFor({ filePath: '/library/clip.mp4' }))
-  await pause()
+  await nextTurn()
   const portSecond = runPort(dedupeService.pathFor({ filePath: '/library/clip.mp4' }))
-  await pause()
+  await nextTurn()
   assert.equal(dedupeLegacy.length, 1)
   assert.equal(dedupePort.length, 1)
   dedupeRelease()
@@ -507,12 +531,13 @@ test('local poster matches seek order, exec options, the render cap and same-key
 })
 
 const posterDisk = (files, notes, exec, hooks = {}) => ({
+  key: posterKey,
   userDataPath: () => '/fixture/user',
   existsSync: () => true,
   mkdirSync: () => undefined,
-  stat: posterStat(files),
-  readdir: async () => ['still.png'],
-  rename: async () => undefined,
+  stat: hooks.stat ?? posterStat(files),
+  readdir: hooks.readdir ?? (async () => ['still.png']),
+  rename: hooks.rename ?? (async () => undefined),
   rm: async (filePath, options) => {
     notes.push(['rm', filePath, options ?? null])
     if (hooks.rm) {
@@ -2107,3 +2132,870 @@ test('darwin share writes the legacy temp path', async () => {
   same(legacyMenus, [{ filePaths: [expectedPath] }])
   same(portShares, [['a_b_.png', Buffer.from(bytes).toString('hex')]])
 })
+
+// An async digest must not become an extra host suspension between stat and
+// admission. Force its losing order instead of hoping the thread pool races.
+test('local poster preserves admission when an asynchronous digest would finish b before a', async (t) => {
+  const files = new Map([
+    ['/library/a.mp4', { size: 4, mtimeMs: 1 }],
+    ['/library/b.mp4', { size: 4, mtimeMs: 1 }],
+    ['/library/c.mp4', { size: 4, mtimeMs: 1 }]
+  ])
+  const held = Promise.withResolvers<void>()
+  const digest = globalThis.crypto.subtle.digest.bind(globalThis.crypto.subtle)
+  t.mock.method(globalThis.crypto.subtle, 'digest', (algorithm, input) => {
+    const text = new TextDecoder().decode(input)
+    return text.startsWith('/library/a.mp4:')
+      ? held.promise.then(() => digest(algorithm, input))
+      : digest(algorithm, input)
+  })
+  const legacyTrace: unknown[] = []
+  const portTrace: unknown[] = []
+  const legacyModule = loadPoster(files, null, (_binary, args, options, callback) => {
+    legacyTrace.push({ args: [...args], options: { ...options } })
+    callback(Object.assign(new Error('ffmpeg exited 3'), { code: 3 }))
+  })
+  const service = await livePoster(
+    posterDisk(files, [], async (_binary, args, options) => {
+      portTrace.push({ args: [...args], options: { ...options } })
+      if (args.includes('/library/b.mp4')) {
+        held.resolve()
+      }
+      return 3
+    })
+  )
+  const legacy = new legacyModule.LocalPosterCache('/fixture/user', 2)
+  const inputs = ['/library/a.mp4', '/library/b.mp4', '/library/c.mp4']
+  const expected = await Promise.all(inputs.map((filePath) => legacy.getPosterUrl({ filePath })))
+  const actual = await Promise.all(inputs.map((filePath) => runPort(service.pathFor({ filePath }))))
+  same(actual, expected)
+  same(portTrace, legacyTrace)
+})
+
+// Hold every host operation independently. Completion batches cover both queue
+// handoff and retries racing with another holder, without a real-time sleep.
+test('local poster waiting jobs and retries follow base across controlled host completion orders', async () => {
+  const inputs = ['/library/a.mp4', '/library/b.mp4', '/library/c.mp4']
+  const files = new Map(inputs.map((filePath) => [filePath, { size: 4, mtimeMs: 1 }]))
+  const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
+  const makeHost = (seed) => {
+    const pending: Array<{ label: string; settle: () => void }> = []
+    const trace: unknown[] = []
+    const defer = <A>(label: string, value: A, reject = false): Promise<A> => {
+      const gate = Promise.withResolvers<A>()
+      pending.push({
+        label,
+        settle: () => (reject ? gate.reject(new Error('missing')) : gate.resolve(value))
+      })
+      return gate.promise
+    }
+    const execCode = (args) =>
+      seed <= 96 || (seed + inputs.indexOf(args[args.indexOf('-i') + 1])) % 3 === 0 ? 3 : 0
+    const recordExec = (args, options) => {
+      trace.push({ args: [...args], options: { ...options } })
+      const source = args[args.indexOf('-i') + 1]
+      return `exec:${source}:${args.includes('-ss') ? 1 : 0}`
+    }
+    const host = posterDisk(
+      files,
+      [],
+      (_binary, args, options) => {
+        return defer(recordExec(args, options), execCode(args))
+      },
+      { ffmpeg: () => defer('ffmpeg', 'ffmpeg') }
+    )
+    host.stat = (filePath) => {
+      const info =
+        files.get(filePath) ??
+        (filePath.endsWith('.tmp') && seed % 2 === 0 ? { size: 8, mtimeMs: 1 } : undefined)
+      return defer(
+        `stat:${filePath}`,
+        { isFile: () => true, size: info?.size ?? 0, mtimeMs: info?.mtimeMs ?? 0 },
+        !info
+      )
+    }
+    host.rm = (filePath) => defer(`rm:${filePath}`, undefined)
+    host.rename = (from, to) => defer(`rename:${from}:${to}`, undefined)
+    return { host, pending, trace, recordExec, execCode }
+  }
+  for (let seed = 1; seed <= 192; seed += 1) {
+    const left = makeHost(seed)
+    const right = makeHost(seed)
+    const legacyModule = loadPoster(
+      files,
+      null,
+      (_binary, args, options, callback) => {
+        left.pending.push({
+          label: left.recordExec(args, options),
+          settle: () =>
+            callback(
+              left.execCode(args) === 0
+                ? null
+                : Object.assign(new Error('ffmpeg exited 3'), { code: 3 })
+            )
+        })
+      },
+      {
+        ensureInitialized: left.host.ffmpeg,
+        rm: left.host.rm,
+        stat: left.host.stat,
+        rename: left.host.rename
+      }
+    )
+    const legacy = new legacyModule.LocalPosterCache('/fixture/user', 2)
+    const service = await livePoster(right.host)
+    const leftJobs = inputs.map((filePath) => legacy.getPosterUrl({ filePath }))
+    const rightJobs = inputs.map((filePath) =>
+      runPort(
+        service
+          .pathFor({ filePath })
+          .pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, seed % 2 === 0 ? 2048 : 8))
+      )
+    )
+    let random = seed
+    const completed: string[] = []
+    for (let step = 0; step < 32; step += 1) {
+      await turn()
+      assert.deepEqual(
+        right.pending.map((item) => item.label),
+        left.pending.map((item) => item.label),
+        `seed=${seed} step=${step} completed=${completed.join(',')}`
+      )
+      same(right.trace, left.trace)
+      if (left.pending.length === 0) {
+        break
+      }
+      random = (random * 1_664_525 + 1_013_904_223) % 4_294_967_296
+      const count = 1 + (random % left.pending.length)
+      for (let index = 0; index < count; index += 1) {
+        random = (random * 1_664_525 + 1_013_904_223) % 4_294_967_296
+        const selected = random % left.pending.length
+        const item = left.pending.splice(selected, 1)[0]
+        completed.push(item.label)
+        item.settle()
+        right.pending.splice(selected, 1)[0].settle()
+      }
+    }
+    same(await Promise.all(rightJobs), await Promise.all(leftJobs))
+    if (seed <= 96) {
+      assert.equal(left.trace.length, 6)
+    } else {
+      assert.ok(left.trace.length >= 3 && left.trace.length <= 6)
+    }
+    same(right.trace, left.trace)
+  }
+})
+
+test('synchronous poster keys match base SHA-1 at padding boundaries and for UTF-8 paths', () => {
+  const paths = [
+    '',
+    '/clip.mp4',
+    '/路径/🎬.mp4',
+    '/bad-\ud800.mp4',
+    '/bad-\udfff.mp4',
+    ...[55, 56, 63, 64, 119, 120].map((size) => 'a'.repeat(size - 4)),
+    ...Array.from({ length: 260 }, (_, size) => 'a'.repeat(size))
+  ]
+  const infos = [
+    { mtimeMs: 0, size: 0 },
+    { mtimeMs: 1.25, size: 4096 },
+    { mtimeMs: -1, size: 1_000_000 }
+  ]
+  for (const filePath of paths) {
+    for (const info of infos) {
+      const expected = crypto
+        .createHash('sha1')
+        .update(`${filePath}:${info.mtimeMs}:${info.size}`)
+        .digest('hex')
+      assert.equal(posterKey(filePath, info), expected)
+      assert.equal(posterDisk(new Map(), [], async () => 0).key(filePath, info), expected)
+    }
+  }
+})
+
+// Observe exactly like the compatibility runtime: no extra runPromise handler.
+const observePoster = (effect) =>
+  new Promise((resolve, reject) => {
+    const fiber = Effect.runFork(effect, { scheduler: new Scheduler.MixedScheduler('sync') })
+    fiber.addObserver((exit) =>
+      Exit.isSuccess(exit) ? resolve(exit.value) : reject(thrownOf(exit))
+    )
+    fiber.currentDispatcher.flush()
+  })
+
+const posterScheduleSuite = () => {
+  let active: {
+    host: ReturnType<typeof posterDisk>
+    exec: (
+      binary: string,
+      args: string[],
+      options: object,
+      callback: (error: Error | null) => void
+    ) => void
+  }
+  const load = sourceLoader({
+    $require: (id, filename) => {
+      if (!/local-poster(-args)?\.ts$/.test(String(filename))) {
+        return undefined
+      }
+      if (id === 'electron') {
+        return { app: { getPath: () => '/fixture/user' } }
+      }
+      if (id === '../utils/logger') {
+        return {
+          scopedLoggers: { thumbnail: { debug: (...args) => active.host.logDebug(...args) } }
+        }
+      }
+      if (id === './ffmpeg-manager') {
+        return { ffmpegManager: { ensureInitialized: () => active.host.ffmpeg() } }
+      }
+      if (id === 'node:fs') {
+        return {
+          existsSync: (p) => active.host.existsSync(p),
+          mkdirSync: (p) => active.host.mkdirSync(p)
+        }
+      }
+      if (id === 'node:fs/promises') {
+        return Object.fromEntries(
+          ['stat', 'readdir', 'rename', 'rm'].map((op) => [
+            op,
+            (...args) => active.host[op](...args)
+          ])
+        )
+      }
+      if (id === 'node:child_process') {
+        return {
+          execFile: (binary, args, options, callback) =>
+            active.exec(binary, args, options, callback)
+        }
+      }
+      return undefined
+    }
+  })
+  const Base = load('apps/desktop/src/main/lib/local-poster.ts').LocalPosterCache
+  const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
+  const coverage = new Set()
+  const run = async (seed, small = false, reviewer = false) => {
+    const make = () => {
+      const trace: unknown[][] = []
+      const pending: Array<{ label: string; settle: () => void }> = []
+      const completion = (op, args, value, fails, callback?) => {
+        // Copy VM-owned containers at the call boundary, never reorder events.
+        const values = args.map((arg) =>
+          Array.isArray(arg) ? [...arg] : typeof arg === 'object' && arg !== null ? { ...arg } : arg
+        )
+        trace.push(['call', op, ...values])
+        const gate = callback ? undefined : Promise.withResolvers()
+        pending.push({
+          label: JSON.stringify([op, ...values]),
+          settle: () => {
+            trace.push(['done', op, ...values, fails ? 'reject' : 'resolve'])
+            coverage.add(op + (fails ? ':reject' : ':resolve'))
+            const error = new Error(`${op} refused`)
+            if (callback) {
+              callback(fails ? error : null)
+            } else if (fails) {
+              gate.reject(error)
+            } else {
+              gate.resolve(value)
+            }
+          }
+        })
+        return gate?.promise
+      }
+      const failExec = (args) =>
+        !small && (seed % 3 === 0 || (args.includes('-ss') && seed % 2 === 0))
+      const host = {
+        key: posterKey,
+        userDataPath: () => '/fixture/user',
+        pid: process.pid,
+        existsSync: (p) => {
+          trace.push(['exists', p])
+          return small || seed % 23 !== 0
+        },
+        mkdirSync: (p) => {
+          trace.push(['mkdir', p])
+          throw new Error('mkdir refused')
+        },
+        stat: (p) =>
+          completion(
+            'stat',
+            [p],
+            {
+              isFile: () => {
+                if (reviewer && seed % 5 === 0 && p.includes('poster-') && !p.endsWith('.tmp')) {
+                  throw new Error('shared rejected')
+                }
+                return true
+              },
+              size: 4,
+              mtimeMs: 1
+            },
+            p.includes('poster-')
+              ? p.endsWith('.tmp')
+                ? !small && seed % 3 === 0
+                : reviewer && seed % 5 === 0
+                  ? false
+                  : small || seed % 11 !== 0
+              : !small && seed % 13 === 0 && p.endsWith('/1.mp4')
+          ),
+        readdir: (p) => completion('readdir', [p], ['b.mp4', 'a.png', 'no.txt'], seed % 17 === 0),
+        ffmpeg: () => completion('ffmpeg', [], 'ffmpeg', !small && seed % 19 === 0),
+        exec: (binary, args, options) =>
+          completion('exec', [binary, args, options], 0, failExec(args)),
+        rename: (p, q) => completion('rename', [p, q], undefined, !small && seed % 5 === 0),
+        rm: (p, options) => completion('rm', [p, options], undefined, !small && seed % 7 === 0),
+        logDebug: (message, error) => trace.push(['log', message, error.message])
+      }
+      return {
+        trace,
+        pending,
+        host,
+        exec: (binary, args, options, callback) =>
+          completion('exec', [binary, args, options], 0, failExec(args), callback)
+      }
+    }
+    const left = make()
+    const right = make()
+    active = left
+    const legacy = new Base('/fixture/user', 2)
+    const service = await livePoster(right.host)
+    const count = small ? 2 : 3 + (seed % 4)
+    const inputs = Array.from({ length: count }, (_, i) =>
+      i === count - 1 || small || (reviewer && i < 3)
+        ? { filePath: '/media/0.mp4' }
+        : seed % 4 === 0 && i === 1
+          ? { directory: '/media/dir' }
+          : { filePath: `/media/${i}.mp4` }
+    )
+    const launch = (side, request, index, again) => {
+      side.trace.push(['request', index, { ...request }])
+      const promise =
+        side === left
+          ? legacy.getPosterUrl(request)
+          : observePoster(
+              service
+                .pathFor(request)
+                .pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, seed % 2 === 0 ? 2048 : 4))
+            )
+      const settle = (kind, value) => {
+        side.trace.push(['result', index, kind, kind === 'reject' ? value.message : value])
+        if (again) {
+          // Exercise both a newly admitted key and cleanup of the just-finished key.
+          const next = small || index % 2 === 0 ? { filePath: `/next${index}.mp4` } : request
+          launch(side, next, index + count, false)
+        }
+      }
+      promise.then(
+        (value) => settle('resolve', value),
+        (error) => settle('reject', error)
+      )
+    }
+    inputs.forEach((request, index) => {
+      launch(left, request, index, index < 2)
+    })
+    inputs.forEach((request, index) => {
+      launch(right, request, index, index < 2)
+    })
+    let state = reviewer ? seed + 2_654_435_769 : seed
+    const draw = () => {
+      if (reviewer) {
+        state = (state * 48_271) % 2_147_483_647
+        return state
+      }
+      state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296
+      return state
+    }
+    for (let step = 0; step < 200; step += 1) {
+      await turn()
+      assert.deepEqual(
+        right.pending.map((x) => x.label),
+        left.pending.map((x) => x.label),
+        `pending seed=${seed} step=${step}`
+      )
+      if (left.pending.length === 0) {
+        assert.deepEqual(right.trace, left.trace, `complete trace seed=${seed}`)
+        assert.equal(left.trace.filter((x) => x[0] === 'result').length, count + 2)
+        return
+      }
+      const batch = 1 + (draw() % left.pending.length)
+      for (let i = 0; i < batch; i += 1) {
+        const selected = draw() % left.pending.length
+        left.pending.splice(selected, 1)[0].settle()
+        right.pending.splice(selected, 1)[0].settle()
+      }
+    }
+    assert.fail(`schedule ${seed} did not finish`)
+  }
+  return { run, coverage }
+}
+
+const comparePosterReentry = async (reject) => {
+  const side = async (ported) => {
+    const trace: unknown[][] = []
+    const held = Promise.withResolvers()
+    const files = new Map(
+      ['/same.mp4', '/next0.mp4', '/next1.mp4'].map((p) => [p, { size: 4, mtimeMs: 1 }])
+    )
+    const stat = async (p) => {
+      trace.push(['stat', p])
+      if (p.includes('poster-') && !p.endsWith('.tmp')) {
+        throw new Error('missing')
+      }
+      return { isFile: () => true, size: 4, mtimeMs: 1 }
+    }
+    const host = posterDisk(files, [], (_binary, args) => {
+      const source = args[args.indexOf('-i') + 1]
+      trace.push(['exec', source])
+      return source === '/same.mp4' ? held.promise.then(() => 0) : Promise.resolve(0)
+    })
+    host.stat = stat
+    host.existsSync = () => !reject
+    host.mkdirSync = () => {
+      throw new Error('mkdir refused')
+    }
+    const load = sourceLoader({
+      $require: (id, filename) => {
+        if (!/local-poster(-args)?\.ts$/.test(String(filename))) {
+          return undefined
+        }
+        if (id === 'electron') {
+          return { app: { getPath: () => '/fixture/user' } }
+        }
+        if (id === '../utils/logger') {
+          return { scopedLoggers: { thumbnail: { debug() {} } } }
+        }
+        if (id === './ffmpeg-manager') {
+          return { ffmpegManager: { ensureInitialized: host.ffmpeg } }
+        }
+        if (id === 'node:fs') {
+          return { existsSync: host.existsSync, mkdirSync: host.mkdirSync }
+        }
+        if (id === 'node:fs/promises') {
+          return host
+        }
+        if (id === 'node:child_process') {
+          return {
+            execFile: (_binary, args, _options, callback) => {
+              const source = args[args.indexOf('-i') + 1]
+              trace.push(['exec', source])
+              if (source === '/same.mp4') {
+                held.promise.then(() => callback(null))
+              } else {
+                callback(null)
+              }
+            }
+          }
+        }
+        return undefined
+      }
+    })
+    const base = new (load('apps/desktop/src/main/lib/local-poster.ts').LocalPosterCache)(
+      '/fixture/user',
+      2
+    )
+    const service = await livePoster(host)
+    const request = (filePath) =>
+      ported ? observePoster(service.pathFor({ filePath })) : base.getPosterUrl({ filePath })
+    const jobs = [0, 1].map((index) => {
+      const done = (kind) => {
+        trace.push([kind, index])
+        return request(`/next${index}.mp4`).catch((error) => error.message)
+      }
+      return request('/same.mp4').then(
+        () => done('resolve'),
+        () => done('reject')
+      )
+    })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    held.resolve()
+    await Promise.all(jobs)
+    return trace
+  }
+  assert.deepEqual(
+    await side(true),
+    await side(false),
+    'same-key completion must preserve reentrant admission order'
+  )
+}
+
+test('same-key completion preserves reentrant admission order', async () => {
+  await comparePosterReentry(false)
+})
+
+test('same-key rejection settles callers and clears pending before reentry', async () => {
+  await comparePosterReentry(true)
+  await posterScheduleSuite().run(23)
+})
+
+test('local poster complete traces match base over 2400 seeded schedules', async () => {
+  const suite = posterScheduleSuite()
+  for (let seed = 1; seed <= 2400; seed += 1) {
+    await suite.run(seed)
+  }
+  for (const branch of [
+    'stat:resolve',
+    'stat:reject',
+    'readdir:resolve',
+    'readdir:reject',
+    'ffmpeg:resolve',
+    'ffmpeg:reject',
+    'exec:resolve',
+    'exec:reject',
+    'rename:resolve',
+    'rename:reject',
+    'rm:resolve',
+    'rm:reject'
+  ]) {
+    assert.ok(suite.coverage.has(branch), branch)
+  }
+})
+
+const posterTick = () => new Promise<void>((resolve) => setImmediate(resolve))
+
+for (const held of ['stat', 'readdir', 'ffmpeg']) {
+  test(`poster caller interruption during ${held} preserves base production`, async () => {
+    const side = async (ported) => {
+      const trace: unknown[][] = []
+      const gate = Promise.withResolvers<void>()
+      const entered = Promise.withResolvers<void>()
+      const hold = async (op) => {
+        if (op === held) {
+          entered.resolve()
+          await gate.promise
+        }
+      }
+      const stat = async (p) => {
+        trace.push(['stat', p])
+        if (!p.includes('poster-')) {
+          await hold('stat')
+        }
+        if (p.includes('poster-') && !p.endsWith('.tmp')) {
+          throw new Error('missing')
+        }
+        return { isFile: () => true, size: 4, mtimeMs: 1 }
+      }
+      const readdir = async (p) => {
+        trace.push(['readdir', p])
+        await hold('readdir')
+        return ['still.png']
+      }
+      const ffmpeg = async () => {
+        trace.push(['ffmpeg'])
+        await hold('ffmpeg')
+        return 'ffmpeg'
+      }
+      const rename = async (p, q) => {
+        trace.push(['rename', p, q])
+      }
+      const exec = (_b, args, options) => {
+        trace.push(['exec', [...args], { ...options }])
+      }
+      const base = loadPoster(
+        new Map(),
+        [],
+        (_b, args, options, callback) => {
+          exec(_b, args, options)
+          callback(null)
+        },
+        { stat, readdir, rename, ensureInitialized: ffmpeg }
+      )
+      const service = await livePoster(
+        posterDisk(
+          new Map(),
+          [],
+          async (...args) => {
+            exec(...args)
+            return 0
+          },
+          { stat, readdir, rename, ffmpeg }
+        )
+      )
+      const request =
+        held === 'readdir' ? { directory: '/library' } : { filePath: '/library/still.png' }
+      const fiber = ported ? Effect.runFork(service.pathFor(request)) : undefined
+      const promise = ported
+        ? undefined
+        : new base.LocalPosterCache('/fixture/user', 2).getPosterUrl(request)
+      try {
+        await entered.promise
+        if (fiber) {
+          await Effect.runPromise(Fiber.interrupt(fiber))
+          assert(Exit.isFailure(fiber.pollUnsafe()))
+        }
+      } finally {
+        gate.resolve()
+      }
+      if (promise) {
+        await promise
+      }
+      for (let i = 0; i < 3; i += 1) {
+        await posterTick()
+      }
+      assert.equal(
+        trace.some((row) => row[0] === 'rename'),
+        true,
+        'abandoned request must still render and rename'
+      )
+      return trace
+    }
+    assert.deepEqual(await side(true), await side(false))
+  })
+}
+
+for (const held of ['exec', 'stat']) {
+  test(`poster supervisor drains held ${held} before releasing hosts`, async () => {
+    const scope = Scope.makeUnsafe()
+    const trace: string[] = []
+    let released = false
+    let closed = false
+    const gate = Promise.withResolvers<void>()
+    const entered = Promise.withResolvers<void>()
+    const record = (op) => {
+      assert.equal(released, false, `${op} must not access released hosts`)
+      trace.push(op)
+    }
+    await Effect.runPromise(
+      Scope.addFinalizer(
+        scope,
+        Effect.sync(() => {
+          released = true
+          trace.push('hosts released')
+        })
+      )
+    )
+    const disk = posterDisk(
+      new Map(),
+      [],
+      async () => {
+        record('exec')
+        if (held === 'exec') {
+          entered.resolve()
+          await gate.promise
+        }
+        return 0
+      },
+      {
+        stat: async (p) => {
+          record('stat')
+          if (!p.includes('poster-') && held === 'stat') {
+            entered.resolve()
+            await gate.promise
+          }
+          if (p.includes('poster-') && !p.endsWith('.tmp')) {
+            throw new Error('missing')
+          }
+          return { isFile: () => true, size: 4, mtimeMs: 1 }
+        },
+        ffmpeg: async () => {
+          record('ffmpeg')
+          return 'ffmpeg'
+        },
+        rename: async () => {
+          record('rename')
+        }
+      }
+    )
+    const context = await Effect.runPromise(Layer.buildWithScope(posterLayer(disk), scope))
+    const service = Context.get(context, LocalPoster)
+    const job = observePoster(service.pathFor({ filePath: '/library/still.png' }))
+    await entered.promise
+    const close = Effect.runPromise(Scope.close(scope, Exit.void)).then(() => {
+      closed = true
+      trace.push('closed')
+    })
+    try {
+      await posterTick()
+      assert.equal(closed, false, 'scope close must wait for active production')
+      assert.equal(released, false, 'hosts stay acquired during drain')
+      const before = [...trace]
+      assert.equal(await observePoster(service.pathFor({ filePath: '/late.png' })), null)
+      assert.deepEqual(trace, before, 'closing supervisor must refuse new discovery')
+    } finally {
+      gate.resolve()
+      await job
+      await close
+    }
+    assert.deepEqual(trace.slice(-3), ['rename', 'hosts released', 'closed'])
+    const after = [...trace]
+    assert.equal(await observePoster(service.pathFor({ filePath: '/after.png' })), null)
+    await posterTick()
+    assert.deepEqual(trace, after, 'no host operation after close returns')
+  })
+}
+
+test('poster duplicate discovery attaches by completion order, not request order', async () => {
+  const side = async (ported) => {
+    const trace: unknown[][] = []
+    const stats = [Promise.withResolvers(), Promise.withResolvers(), Promise.withResolvers()]
+    let discoveries = 0
+    const render = Promise.withResolvers<void>()
+    const stat = async (p) => {
+      if (!p.includes('poster-')) {
+        const index = discoveries++
+        trace.push(['discover', index])
+        await stats[index].promise
+        trace.push(['discovered', index])
+      } else if (!p.endsWith('.tmp')) {
+        throw new Error('missing')
+      }
+      return { isFile: () => true, size: 4, mtimeMs: 1 }
+    }
+    const base = loadPoster(
+      new Map(),
+      [],
+      (_b, _a, _o, callback) => {
+        trace.push(['exec'])
+        render.promise.then(() => callback(null))
+      },
+      { stat }
+    )
+    const service = await livePoster(
+      posterDisk(
+        new Map(),
+        [],
+        async () => {
+          trace.push(['exec'])
+          await render.promise
+          return 0
+        },
+        { stat }
+      )
+    )
+    const legacy = new base.LocalPosterCache('/fixture/user', 2)
+    const jobs = [0, 1, 2].map((index) =>
+      (ported
+        ? observePoster(service.pathFor({ filePath: '/same.png' }))
+        : legacy.getPosterUrl({ filePath: '/same.png' })
+      ).then(() => {
+        trace.push(['result', index])
+      })
+    )
+    try {
+      for (const index of [1, 2, 0]) {
+        stats[index].resolve()
+        await posterTick()
+      }
+      assert.equal(trace.filter((row) => row[0] === 'exec').length, 1)
+    } finally {
+      for (const gate of stats) {
+        gate.resolve()
+      }
+      render.resolve()
+      await Promise.all(jobs)
+    }
+    assert.deepEqual(
+      trace.filter((row) => row[0] === 'result'),
+      [
+        ['result', 1],
+        ['result', 2],
+        ['result', 0]
+      ]
+    )
+    return trace
+  }
+  assert.deepEqual(await side(true), await side(false))
+})
+
+test('local poster reviewer shapes match base over 2400 additional schedules', async () => {
+  const suite = posterScheduleSuite()
+  for (let seed = 1; seed <= 2400; seed += 1) {
+    await suite.run(seed, false, true)
+  }
+})
+
+test('poster late adoption between completion and cleanup keeps both exits', async () => {
+  for (const failed of [false, true]) {
+    let cleaned = false
+    const task = makePosterTask(() => {
+      cleaned = true
+    })
+    const expected = failed
+      ? Exit.fail(
+          MainFailure.make({
+            operation: 'poster',
+            legacyMessage: 'shared rejected',
+            original: new Error('shared rejected')
+          })
+        )
+      : Exit.succeed('vidbee://poster.jpg')
+    task.complete(expected)
+    assert.equal(cleaned, false, 'completion precedes native finally cleanup')
+    const late = observePoster(Effect.exit(task.adopt))
+    assert.deepEqual(await late, expected)
+    assert.equal(cleaned, true, 'adoption observes the finalized completion')
+  }
+})
+
+for (const seed of [13, 7]) {
+  test(`poster discovery scheduler protection retains seed ${seed}`, async () => {
+    await posterScheduleSuite().run(seed)
+  })
+}
+
+test('poster scheduler protection restores caller and independent fiber references', async () => {
+  const before = await Effect.runPromise(Scheduler.PreventSchedulerYield)
+  const service = await livePoster(posterDisk(new Map(), [], async () => 0))
+  const after = await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* service.pathFor({ filePath: '/missing.png' })
+      return yield* Scheduler.PreventSchedulerYield
+    })
+  )
+  assert.equal(before, false)
+  assert.equal(after, false)
+  assert.equal(await Effect.runPromise(Scheduler.PreventSchedulerYield), false)
+})
+
+for (const rejected of [false, true]) {
+  test(`poster abandoned subscribers preserve shared completion and retry (rejected=${rejected})`, async () => {
+    const gate = Promise.withResolvers<void>()
+    let productions = 0
+    let renders = 0
+    const service = await livePoster(
+      posterDisk(
+        new Map(),
+        [],
+        async () => {
+          renders += 1
+          return 0
+        },
+        {
+          stat: async (p) => {
+            if (p.includes('poster-') && !p.endsWith('.tmp')) {
+              productions += 1
+              await gate.promise
+              if (rejected) {
+                return {
+                  isFile: () => {
+                    throw new Error('shared rejected')
+                  },
+                  size: 4,
+                  mtimeMs: 1
+                }
+              }
+              throw new Error('missing')
+            }
+            return { isFile: () => true, size: 4, mtimeMs: 1 }
+          }
+        }
+      )
+    )
+    const first = Effect.runFork(service.pathFor({ filePath: '/same.png' }))
+    await posterTick()
+    const second = Effect.runFork(service.pathFor({ filePath: '/same.png' }))
+    await posterTick()
+    try {
+      assert.equal(productions, 1)
+      await Effect.runPromise(Fiber.interrupt(first))
+      await Effect.runPromise(Fiber.interrupt(second))
+    } finally {
+      gate.resolve()
+    }
+    await posterTick()
+    const retry = await observePoster(Effect.exit(service.pathFor({ filePath: '/same.png' })))
+    assert.equal(productions, 2, 'abandoned task removes pending before retry')
+    assert.equal(Exit.isFailure(retry), rejected)
+    assert.equal(renders, rejected ? 0 : 2)
+  })
+}

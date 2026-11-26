@@ -2,6 +2,7 @@ import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import * as S from "effect/Schema";
 import { MainFailure } from "./MainFailure.errors.js";
+import type * as Exit from "effect/Exit";
 
 /**
  * Text of a thrown host value, used as the legacy message on `MainFailure`.
@@ -99,3 +100,56 @@ export const tryHost: {
  * @since 0.0.0
  */
 export const unwrapLegacy = (error: unknown): unknown => (S.is(MainFailure)(error) ? error.original : error);
+
+/**
+ * Shared producer completion. Every caller adopts the same native completion,
+ * preserving Promise reaction registration order on success and failure.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PosterTask {
+  readonly adopt: Effect.Effect<string | null, MainFailure>;
+  readonly complete: (exit: Exit.Exit<string | null, MainFailure>) => void;
+}
+
+/**
+ * Allocates the public completion boundary, independently of the producer fiber.
+ *
+ * **Example** (Create an uncompleted task)
+ *
+ * ```ts
+ * import { makePosterTask } from "./MediaFiles.driver.js"
+ * const task = makePosterTask(() => undefined)
+ * void task.adopt
+ * ```
+ *
+ * @category drivers
+ * @since 0.0.0
+ */
+export const makePosterTask = (cleanup: () => void): PosterTask => {
+  const completion = Promise.withResolvers<Exit.Exit<string | null, MainFailure>>();
+  const finalized = completion.promise.finally(cleanup);
+  return {
+    complete: completion.resolve,
+    adopt: Effect.promise(() => finalized).pipe(Effect.andThen((exit) => exit)),
+  };
+};
+
+/**
+ * One native Promise continuation turn, without a timer or a fiber-dispatch yield.
+ *
+ * **Example** (Preserve an old awaited async return)
+ *
+ * ```ts
+ * import { posterTurn } from "./MediaFiles.driver.js"
+ * import * as Effect from "effect/Effect"
+ * Effect.isEffect(posterTurn) === true
+ * ```
+ *
+ * @category drivers
+ * @since 0.0.0
+ */
+export const posterTurn = Effect.callback<void>((resume) => {
+  queueMicrotask(() => resume(Effect.void));
+});
