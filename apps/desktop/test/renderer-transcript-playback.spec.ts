@@ -1962,7 +1962,7 @@ for (const rejectA of [false, true])
     same(await run("port"), await run("legacy"));
   });
 
-for (const kind of ["subclass", "thenable", "thenable-reject"]) {
+for (const kind of ["subclass", "thenable", "thenable-reject", "own-then", "own-then-throw"]) {
   it(`production cue assimilation preserves full base chronology for ${kind}`, async () => {
     const run = async (era: "legacy" | "port") => {
       const trace: unknown[] = [];
@@ -1982,6 +1982,15 @@ for (const kind of ["subclass", "thenable", "thenable-reject"]) {
         },
         `
 export const boundaryResult = (kind, payload, noteThen) => {
+  if (kind === "own-then" || kind === "own-then-throw") {
+    const result = Promise.resolve(payload);
+    result.then = function (...args) {
+      noteThen();
+      if (kind === "own-then-throw") throw new Error("own then must be bypassed");
+      return Promise.prototype.then.apply(this, args);
+    };
+    return result;
+  }
   if (kind === "subclass") {
     class P extends Promise {
       then(...args) { noteThen(); return super.then(...args); }
@@ -2119,3 +2128,73 @@ for (const fault of ["projection", "read", "write"]) {
     same(await run("port"), base);
   });
 }
+
+it("production cue active-to-empty clears complete state without another fetch like base", async () => {
+  const run = async (era: "legacy" | "port") => {
+    const calls: unknown[] = [];
+    const trace: unknown[] = [];
+    const mod = await cueClientModule(
+      era,
+      (channel, ...args) => {
+        calls.push([channel, args]);
+        trace.push("invoke");
+        return mod.resolvedPayload(cueClientPayload("d"));
+      },
+      "\nexport const resolvedPayload = (payload) => Promise.resolve(payload);"
+    );
+    const store = createStore();
+    const unsubscribe = store.sub(mod.playbackCueStateAtom, () => {
+      trace.push(["state", store.get(mod.playbackCueStateAtom)]);
+    });
+    try {
+      trace.push(["initial", store.get(mod.playbackCueStateAtom)]);
+      assert.equal(await store.set(mod.syncPlaybackCuesAtom, cueClientRequest("d")), undefined);
+      const active = store.get(mod.playbackCueStateAtom);
+      assert.equal(active.loaded, true, "setup loads a real successful request");
+      assert.equal(active.segments.length, 1);
+      assert.equal(active.requestId, 1);
+      trace.push(["active", active]);
+      const operation = store.set(mod.syncPlaybackCuesAtom, {
+        downloadTaskId: null,
+        identity: null,
+        updatedAt: 0,
+      });
+      trace.push("clear-returned");
+      let settled = false;
+      const observed = operation.then(
+        (value) => {
+          settled = true;
+          trace.push(["settled", value]);
+        },
+        (error) => {
+          settled = true;
+          trace.push(["rejected", error.message]);
+        }
+      );
+      for (let tick = 1; tick <= 8; tick++) {
+        await Promise.resolve();
+        trace.push(["tick", tick, store.get(mod.playbackCueStateAtom), settled]);
+      }
+      await observed;
+      await assert.doesNotReject(operation, "clearing active cues resolves void");
+      assert.equal(await operation, undefined);
+      assert.equal(settled, true);
+      assert.deepEqual(calls, [["transcript.getPlaybackCues", ["d"]]], "clear must not fetch again");
+      const final = store.get(mod.playbackCueStateAtom);
+      same(final, {
+        downloadTaskId: null,
+        identity: null,
+        inflight: null,
+        loaded: false,
+        requestId: 2,
+        segments: [],
+        updatedAt: 0,
+      });
+      return { calls, trace, active, final };
+    } finally {
+      unsubscribe();
+    }
+  };
+  const base = await run("legacy");
+  same(await run("port"), base);
+});

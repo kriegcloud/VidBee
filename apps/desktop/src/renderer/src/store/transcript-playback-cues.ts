@@ -435,31 +435,35 @@ const runPlaybackCueSyncImpl = (
       write(cleared);
     }
   };
-  // Assimilate like await; attach both handlers without an extra rejection microtask.
+  // Assimilate like await and use its intrinsic reaction, bypassing an own then method.
   try {
-    return Promise.resolve(ports.getPlaybackCues(inflight.downloadTaskId)).then((snapshot) => {
-      try {
-        const current = read();
-        if (!playbackCueResponseMatches(inflight, current.requestId, snapshot)) {
-          const cleared = withoutPlaybackInflight(current, requestId);
-          if (cleared !== null) {
-            write(cleared);
+    return (Promise.prototype.then<void, void>).call(
+      Promise.resolve(ports.getPlaybackCues(inflight.downloadTaskId)),
+      (snapshot: PlaybackCuePayload | null) => {
+        try {
+          const current = read();
+          if (!playbackCueResponseMatches(inflight, current.requestId, snapshot)) {
+            const cleared = withoutPlaybackInflight(current, requestId);
+            if (cleared !== null) {
+              write(cleared);
+            }
+            return;
           }
-          return;
+          if (snapshot === null) {
+            return;
+          }
+          write({
+            ...current,
+            inflight: null,
+            loaded: true,
+            segments: toCueSegments(snapshot.segments),
+          });
+        } catch {
+          recover();
         }
-        if (snapshot === null) {
-          return;
-        }
-        write({
-          ...current,
-          inflight: null,
-          loaded: true,
-          segments: toCueSegments(snapshot.segments),
-        });
-      } catch {
-        recover();
-      }
-    }, recover);
+      },
+      recover
+    );
   } catch {
     recover();
     return Promise.resolve();
