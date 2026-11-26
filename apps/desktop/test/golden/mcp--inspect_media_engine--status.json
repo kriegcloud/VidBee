@@ -15,7 +15,7 @@
                 "ready": true,
                 "source": "bundled",
                 "state": "up-to-date",
-                "ytDlpVersion": "2026.10.21"
+                "ytDlpVersion": "2026.11.23"
               },
               "ffmpegReady": true,
               "ffmpegVersion": "ffmpeg version <ffmpeg-build> Copyright (c) 2000-2026 the FFmpeg developers",
@@ -36,7 +36,7 @@
           "ready": true,
           "source": "bundled",
           "state": "up-to-date",
-          "ytDlpVersion": "2026.10.21"
+          "ytDlpVersion": "2026.11.23"
         },
         "ffmpegReady": true,
         "ffmpegVersion": "ffmpeg version <ffmpeg-build> Copyright (c) 2000-2026 the FFmpeg developers",
