@@ -1490,6 +1490,7 @@ const loadActualSupplier = (f) => {
     '../../utils/logger': { scopedLoggers: { download: {} } },
     '../command-utils': { toSharedSettings },
     '../DownloadsFacadeHost.service.js': { DownloadsFacadeHost },
+    './DownloadsCleanup.entry': {},
     '../gallery-dl-manager': {},
     '../projection': {},
     '../social-profile-manager': { getSocialProfileManager: f.acquireSocial },

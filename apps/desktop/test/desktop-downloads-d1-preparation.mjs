@@ -29,8 +29,7 @@ const base = await compile(
   })
 )
 const current = await compile(
-  readFileSync(new URL('../src/main/lib/download-facade.ts', import.meta.url), 'utf8'),
-  true
+  readFileSync(new URL('../src/main/lib/download-facade.ts', import.meta.url), 'utf8')
 )
 const original = new Error('original preparation failure')
 const load = (code, imports) => {

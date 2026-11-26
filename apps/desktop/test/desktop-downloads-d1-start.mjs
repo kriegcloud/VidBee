@@ -377,17 +377,10 @@ const fixture = (scenario, shape, mode) => {
 }
 const run = async (mode, scenario, shape) => {
   const f = fixture(scenario, shape, mode)
-  if (mode === 'curried') {
-    f.imports['./DownloadsControl.driver'] = {
-      ...Control,
-      startInteractiveDownload: (id, options, host) =>
-        Control.startInteractiveDownload(options, host)(id)
-    }
-  }
   const engine = load(mode === 'base' ? base : current, f.imports).downloadEngine
   f.setEngine(engine)
   let nativeService
-  if (mode === 'native') {
+  if (mode === 'native' || mode === 'curried') {
     const supplier = load(supplierCode, {
       'node:crypto': {},
       'node:fs': {},
@@ -403,6 +396,7 @@ const run = async (mode, scenario, shape) => {
       '../../utils/logger': f.imports['../utils/logger'],
       '../command-utils': { toSharedSettings },
       '../DownloadsFacadeHost.service.js': { DownloadsFacadeHost },
+      './DownloadsCleanup.entry': entry,
       '../gallery-dl-manager': {},
       '../projection': {},
       '../social-profile-manager': {},
@@ -421,7 +415,7 @@ const run = async (mode, scenario, shape) => {
       )
     )
   }
-  if (mode === 'native') {
+  if (mode === 'native' || mode === 'curried') {
     engine.startDownload = () => {
       throw new Error('Native Start delegated to the compatibility operation')
     }
@@ -451,10 +445,21 @@ const run = async (mode, scenario, shape) => {
     }
   }
   const invokeStart = () => {
-    if (mode !== 'native') {
+    if (mode !== 'native' && mode !== 'curried') {
       return engine.startDownload('client', f.options)
     }
-    const exit = Effect.runSyncExit(nativeService.startDownload('client', f.options))
+    const program =
+      mode === 'curried'
+        ? Effect.sync(() =>
+            Control.startInteractiveDownload(
+              f.options,
+              engine.interactiveStartHost((id, options, pending) => {
+                void entry.continueStart(id, options, engine.nativeContinuationHost(id, pending))
+              })
+            )('client')
+          )
+        : nativeService.startDownload('client', f.options)
+    const exit = Effect.runSyncExit(program)
     if (Exit.isFailure(exit)) {
       throw Cause.squash(Cause.map(exit.cause, (failure) => failure.original))
     }

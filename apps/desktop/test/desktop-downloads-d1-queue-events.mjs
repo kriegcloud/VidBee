@@ -50,7 +50,7 @@ test('download-queue-events matches f28d553c base', async () => {
 })
 
 const original = new Error('original event failure')
-const observeEvents = (code, scenario, status) => {
+const observeEvents = (code, scenario, status, native = false) => {
   const trace = []
   const snapshots = []
   const task = {
@@ -148,6 +148,63 @@ const observeEvents = (code, scenario, status) => {
       throw original
     }
     return Promise.resolve()
+  }
+  if (native) {
+    engine.restoreActiveDownloads = () => {
+      if (engine.subscribed) {
+        return
+      }
+      engine.subscribed = true
+      const owner = imports['./task-queue-host'].getDesktopTaskQueue()
+      const handlers = queueEvents.makeDownloadQueueHandlers({
+        getTask: (id) => owner.get(id),
+        isLibrary: imports['@vidbee/task-queue-legacy'].isLibraryTaskKind,
+        projectTask: imports['./projection'].projectTaskForRenderer,
+        projectProgress: imports['./projection'].projectProgressForRenderer,
+        surfaceQueued: queueEvents.shouldSurfaceQueuedDownload,
+        deleteLog: (id) => {
+          engine.logBuffers.delete(id)
+        },
+        getLog: (id) => engine.logBuffers.get(id),
+        setLog: (id, value) => {
+          engine.logBuffers.set(id, value)
+        },
+        appendLog: imports['../../compatibility/shared/live-log'].appendCappedLog,
+        cleanup: (task) => engine.removeCancelledPartialFiles(task),
+        removed: (id) => {
+          engine.emit('download-removed', id)
+        },
+        updated: (id, item) => {
+          engine.emit('download-updated', id, item)
+        },
+        queued: (item) => {
+          engine.emit('download-queued', item)
+        },
+        started: (id) => {
+          engine.emit('download-started', id)
+        },
+        completed: (id) => {
+          engine.emit('download-completed', id)
+        },
+        failed: (id, error) => {
+          engine.emit('download-error', id, error)
+        },
+        cancelled: (id) => {
+          engine.emit('download-cancelled', id)
+        },
+        progress: (id, progress) => {
+          engine.emit('download-progress', id, progress)
+        },
+        log: (id, chunk) => {
+          engine.emit('download-log', id, chunk)
+        }
+      })
+      owner.on('task-removed', handlers.removed)
+      owner.on('snapshot-changed', handlers.snapshot)
+      owner.on('transition', handlers.transition)
+      owner.on('progress', handlers.progress)
+      owner.on('log', handlers.log)
+    }
   }
   const names = [
     'removed',
@@ -270,6 +327,7 @@ for (const scenario of [
       const expected = observeEvents(baseFacade, scenario, status)
       const actual = observeEvents(currentFacade, scenario, status)
       assert.deepEqual(actual, expected)
+      assert.deepEqual(observeEvents(currentFacade, scenario, status, true), expected)
     })
   }
 }

@@ -70,7 +70,7 @@ function valueClosure() {
 
 it('D1 facade static value closure excludes the downloads wire model and adds no renderer transport', () => {
   const closure = valueClosure()
-  assert.ok(closure.includes('apps/desktop/src/main/lib/MediaFiles.driver.ts'))
+  assert.ok(!closure.includes('apps/desktop/src/main/lib/DownloadsControl.driver.ts'))
   assert.ok(
     !closure.includes('apps/desktop/src/shared/Downloads.model.ts'),
     'Facade value closure must not load shared/Downloads.model.ts'
