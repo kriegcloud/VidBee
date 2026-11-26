@@ -518,7 +518,7 @@ it("media hook retries and ignores late settlements with raw chronological IPC",
 });
 
 it("position hook resume and restart match base with two saved ids", async () => {
-  const run = async (era: "legacy" | "port") => {
+  const run = async (era: "legacy" | "port", curried = false) => {
     localStorage.clear();
     const seed = JSON.stringify({
       "task-a": { seconds: 24, duration: 120, updatedAt: FIXED_PLAYBACK_NOW_MS },
@@ -528,13 +528,17 @@ it("position hook resume and restart match base with two saved ids", async () =>
     const now = Date.now;
     Date.now = () => FIXED_PLAYBACK_NOW_MS;
     const cacheDir = path.join(root, ".cache/9.1-R3");
-    const file = path.join(cacheDir, `resume-${era}.cjs`);
+    const file = path.join(cacheDir, `resume-${era}-${curried}.cjs`);
     const entry =
       era === "legacy"
         ? "apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts"
         : "apps/desktop/src/renderer/src/hooks/transcript-playback-position.clients.ts";
-    writeFileSync(file, await (era === "legacy" ? bundleLegacyComponent(entry) : bundlePortComponent(entry)));
+    const extra = 'export { useTranscriptPlaybackPosition as nativePosition } from "@renderer/hooks/use-transcript-playback-position";';
+    writeFileSync(file, await (era === "legacy" ? bundleLegacyComponent(entry) : bundlePortComponent(entry, extra)));
     const mod = createRequire(file)(file);
+    if (curried) {
+      mod.bindTranscriptPlaybackPositionClients();
+    }
     const observations: unknown[] = [];
     let latest: {
       getStartAt: () => number;
@@ -543,7 +547,9 @@ it("position hook resume and restart match base with two saved ids", async () =>
       startAt: number;
     };
     const Probe = ({ id }: { id: string }) => {
-      latest = mod.useTranscriptPlaybackPosition(id, "/clip.mp4");
+      // Bind production timers via the composition shell, then exercise the native form
+      // on a subsequent equivalent run using the same mounted hook and observations.
+      latest = curried ? mod.nativePosition("/clip.mp4")(id) : mod.useTranscriptPlaybackPosition(id, "/clip.mp4");
       return null;
     };
     const host = document.createElement("div");
@@ -579,5 +585,7 @@ it("position hook resume and restart match base with two saved ids", async () =>
   vi.resetModules();
   const port = await run("port");
   assert.deepStrictEqual(port, legacy);
+  vi.resetModules();
+  assert.deepStrictEqual(await run("port", true), legacy);
   assert.equal(legacy[0].getStartAt, 24);
 });

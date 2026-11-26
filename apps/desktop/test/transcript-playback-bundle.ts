@@ -5,16 +5,22 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import vm from "node:vm";
 import * as esbuild from "esbuild";
+import * as Predicate from "effect/Predicate";
 
 /** Structural encoding of supported values, including descriptors and intrinsic state. */
 export const toPlain = (value: unknown): unknown => {
   const seen = new WeakMap<object, number>();
   let nextId = 0;
-  const encode = (input: unknown): unknown => {
+  const encode = (input: unknown, prototypeOnly = false): unknown => {
     if (input === null || (typeof input !== "object" && typeof input !== "function")) return input;
     const previous = seen.get(input);
     if (typeof previous === "number") return { reference: previous };
     seen.set(input, nextId++);
+    const ownConstructor = Object.getOwnPropertyDescriptor(input, "constructor")?.value;
+    if (Predicate.isFunction(ownConstructor) && ownConstructor.prototype === input &&
+      Function.prototype.toString.call(ownConstructor).includes("[native code]")) {
+      return { builtinPrototype: ownConstructor.name };
+    }
     const tag = Object.prototype.toString.call(input).slice(8, -1);
     const proto = Object.getPrototypeOf(input);
     const prototype = proto === null ? "null" : Array.isArray(input) && Object.hasOwn(proto, "constructor") && proto.constructor?.name === "Array" ? "array" :
@@ -25,15 +31,20 @@ export const toPlain = (value: unknown): unknown => {
       if (descriptor === undefined) throw new Error("own property disappeared during comparison");
       const attributes = { enumerable: descriptor.enumerable, configurable: descriptor.configurable };
       return [key, "value" in descriptor
-        ? { ...attributes, kind: "data", writable: descriptor.writable, value: encode(descriptor.value) }
+        ? { ...attributes, kind: "data", writable: descriptor.writable, value: encode(descriptor.value, Predicate.isFunction(input) && key === "prototype") }
         : { ...attributes, kind: "accessor", get: encode(descriptor.get), set: encode(descriptor.set) }];
     });
-    const prototypeProperties = (tag === "Object" || tag === "Array") && proto !== null && prototype !== "plain" && prototype !== "array" ? encode(proto) : undefined;
+    // Stop at each realm's builtin prototype; custom prototypes have observable descriptors.
+    const constructor = proto === null ? undefined : Object.getOwnPropertyDescriptor(proto, "constructor")?.value;
+    const builtinPrototype = Predicate.isFunction(constructor) && constructor.prototype === proto &&
+      Function.prototype.toString.call(constructor).includes("[native code]");
+    const prototypeProperties = proto !== null && !builtinPrototype ? encode(proto, true) : undefined;
     const common = { tag, prototype, prototypeProperties, properties };
     if (typeof input !== "object") return { ...common, name: input.name, arity: input.length };
+    if (prototypeOnly) return common;
     if (tag === "Map") return { ...common,
       entries: Array.from(Map.prototype.entries.call(input), ([key, entry]) => [encode(key), encode(entry)]) };
-    if (tag === "Set") return { ...common, values: Array.from(Set.prototype.values.call(input), encode) };
+    if (tag === "Set") return { ...common, values: Array.from(Set.prototype.values.call(input), (entry) => encode(entry)) };
     if (tag === "Date") return { ...common, value: Date.prototype.getTime.call(input) };
     if (tag === "RegExp") return { ...common,
       source: Object.getOwnPropertyDescriptor(RegExp.prototype, "source")?.get?.call(input),

@@ -504,7 +504,10 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
       trace.push(["toggle"]);
     },
     seek: (s: number) => trace.push(["seek", s]),
-    setVolume: (s: number) => trace.push(["volume", s]),
+    setVolume: (s: number) => {
+      trace.push(["volume", s]);
+      store.set(mod.playbackVolumeAtom, { volume: s, muted: s === 0 });
+    },
     setPlaybackRate: (s: number) => trace.push(["rate", s]),
     toggleMute: () => trace.push(["mute"]),
   };
@@ -555,6 +558,7 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
       mediaVolume: media.volume,
       mediaMuted: media.muted,
       volumeState: store.get(mod.playbackVolumeAtom),
+      aspectRatio: store.get(mod.playbackAspectRatioAtom),
       playbackRate: media.playbackRate,
       defaultPlaybackRate: media.defaultPlaybackRate,
     });
@@ -611,6 +615,28 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
     }
     if (componentName === "TranscriptPlaybackBar") {
       assert.ok(host.innerHTML.includes("Active clip"), "active bar must render");
+      await act(async () => {
+        store.set(mod.playbackVolumeAtom, { volume: 0.7, muted: true });
+      });
+      observe();
+      const volumeTrigger = host.querySelector<HTMLButtonElement>('[data-testid="transcript-playback-bar-volume-trigger"]');
+      assert.ok(volumeTrigger, "real volume popover trigger");
+      await act(async () => volumeTrigger.click());
+      for (const value of ["0.4", "0", "0.8"]) {
+        const volumeInput = document.querySelector<HTMLInputElement>('[data-testid="transcript-playback-bar-volume"]');
+        assert.ok(volumeInput, "real Bar volume input must mount");
+        const before = trace.length;
+        await act(async () => {
+          Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, "value")?.set?.call(volumeInput, value);
+          volumeInput.dispatchEvent(new Event("input", { bubbles: true }));
+          volumeInput.dispatchEvent(new Event("change", { bubbles: true }));
+        });
+        assert.ok(trace.length > before, "volume input must forward a control call");
+        // Observe the real volume subtree and reported state. React-generated dialog IDs
+        // belong to separate roots, so the full closed Bar is observed after closing it.
+        frames.push({ volumeInput: volumeInput.value, volumeMarkup: volumeInput.outerHTML, volumeState: store.get(mod.playbackVolumeAtom) });
+      }
+      await act(async () => volumeTrigger.click());
       const toggle =
         host.querySelector('[aria-label="transcript.player.play"]') ??
         host.querySelector('button[data-testid="transcript-playback-toggle"]');

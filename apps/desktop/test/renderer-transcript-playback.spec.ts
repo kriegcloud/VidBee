@@ -26,6 +26,7 @@ vi.hoisted(() => {
 import { strict as assert } from "node:assert";
 import { beforeAll, it } from "@effect/vitest";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import { createStore } from "jotai";
 import { sourceMediaKind } from "../src/compatibility/shared/source-media-kind";
 import { prepareTranscriptMedia } from "../src/renderer/src/hooks/RendererTranscriptPlayback.program.js";
@@ -617,9 +618,11 @@ it("video.js strict readers match base expectations", async () => {
 
 it("transcripts.ts exports match base differentials", async () => {
   const current = await import("../src/renderer/src/store/transcripts.js");
-  const baseKeys = Object.keys(baseTranscripts).sort();
-  const currentKeys = Object.keys(current).sort();
-  assert.deepStrictEqual(currentKeys, baseKeys);
+  const baseKeys = Object.keys(baseTranscripts);
+  const currentKeys = Object.keys(current);
+  // Membership-only check; behavioral observations below retain their original order.
+  assert.equal(currentKeys.length, baseKeys.length);
+  for (const key of baseKeys) assert.ok(currentKeys.includes(key), key);
   const snapshot = {
     downloadTaskId: "task-a",
     error: null,
@@ -1199,4 +1202,286 @@ it("changing error RHS preserves the native in TypeError message in the same run
     return { failure: thrownBy(() => reader(state)), trace };
   };
   same(run(port.readPlayerError), run(base.readPlayerError));
+});
+
+it("position facade preserves base positional defaults and every exported operation", () => {
+  const originalNow = Date.now;
+  Date.now = () => 1234;
+  const saved = localStorage.getItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY);
+  const positions = Object.fromEntries(
+    Array.from({ length: 117 }, (_, i) => [`id-${i}`, { seconds: i + 6, updatedAt: i }])
+  );
+  const run = (mod: Record<string, unknown>) => {
+    const observations: unknown[] = [];
+    for (const name of Object.keys(baseStoredPosition)) {
+      if (typeof baseStoredPosition[name] !== "function") observations.push([name, mod[name]]);
+    }
+    const cases: ReadonlyArray<readonly [string, ReadonlyArray<unknown>]> = [
+      ["savePlaybackPosition", ["id", 12]],
+      ["savePlaybackPosition", ["id", 12, undefined]],
+      ["savePlaybackPosition", ["id", 12, 99]],
+      ["savePlaybackPosition", ["id", 12, 99, undefined]],
+      ["savePlaybackPosition", ["id", 12, undefined, 90]],
+      ["savePlaybackPosition", ["id", 12, 99, 90]],
+      ["savePlaybackPosition", ["id", 12, 99, 0]],
+      ["applyPlaybackPositionWrite", ["id", 12, 90]],
+      ["applyPlaybackPositionWrite", ["id", 12, 90, undefined]],
+      ["applyPlaybackPositionWrite", ["id", 12, 90, 99]],
+      ["applyPlaybackPositionWrite", ["id", 1, 90, 99]],
+      ["applyPlaybackPositionWrite", ["id", -1, 90, 99]],
+      ["clearPlaybackPosition", ["id"]],
+      ["readPlaybackPosition", ["id"]],
+      ["loadPlaybackPositions", []],
+      ["parsePlaybackPositions", [null]],
+      ["parsePlaybackPositions", ['{"id":{"seconds":12,"updatedAt":99,"duration":90}}']],
+      ["prunePlaybackPositions", [positions]],
+      ["prunePlaybackPositions", [positions, undefined]],
+      ["prunePlaybackPositions", [positions, 2]],
+      ["planResumeSeek", [30, 29, 120]],
+      ["planResumeSeek", [30, 29, 120, undefined]],
+      ["planResumeSeek", [30, 29, 120, 0.5]],
+      ["isResumablePlaybackPosition", [12, 90]],
+      ["playbackPositionWrite", [12, 90]],
+    ];
+    for (const [name, args] of cases) {
+      localStorage.setItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY, '{"id":{"seconds":20,"updatedAt":10}}');
+      observations.push([
+        name,
+        args.length,
+        call(mod, name, ...args),
+        localStorage.getItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY),
+      ]);
+    }
+    return observations;
+  };
+  try {
+    same(run(portPositionFacade), run(baseStoredPosition));
+    for (const name of Object.keys(baseStoredPosition)) {
+      if (Predicate.isFunction(baseStoredPosition[name])) {
+        assert.equal(
+          Reflect.get(Object(Reflect.get(portPositionFacade, name)), "length"),
+          Reflect.get(Object(baseStoredPosition[name]), "length"),
+          name
+        );
+      }
+    }
+  } finally {
+    Date.now = originalNow;
+    if (saved === null) localStorage.removeItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY);
+    else localStorage.setItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY, saved);
+  }
+});
+
+it("position native dual overloads preserve data-first and curried results", () => {
+  const positions = { id: { seconds: 20, updatedAt: 10 } };
+  for (const duration of [undefined, 0, 0.25, 90]) {
+    const expected = {
+      ...positions,
+      other: duration ? { duration, seconds: 12, updatedAt: 99 } : { seconds: 12, updatedAt: 99 },
+    };
+    same(strictPosition.upsertPlaybackPosition(positions, "other", 12, 99, duration), expected);
+    same(strictPosition.upsertPlaybackPosition("other", 12, 99, duration)(positions), expected);
+    const run = (curried: boolean) => {
+      localStorage.clear();
+      if (curried) strictPosition.savePlaybackPosition(12, 99, duration)("other");
+      else strictPosition.savePlaybackPosition("other", 12, 99, duration);
+      return localStorage.getItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY);
+    };
+    localStorage.clear();
+    call(baseStoredPosition, "savePlaybackPosition", "other", 12, 99, duration);
+    const persisted = localStorage.getItem(strictPosition.PLAYBACK_POSITION_STORAGE_KEY);
+    assert.equal(run(false), persisted);
+    assert.equal(run(true), persisted);
+  }
+  same(
+    strictPosition.upsertPlaybackPosition(positions, "other", 12, 99),
+    strictPosition.upsertPlaybackPosition("other", 12, 99)(positions)
+  );
+  same(strictPosition.upsertPlaybackPosition(positions, "other", 12, 99), {
+    ...positions,
+    other: { seconds: 12, updatedAt: 99 },
+  });
+  for (const curried of [false, true]) {
+    localStorage.clear();
+    if (curried) strictPosition.savePlaybackPosition(12, 99)("other");
+    else strictPosition.savePlaybackPosition("other", 12, 99);
+    same(strictPosition.loadPlaybackPositions(), { other: { seconds: 12, updatedAt: 99 } });
+    localStorage.clear();
+    if (curried) strictPosition.applyPlaybackPositionWrite(12, 90, 99)("other");
+    else strictPosition.applyPlaybackPositionWrite("other", 12, 90, 99);
+    same(strictPosition.loadPlaybackPositions(), { other: { duration: 90, seconds: 12, updatedAt: 99 } });
+  }
+  same(strictPosition.prunePlaybackPositions(positions, 0), strictPosition.prunePlaybackPositions(0)(positions));
+  same(
+    strictPosition.readPlaybackPositionFromMap(positions, "id"),
+    strictPosition.readPlaybackPositionFromMap("id")(positions)
+  );
+  same(
+    strictPosition.withoutPlaybackPosition(positions, "id"),
+    strictPosition.withoutPlaybackPosition("id")(positions)
+  );
+  for (const seconds of [-1, 1, 12, 99]) {
+    same(
+      strictPosition.isResumablePlaybackPosition(seconds, 100),
+      strictPosition.isResumablePlaybackPosition(100)(seconds)
+    );
+    const decision = strictPosition.playbackPositionWrite(seconds, 100);
+    same(decision, strictPosition.playbackPositionWrite(100)(seconds));
+    same(
+      strictPosition.applyPlaybackPositionDecision(positions, "id", decision, 99, 100),
+      strictPosition.applyPlaybackPositionDecision("id", decision, 99, 100)(positions)
+    );
+  }
+  for (const epsilon of [undefined, 0, 0.5, 2]) {
+    same(strictPosition.planResumeSeek(30, 29, 120, epsilon), strictPosition.planResumeSeek(29, 120, epsilon)(30));
+  }
+  localStorage.clear();
+});
+
+it("comparator retains custom intrinsic subclass prototype chains and cycles across realms", () => {
+  for (const intrinsic of [
+    "Uint8Array",
+    "Map",
+    "Set",
+    "Date",
+    "RegExp",
+    "ArrayBuffer",
+    "SharedArrayBuffer",
+    "DataView",
+    "Error",
+  ]) {
+    const source = (inherited: number) => `(() => {
+      class Parent extends ${intrinsic} {}
+      class Items extends Parent {}
+      Object.defineProperty(Parent.prototype, "inherited", { value: ${inherited}, writable: true });
+      Object.defineProperty(Items.prototype, "cycle", { value: Items.prototype });
+      const item = new Items(${intrinsic === "DataView" ? "new ArrayBuffer(4)" : intrinsic === "Date" ? "123" : ""});
+      if (${intrinsic === "Error"}) Object.defineProperty(item, "stack", { value: "fixed stack" });
+      return item;
+    })()`;
+    same(vm.runInNewContext(source(1)), vm.runInNewContext(source(1)));
+    assert.throws(() => same(vm.runInNewContext(source(1)), vm.runInNewContext(source(2))), intrinsic);
+  }
+  for (const intrinsic of ["Uint8Array", "Map", "Set"]) {
+    const source = (inherited: number) => `(() => {
+      class Items extends ${intrinsic} {}
+      Object.defineProperty(Items.prototype, "inherited", { value: ${inherited} });
+      return new Items();
+    })()`;
+    same(vm.runInNewContext(source(1)), vm.runInNewContext(source(1)));
+    assert.throws(() => same(vm.runInNewContext(source(1)), vm.runInNewContext(source(2))), intrinsic);
+  }
+});
+
+it("remaining native dual overloads agree in both calling forms", async () => {
+  const session = {
+    downloadId: "a",
+    started: true,
+    filePath: "/a",
+    isAudio: false,
+    subtitle: null,
+    thumbnail: null,
+    title: "A",
+    playWhenReady: false,
+    seekTo: null,
+  };
+  const input = { downloadId: "b", filePath: "/b", isAudio: true, subtitle: null, thumbnail: null, title: "B" };
+  same(
+    strictPlayback.isTranscriptDetailPath("/downloads/a/transcript", "a"),
+    strictPlayback.isTranscriptDetailPath("a")("/downloads/a/transcript")
+  );
+  same(strictPlayback.playbackSeekPercent(12, 100), strictPlayback.playbackSeekPercent(100)(12));
+  const track = { left: 5, width: 100 };
+  same(
+    strictPlayback.playbackSeekTimeFromClientX(55, track, 120),
+    strictPlayback.playbackSeekTimeFromClientX(track, 120)(55)
+  );
+  same(strictPlayback.shouldKeepPlaybackSession(session, "b"), strictPlayback.shouldKeepPlaybackSession("b")(session));
+  same(strictPlayback.isNowPlayingLibraryItem(session, "a"), strictPlayback.isNowPlayingLibraryItem("a")(session));
+  same(
+    playbackStore.mergeEnsurePlaybackSession(session, input),
+    playbackStore.mergeEnsurePlaybackSession(input)(session)
+  );
+  same(playbackStore.mergeTakePlaybackSession(session, input), playbackStore.mergeTakePlaybackSession(input)(session));
+  same(playbackStore.releaseIdlePlayback(session, "a"), playbackStore.releaseIdlePlayback("a")(session));
+  const clock = { currentTime: 10, duration: 100, playing: false };
+  const nextClock = { ...clock, playing: true };
+  same(
+    playbackStore.shouldPublishPlaybackClock(clock, nextClock),
+    playbackStore.shouldPublishPlaybackClock(nextClock)(clock)
+  );
+  const ids = ["a", "b", "c"];
+  same(strictPlaylist.appendPlaybackPlaylistItem(ids, "d"), strictPlaylist.appendPlaybackPlaylistItem("d")(ids));
+  same(strictPlaylist.promotePlaybackPlaylistItem(ids, "b"), strictPlaylist.promotePlaybackPlaylistItem("b")(ids));
+  same(strictPlaylist.reorderPlaybackPlaylist(ids, "a", "c"), strictPlaylist.reorderPlaybackPlaylist("a", "c")(ids));
+  same(strictPlaylist.resolvePlaylistSkip(ids, "a", 1), strictPlaylist.resolvePlaylistSkip("a", 1)(ids));
+  const playable = (id: string) => id === "c";
+  same(
+    strictPlaylist.resolvePlayablePlaylistSkip(ids, "a", 1, playable),
+    strictPlaylist.resolvePlayablePlaylistSkip("a", 1, playable)(ids)
+  );
+  same(playlistStore.finishPlaybackPlaylistIds(ids, "b"), playlistStore.finishPlaybackPlaylistIds("b")(ids));
+  same(
+    playlistStore.reorderPlaybackPlaylistHead(ids, "a", "c"),
+    playlistStore.reorderPlaybackPlaylistHead("a", "c")(ids)
+  );
+  const progress = { downloadId: "a", currentTime: 12, duration: 100 };
+  same(
+    playlistStore.nextPlaylistPlaybackProgress({}, progress),
+    playlistStore.nextPlaylistPlaybackProgress(progress)({})
+  );
+  const box = { left: 5, top: 10, width: 80, height: 40 };
+  const destination = { left: 50, top: 60, width: 40, height: 80 };
+  same(strictFly.playlistFlyTransform(box, destination), strictFly.playlistFlyTransform(destination)(box));
+  same(
+    strictFly.playlistFlyDestination(box, destination, box),
+    strictFly.playlistFlyDestination(destination, box)(box)
+  );
+  const HashMap = await import("effect/HashMap");
+  const nativeRecords = HashMap.empty<string, strictSource.PlaybackDownloadRecord>();
+  same(
+    strictSource.findDownloadRecordFromMap(nativeRecords, "a"),
+    strictSource.findDownloadRecordFromMap("a")(nativeRecords)
+  );
+  const records: ReadonlyMap<string, strictSource.PlaybackDownloadRecord> = vm.runInNewContext("new Map()");
+  same(strictSource.findDownloadRecord(records, "a"), strictSource.findDownloadRecord("a")(records));
+  const player = await import("../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.js");
+  const seek = (curried: boolean) => {
+    const calls: number[] = [];
+    const media = { currentTime: 0 };
+    const store = { seek: (seconds: number) => calls.push(seconds) };
+    if (curried) player.seekPlayer(media, 12)(store);
+    else player.seekPlayer(store, media, 12);
+    return { calls, media };
+  };
+  same(seek(false), seek(true));
+  const request = { downloadTaskId: null, identity: null, updatedAt: 0 };
+  same(
+    cuesStore.planPlaybackCueSync(cuesStore.EMPTY_PLAYBACK_CUES, request),
+    cuesStore.planPlaybackCueSync(request)(cuesStore.EMPTY_PLAYBACK_CUES)
+  );
+  const token = {
+    downloadTaskId: "a",
+    identity: "a",
+    language: null,
+    requestId: 1,
+    snapshotSourceKind: null,
+    sourceKind: "asr" as const,
+    transcriptId: "t",
+    updatedAt: 1,
+  };
+  same(cuesStore.playbackCueResponseMatches(token, 2, null), cuesStore.playbackCueResponseMatches(2, null)(token));
+  const sync = async (curried: boolean) => {
+    const writes: unknown[] = [];
+    const ports = { getPlaybackCues: async () => null };
+    const previous = { ...cuesStore.EMPTY_PLAYBACK_CUES, downloadTaskId: "a", identity: "a" };
+    const read = () => previous;
+    const write = (next: cuesStore.PlaybackCueState) => {
+      writes.push(next);
+    };
+    if (curried) await cuesStore.runPlaybackCueSync(previous, request, read, write)(ports);
+    else await cuesStore.runPlaybackCueSync(ports, previous, request, read, write);
+    return writes;
+  };
+  same(await sync(false), await sync(true));
 });
