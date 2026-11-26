@@ -429,10 +429,16 @@ const runPlaybackCueSyncImpl = (
   if (inflight === null) {
     return Promise.resolve();
   }
+  const recover = (): void => {
+    const cleared = withoutPlaybackInflight(read(), requestId);
+    if (cleared !== null) {
+      write(cleared);
+    }
+  };
+  // Attach recovery to the original Promise: a fulfillment-only then would delay it one microtask.
   try {
-    return ports
-      .getPlaybackCues(inflight.downloadTaskId)
-      .then((snapshot) => {
+    return ports.getPlaybackCues(inflight.downloadTaskId).then((snapshot) => {
+      try {
         const current = read();
         if (!playbackCueResponseMatches(inflight, current.requestId, snapshot)) {
           const cleared = withoutPlaybackInflight(current, requestId);
@@ -450,18 +456,12 @@ const runPlaybackCueSyncImpl = (
           loaded: true,
           segments: toCueSegments(snapshot.segments),
         });
-      })
-      .catch(() => {
-        const cleared = withoutPlaybackInflight(read(), requestId);
-        if (cleared !== null) {
-          write(cleared);
-        }
-      });
+      } catch {
+        recover();
+      }
+    }, recover);
   } catch {
-    const cleared = withoutPlaybackInflight(read(), requestId);
-    if (cleared !== null) {
-      write(cleared);
-    }
+    recover();
     return Promise.resolve();
   }
 };

@@ -1783,3 +1783,181 @@ it("session take inputs preserve base defaults and numeric allowances", () => {
     same(newStore.get(playbackStore.playbackClockAtom), oldStore.get(basePlaybackStore.playbackClockAtom));
   }
 });
+
+// Only the IPC boundary is supplied; both eras keep their real client and atom orchestration.
+const cueClientModule = async (
+  era: "legacy" | "port",
+  invoke: (channel: string, ...args: unknown[]) => unknown,
+  addition = ""
+) => {
+  const entry =
+    "apps/desktop/src/renderer/src/store/" +
+    (era === "legacy" ? "transcript-playback-cues.ts" : "transcript-playback-cues.clients.ts");
+  const exports =
+    era === "port" ? '\nexport { syncPlaybackCuesAtom, playbackCueStateAtom } from "./transcript-playback-cues";' : "";
+  const mod = loadCjs(
+    await (era === "legacy" ? bundleLegacyComponent : bundlePortComponent)(entry, exports + addition),
+    {
+      window: { electron: { ipcRenderer: { invoke, on: () => () => undefined, removeListener: () => undefined } } },
+    }
+  );
+  if (era === "port") mod.bindPlaybackCueSyncClients();
+  return mod;
+};
+
+const cueClientRequest = (id: string) => ({
+  downloadTaskId: id,
+  identity: id + "\0asr\0\0asr",
+  transcriptId: id,
+  sourceKind: "asr",
+  snapshotSourceKind: "asr",
+  language: null,
+  updatedAt: 1,
+  paused: false,
+});
+
+const cueClientPayload = (id: string) => ({
+  transcriptId: id,
+  sourceKind: "asr",
+  snapshotSourceKind: "asr",
+  language: null,
+  updatedAt: 1,
+  segments: [
+    { id: "s", text: id, startMs: 0, endMs: 1000, sortIndex: 0, confidence: null, speakerId: null, words: ["drop"] },
+  ],
+});
+
+it("production cue rejection retries on the base recovery microtask in the store realm", async () => {
+  const run = async (era: "legacy" | "port") => {
+    const calls: unknown[] = [];
+    const mod = await cueClientModule(
+      era,
+      (channel, ...args) => {
+        calls.push([channel, args]);
+        return rejectFixture();
+      },
+      '\nexport const rejectFixture = () => Promise.reject(new Error("reject"));'
+    );
+    // The fixture is evaluated inside the store sandbox, so await uses its native Promise.
+    const rejectFixture = mod.rejectFixture;
+    const store = createStore();
+    const first = store.set(mod.syncPlaybackCuesAtom, cueClientRequest("d"));
+    assert.deepEqual(calls, [["transcript.getPlaybackCues", ["d"]]], "initial IPC invokes before any await");
+    await Promise.resolve();
+    const beforeRetry = store.get(mod.playbackCueStateAtom);
+    assert.equal(beforeRetry.inflight, null, "rejection clears the token on the first recovery microtask");
+    const second = store.set(mod.syncPlaybackCuesAtom, cueClientRequest("d"));
+    assert.deepEqual(
+      calls,
+      [
+        ["transcript.getPlaybackCues", ["d"]],
+        ["transcript.getPlaybackCues", ["d"]],
+      ],
+      "identical retry invokes before any await"
+    );
+    const issuedByRetry = calls.length;
+    assert.equal(await first, undefined);
+    assert.equal(await second, undefined);
+    const final = store.get(mod.playbackCueStateAtom);
+    assert.equal(final.requestId, 2, "each admitted request increments exactly once");
+    return { calls, beforeRetry, issuedByRetry, final };
+  };
+  same(await run("port"), await run("legacy"));
+});
+
+it("production cue successful payload preserves complete state and loaded deduplication", async () => {
+  const run = async (era: "legacy" | "port") => {
+    const calls: unknown[] = [];
+    const mod = await cueClientModule(era, (channel, ...args) => {
+      calls.push([channel, args]);
+      return Promise.resolve(cueClientPayload("d"));
+    });
+    const store = createStore();
+    const first = store.set(mod.syncPlaybackCuesAtom, cueClientRequest("d"));
+    assert.deepEqual(calls, [["transcript.getPlaybackCues", ["d"]]], "success IPC invokes immediately");
+    const pending = store.get(mod.playbackCueStateAtom);
+    assert.equal(await first, undefined);
+    const loaded = store.get(mod.playbackCueStateAtom);
+    assert.equal(loaded.loaded, true, "matching success marks cues loaded");
+    assert.equal(loaded.requestId, 1, "success does not increment the captured request counter");
+    assert.equal(loaded.inflight, null, "success clears its token");
+    same(loaded.segments, [
+      { confidence: null, endMs: 1000, id: "s", sortIndex: 0, speakerId: null, startMs: 0, text: "d" },
+    ]);
+    const second = store.set(mod.syncPlaybackCuesAtom, cueClientRequest("d"));
+    assert.deepEqual(calls, [["transcript.getPlaybackCues", ["d"]]], "identical loaded request issues no new fetch");
+    assert.equal(await second, undefined);
+    const final = store.get(mod.playbackCueStateAtom);
+    assert.equal(final, loaded, "loaded no-work branch preserves state identity");
+    return { calls, pending, loaded, final };
+  };
+  same(await run("port"), await run("legacy"));
+});
+
+for (const rejectA of [false, true])
+  it(`production cue interleaving preserves newer retry token after late A reject=${rejectA}`, async () => {
+    const run = async (era: "legacy" | "port") => {
+      const calls: unknown[] = [];
+      let failB = true;
+      let resolveA: (value: unknown) => void = () => undefined;
+      let rejectPendingA: (reason: unknown) => void = () => undefined;
+      let resolveB: (value: unknown) => void = () => undefined;
+      const mod = await cueClientModule(era, (channel, ...args) => {
+        calls.push([channel, args]);
+        if (args[0] === "A")
+          return new Promise((resolve, reject) => {
+            resolveA = resolve;
+            rejectPendingA = reject;
+          });
+        if (failB) throw new Error("sync B");
+        return new Promise((resolve) => {
+          resolveB = resolve;
+        });
+      });
+      const store = createStore();
+      const states: unknown[] = [];
+      const a = store.set(mod.syncPlaybackCuesAtom, cueClientRequest("A"));
+      assert.deepEqual(calls, [["transcript.getPlaybackCues", ["A"]]], "A synchronous IPC prefix");
+      states.push(store.get(mod.playbackCueStateAtom));
+      const b = store.set(mod.syncPlaybackCuesAtom, cueClientRequest("B"));
+      assert.deepEqual(
+        calls,
+        [
+          ["transcript.getPlaybackCues", ["A"]],
+          ["transcript.getPlaybackCues", ["B"]],
+        ],
+        "B synchronous IPC prefix"
+      );
+      assert.equal(store.get(mod.playbackCueStateAtom).inflight, null, "sync throw clears B in the calling turn");
+      states.push(store.get(mod.playbackCueStateAtom));
+      assert.equal(await b, undefined, "sync throw resolves the operation");
+      failB = false;
+      const retry = store.set(mod.syncPlaybackCuesAtom, cueClientRequest("B"));
+      assert.deepEqual(
+        calls,
+        [
+          ["transcript.getPlaybackCues", ["A"]],
+          ["transcript.getPlaybackCues", ["B"]],
+          ["transcript.getPlaybackCues", ["B"]],
+        ],
+        "identical B retry invokes immediately"
+      );
+      const owned = store.get(mod.playbackCueStateAtom).inflight;
+      assert.equal(owned.downloadTaskId, "B", "retry owns a live B token");
+      states.push(store.get(mod.playbackCueStateAtom));
+      if (rejectA) rejectPendingA(new Error("late A"));
+      else resolveA(cueClientPayload("A"));
+      assert.equal(await a, undefined);
+      assert.equal(store.get(mod.playbackCueStateAtom).inflight, owned, "late A preserves newer B token");
+      states.push(store.get(mod.playbackCueStateAtom));
+      resolveB(cueClientPayload("B"));
+      assert.equal(await retry, undefined);
+      const final = store.get(mod.playbackCueStateAtom);
+      assert.equal(final.loaded, true, "B resolves normally");
+      assert.equal(final.inflight, null, "B completion clears its token");
+      assert.equal(final.requestId, 3, "A, failed B and retry each increment once");
+      states.push(final);
+      return { calls, states };
+    };
+    same(await run("port"), await run("legacy"));
+  });
