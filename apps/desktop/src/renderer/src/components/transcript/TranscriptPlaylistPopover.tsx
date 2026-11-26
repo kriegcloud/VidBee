@@ -18,13 +18,15 @@ import {
 import { TRANSCRIPT_PLAYLIST_DRAG_TYPE } from '@renderer/lib/transcript-playlist'
 import { setPlaylistFlyTarget } from '@renderer/lib/transcript-playlist-fly'
 import { cn } from '@renderer/lib/utils'
-import { type DownloadRecord, downloadRecordsAtom } from '@renderer/store/downloads'
+import type { DownloadRecord } from '@renderer/store/downloads'
+import { downloadRecordsAtom } from '@renderer/store/downloads'
+import { transcriptMapAtom } from '@renderer/store/transcript-map.atom'
+import type { TranscriptPlaybackSession } from '@renderer/store/transcript-playback'
 import {
   closePlaybackSessionAtom,
   playbackClockAtom,
   playbackControlsAtom,
   playbackSessionAtom,
-  type TranscriptPlaybackSession,
   takePlaybackSessionAtom
 } from '@renderer/store/transcript-playback'
 import {
@@ -33,7 +35,7 @@ import {
   removePlaybackPlaylistItemAtom,
   reorderPlaybackPlaylistAtom
 } from '@renderer/store/transcript-playlist'
-import { type TranscriptSnapshotView, transcriptMapAtom } from '@renderer/store/transcripts'
+import type { TranscriptSnapshotView } from '@renderer/store/transcripts'
 import { useNavigate } from '@tanstack/react-router'
 import { useAtomValue, useSetAtom, useStore } from 'jotai'
 import {
@@ -47,7 +49,8 @@ import {
   Play,
   Trash2
 } from 'lucide-react'
-import { type DragEvent, type ReactNode, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { DragEvent, ReactNode } from 'react'
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
 const PLAYLIST_REORDER_ANIMATION: KeyframeAnimationOptions = {
@@ -56,8 +59,8 @@ const PLAYLIST_REORDER_ANIMATION: KeyframeAnimationOptions = {
 }
 
 interface TranscriptPlaylistRowProps {
-  downloadId: string
   download: DownloadRecord | null
+  downloadId: string
   index: number
   itemCount: number
   nextId: string | null
@@ -323,6 +326,15 @@ function TranscriptPlaylistRow({
 
 /**
  * Open the persisted, sortable playlist from the desktop playback bar.
+ *
+ * **Example** (Bar control)
+ * ```ts
+ * import { TranscriptPlaylistPopover } from "@renderer/components/transcript/TranscriptPlaylistPopover.js";
+ * // <TranscriptPlaylistPopover />
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptPlaylistPopover(): ReactNode {
   const { t } = useTranslation()

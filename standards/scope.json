@@ -5511,6 +5511,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.tsx",
       "package": "vidbee",
       "classification": "pending-port",
@@ -5868,6 +5875,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/RendererTranscriptPlayback.program.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/renderer-download-clients.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6015,6 +6029,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-transcript-playback-cues.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6096,6 +6117,48 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 R4 capture presentation. Share-image layout measurement.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlayback.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaybackPosition.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaybackSource.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlayerFrame.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaylist.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaylistFly.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
       "executable": true
     },
     {
@@ -6778,6 +6841,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/store/transcript-map.atom.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/store/transcript-models.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6788,21 +6858,21 @@
       "file": "apps/desktop/src/renderer/src/store/transcript-playback-cues.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playback.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playlist.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
       "executable": true
     },
     {
@@ -11563,6 +11633,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 R2 download TSX legacy parity specs.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
       "executable": true
     },
     {

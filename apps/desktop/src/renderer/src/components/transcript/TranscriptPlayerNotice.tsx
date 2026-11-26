@@ -12,6 +12,15 @@ interface TranscriptPlayerNoticeProps {
 
 /**
  * Show a full-frame playback status instead of a raw Video.js error dialog.
+ *
+ * **Example** (Prepare failure)
+ * ```ts
+ * import { TranscriptPlayerNotice } from "@renderer/components/transcript/TranscriptPlayerNotice.js";
+ * // <TranscriptPlayerNotice title="Unable to play" />
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptPlayerNotice({
   detail,

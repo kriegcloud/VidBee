@@ -159,7 +159,6 @@
       "apps/desktop/src/shared/types/Desktop.model.ts",
       "apps/desktop/src/shared/types/index.ts",
       "apps/desktop/src/shared/types/ytdlp-kernel.ts",
-
       "apps/desktop/src/shared/Settings.errors.ts",
       "apps/desktop/src/shared/Settings.rpc.ts",
       "apps/desktop/src/shared/Settings.model.ts",
@@ -219,7 +218,6 @@
       "apps/desktop/src/renderer/src/transport/census/Ai.rpc.ts",
       "apps/desktop/test/ElectronLifecycle.entry.ts",
       "apps/desktop/test/ElectronLifecycle.driver.ts",
-
       "!apps/cli/scripts",
       "packages/schema/**",
       "packages/identity/**",
@@ -313,7 +311,28 @@
       "apps/desktop/src/main/lib/ThumbnailCache.layer.ts",
       "apps/desktop/src/main/lib/ThumbnailHttp.driver.ts",
       "apps/desktop/test/files-media-native.spec.ts",
-      "!packages/logger/src/script.mjs"
+      "!packages/logger/src/script.mjs",
+      "apps/desktop/src/renderer/src/lib/TranscriptPlaybackPosition.model.ts",
+      "apps/desktop/src/renderer/src/lib/TranscriptPlaylist.model.ts",
+      "apps/desktop/src/renderer/src/lib/TranscriptPlayback.model.ts",
+      "apps/desktop/src/renderer/src/lib/TranscriptPlaybackSource.model.ts",
+      "apps/desktop/src/renderer/src/lib/TranscriptPlayerFrame.model.ts",
+      "apps/desktop/src/renderer/src/lib/TranscriptPlaylistFly.model.ts",
+      "apps/desktop/src/renderer/src/store/transcript-playback.ts",
+      "apps/desktop/src/renderer/src/store/transcript-playlist.ts",
+      "apps/desktop/src/renderer/src/store/transcript-map.atom.ts",
+      "apps/desktop/src/renderer/src/store/transcript-playback-cues.ts",
+      "apps/desktop/src/renderer/src/store/TranscriptLibrary.model.ts",
+      "apps/desktop/src/renderer/src/store/TranscriptPlaybackViews.model.ts",
+      "apps/desktop/src/renderer/src/hooks/RendererTranscriptPlayback.program.ts",
+      "apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts",
+      "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
+      "apps/desktop/src/renderer/src/hooks/transcript-playback-position.runtime.ts",
+      "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.ts",
+      "apps/desktop/test/renderer-transcript-playback.spec.ts",
+      "apps/desktop/test/renderer-transcript-playback-ui.spec.ts",
+      "apps/desktop/test/renderer-transcript-playback-hooks.spec.ts",
+      "apps/desktop/test/transcript-playback-bundle.ts"
     ]
   },
   "css": {
@@ -479,7 +498,9 @@
             },
             "patterns": [
               {
-                "group": ["uuid/**"],
+                "group": [
+                  "uuid/**"
+                ],
                 "message": "Use the effect/crypto services: SecureRandom.uuidV4, SecureRandom.uuidV7, or Digest for name-based ids. uuid is not a repository dependency."
               }
             ]

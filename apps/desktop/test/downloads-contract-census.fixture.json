@@ -2416,8 +2416,8 @@
       ],
       "renderer": [
         {
-          "path": "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
-          "line": 45,
+          "path": "apps/desktop/src/renderer/src/hooks/transcript-media-player-clients.ts",
+          "line": 20,
           "kind": "invoke"
         },
         {
@@ -2455,23 +2455,8 @@
       ],
       "renderer": [
         {
-          "path": "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
-          "line": 34,
-          "kind": "invoke"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
-          "line": 39,
-          "kind": "invoke"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
-          "line": 62,
-          "kind": "invoke"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
-          "line": 68,
+          "path": "apps/desktop/src/renderer/src/hooks/transcript-media-player-clients.ts",
+          "line": 32,
           "kind": "invoke"
         },
         {
@@ -2510,7 +2495,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/hooks/use-app-icon-playback-menu.ts",
-          "line": 76,
+          "line": 85,
           "kind": "invoke"
         },
         {
@@ -2549,7 +2534,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/hooks/use-app-icon-playback-menu.ts",
-          "line": 164,
+          "line": 173,
           "kind": "subscribe"
         }
       ],

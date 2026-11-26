@@ -84,7 +84,6 @@
   "files": {
     "ignoreUnknown": false,
     "includes": [
-
       "**/*.ts",
       "**/*.tsx",
       "**/*.js",
@@ -271,8 +270,6 @@
       "!**/src/renderer/src/transport/census/Ai.rpc.ts",
       "!**/test/ElectronLifecycle.entry.ts",
       "!**/test/ElectronLifecycle.driver.ts",
-
-
       "!apps/desktop/dist",
       "!apps/desktop/out",
       "!packages/ui/src/components/ui/command-menu.tsx",
@@ -391,7 +388,29 @@
       "!**/test/downloads-contract-census.spec.ts",
       "!**/test/files-media-native.spec.ts",
       "!out",
-      "!build"
+      "!build",
+      "!**/src/renderer/src/lib/TranscriptPlaybackPosition.model.ts",
+      "!**/src/renderer/src/lib/TranscriptPlaylist.model.ts",
+      "!**/src/renderer/src/lib/TranscriptPlayback.model.ts",
+      "!**/src/renderer/src/lib/TranscriptPlaybackSource.model.ts",
+      "!**/src/renderer/src/lib/TranscriptPlayerFrame.model.ts",
+      "!**/src/renderer/src/lib/TranscriptPlaylistFly.model.ts",
+      "!**/src/renderer/src/store/transcript-playback.ts",
+      "!**/src/renderer/src/store/transcript-playlist.ts",
+      "!**/src/renderer/src/store/transcript-playback-cues.ts",
+      "!**/src/renderer/src/store/TranscriptPlaybackViews.model.ts",
+      "!**/src/renderer/src/store/TranscriptLibrary.model.ts",
+      "!**/src/renderer/src/store/transcript-map.atom.ts",
+      "!**/src/renderer/src/hooks/use-transcript-playback-position.ts",
+      "!**/src/renderer/src/hooks/use-transcript-media-player.ts",
+      "!**/src/renderer/src/hooks/transcript-playback-position.runtime.ts",
+      "!**/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.ts",
+      "!**/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.strict.ts",
+      "!**/src/renderer/src/hooks/RendererTranscriptPlayback.program.ts",
+      "!**/test/renderer-transcript-playback.spec.ts",
+      "!**/test/renderer-transcript-playback-ui.spec.ts",
+      "!**/test/renderer-transcript-playback-hooks.spec.ts",
+      "!**/test/transcript-playback-bundle.ts"
     ]
   },
   "vcs": {
