@@ -1,6 +1,7 @@
 import type { TranscriptSegmentView } from '@renderer/store/TranscriptPlaybackViews.model.js'
 import { playbackClockAtom, playbackSessionAtom } from '@renderer/store/transcript-playback'
 import {
+  EMPTY_PLAYBACK_CUES,
   playbackCueBodyKey,
   playbackCueStateAtom,
   syncPlaybackCuesAtom
@@ -9,7 +10,7 @@ import { transcriptMapAtom } from '@renderer/store/transcripts'
 import { atom, useAtomValue, useSetAtom } from 'jotai'
 import { useEffect } from 'react'
 
-const EMPTY_SEGMENTS: TranscriptSegmentView[] = []
+const EMPTY_SEGMENTS: TranscriptSegmentView[] = EMPTY_PLAYBACK_CUES.segments
 
 /** Play/pause only. Clock ticks must not refetch cues. */
 const playbackCuePausedAtom = atom((get) => {

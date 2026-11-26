@@ -1,14 +1,17 @@
 import { isNativelyPlayableAudio } from "@shared/utils/native-playable";
+import * as S from "effect/Schema";
 import { useCallback, useEffect, useState } from "react";
 import type { TranscriptMediaPlayerPorts, TranscriptMediaPrepareResult } from "./RendererTranscriptPlayback.program";
 
-interface UseTranscriptMediaPlayerInput {
-  filePath: string | null;
-}
+const MediaPlayerInput = S.Struct({ filePath: S.NullOr(S.String).pipe(S.mutableKey) });
+type UseTranscriptMediaPlayerInput = typeof MediaPlayerInput.Type;
 
-interface UseTranscriptMediaPlayerResult {
-  error: string | null;
-  playablePath: string | null;
+const MediaPlayerState = S.Struct({
+  error: S.NullOr(S.String).pipe(S.mutableKey),
+  playablePath: S.NullOr(S.String).pipe(S.mutableKey),
+});
+type MediaPlayerStateData = typeof MediaPlayerState.Type;
+interface UseTranscriptMediaPlayerResult extends MediaPlayerStateData {
   retry: () => void;
 }
 

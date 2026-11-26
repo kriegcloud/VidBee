@@ -1,4 +1,5 @@
 import { dual } from "effect/Function";
+import * as S from "effect/Schema";
 
 const readField = (value: unknown, key: string): unknown => {
   if (value === null || value === undefined) {
@@ -23,6 +24,11 @@ const seekPlayerBody = (
     media.currentTime = seconds;
   }
 };
+
+// Model all in-process numbers without adding runtime validation.
+const PlaybackNumber = S.declare((value: unknown): value is number => typeof value === "number");
+
+const PlayerClockSchema = S.Struct({ currentTime: PlaybackNumber, duration: PlaybackNumber });
 
 /**
  * Seek through the Video.js store and the media element.
@@ -54,7 +60,7 @@ export const seekPlayer: {
  * @category utilities
  * @since 0.0.0
  */
-export const readPlayerClock = (state: unknown): { readonly currentTime: number; readonly duration: number } => {
+export const readPlayerClock = (state: unknown): typeof PlayerClockSchema.Type => {
   const clock = {
     get currentTime(): unknown {
       return readField(state, "currentTime");

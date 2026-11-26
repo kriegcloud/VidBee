@@ -6,6 +6,7 @@ import {
   readPlaybackPosition,
 } from "@renderer/lib/TranscriptPlaybackPosition.model.js";
 import { dual } from "effect/Function";
+import * as S from "effect/Schema";
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { transcriptPlaybackPositionRuntime } from "./transcript-playback-position.runtime";
 
@@ -17,11 +18,14 @@ const applyPlaybackPositionWrite = (downloadId: string, currentTime: number, dur
   applyPlaybackPositionWriteModel(downloadId, currentTime, duration, runtime.nowMillis());
 };
 
-interface UseTranscriptPlaybackPositionResult {
+const PositionResultData = S.Struct({
+  startAt: S.declare((value: unknown): value is number => typeof value === "number").pipe(S.mutableKey),
+});
+type PositionResultDataType = typeof PositionResultData.Type;
+interface UseTranscriptPlaybackPositionResult extends PositionResultDataType {
   getStartAt: () => number;
   persistTime: (currentTime: number, duration: number) => void;
   restartPlayback: () => void;
-  startAt: number;
 }
 
 /**

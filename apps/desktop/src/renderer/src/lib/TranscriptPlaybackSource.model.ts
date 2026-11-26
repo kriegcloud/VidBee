@@ -1,6 +1,39 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { dual } from "effect/Function";
 import * as HashMap from "effect/HashMap";
+import * as S from "effect/Schema";
+
+const EnsurePlaybackSessionInputSchema = S.Struct({
+  downloadId: S.String,
+  filePath: S.NullOr(S.String),
+  isAudio: S.Boolean,
+  subtitle: S.NullOr(S.String),
+  thumbnail: S.NullOr(S.String),
+  title: S.String,
+});
+const PlaybackDownloadRecordSchema = S.Struct({
+  channel: S.String.pipe(S.NullOr, S.optionalKey),
+  downloadPath: S.String.pipe(S.NullOr, S.optionalKey),
+  filePath: S.String.pipe(S.NullOr, S.optionalKey),
+  id: S.String,
+  savedFileName: S.String.pipe(S.NullOr, S.optionalKey),
+  taskKind: S.optionalKey(S.String),
+  title: S.String.pipe(S.NullOr, S.optionalKey),
+  type: S.optionalKey(S.String),
+  uploader: S.String.pipe(S.NullOr, S.optionalKey),
+});
+const PlaybackTranscriptSnapshotSchema = S.Struct({
+  sourceFilePath: S.String.pipe(S.NullOr, S.optionalKey),
+  title: S.String.pipe(S.NullOr, S.optionalKey),
+});
+
+const ClassifySourceInput = S.Struct({
+  filePath: S.String.pipe(S.NullOr, S.optionalKey),
+  savedFileName: S.String.pipe(S.NullOr, S.optionalKey),
+  type: S.String.pipe(S.NullOr, S.optionalKey),
+  url: S.String.pipe(S.NullOr, S.optionalKey),
+});
+
 /**
  * Shared `sourceMediaKind` contract (facade wires `apps/desktop/src/shared/source-media-kind.ts`).
  *
@@ -32,12 +65,7 @@ export type SourceMediaKind = typeof SourceMediaKind.Encoded;
  * @category models
  * @since 0.0.0
  */
-export type ClassifySourceMediaKind = (input: {
-  readonly filePath?: string | null;
-  readonly savedFileName?: string | null;
-  readonly type?: string | null;
-  readonly url?: string | null;
-}) => SourceMediaKind;
+export type ClassifySourceMediaKind = (input: typeof ClassifySourceInput.Type) => SourceMediaKind;
 
 /**
  * Input required to ensure or replace a transcript playback session.
@@ -45,14 +73,7 @@ export type ClassifySourceMediaKind = (input: {
  * @category models
  * @since 0.0.0
  */
-export interface EnsurePlaybackSessionInput {
-  readonly downloadId: string;
-  readonly filePath: string | null;
-  readonly isAudio: boolean;
-  readonly subtitle: string | null;
-  readonly thumbnail: string | null;
-  readonly title: string;
-}
+export type EnsurePlaybackSessionInput = typeof EnsurePlaybackSessionInputSchema.Type;
 
 /**
  * Minimal download record fields needed for playback source resolution.
@@ -60,17 +81,7 @@ export interface EnsurePlaybackSessionInput {
  * @category models
  * @since 0.0.0
  */
-export interface PlaybackDownloadRecord {
-  readonly channel?: string | null;
-  readonly downloadPath?: string | null;
-  readonly filePath?: string | null;
-  readonly id: string;
-  readonly savedFileName?: string | null;
-  readonly taskKind?: string;
-  readonly title?: string | null;
-  readonly type?: string;
-  readonly uploader?: string | null;
-}
+export type PlaybackDownloadRecord = typeof PlaybackDownloadRecordSchema.Type;
 
 /**
  * Snapshot fields consumed when building playback input.
@@ -78,9 +89,28 @@ export interface PlaybackDownloadRecord {
  * @category models
  * @since 0.0.0
  */
-export interface PlaybackTranscriptSnapshot {
-  readonly sourceFilePath?: string | null;
-  readonly title?: string | null;
+export type PlaybackTranscriptSnapshot = typeof PlaybackTranscriptSnapshotSchema.Type;
+
+const SourceBuildData = S.Struct({
+  cachedThumbnail: S.String.pipe(S.NullOr, S.optionalKey),
+  download: S.NullOr(PlaybackDownloadRecordSchema),
+  downloadId: S.String,
+  fallbackTitle: S.String,
+  snapshot: S.NullOr(PlaybackTranscriptSnapshotSchema),
+});
+type SourceBuildDataType = typeof SourceBuildData.Type;
+interface SourceBuildInput extends SourceBuildDataType {
+  readonly classifyMediaKind: ClassifySourceMediaKind;
+}
+const SourceRestoreData = S.Struct({
+  downloadIds: S.Array(S.String),
+  fallbackTitle: S.String,
+  records: S.ReadonlyMap(S.String, PlaybackDownloadRecordSchema),
+  snapshots: S.Record(S.String, PlaybackTranscriptSnapshotSchema.pipe(S.NullOr, S.UndefinedOr)),
+});
+type SourceRestoreDataType = typeof SourceRestoreData.Type;
+interface SourceRestoreInput extends SourceRestoreDataType {
+  readonly classifyMediaKind: ClassifySourceMediaKind;
 }
 
 const isNonEmptyString = (value: string | null | undefined): value is string =>
@@ -177,14 +207,7 @@ const resolvePlaybackFilePath = (
  * @category utilities
  * @since 0.0.0
  */
-export const buildTranscriptPlaybackInput = (input: {
-  readonly cachedThumbnail?: string | null;
-  readonly classifyMediaKind: ClassifySourceMediaKind;
-  readonly download: PlaybackDownloadRecord | null;
-  readonly downloadId: string;
-  readonly fallbackTitle: string;
-  readonly snapshot: PlaybackTranscriptSnapshot | null;
-}): EnsurePlaybackSessionInput => {
+export const buildTranscriptPlaybackInput = (input: SourceBuildInput): EnsurePlaybackSessionInput => {
   const { cachedThumbnail, download, downloadId, fallbackTitle, snapshot } = input;
   const filePath = resolvePlaybackFilePath(download, snapshot);
   const isAudio =
@@ -216,13 +239,7 @@ export const buildTranscriptPlaybackInput = (input: {
  * @category utilities
  * @since 0.0.0
  */
-export const resolveRestoredPlaybackInput = (input: {
-  readonly classifyMediaKind: ClassifySourceMediaKind;
-  readonly downloadIds: readonly string[];
-  readonly fallbackTitle: string;
-  readonly records: ReadonlyMap<string, PlaybackDownloadRecord>;
-  readonly snapshots: Readonly<Record<string, PlaybackTranscriptSnapshot | null | undefined>>;
-}): EnsurePlaybackSessionInput | null => {
+export const resolveRestoredPlaybackInput = (input: SourceRestoreInput): EnsurePlaybackSessionInput | null => {
   for (const downloadId of input.downloadIds) {
     const playbackInput = buildTranscriptPlaybackInput({
       classifyMediaKind: input.classifyMediaKind,

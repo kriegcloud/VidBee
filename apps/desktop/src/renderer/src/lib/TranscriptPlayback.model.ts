@@ -1,7 +1,27 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { dual } from "effect/Function";
+import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { DEFAULT_VIDEO_ASPECT_RATIO } from "./TranscriptPlayerFrame.model.js";
+
+// Model all in-process numbers without adding runtime validation.
+const PlaybackNumber = S.declare((value: unknown): value is number => typeof value === "number");
+
+const PreviousInputSchema = S.Struct({ currentTime: PlaybackNumber, previousId: S.NullOr(S.String) });
+const SeekTrackSchema = S.Struct({ left: PlaybackNumber, width: PlaybackNumber });
+const CoverRatioInputSchema = S.Struct({
+  imageRatio: S.NullOr(PlaybackNumber).pipe(S.optionalKey),
+  isAudio: S.Boolean,
+  videoRatio: S.NullOr(PlaybackNumber).pipe(S.optionalKey),
+});
+const StartedSessionSchema = S.Struct({ downloadId: S.String, started: S.Boolean });
+const BarVisibilityInputSchema = S.Struct({
+  downloadId: S.NullOr(S.String),
+  pathname: S.String,
+  playlistCount: PlaybackNumber,
+  started: S.Boolean,
+});
+const BarLayoutInputSchema = S.Struct({ collapsed: S.Boolean, visible: S.Boolean });
 
 /**
  * Expanded now-playing bar height in CSS pixels.
@@ -156,10 +176,7 @@ const normalizePlaybackPathname = (pathname: string): string => {
  * @category utilities
  * @since 0.0.0
  */
-export const resolvePlaybackPreviousCommand = (input: {
-  readonly currentTime: number;
-  readonly previousId: string | null;
-}): PlaybackPreviousCommand => {
+export const resolvePlaybackPreviousCommand = (input: typeof PreviousInputSchema.Type): PlaybackPreviousCommand => {
   if (input.currentTime > PLAYBACK_PREVIOUS_RESTART_SECONDS) {
     return "seek-start";
   }
@@ -268,7 +285,7 @@ export const playbackSeekPercent: {
 
 const playbackSeekTimeFromClientXBody = (
   clientX: number,
-  track: { readonly left: number; readonly width: number },
+  track: typeof SeekTrackSchema.Type,
   duration: number
 ): number => {
   if (!(Number.isFinite(clientX) && Number.isFinite(duration) && duration > 0)) {
@@ -295,8 +312,8 @@ const playbackSeekTimeFromClientXBody = (
  * @since 0.0.0
  */
 export const playbackSeekTimeFromClientX: {
-  (track: { readonly left: number; readonly width: number }, duration: number): (clientX: number) => number;
-  (clientX: number, track: { readonly left: number; readonly width: number }, duration: number): number;
+  (track: typeof SeekTrackSchema.Type, duration: number): (clientX: number) => number;
+  (clientX: number, track: typeof SeekTrackSchema.Type, duration: number): number;
 } = dual(3, playbackSeekTimeFromClientXBody);
 
 /**
@@ -312,11 +329,7 @@ export const playbackSeekTimeFromClientX: {
  * @category utilities
  * @since 0.0.0
  */
-export const playbackBarCoverRatio = (input: {
-  readonly imageRatio?: number | null;
-  readonly isAudio: boolean;
-  readonly videoRatio?: number | null;
-}): number => {
+export const playbackBarCoverRatio = (input: typeof CoverRatioInputSchema.Type): number => {
   const image =
     typeof input.imageRatio === "number" && Number.isFinite(input.imageRatio) && input.imageRatio > 0
       ? input.imageRatio
@@ -345,17 +358,14 @@ export const playbackBarCoverRatio = (input: {
  * @since 0.0.0
  */
 export const shouldKeepPlaybackSession: {
-  (nextDownloadId: string): (current: { readonly downloadId: string; readonly started: boolean } | null) => boolean;
-  (current: { readonly downloadId: string; readonly started: boolean } | null, nextDownloadId: string): boolean;
-} = dual(
-  2,
-  (current: { readonly downloadId: string; readonly started: boolean } | null, nextDownloadId: string): boolean => {
-    if (current === null || current.started !== true) {
-      return false;
-    }
-    return current.downloadId !== nextDownloadId;
+  (nextDownloadId: string): (current: typeof StartedSessionSchema.Type | null) => boolean;
+  (current: typeof StartedSessionSchema.Type | null, nextDownloadId: string): boolean;
+} = dual(2, (current: typeof StartedSessionSchema.Type | null, nextDownloadId: string): boolean => {
+  if (current === null || current.started !== true) {
+    return false;
   }
-);
+  return current.downloadId !== nextDownloadId;
+});
 
 /**
  * Show the now-playing bar only on Home and transcript detail pages after playback starts.
@@ -370,12 +380,7 @@ export const shouldKeepPlaybackSession: {
  * @category utilities
  * @since 0.0.0
  */
-export const shouldShowPlaybackBar = (input: {
-  readonly downloadId: string | null;
-  readonly pathname: string;
-  readonly playlistCount: number;
-  readonly started: boolean;
-}): boolean =>
+export const shouldShowPlaybackBar = (input: typeof BarVisibilityInputSchema.Type): boolean =>
   Boolean(
     (normalizePlaybackPathname(input.pathname) === "/" || isTranscriptDetailPathname(input.pathname)) &&
       input.started === true &&
@@ -412,10 +417,7 @@ export const shouldCollapsePlaybackBar = (pathname: string): boolean => isTransc
  * @category utilities
  * @since 0.0.0
  */
-export const playbackBarReservedHeightPx = (input: {
-  readonly collapsed: boolean;
-  readonly visible: boolean;
-}): number => {
+export const playbackBarReservedHeightPx = (input: typeof BarLayoutInputSchema.Type): number => {
   if (!input.visible) {
     return 0;
   }
@@ -436,14 +438,11 @@ export const playbackBarReservedHeightPx = (input: {
  * @since 0.0.0
  */
 export const isNowPlayingLibraryItem: {
-  (downloadId: string): (session: { readonly downloadId: string; readonly started: boolean } | null) => boolean;
-  (session: { readonly downloadId: string; readonly started: boolean } | null, downloadId: string): boolean;
-} = dual(
-  2,
-  (session: { readonly downloadId: string; readonly started: boolean } | null, downloadId: string): boolean => {
-    if (session === null || session.started !== true || downloadId.length === 0) {
-      return false;
-    }
-    return session.downloadId === downloadId;
+  (downloadId: string): (session: typeof StartedSessionSchema.Type | null) => boolean;
+  (session: typeof StartedSessionSchema.Type | null, downloadId: string): boolean;
+} = dual(2, (session: typeof StartedSessionSchema.Type | null, downloadId: string): boolean => {
+  if (session === null || session.started !== true || downloadId.length === 0) {
+    return false;
   }
-);
+  return session.downloadId === downloadId;
+});

@@ -1,8 +1,61 @@
 import { DEFAULT_PLAYBACK_RATE, shouldKeepPlaybackSession } from "@renderer/lib/TranscriptPlayback.model.js";
 import { activatePlaybackPlaylistItemAtom, playlistPlaybackProgressAtom } from "@renderer/store/transcript-playlist";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { dual } from "effect/Function";
+import * as S from "effect/Schema";
 import { atom } from "jotai";
 import type { Setter } from "jotai";
+
+// In-process metadata permits all JavaScript numbers, including NaN and infinities.
+// These schemas model types only; callers are neither decoded nor cloned.
+const PlaybackNumber = S.declare((value: unknown): value is number => typeof value === "number");
+
+const EnsurePlaybackSessionInputSchema = S.Struct({
+  downloadId: S.String,
+  filePath: S.NullOr(S.String),
+  isAudio: S.Boolean,
+  subtitle: S.NullOr(S.String),
+  thumbnail: S.NullOr(S.String),
+  title: S.String,
+});
+const TranscriptPlaybackSessionSchema = S.Struct({
+  downloadId: S.String,
+  filePath: S.NullOr(S.String),
+  isAudio: S.Boolean,
+  playWhenReady: S.Boolean,
+  seekTo: S.NullOr(PlaybackNumber),
+  started: S.Boolean,
+  subtitle: S.NullOr(S.String),
+  thumbnail: S.NullOr(S.String),
+  title: S.String,
+});
+const TranscriptPlaybackClockSchema = S.Struct({
+  currentTime: PlaybackNumber,
+  duration: PlaybackNumber,
+  playing: S.Boolean,
+});
+const TranscriptPlaybackPresentationSchema = S.Struct({
+  currentSpeakerName: S.NullOr(S.String),
+  currentSpeakerSortIndex: S.NullOr(PlaybackNumber),
+});
+const TranscriptPlaybackVolumeSchema = S.Struct({
+  muted: S.Boolean,
+  volume: PlaybackNumber,
+});
+const TakePlaybackSessionInputSchema = S.Struct({
+  ...EnsurePlaybackSessionInputSchema.fields,
+  seekTo: PlaybackNumber.pipe(S.NullOr, S.optionalKey),
+});
+
+const PlaybackSlotIdSchema = LiteralKit(["bar", "page"]);
+const PlaybackSlotElement = S.declare((value: unknown): value is HTMLElement => {
+  const elementConstructor = Reflect.get(globalThis, "HTMLElement");
+  return typeof elementConstructor === "function" && value instanceof elementConstructor;
+});
+const PlaybackSlotsSchema = S.Struct({
+  bar: PlaybackSlotElement.pipe(S.NullOr, S.mutableKey),
+  page: PlaybackSlotElement.pipe(S.NullOr, S.mutableKey),
+});
 
 /**
  * DOM slot ids that may host the floating playback bar.
@@ -10,7 +63,7 @@ import type { Setter } from "jotai";
  * @category models
  * @since 0.0.0
  */
-export type PlaybackSlotId = "bar" | "page";
+export type PlaybackSlotId = typeof PlaybackSlotIdSchema.Type;
 
 /**
  * Active transcript playback session owned by the renderer store.
@@ -18,17 +71,7 @@ export type PlaybackSlotId = "bar" | "page";
  * @category models
  * @since 0.0.0
  */
-export interface TranscriptPlaybackSession {
-  readonly downloadId: string;
-  readonly filePath: string | null;
-  readonly isAudio: boolean;
-  readonly playWhenReady: boolean;
-  readonly seekTo: number | null;
-  readonly started: boolean;
-  readonly subtitle: string | null;
-  readonly thumbnail: string | null;
-  readonly title: string;
-}
+export type TranscriptPlaybackSession = typeof TranscriptPlaybackSessionSchema.Type;
 
 /**
  * Published playback clock snapshot for subscribers.
@@ -36,11 +79,7 @@ export interface TranscriptPlaybackSession {
  * @category models
  * @since 0.0.0
  */
-export interface TranscriptPlaybackClock {
-  readonly currentTime: number;
-  readonly duration: number;
-  readonly playing: boolean;
-}
+export type TranscriptPlaybackClock = typeof TranscriptPlaybackClockSchema.Type;
 
 /**
  * Speaker label shown during playback.
@@ -48,10 +87,7 @@ export interface TranscriptPlaybackClock {
  * @category models
  * @since 0.0.0
  */
-export interface TranscriptPlaybackPresentation {
-  readonly currentSpeakerName: string | null;
-  readonly currentSpeakerSortIndex: number | null;
-}
+export type TranscriptPlaybackPresentation = typeof TranscriptPlaybackPresentationSchema.Type;
 
 /**
  * Persisted volume and mute state for the global player.
@@ -59,10 +95,7 @@ export interface TranscriptPlaybackPresentation {
  * @category models
  * @since 0.0.0
  */
-export interface TranscriptPlaybackVolume {
-  readonly muted: boolean;
-  readonly volume: number;
-}
+export type TranscriptPlaybackVolume = typeof TranscriptPlaybackVolumeSchema.Type;
 
 /**
  * Imperative media controls registered by the playback host.
@@ -86,14 +119,7 @@ export interface TranscriptPlayerControls {
  * @category models
  * @since 0.0.0
  */
-export interface EnsurePlaybackSessionInput {
-  readonly downloadId: string;
-  readonly filePath: string | null;
-  readonly isAudio: boolean;
-  readonly subtitle: string | null;
-  readonly thumbnail: string | null;
-  readonly title: string;
-}
+export type EnsurePlaybackSessionInput = typeof EnsurePlaybackSessionInputSchema.Type;
 
 /**
  * Input used when the user explicitly starts playback.
@@ -101,9 +127,7 @@ export interface EnsurePlaybackSessionInput {
  * @category models
  * @since 0.0.0
  */
-export interface TakePlaybackSessionInput extends EnsurePlaybackSessionInput {
-  readonly seekTo?: number | null;
-}
+export type TakePlaybackSessionInput = typeof TakePlaybackSessionInputSchema.Type;
 
 /**
  * Default clock emitted before any media reports timing.
@@ -510,7 +534,7 @@ export const playbackControlsAtom = atom<TranscriptPlayerControls | null>(null);
  * @category state
  * @since 0.0.0
  */
-export const playbackSlotsAtom = atom<{ bar: HTMLElement | null; page: HTMLElement | null }>({
+export const playbackSlotsAtom = atom<typeof PlaybackSlotsSchema.Type>({
   bar: null,
   page: null,
 });

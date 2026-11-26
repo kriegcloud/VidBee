@@ -54,7 +54,15 @@ import { bindPlaybackCueSyncClients } from "../src/renderer/src/store/transcript
 import * as cuesStore from "../src/renderer/src/store/transcript-playback-cues.js";
 import { playbackCueSyncPorts } from "../src/renderer/src/store/transcript-playback-cues.js";
 import * as playlistStore from "../src/renderer/src/store/transcript-playlist.js";
-import { bundleBase, loadBaseEntry, loadBaseVideoJsReaders, loadCjs, same } from "./transcript-playback-bundle.js";
+import {
+  bundleBase,
+  bundleLegacyComponent,
+  bundlePortComponent,
+  loadBaseEntry,
+  loadBaseVideoJsReaders,
+  loadCjs,
+  same,
+} from "./transcript-playback-bundle.js";
 import type { TranscriptPlaybackSnapshotView } from "../src/renderer/src/store/TranscriptPlaybackViews.model.js";
 
 let basePosition: Record<string, unknown>;
@@ -1553,7 +1561,11 @@ it("all 22 base builders load despite throwing desktop and workspace disk marker
     encoding: "utf8",
     timeout: 120_000,
   });
-  assert.equal(result.status, 0, `disk-marker base-builder probe failed:\n${result.stdout}\n${result.stderr}`);
+  assert.equal(
+    result.status,
+    0,
+    `disk-marker base-builder probe failed (status=${result.status}, signal=${result.signal}, error=${result.error?.message}):\n${result.stdout}\n${result.stderr}`
+  );
   assert.ok(result.stdout.includes("22/22 base builders loaded with disk markers"));
 }, 130_000);
 
@@ -1620,4 +1632,154 @@ it("comparator closed domain rejects reassigned constructors integrity loss and 
   );
   assert.throws(() => same(Object.create(Map.prototype), Object.create(Map.prototype)), /Unsupported intrinsic/);
   same([Number.NaN, -0, 1n, undefined, null], [Number.NaN, -0, 1n, undefined, null]);
+});
+
+it("comparator reads intrinsic expression flags despite equal own shadows", () => {
+  assert.throws(() => same(/a/g, /a/), assert.AssertionError);
+  for (const flag of [
+    "hasIndices",
+    "global",
+    "ignoreCase",
+    "multiline",
+    "dotAll",
+    "unicode",
+    "unicodeSets",
+    "sticky",
+  ]) {
+    const letter = {
+      hasIndices: "d",
+      global: "g",
+      ignoreCase: "i",
+      multiline: "m",
+      dotAll: "s",
+      unicode: "u",
+      unicodeSets: "v",
+      sticky: "y",
+    }[flag];
+    const a = new RegExp("a", letter);
+    const b = /a/;
+    for (const value of [a, b]) Object.defineProperty(value, flag, { value: false });
+    assert.equal(Object.getOwnPropertyDescriptor(RegExp.prototype, flag)?.get?.call(a), true);
+    assert.equal(Object.getOwnPropertyDescriptor(RegExp.prototype, flag)?.get?.call(b), false);
+    assert.throws(() => same(a, b), assert.AssertionError, flag);
+  }
+});
+
+it("comparator reads buffer and view slots without invoking own accessors", () => {
+  for (const make of [
+    () => function fixture() {},
+    () => new ArrayBuffer(4),
+    () => new SharedArrayBuffer(4),
+    () => new Uint8Array([1, 2]),
+    () => new DataView(new ArrayBuffer(4)),
+    () => new Date(42),
+    () =>
+      Object.defineProperty(new Error("original"), "stack", {
+        value: "fixture stack",
+        configurable: true,
+        writable: true,
+      }),
+  ]) {
+    const a = make();
+    const b = make();
+    for (const value of [a, b]) {
+      // Materialize engine-lazy stack data before installing throwing Error fields.
+      Object.getOwnPropertyDescriptor(value, "stack");
+      for (const key of [
+        "buffer",
+        "byteOffset",
+        "byteLength",
+        "maxByteLength",
+        "resizable",
+        "growable",
+        "valueOf",
+        "name",
+        "message",
+      ]) {
+        Object.defineProperty(value, key, {
+          configurable: true,
+          get() {
+            throw new Error("override must not run");
+          },
+        });
+      }
+    }
+    same(a, b);
+  }
+  const a = new Uint8Array([1, 2]);
+  const b = new Uint8Array([1, 3]);
+  for (const value of [a, b]) Object.defineProperty(value, "buffer", { value: null });
+  assert.throws(() => same(a, b), assert.AssertionError);
+});
+
+for (const synchronous of [false, true])
+  it(`production cue client failures and identical retries match base sync=${synchronous}`, async () => {
+    const run = async (era: "legacy" | "port") => {
+      const calls: unknown[] = [];
+      let failing = true;
+      const ipcRenderer = {
+        invoke: (channel: string, ...args: unknown[]) => {
+          calls.push([channel, args]);
+          if (!failing) return Promise.resolve(null);
+          if (synchronous) throw new Error("invoke failed");
+          return Promise.reject(new Error("invoke failed"));
+        },
+        on: () => () => undefined,
+        removeListener: () => undefined,
+      };
+      const mod = loadCjs(
+        await (era === "legacy" ? bundleLegacyComponent : bundlePortComponent)(
+          "apps/desktop/src/renderer/src/store/" +
+            (era === "legacy" ? "transcript-playback-cues.ts" : "transcript-playback-cues.clients.ts"),
+          era === "port"
+            ? '\nexport { syncPlaybackCuesAtom, playbackCueStateAtom } from "./transcript-playback-cues";'
+            : ""
+        ),
+        { window: { electron: { ipcRenderer } } }
+      );
+      if (era === "port") mod.bindPlaybackCueSyncClients();
+      const store = createStore();
+      const request = {
+        downloadTaskId: "d",
+        identity: "t\0asr\0\0asr",
+        transcriptId: "t",
+        sourceKind: "asr",
+        snapshotSourceKind: "asr",
+        language: null,
+        updatedAt: 1,
+        paused: false,
+      };
+      const states: unknown[] = [];
+      for (let attempt = 0; attempt < 3; attempt++) {
+        failing = attempt < 2;
+        const completion = store.set(mod.syncPlaybackCuesAtom, request);
+        assert.equal(typeof completion.then, "function", "sync atom retains Promise<void> contract");
+        assert.equal(await completion, undefined, "both failure forms resolve");
+        const state = store.get(mod.playbackCueStateAtom);
+        assert.equal(state.inflight, null, "failure clears its owned token");
+        states.push(state);
+        assert.equal(calls.length, attempt + 1, "identical request retries after failure");
+      }
+      return { calls, states };
+    };
+    same(await run("port"), await run("legacy"));
+  });
+
+it("session take inputs preserve base defaults and numeric allowances", () => {
+  const baseInput = { downloadId: "d", filePath: null, isAudio: false, subtitle: null, thumbnail: null, title: "T" };
+  for (const input of [
+    baseInput,
+    { ...baseInput, seekTo: null },
+    { ...baseInput, seekTo: 0 },
+    { ...baseInput, seekTo: 7 },
+    { ...baseInput, seekTo: Number.NaN },
+    { ...baseInput, seekTo: Number.POSITIVE_INFINITY },
+  ]) {
+    const oldStore = createStore();
+    const newStore = createStore();
+    oldStore.set(basePlaybackStore.takePlaybackSessionAtom, input);
+    newStore.set(playbackStore.takePlaybackSessionAtom, input);
+    same(newStore.get(playbackStore.playbackSessionAtom), oldStore.get(basePlaybackStore.playbackSessionAtom));
+    same(newStore.get(playbackStore.playbackClockAtom), oldStore.get(basePlaybackStore.playbackClockAtom));
+  }
 });

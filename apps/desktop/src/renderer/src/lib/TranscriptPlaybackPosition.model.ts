@@ -7,6 +7,18 @@ import * as O from "effect/Option";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
 
+// In-process metadata permits all JavaScript numbers, including NaN and infinities.
+// These schemas model types only; callers are neither decoded nor cloned.
+const PlaybackNumber = S.declare((value: unknown): value is number => typeof value === "number");
+
+const PlaybackPositionDataSchema = S.Struct({
+  duration: S.optionalKey(PlaybackNumber),
+  seconds: PlaybackNumber,
+  updatedAt: PlaybackNumber,
+});
+const PlaybackPositionsDataSchema = S.Record(S.String, PlaybackPositionDataSchema);
+const ResumeSeekPlanSchema = LiteralKit(["done", "seek", "skip", "wait"]);
+
 /**
  * Storage key for per-download resume points.
  *
@@ -103,11 +115,7 @@ export const MAX_STORED_PLAYBACK_POSITIONS = 100;
  * @category models
  * @since 0.0.0
  */
-export interface PlaybackPositionEntry {
-  readonly duration?: number;
-  readonly seconds: number;
-  readonly updatedAt: number;
-}
+export type PlaybackPositionEntry = typeof PlaybackPositionDataSchema.Type;
 
 /**
  * Map of download id to the last remembered playback position.
@@ -115,7 +123,7 @@ export interface PlaybackPositionEntry {
  * @category models
  * @since 0.0.0
  */
-export type PlaybackPositions = Readonly<Record<string, PlaybackPositionEntry>>;
+export type PlaybackPositions = typeof PlaybackPositionsDataSchema.Type;
 
 /**
  * Decisions for storing a clock sample.
@@ -167,7 +175,7 @@ export type PlaybackPositionWrite = typeof PlaybackPositionWriteSchema.Type;
  * @category models
  * @since 0.0.0
  */
-export type ResumeSeekPlan = "done" | "seek" | "skip" | "wait";
+export type ResumeSeekPlan = typeof ResumeSeekPlanSchema.Type;
 
 const finitePositive = (value: number): boolean => Number.isFinite(value) && value > 0;
 

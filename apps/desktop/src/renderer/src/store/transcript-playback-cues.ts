@@ -84,6 +84,8 @@ const CueRequest = S.Struct({
   updatedAt: PlaybackNumber,
 });
 
+const CuePlan = S.Struct({ fetch: S.Boolean, keep: S.Boolean, next: CueState });
+
 /**
  * In-flight cue fetch token used to ignore stale responses.
  *
@@ -231,17 +233,8 @@ const isEmptyIdentity = (value: string | null | undefined): boolean =>
  * @since 0.0.0
  */
 export const planPlaybackCueSync: {
-  (
-    request: PlaybackCueRequest
-  ): (previous: PlaybackCueState) => {
-    readonly fetch: boolean;
-    readonly keep: boolean;
-    readonly next: PlaybackCueState;
-  };
-  (
-    previous: PlaybackCueState,
-    request: PlaybackCueRequest
-  ): { readonly fetch: boolean; readonly keep: boolean; readonly next: PlaybackCueState };
+  (request: PlaybackCueRequest): (previous: PlaybackCueState) => typeof CuePlan.Type;
+  (previous: PlaybackCueState, request: PlaybackCueRequest): typeof CuePlan.Type;
 } = dual(2, (previous: PlaybackCueState, request: PlaybackCueRequest) => {
   if (isEmptyDownloadTaskId(request.downloadTaskId)) {
     if (isEmptyDownloadTaskId(previous.downloadTaskId) && previous.segments.length === 0) {
@@ -436,33 +429,41 @@ const runPlaybackCueSyncImpl = (
   if (inflight === null) {
     return Promise.resolve();
   }
-  return ports
-    .getPlaybackCues(inflight.downloadTaskId)
-    .then((snapshot) => {
-      const current = read();
-      if (!playbackCueResponseMatches(inflight, current.requestId, snapshot)) {
-        const cleared = withoutPlaybackInflight(current, requestId);
+  try {
+    return ports
+      .getPlaybackCues(inflight.downloadTaskId)
+      .then((snapshot) => {
+        const current = read();
+        if (!playbackCueResponseMatches(inflight, current.requestId, snapshot)) {
+          const cleared = withoutPlaybackInflight(current, requestId);
+          if (cleared !== null) {
+            write(cleared);
+          }
+          return;
+        }
+        if (snapshot === null) {
+          return;
+        }
+        write({
+          ...current,
+          inflight: null,
+          loaded: true,
+          segments: toCueSegments(snapshot.segments),
+        });
+      })
+      .catch(() => {
+        const cleared = withoutPlaybackInflight(read(), requestId);
         if (cleared !== null) {
           write(cleared);
         }
-        return;
-      }
-      if (snapshot === null) {
-        return;
-      }
-      write({
-        ...current,
-        inflight: null,
-        loaded: true,
-        segments: toCueSegments(snapshot.segments),
       });
-    })
-    .catch(() => {
-      const cleared = withoutPlaybackInflight(read(), requestId);
-      if (cleared !== null) {
-        write(cleared);
-      }
-    });
+  } catch {
+    const cleared = withoutPlaybackInflight(read(), requestId);
+    if (cleared !== null) {
+      write(cleared);
+    }
+    return Promise.resolve();
+  }
 };
 
 /**

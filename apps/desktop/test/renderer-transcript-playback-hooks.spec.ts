@@ -719,3 +719,77 @@ it("media hook late rejection and late fulfillment preserve B render and IPC chr
     }
   }
 });
+
+it("empty production cue hook keeps the shared sentinel across opening a session", async () => {
+  const run = async (era: "legacy" | "port") => {
+    const invocations: unknown[] = [];
+    const segment = { id: "s", startMs: 0, endMs: 1000, text: "cue", sortIndex: 0, confidence: null, speakerId: null };
+    const ipcRenderer = {
+      invoke: async (channel: string, ...args: unknown[]) => {
+        invocations.push([channel, args]);
+        return {
+          transcriptId: "t",
+          updatedAt: 9,
+          sourceKind: "asr",
+          snapshotSourceKind: "asr",
+          language: null,
+          segments: [segment],
+        };
+      },
+      on: () => () => undefined,
+      removeListener: () => undefined,
+    };
+    const entry = era === "legacy" ? "store/transcript-playback-cues.ts" : "store/transcript-playback-cues.clients.ts";
+    const extra = `
+      export { playbackSessionAtom, playbackClockAtom } from "@renderer/store/transcript-playback";
+      ${era === "port" ? 'export { playbackCueStateAtom } from "@renderer/store/transcript-playback-cues";' : ""}
+      export { transcriptMapAtom } from "@renderer/store/transcripts";
+    `;
+    const mod = loadCjs(
+      await (era === "legacy" ? bundleLegacyComponent : bundlePortComponent)(
+        `apps/desktop/src/renderer/src/${entry}`,
+        extra
+      ),
+      { window: { ...window, electron: { ipcRenderer } } }
+    ) as {
+      releasePlaybackCueSyncPorts: () => void;
+      useTranscriptPlaybackCues: () => TranscriptSegmentView[];
+      playbackCueStateAtom: PrimitiveAtom<{ segments: TranscriptSegmentView[] }>;
+      playbackSessionAtom: PrimitiveAtom<unknown>;
+      playbackClockAtom: PrimitiveAtom<unknown>;
+      transcriptMapAtom: PrimitiveAtom<Record<string, unknown>>;
+    };
+    // Each freshly evaluated bundle has its own module state. Release ports but never bind them here.
+    if (era === "port") mod.releasePlaybackCueSyncPorts();
+    const store = createStore();
+    let cues: TranscriptSegmentView[] = [];
+    let vttRuns = 0;
+    let barRuns = 0;
+    const Probe = () => {
+      cues = mod.useTranscriptPlaybackCues();
+      useMemo(() => { vttRuns++; return buildVttText(cues); }, [cues]);
+      useMemo(() => { barRuns++; return segmentAtTime(cues, 500)?.text ?? null; }, [cues]);
+      return null;
+    };
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const reactRoot = createRoot(host);
+    try {
+      await act(async () => reactRoot.render(createElement(Provider, { store }, createElement(Probe))));
+      const before = cues;
+      const beforeVtt = vttRuns;
+      const beforeBar = barRuns;
+      await act(async () => {
+        store.set(mod.playbackSessionAtom, { downloadId: "no-body", filePath: "/clip.mp4", title: "clip", thumbnail: null, isAudio: false, playWhenReady: false, seekTo: null, started: true, subtitle: null });
+        reactRoot.render(createElement(Provider, { store }, createElement(Probe)));
+      });
+      const identity = { stable: before === cues, storeAlias: cues === store.get(mod.playbackCueStateAtom).segments, vttReruns: vttRuns - beforeVtt, barReruns: barRuns - beforeBar };
+      assert.deepStrictEqual(identity, { stable: true, storeAlias: true, vttReruns: 0, barReruns: 0 }, "Host VTT and Bar segment memo dependencies retain the stored array");
+      return { invocations, cues, identity };
+    } finally {
+      await act(async () => reactRoot.unmount());
+      host.remove();
+    }
+  };
+  same(await run("port"), await run("legacy"));
+});

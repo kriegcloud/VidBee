@@ -10,7 +10,28 @@ import * as A from "effect/Array";
 import { dual } from "effect/Function";
 import * as HashSet from "effect/HashSet";
 import * as Record from "effect/Record";
+import * as S from "effect/Schema";
 import { atom } from "jotai";
+
+// In-process metadata permits all JavaScript numbers, including NaN and infinities.
+// These schemas model types only; callers are neither decoded nor cloned.
+const PlaybackNumber = S.declare((value: unknown): value is number => typeof value === "number");
+
+const PlaylistPlaybackProgressSchema = S.Struct({
+  currentTime: PlaybackNumber,
+  duration: PlaybackNumber,
+});
+
+const PlaylistProgressUpdate = S.Struct({
+  downloadId: S.String,
+  currentTime: PlaybackNumber,
+  duration: PlaybackNumber,
+});
+
+const PlaylistProgressResult = S.Struct({
+  changed: S.Boolean,
+  map: S.Record(S.String, PlaylistPlaybackProgressSchema.pipe(S.mutableKey)),
+});
 
 /**
  * Last published clock sample for one playlist item.
@@ -18,10 +39,7 @@ import { atom } from "jotai";
  * @category models
  * @since 0.0.0
  */
-export interface PlaylistPlaybackProgress {
-  readonly currentTime: number;
-  readonly duration: number;
-}
+export type PlaylistPlaybackProgress = typeof PlaylistPlaybackProgressSchema.Type;
 
 /**
  * Keep one stored second so tiny clock ticks do not allocate a new progress map.
@@ -58,24 +76,19 @@ export const playlistProgressSeconds = (seconds: number): number => {
  * @since 0.0.0
  */
 export const nextPlaylistPlaybackProgress: {
-  (update: {
-    readonly downloadId: string;
-    readonly currentTime: number;
-    readonly duration: number;
-  }): (current: Readonly<Record<string, PlaylistPlaybackProgress>>) => {
-    readonly changed: boolean;
-    readonly map: Record<string, PlaylistPlaybackProgress>;
-  };
+  (
+    update: typeof PlaylistProgressUpdate.Type
+  ): (current: Readonly<Record<string, PlaylistPlaybackProgress>>) => typeof PlaylistProgressResult.Type;
   (
     current: Readonly<Record<string, PlaylistPlaybackProgress>>,
-    update: { readonly downloadId: string; readonly currentTime: number; readonly duration: number }
-  ): { readonly changed: boolean; readonly map: Record<string, PlaylistPlaybackProgress> };
+    update: typeof PlaylistProgressUpdate.Type
+  ): typeof PlaylistProgressResult.Type;
 } = dual(
   2,
   (
     current: Readonly<Record<string, PlaylistPlaybackProgress>>,
-    update: { readonly downloadId: string; readonly currentTime: number; readonly duration: number }
-  ): { readonly changed: boolean; readonly map: Record<string, PlaylistPlaybackProgress> } => {
+    update: typeof PlaylistProgressUpdate.Type
+  ): typeof PlaylistProgressResult.Type => {
     if (update.downloadId.length === 0) {
       return { changed: false, map: { ...current } };
     }
