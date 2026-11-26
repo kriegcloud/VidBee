@@ -52,7 +52,6 @@ import { appendCappedLog } from '../../compatibility/shared/live-log'
 import { buildPendingDownloadItem } from '../../compatibility/shared/utils/pending-download'
 import type {
   DownloadItem,
-  DownloadOptions,
   PlaylistDownloadOptions,
   PlaylistDownloadResult,
   PlaylistInfo,
@@ -66,6 +65,7 @@ import { toSharedSettings } from './command-utils'
 import {
   buildDownloadTaskInput,
   canControlDownload,
+  type InteractiveStartHost,
   makeDownloadReads,
   makeProfileCommand,
   makeProfileInspection,
@@ -101,6 +101,8 @@ import {
   startDesktopTaskQueue
 } from './task-queue-host'
 import { fetchPlaylistInfo, fetchVideoInfo, fetchVideoInfoWithCommand } from './yt-dlp-info'
+
+type DownloadOptions = typeof import('../../shared/types/Desktop.model.js').DownloadOptions.Encoded
 
 const logger = scopedLoggers.download
 
@@ -416,7 +418,12 @@ class DownloadFacade extends EventEmitter {
 
   /** Reject duplicate requests before displaying or hydrating another pending download. */
   startDownload(id: string, options: DownloadOptions): boolean {
-    return startInteractiveDownload(id, options, {
+    return startInteractiveDownload(id, options, this.interactiveStartHost())
+  }
+
+  /** Borrow the existing queue, pending state and continuation for strict Start admission. */
+  interactiveStartHost(): InteractiveStartHost<DownloadOptions> {
+    return {
       restore: () => this.subscribeOnce(),
       build: buildTaskInput,
       identity: (input) => downloadIdentity(input),
@@ -479,7 +486,7 @@ class DownloadFacade extends EventEmitter {
           }
         })
       }
-    })
+    }
   }
 
   /**

@@ -5,7 +5,9 @@ import {
 import { dual } from "effect/Function";
 import * as P from "effect/Predicate";
 import * as Str from "effect/String";
-import type { AppSettings, DownloadOptions } from "../../shared/types";
+import type { AppSettings } from "../../shared/types";
+
+type DownloadOptions = typeof import("../../shared/types/Desktop.model.js").DownloadOptions.Encoded;
 
 /**
  * Strip unsafe path characters from a folder label before it is joined under the download root.

@@ -17,7 +17,6 @@ import type { Task, TaskStatus } from "@vidbee/task-queue/Task.model";
 import type { AddTaskRequest } from "@vidbee/task-queue/TaskQueue.model";
 import type {
   AppSettings,
-  DownloadOptions,
   PlaylistDownloadOptions,
   PlaylistDownloadResult,
   PlaylistInfo,
@@ -25,6 +24,9 @@ import type {
 import type { SocialRequest } from "./Downloads.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 import type { applyAutoVideoDownloadPath } from "./path-resolver.js";
+
+// Admission receives encoded social options; buildTaskInput parses them at the original boundary.
+type DownloadOptions = typeof import("../../shared/types/Desktop.model.js").DownloadOptions.Encoded;
 
 const startHostBody = (operation: string, run: () => Promise<void>, onError: (error: unknown) => void) =>
   Effect.try({

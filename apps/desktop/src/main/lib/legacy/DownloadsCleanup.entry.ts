@@ -3,7 +3,6 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Scheduler from 'effect/Scheduler'
-import type { DownloadOptions } from '../../../shared/types/index.js'
 import type { CancelledPartsHost, DownloadPreparationHost } from '../DownloadsControl.driver.js'
 import {
   admitProfileDownload,
@@ -18,6 +17,9 @@ import {
 } from '../DownloadsControl.driver.js'
 import type { MainFailure } from '../MainFailure.errors.js'
 import { tryHost } from '../MediaFiles.driver.js'
+
+type DownloadOptions =
+  typeof import('../../../shared/types/Desktop.model.js').DownloadOptions.Encoded
 
 /**
  * Adapt the existing queue and partial-file owner to the strict cleanup program.

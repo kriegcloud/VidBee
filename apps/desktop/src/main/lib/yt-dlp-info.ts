@@ -21,6 +21,7 @@ import {
   captureMetadata,
   fetchMetadata,
   fetchMetadataWithCommand,
+  inflateMetadataSizes,
   interpretCapturedMetadata,
   interpretPlaylistMetadata,
   interpretVideoMetadata,
@@ -41,6 +42,8 @@ const cookieAccessError = (): string | null =>
 
 const logger = scopedLoggers.download
 
+// Retained self-contained for the frozen transport source-extraction hook.
+// Production interpretation uses the shared strict inflateMetadataSizes owner.
 const inflateEstimatedSizes = (info: VideoInfo): VideoInfo => {
   if (!(Array.isArray(info.formats) && info.duration) || info.duration <= 0) {
     return info
@@ -57,6 +60,8 @@ const inflateEstimatedSizes = (info: VideoInfo): VideoInfo => {
   }
   return info
 }
+
+void inflateEstimatedSizes
 
 const parseVideoInfoPayload = (stdout: string): VideoInfo =>
   runMetadataParse(
@@ -93,7 +98,7 @@ const execVideoInfo = (url: string, args: string[], signal?: AbortSignal): Promi
               try: () => parseVideoInfoPayload(text),
               catch: (error) => carry('DesktopMetadata.parse', error)
             }),
-          inflate: inflateEstimatedSizes
+          inflate: inflateMetadataSizes
         })
     })
   )

@@ -21,6 +21,7 @@ import {
   makeProfileMapping,
   pauseOrResumeDownload,
   retryDownloadTask,
+  startInteractiveDownload,
   startPlaylistDownloadTask,
 } from "./DownloadsControl.driver.js";
 import { DownloadsFacadeHost } from "./DownloadsFacadeHost.service.js";
@@ -37,7 +38,7 @@ const fromSync = <A>(operation: string, run: () => A): Effect.Effect<A, MainFail
   });
 
 /**
- * Decode the RPC social download payload into the native request shape.
+ * Forward the decoded RPC social request without reading fields or copying retained arrays.
  *
  * **Example** (Map a wire payload)
  *
@@ -49,13 +50,7 @@ const fromSync = <A>(operation: string, run: () => A): Effect.Effect<A, MainFail
  * @category utilities
  * @since 0.0.0
  */
-export const socialRequestFromWire = (request: SocialWire): SocialRequest => ({
-  url: request.url,
-  ...(request.categories === undefined ? {} : { categories: [...request.categories] }),
-  ...(request.options === undefined ? {} : { options: request.options }),
-  ...(request.customDownloadPath === undefined ? {} : { customDownloadPath: request.customDownloadPath }),
-  ...(request.settings === undefined ? {} : { settings: request.settings }),
-});
+export const socialRequestFromWire = (request: SocialWire): SocialRequest => request;
 
 /**
  * Document-preserving social download fields crossing the RPC boundary.
@@ -63,13 +58,7 @@ export const socialRequestFromWire = (request: SocialWire): SocialRequest => ({
  * @category models
  * @since 0.0.0
  */
-export type SocialWire = {
-  readonly url: string;
-  readonly categories?: ReadonlyArray<string> | undefined;
-  readonly options?: SocialRequest["options"] | undefined;
-  readonly customDownloadPath?: string | undefined;
-  readonly settings?: SocialRequest["settings"] | undefined;
-};
+export type SocialWire = SocialRequest;
 
 const compose = Effect.fn("Downloads.compose")(function* () {
   const host = yield* DownloadsFacadeHost;
@@ -155,7 +144,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
       );
     }),
     stopSocialProfile: Effect.fn("Downloads.stopSocialProfile")(function* (url) {
-      return yield* tryHost("Downloads.stopSocialProfile", () => host.stopSocialProfile(url));
+      return yield* tryHost("Downloads.stopSocialProfile", () => Promise.resolve(host.stopSocialProfile(url)));
     }),
     downloadSocialProfileItems: Effect.fn("Downloads.downloadSocialProfileItems")(function* (input) {
       const result = yield* downloadSavedProfileTasks(
@@ -273,7 +262,9 @@ const compose = Effect.fn("Downloads.compose")(function* () {
       );
     }),
     startDownload: Effect.fn("Downloads.startDownload")(function* (id, options) {
-      return yield* fromSync("Downloads.startDownload", () => host.startDownload(id, options));
+      return yield* fromSync("Downloads.startDownload", () =>
+        startInteractiveDownload(id, options, host.interactiveStartHost())
+      );
     }),
     cancelDownload,
     cancelAllDownloads,

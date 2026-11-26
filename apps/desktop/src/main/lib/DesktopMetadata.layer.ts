@@ -5,6 +5,7 @@ import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as O from "effect/Option";
+import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { PlaylistEntry, PlaylistInfo, VideoInfoCommandResult } from "../../shared/Downloads.model.js";
@@ -24,10 +25,14 @@ const MetadataFields = S.Struct({
   view_count: S.optional(S.Unknown),
   duration: S.optional(S.Unknown),
 });
-const hasText = (value: unknown): boolean => {
+const TrimMethod = S.declare<(this: unknown) => unknown>(
+  (value): value is (this: unknown) => unknown => typeof value === "function"
+);
+const hasText = (value: unknown, failureMessage: string): boolean => {
   if (value === undefined || value === null) return false;
-  if (typeof value === "string") return Str.trim(value).length > 0;
-  throw new TypeError("Metadata text must support trim");
+  const trim: unknown = Reflect.get(Object(value), "trim", value);
+  if (S.is(TrimMethod)(trim)) return P.isTruthy(Reflect.apply(trim, value, []));
+  throw new TypeError(failureMessage);
 };
 
 /**
@@ -85,8 +90,10 @@ export const hydrateMetadata = Effect.fn("DesktopMetadata.hydrateMetadata")(func
         const metadata = host.metadata(info);
         return {
           ...options,
-          title: hasText(options.title) ? options.title : metadata.title,
-          thumbnail: hasText(options.thumbnail) ? options.thumbnail : metadata.thumbnail,
+          title: hasText(options.title, "options.title?.trim is not a function") ? options.title : metadata.title,
+          thumbnail: hasText(options.thumbnail, "options.thumbnail?.trim is not a function")
+            ? options.thumbnail
+            : metadata.thumbnail,
           description: options.description ?? metadata.description,
           channel: options.channel ?? metadata.channel,
           uploader: options.uploader ?? metadata.uploader,
@@ -184,32 +191,62 @@ export const captureMetadata = Effect.fn("DesktopMetadata.execMetadata")(functio
   );
 });
 
-const Estimate = S.Struct({
-  filesize: S.optional(S.Unknown),
-  filesize_approx: S.optional(S.Unknown).pipe(S.mutableKey),
-  tbr: S.optional(S.Unknown),
-});
-const VideoFields = S.Struct({ formats: S.optional(S.Unknown), duration: S.optional(S.Unknown) });
+// An optional unknown field accepts the original object without reading it.
+// Native assignment then preserves accessors, proxy traps and strict-mode failures.
+const EstimateTarget = S.declare<{ filesize_approx?: unknown }>((value): value is { filesize_approx?: unknown } =>
+  P.isObjectKeyword(value)
+);
+// Class bodies retain strict assignment semantics in compatibility CJS loaders too.
+class EstimateWriter {
+  // Reflect.apply supplies observed operands without eager Number coercion.
+  // Arithmetic itself retains native conversion hints, BigInt errors and throws.
+  static estimate(rate: number, duration: number): number {
+    return Math.round(((rate * 1000) / 8) * duration);
+  }
+  static write(format: { filesize_approx?: unknown }, estimate: number): void {
+    format.filesize_approx = estimate;
+  }
+}
 const PlaylistFields = S.Struct({
   id: S.optional(S.Unknown),
   title: S.optional(S.Unknown),
   entries: S.optional(S.Unknown),
 });
-const inflate = <A>(
-  value: A,
-  estimate: (format: { filesize_approx?: unknown; readonly tbr?: unknown }, duration: number) => void
-): A => {
-  // These two externally supplied nulls have a specifically frozen parser-error contract.
+/**
+ * Mutate only missing format estimates, retaining the parsed object and the
+ * original property-read order at the metadata observation boundary.
+ *
+ * **Example** (Keep parsed metadata identity)
+ *
+ * ```ts
+ * import { inflateMetadataSizes } from "./DesktopMetadata.layer.js";
+ * const info = { duration: 2, formats: [{ tbr: 8 }] };
+ * inflateMetadataSizes(info) === info;
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const inflateMetadataSizes = <Value>(value: Value): Value => {
   if (value === null) throw new TypeError("Cannot read properties of null (reading 'formats')");
-  if (!S.is(VideoFields)(value) || !A.isArray(value.formats)) return value;
-  const hasDuration = Boolean(value.duration);
-  if (!hasDuration || Number(value.duration) <= 0) return value;
-  for (const format of value.formats) {
+  if (value === undefined) throw new TypeError("Cannot read properties of undefined (reading 'formats')");
+  if (!P.isObjectKeyword(value)) return value;
+  const read = (target: object, key: string): unknown => Reflect.get(target, key);
+  const formats = read(value, "formats");
+  if (!A.isArray(formats)) return value;
+  const hasDuration = Boolean(read(value, "duration"));
+  if (!hasDuration || Number(read(value, "duration")) <= 0) return value;
+  const duration = read(value, "duration");
+  const currentFormats = read(value, "formats");
+  if (!A.isArray(currentFormats)) throw new TypeError("Metadata formats must be iterable");
+  for (const format of currentFormats) {
     if (format === null) throw new TypeError("Cannot read properties of null (reading 'filesize')");
-    if (!S.is(Estimate)(format)) continue;
-    const hasSize = Boolean(format.filesize) || Boolean(format.filesize_approx);
-    if (!hasSize && typeof format.tbr === "number" && format.tbr > 0) {
-      estimate(format, Number(value.duration));
+    if (format === undefined) throw new TypeError("Cannot read properties of undefined (reading 'filesize')");
+    if (!P.isObjectKeyword(format)) continue;
+    const hasSize = Boolean(read(format, "filesize")) || Boolean(read(format, "filesize_approx"));
+    if (!hasSize && typeof read(format, "tbr") === "number" && Number(read(format, "tbr")) > 0) {
+      const estimate = Reflect.apply(EstimateWriter.estimate, undefined, [read(format, "tbr"), duration]);
+      if (S.is(EstimateTarget)(format)) EstimateWriter.write(format, estimate);
     }
   }
   return value;
@@ -456,12 +493,9 @@ const compose = Effect.fn("DesktopMetadata.compose")(function* () {
     const stdout = yield* execMetadata(url, args, signal);
     return yield* interpretVideoMetadata(stdout, {
       parse: (text) => parseMetadataPayload(text, parse),
-      inflate: (value) =>
-        inflate(value, (format, duration) => {
-          if (typeof format.tbr === "number") {
-            format.filesize_approx = Math.round(((format.tbr * 1000) / 8) * duration);
-          }
-        }),
+      // A supplied native parser can observe a missing value; hydration retains
+      // that pre-existing provider boundary. JSON.parse itself cannot return it.
+      inflate: (value) => (value === undefined ? value : inflateMetadataSizes(value)),
     });
   });
   const retry = <A>(run: () => Effect.Effect<A, MainFailure>): Effect.Effect<A, MainFailure> => {
@@ -524,7 +558,9 @@ const compose = Effect.fn("DesktopMetadata.compose")(function* () {
     hydrateDownloadMetadata: Effect.fn("DesktopMetadata.hydrateDownloadMetadata")((options, signal) =>
       hydrateMetadata(options, {
         signal,
-        complete: () => hasText(options.title) && hasText(options.thumbnail),
+        complete: () =>
+          hasText(options.title, "self.trim is not a function") &&
+          hasText(options.thumbnail, "self.trim is not a function"),
         fetch: () => fetchVideoInfo(options.url, signal),
         metadata: (info) => {
           const value = S.is(MetadataFields)(info) ? info : {};

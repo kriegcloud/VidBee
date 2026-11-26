@@ -1,5 +1,6 @@
 import * as C from "@vidbee/downloader-core/Cookie.model";
 import * as D from "@vidbee/downloader-core/Download.model";
+import { OneClickContainerOption } from "@vidbee/downloader-core/format-preferences";
 import * as Social from "@vidbee/downloader-core/social-media";
 import { $DesktopId } from "@vidbee/identity/packages";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
@@ -163,7 +164,7 @@ export class DownloadOptions extends S.Opaque<DownloadOptions, { readonly brand:
     downloadSubs: S.Boolean.pipe(RpcOptional),
     customDownloadPath: S.String.pipe(RpcOptional),
     customFilenameTemplate: S.String.pipe(RpcOptional),
-    containerFormat: S.Literals(["auto", "mp4", "mkv", "webm", "mov"]).pipe(RpcOptional),
+    containerFormat: OneClickContainerOption.pipe(RpcOptional),
     tags: RpcMutableArray(S.String).pipe(RpcOptional),
     origin: Q.TaskOrigin.pipe(RpcOptional),
     subscriptionId: S.String.pipe(RpcOptional),
@@ -266,7 +267,7 @@ export class PlaylistDownloadOptions extends S.Opaque<PlaylistDownloadOptions, {
     filenameFormat: S.String.pipe(RpcOptional),
     folderFormat: S.String.pipe(RpcOptional),
     customDownloadPath: S.String.pipe(RpcOptional),
-    containerFormat: S.Literals(["auto", "mp4", "mkv", "webm", "mov"]).pipe(RpcOptional),
+    containerFormat: OneClickContainerOption.pipe(RpcOptional),
   }).pipe(
     $I.annoteSchema("PlaylistDownloadOptions", { description: "Desktop PlaylistDownloadOptions boundary value." })
   )

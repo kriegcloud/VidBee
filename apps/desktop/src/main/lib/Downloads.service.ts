@@ -47,10 +47,10 @@ type SocialItems = {
  */
 export type SocialRequest = {
   readonly url: string;
-  readonly categories?: Array<string>;
-  readonly options?: typeof Social.SocialMediaOptionsSchema.Encoded;
+  readonly categories?: ReadonlyArray<string> | undefined;
+  readonly options?: typeof Social.SocialMediaOptionsSchema.Encoded | undefined;
   readonly customDownloadPath?: string | undefined;
-  readonly settings?: D.DownloadRuntimeSettings;
+  readonly settings?: D.DownloadRuntimeSettings | undefined;
 };
 type InstagramSummary = {
   readonly inspectionId: Profile.InstagramProfileInspection["inspectionId"];

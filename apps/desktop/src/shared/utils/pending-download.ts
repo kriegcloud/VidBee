@@ -63,7 +63,8 @@ export const hasDisplayMetadata = (options: Pick<DownloadOptions, "title" | "thu
 
 /**
  * Build the pending row shown as soon as a download is accepted, before
- * yt-dlp metadata hydration finishes.
+ * yt-dlp metadata hydration finishes. The input remains encoded: social defaults
+ * are interpreted by task admission, after this optimistic publication.
  *
  * **Example** (Access the buildPendingDownloadItem contract)
  *
@@ -76,9 +77,9 @@ export const hasDisplayMetadata = (options: Pick<DownloadOptions, "title" | "thu
  * @since 0.0.0
  */
 export const buildPendingDownloadItem: {
-  (): (input: PendingDownloadInput) => DownloadItem;
-  (input: PendingDownloadInput): DownloadItem;
-} = recordFunction(({ id, options, now }: PendingDownloadInput): DownloadItem => {
+  (): (input: typeof PendingDownloadInput.Encoded) => DownloadItem;
+  (input: typeof PendingDownloadInput.Encoded): DownloadItem;
+} = recordFunction(({ id, options, now }: typeof PendingDownloadInput.Encoded): DownloadItem => {
   const title = options.title === undefined || options.title === null ? undefined : Str.trim(options.title);
   const item: DownloadItem = {
     id,

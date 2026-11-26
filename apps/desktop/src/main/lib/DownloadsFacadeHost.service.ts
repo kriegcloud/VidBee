@@ -63,7 +63,7 @@ export class DownloadsFacadeHost extends Context.Service<
       category: string,
       settings: D.DownloadRuntimeSettings
     ) => Inventory.SocialMappedProfile;
-    readonly stopSocialProfile: (url: string) => Promise<Inventory.SocialMappedProfile>;
+    readonly stopSocialProfile: (url: string) => Inventory.SocialMappedProfile | Promise<Inventory.SocialMappedProfile>;
     readonly inspectSocialMedia: (url: string) => Promise<{
       readonly source: typeof Social.SocialSourceSchema.Type;
       readonly preview: typeof Social.SocialMediaPreviewSchema.Type;
@@ -96,7 +96,7 @@ export class DownloadsFacadeHost extends Context.Service<
       settings: D.DownloadRuntimeSettings,
       categories?: ReadonlyArray<Profile.InstagramProfileCategory>
     ) => Promise<Profile.InstagramProfileInspection>;
-    readonly startDownload: (id: string, options: DownloadOptions) => boolean;
+    readonly interactiveStartHost: () => import("./DownloadsControl.driver.js").InteractiveStartHost<DownloadOptions>;
     readonly getPendingStart: (id: string) => { cancelled: boolean; readonly identity: string | null } | undefined;
     readonly deletePendingStart: (id: string) => void;
     readonly pendingStartIds: () => ReadonlyArray<string>;

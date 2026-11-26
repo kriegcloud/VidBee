@@ -125,7 +125,14 @@ export const facadeHostLayer = Layer.succeed(
       const inspector = getDesktopInstagramProfileInspector()
       return inspector.inspect.bind(inspector)
     },
-    startDownload: (id, options) => downloadEngine.startDownload(id, options),
+    // The wire contract observes title, thumbnail, description, channel, uploader, viewCount,
+    // duration and selectedFormat as unknown values; the unported engine declares them as
+    // strings and forwards them unchecked, exactly as before the port. This member is the
+    // single place where the two declarations meet (see OWNER-REVIEW, phase 9.1, D1).
+    interactiveStartHost: () =>
+      downloadEngine.interactiveStartHost() as unknown as ReturnType<
+        FacadeHost['interactiveStartHost']
+      >,
     getPendingStart: (id) => downloadEngine.getPendingStart(id),
     deletePendingStart: (id) => {
       downloadEngine.deletePendingStart(id)
@@ -160,5 +167,5 @@ export const facadeHostLayer = Layer.succeed(
         input,
         defaultDownloadDir: resolveDesktopDownloadDir()
       })
-  } as unknown as FacadeHost)
+  } satisfies FacadeHost)
 )
