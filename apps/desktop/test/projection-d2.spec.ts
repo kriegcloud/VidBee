@@ -3,6 +3,7 @@ import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
 import { cookieSourcesFromArgs } from "@vidbee/downloader-core/yt-dlp-args";
 import * as QueueProjection from "@vidbee/task-queue/projection";
+import { TaskKind } from "@vidbee/task-queue/Task.model";
 import * as QueueTypes from "@vidbee/task-queue/types";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
@@ -155,6 +156,9 @@ it.layer(NodeServices.layer)((it) => {
           expect(Exit.isSuccess(actual)).toBe(Exit.isSuccess(expected));
           if (Exit.isSuccess(expected) && Exit.isSuccess(actual)) {
             expect(ordered(actual.value)).toStrictEqual(ordered(expected.value));
+            if (P.isObject(actual.value) && P.hasProperty(actual.value, "selectedFormat")) {
+              expect(actual.value.selectedFormat).toBe(row.input.options?.selectedFormat);
+            }
           } else if (Exit.isFailure(expected) && Exit.isFailure(actual)) {
             const baseError = Cause.findError(expected.cause);
             const nativeError = Cause.findError(actual.cause);
@@ -162,7 +166,16 @@ it.layer(NodeServices.layer)((it) => {
             expect(nativeError._tag).toBe("Success");
             if (baseError._tag === "Success" && nativeError._tag === "Success") {
               if (baseError.success.original === original) expect(nativeError.success.original).toBe(original);
-              else expect(nativeError.success.original).toBeInstanceOf(Error);
+              else {
+                const expectedError = baseError.success.original;
+                const actualError = nativeError.success.original;
+                expect(actualError).toBeInstanceOf(Error);
+                if (P.isObject(expectedError) && P.isObject(actualError)) {
+                  for (const field of ["name", "message"]) {
+                    expect(Reflect.get(actualError, field)).toBe(Reflect.get(expectedError, field));
+                  }
+                }
+              }
             }
           }
         }
@@ -216,6 +229,42 @@ it.layer(NodeServices.layer)((it) => {
           yield* compare(row);
         }
       }
+      // These persisted input slots are consumed directly rather than through
+      // options. Keep successful weak observations and exact I/O order on both
+      // active and history surfaces, including empty and nonfinite values.
+      for (const field of ["subscriptionId", "playlistId", "playlistIndex"]) {
+        for (const value of [undefined, null, false, true, 0, 42, "", "value", Number.NaN]) {
+          const row = task();
+          Object.assign(row.input, { [field]: value });
+          yield* compare(row);
+        }
+      }
+      for (const kind of TaskKind.literals) {
+        for (const type of [undefined, "audio", "video"]) {
+          yield* compare(task({ kind, input: { kind, url: "url", options: { type } } }));
+        }
+      }
+      // Progress arithmetic intentionally observes coercible values. Its
+      // renderer percent retains NaN rather than rejecting the entire task.
+      for (const field of ["percent", "bytesDownloaded", "bytesTotal", "speedBps", "etaMs"]) {
+        for (const value of [
+          undefined,
+          null,
+          false,
+          true,
+          0,
+          -1,
+          1.5,
+          "",
+          "42",
+          Number.NaN,
+          Number.POSITIVE_INFINITY,
+        ]) {
+          const row = task();
+          Object.assign(row.progress, { [field]: value });
+          yield* compare(row);
+        }
+      }
       for (const status of [
         "queued",
         "running",
@@ -229,6 +278,7 @@ it.layer(NodeServices.layer)((it) => {
         for (const parentId of [null, "parent"])
           yield* compare(task({ status, parentId, statusReason: "reason", nextRetryAt: 7 }));
       }
+      yield* compare(task({ kind: "audio", input: { kind: "audio", url: "audio" } }));
       yield* compare(
         task({
           status: "running",
@@ -279,6 +329,11 @@ it.layer(NodeServices.layer)((it) => {
         { settings: { cookiesPath: "/cookies", cookieSource: false } },
       ])
         yield* compare(task({ input: { kind: "video", url: "url", options } }));
+      for (const field of ["cookiesPath", "browserForCookies", "configPath"]) {
+        for (const value of [42, true, false, 0, null, "", "none", [], ["firefox"], {}, { path: "cookie" }]) {
+          yield* compare(task({ input: { kind: "video", url: "url", options: { settings: { [field]: value } } } }));
+        }
+      }
       for (const value of [null, "", "/fixture/fallback.mp4"]) {
         social = value;
         yield* compare(task());

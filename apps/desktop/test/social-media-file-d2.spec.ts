@@ -14,6 +14,7 @@ import { FileSystem } from "effect/FileSystem";
 import { Path } from "effect/Path";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
+import * as Tracer from "effect/Tracer";
 import { transformSync } from "esbuild";
 import { carry, unwrapLegacy } from "../src/main/lib/MediaFiles.driver.js";
 import { readSocialManifest } from "../src/main/lib/SocialManifest.driver.js";
@@ -33,7 +34,7 @@ it.layer(NodeServices.layer)((it) => {
       const trace: unknown[] = [];
       const exists = (path: string) => {
         trace.push(["exists", path]);
-        return path !== "/missing.mp4";
+        return String(path) !== "/missing.mp4";
       };
       const warn = (message: string, error: unknown) => {
         trace.push(["warn", message, error instanceof Error ? error.message : String(error)]);
@@ -62,6 +63,13 @@ it.layer(NodeServices.layer)((it) => {
       if (legacy === undefined) throw new Error("Missing base social resolver");
       const readBase = base.exports.readPostAssets;
       if (readBase === undefined) throw new Error("Missing base manifest reader");
+      const spanNames: string[] = [];
+      const tracer = Tracer.make({
+        span(options) {
+          spanNames.push(options.name);
+          return new Tracer.NativeSpan(options);
+        },
+      });
       const candidate = makeSocialMediaSelection({
         exists,
         warn,
@@ -85,6 +93,9 @@ it.layer(NodeServices.layer)((it) => {
         ["twitter:slash:1:video", "/decoy-slash.mp4"],
       ])
         insert.run(id, path);
+      insert.run("twitter:8:1:video", Buffer.from("/missing.mp4"));
+      insert.run("twitter:8:2:video", "/valid.mp4");
+      insert.run("twitter:9:1:video", Buffer.from("/saved-video.mp4"));
       db.close();
       for (const prefix of ["twitter:escaped_%:", "twitter:slash\\:", "twitter:absent:"]) {
         trace.length = 0;
@@ -96,7 +107,7 @@ it.layer(NodeServices.layer)((it) => {
         expect(trace).toEqual(expectedTrace);
       }
       const statuses: ReadonlyArray<Task["status"]> = ["completed", "running"];
-      for (const id of ["1", "2", "3", "4", "5", "6", "7"]) {
+      for (const id of ["1", "2", "3", "4", "5", "6", "7", "8", "9"]) {
         for (const status of statuses) {
           const selectedManifest = id === "7" ? paths.join(root, "absent.sqlite") : manifest;
           const task = Task.make({
@@ -143,7 +154,8 @@ it.layer(NodeServices.layer)((it) => {
             const expected = legacy(task);
             const expectedTrace = [...trace];
             trace.length = 0;
-            const actual = yield* candidate(task);
+            const actual = yield* candidate(task).pipe(Effect.provideService(Tracer.Tracer, tracer));
+            expect(spanNames).toEqual([]);
             expect(actual).toEqual(expected);
             expect(trace).toEqual(expectedTrace);
           }

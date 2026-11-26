@@ -20,6 +20,7 @@ import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import * as Tracer from "effect/Tracer";
 import { transformSync } from "esbuild";
 import { downloadProjectionLayer } from "../src/main/lib/DownloadProjection.layer.js";
 import { localImportLayer } from "../src/main/lib/LocalImport.layer.js";
@@ -72,6 +73,13 @@ it.layer(NodeServices.layer)((it) => {
     "serial local import matches the immutable algorithm, history projector and original failures",
     Effect.fnUntraced(function* () {
       const spawner = yield* ChildProcessSpawner;
+      const spanNames: string[] = [];
+      const tracer = Tracer.make({
+        span(options) {
+          spanNames.push(options.name);
+          return new Tracer.NativeSpan(options);
+        },
+      });
       const paths = yield* Path;
       const source = yield* spawner.string(
         ChildProcess.make("git", ["show", "1427e7aa:apps/desktop/src/main/lib/import-local-media.ts"])
@@ -221,7 +229,7 @@ it.layer(NodeServices.layer)((it) => {
         size: (path) => sync(() => size(path)),
         list: (query) => sync(() => queue.list(query)),
         get: (id) => sync(() => queue.get(id)),
-        importCompleted: Effect.fn("LocalImportHost.importCompleted")(function* (request) {
+        importCompleted: Effect.fnUntraced(function* (request) {
           const result = yield* sync(() => queue.importCompleted(request));
           if (heldStage === "import" && held !== undefined) yield* held.wait;
           return result;
@@ -286,17 +294,17 @@ it.layer(NodeServices.layer)((it) => {
                 Layer.merge(
                   downloadProjectionLayer({ basename: paths.basename, social: () => sync(social) }),
                   Layer.succeed(TranscriptEnqueue)({
-                    enqueueForDownload: Effect.fn("TranscriptEnqueue.enqueueForDownload")(() =>
-                      Effect.die("Unexpected download enqueue")
-                    ),
-                    enqueueImported: Effect.fn("TranscriptEnqueue.enqueueImported")((request) =>
-                      sync(() => enqueue(request)).pipe(
+                    enqueueForDownload: Effect.fnUntraced(function* () {
+                      return yield* Effect.die("Unexpected download enqueue");
+                    }),
+                    enqueueImported: Effect.fnUntraced(function* (request) {
+                      return yield* sync(() => enqueue(request)).pipe(
                         Effect.andThen(() => {
                           if (heldStage === "enqueue" && held !== undefined) return held.wait;
                           return Effect.void;
                         })
-                      )
-                    ),
+                      );
+                    }),
                   })
                 )
               )
@@ -315,7 +323,10 @@ it.layer(NodeServices.layer)((it) => {
               );
               const expectedTrace = [...trace];
               reset();
-              const actual = yield* Effect.exit(native.importPaths(selected));
+              const actual = yield* native
+                .importPaths(selected)
+                .pipe(Effect.provideService(Tracer.Tracer, tracer), Effect.exit);
+              expect(spanNames).toEqual([]);
               expect(ordered(trace)).toStrictEqual(ordered(expectedTrace));
               expect(Exit.isSuccess(actual)).toBe(Exit.isSuccess(expected));
               if (Exit.isSuccess(actual) && Exit.isSuccess(expected))

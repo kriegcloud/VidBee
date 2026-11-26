@@ -1,4 +1,12 @@
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import {
+  copyFileSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync
+} from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import * as NodeServices from '@effect/platform-node/NodeServices'
@@ -17,11 +25,19 @@ import { Path } from 'effect/Path'
 import * as ChildProcess from 'effect/process/ChildProcess'
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner'
 import * as S from 'effect/Schema'
+import * as Tracer from 'effect/Tracer'
 import { transformSync } from 'esbuild'
-import { makeTaskQueueMigrationEntry } from '../src/main/lib/legacy/task-queue-migrate'
-import { unwrapLegacy } from '../src/main/lib/MediaFiles.driver'
+import { makeJsonSyntax } from '../src/main/lib/JsonSyntax.driver'
+import { JsonSyntax } from '../src/main/lib/JsonSyntax.service'
+import { parseNativeMigrationJson } from '../src/main/lib/legacy/JsonSyntaxHost.entry'
 import {
-  MigrationHistoryRow,
+  makeMigrationSourceReader,
+  makeTaskQueueMigrationEntry
+} from '../src/main/lib/legacy/TaskQueueMigration.entry'
+import { unwrapLegacy } from '../src/main/lib/MediaFiles.driver'
+import { readMigrationSession } from '../src/main/lib/MigrationSource.driver'
+import {
+  MigrationHistoryObservation,
   MigrationSession,
   MigrationSqlObservation
 } from '../src/main/lib/MigrationTask.model'
@@ -81,6 +97,57 @@ const scenarios = [
   'marker-only',
   'missing-history',
   'no-terminal-history',
+  'blob-history-command',
+  'blob-history-log',
+  'blob-history-format',
+  'blob-history-origin',
+  'blob-history-sort-key',
+  'blob-history-marker',
+  'ignored-history-tags',
+  'weak-history-duration',
+  'ignored-history-duration',
+  'weak-history-download_path',
+  'ignored-history-download_path',
+  'weak-history-saved_file_name',
+  'ignored-history-saved_file_name',
+  'weak-history-id',
+  'ignored-history-id',
+  'weak-history-url',
+  'ignored-history-url',
+  'weak-history-title',
+  'ignored-history-title',
+  'weak-history-type',
+  'ignored-history-type',
+  'weak-history-status',
+  'ignored-history-status',
+  'weak-history-thumbnail',
+  'ignored-history-thumbnail',
+  'weak-history-error',
+  'ignored-history-error',
+  'weak-history-description',
+  'ignored-history-description',
+  'weak-history-channel',
+  'ignored-history-channel',
+  'weak-history-uploader',
+  'ignored-history-uploader',
+  'weak-history-subscription_id',
+  'ignored-history-subscription_id',
+  'weak-history-playlist_id',
+  'ignored-history-playlist_id',
+  'weak-history-playlist_title',
+  'ignored-history-playlist_title',
+  'weak-history-file_size',
+  'ignored-history-file_size',
+  'weak-history-completed_at',
+  'ignored-history-completed_at',
+  'weak-history-view_count',
+  'ignored-history-view_count',
+  'weak-history-playlist_index',
+  'ignored-history-playlist_index',
+  'weak-history-playlist_size',
+  'ignored-history-playlist_size',
+  'weak-history-downloaded_at',
+  'ignored-history-downloaded_at',
   'duplicate',
   'duplicate-session',
   'session-insert-error',
@@ -190,6 +257,30 @@ const immutableMigrationLayer = Layer.effect(ImmutableMigrationSources)(
 ).pipe(Layer.provideMerge(NodeServices.layer))
 
 it.layer(immutableMigrationLayer)((it) => {
+  it.effect('native source reader preserves the plain reader diagnostic boundary', () =>
+    Effect.fnUntraced(function* () {
+      const spanNames: string[] = []
+      const tracer = Tracer.make({
+        span(options) {
+          spanNames.push(options.name)
+          return new Tracer.NativeSpan(options)
+        }
+      })
+      const rows = yield* readMigrationSession('/session.json', {
+        exists: () => true,
+        read: () => '{"version":1,"items":[{"id":"one","options":{},"item":{}}]}',
+        warn: () => {
+          throw new Error('Unexpected reader warning')
+        }
+      }).pipe(
+        Effect.provideService(JsonSyntax, makeJsonSyntax(parseNativeMigrationJson)),
+        Effect.provideService(Tracer.Tracer, tracer)
+      )
+      expect(rows).toEqual([{ id: 'one', options: {}, item: {} }])
+      expect(spanNames).toEqual([])
+    })()
+  )
+
   // Each immutable-base comparison has the unchanged five-second budget.
   // Separate cases prevent unrelated SQLite scenarios from sharing one budget.
   for (const scenario of scenarios) {
@@ -210,7 +301,7 @@ it.layer(immutableMigrationLayer)((it) => {
           const disk = scenario.startsWith('standalone-real-')
           const directory = disk ? mkdtempSync('.cache/d2-migration-') : undefined
           const observe = Effect.fnUntraced(function* (
-            surface: 'base' | 'native' | 'compatibility',
+            surface: 'base' | 'native' | 'compatibility' | 'production',
             interruptAt?: string
           ) {
             const trace: unknown[] = []
@@ -414,6 +505,31 @@ it.layer(immutableMigrationLayer)((it) => {
                   10,
                   1
                 )
+            }
+            const ignoredColumns: Readonly<Record<string, string>> = {
+              'blob-history-command': 'yt_dlp_command',
+              'blob-history-log': 'yt_dlp_log',
+              'blob-history-format': 'selected_format',
+              'blob-history-origin': 'origin',
+              'blob-history-sort-key': 'sort_key'
+            }
+            const ignoredColumn = ignoredColumns[scenario]
+            if (ignoredColumn !== undefined) {
+              handle
+                .prepare(`UPDATE download_history SET ${ignoredColumn} = ? WHERE id = 'history'`)
+                .run(Buffer.from('ignored persisted bytes'))
+            }
+            if (scenario.startsWith('weak-history-') || scenario.startsWith('ignored-history-')) {
+              const column = scenario.replace(/^(weak|ignored)-history-/, '')
+              const rowId = scenario.startsWith('ignored-') ? 'ignored' : 'history'
+              handle
+                .prepare(`UPDATE download_history SET ${column} = ? WHERE id = ?`)
+                .run(Buffer.from(column === 'status' ? 'completed' : 'stored bytes'), rowId)
+            }
+            if (scenario === 'blob-history-marker') {
+              handle
+                .prepare('INSERT INTO schema_meta(key,value) VALUES (?,?)')
+                .run('desktop_history_migrated', Buffer.from('1'))
             }
             if (scenario === 'commit-error') {
               handle.exec(`
@@ -669,6 +785,21 @@ it.layer(immutableMigrationLayer)((it) => {
                   return open(file, options)
                 }
               }
+              if (id === 'effect/Schema') {
+                return S
+              }
+              if (id === '../MigrationTask.model') {
+                return { MigrationHistoryObservation, MigrationSqlObservation }
+              }
+              if (id === './TaskQueueMigration.entry') {
+                return { makeMigrationSourceReader, makeTaskQueueMigrationEntry }
+              }
+              if (id === '../database-path') {
+                return { getDatabaseFilePath: queuePath }
+              }
+              if (id === '../../utils/logger') {
+                return { scopedLoggers: { engine: logger } }
+              }
               throw new Error(`Unexpected immutable dependency: ${id}`)
             }
             const evaluate: (
@@ -689,7 +820,42 @@ it.layer(immutableMigrationLayer)((it) => {
             try {
               let result: MigrateResult | undefined
               let error: unknown
-              if (surface === 'base') {
+              if (surface === 'production') {
+                const production = { exports: { runDesktopTaskQueueMigration: missing } }
+                const evaluateProduction: (
+                  module: typeof production,
+                  exports: typeof production.exports,
+                  require: (id: string) => unknown,
+                  url: typeof URL,
+                  clock: { now: () => number }
+                ) => void = vm.runInThisContext(
+                  `(function(module, exports, require, URL, Date) {${
+                    transformSync(
+                      readFileSync(
+                        new URL(
+                          '../src/main/lib/legacy/TaskQueueMigrationHost.entry.ts',
+                          import.meta.url
+                        ),
+                        'utf-8'
+                      ),
+                      { loader: 'ts', format: 'cjs' }
+                    ).code
+                  }\n})`,
+                  { filename: path.resolve('.cache/d2-production-supplier.cjs') }
+                )
+                evaluateProduction(production, production.exports, requireBase, URL, { now })
+                const exit = yield* Effect.exit(
+                  Effect.try({
+                    try: production.exports.runDesktopTaskQueueMigration,
+                    catch: (failure) => failure
+                  })
+                )
+                if (Exit.isSuccess(exit)) {
+                  result = exit.value
+                } else {
+                  error = Cause.squash(exit.cause)
+                }
+              } else if (surface === 'base') {
                 const exit = yield* Effect.exit(
                   Effect.try({
                     try: base.exports.runDesktopTaskQueueMigration,
@@ -710,7 +876,8 @@ it.layer(immutableMigrationLayer)((it) => {
                       ...statement,
                       get: (...values) =>
                         S.decodeUnknownSync(MigrationSqlObservation)(statement.get(...values)),
-                      all: () => S.decodeUnknownSync(S.Array(MigrationHistoryRow))(statement.all())
+                      all: () =>
+                        S.decodeUnknownSync(S.Array(MigrationHistoryObservation))(statement.all())
                     }
                   }
                 }
@@ -731,10 +898,11 @@ it.layer(immutableMigrationLayer)((it) => {
                   },
                   queueDdl: TASK_QUEUE_DDL_V1,
                   transcriptDdl: TRANSCRIPT_DDL_V1,
-                  // This round isolates orchestration: the immutable file parser
-                  // remains the supplied source capability on BOTH sides. It is
-                  // executed, never stubbed or claimed as a ported source driver.
-                  readSession: base.exports.readSessionFile,
+                  readSession: makeMigrationSourceReader({
+                    exists: fs.existsSync,
+                    read: (path) => fs.readFileSync(path, 'utf-8'),
+                    warn: logger.warn
+                  }),
                   stringify: base.exports.stringify,
                   log: (level, message, failure) =>
                     level === 'info' ? logger.info(message) : logger[level](message, failure)
@@ -795,12 +963,25 @@ it.layer(immutableMigrationLayer)((it) => {
           })
           try {
             const expected = yield* observe('base')
-            const actual = yield* observe('native')
+            const spanNames: string[] = []
+            const tracer = Tracer.make({
+              span(options) {
+                spanNames.push(options.name)
+                return new Tracer.NativeSpan(options)
+              }
+            })
+            const actual = yield* observe('native').pipe(
+              Effect.provideService(Tracer.Tracer, tracer)
+            )
+            expect(spanNames).toEqual([])
             expect(actual.error, scenario).toBe(expected.error)
             expect(actual, scenario).toEqual(expected)
             const compatibility = yield* observe('compatibility')
             expect(compatibility.error, scenario).toBe(expected.error)
             expect(compatibility, scenario).toEqual(expected)
+            const production = yield* observe('production')
+            expect(production.error, scenario).toBe(expected.error)
+            expect(production, scenario).toEqual(expected)
             if (scenario === 'success') {
               const beforeEntry = yield* observe('native', 'before-entry')
               expect(beforeEntry.trace).toEqual([])

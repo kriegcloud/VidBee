@@ -12,6 +12,7 @@ import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import * as Tracer from "effect/Tracer";
 import { transformSync } from "esbuild";
 import { MainFailure } from "../src/main/lib/MainFailure.errors.js";
 import { carry } from "../src/main/lib/MediaFiles.driver.js";
@@ -27,6 +28,13 @@ it.layer(NodeServices.layer)((it) => {
   it.effect(
     "executes immutable grouping and compares every probe, link, relocation and compensation",
     Effect.fnUntraced(function* () {
+      const spanNames: string[] = [];
+      const tracer = Tracer.make({
+        span(options) {
+          spanNames.push(options.name);
+          return new Tracer.NativeSpan(options);
+        },
+      });
       const paths = yield* Path;
       const source = yield* (yield* ChildProcessSpawner).string(
         ChildProcess.make("git", ["show", "1427e7aa:apps/desktop/src/main/lib/video-library-files.ts"])
@@ -186,7 +194,8 @@ it.layer(NodeServices.layer)((it) => {
           },
           sourcePath,
           (from, to) => Effect.try({ try: () => after.relocate(from, to), catch: (error) => carry("relocate", error) })
-        ).pipe(Effect.exit);
+        ).pipe(Effect.provideService(Tracer.Tracer, tracer), Effect.exit);
+        expect(spanNames).toEqual([]);
         expect(after.trace).toEqual(before.trace);
         expect(after.files).toEqual(before.files);
         expect(after.directories).toEqual(before.directories);

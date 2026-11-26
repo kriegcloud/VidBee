@@ -8,9 +8,11 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import { Path } from "effect/Path";
+import * as P from "effect/Predicate";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as S from "effect/Schema";
+import * as Tracer from "effect/Tracer";
 import { transformSync } from "esbuild";
 import { makeJsonSyntax } from "../src/main/lib/JsonSyntax.driver.js";
 import { MainFailure } from "../src/main/lib/MainFailure.errors.js";
@@ -18,6 +20,7 @@ import { carry } from "../src/main/lib/MediaFiles.driver.js";
 import { videoLibraryLayer } from "../src/main/lib/VideoLibrary.layer.js";
 import { VideoLibrary } from "../src/main/lib/VideoLibrary.service.js";
 import type { VideoSkillDocument } from "../src/main/lib/VideoLibrary.service.js";
+import type { VideoManifestObservation } from "../src/main/lib/VideoLibraryPublication.program.js";
 
 interface Scenario {
   readonly corruptOnRepeat?: string;
@@ -35,9 +38,36 @@ it.layer(NodeServices.layer)((it) => {
   it.effect(
     "compares immutable publication bytes, ordered I/O and failure identity through the library Layer",
     Effect.fnUntraced(function* () {
+      const spanNames: string[] = [];
+      const tracer = Tracer.make({
+        span(options) {
+          spanNames.push(options.name);
+          return new Tracer.NativeSpan(options);
+        },
+      });
       const paths = yield* Path;
       const source = yield* (yield* ChildProcessSpawner).string(
         ChildProcess.make("git", ["show", "1427e7aa:apps/desktop/src/main/lib/video-library-files.ts"])
+      );
+      const nativeManifestSource = yield* (yield* ChildProcessSpawner).string(
+        ChildProcess.make("cat", ["apps/desktop/src/main/lib/legacy/JsonSyntaxHost.entry.ts"])
+      );
+      const nativeManifestModule: {
+        exports: { parseNativeVideoManifest: (text: string) => VideoManifestObservation };
+      } = {
+        exports: {
+          parseNativeVideoManifest: () => {
+            throw new Error("Missing native manifest operations");
+          },
+        },
+      };
+      vm.runInNewContext(
+        transformSync(nativeManifestSource, {
+          loader: "ts",
+          format: "cjs",
+          tsconfigRaw: { compilerOptions: { alwaysStrict: true } },
+        }).code,
+        { module: nativeManifestModule, exports: nativeManifestModule.exports, TypeError }
       );
       const json = S.fromJsonString(S.Unknown);
       const encode = (value: unknown) => S.encodeUnknownEffect(json)(value);
@@ -58,7 +88,29 @@ it.layer(NodeServices.layer)((it) => {
       const dates: { readonly Date: DateConstructor; readonly isoDate: (timestamp: number) => string } =
         vm.runInNewContext("({Date, isoDate: (timestamp) => new Date(timestamp).toISOString()})");
       const digest = (text: string) => `digest:${text}`;
+      const weakOwnership: Scenario[] = [];
+      for (const previous of [null, false, true, 0, 7, "", "old", [], [1], {}]) {
+        weakOwnership.push({
+          name: `weak previous ownership ${weakOwnership.length}`,
+          files: {
+            [markdownPath]: "external",
+            [manifestPath]: yield* encode({ "overview.md": previous }),
+          },
+        });
+      }
+      for (const field of ["createdAt", "hash"]) {
+        for (const value of [null, false, true, 0, 7, "", "1800000000001", [], [1800000000001], {}]) {
+          weakOwnership.push({
+            name: `weak ownership ${field} ${weakOwnership.length}`,
+            files: {
+              [markdownPath]: "external",
+              [manifestPath]: yield* encode({ "overview.md": { [field]: value } }),
+            },
+          });
+        }
+      }
       const scenarios: ReadonlyArray<Scenario> = [
+        ...weakOwnership,
         { name: "fresh" },
         { name: "repeat", repeat: true },
         { name: "blank", document: { text: " \n\t " } },
@@ -293,7 +345,13 @@ it.layer(NodeServices.layer)((it) => {
             uuid: after.uuid,
             isoDate: dates.isoDate,
             digest: after.hash,
-            parse: (text) => syntax.parse(text).pipe(Effect.mapError((failure) => carry("parse", failure.defect))),
+            parse: (text) =>
+              syntax.parse(text).pipe(
+                Effect.mapBoth({
+                  onFailure: (failure) => carry("parse", failure.defect),
+                  onSuccess: () => nativeManifestModule.exports.parseNativeVideoManifest(text),
+                })
+              ),
             refused: (message) => carry("library.refused", new Error(message)),
           },
         });
@@ -304,7 +362,10 @@ it.layer(NodeServices.layer)((it) => {
             try: () => runBase("/fixture/video.mp4", input),
             catch: (error) => carry("base", error),
           }).pipe(Effect.exit);
-          const actual = yield* library.writeSkillDocument("/fixture/video.mp4", input).pipe(Effect.exit);
+          const actual = yield* library
+            .writeSkillDocument("/fixture/video.mp4", input)
+            .pipe(Effect.provideService(Tracer.Tracer, tracer), Effect.exit);
+          expect(spanNames).toEqual([]);
           expect(after.trace, scenario.name).toEqual(before.trace);
           expect(after.files, scenario.name).toEqual(before.files);
           expect(actual._tag, scenario.name).toBe(expected._tag);
@@ -317,7 +378,11 @@ it.layer(NodeServices.layer)((it) => {
               throw new Error("Missing failure carrier");
             if (scenario.invalidRoot === true) {
               expect(oldFailure.original, scenario.name).toHaveProperty("name", "TypeError");
-              expect(newFailure.original, scenario.name).toHaveProperty("name", "SchemaError");
+              expect(newFailure.original, scenario.name).toHaveProperty("name", "TypeError");
+              expect(newFailure.original, scenario.name).toHaveProperty(
+                "message",
+                P.isObject(oldFailure.original) ? Reflect.get(oldFailure.original, "message") : undefined
+              );
             } else {
               expect(newFailure.original, scenario.name).toEqual(oldFailure.original);
             }

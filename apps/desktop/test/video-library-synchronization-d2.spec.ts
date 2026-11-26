@@ -18,6 +18,7 @@ import { Path } from 'effect/Path'
 import * as ChildProcess from 'effect/process/ChildProcess'
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner'
 import { transformSync } from 'esbuild'
+import { parseNativeVideoManifest } from '../src/main/lib/legacy/JsonSyntaxHost.entry'
 import { makeLegacyVideoLibraryHost } from '../src/main/lib/legacy/VideoLibraryHost.entry'
 import type { MainFailure } from '../src/main/lib/MainFailure.errors'
 import { carry, unwrapLegacy } from '../src/main/lib/MediaFiles.driver'
@@ -828,7 +829,7 @@ it.layer(NodeServices.layer)((it) => {
                   uuid: after.uuid,
                   digest: after.digest,
                   isoDate: (time) => new Date(time).toISOString(),
-                  parse: (text) => observe(() => JSON.parse(text)),
+                  parse: (text) => observe(() => parseNativeVideoManifest(text)),
                   refused: (message) => carry('library.refused', new Error(message))
                 }
               })

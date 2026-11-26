@@ -18,11 +18,14 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as P from 'effect/Predicate'
 import * as ChildProcess from 'effect/process/ChildProcess'
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner'
+import * as S from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import { transformSync } from 'esbuild'
+import * as NativeProjection from '../src/main/lib/DownloadProjection.program'
 import * as HistoryLayer from '../src/main/lib/History.layer'
 import * as HistorySql from '../src/main/lib/HistorySql.program'
 import * as MediaFiles from '../src/main/lib/MediaFiles.driver'
+import { DownloadHistoryItem as HistoryObservation } from '../src/shared/Downloads.model'
 import { observeBaseHistory } from './HistoryOracle.driver'
 
 interface HistoryApi {
@@ -130,7 +133,7 @@ it.layer(NodeServices.layer)((it) => {
             ChildProcess.make('git', ['show', '1427e7aa:apps/desktop/src/main/lib/projection.ts'])
           )
           const current = readFileSync(
-            'apps/desktop/src/main/lib/legacy/history-manager.ts',
+            'apps/desktop/src/main/lib/legacy/HistoryManager.entry.ts',
             'utf8'
           )
           const serviceBase = yield* spawner.string(
@@ -180,6 +183,14 @@ it.layer(NodeServices.layer)((it) => {
                     fixture('subtitle', { kind: 'subtitles' }),
                     fixture('conversion', { kind: 'conversion' })
                   ]
+                  for (const row of rows) {
+                    if (row.id === 'completed') {
+                      Object.defineProperty(row.input, 'options', {
+                        value: { settings: { cookiesPath: 42 } },
+                        enumerable: true
+                      })
+                    }
+                  }
                   const io = (name: string, ...args: unknown[]) => {
                     trace.push([name, ...args])
                     if (failure === name) {
@@ -284,6 +295,12 @@ it.layer(NodeServices.layer)((it) => {
                       if (id === 'effect/Cause') {
                         return Cause
                       }
+                      if (id === 'effect/Schema') {
+                        return S
+                      }
+                      if (id === '../../../shared/Downloads.model') {
+                        return { DownloadHistoryItem: HistoryObservation }
+                      }
                       if (id === 'effect/Effect') {
                         return Effect
                       }
@@ -331,7 +348,21 @@ it.layer(NodeServices.layer)((it) => {
                           }
                         }
                       }
-                      if (id === './projection' || id === '../projection') {
+                      if (id === '../DownloadProjection.program') {
+                        return NativeProjection
+                      }
+                      if (id === 'node:path') {
+                        return paths
+                      }
+                      if (id === '../social-media-file') {
+                        return {
+                          resolveLegacySocialMediaFile: () => {
+                            io('social')
+                            return null
+                          }
+                        }
+                      }
+                      if (id === './projection') {
                         return projection
                       }
                       if (id === './transcript-host' || id === '../transcript-host') {
@@ -405,7 +436,7 @@ it.layer(NodeServices.layer)((it) => {
                       }
                       if (
                         id === '../../lib/history-manager' ||
-                        id === '../../lib/legacy/history-manager'
+                        id === '../../lib/legacy/HistoryManager.entry'
                       ) {
                         return { historyManager: manager }
                       }

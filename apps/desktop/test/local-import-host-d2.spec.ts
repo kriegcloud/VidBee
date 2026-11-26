@@ -16,9 +16,12 @@ import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as P from 'effect/Predicate'
 import * as ChildProcess from 'effect/process/ChildProcess'
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner'
+import * as S from 'effect/Schema'
 import { transformSync } from 'esbuild'
+import * as NativeProjection from '../src/main/lib/DownloadProjection.program'
 import * as LocalImportLayer from '../src/main/lib/LocalImport.layer'
 import * as MediaFiles from '../src/main/lib/MediaFiles.driver'
+import { DownloadHistoryItem as HistoryObservation } from '../src/shared/Downloads.model'
 import { observeBaseHistory } from './HistoryOracle.driver'
 
 interface Importer {
@@ -85,7 +88,7 @@ it.layer(NodeServices.layer)((it) => {
       const projectionSource = yield* spawner.string(
         ChildProcess.make('git', ['show', '1427e7aa:apps/desktop/src/main/lib/projection.ts'])
       )
-      const current = readFileSync('apps/desktop/src/main/lib/legacy/import-local-media.ts', 'utf8')
+      const current = readFileSync('apps/desktop/src/main/lib/legacy/LocalImport.entry.ts', 'utf8')
       const original = new Error('import provider failure')
       let trace: unknown[] = []
       let rows: Task[] = []
@@ -217,6 +220,12 @@ it.layer(NodeServices.layer)((it) => {
           if (id === 'effect/Cause') {
             return Cause
           }
+          if (id === 'effect/Schema') {
+            return S
+          }
+          if (id === '../../../shared/Downloads.model') {
+            return { DownloadHistoryItem: HistoryObservation }
+          }
           if (id === 'effect/Effect') {
             return Effect
           }
@@ -232,8 +241,16 @@ it.layer(NodeServices.layer)((it) => {
           if (id === '../MediaFiles.driver') {
             return MediaFiles
           }
-          if (id === '../projection') {
-            return projection
+          if (id === '../DownloadProjection.program') {
+            return NativeProjection
+          }
+          if (id === '../social-media-file') {
+            return {
+              resolveLegacySocialMediaFile: () => {
+                io('social')
+                return null
+              }
+            }
           }
           throw new Error(`Unexpected connected import dependency: ${id}`)
         }
