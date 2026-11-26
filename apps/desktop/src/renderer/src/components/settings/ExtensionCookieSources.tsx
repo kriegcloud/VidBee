@@ -3,10 +3,17 @@ import { Button } from '@renderer/components/ui/button'
 import { ipcServices } from '@renderer/lib/ipc'
 import { logger } from '@renderer/lib/logger'
 import type { ExtensionCookieConnection } from '@shared/extension-cookies'
+import * as Effect from 'effect/Effect'
 import { ArrowDown, ArrowUp } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
+import {
+  extensionSourceDescriptors,
+  isDuplicateExtensionCookieSource,
+  nextExtensionSourceOrder,
+  updateExtensionSources
+} from './ExtensionCookiesPresentation.model'
 
 interface ExtensionCookieSourcesProps {
   connection: ExtensionCookieConnection
@@ -22,30 +29,27 @@ export function ExtensionCookieSources({ connection, onOrderChange }: ExtensionC
   useEffect(() => setSnapshot(connection), [connection])
 
   /** Save a source change and refresh every consumer of the shared connection state. */
-  const updateSources = async (update: () => Promise<ExtensionCookieConnection>): Promise<void> => {
-    if (saving) {
-      return
-    }
-    setSaving(true)
-    try {
-      setSnapshot(await update())
-      onOrderChange()
-    } catch (error) {
-      logger.error('[CookiesSetup] Failed to update extension sources', { error })
-      toast.error(t('settings.saveError'))
-    } finally {
-      setSaving(false)
-    }
-  }
+  const updateSources = (update: () => Promise<ExtensionCookieConnection>): Promise<void> =>
+    Effect.runPromise(
+      updateExtensionSources({
+        saving,
+        update: Effect.tryPromise({ try: update, catch: (error) => error }).pipe(Effect.orDie),
+        setSaving,
+        publish: setSnapshot,
+        refresh: onOrderChange,
+        log: (error) =>
+          logger.error('[CookiesSetup] Failed to update extension sources', { error }),
+        notify: () => toast.error(t('settings.saveError'))
+      })
+    )
 
   /** Move one profile without changing the order of the other sources. */
   const moveSource = async (index: number, destination: number): Promise<void> => {
-    const sources = [...(snapshot.sources ?? [])]
-    const [source] = sources.splice(index, 1)
-    if (!source) {
+    const order = nextExtensionSourceOrder(snapshot, index, destination)
+    if (!order) {
       return
     }
-    sources.splice(destination, 0, source)
+    const sources = extensionSourceDescriptors(order)
     await updateSources(() =>
       ipcServices.browserCookies.setExtensionSourceOrder(sources.map((item) => item.id))
     )
@@ -70,13 +74,7 @@ export function ExtensionCookieSources({ connection, onOrderChange }: ExtensionC
         className="space-y-1 rounded-lg bg-background/70 p-2"
       >
         {snapshot.sources.map((source, index) => {
-          const duplicate = snapshot.sources.some(
-            (item) =>
-              item.id !== source.id &&
-              item.browser === source.browser &&
-              item.variant === source.variant &&
-              !!item.legacy === !!source.legacy
-          )
+          const duplicate = isDuplicateExtensionCookieSource(source, snapshot.sources)
           const browser = [
             t(`settings.browserOptions.${source.browser}`),
             source.variant && t(`settings.cookiesSetup.extensionVariants.${source.variant}`),

@@ -4,25 +4,30 @@ import {
   type RemoteImageProps as SharedRemoteImageProps,
   RemoteImageProvider as SharedRemoteImageProvider
 } from '@vidbee/ui/components/ui/remote-image'
-import { type ReactNode, useCallback } from 'react'
+import * as Effect from 'effect/Effect'
+import { type ReactNode, useCallback, useMemo } from 'react'
 import { ipcServices } from '../../lib/ipc'
+import { buildDesktopLocalImagePrefixes, thumbnailCachePath } from './RemoteImage.model'
 
 type RemoteImageProps = Omit<SharedRemoteImageProps, 'cacheResolver' | 'localUrlPrefixes'>
-
-const desktopLocalPrefixes = [APP_PROTOCOL_SCHEME, 'file://', 'data:']
 
 /**
  * Resolve a remote image URL to a CSP-safe local thumbnail path.
  */
 function useDesktopImageCache() {
-  return useCallback(async (url: string): Promise<string | undefined> => {
-    try {
-      const localPath = await ipcServices.thumbnail.getThumbnailPath(url)
-      return localPath ?? undefined
-    } catch {
-      return undefined
-    }
-  }, [])
+  return useCallback(
+    async (url: string): Promise<string | undefined> =>
+      Effect.runPromise(
+        thumbnailCachePath(url, {
+          getThumbnailPath: (url) =>
+            Effect.tryPromise({
+              try: () => ipcServices.thumbnail.getThumbnailPath(url),
+              catch: (error) => error
+            }).pipe(Effect.orDie)
+        })
+      ),
+    []
+  )
 }
 
 /**
@@ -30,11 +35,12 @@ function useDesktopImageCache() {
  */
 export function RemoteImageProvider({ children }: { children: ReactNode }) {
   const cacheResolver = useDesktopImageCache()
+  const localUrlPrefixes = useMemo(
+    () => [...buildDesktopLocalImagePrefixes(APP_PROTOCOL_SCHEME)],
+    []
+  )
   return (
-    <SharedRemoteImageProvider
-      cacheResolver={cacheResolver}
-      localUrlPrefixes={desktopLocalPrefixes}
-    >
+    <SharedRemoteImageProvider cacheResolver={cacheResolver} localUrlPrefixes={localUrlPrefixes}>
       {children}
     </SharedRemoteImageProvider>
   )
@@ -45,11 +51,15 @@ export function RemoteImageProvider({ children }: { children: ReactNode }) {
  */
 export function RemoteImage(props: RemoteImageProps) {
   const cacheResolver = useDesktopImageCache()
+  const localUrlPrefixes = useMemo(
+    () => [...buildDesktopLocalImagePrefixes(APP_PROTOCOL_SCHEME)],
+    []
+  )
 
   return (
     <SharedRemoteImage
       cacheResolver={cacheResolver}
-      localUrlPrefixes={desktopLocalPrefixes}
+      localUrlPrefixes={localUrlPrefixes}
       {...props}
     />
   )

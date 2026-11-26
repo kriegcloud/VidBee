@@ -701,7 +701,7 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
-          "line": 183,
+          "line": 179,
           "kind": "invoke"
         },
         {
@@ -1140,7 +1140,7 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
-          "line": 182,
+          "line": 178,
           "kind": "invoke"
         },
         {
@@ -1550,7 +1550,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/download/CookiesSetupDialog.tsx",
-          "line": 98,
+          "line": 74,
           "kind": "invoke"
         },
         {
@@ -1560,12 +1560,12 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx",
-          "line": 71,
+          "line": 83,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
-          "line": 435,
+          "line": 431,
           "kind": "invoke"
         },
         {
@@ -1604,7 +1604,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
-          "line": 222,
+          "line": 218,
           "kind": "invoke"
         },
         {
@@ -2178,7 +2178,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
-          "line": 540,
+          "line": 504,
           "kind": "invoke"
         },
         {
@@ -2217,7 +2217,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
-          "line": 553,
+          "line": 513,
           "kind": "invoke"
         },
         {
@@ -2324,7 +2324,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/ui/remote-image.tsx",
-          "line": 20,
+          "line": 24,
           "kind": "invoke"
         },
         {
@@ -2681,7 +2681,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
-          "line": 364,
+          "line": 242,
           "kind": "invoke"
         },
         {
@@ -2803,17 +2803,17 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/download/CookiesSetupDialog.tsx",
-          "line": 123,
+          "line": 99,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/components/download/DownloadParseErrorBanner.tsx",
-          "line": 79,
+          "line": 52,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
-          "line": 407,
+          "line": 260,
           "kind": "invoke"
         },
         {
@@ -2916,7 +2916,7 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/components/ui/response.tsx",
-          "line": 34,
+          "line": 35,
           "kind": "invoke"
         },
         {
@@ -3043,7 +3043,7 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
-          "line": 522,
+          "line": 483,
           "kind": "invoke"
         },
         {
@@ -3092,7 +3092,7 @@
         },
         {
           "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
-          "line": 395,
+          "line": 253,
           "kind": "invoke"
         },
         {
@@ -3146,7 +3146,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
-          "line": 368,
+          "line": 243,
           "kind": "invoke"
         },
         {
@@ -3507,7 +3507,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/settings/ExtensionCookieSources.tsx",
-          "line": 50,
+          "line": 54,
           "kind": "invoke"
         },
         {
@@ -3546,7 +3546,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/settings/ExtensionCookieSources.tsx",
-          "line": 56,
+          "line": 60,
           "kind": "invoke"
         },
         {
@@ -3585,7 +3585,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
-          "line": 246,
+          "line": 162,
           "kind": "invoke"
         },
         {
@@ -3624,12 +3624,12 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
-          "line": 298,
+          "line": 202,
           "kind": "invoke"
         },
         {
           "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
-          "line": 349,
+          "line": 234,
           "kind": "invoke"
         },
         {
@@ -3668,7 +3668,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
-          "line": 322,
+          "line": 215,
           "kind": "invoke"
         },
         {
