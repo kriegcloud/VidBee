@@ -47,9 +47,9 @@ type SocialItems = {
  */
 export type SocialRequest = {
   readonly url: string;
-  readonly categories?: ReadonlyArray<string>;
+  readonly categories?: Array<string>;
   readonly options?: typeof Social.SocialMediaOptionsSchema.Encoded;
-  readonly customDownloadPath?: string;
+  readonly customDownloadPath?: string | undefined;
   readonly settings?: D.DownloadRuntimeSettings;
 };
 type InstagramSummary = {
@@ -57,7 +57,7 @@ type InstagramSummary = {
   readonly profile: Profile.InstagramProfileInspection["profile"];
   readonly totalSourceCount: number;
   readonly totalAssetCount: number;
-  readonly mapping: Profile.InstagramProfileInspection["mapping"];
+  readonly mapping?: Profile.InstagramProfileInspection["mapping"];
 };
 type Retained = ObservedValue;
 
@@ -154,10 +154,12 @@ export class Downloads extends Context.Service<
     readonly getPlaylistInfo: (url: string) => Effect.Effect<PlaylistInfo, MainFailure>;
     readonly fanslyProfileCommand: (input: FanslyCommand) => Effect.Effect<OnlyFansProfile, MainFailure>;
     readonly listFanslyProfiles: Effect.Effect<ReadonlyArray<OnlyFansProfile>, MainFailure>;
-    readonly downloadFanslyProfile: (input: OnlyFansDownload) => Effect.Effect<CountResult, MainFailure>;
+    readonly downloadFanslyProfile: (input: OnlyFansDownload) => Effect.Effect<{ readonly count: number }, MainFailure>;
     readonly onlyFansProfileCommand: (input: OnlyFansCommand) => Effect.Effect<OnlyFansProfile, MainFailure>;
     readonly listOnlyFansProfiles: Effect.Effect<ReadonlyArray<OnlyFansProfile>, MainFailure>;
-    readonly downloadOnlyFansProfile: (input: OnlyFansDownload) => Effect.Effect<CountResult, MainFailure>;
+    readonly downloadOnlyFansProfile: (
+      input: OnlyFansDownload
+    ) => Effect.Effect<{ readonly count: number }, MainFailure>;
     readonly listInstagramProfiles: Effect.Effect<ReadonlyArray<InstagramSummary>, MainFailure>;
     readonly cancelInstagramProfileMapping: (url: string) => Effect.Effect<boolean, MainFailure>;
     readonly inspectInstagramProfile: (

@@ -9,10 +9,16 @@ import { downloadIdentity, PRIORITY_USER } from '@vidbee/task-queue-legacy'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
+import * as Layer from 'effect/Layer'
 import * as Scheduler from 'effect/Scheduler'
+import * as S from 'effect/Schema'
 import { transform } from 'esbuild'
 import { toSharedSettings } from '../src/main/download-engine/args-builder.ts'
+import { DesktopMetadata } from '../src/main/lib/DesktopMetadata.service.ts'
+import { layer as downloadsLayer } from '../src/main/lib/Downloads.layer.ts'
+import { Downloads } from '../src/main/lib/Downloads.service.ts'
 import * as Control from '../src/main/lib/DownloadsControl.driver.ts'
+import { DownloadsFacadeHost } from '../src/main/lib/DownloadsFacadeHost.service.ts'
 import * as QueueEvents from '../src/main/lib/download-queue-events.ts'
 import { applyAutoVideoDownloadPath } from '../src/main/lib/path-resolver.ts'
 
@@ -24,6 +30,9 @@ const base = await compile(
 )
 const current = await compile(
   readFileSync(new URL('../src/main/lib/download-facade.ts', import.meta.url), 'utf8')
+)
+const supplierCode = await compile(
+  readFileSync(new URL('../src/main/lib/legacy/DownloadsFacade.entry.ts', import.meta.url), 'utf8')
 )
 const entryCode = await compile(
   readFileSync(new URL('../src/main/lib/legacy/DownloadsCleanup.entry.ts', import.meta.url), 'utf8')
@@ -57,6 +66,18 @@ const fixture = (scenario, shape) => {
   const trace = []
   const options = { url: 'https://youtube.com/watch?v=x', type: 'video', ...shape }
   const settings = { downloadPath: '/root', sequentialFilenames: true }
+  if (scenario.startsWith('option-getter-')) {
+    const field = scenario.slice('option-getter-'.length)
+    Object.defineProperty(options, field, {
+      enumerable: true,
+      get: () => {
+        trace.push(['option-getter', field])
+        throw original
+      }
+    })
+  }
+  let queueAcquisitions = 0
+  let observing = false
   let engine
   let release
   const held = new Promise((resolve) => {
@@ -84,6 +105,9 @@ const fixture = (scenario, shape) => {
   const queue = {
     on: (name) => {
       trace.push(['on', name])
+      if (scenario === `on-${name}-throw`) {
+        throw original
+      }
       return queue
     },
     get: (id) => {
@@ -138,7 +162,12 @@ const fixture = (scenario, shape) => {
         scenario === 'borrowed-routing' ? () => ({ platform: 'x' }) : resolveSocialSource
     },
     '@vidbee/task-queue-legacy': {
-      downloadIdentity,
+      downloadIdentity: (input) => {
+        if (scenario === 'identity-throw') {
+          throw original
+        }
+        return downloadIdentity(input)
+      },
       PRIORITY_USER: scenario === 'borrowed-routing' ? 1 : PRIORITY_USER
     },
     '@vidbee/downloader-core-legacy': {
@@ -152,6 +181,9 @@ const fixture = (scenario, shape) => {
     '../../compatibility/shared/utils/pending-download': {
       buildPendingDownloadItem: (id, value) => {
         trace.push(['pending-item', id, value === options])
+        if (scenario === 'pending-item-throw') {
+          throw original
+        }
         return { id, title: value.title }
       }
     },
@@ -187,10 +219,14 @@ const fixture = (scenario, shape) => {
     './task-queue-host': {
       getDesktopTaskQueue: () => {
         trace.push(['queue'])
+        queueAcquisitions += 1
+        if (scenario === `queue-acquire-${queueAcquisitions}-throw`) {
+          throw original
+        }
         return queue
       },
       get startDesktopTaskQueue() {
-        if (scenario === 'startup-acquire-throw') {
+        if (observing && scenario === 'startup-acquire-throw') {
           throw original
         }
         return () => action('startup', null) ?? Promise.resolve()
@@ -205,11 +241,26 @@ const fixture = (scenario, shape) => {
       }
     }
   }
+  for (const name of ['get', 'findDuplicateDownload']) {
+    const method = queue[name]
+    Object.defineProperty(queue, name, {
+      get: () => {
+        trace.push(['acquire-method', name])
+        if (scenario === `${name}-acquire-throw`) {
+          throw original
+        }
+        return method
+      }
+    })
+  }
   return {
     trace,
     options,
     imports,
     release,
+    begin: () => {
+      observing = true
+    },
     setEngine: (value) => {
       engine = value
     }
@@ -217,8 +268,50 @@ const fixture = (scenario, shape) => {
 }
 const run = async (mode, scenario, shape) => {
   const f = fixture(scenario, shape)
+  if (mode === 'curried') {
+    f.imports['./DownloadsControl.driver'] = {
+      ...Control,
+      startInteractiveDownload: (id, options, host) =>
+        Control.startInteractiveDownload(options, host)(id)
+    }
+  }
   const engine = load(mode === 'base' ? base : current, f.imports).downloadEngine
   f.setEngine(engine)
+  let nativeService
+  if (mode === 'native') {
+    const supplier = load(supplierCode, {
+      'node:crypto': {},
+      'node:fs': {},
+      'node:path': {},
+      '@vidbee/downloader-core-legacy': {},
+      '@vidbee/downloader-core-legacy/fansly-profile': {},
+      '@vidbee/downloader-core-legacy/social-media': {},
+      '@vidbee/downloader-core-legacy/social-media-service': {},
+      'effect/Layer': Layer,
+      'effect/Schema': S,
+      '../../../shared/Downloads.model.js': {},
+      '../../settings.compatibility': f.imports['../settings.compatibility'],
+      '../../utils/logger': f.imports['../utils/logger'],
+      '../command-utils': { toSharedSettings },
+      '../DownloadsFacadeHost.service.js': { DownloadsFacadeHost },
+      '../gallery-dl-manager': {},
+      '../projection': {},
+      '../social-profile-manager': {},
+      '../social-session-manager': {},
+      '../task-queue-host': f.imports['./task-queue-host'],
+      './download-facade.js': { downloadEngine: engine }
+    }).facadeHostLayer
+    nativeService = Effect.runSync(
+      Downloads.pipe(
+        Effect.provide(
+          downloadsLayer.pipe(
+            Layer.provide(supplier),
+            Layer.provide(Layer.succeed(DesktopMetadata, {}))
+          )
+        )
+      )
+    )
+  }
   if (scenario === 'pending-id') {
     engine.pendingStarts.set('client', { cancelled: false, identity: null })
   }
@@ -236,6 +329,23 @@ const run = async (mode, scenario, shape) => {
       )
     })
   }
+  for (const method of ['has', 'values', 'set']) {
+    if (scenario === `pending-${method}-throw`) {
+      engine.pendingStarts[method] = () => {
+        throw original
+      }
+    }
+  }
+  const invokeStart = () => {
+    if (mode !== 'native') {
+      return engine.startDownload('client', f.options)
+    }
+    const exit = Effect.runSyncExit(nativeService.startDownload('client', f.options))
+    if (Exit.isFailure(exit)) {
+      throw Cause.squash(Cause.map(exit.cause, (failure) => failure.original))
+    }
+    return exit.value
+  }
   let reentered = false
   for (const name of ['download-queued', 'download-error', 'download-removed']) {
     engine.on(name, (...args) => {
@@ -246,16 +356,20 @@ const run = async (mode, scenario, shape) => {
           value instanceof Error ? { message: value.message, original: value === original } : value
         )
       ])
+      if (scenario === 'queued-listener-throw' && name === 'download-queued') {
+        throw original
+      }
       if (scenario === 'queued-reentry' && name === 'download-queued' && !reentered) {
         reentered = true
-        f.trace.push(['reentry-result', engine.startDownload('client', f.options)])
+        f.trace.push(['reentry-result', invokeStart()])
       }
     })
   }
+  f.begin()
   let acknowledged
   let thrown
   try {
-    acknowledged = engine.startDownload('client', f.options)
+    acknowledged = invokeStart()
   } catch (error) {
     if (error !== original) {
       throw error
@@ -314,6 +428,43 @@ const shapes = [
 const scenarios = [
   'success',
   'borrowed-routing',
+  'identity-throw',
+  ...[1, 2, 3, 4].map((count) => `queue-acquire-${count}-throw`),
+  ...['get', 'findDuplicateDownload'].map((method) => `${method}-acquire-throw`),
+  ...[
+    'url',
+    'type',
+    'singleVideo',
+    'customDownloadPath',
+    'subscriptionId',
+    'title',
+    'thumbnail',
+    'socialMedia',
+    'format',
+    'audioFormat',
+    'audioFormatIds',
+    'startTime',
+    'endTime',
+    'customFilenameTemplate',
+    'containerFormat',
+    'origin',
+    'tags',
+    'description',
+    'channel',
+    'uploader',
+    'viewCount',
+    'duration',
+    'selectedFormat',
+    'batchId',
+    'batchTitle',
+    'batchOrder'
+  ].map((field) => `option-getter-${field}`),
+  'pending-item-throw',
+  'queued-listener-throw',
+  ...['has', 'values', 'set'].map((method) => `pending-${method}-throw`),
+  ...['task-removed', 'snapshot-changed', 'transition', 'progress', 'log'].map(
+    (event) => `on-${event}-throw`
+  ),
   'get-throw',
   'duplicate-throw',
   'pending-id',
@@ -338,16 +489,18 @@ const scenarios = [
 ]
 for (const [index, shape] of shapes.entries()) {
   for (const scenario of scenarios) {
-    test(`interactive start ${scenario} shape ${index} equals live f28d553c`, async () => {
-      const actual = await run('current', scenario, shape)
-      const expected = await run('base', scenario, shape)
-      assert.equal(actual.acknowledged, expected.acknowledged, 'same immediate acknowledgement')
-      assert.equal(actual.thrown, expected.thrown, 'same immediate failure')
-      assert.deepEqual(actual.synchronous, expected.synchronous, 'same synchronous prefix')
-      for (const [turn, snapshot] of actual.turns.entries()) {
-        assert.deepEqual(snapshot, expected.turns[turn], `same Promise turn ${turn}`)
-      }
-      assert.deepEqual(actual.final, expected.final, 'same final trace and pending owner')
-    })
+    for (const form of ['current', 'curried', 'native']) {
+      test(`interactive start ${form} ${scenario} shape ${index} equals live f28d553c`, async () => {
+        const actual = await run(form, scenario, shape)
+        const expected = await run('base', scenario, shape)
+        assert.equal(actual.acknowledged, expected.acknowledged, 'same immediate acknowledgement')
+        assert.equal(actual.thrown, expected.thrown, 'same immediate failure')
+        assert.deepEqual(actual.synchronous, expected.synchronous, 'same synchronous prefix')
+        for (const [turn, snapshot] of actual.turns.entries()) {
+          assert.deepEqual(snapshot, expected.turns[turn], `same Promise turn ${turn}`)
+        }
+        assert.deepEqual(actual.final, expected.final, 'same final trace and pending owner')
+      })
+    }
   }
 }

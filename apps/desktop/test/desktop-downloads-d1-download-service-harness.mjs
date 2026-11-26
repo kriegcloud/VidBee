@@ -8,20 +8,43 @@ let registered = []
 let calls = []
 let logs = []
 let mode = 'success'
+let release
+let phase = []
 const original = new Error('injected original failure')
 const engine = new Proxy(
   {},
   {
     get(_target, method) {
-      return (...args) => {
-        calls.push([method, args])
+      calls.push(['acquire', method])
+      if (mode === 'acquire-throw') {
+        throw original
+      }
+      return function (...args) {
+        calls.push([method, args, this === engine])
         if (mode === 'throw') {
           throw original
         }
         if (mode === 'reject') {
           return Promise.reject(original)
         }
-        return { method, args }
+        const value = { method, args }
+        if (mode === 'resolved') {
+          return Promise.resolve(value)
+        }
+        if (mode === 'held-success' || mode === 'held-reject') {
+          const rejectHeld = mode === 'held-reject'
+          return new Promise((resolve, reject) => {
+            release = () => {
+              phase.push('release')
+              if (rejectHeld) {
+                reject(original)
+              } else {
+                resolve(value)
+              }
+            }
+          })
+        }
+        return value
       }
     }
   }
@@ -70,6 +93,7 @@ try {
   writeFileSync(currentTarget, currentCode.code)
   const current = await import(currentTarget.href)
   const run = async (Service) => {
+    mode = 'success'
     registered = []
     calls = []
     logs = []
@@ -80,20 +104,64 @@ try {
     const event = { sender: { id: 7 } }
     for (const [channel, invoke] of registered) {
       const method = channel.slice('download.'.length)
+      const direct = first[method].bind(first)
       first[method] = () => 'replacement first'
       second[method] = () => 'replacement second'
-      for (mode of method === 'updateDownloadInfo'
-        ? ['success', 'throw']
-        : ['success', 'throw', 'reject']) {
-        await invoke(event, 'id', { value: 1 }, ['extra'], undefined).then(
-          (value) => {
-            results.push([channel, mode, 'value', value])
-          },
-          (error) => {
-            assert.equal(error, original, 'failure object identity')
-            results.push([channel, mode, 'failure', error])
+      for (const path of ['direct', 'registered']) {
+        for (mode of method === 'updateDownloadInfo'
+          ? ['success', 'throw', 'acquire-throw']
+          : [
+              'success',
+              'resolved',
+              'throw',
+              'acquire-throw',
+              'reject',
+              'held-success',
+              'held-reject'
+            ]) {
+          phase = []
+          release = undefined
+          const snapshots = []
+          const snapshot = () => ({ calls: [...calls], logs: [...logs], phase: [...phase] })
+          try {
+            const value = (path === 'direct' ? direct : invoke)(
+              event,
+              'id',
+              { value: 1 },
+              ['extra'],
+              undefined
+            )
+            phase.push(['return', value instanceof Promise ? 'promise' : value])
+            Promise.resolve(value).then(
+              (result) => phase.push(['value', result]),
+              (error) => {
+                assert.equal(error, original, 'failure object identity')
+                phase.push(['rejection', error])
+              }
+            )
+          } catch (error) {
+            if (error !== original) {
+              throw error
+            }
+            assert.equal(error, original, 'synchronous failure object identity')
+            phase.push(['throw', error])
           }
-        )
+          snapshots.push(snapshot())
+          for (let turn = 0; turn < 60; turn += 1) {
+            if (turn === 12 && release) {
+              release()
+            }
+            await Promise.resolve()
+            snapshots.push(snapshot())
+          }
+          assert.ok(
+            phase.some(
+              (entry) => Array.isArray(entry) && ['value', 'rejection', 'throw'].includes(entry[0])
+            ),
+            `${channel} ${path} ${mode} must settle`
+          )
+          results.push([channel, path, mode, snapshots])
+        }
       }
     }
     return { channels, calls, results, logs }
@@ -101,6 +169,11 @@ try {
   const expected = await run(base.DownloadService)
   const actual = await run(current.DownloadService)
   assert.equal(expected.channels.length, 32, 'all historical channels constructed')
+  assert.equal(
+    expected.results.length,
+    440,
+    'all methods, paths and provider timing scenarios executed'
+  )
   assert.deepEqual(actual, expected, 'registration, capture, forwarding and wrapper parity')
 } finally {
   console.error = oldConsole

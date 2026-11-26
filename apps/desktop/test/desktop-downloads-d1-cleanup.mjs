@@ -9,6 +9,7 @@ import * as Exit from 'effect/Exit'
 import * as Scheduler from 'effect/Scheduler'
 import { transform } from 'esbuild'
 import { removeCancelledPartialFiles } from '../src/main/lib/DownloadsControl.driver.ts'
+import * as MediaFiles from '../src/main/lib/MediaFiles.driver.ts'
 
 const compile = async (source) => (await transform(source, { loader: 'ts', format: 'cjs' })).code
 const baseCode = await compile(
@@ -176,7 +177,8 @@ const run = async (mode, scenario, shape) => {
       'effect/Cause': Cause,
       'effect/Exit': Exit,
       'effect/Scheduler': Scheduler,
-      '../DownloadsControl.driver.js': { removeCancelledPartialFiles }
+      '../DownloadsControl.driver.js': { removeCancelledPartialFiles },
+      '../MediaFiles.driver.js': MediaFiles
     })
     const engine = load(
       mode === 'base' ? baseCode : facadeCode,
@@ -209,7 +211,8 @@ const run = async (mode, scenario, shape) => {
       'effect/Cause': Cause,
       'effect/Exit': Exit,
       'effect/Scheduler': Scheduler,
-      '../DownloadsControl.driver.js': { removeCancelledPartialFiles }
+      '../DownloadsControl.driver.js': { removeCancelledPartialFiles },
+      '../MediaFiles.driver.js': MediaFiles
     })
     promise = entry.cleanupCancelledTask(f.task, f.host)
   } else {

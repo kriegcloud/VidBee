@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { mapPlaylistInfo } from '@vidbee/downloader-core'
 import { DownloadTiming } from '@vidbee/downloader-core/DownloadTiming.service'
@@ -17,7 +18,17 @@ import * as P from 'effect/Predicate'
 import * as S from 'effect/Schema'
 import * as Str from 'effect/String'
 import { transform } from 'esbuild'
-import { layer } from '../src/main/lib/DesktopMetadata.layer.ts'
+import {
+  captureMetadata,
+  fetchMetadata,
+  fetchMetadataWithCommand,
+  interpretCapturedMetadata,
+  interpretPlaylistMetadata,
+  interpretVideoMetadata,
+  layer,
+  metadataSettingsForUrl,
+  parseMetadataPayload
+} from '../src/main/lib/DesktopMetadata.layer.ts'
 import { DesktopMetadata } from '../src/main/lib/DesktopMetadata.service.ts'
 import { DesktopMetadataHost } from '../src/main/lib/DesktopMetadataHost.service.ts'
 import { layer as downloadsLayer } from '../src/main/lib/Downloads.layer.ts'
@@ -25,7 +36,8 @@ import { Downloads } from '../src/main/lib/Downloads.service.ts'
 import { DownloadsFacadeHost } from '../src/main/lib/DownloadsFacadeHost.service.ts'
 import { makeJsonSyntax } from '../src/main/lib/JsonSyntax.driver.ts'
 import { JsonSyntax } from '../src/main/lib/JsonSyntax.service.ts'
-import { tryHost } from '../src/main/lib/MediaFiles.driver.ts'
+import { runHydration, runMetadataParse } from '../src/main/lib/legacy/DownloadsCleanup.entry.ts'
+import { carry, tryHost } from '../src/main/lib/MediaFiles.driver.ts'
 import { layer as processLayer } from '../src/main/lib/MetadataProcess.driver.ts'
 import { MetadataProcess } from '../src/main/lib/MetadataProcess.service.ts'
 import { MetadataProcessHost } from '../src/main/lib/MetadataProcessHost.service.ts'
@@ -36,6 +48,12 @@ const baseSource = execFileSync(
   { encoding: 'utf8' }
 )
 const baseCode = (await transform(baseSource, { loader: 'ts', format: 'cjs' })).code
+const currentCode = (
+  await transform(readFileSync('apps/desktop/src/main/lib/yt-dlp-info.ts', 'utf8'), {
+    loader: 'ts',
+    format: 'cjs'
+  })
+).code
 const hydrateCode = (
   await transform(
     execFileSync('git', ['show', 'f28d553c:apps/desktop/src/main/lib/download-metadata.ts'], {
@@ -91,12 +109,56 @@ const pending = load(await baseCompile('apps/desktop/src/shared/utils/pending-do
 const fixture = (scenario) => {
   const trace = []
   const controller = new AbortController()
+  let release
+  const held = new Promise((resolve, reject) => {
+    release = { resolve, reject }
+  })
   const original = Object.assign(new Error('original metadata failure'), { code: 'EFIXTURE' })
   const settings = {
     browserForCookies: scenario.startsWith('browser-') ? 'chrome' : 'none',
     cookiesPath: '/old',
     proxy: 'proxy',
     language: 'de'
+  }
+  if (scenario === 'settings-browser-getter') {
+    Object.defineProperty(settings, 'browserForCookies', {
+      get() {
+        trace.push(['browser-getter'])
+        return 'chrome'
+      }
+    })
+  }
+  if (scenario === 'browser-switch-off' || scenario === 'browser-second-getter-throw') {
+    let browserReads = 0
+    Object.defineProperty(settings, 'browserForCookies', {
+      get() {
+        trace.push(['changing-browser', ++browserReads])
+        if (browserReads === 3 && scenario === 'browser-second-getter-throw') {
+          throw original
+        }
+        return browserReads === 3 ? 'none' : 'chrome'
+      }
+    })
+  }
+  if (scenario === 'settings-cookies-getter') {
+    Object.defineProperty(settings, 'cookiesPath', {
+      get() {
+        trace.push(['cookies-getter'])
+        return '/getter'
+      }
+    })
+  }
+  if (scenario === 'settings-browser-throw' || scenario === 'settings-cookies-throw') {
+    Object.defineProperty(
+      settings,
+      scenario === 'settings-browser-throw' ? 'browserForCookies' : 'cookiesPath',
+      {
+        get() {
+          trace.push(['settings-getter-throw'])
+          throw original
+        }
+      }
+    )
   }
   let reads = 0
   let attempts = 0
@@ -111,6 +173,22 @@ const fixture = (scenario) => {
   }
   const overlay = (url, input) => {
     trace.push(['overlay', url, input])
+    if (scenario.startsWith('held-overlay-')) {
+      return held
+    }
+    if (scenario === 'overlay-direct') {
+      return { cookiesPath: '/direct' }
+    }
+    if (scenario === 'overlay-getter-throw') {
+      return Promise.resolve(
+        Object.defineProperty({}, 'cookiesPath', {
+          enumerable: true,
+          get() {
+            throw original
+          }
+        })
+      )
+    }
     if (scenario === 'overlay-throw') {
       throw original
     }
@@ -203,6 +281,12 @@ const fixture = (scenario) => {
   }
   const run = (path, argv, signal) => {
     trace.push(['run', ++attempts, path, argv, signal === controller.signal])
+    if (scenario.startsWith('held-process-')) {
+      return held
+    }
+    if (scenario === 'process-direct') {
+      return stdout()
+    }
     if (scenario === 'process-throw') {
       throw original
     }
@@ -261,6 +345,9 @@ const fixture = (scenario) => {
   }
   return {
     trace,
+    held,
+    release,
+    stdout,
     original,
     controller,
     settingsManager,
@@ -276,7 +363,7 @@ const fixture = (scenario) => {
     loggerOriginal
   }
 }
-const run = async (strict, scenario, method, throughDownloads = false) => {
+const run = async (strict, scenario, method, throughDownloads = false, compatibility = false) => {
   const f = fixture(scenario)
   const url = 'https://example.test/video'
   const signal = throughDownloads ? undefined : f.controller.signal
@@ -340,19 +427,81 @@ const run = async (strict, scenario, method, throughDownloads = false) => {
       )
     )
   } else {
-    const api = load(baseCode, {
-      '@vidbee/downloader-core': { mapPlaylistInfo },
-      '@vidbee/downloader-core-legacy': {
-        retryTransientYtDlpNetworkError: (run) => retryTransientYtDlpNetworkError(run, f.sleep)
+    const imported = (name, value) => {
+      const source = {}
+      Object.defineProperty(source, name, {
+        get() {
+          if (scenario.includes('acquire') || scenario === 'retry-call-throw') {
+            f.trace.push(['acquire', name])
+          }
+          if (scenario === `${name}-acquire-throw`) {
+            throw f.original
+          }
+          return value
+        }
+      })
+      return source
+    }
+    const api = load(compatibility ? currentCode : baseCode, {
+      'effect/Effect': Effect,
+      './DesktopMetadata.layer': {
+        captureMetadata,
+        fetchMetadata,
+        fetchMetadataWithCommand,
+        interpretVideoMetadata,
+        interpretCapturedMetadata,
+        interpretPlaylistMetadata,
+        metadataSettingsForUrl,
+        parseMetadataPayload
       },
+      './legacy/DownloadsCleanup.entry': { runHydration, runMetadataParse },
+      './MediaFiles.driver': { carry, tryHost },
+      '@vidbee/downloader-core': {
+        mapPlaylistInfo: scenario.startsWith('map-')
+          ? (value, sourceUrl) => {
+              f.trace.push(['map', value, sourceUrl])
+              if (scenario === 'map-throw') {
+                throw f.original
+              }
+              return mapPlaylistInfo(value, sourceUrl)
+            }
+          : mapPlaylistInfo
+      },
+      '@vidbee/downloader-core-legacy': imported('retryTransientYtDlpNetworkError', (run) => {
+        if (scenario === 'retry-call-throw') {
+          throw f.original
+        }
+        if (scenario === 'held-retry-success' || scenario === 'held-retry-reject') {
+          return f.held
+        }
+        return retryTransientYtDlpNetworkError(run, f.sleep)
+      }),
       '../settings.compatibility': { settingsManager: f.settingsManager },
       '../utils/logger': { scopedLoggers: { download: { error: f.error } } },
       './browser-cookie-access': { probeConfiguredBrowserCookieAccess: f.probe },
-      './command-utils': {
-        buildVideoInfoArgs: f.args('video'),
-        buildPlaylistInfoArgs: f.args('playlist'),
-        formatYtDlpCommand
-      },
+      './command-utils': Object.defineProperties(
+        {},
+        {
+          buildVideoInfoArgs: {
+            get: () => imported('buildVideoInfoArgs', f.args('video')).buildVideoInfoArgs
+          },
+          buildPlaylistInfoArgs: {
+            get: () => imported('buildPlaylistInfoArgs', f.args('playlist')).buildPlaylistInfoArgs
+          },
+          formatYtDlpCommand: {
+            get: () =>
+              imported('formatYtDlpCommand', (args) => {
+                if (scenario === 'format-throw') {
+                  f.trace.push(['format', args])
+                }
+                if (scenario === 'format-throw') {
+                  throw f.original
+                }
+                return formatYtDlpCommand(args)
+              }).formatYtDlpCommand
+          }
+        }
+      ),
       './extension-cookies': { applyExtensionCookieSettings: f.overlay },
       './yt-dlp-metadata-command': { runYtDlpMetadataCommand: f.run },
       './ytdlp-manager': { ytdlpManager: { getPath: f.executable } }
@@ -370,7 +519,9 @@ const run = async (strict, scenario, method, throughDownloads = false) => {
     }
   }
   const prefix = structuredClone(f.trace)
-  const outcome = await promise.then(
+  const turns = []
+  let settled = false
+  const observed = promise.then(
     (value) => ({ value }),
     (failure) => ({
       error: {
@@ -383,7 +534,25 @@ const run = async (strict, scenario, method, throughDownloads = false) => {
       }
     })
   )
-  return { prefix, trace: f.trace, outcome }
+  observed.then(() => {
+    settled = true
+  })
+  for (let turn = 0; turn < 50; turn += 1) {
+    if (turn === 7 && scenario.startsWith('held-')) {
+      f.trace.push(['release-held'])
+      if (scenario.endsWith('-reject')) {
+        f.release.reject(f.original)
+      } else {
+        f.release.resolve(
+          scenario.startsWith('held-overlay-') ? { cookiesPath: '/held' } : f.stdout()
+        )
+      }
+    }
+    await Promise.resolve()
+    turns.push({ settled, trace: structuredClone(f.trace) })
+  }
+  const outcome = await observed
+  return { prefix, trace: f.trace, outcome, ...(strict ? {} : { turns }) }
 }
 const scenarios = [
   'success',
@@ -432,13 +601,59 @@ for (const method of [
   'hydrateDownloadMetadata'
 ]) {
   for (const scenario of scenarios) {
+    if (method !== 'hydrateDownloadMetadata') {
+      test(`Compatibility metadata Promise turns match live base: ${method}/${scenario}`, async () => {
+        assert.deepEqual(
+          await run(false, scenario, method, false, true),
+          await run(false, scenario, method)
+        )
+      })
+    }
     test(`DesktopMetadata real fetch matches live base: ${method}/${scenario}`, async () => {
-      assert.deepEqual(await run(true, scenario, method), await run(false, scenario, method))
+      assert.deepEqual(
+        await run(true, scenario, method),
+        await run(false, scenario, method).then(({ turns, ...result }) => result)
+      )
     })
     test(`Downloads uses the native metadata owner against live base: ${method}/${scenario}`, async () => {
       assert.deepEqual(
         await run(true, scenario, method, true),
-        await run(false, scenario, method, true)
+        await run(false, scenario, method, true).then(({ turns, ...result }) => result)
+      )
+    })
+  }
+}
+
+for (const method of ['fetchVideoInfo', 'fetchVideoInfoWithCommand', 'fetchPlaylistInfo']) {
+  for (const scenario of [
+    'held-overlay-success',
+    'held-overlay-reject',
+    'held-process-success',
+    'held-process-reject',
+    'overlay-direct',
+    'overlay-getter-throw',
+    'process-direct',
+    'settings-browser-getter',
+    'settings-cookies-getter',
+    'settings-browser-throw',
+    'settings-cookies-throw',
+    'map-observation',
+    'map-throw',
+    'browser-switch-off',
+    'browser-second-getter-throw',
+    'buildVideoInfoArgs-acquire-throw',
+    'buildPlaylistInfoArgs-acquire-throw',
+    'formatYtDlpCommand-acquire-throw',
+    'retryTransientYtDlpNetworkError-acquire-throw',
+    'retry-call-throw',
+    'format-throw',
+    'held-retry-success',
+    'held-retry-reject'
+  ]) {
+    test(`Compatibility metadata held/acquisition Promise turns match live base: ${method}/${scenario}`, async () => {
+      assert.deepEqual(
+        await run(false, scenario, method, false, true),
+        await run(false, scenario, method)
       )
     })
   }

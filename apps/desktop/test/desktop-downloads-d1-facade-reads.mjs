@@ -11,6 +11,7 @@ import {
   playlistEntryGroupKey
 } from '@vidbee/downloader-core/playlist-plan'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
+import { FanslyCommandSchema } from '@vidbee/downloader-core-legacy/fansly-profile'
 import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-media'
 import { isLibraryTaskKind } from '@vidbee/task-queue/types'
 import * as Effect from 'effect/Effect'
@@ -23,6 +24,8 @@ import { layer } from '../src/main/lib/Downloads.layer.ts'
 import { Downloads } from '../src/main/lib/Downloads.service.ts'
 import * as Control from '../src/main/lib/DownloadsControl.driver.ts'
 import { DownloadsFacadeHost } from '../src/main/lib/DownloadsFacadeHost.service.ts'
+import * as QueueEvents from '../src/main/lib/download-queue-events.ts'
+import * as ControlEntry from '../src/main/lib/legacy/DownloadsCleanup.entry.ts'
 
 const source = execFileSync(
   'git',
@@ -96,6 +99,8 @@ const fixture = (scenario) => {
 const loadBase = (f, compiled = code) => {
   const imports = {
     './DownloadsControl.driver': Control,
+    './download-queue-events': QueueEvents,
+    './legacy/DownloadsCleanup.entry': ControlEntry,
     'node:events': { EventEmitter },
     'node:crypto': { randomUUID: f.primitive.uuid },
     'node:path': path,
@@ -109,6 +114,7 @@ const loadBase = (f, compiled = code) => {
     '@vidbee/downloader-core/mapped-profile-source': { isMappedProfilePostUrl },
     '@vidbee/downloader-core/social-media': { resolveSocialSource },
     '@vidbee/downloader-core-legacy/social-media': { SocialMediaOptionsSchema },
+    '@vidbee/downloader-core-legacy/fansly-profile': { FanslyCommandSchema },
     './yt-dlp-info': { fetchPlaylistInfo: f.fetch },
     './social-profile-manager': {
       getSocialProfileManager: () => (f.acquireSocial ? f.acquireSocial() : f.social)
@@ -139,9 +145,10 @@ const loadBase = (f, compiled = code) => {
               resume: f.primitive.resumeTask
             }),
       startDesktopTaskQueue: f.primitive.startQueue,
-      getDesktopFanslyProfiles: () => f.fansly,
-      getDesktopOnlyFansProfiles: () => f.onlyfans,
-      getDesktopInstagramProfileInspector: () => f.instagram,
+      getDesktopFanslyProfiles: () => (f.acquireFansly ? f.acquireFansly() : f.fansly),
+      getDesktopOnlyFansProfiles: () => (f.acquireOnlyFans ? f.acquireOnlyFans() : f.onlyfans),
+      getDesktopInstagramProfileInspector: () =>
+        f.acquireInstagram ? f.acquireInstagram() : f.instagram,
       resolveDesktopDownloadDir: f.directory,
       applyDesktopQueueConcurrency: f.primitive.applyConcurrency
     },
@@ -341,9 +348,10 @@ const retryFixture = (scenario, previous) => {
   }
   return { trace, on, primitive }
 }
-const runRetry = async (strict, scenario, previous) => {
+const runRetry = async (strict, scenario, previous, timing = false) => {
   const f = retryFixture(scenario, previous)
-  const engine = strict ? undefined : loadBase(f)
+  const engine =
+    strict === true ? undefined : loadBase(f, strict === 'compatibility' ? currentFacadeCode : code)
   const program = Effect.flatMap(Downloads, (service) => service.retryDownload('retry')).pipe(
     Effect.provide(layer),
     Effect.provideService(
@@ -359,28 +367,41 @@ const runRetry = async (strict, scenario, previous) => {
     ),
     Effect.provideService(DesktopMetadata, {})
   )
-  const running = strict
-    ? Effect.runPromise(
-        program.pipe(
-          Effect.match({
-            onSuccess: (value) => ({ value }),
-            onFailure: (error) => {
-              assert.equal(error.original, original)
-              return { error: error.original }
-            }
-          })
+  const running =
+    strict === true
+      ? Effect.runPromise(
+          program.pipe(
+            Effect.match({
+              onSuccess: (value) => ({ value }),
+              onFailure: (error) => {
+                assert.equal(error.original, original)
+                return { error: error.original }
+              }
+            })
+          )
         )
-      )
-    : engine.retryDownload('retry').then(
-        (value) => ({ value }),
-        (error) => {
-          assert.equal(error, original)
-          return { error }
-        }
-      )
+      : engine.retryDownload('retry').then(
+          (value) => ({ value }),
+          (error) => {
+            assert.equal(error, original)
+            return { error }
+          }
+        )
   const prefix = [...f.trace]
+  let settled
+  void running.then((value) => {
+    settled = value
+  })
+  const snapshots = []
+  if (timing) {
+    snapshots.push({ trace: [...f.trace], settled })
+    for (let turn = 0; turn < 25; turn++) {
+      await Promise.resolve()
+      snapshots.push({ trace: [...f.trace], settled })
+    }
+  }
   const result = await running
-  return { prefix, result, trace: f.trace }
+  return { prefix, result, trace: f.trace, snapshots }
 }
 for (const scenario of [
   'normal',
@@ -417,6 +438,10 @@ for (const scenario of [
         await runRetry(true, scenario, previous),
         await runRetry(false, scenario, previous)
       )
+      assert.deepEqual(
+        await runRetry('compatibility', scenario, previous, true),
+        await runRetry(false, scenario, previous, true)
+      )
     })
   }
 }
@@ -443,7 +468,8 @@ const runControl = async (strict, method, scenario) => {
   f.primitive.error = (...args) => {
     f.trace.push(['error', ...args])
   }
-  const engine = strict ? undefined : loadBase(f)
+  const engine =
+    strict === true ? undefined : loadBase(f, strict === 'compatibility' ? currentFacadeCode : code)
   const program = Effect.flatMap(Downloads, (service) => service[method]('retry')).pipe(
     Effect.provide(layer),
     Effect.provideService(
@@ -460,7 +486,7 @@ const runControl = async (strict, method, scenario) => {
     Effect.provideService(DesktopMetadata, {})
   )
   const result = Effect.runSync(
-    (strict
+    (strict === true
       ? program
       : Effect.try({
           try: () => engine[method]('retry'),
@@ -495,6 +521,10 @@ for (const method of ['pauseDownload', 'resumeDownload']) {
     test(`native facade ${method} ${scenario} synchronous and Promise turns equal live f28d553c`, async () => {
       assert.deepEqual(
         await runControl(true, method, scenario),
+        await runControl(false, method, scenario)
+      )
+      assert.deepEqual(
+        await runControl('compatibility', method, scenario),
         await runControl(false, method, scenario)
       )
     })
@@ -630,9 +660,10 @@ const playlistFixture = (scenario, title) => {
     settingsReads: () => settingsReads
   }
 }
-const runPlaylist = async (strict, scenario, options, title) => {
+const runPlaylist = async (strict, scenario, options, title, timing = false) => {
   const f = playlistFixture(scenario, title)
-  const base = strict ? undefined : loadBase(f)
+  const base =
+    strict === true ? undefined : loadBase(f, strict === 'compatibility' ? currentFacadeCode : code)
   const program = Effect.flatMap(Downloads, (service) =>
     service.startPlaylistDownload(options)
   ).pipe(
@@ -653,28 +684,45 @@ const runPlaylist = async (strict, scenario, options, title) => {
         Effect.tryPromise({ try: () => f.fetch(url), catch: (original) => ({ original }) })
     })
   )
-  const running = strict
-    ? Effect.runPromise(
-        program.pipe(
-          Effect.match({
-            onSuccess: (value) => ({ value }),
-            onFailure: (failure) => {
-              assert.equal(failure.original, original)
-              return { error: failure.original }
-            }
-          })
+  const running =
+    strict === true
+      ? Effect.runPromise(
+          program.pipe(
+            Effect.match({
+              onSuccess: (value) => ({ value }),
+              onFailure: (failure) => {
+                assert.equal(failure.original, original)
+                return { error: failure.original }
+              }
+            })
+          )
         )
-      )
-    : base.startPlaylistDownload(options).then(
-        (value) => ({ value }),
-        (error) => {
-          assert.equal(error, original)
-          return { error }
-        }
-      )
+      : base.startPlaylistDownload(options).then(
+          (value) => ({ value }),
+          (error) => {
+            assert.equal(error, original)
+            return { error }
+          }
+        )
   const prefix = [...f.trace]
-  const result = await running
-  return { prefix, result, trace: f.trace, settingsReads: f.settingsReads() }
+  let settled = false
+  const observed = running.then((value) => {
+    settled = true
+    return value
+  })
+  const snapshots = [{ trace: [...f.trace], settled }]
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: [...f.trace], settled })
+  }
+  const result = await observed
+  return {
+    prefix,
+    result,
+    trace: f.trace,
+    settingsReads: f.settingsReads(),
+    ...(timing ? { snapshots } : {})
+  }
 }
 for (const scenario of [
   'normal',
@@ -717,6 +765,10 @@ for (const scenario of [
           await runPlaylist(true, scenario, options, ' A/B:  title? '),
           await runPlaylist(false, scenario, options, ' A/B:  title? ')
         )
+        assert.deepEqual(
+          await runPlaylist('compatibility', scenario, options, ' A/B:  title? ', true),
+          await runPlaylist(false, scenario, options, ' A/B:  title? ', true)
+        )
       })
     }
   }
@@ -729,6 +781,10 @@ for (const title of ['', ' \t ', 'a'.repeat(140), 'a\\b/c:*?"<>|', 'one\ntwo']) 
         await runPlaylist(true, 'normal', options, title),
         await runPlaylist(false, 'normal', options, title)
       )
+      assert.deepEqual(
+        await runPlaylist('compatibility', 'normal', options, title, true),
+        await runPlaylist(false, 'normal', options, title, true)
+      )
     })
   }
 }
@@ -738,12 +794,23 @@ test('native facade playlist sparse explicit selection equals live f28d553c', as
     await runPlaylist(true, 'sparse', options, 'Sparse'),
     await runPlaylist(false, 'sparse', options, 'Sparse')
   )
+  assert.deepEqual(
+    await runPlaylist('compatibility', 'sparse', options, 'Sparse', true),
+    await runPlaylist(false, 'sparse', options, 'Sparse', true)
+  )
 })
 
 const profileFixture = (scenario) => {
   const trace = []
   const settings = { downloadPath: '/downloads', cookiesPath: '/current', proxy: 'proxy' }
   const value = { count: 7, marker: 'provider identity' }
+  if (scenario === 'opaque-count-throw') {
+    Object.defineProperty(value, 'count', {
+      get: () => {
+        throw original
+      }
+    })
+  }
   const fn =
     (name, async = false) =>
     (...args) => {
@@ -798,7 +865,7 @@ const profileFixture = (scenario) => {
     listOnlyFansProfiles: onlyfans.list,
     listInstagramProfiles: instagram.list,
     cancelInstagramProfileMapping: instagram.cancel,
-    inspectInstagramProfile: instagram.inspect,
+    acquireInstagramInspect: () => instagram.inspect,
     enqueueFanslyProfile: (input) => fansly.enqueue(queue, input),
     enqueueOnlyFansProfile: (input) => onlyfans.enqueue(queue, input),
     acquireSocialEnqueue: () => (request, batch) => enqueueSocial(queue, request, batch),
@@ -821,9 +888,10 @@ const profileFixture = (scenario) => {
     convertSettings: toSharedSettings
   }
 }
-const runProfile = async (strict, method, scenario, args) => {
+const runProfile = async (strict, method, scenario, args, timing = false) => {
   const f = profileFixture(scenario)
-  const base = strict ? undefined : loadBase(f)
+  const base =
+    strict === true ? undefined : loadBase(f, strict === 'compatibility' ? currentFacadeCode : code)
   const program = Effect.flatMap(Downloads, (service) => {
     return method.startsWith('list') ? service[method] : service[method](...args)
   }).pipe(
@@ -844,13 +912,13 @@ const runProfile = async (strict, method, scenario, args) => {
   let running
   const success = (value) => {
     assert.equal(value, f.value)
-    return { value }
+    return scenario === 'opaque-count-throw' ? { retained: true } : { value }
   }
   const failure = (error) => {
     assert.equal(error, original)
     return { error }
   }
-  if (strict) {
+  if (strict === true) {
     running = Effect.runPromise(
       program.pipe(
         Effect.match({ onSuccess: success, onFailure: (error) => failure(error.original) })
@@ -871,25 +939,49 @@ const runProfile = async (strict, method, scenario, args) => {
     )
   }
   const prefix = [...f.trace]
-  const result = await running
-  const trace = f.trace.map((row) => {
-    if (
-      row[0] === 'fansly-enqueue' ||
-      row[0] === 'onlyfans-enqueue' ||
-      row[0] === 'social-enqueue'
-    ) {
-      assert.equal(row[1], f.queue, 'existing queue identity')
-      return [row[0], ...row.slice(2)]
-    }
-    if (row[0] === 'instagram-enqueue') {
-      const { queue: q, inspector, ...rest } = row[1]
-      assert.equal(inspector, f.instagram)
-      assert.equal(q, f.queue)
-      return [row[0], rest]
-    }
-    return row
+  let settled = false
+  const observed = running.then((value) => {
+    settled = true
+    return value
   })
-  return { prefix, result, trace }
+  const snapshots = [{ trace: [...f.trace], settled }]
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: [...f.trace], settled })
+  }
+  const result = await observed
+  const normalize = (rows) =>
+    rows.map((row) => {
+      if (
+        row[0] === 'fansly-enqueue' ||
+        row[0] === 'onlyfans-enqueue' ||
+        row[0] === 'social-enqueue'
+      ) {
+        assert.equal(row[1], f.queue, 'existing queue identity')
+        return [row[0], ...row.slice(2)]
+      }
+      if (row[0] === 'instagram-enqueue') {
+        const { queue: q, inspector, ...rest } = row[1]
+        assert.equal(inspector, f.instagram)
+        assert.equal(q, f.queue)
+        return [row[0], rest]
+      }
+      return row
+    })
+  const trace = normalize(f.trace)
+  return {
+    prefix,
+    result,
+    trace,
+    ...(timing
+      ? {
+          snapshots: snapshots.map((snapshot) => ({
+            ...snapshot,
+            trace: normalize(snapshot.trace)
+          }))
+        }
+      : {})
+  }
 }
 for (const [method, args, provider] of [
   ['getSocialProfile', ['https://fixture.invalid'], 'get'],
@@ -921,6 +1013,9 @@ for (const [method, args, provider] of [
     'start-reject',
     'settings-throw',
     `${provider}-throw`,
+    ...(['downloadFanslyProfile', 'downloadOnlyFansProfile'].includes(method)
+      ? ['opaque-count-throw']
+      : []),
     ...(method.startsWith('download') ||
     method === 'startInstagramProfileDownload' ||
     method === 'stopSocialProfile' ||
@@ -932,6 +1027,10 @@ for (const [method, args, provider] of [
       assert.deepEqual(
         await runProfile(true, method, scenario, args),
         await runProfile(false, method, scenario, args)
+      )
+      assert.deepEqual(
+        await runProfile('compatibility', method, scenario, args, true),
+        await runProfile(false, method, scenario, args, true)
       )
     })
   }
@@ -1050,7 +1149,15 @@ const savedFixture = (platform, scenario) => {
   const queue = { on, add: primitive.addTask }
   return { trace, primitive, social, queue, on, enqueueSocial, convertSettings: toSharedSettings }
 }
-const runSaved = async (strict, platform, scenario, ids, destination, category = 'posts') => {
+const runSaved = async (
+  strict,
+  platform,
+  scenario,
+  ids,
+  destination,
+  category = 'posts',
+  timing = false
+) => {
   const f = savedFixture(platform, scenario)
   let running
   const success = (value) => ({ value })
@@ -1061,7 +1168,7 @@ const runSaved = async (strict, platform, scenario, ids, destination, category =
     assert.equal(error.constructor, Error)
     return { name: error.name, message: error.message }
   }
-  if (strict) {
+  if (strict === true) {
     const program = Effect.flatMap(Downloads, (service) =>
       service.downloadSocialProfileItems({ url: 'profile', category, ids, destination })
     ).pipe(
@@ -1082,13 +1189,23 @@ const runSaved = async (strict, platform, scenario, ids, destination, category =
     )
     running = Effect.runPromise(program)
   } else {
-    running = loadBase(f)
+    running = loadBase(f, strict === 'compatibility' ? currentFacadeCode : code)
       .downloadSocialProfileItems('profile', category, ids, destination)
       .then(success, failure)
   }
   const prefix = [...f.trace]
-  const result = await running
-  return { prefix, result, trace: f.trace }
+  let settled = false
+  const observed = running.then((value) => {
+    settled = true
+    return value
+  })
+  const snapshots = [{ trace: [...f.trace], settled }]
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: [...f.trace], settled })
+  }
+  const result = await observed
+  return { prefix, result, trace: f.trace, ...(timing ? { snapshots } : {}) }
 }
 for (const platform of Object.keys(postUrls)) {
   assert.ok(isMappedProfilePostUrl(platform, postUrls[platform]), `valid ${platform} post fixture`)
@@ -1122,6 +1239,10 @@ for (const platform of Object.keys(postUrls)) {
         assert.deepEqual(
           await runSaved(true, platform, scenario, ids, destination, category),
           await runSaved(false, platform, scenario, ids, destination, category)
+        )
+        assert.deepEqual(
+          await runSaved('compatibility', platform, scenario, ids, destination, category, true),
+          await runSaved(false, platform, scenario, ids, destination, category, true)
         )
       })
     }
@@ -1228,9 +1349,10 @@ const cancellationFixture = (scenario) => {
   }
   return { trace, pending, marker, queue, on, primitive, emitCancelled, settleCancel }
 }
-const runCancellation = async (strict, method, scenario, id) => {
+const runCancellation = async (strict, method, scenario, id, timing = false) => {
   const f = cancellationFixture(scenario)
-  const base = strict ? undefined : loadBase(f)
+  const base =
+    strict === true ? undefined : loadBase(f, strict === 'compatibility' ? currentFacadeCode : code)
   if (base) {
     base.pendingStarts = f.pending
     base.on('download-cancelled', f.emitCancelled)
@@ -1240,44 +1362,60 @@ const runCancellation = async (strict, method, scenario, id) => {
     assert.equal(error, original)
     return { original: true }
   }
-  const running = strict
-    ? Effect.runPromise(
-        Effect.flatMap(Downloads, (service) =>
-          method === 'cancelDownload' ? service.cancelDownload(id) : service.cancelAllDownloads
-        ).pipe(
-          Effect.provide(layer),
-          Effect.provideService(
-            DownloadsFacadeHost,
-            new Proxy(f.primitive, {
-              get: (target, property) => {
-                if (Object.hasOwn(target, property)) {
-                  return target[property]
+  const running =
+    strict === true
+      ? Effect.runPromise(
+          Effect.flatMap(Downloads, (service) =>
+            method === 'cancelDownload' ? service.cancelDownload(id) : service.cancelAllDownloads
+          ).pipe(
+            Effect.provide(layer),
+            Effect.provideService(
+              DownloadsFacadeHost,
+              new Proxy(f.primitive, {
+                get: (target, property) => {
+                  if (Object.hasOwn(target, property)) {
+                    return target[property]
+                  }
+                  throw new Error(
+                    `Unexpected whole-operation cancellation provider ${String(property)}`
+                  )
                 }
-                throw new Error(
-                  `Unexpected whole-operation cancellation provider ${String(property)}`
-                )
-              }
-            })
-          ),
-          Effect.provideService(DesktopMetadata, {}),
-          Effect.match({ onSuccess: success, onFailure: (error) => failure(error.original) })
+              })
+            ),
+            Effect.provideService(DesktopMetadata, {}),
+            Effect.match({ onSuccess: success, onFailure: (error) => failure(error.original) })
+          )
         )
-      )
-    : base[method](id).then(success, failure)
+      : base[method](id).then(success, failure)
   const prefix = [...f.trace]
   let settled = false
   const observed = running.then((result) => {
     settled = true
     return result
   })
-  for (let turn = 0; turn < 5; turn += 1) {
+  const snapshots = []
+  if (timing) {
+    snapshots.push({ trace: [...f.trace], settled })
+  }
+  for (let turn = 0; turn < (timing ? 30 : 5); turn += 1) {
     await Promise.resolve()
+    if (timing) {
+      snapshots.push({ trace: [...f.trace], settled })
+    }
   }
   const beforeRelease = { trace: [...f.trace], settled }
   f.settleCancel()
+  if (timing) {
+    snapshots.push({ trace: [...f.trace], settled })
+    for (let turn = 0; turn < 30; turn++) {
+      await Promise.resolve()
+      snapshots.push({ trace: [...f.trace], settled })
+    }
+  }
   const result = await observed
   return {
     prefix,
+    snapshots,
     beforeRelease,
     result,
     trace: f.trace,
@@ -1309,12 +1447,20 @@ for (const scenario of [
         await runCancellation(true, 'cancelDownload', scenario, id),
         await runCancellation(false, 'cancelDownload', scenario, id)
       )
+      assert.deepEqual(
+        await runCancellation('compatibility', 'cancelDownload', scenario, id, true),
+        await runCancellation(false, 'cancelDownload', scenario, id, true)
+      )
     })
   }
   test(`native facade cancel all ${scenario} equals live f28d553c`, async () => {
     assert.deepEqual(
       await runCancellation(true, 'cancelAllDownloads', scenario),
       await runCancellation(false, 'cancelAllDownloads', scenario)
+    )
+    assert.deepEqual(
+      await runCancellation('compatibility', 'cancelAllDownloads', scenario, undefined, true),
+      await runCancellation(false, 'cancelAllDownloads', scenario, undefined, true)
     )
   })
 }
@@ -1334,7 +1480,8 @@ const loadActualSupplier = (f) => {
     'node:fs': {},
     'node:path': path,
     '@vidbee/downloader-core-legacy': {},
-    '@vidbee/downloader-core-legacy/fansly-profile': {},
+    '@vidbee/downloader-core-legacy/fansly-profile': { FanslyCommandSchema },
+    '@vidbee/downloader-core-legacy/social-media': { SocialMediaOptionsSchema },
     '@vidbee/downloader-core-legacy/social-media-service': { downloadSocialMedia: f.enqueueSocial },
     'effect/Layer': Layer,
     'effect/Schema': S,
@@ -1350,7 +1497,10 @@ const loadActualSupplier = (f) => {
     '../task-queue-host': {
       getDesktopTaskQueue: f.acquireQueue,
       startDesktopTaskQueue: f.primitive.startQueue,
-      getDesktopInstagramProfileInspector: () => f.instagram
+      getDesktopFanslyProfiles: () => f.acquireFansly(),
+      getDesktopOnlyFansProfiles: () => f.acquireOnlyFans(),
+      getDesktopInstagramProfileInspector: () =>
+        f.acquireInstagram ? f.acquireInstagram() : f.instagram
     },
     './download-facade.js': {
       downloadEngine: { restoreActiveDownloads: f.primitive.restoreActiveDownloads }
@@ -1421,7 +1571,7 @@ const runAcquisition = async (strict, method, scenario) => {
     return { failure: true }
   }
   let running
-  if (strict) {
+  if (strict === true) {
     running = Effect.runPromise(
       Effect.flatMap(Downloads, (service) => service[method](...args)).pipe(
         Effect.provide(layer),
@@ -1432,7 +1582,10 @@ const runAcquisition = async (strict, method, scenario) => {
     )
   } else {
     running = Effect.runSync(
-      Effect.try({ try: () => loadBase(f)[method](...args), catch: failure }).pipe(
+      Effect.try({
+        try: () => loadBase(f, strict === 'current' ? currentFacadeCode : code)[method](...args),
+        catch: failure
+      }).pipe(
         Effect.match({
           onSuccess: (value) => Promise.resolve(value).then(success, failure),
           onFailure: (value) => Promise.resolve(value)
@@ -1477,6 +1630,879 @@ for (const method of ['mapSocialProfile', 'downloadSocialMedia', 'inspectInstagr
         await runAcquisition(true, method, scenario),
         await runAcquisition(false, method, scenario)
       )
+      assert.deepEqual(
+        await runAcquisition('current', method, scenario),
+        await runAcquisition(false, method, scenario)
+      )
     })
   }
+}
+
+const observeControlProviders = async (compiled, method, scenario, previous) => {
+  const f = retryFixture('normal', previous)
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  const fail = (point) => {
+    if (scenario === point) {
+      throw original
+    }
+  }
+  const primitive = f.primitive
+  const queue = {}
+  for (const [name, action] of [
+    ['on', f.on],
+    ['get', primitive.getTask],
+    ['pause', primitive.pauseTask],
+    ['resume', primitive.resumeTask],
+    ['add', primitive.addTask],
+    ['retryManual', primitive.retryTask]
+  ]) {
+    Object.defineProperty(queue, name, {
+      get: () => {
+        f.trace.push(['acquire', name])
+        fail(`acquire-${name}`)
+        return function (...args) {
+          assert.equal(this, queue, `${name} receiver`)
+          fail(`call-${name}`)
+          if (name === 'pause' || name === 'resume') {
+            f.trace.push([name, ...args])
+            return held
+          }
+          if (name === 'retryManual' && scenario === 'held-retry') {
+            f.trace.push(['retry', ...args])
+            return held
+          }
+          return action(...args)
+        }
+      }
+    })
+  }
+  f.acquireQueue = () => {
+    f.trace.push(['acquire-queue'])
+    fail('acquire-queue')
+    return queue
+  }
+  primitive.startQueue = () => {
+    f.trace.push(['start'])
+    fail('start-throw')
+    if (scenario === 'start-reject') {
+      return Promise.reject(original)
+    }
+    return scenario === 'held-start' ? held : Promise.resolve()
+  }
+  primitive.error = (...args) => {
+    f.trace.push(['error', ...args])
+  }
+  const engine = loadBase(f, compiled)
+  let outcome
+  let returned
+  try {
+    returned = engine[method]('retry')
+  } catch (error) {
+    if (error !== original) {
+      throw error
+    }
+    outcome = { thrown: error }
+  }
+  if (returned instanceof Promise) {
+    void returned.then(
+      (value) => {
+        outcome = { value }
+      },
+      (error) => {
+        assert.equal(error, original)
+        outcome = { rejected: error }
+      }
+    )
+  } else if (outcome === undefined) {
+    outcome = { value: returned }
+  }
+  const snapshots = [{ trace: [...f.trace], outcome }]
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: [...f.trace], outcome })
+  }
+  release()
+  snapshots.push({ trace: [...f.trace], outcome })
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: [...f.trace], outcome })
+  }
+  assert.ok(outcome, 'control must settle after release')
+  return snapshots
+}
+for (const method of ['pauseDownload', 'resumeDownload', 'retryDownload']) {
+  for (const scenario of [
+    'normal',
+    'acquire-queue',
+    'acquire-on',
+    'call-on',
+    'acquire-get',
+    'call-get',
+    'acquire-pause',
+    'call-pause',
+    'acquire-resume',
+    'call-resume',
+    'start-throw',
+    'start-reject',
+    'held-start',
+    'held-retry',
+    'acquire-retryManual',
+    'call-retryManual'
+  ]) {
+    test(`actual facade control ${method} ${scenario} acquisition and all Promise turns equal live base`, async () => {
+      const expected = await observeControlProviders(code, method, scenario, { keep: 1 })
+      const actual = await observeControlProviders(currentFacadeCode, method, scenario, { keep: 1 })
+      assert.equal(actual.length, expected.length)
+      for (let turn = 0; turn < expected.length; turn++) {
+        assert.deepEqual(actual[turn], expected[turn], `control observation ${turn}`)
+      }
+    })
+  }
+}
+
+const observeCancellationProviders = async (compiled, method, scenario, id) => {
+  const f = cancellationFixture(scenario === 'held' ? 'held' : 'normal')
+  const fail = (point) => {
+    if (scenario === point) {
+      throw original
+    }
+  }
+  const queue = {}
+  for (const name of ['on', 'list', 'get', 'cancel']) {
+    Object.defineProperty(queue, name, {
+      get: () => {
+        f.trace.push(['acquire', name])
+        fail(`acquire-${name}`)
+        return function (...args) {
+          assert.equal(this, queue, `${name} receiver`)
+          fail(`call-${name}`)
+          return f.queue[name](...args)
+        }
+      }
+    })
+  }
+  f.acquireQueue = () => {
+    f.trace.push(['acquire-queue'])
+    fail('acquire-queue')
+    return queue
+  }
+  for (const name of ['get', 'delete', 'keys']) {
+    const action = f.pending[name].bind(f.pending)
+    Object.defineProperty(f.pending, name, {
+      get: () => {
+        f.trace.push(['acquire-pending', name])
+        fail(`pending-${name}`)
+        return action
+      }
+    })
+  }
+  const engine = loadBase(f, compiled)
+  engine.pendingStarts = f.pending
+  engine.on('download-cancelled', f.emitCancelled)
+  let outcome
+  const running = engine[method](id)
+  assert.ok(running instanceof Promise, 'cancellation retains Promise signature')
+  void running.then(
+    (value) => {
+      outcome = { value }
+    },
+    (error) => {
+      assert.equal(error, original)
+      outcome = { rejected: error }
+    }
+  )
+  const snapshots = [{ trace: [...f.trace], outcome, cancelled: f.marker.cancelled }]
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: [...f.trace], outcome, cancelled: f.marker.cancelled })
+  }
+  f.settleCancel()
+  snapshots.push({ trace: [...f.trace], outcome, cancelled: f.marker.cancelled })
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: [...f.trace], outcome, cancelled: f.marker.cancelled })
+  }
+  assert.ok(outcome, 'cancellation settles after durable acknowledgement')
+  return snapshots
+}
+for (const method of ['cancelDownload', 'cancelAllDownloads']) {
+  for (const id of ['pending', 'running', 'absent']) {
+    for (const scenario of [
+      'normal',
+      'held',
+      'acquire-queue',
+      'acquire-on',
+      'call-on',
+      'acquire-get',
+      'call-get',
+      'acquire-list',
+      'call-list',
+      'acquire-cancel',
+      'call-cancel',
+      'pending-get',
+      'pending-delete',
+      'pending-keys'
+    ]) {
+      test(`actual facade ${method} ${id} ${scenario} provider acquisition and all Promise turns equal live base`, async () => {
+        const expected = await observeCancellationProviders(code, method, scenario, id)
+        const actual = await observeCancellationProviders(currentFacadeCode, method, scenario, id)
+        assert.equal(actual.length, expected.length)
+        for (let turn = 0; turn < expected.length; turn++) {
+          assert.deepEqual(actual[turn], expected[turn], `cancellation observation ${turn}`)
+        }
+      })
+    }
+  }
+}
+
+const observeProfileAdmission = async (compiled, method, scenario) => {
+  const f = profileFixture('normal')
+  const providerName = method === 'downloadFanslyProfile' ? 'fansly' : 'onlyfans'
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  const fail = (point) => {
+    if (scenario === point) {
+      throw original
+    }
+  }
+  const provider = {}
+  Object.defineProperty(provider, 'enqueue', {
+    get: () => {
+      f.trace.push(['acquire-enqueue'])
+      fail('acquire-enqueue')
+      return function (queue, input) {
+        assert.equal(this, provider, 'profile provider receiver')
+        assert.equal(queue, f.queue, 'profile queue identity')
+        assert.equal(input, request, 'profile input identity')
+        f.trace.push(['enqueue', input])
+        fail('enqueue-throw')
+        if (scenario === 'enqueue-reject') {
+          return Promise.reject(original)
+        }
+        return scenario === 'held-enqueue' ? held : Promise.resolve(f.value)
+      }
+    }
+  })
+  Object.defineProperty(f, providerName, {
+    get: () => {
+      f.trace.push(['acquire-provider'])
+      fail('acquire-provider')
+      return provider
+    }
+  })
+  f.acquireQueue = () => {
+    f.trace.push(['acquire-queue'])
+    fail('acquire-queue')
+    return f.queue
+  }
+  f.primitive.startQueue = () => {
+    f.trace.push(['start'])
+    fail('start-throw')
+    if (scenario === 'start-reject') {
+      return Promise.reject(original)
+    }
+    return scenario === 'held-start' ? held : Promise.resolve()
+  }
+  const on = f.queue.on
+  Object.defineProperty(f.queue, 'on', {
+    get: () => {
+      f.trace.push(['acquire-on'])
+      fail('acquire-on')
+      return function (...args) {
+        assert.equal(this, f.queue, 'subscription receiver')
+        fail('subscribe-throw')
+        return on(...args)
+      }
+    }
+  })
+  const settings = f.primitive.readSettings
+  f.primitive.readSettings = () => {
+    fail('settings-throw')
+    return settings()
+  }
+  const directory = f.directory
+  f.directory = () => {
+    f.trace.push(['directory'])
+    fail('directory-throw')
+    return directory()
+  }
+  const enqueueResult = (input, batch) => {
+    f.trace.push(['enqueue', input, batch])
+    assert.equal(input.categories, request.categories, 'original category identity')
+    assert.equal(input.settings.cookiesPath, '/current', 'current authentication overlay')
+    fail('enqueue-throw')
+    if (scenario === 'enqueue-reject') {
+      return Promise.reject(original)
+    }
+    return scenario === 'held-enqueue' ? held : Promise.resolve(f.value)
+  }
+  f.enqueueSocial = (queue, input, batch) => {
+    assert.equal(queue, f.queue, 'social queue identity')
+    return enqueueResult(input, batch)
+  }
+  f.enqueueInstagram = ({ queue, inspector, input, defaultDownloadDir }) => {
+    assert.equal(queue, f.queue, 'Instagram queue identity')
+    assert.equal(inspector, f.instagram, 'Instagram inspector identity')
+    assert.equal(defaultDownloadDir, '/default')
+    return enqueueResult(input)
+  }
+  const engine = loadBase(f, compiled)
+  const request = {
+    url: 'https://fixture.invalid/profile',
+    ids: ['one'],
+    categories: ['videos'],
+    settings: { cookiesPath: '/stale' },
+    retained: {}
+  }
+  let outcome
+  const running = engine[method](request)
+  assert.ok(running instanceof Promise, 'profile admission retains Promise signature')
+  void running.then(
+    (value) => {
+      assert.equal(value, scenario === 'held-enqueue' ? undefined : f.value, 'result identity')
+      outcome = { value }
+    },
+    (error) => {
+      assert.equal(error, original, 'original profile failure')
+      outcome = { rejected: error }
+    }
+  )
+  const snapshots = [{ trace: [...f.trace], outcome }]
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: [...f.trace], outcome })
+  }
+  release()
+  snapshots.push({ trace: [...f.trace], outcome })
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: [...f.trace], outcome })
+  }
+  assert.ok(outcome, 'profile admission settles after release')
+  return snapshots
+}
+for (const method of [
+  'downloadFanslyProfile',
+  'downloadOnlyFansProfile',
+  'downloadSocialMedia',
+  'startInstagramProfileDownload'
+]) {
+  for (const scenario of [
+    'normal',
+    'acquire-queue',
+    'acquire-on',
+    'subscribe-throw',
+    'start-throw',
+    'start-reject',
+    'held-start',
+    'acquire-provider',
+    'acquire-enqueue',
+    'enqueue-throw',
+    'settings-throw',
+    'directory-throw',
+    'enqueue-reject',
+    'held-enqueue'
+  ]) {
+    test(`actual facade profile admission ${method} ${scenario} acquisition and every Promise turn equal live base`, async () => {
+      const expected = await observeProfileAdmission(code, method, scenario)
+      const actual = await observeProfileAdmission(currentFacadeCode, method, scenario)
+      assert.equal(actual.length, expected.length)
+      for (let turn = 0; turn < expected.length; turn++) {
+        assert.deepEqual(actual[turn], expected[turn], `profile admission observation ${turn}`)
+      }
+    })
+  }
+}
+
+const observePlaylistAdmission = async (compiled, scenario) => {
+  const f = playlistFixture('normal', 'Playlist / fixture')
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  const fail = (point) => {
+    if (scenario === point) {
+      throw original
+    }
+  }
+  const start = f.primitive.startQueue
+  f.primitive.startQueue = () => {
+    const result = start()
+    if (scenario === 'held-start') {
+      return held
+    }
+    return result
+  }
+  const fetch = f.fetch
+  f.fetch = (url) => {
+    const result = fetch(url)
+    if (scenario === 'held-fetch') {
+      return held.then(() => result)
+    }
+    return result
+  }
+  let addCalls = 0
+  const add = f.primitive.addTask
+  f.queue = { on: f.on }
+  Object.defineProperty(f.queue, 'add', {
+    get: () => {
+      f.trace.push(['acquire-add'])
+      fail('acquire-add')
+      return function (request) {
+        assert.equal(this, f.queue, 'playlist queue receiver')
+        addCalls++
+        const result = add(request)
+        if (scenario === 'held-add' && addCalls === 1) {
+          return held.then(() => result)
+        }
+        if (scenario === 'result-id') {
+          return Promise.resolve(
+            Object.defineProperty({}, 'id', {
+              get: () => {
+                throw original
+              }
+            })
+          )
+        }
+        return result
+      }
+    }
+  })
+  let acquisitions = 0
+  f.acquireQueue = () => {
+    acquisitions++
+    f.trace.push(['acquire-queue', acquisitions])
+    if (acquisitions > 1) {
+      fail('acquire-queue')
+    }
+    return f.queue
+  }
+  f.convertSettings = (settings) => {
+    f.trace.push(['convert-settings'])
+    fail('convert-settings')
+    return toSharedSettings(settings)
+  }
+  const facade = loadBase(f, compiled)
+  const fetchMethod = facade.getPlaylistInfo
+  Object.defineProperty(facade, 'getPlaylistInfo', {
+    get: () => {
+      f.trace.push(['acquire-fetch'])
+      fail('acquire-fetch')
+      return function (url) {
+        assert.equal(this, facade, 'playlist metadata receiver')
+        return fetchMethod.call(this, url)
+      }
+    }
+  })
+  const options = { url: 'https://fixture.invalid/playlist', type: 'video' }
+  for (const field of [
+    'url',
+    'entryIds',
+    'startIndex',
+    'endIndex',
+    'customDownloadPath',
+    'type',
+    'format',
+    'containerFormat'
+  ]) {
+    const value = options[field]
+    Object.defineProperty(options, field, {
+      get: () => {
+        f.trace.push(['option', field])
+        fail(`option-${field}`)
+        return value
+      }
+    })
+  }
+  let settled = false
+  let outcome
+  const running = facade.startPlaylistDownload(options).then(
+    (value) => {
+      settled = true
+      outcome = { value }
+    },
+    (error) => {
+      assert.equal(error, original)
+      settled = true
+      outcome = { error }
+    }
+  )
+  const observations = [{ trace: [...f.trace], settled, outcome }]
+  const observeTurns = async () => {
+    for (let turn = 0; turn < 30; turn++) {
+      await Promise.resolve()
+      observations.push({ trace: [...f.trace], settled, outcome })
+    }
+  }
+  await observeTurns()
+  release()
+  await observeTurns()
+  await running
+  return observations
+}
+for (const scenario of [
+  'normal',
+  'held-start',
+  'held-fetch',
+  'held-add',
+  'acquire-queue',
+  'acquire-add',
+  'acquire-fetch',
+  'convert-settings',
+  'result-id',
+  'option-url',
+  'option-entryIds',
+  'option-startIndex',
+  'option-endIndex',
+  'option-customDownloadPath',
+  'option-type',
+  'option-format',
+  'option-containerFormat'
+]) {
+  test(`shared playlist admission ${scenario} acquisition and every Promise turn equal live f28d553c`, async () => {
+    const actual = await observePlaylistAdmission(currentFacadeCode, scenario)
+    const expected = await observePlaylistAdmission(code, scenario)
+    assert.equal(actual.length, expected.length)
+    for (let turn = 0; turn < actual.length; turn++) {
+      assert.deepEqual(actual[turn], expected[turn], `playlist observation ${turn}`)
+    }
+  })
+}
+
+const observeSavedAdmission = async (compiled, platform, scenario) => {
+  const f = savedFixture(platform, 'normal')
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  const fail = (point) => {
+    if (scenario === point) {
+      throw original
+    }
+  }
+  const get = f.social.get
+  Object.defineProperty(f.social, 'get', {
+    get: () => {
+      f.trace.push(['acquire-get'])
+      fail('acquire-get')
+      return function (url) {
+        assert.equal(this, f.social, 'saved inventory receiver')
+        return get(url)
+      }
+    }
+  })
+  f.acquireSocial = () => {
+    f.trace.push(['acquire-profile'])
+    fail('acquire-profile')
+    return f.social
+  }
+  const start = f.primitive.startQueue
+  f.primitive.startQueue = () => {
+    const pending = start()
+    return scenario === 'held-start' ? held.then(() => pending) : pending
+  }
+  const add = f.queue.add
+  Object.defineProperty(f.queue, 'add', {
+    get: () => {
+      f.trace.push(['acquire-add'])
+      fail('acquire-add')
+      return function (request) {
+        assert.equal(this, f.queue, 'saved queue receiver')
+        const pending = add(request)
+        return scenario === 'held-add' ? held.then(() => pending) : pending
+      }
+    }
+  })
+  f.acquireQueue = () => {
+    f.trace.push(['acquire-queue'])
+    fail('acquire-queue')
+    return f.queue
+  }
+  const enqueue = f.enqueueSocial
+  f.enqueueSocial = (...args) => {
+    const pending = enqueue(...args)
+    return scenario === 'held-social' ? held.then(() => pending) : pending
+  }
+  const readSettings = f.primitive.readSettings
+  f.primitive.readSettings = () => {
+    fail('settings-throw')
+    return readSettings()
+  }
+  const facade = loadBase(f, compiled)
+  const social = facade.downloadSocialMedia
+  Object.defineProperty(facade, 'downloadSocialMedia', {
+    get: () => {
+      f.trace.push(['acquire-social-method'])
+      fail('acquire-social-method')
+      return function (request, batch) {
+        assert.equal(this, facade, 'saved facade receiver')
+        fail('social-method-throw')
+        return social.call(this, request, batch)
+      }
+    }
+  })
+  let settled = false
+  let outcome
+  const running = facade
+    .downloadSocialProfileItems('profile', 'posts', ['first', 'second'], ' /destination ')
+    .then(
+      (value) => {
+        settled = true
+        outcome = { value }
+      },
+      (error) => {
+        assert.equal(error, original)
+        settled = true
+        outcome = { error }
+      }
+    )
+  const observations = [{ trace: [...f.trace], settled, outcome }]
+  const observeTurns = async () => {
+    for (let turn = 0; turn < 30; turn++) {
+      await Promise.resolve()
+      observations.push({ trace: [...f.trace], settled, outcome })
+    }
+  }
+  await observeTurns()
+  release()
+  await observeTurns()
+  await running
+  return observations
+}
+for (const platform of ['redgifs', 'x', 'tiktok']) {
+  for (const scenario of [
+    'normal',
+    'held-start',
+    'held-add',
+    'held-social',
+    'acquire-profile',
+    'acquire-get',
+    'acquire-add',
+    'acquire-queue',
+    'acquire-social-method',
+    'social-method-throw',
+    'settings-throw'
+  ]) {
+    test(`shared saved admission ${platform} ${scenario} acquisition and every Promise turn equal live f28d553c`, async () => {
+      const actual = await observeSavedAdmission(currentFacadeCode, platform, scenario)
+      const expected = await observeSavedAdmission(code, platform, scenario)
+      assert.equal(actual.length, expected.length)
+      for (let turn = 0; turn < actual.length; turn++) {
+        assert.deepEqual(actual[turn], expected[turn], `saved observation ${turn}`)
+      }
+    })
+  }
+}
+
+const observeProfileCommand = async (mode, method, scenario, category) => {
+  const f = profileFixture('normal')
+  let release
+  const held = new Promise((resolve) => {
+    release = resolve
+  })
+  const categories = category === undefined ? undefined : [category]
+  const input = {
+    url: 'https://fixture.invalid/profile',
+    action: scenario === 'invalid-action' ? 'wrong' : 'get',
+    category: scenario === 'invalid-category' ? 'wrong' : category
+  }
+  const fail = (point) => {
+    if (scenario === point) {
+      throw original
+    }
+  }
+  const result = f.value
+  const invoke = (name, owner) =>
+    function (...args) {
+      assert.equal(this, owner, 'captured provider receiver')
+      f.trace.push([name, ...args])
+      fail('call-throw')
+      if (method === 'onlyFansProfileCommand') {
+        assert.equal(args[0], input, 'unparsed input identity')
+      }
+      if (method === 'inspectInstagramProfile') {
+        assert.equal(args[2], categories, 'categories identity')
+      }
+      if (scenario === 'call-reject') {
+        return Promise.reject(original)
+      }
+      if (scenario === 'held-reject') {
+        return held.then(() => {
+          throw original
+        })
+      }
+      if (scenario === 'held') {
+        return held
+      }
+      if (scenario === 'synchronous') {
+        return result
+      }
+      return Promise.resolve(result)
+    }
+  const owners = { fansly: f.fansly, onlyfans: f.onlyfans, instagram: f.instagram }
+  for (const [name, owner] of Object.entries(owners)) {
+    const field = name === 'instagram' ? 'inspect' : 'command'
+    Object.defineProperty(owner, field, {
+      get: () => {
+        f.trace.push(['method', name])
+        fail('method-throw')
+        return invoke(name, owner)
+      }
+    })
+    const acquire = () => {
+      f.trace.push(['acquire', name])
+      fail('acquire-throw')
+      return owner
+    }
+    if (name === 'fansly') {
+      f.acquireFansly = acquire
+    } else if (name === 'onlyfans') {
+      f.acquireOnlyFans = acquire
+    } else {
+      f.acquireInstagram = acquire
+    }
+  }
+  f.primitive.readSettings = () => {
+    f.trace.push(['settings'])
+    fail('settings-throw')
+    return { cookiesPath: '/fresh', proxy: 'current' }
+  }
+  Object.defineProperty(input, 'url', {
+    get: () => {
+      f.trace.push(['input-url'])
+      fail('input-throw')
+      return scenario === 'invalid-url' ? 'wrong' : 'https://fixture.invalid/profile'
+    },
+    enumerable: true
+  })
+  const args = method === 'inspectInstagramProfile' ? ['profile', categories] : [input]
+  const engine =
+    mode === 'native' ? undefined : loadBase(f, mode === 'current' ? currentFacadeCode : code)
+  const success = (value) => {
+    assert.equal(value, result, 'provider result identity')
+    return { success: true }
+  }
+  const failure = (error) => {
+    if (scenario.startsWith('invalid-')) {
+      assert.equal(error.name, 'ZodError', 'installed parser error class')
+      return { failure: { name: error.name, message: error.message, issues: error.issues } }
+    }
+    assert.equal(error, original, 'provider failure identity')
+    return { failure: true }
+  }
+  let running
+  let returned
+  if (mode === 'native') {
+    running = Effect.runPromise(
+      Effect.flatMap(Downloads, (service) => service[method](...args)).pipe(
+        Effect.provide(layer),
+        Effect.provide(loadActualSupplier(f)),
+        Effect.provideService(DesktopMetadata, {}),
+        Effect.match({ onSuccess: success, onFailure: (error) => failure(error.original) })
+      )
+    )
+  } else {
+    running = Effect.runSync(
+      Effect.try({
+        try: () => {
+          const value = engine[method](...args)
+          returned = value
+          return Promise.resolve(value).then(success, failure)
+        },
+        catch: failure
+      }).pipe(
+        Effect.match({ onSuccess: (value) => value, onFailure: (value) => Promise.resolve(value) })
+      )
+    )
+  }
+  let settled = false
+  const observed = running.then((outcome) => {
+    settled = true
+    return outcome
+  })
+  // Copy primitive observations now: an input getter must never run in the assertion machinery.
+  const snapshot = () =>
+    f.trace.map(([name, ...args]) => {
+      if (name === 'onlyfans') {
+        return [name, 'same-input']
+      }
+      if (name === 'fansly') {
+        return [name, { ...args[0] }]
+      }
+      return [name, ...args]
+    })
+  const prefix = snapshot()
+  const snapshots = [{ trace: snapshot(), settled }]
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: snapshot(), settled })
+  }
+  if (scenario === 'held' || scenario === 'held-reject') {
+    assert.equal(settled, false, 'held provider must not settle early')
+    if (mode !== 'native' && scenario === 'held') {
+      assert.equal(returned, held, 'exact provider Promise identity')
+    }
+  }
+  release(result)
+  for (let turn = 0; turn < 30; turn++) {
+    await Promise.resolve()
+    snapshots.push({ trace: snapshot(), settled })
+  }
+  const outcome = await observed
+  return { prefix, trace: snapshot(), outcome, ...(mode === 'native' ? {} : { snapshots }) }
+}
+for (const method of [
+  'fanslyProfileCommand',
+  'onlyFansProfileCommand',
+  'inspectInstagramProfile'
+]) {
+  for (const scenario of [
+    'normal',
+    'synchronous',
+    'held',
+    'held-reject',
+    'acquire-throw',
+    'method-throw',
+    'input-throw',
+    'settings-throw',
+    'call-throw',
+    'call-reject'
+  ]) {
+    for (const category of [undefined, 'posts', 'media']) {
+      test(`shared profile command ${method} ${scenario} ${category} actual composition and all Promise turns equal live base`, async () => {
+        const expected = await observeProfileCommand('base', method, scenario, category)
+        assert.deepEqual(
+          await observeProfileCommand('current', method, scenario, category),
+          expected
+        )
+        const { snapshots, ...nativeExpected } = expected
+        assert.equal(snapshots.length, 61)
+        assert.deepEqual(
+          await observeProfileCommand('native', method, scenario, category),
+          nativeExpected
+        )
+      })
+    }
+  }
+}
+
+for (const scenario of ['invalid-url', 'invalid-action', 'invalid-category']) {
+  test(`shared profile command fanslyProfileCommand ${scenario} preserves installed parser error and timing`, async () => {
+    const expected = await observeProfileCommand('base', 'fanslyProfileCommand', scenario)
+    assert.deepEqual(
+      await observeProfileCommand('current', 'fanslyProfileCommand', scenario),
+      expected
+    )
+    const { snapshots, ...nativeExpected } = expected
+    assert.equal(snapshots.length, 61)
+    assert.deepEqual(
+      await observeProfileCommand('native', 'fanslyProfileCommand', scenario),
+      nativeExpected
+    )
+  })
 }

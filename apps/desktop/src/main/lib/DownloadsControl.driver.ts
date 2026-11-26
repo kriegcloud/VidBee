@@ -1,6 +1,9 @@
+import { shouldUseGalleryDl } from "@vidbee/downloader-core";
+import { isMappedProfilePostUrl } from "@vidbee/downloader-core/mapped-profile-source";
+import { planPlaylistDownloadOrder, playlistEntryGroupKey } from "@vidbee/downloader-core/playlist-plan";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
-import { dual } from "effect/Function";
+import { dual, pipe } from "effect/Function";
 import * as HashSet from "effect/HashSet";
 import * as P from "effect/Predicate";
 import * as Record from "effect/Record";
@@ -8,9 +11,18 @@ import * as Str from "effect/String";
 import { carry, tryHost } from "./MediaFiles.driver.js";
 import type { resolveDownloadTaskKind } from "@vidbee/downloader-core";
 import type { DownloadRuntimeSettings } from "@vidbee/downloader-core/Download.model";
+import type { SocialMappedProfile } from "@vidbee/downloader-core/ProfilePersistence.model";
 import type { resolveSocialSource, SocialMediaOptions } from "@vidbee/downloader-core/social-media";
 import type { Task, TaskStatus } from "@vidbee/task-queue/Task.model";
-import type { AppSettings, DownloadOptions } from "../../shared/types/index.js";
+import type { AddTaskRequest } from "@vidbee/task-queue/TaskQueue.model";
+import type {
+  AppSettings,
+  DownloadOptions,
+  PlaylistDownloadOptions,
+  PlaylistDownloadResult,
+  PlaylistInfo,
+} from "../../shared/types/index.js";
+import type { SocialRequest } from "./Downloads.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 import type { applyAutoVideoDownloadPath } from "./path-resolver.js";
 
@@ -510,6 +522,58 @@ export const canAdmitInteractiveDownload: {
   ): boolean;
 } = Object.defineProperty(dual(4, canAdmitInteractiveDownloadBody), "name", { value: "canAdmitInteractiveDownload" });
 
+/**
+ * Primitive observations and writes borrowed from the existing optimistic row owner.
+ * The continuation starts only after publication and registration both succeed.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface InteractiveStartHost<Options> extends InteractiveAdmissionHost {
+  readonly build: (id: string, options: Options) => import("@vidbee/task-queue/Task.model").TaskInput;
+  readonly continue: (id: string, options: Options, pending: { cancelled: boolean; identity: string | null }) => void;
+  readonly identity: (input: import("@vidbee/task-queue/Task.model").TaskInput) => string | null;
+  readonly queued: (id: string, options: Options) => void;
+  readonly register: (id: string, pending: { cancelled: boolean; identity: string | null }) => void;
+  readonly restore: () => void;
+}
+
+const startInteractiveDownloadBody = <Options>(
+  id: string,
+  options: Options,
+  host: InteractiveStartHost<Options>
+): boolean => {
+  host.restore();
+  const input = host.build(id, options);
+  const identity = host.identity(input);
+  if (!canAdmitInteractiveDownload(id, input, identity, host)) return false;
+  host.queued(id, options);
+  const pending = { cancelled: false, identity };
+  host.register(id, pending);
+  host.continue(id, options, pending);
+  return true;
+};
+
+/**
+ * Own the synchronous start sequence, including same-stack duplicate rejection,
+ * optimistic publication before pending registration, and continuation admission.
+ * Callback failures escape unchanged before any subsequent stage can run.
+ *
+ * **Example** (Read the synchronous start owner)
+ *
+ * ```ts
+ * import { startInteractiveDownload } from "./DownloadsControl.driver.js";
+ * void startInteractiveDownload;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const startInteractiveDownload: {
+  <Options>(options: Options, host: InteractiveStartHost<Options>): (id: string) => boolean;
+  <Options>(id: string, options: Options, host: InteractiveStartHost<Options>): boolean;
+} = Object.defineProperty(dual(3, startInteractiveDownloadBody), "name", { value: "startInteractiveDownload" });
+
 const activeReadStatuses = HashSet.fromIterable<TaskStatus>([
   "queued",
   "running",
@@ -573,5 +637,623 @@ export const makeDownloadReads = <Item extends { readonly createdAt: number }>(h
   updateDownloadInfo: (id: string, updates: Partial<Item>): void => {
     if (Record.keys(updates).length === 0) return;
     host.debug("download-facade: updateDownloadInfo dropped", { id, updates });
+  },
+});
+
+/**
+ * Existing queue primitives for pause, resume and retry; getters retain acquisition order.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface DownloadControlsHost {
+  readonly add: (request: { readonly input: Task["input"]; readonly groupKey: Task["groupKey"] }) => Promise<unknown>;
+  readonly completedSocial: (task: Readonly<Task> | undefined) => boolean;
+  readonly error: (message: string, original: unknown) => void;
+  readonly getTask: (id: string) => Readonly<Task> | undefined;
+  readonly pause: (id: string, reason: string) => Promise<void>;
+  readonly restore: () => void;
+  readonly resume: (id: string) => Promise<void>;
+  readonly retry: (id: string, options: Task["input"]["options"]) => Promise<void>;
+  readonly settings: () => DownloadRuntimeSettings;
+  readonly start: () => Promise<void>;
+}
+
+const pauseOrResumeBody = (id: string, pause: boolean, host: DownloadControlsHost): boolean => {
+  if (!canControlDownload(id, host)) return false;
+  if (pause) {
+    void host.pause(id, "user").catch((original) => {
+      host.error("download-facade: pauseDownload failed", original);
+    });
+  } else {
+    void host.resume(id).catch((original) => {
+      host.error("download-facade: resumeDownload failed", original);
+    });
+  }
+  return true;
+};
+
+/**
+ * Acknowledge existence synchronously and observe the detached primitive rejection.
+ *
+ * **Example** (Read the control owner)
+ *
+ * ```ts
+ * import { pauseOrResumeDownload } from "./DownloadsControl.driver.js";
+ * void pauseOrResumeDownload;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const pauseOrResumeDownload: {
+  (pause: boolean, host: DownloadControlsHost): (id: string) => boolean;
+  (id: string, pause: boolean, host: DownloadControlsHost): boolean;
+} = dual(3, pauseOrResumeBody);
+
+const spreadSavedSettings = (value: unknown): object => {
+  if (typeof value === "string") return value.length === 0 ? {} : { ...Str.split(value, "") };
+  if (typeof value === "function") return { ...value };
+  return typeof value === "object" && value !== null ? { ...value } : {};
+};
+
+/**
+ * Retry with current authentication, retaining completed-social admission and saved options.
+ *
+ * **Example** (Read the shared retry program)
+ *
+ * ```ts
+ * import { retryDownloadTask } from "./DownloadsControl.driver.js";
+ * void retryDownloadTask;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const retryDownloadTask = Effect.fn("Downloads.retryDownloadTask")(function* (
+  id: string,
+  host: DownloadControlsHost
+) {
+  const operation = "Downloads.retryDownload";
+  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  yield* sync(() => host.restore());
+  yield* tryHost(operation, () => host.start());
+  const task = yield* sync(() => host.getTask(id));
+  if (yield* sync(() => host.completedSocial(task))) {
+    if (task === undefined) return false;
+    yield* tryHost(operation, () =>
+      host.add({
+        input: { ...task.input, options: { ...task.input.options, settings: host.settings() } },
+        groupKey: task.groupKey,
+      })
+    );
+    return true;
+  }
+  if (task === undefined || (task.status !== "failed" && task.status !== "cancelled")) return false;
+  const saved = yield* sync(() => {
+    const options = task.input.options ?? {};
+    return { options, previousSettings: options.settings ?? {} };
+  });
+  const current = yield* sync(() => host.settings());
+  yield* tryHost(operation, () =>
+    host.retry(id, {
+      ...saved.options,
+      settings: {
+        ...spreadSavedSettings(saved.previousSettings),
+        browserForCookies: current.browserForCookies,
+        cookiesPath: current.cookiesPath,
+        proxy: current.proxy,
+      },
+    })
+  );
+  return true;
+});
+
+/**
+ * Subscribe once and test existence before any detached control primitive runs.
+ *
+ * **Example** (Read the synchronous admission decision)
+ *
+ * ```ts
+ * import { canControlDownload } from "./DownloadsControl.driver.js";
+ * void canControlDownload;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const canControlDownload: {
+  (host: DownloadControlsHost): (id: string) => boolean;
+  (id: string, host: DownloadControlsHost): boolean;
+} = dual(2, (id: string, host: DownloadControlsHost) => {
+  host.restore();
+  return P.isTruthy(host.getTask(id));
+});
+
+/**
+ * Borrow the facade's existing pending registry and durable queue cancellation.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface DownloadCancellationHost {
+  readonly cancel: (id: string, reason: string) => Promise<void>;
+  readonly deletePending: (id: string) => void;
+  readonly emitCancelled: (id: string) => void;
+  readonly error: (message: string, original: unknown) => void;
+  readonly getTask: (id: string) => Readonly<Task> | undefined;
+  readonly pending: (id: string) => { cancelled: boolean } | undefined;
+  readonly restore: () => void;
+}
+
+/**
+ * Cancel a pending identity synchronously, or await persisted queue cancellation.
+ *
+ * **Example** (Read the shared cancellation owner)
+ *
+ * ```ts
+ * import { cancelDownloadTask } from "./DownloadsControl.driver.js";
+ * void cancelDownloadTask;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const cancelDownloadTask = Effect.fn("Downloads.cancelDownloadTask")(function* (
+  id: string,
+  host: DownloadCancellationHost
+) {
+  const operation = "Downloads.cancelDownload";
+  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  yield* sync(() => host.restore());
+  const pending = yield* sync(() => host.pending(id));
+  if (P.isTruthy(pending)) {
+    yield* sync(() => {
+      if (pending === undefined) return;
+      pending.cancelled = true;
+      host.deletePending(id);
+      host.emitCancelled(id);
+    });
+    return true;
+  }
+  const task = yield* sync(() => host.getTask(id));
+  if (!P.isTruthy(task)) return false;
+  return yield* tryHost(operation, () => host.cancel(id, "user")).pipe(
+    Effect.as(true),
+    Effect.catch((failure) =>
+      sync(() => {
+        host.error("download-facade: cancelDownload failed", failure.original);
+        return false;
+      })
+    )
+  );
+});
+
+const cancellationNonTerminal = HashSet.fromIterable<TaskStatus>([
+  "queued",
+  "running",
+  "processing",
+  "paused",
+  "retry-scheduled",
+]);
+
+/**
+ * Snapshot accessors over the existing active and pending owners.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface CancelAllHost {
+  readonly active: () => ReadonlyArray<{ readonly id: string }>;
+  readonly getTask: (id: string) => Readonly<Task> | undefined;
+  readonly pendingIds: () => ReadonlyArray<string>;
+}
+
+/**
+ * Cancel the ordered union serially and count failed nonterminal rows after acknowledgement.
+ *
+ * **Example** (Read the serial cancellation owner)
+ *
+ * ```ts
+ * import { cancelAllDownloadTasks } from "./DownloadsControl.driver.js";
+ * void cancelAllDownloadTasks;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const cancelAllDownloadTasks = Effect.fn("Downloads.cancelAllDownloadTasks")(function* (
+  host: CancelAllHost,
+  cancel: (id: string) => Effect.Effect<boolean, MainFailure>
+) {
+  const operation = "Downloads.cancelAllDownloads";
+  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  const ids = yield* sync(() => Arr.dedupe([...Arr.map(host.active(), (item) => item.id), ...host.pendingIds()]));
+  let cancelled = 0;
+  let failed = 0;
+  for (const id of ids) {
+    if (yield* cancel(id)) cancelled += 1;
+    else {
+      const task = yield* sync(() => host.getTask(id));
+      if (task !== undefined && HashSet.has(cancellationNonTerminal, task.status)) failed += 1;
+    }
+  }
+  return { cancelled, failed };
+});
+
+/**
+ * Subscribe and await startup before acquiring and invoking a profile enqueue primitive.
+ * The admission handle retains the primitive Promise for immediate adoption by the caller.
+ * Compatibility adopts it at the original async-return boundary; native callers await it through their driver.
+ *
+ * **Example** (Read the shared profile admission program)
+ *
+ * ```ts
+ * import { admitProfileDownload } from "./DownloadsControl.driver.js";
+ * void admitProfileDownload;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const admitProfileDownload = Effect.fn("Downloads.admitProfileDownload")(function* <A>(
+  operation: string,
+  restore: () => void,
+  start: () => Promise<void>,
+  enqueue: () => Promise<A>
+) {
+  const sync = <Value>(run: () => Value) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  yield* sync(restore);
+  yield* tryHost(operation, start);
+  return yield* sync(() => ({ pending: enqueue() }));
+});
+
+/**
+ * Playlist admission fields shared by the decoded compatibility and wire contracts.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type PlaylistAdmissionOptions = Omit<PlaylistDownloadOptions, "containerFormat"> & {
+  readonly containerFormat?:
+    | PlaylistDownloadOptions["containerFormat"]
+    | import("../../shared/Downloads.model.js").PlaylistDownloadOptions["containerFormat"];
+};
+
+/**
+ * Primitive providers borrowed by the shared playlist admission owner.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PlaylistAdmissionHost {
+  readonly acquireAdd: () => (request: AddTaskRequest) => Promise<{ readonly id: string }>;
+  readonly error: (message: string, original: unknown) => void;
+  readonly joinPath: (...parts: string[]) => string;
+  readonly mkdir: (directory: string) => void;
+  readonly now: () => number;
+  readonly priority: AddTaskRequest["priority"];
+  readonly random: () => number;
+  readonly readSettings: () => AppSettings;
+  readonly restore: () => void;
+  readonly runtimeSettings: (settings: AppSettings) => DownloadRuntimeSettings;
+  readonly start: () => Promise<void>;
+  readonly warn: (message: string, original: unknown) => void;
+}
+
+const sanitizePathSegment = (value: string): string =>
+  pipe(value, Str.replace(/[\\/:*?"<>|]+/g, " "), Str.replace(/\s+/g, " "), Str.trim, Str.slice(0, 120)) || "Playlist";
+
+/**
+ * Select playlist entries, prepare the destination and admit entries serially,
+ * retaining successful entries and reporting each individual admission failure.
+ *
+ * **Example** (Read the shared playlist owner)
+ *
+ * ```ts
+ * import { startPlaylistDownloadTask } from "./DownloadsControl.driver.js";
+ * void startPlaylistDownloadTask;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const startPlaylistDownloadTask = Effect.fn("Downloads.startPlaylistDownloadTask")(function* (
+  options: PlaylistAdmissionOptions,
+  host: PlaylistAdmissionHost,
+  acquireFetch: () => (url: string) => Effect.Effect<PlaylistInfo, MainFailure>
+) {
+  const fromSync = <A>(operation: string, run: () => A) =>
+    Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  const operation = "Downloads.startPlaylistDownload";
+  yield* fromSync(operation, host.restore);
+  yield* tryHost(operation, () => host.start());
+  const fetch = yield* fromSync(operation, acquireFetch);
+  const fetching = yield* fromSync(operation, () => fetch(options.url));
+  const playlist = yield* fetching;
+  const groupId = yield* fromSync(
+    operation,
+    () => `playlist_group_${host.now()}_${pipe(host.random().toString(36), Str.slice(2, 8))}`
+  );
+  if (playlist.entryCount === 0) {
+    yield* fromSync(operation, () => host.warn("Playlist has no entries:", options.url));
+    return {
+      groupId,
+      playlistId: playlist.id,
+      playlistTitle: playlist.title,
+      type: options.type,
+      totalCount: 0,
+      startIndex: 0,
+      endIndex: 0,
+      entries: [],
+    };
+  }
+  const selected = yield* fromSync(operation, () => {
+    if (P.isNotNullish(options.entryIds) && options.entryIds.length > 0) {
+      const ids = HashSet.fromIterable(options.entryIds);
+      return Arr.filter(playlist.entries, (entry, index) => index in playlist.entries && HashSet.has(ids, entry.id));
+    }
+    const requestedStart = Math.max((options.startIndex ?? 1) - 1, 0);
+    const hasEnd = Boolean(options.endIndex);
+    const requestedEnd = hasEnd
+      ? Math.min((options.endIndex ?? 0) - 1, playlist.entryCount - 1)
+      : playlist.entryCount - 1;
+    return playlist.entries.slice(Math.min(requestedStart, requestedEnd), Math.max(requestedStart, requestedEnd) + 1);
+  });
+  const settings = yield* fromSync(operation, host.readSettings);
+  const resolvedDownloadPath = yield* fromSync(operation, () => {
+    const custom = options.customDownloadPath;
+    return (
+      (P.isNotNullish(custom) ? Str.trim(custom) : "") ||
+      host.joinPath(settings.downloadPath, "Playlists", sanitizePathSegment(playlist.title))
+    );
+  });
+  if (resolvedDownloadPath.length > 0) {
+    yield* fromSync(operation, () => host.mkdir(resolvedDownloadPath)).pipe(
+      Effect.catch((failure) =>
+        fromSync(operation, () => host.warn("download-facade: failed to ensure download directory", failure.original))
+      )
+    );
+  }
+  const entries: PlaylistDownloadResult["entries"] = [];
+  const ordered = yield* fromSync(operation, () => planPlaylistDownloadOrder(selected));
+  for (const entry of ordered) {
+    yield* tryHost(operation, () => {
+      const add = host.acquireAdd();
+      return add({
+        input: {
+          url: entry.url,
+          kind: options.type === "audio" ? "audio" : "video",
+          title: entry.title,
+          thumbnail: entry.thumbnail,
+          playlistId: groupId,
+          playlistIndex: entry.index,
+          options: {
+            type: options.type,
+            format: options.format,
+            audioFormat: options.type === "audio" ? options.format : undefined,
+            customDownloadPath: resolvedDownloadPath,
+            containerFormat: options.containerFormat,
+            settings: host.runtimeSettings(settings),
+            title: entry.title,
+            thumbnail: entry.thumbnail,
+            playlistTitle: playlist.title,
+            playlistSize: selected.length,
+            mediaKind: entry.mediaKind,
+            origin: "manual",
+          },
+        },
+        priority: host.priority,
+        groupKey: playlistEntryGroupKey(entry, `playlist:${groupId}`),
+      });
+    }).pipe(
+      Effect.flatMap((result) =>
+        fromSync(operation, () => {
+          entries.push({
+            downloadId: result.id,
+            entryId: entry.id,
+            title: entry.title,
+            url: entry.url,
+            index: entry.index,
+          });
+        })
+      ),
+      Effect.catch((failure) =>
+        fromSync(operation, () =>
+          host.error("download-facade: failed to enqueue playlist entry", { entry, err: failure.original })
+        )
+      )
+    );
+  }
+  return {
+    groupId,
+    playlistId: playlist.id,
+    playlistTitle: playlist.title,
+    type: options.type,
+    totalCount: selected.length,
+    startIndex: selected[0]?.index ?? 0,
+    endIndex: selected.at(-1)?.index ?? 0,
+    entries,
+  };
+});
+
+/**
+ * Borrowed profile inventory, task-input builder and queue primitives for saved selection.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface SavedProfileAdmissionHost {
+  readonly acquireAdd: () => (request: AddTaskRequest) => Promise<{ readonly id: string }>;
+  readonly buildInput: (id: string, options: DownloadOptions) => AddTaskRequest["input"];
+  readonly getProfile: (url: string) => SocialMappedProfile;
+  readonly priority: AddTaskRequest["priority"];
+  readonly restore: () => void;
+  readonly runtimeSettings: () => DownloadRuntimeSettings;
+  readonly start: () => Promise<void>;
+  readonly uuid: () => string;
+}
+
+/**
+ * Validate saved selection, assign one batch and admit posts serially through
+ * the platform's existing queue or social download primitive.
+ *
+ * **Example** (Read saved-profile admission)
+ *
+ * ```ts
+ * import { downloadSavedProfileTasks } from "./DownloadsControl.driver.js";
+ * void downloadSavedProfileTasks;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const downloadSavedProfileTasks = Effect.fn("Downloads.downloadSavedProfileTasks")(function* (
+  input: {
+    readonly url: string;
+    readonly category: string;
+    readonly ids: ReadonlyArray<string>;
+    readonly destination?: string | undefined;
+  },
+  host: SavedProfileAdmissionHost,
+  acquireSocial: () => (
+    request: Pick<SocialRequest, "url" | "customDownloadPath" | "settings">,
+    batch: { readonly id: string; readonly title: string; readonly order: number }
+  ) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, MainFailure>
+) {
+  const operation = "Downloads.downloadSocialProfileItems";
+  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  const profile = yield* sync(() => host.getProfile(input.url));
+  const items = yield* sync(() => {
+    const category = profile.categories[input.category];
+    const saved = category === undefined || category === null ? [] : category.items;
+    const selected = Arr.filter(saved, (item, index) => index in saved && input.ids.includes(item.id));
+    if (selected.length !== HashSet.size(HashSet.fromIterable(input.ids))) {
+      throw new Error("Some selected posts are no longer in the saved profile map.");
+    }
+    if (Arr.some(selected, (item) => !isMappedProfilePostUrl(profile.platform, item.url))) {
+      throw new Error("Saved profile contains an invalid post URL.");
+    }
+    return selected;
+  });
+  const batch = yield* sync(() => ({ id: `social_profile_${host.uuid()}`, title: `@${profile.owner}` }));
+  if (profile.platform !== "x" && profile.platform !== "tiktok") {
+    yield* sync(host.restore);
+    yield* tryHost(operation, () => host.start());
+    for (const [index, item] of items.entries()) {
+      const id = yield* sync(host.uuid);
+      yield* tryHost(operation, () => {
+        const add = host.acquireAdd();
+        return add({
+          id,
+          input: host.buildInput(id, {
+            url: item.url,
+            type: "video",
+            singleVideo: !shouldUseGalleryDl(item.url) && item.videos > 0,
+            title: item.title,
+            customDownloadPath: input.destination,
+            batchId: batch.id,
+            batchTitle: batch.title,
+            batchOrder: index,
+          }),
+          priority: host.priority,
+        });
+      });
+    }
+    return { count: items.length };
+  }
+  let count = 0;
+  for (const [index, item] of items.entries()) {
+    const download = yield* sync(acquireSocial);
+    const pending = yield* sync(() =>
+      download(
+        {
+          url: item.url,
+          customDownloadPath: input.destination,
+          settings: host.runtimeSettings(),
+        },
+        { ...batch, order: index }
+      )
+    );
+    const result = yield* pending;
+    yield* sync(() => {
+      count += result.ids.length;
+    });
+  }
+  return { count };
+});
+
+/**
+ * Capture a provider method before parsing its input, retaining its original
+ * synchronous throw or Promise result without adding an adoption turn.
+ *
+ * **Example** (Read the profile command owner)
+ *
+ * ```ts
+ * import { makeProfileCommand } from "./DownloadsControl.driver.js";
+ * void makeProfileCommand;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const makeProfileCommand = <Input, Parsed, Output>(host: {
+  readonly acquire: () => (input: Parsed) => Output;
+  readonly parse: (input: Input) => Parsed;
+}) => ({
+  run: (input: Input): Output => {
+    const command = host.acquire();
+    return command(host.parse(input));
+  },
+});
+
+/**
+ * Snapshot and convert settings before acquiring the inspection provider.
+ * Return its exact result so the compatibility caller owns Promise adoption.
+ *
+ * **Example** (Read the profile inspection owner)
+ *
+ * ```ts
+ * import { makeProfileInspection } from "./DownloadsControl.driver.js";
+ * void makeProfileInspection;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const makeProfileInspection = <Settings, Runtime, Categories, Output>(host: {
+  readonly readSettings: () => Settings;
+  readonly runtimeSettings: (settings: Settings) => Runtime;
+  readonly acquire: () => (url: string, settings: Runtime, categories: Categories) => Output;
+}) => ({
+  run: (url: string, categories: Categories): Output => {
+    const settings = host.runtimeSettings(host.readSettings());
+    const inspect = host.acquire();
+    return inspect(url, settings, categories);
+  },
+});
+
+/**
+ * Acquire the mapper before observing current settings, then forward the same
+ * URL and category with the converted settings snapshot.
+ *
+ * **Example** (Read the mapping owner)
+ *
+ * ```ts
+ * import { makeProfileMapping } from "./DownloadsControl.driver.js";
+ * void makeProfileMapping;
+ * ```
+ *
+ * @category programs
+ * @since 0.0.0
+ */
+export const makeProfileMapping = <Settings, Runtime, Output>(host: {
+  readonly readSettings: () => Settings;
+  readonly runtimeSettings: (settings: Settings) => Runtime;
+  readonly acquire: () => (url: string, category: string, settings: Runtime) => Output;
+}) => ({
+  run: (url: string, category: string): Output => {
+    const map = host.acquire();
+    return map(url, category, host.runtimeSettings(host.readSettings()));
   },
 });

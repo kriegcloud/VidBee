@@ -8,7 +8,7 @@ import type * as Inventory from "@vidbee/downloader-core/ProfilePersistence.mode
 import type * as Social from "@vidbee/downloader-core/social-media";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { AddTaskRequest } from "@vidbee/task-queue/TaskQueue.model";
-import type { CountResult, DownloadItem, DownloadOptions } from "../../shared/Downloads.model.js";
+import type { DownloadItem, DownloadOptions } from "../../shared/Downloads.model.js";
 import type { AppSettings } from "../../shared/types/index.js";
 import type { RawDownloadEventName, RawDownloadListeners, SocialRequest } from "./Downloads.service.js";
 
@@ -76,21 +76,22 @@ export class DownloadsFacadeHost extends Context.Service<
       readonly ids: ReadonlyArray<string>;
     }>;
     readonly resolveUrl: (url: string) => Promise<string>;
-    readonly fanslyProfileCommand: (input: FanslyCommand) => Promise<OnlyFansProfile>;
+    readonly acquireFanslyCommand: () => (input: typeof FanslyCommandSchema.Type) => Promise<OnlyFansProfile>;
+    readonly parseFanslyCommand: (input: FanslyCommand) => typeof FanslyCommandSchema.Type;
     readonly listFanslyProfiles: () => ReadonlyArray<OnlyFansProfile>;
-    readonly enqueueFanslyProfile: (input: OnlyFansDownload) => Promise<CountResult>;
-    readonly onlyFansProfileCommand: (input: OnlyFansCommand) => Promise<OnlyFansProfile>;
+    readonly enqueueFanslyProfile: (input: OnlyFansDownload) => Promise<{ readonly count: number }>;
+    readonly acquireOnlyFansCommand: () => (input: OnlyFansCommand) => Promise<OnlyFansProfile>;
     readonly listOnlyFansProfiles: () => ReadonlyArray<OnlyFansProfile>;
-    readonly enqueueOnlyFansProfile: (input: OnlyFansDownload) => Promise<CountResult>;
+    readonly enqueueOnlyFansProfile: (input: OnlyFansDownload) => Promise<{ readonly count: number }>;
     readonly listInstagramProfiles: () => ReadonlyArray<{
       readonly inspectionId: Profile.InstagramProfileInspection["inspectionId"];
       readonly profile: Profile.InstagramProfileInspection["profile"];
       readonly totalSourceCount: number;
       readonly totalAssetCount: number;
-      readonly mapping: Profile.InstagramProfileInspection["mapping"];
+      readonly mapping?: Profile.InstagramProfileInspection["mapping"];
     }>;
     readonly cancelInstagramProfileMapping: (url: string) => boolean;
-    readonly inspectInstagramProfile: (
+    readonly acquireInstagramInspect: () => (
       url: string,
       settings: D.DownloadRuntimeSettings,
       categories?: ReadonlyArray<Profile.InstagramProfileCategory>
@@ -108,6 +109,7 @@ export class DownloadsFacadeHost extends Context.Service<
     readonly getTask: (id: string) => Readonly<Task> | undefined;
     readonly addTask: (request: AddTaskRequest) => Promise<{ readonly id: string }>;
     readonly retryTask: (id: string, options: Task["input"]["options"]) => Promise<void>;
+    readonly parseSocialOptions: (value: unknown) => typeof Social.SocialMediaOptionsSchema.Type;
     readonly readRuntimeSettings: () => D.DownloadRuntimeSettings;
     readonly readSettings: () => AppSettings;
     readonly uuid: () => string;

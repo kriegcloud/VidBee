@@ -25,7 +25,7 @@ export const metadataProcessHostLayer = Layer.succeed(
   MetadataProcessHost,
   MetadataProcessHost.of({
     spawn: (executable, args) =>
-      spawn(executable, [...args], {
+      spawn(executable, args, {
         shell: false,
         windowsHide: true,
         stdio: ['ignore', 'pipe', 'pipe'],

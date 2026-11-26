@@ -3,13 +3,15 @@ import { Buffer } from 'node:buffer'
 import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { EventEmitter } from 'node:events'
+import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
+import * as Layer from 'effect/Layer'
 import * as P from 'effect/Predicate'
 import * as Str from 'effect/String'
 import { transform } from 'esbuild'
-import { layer } from '../src/main/lib/MetadataProcess.driver.ts'
+import { captureMetadata, layer } from '../src/main/lib/MetadataProcess.driver.ts'
 import { MetadataProcess } from '../src/main/lib/MetadataProcess.service.ts'
 import { MetadataProcessHost } from '../src/main/lib/MetadataProcessHost.service.ts'
 
@@ -33,9 +35,26 @@ new Function('module', 'exports', 'require', await compile(baseSource('bounded-o
   }
 )
 const processCode = await compile(baseSource('yt-dlp-metadata-command'))
-const native = (host) => {
+const currentCode = await compile(
+  readFileSync('apps/desktop/src/main/lib/yt-dlp-metadata-command.ts', 'utf8')
+)
+const supplierCode = await compile(
+  readFileSync('apps/desktop/src/main/lib/legacy/MetadataProcess.entry.ts', 'utf8')
+)
+const native = (host, current = false, supplier = false) => {
   const module = { exports: {} }
-  new Function('module', 'exports', 'require', processCode)(module, module.exports, (id) => {
+  new Function(
+    'module',
+    'exports',
+    'require',
+    supplier ? supplierCode : current ? currentCode : processCode
+  )(module, module.exports, (id) => {
+    if (id === 'effect/Layer') {
+      return Layer
+    }
+    if (id === '../MetadataProcessHost.service.js') {
+      return { MetadataProcessHost }
+    }
     if (id === 'node:child_process') {
       return { spawn: host.spawn }
     }
@@ -46,14 +65,18 @@ const native = (host) => {
         killProcessTree: host.kill
       }
     }
+    if (id === './MetadataProcess.driver') {
+      return { captureMetadata }
+    }
     if (id === './bounded-output-buffer') {
       return bounded.exports
     }
     throw new Error(`Unexpected import ${id}`)
   })
-  return module.exports.runYtDlpMetadataCommand
+  return supplier ? module.exports.metadataProcessHostLayer : module.exports.runYtDlpMetadataCommand
 }
-const fixture = (scenario) => {
+const fixture = (scenario, observeOptions) => {
+  const argv = ['-j', 'url']
   const trace = []
   const child = new EventEmitter()
   child.pid = 123
@@ -64,8 +87,8 @@ const fixture = (scenario) => {
   const controller = new AbortController()
   const original = new Error('original child failure')
   const host = {
-    spawn: (executable, args) => {
-      trace.push(['spawn', executable, args])
+    spawn: (executable, args, options) => {
+      trace.push(['spawn', executable, args, args === argv, ...(observeOptions ? [options] : [])])
       if (scenario === 'spawn-throw') {
         throw original
       }
@@ -153,7 +176,7 @@ const fixture = (scenario) => {
       throw new Error(`Unimplemented scenario ${scenario}`)
     }
   }
-  return { trace, controller, host, drive, original, child }
+  return { trace, controller, host, drive, original, child, argv }
 }
 // Compact exact-byte fingerprints prevent a failed 64 MiB assertion from dumping media-sized output.
 const textReceipt = (value) => ({
@@ -167,28 +190,39 @@ const result = (promise, original) =>
       error: { name: error.name, message: textReceipt(error.message), original: error === original }
     })
   )
-const run = async (strict, scenario) => {
-  const f = fixture(scenario)
+const run = async (strict, scenario, compatibility = false, supplier = false) => {
+  const f = fixture(scenario, compatibility || supplier)
   let promise
-  if (strict) {
+  if (strict && !compatibility) {
     const program = Effect.flatMap(MetadataProcess, (service) =>
-      service.run('yt-dlp', ['-j', 'url'], f.controller.signal)
+      service.run('yt-dlp', f.argv, f.controller.signal)
     )
     promise = Effect.runPromise(
       program.pipe(
         Effect.provide(layer),
-        Effect.provideService(MetadataProcessHost, f.host),
+        supplier
+          ? Effect.provide(native(f.host, false, true))
+          : Effect.provideService(MetadataProcessHost, f.host),
         Effect.mapError((failure) => failure.original)
       )
     )
   } else {
-    promise = native(f.host)('yt-dlp', ['-j', 'url'], f.controller.signal)
+    promise = native(f.host, strict && compatibility)('yt-dlp', f.argv, f.controller.signal)
   }
   const outcome = result(promise, f.original)
   // Both listener installations must finish in the invoking stack.
   const prefix = [...f.trace]
   f.drive()
-  return { prefix, trace: f.trace, outcome: await outcome }
+  const turns = []
+  let settled = false
+  outcome.then(() => {
+    settled = true
+  })
+  for (let turn = 0; turn < 12; turn++) {
+    await Promise.resolve()
+    turns.push({ settled, trace: [...f.trace] })
+  }
+  return { prefix, trace: f.trace, ...(compatibility ? { turns } : {}), outcome: await outcome }
 }
 for (const scenario of [
   'success',
@@ -212,6 +246,17 @@ for (const scenario of [
 ]) {
   test(`MetadataProcess real driver matches live base: ${scenario}`, async () => {
     assert.deepEqual(await run(true, scenario), await run(false, scenario))
+  })
+  test(`MetadataProcess actual primitive supplier matches live base: ${scenario}`, async () => {
+    assert.deepEqual(
+      await run(true, scenario, false, true),
+      await run(false, scenario, false, true)
+    )
+  })
+  test(`MetadataProcess actual compatibility shares owner and Promise turns with live base: ${scenario}`, async () => {
+    const expected = await run(false, scenario, true)
+    // Compile the live base independently; only the current side supplies the new driver import.
+    assert.deepEqual(await run(true, scenario, true), expected)
   })
 }
 test('MetadataProcess fiber interruption releases signal listener and kills its live child once', async () => {

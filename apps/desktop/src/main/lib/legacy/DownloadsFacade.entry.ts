@@ -6,6 +6,7 @@ import {
   expandTikTokShortLink
 } from '@vidbee/downloader-core-legacy'
 import { FanslyCommandSchema } from '@vidbee/downloader-core-legacy/fansly-profile'
+import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-media'
 import {
   downloadSocialMedia,
   previewSocialMedia
@@ -103,19 +104,27 @@ export const facadeHostLayer = Layer.succeed(
         )
     },
     resolveUrl: expandTikTokShortLink,
-    fanslyProfileCommand: (input) =>
-      getDesktopFanslyProfiles().command(FanslyCommandSchema.parse(input)),
+    acquireFanslyCommand: () => {
+      const provider = getDesktopFanslyProfiles()
+      return provider.command.bind(provider)
+    },
+    parseFanslyCommand: (input) => FanslyCommandSchema.parse(input),
     listFanslyProfiles: () => getDesktopFanslyProfiles().list(),
     enqueueFanslyProfile: (input) =>
       getDesktopFanslyProfiles().enqueue(getDesktopTaskQueue(), input),
-    onlyFansProfileCommand: (input) => getDesktopOnlyFansProfiles().command(input),
+    acquireOnlyFansCommand: () => {
+      const provider = getDesktopOnlyFansProfiles()
+      return provider.command.bind(provider)
+    },
     listOnlyFansProfiles: () => getDesktopOnlyFansProfiles().list(),
     enqueueOnlyFansProfile: (input) =>
       getDesktopOnlyFansProfiles().enqueue(getDesktopTaskQueue(), input),
     listInstagramProfiles: () => getDesktopInstagramProfileInspector().list(),
     cancelInstagramProfileMapping: (url) => getDesktopInstagramProfileInspector().cancel(url),
-    inspectInstagramProfile: (url, settings, categories) =>
-      getDesktopInstagramProfileInspector().inspect(url, settings, categories),
+    acquireInstagramInspect: () => {
+      const inspector = getDesktopInstagramProfileInspector()
+      return inspector.inspect.bind(inspector)
+    },
     startDownload: (id, options) => downloadEngine.startDownload(id, options),
     getPendingStart: (id) => downloadEngine.getPendingStart(id),
     deletePendingStart: (id) => {
@@ -133,6 +142,7 @@ export const facadeHostLayer = Layer.succeed(
     getTask: (id) => getDesktopTaskQueue().get(id),
     addTask: (request) => getDesktopTaskQueue().add(request),
     retryTask: (id, options) => getDesktopTaskQueue().retryManual(id, options),
+    parseSocialOptions: (value) => SocialMediaOptionsSchema.parse(value),
     readRuntimeSettings: () => toSharedSettings(settingsManager.getAll()),
     readSettings: () => settingsManager.getAll(),
     uuid: randomUUID,

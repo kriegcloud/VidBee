@@ -7,7 +7,7 @@ const harness = fileURLToPath(
   new URL('./desktop-downloads-d1-download-service-harness.mjs', import.meta.url)
 )
 
-test('real download-service registration matches base channels, capture, errors and forwarding', () => {
+test('real download-service registration and 440 method-specific timing scenarios match live base', () => {
   const result = spawnSync(
     process.execPath,
     ['--experimental-test-module-mocks', '--import', 'tsx', harness],
