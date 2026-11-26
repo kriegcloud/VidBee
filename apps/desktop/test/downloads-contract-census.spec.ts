@@ -33,7 +33,7 @@ import {
   DownloadProgress as ConstructionProgress,
   VideoInfo as ConstructionVideoInfo,
 } from "../src/shared/types/Desktop.model.js";
-import { ObservedDownloadProgress } from "../src/shared/types/index.js";
+import { ObservedDownloadProgress } from "../src/shared/types/ObservedDownloads.model.js";
 import type { BrowserCookies } from "../src/main/lib/BrowserCookies.service.js";
 import type { DedicatedSession } from "../src/main/lib/DedicatedSession.service.js";
 import type { DesktopExport } from "../src/main/lib/DesktopExport.service.js";

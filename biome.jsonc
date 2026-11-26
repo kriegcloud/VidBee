@@ -110,6 +110,7 @@
       "apps/desktop/src/shared/Tts.model.ts",
       "apps/desktop/src/shared/types/Desktop.model.ts",
       "apps/desktop/src/shared/types/index.ts",
+      "apps/desktop/src/shared/types/ObservedDownloads.model.ts",
       "apps/desktop/src/shared/types/ytdlp-kernel.ts",
 
       "apps/desktop/src/shared/Settings.errors.ts",
@@ -220,6 +221,7 @@
       "apps/desktop/src/main/lib/DesktopQueueHost.model.ts",
       "apps/desktop/src/main/lib/DesktopQueueHost.service.ts",
       "apps/desktop/src/main/lib/DesktopMetadata.layer.ts",
+      "apps/desktop/src/main/lib/DesktopMetadataWire.layer.ts",
       "apps/desktop/src/main/lib/DesktopMetadataHost.service.ts",
       "apps/desktop/src/main/lib/DownloadProjection.service.ts",
       "apps/desktop/src/main/lib/Downloads.layer.ts",
@@ -277,6 +279,7 @@
       "apps/desktop/src/main/lib/Files.layer.ts",
       "apps/desktop/src/main/lib/LocalPoster.layer.ts",
       "apps/desktop/src/main/lib/MediaFiles.driver.ts",
+      "apps/desktop/src/main/lib/MediaFilesFailure.driver.ts",
       "apps/desktop/src/main/lib/PlayableMedia.layer.ts",
       "apps/desktop/src/main/lib/Player.layer.ts",
       "apps/desktop/src/main/lib/PosterProcess.driver.ts",

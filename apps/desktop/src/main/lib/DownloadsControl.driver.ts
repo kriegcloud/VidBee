@@ -402,7 +402,7 @@ export interface InteractiveDownloadHost extends DownloadPreparationHost, Sequen
  * @category programs
  * @since 0.0.0
  */
-export const continueInteractiveDownload = Effect.fn("Downloads.continueInteractiveDownload")(function* (
+export const continueInteractiveDownload = Effect.fnUntraced(function* (
   id: string,
   options: DownloadOptions,
   host: InteractiveDownloadHost,
@@ -410,7 +410,7 @@ export const continueInteractiveDownload = Effect.fn("Downloads.continueInteract
 ) {
   const operation = "Downloads.continueInteractiveDownload";
   const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
-  const work = Effect.fn("Downloads.admitInteractiveDownload")(function* () {
+  const work = Effect.fnUntraced(function* () {
     yield* tryHost(operation, () => host.startQueue());
     if (yield* sync(() => host.cancelled())) return;
     const snapshot = yield* sync(() => ({ ...options }));
@@ -712,10 +712,7 @@ const spreadSavedSettings = (value: unknown): object => {
  * @category programs
  * @since 0.0.0
  */
-export const retryDownloadTask = Effect.fn("Downloads.retryDownloadTask")(function* (
-  id: string,
-  host: DownloadControlsHost
-) {
+export const retryDownloadTask = Effect.fnUntraced(function* (id: string, host: DownloadControlsHost) {
   const operation = "Downloads.retryDownload";
   const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
   yield* sync(() => host.restore());
@@ -801,10 +798,7 @@ export interface DownloadCancellationHost {
  * @category programs
  * @since 0.0.0
  */
-export const cancelDownloadTask = Effect.fn("Downloads.cancelDownloadTask")(function* (
-  id: string,
-  host: DownloadCancellationHost
-) {
+export const cancelDownloadTask = Effect.fnUntraced(function* (id: string, host: DownloadCancellationHost) {
   const operation = "Downloads.cancelDownload";
   const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
   yield* sync(() => host.restore());
@@ -898,7 +892,7 @@ export const cancelAllDownloadTasks = Effect.fn("Downloads.cancelAllDownloadTask
  * @category programs
  * @since 0.0.0
  */
-export const admitProfileDownload = Effect.fn("Downloads.admitProfileDownload")(function* <A>(
+export const admitProfileDownload = Effect.fnUntraced(function* <A>(
   operation: string,
   restore: () => void,
   start: () => Promise<void>,
@@ -960,7 +954,7 @@ const sanitizePathSegment = (value: string): string =>
  * @category programs
  * @since 0.0.0
  */
-export const startPlaylistDownloadTask = Effect.fn("Downloads.startPlaylistDownloadTask")(function* (
+export const startPlaylistDownloadTask = Effect.fnUntraced(function* (
   options: PlaylistAdmissionOptions,
   host: PlaylistAdmissionHost,
   acquireFetch: () => (url: string) => Effect.Effect<PlaylistInfo, MainFailure>
@@ -1110,7 +1104,7 @@ export interface SavedProfileAdmissionHost {
  * @category programs
  * @since 0.0.0
  */
-export const downloadSavedProfileTasks = Effect.fn("Downloads.downloadSavedProfileTasks")(function* (
+export const downloadSavedProfileTasks = Effect.fnUntraced(function* (
   input: {
     readonly url: string;
     readonly category: string;

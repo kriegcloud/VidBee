@@ -5938,6 +5938,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/shared/types/ObservedDownloads.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/shared/types/ipc.ts",
       "package": "vidbee",
       "classification": "pending-deletion",
@@ -35821,6 +35828,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/MediaFilesFailure.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/PlayableMedia.layer.ts",
       "package": "vidbee",
       "classification": "active",
@@ -36017,6 +36031,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/DesktopMetadataWire.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 DesktopMetadata layer wiring for metadata process host admission.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/DesktopMetadataHost.service.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -36098,6 +36119,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 D1 snapshot adapter proofs and IR-2 token guards.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-load.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D1 facade static value closure and frozen provider load regression.",
       "executable": true
     }
   ]

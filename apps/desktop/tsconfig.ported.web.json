@@ -43,6 +43,7 @@
     "src/shared/Settings.model.ts",
     "src/shared/types/ytdlp-kernel.ts",
     "src/shared/types/index.ts",
+    "src/shared/types/ObservedDownloads.model.ts",
     "src/shared/Settings.errors.ts",
     "src/shared/Settings.rpc.ts",
     "src/shared/whats-new.ts",

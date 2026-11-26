@@ -26,12 +26,12 @@ import {
   interpretCapturedMetadata,
   interpretPlaylistMetadata,
   interpretVideoMetadata,
-  layer,
   metadataSettingsForUrl,
   parseMetadataPayload
 } from '../src/main/lib/DesktopMetadata.layer.ts'
 import { DesktopMetadata } from '../src/main/lib/DesktopMetadata.service.ts'
 import { DesktopMetadataHost } from '../src/main/lib/DesktopMetadataHost.service.ts'
+import { layer } from '../src/main/lib/DesktopMetadataWire.layer.ts'
 import { layer as downloadsLayer } from '../src/main/lib/Downloads.layer.ts'
 import { Downloads } from '../src/main/lib/Downloads.service.ts'
 import { DownloadsFacadeHost } from '../src/main/lib/DownloadsFacadeHost.service.ts'
