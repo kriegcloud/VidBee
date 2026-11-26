@@ -157,7 +157,14 @@ export function CookiesSetupPanel({
             profile: parsedBrowserCookies.profile
           },
           {
-            inspect: (input) => adapt(() => ipcServices.browserCookies.inspectCookieHealth(input)),
+            inspect: () =>
+              adapt(() =>
+                ipcServices.browserCookies.inspectCookieHealth({
+                  browser: parsedBrowserCookies.browser,
+                  cookiesPath: settings.cookiesPath ?? '',
+                  profile: parsedBrowserCookies.profile
+                })
+              ),
             loading: setHealthLoading,
             publish: setHealth,
             notify: onHealthChange,
@@ -191,7 +198,8 @@ export function CookiesSetupPanel({
   useEffect(() => {
     void Effect.runPromise(
       detectCookieProfile(browserForCookiesValue, browserCookiesProfileValue, {
-        detect: (browser) => adapt(() => ipcServices.browserCookies.getBrowserProfilePath(browser)),
+        detect: () =>
+          adapt(() => ipcServices.browserCookies.getBrowserProfilePath(browserForCookiesValue)),
         setting: (key, value) => Effect.promise(() => handleSettingChange(key, value)),
         log: (message, error) => logger.error(message, error)
       })
@@ -202,8 +210,13 @@ export function CookiesSetupPanel({
     let isActive = true
     void Effect.runPromise(
       validateCookieProfile(browserForCookiesValue, browserCookiesProfileValue, {
-        validate: (browser, profile) =>
-          adapt(() => ipcServices.browserCookies.validateBrowserProfilePath(browser, profile)),
+        validate: () =>
+          adapt(() =>
+            ipcServices.browserCookies.validateBrowserProfilePath(
+              browserForCookiesValue,
+              browserCookiesProfileValue
+            )
+          ),
         active: () => isActive,
         publish: setProfileValidation,
         log: (message, error) => logger.error(message, error)
@@ -217,7 +230,8 @@ export function CookiesSetupPanel({
   const applyBrowser = (browser: CookieBrowserId): Promise<void> =>
     Effect.runPromise(
       applyCookieBrowser(browser, {
-        profile: (value) => adapt(() => ipcServices.browserCookies.getBrowserProfilePath(value)),
+        profile: (browser) =>
+          adapt(() => ipcServices.browserCookies.getBrowserProfilePath(browser)),
         setting: (key, value) => Effect.promise(() => handleSettingChange(key, value)),
         ...notices
       })
@@ -226,7 +240,7 @@ export function CookiesSetupPanel({
     Effect.runPromise(
       selectCookieFile({
         select: () => adapt(() => ipcServices.fs.selectFile()),
-        validate: (path) => adapt(() => ipcServices.fs.validateCookiesFile(path)),
+        validate: (selectedPath) => adapt(() => ipcServices.fs.validateCookiesFile(selectedPath)),
         setting: (key, value) => Effect.promise(() => handleSettingChange(key, value)),
         ...notices
       })
@@ -235,8 +249,8 @@ export function CookiesSetupPanel({
   const handleOpenLink = (url: string): Promise<void> =>
     Effect.runPromise(
       openCookieLink(url, {
-        decorate: withDesktopUtm,
-        open: (value) => adapt(() => ipcServices.fs.openExternal(value)),
+        decorate: (value) => value,
+        open: (url) => adapt(() => ipcServices.fs.openExternal(withDesktopUtm(url))),
         ...notices
       })
     )

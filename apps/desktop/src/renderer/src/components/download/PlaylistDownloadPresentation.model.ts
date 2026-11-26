@@ -1,6 +1,9 @@
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import { dual } from "effect/Function";
 import * as HashSet from "effect/HashSet";
+
+const rangeKind = LiteralKit(["start", "end"]);
 
 type PlaylistEntry = { readonly id: string };
 
@@ -83,7 +86,7 @@ export const playlistRangeChanged = ({
   selectedCount,
   ports,
 }: {
-  readonly kind: "start" | "end";
+  readonly kind: typeof rangeKind.Type;
   readonly value: string;
   readonly selectedCount: number;
   readonly ports: {

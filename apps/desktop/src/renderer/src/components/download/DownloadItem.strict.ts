@@ -1,3 +1,4 @@
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 
 type CancelScope = {
@@ -16,16 +17,13 @@ type ControlScope = {
 
 const handleCancel = Effect.fn("DownloadItem.strict.handleCancel")(function* (scope: CancelScope) {
   if (scope.isHistory) return;
-  const cancelled = yield* scope.cancelDownload(scope.downloadId).pipe(
-    Effect.catchCause((cause) =>
-      Effect.sync(() => {
-        scope.logError("Failed to cancel download:", cause);
-      }).pipe(Effect.as(false))
-    )
+  const cancel = Effect.fnUntraced(function* () {
+    const cancelled = yield* scope.cancelDownload(scope.downloadId);
+    if (cancelled) scope.removeDownload(scope.downloadId);
+  });
+  yield* cancel().pipe(
+    Effect.catchCause((cause) => Effect.sync(() => scope.logError("Failed to cancel download:", Cause.squash(cause))))
   );
-  if (cancelled) {
-    scope.removeDownload(scope.downloadId);
-  }
 });
 
 const handlePause = Effect.fn("DownloadItem.strict.handlePause")(function* (
@@ -35,7 +33,7 @@ const handlePause = Effect.fn("DownloadItem.strict.handlePause")(function* (
   yield* scope.pauseDownload(scope.downloadId).pipe(
     Effect.catchCause((cause) =>
       Effect.sync(() => {
-        scope.logError("Failed to pause download:", cause);
+        scope.logError("Failed to pause download:", Cause.squash(cause));
       })
     )
   );
@@ -48,7 +46,7 @@ const handleResume = Effect.fn("DownloadItem.strict.handleResume")(function* (
   yield* scope.resumeDownload(scope.downloadId).pipe(
     Effect.catchCause((cause) =>
       Effect.sync(() => {
-        scope.logError("Failed to resume download:", cause);
+        scope.logError("Failed to resume download:", Cause.squash(cause));
       })
     )
   );

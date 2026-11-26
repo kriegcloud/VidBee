@@ -1,4 +1,6 @@
 import * as Arr from "effect/Array";
+import * as Cause from "effect/Cause";
+import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import type { ExtensionCookieConnection, ExtensionCookieSource } from "../../../../shared/extension-cookies.js";
 
@@ -85,3 +87,57 @@ export const nextExtensionSourceOrder: {
   sources.splice(destination, 0, source);
   return Arr.map(sources, (item) => item.id);
 });
+
+/**
+ * Publish an extension source update with the legacy saving guard and finalization.
+ *
+ * **Example** (Composition wiring)
+ *
+ * ```ts
+ * import { updateExtensionSources } from "./ExtensionCookiesPresentation.model.js"
+ * void updateExtensionSources
+ * ```
+ * @category effects
+ * @since 0.0.0
+ */
+export const updateExtensionSources = Effect.fn("updateExtensionSources")(function* (input: {
+  readonly saving: boolean;
+  readonly update: Effect.Effect<ExtensionCookieConnection, never>;
+  readonly setSaving: (value: boolean) => void;
+  readonly publish: (connection: ExtensionCookieConnection) => void;
+  readonly refresh: () => void;
+  readonly log: (error: unknown) => void;
+  readonly notify: () => void;
+}) {
+  if (input.saving) return;
+  input.setSaving(true);
+  const update = Effect.fnUntraced(function* () {
+    const snapshot = yield* input.update;
+    input.publish(snapshot);
+    input.refresh();
+  });
+  yield* update().pipe(
+    Effect.catchCause((cause) =>
+      Effect.sync(() => {
+        input.log(Cause.squash(cause));
+        input.notify();
+      })
+    ),
+    Effect.ensuring(Effect.sync(() => input.setSaving(false)))
+  );
+});
+
+/**
+ * Ordered source descriptors for the legacy invocation boundary.
+ *
+ * **Example** (Composition wiring)
+ *
+ * ```ts
+ * import { extensionSourceDescriptors } from "./ExtensionCookiesPresentation.model.js"
+ * extensionSourceDescriptors(["b", "a"]) // => [{ id: "b" }, { id: "a" }]
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const extensionSourceDescriptors = (order: readonly string[]): { id: string }[] =>
+  Arr.map(order, (id) => ({ id }));

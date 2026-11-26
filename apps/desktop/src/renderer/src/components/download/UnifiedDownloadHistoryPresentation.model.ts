@@ -1,9 +1,11 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
+import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import type { DownloadHistoryConfirmAction } from "./DownloadRowOperations.model";
 
@@ -51,6 +53,8 @@ export const DownloadHistorySelectionKeyActionSchema = LiteralKit(["none", "clea
  */
 export type DownloadHistorySelectionKeyAction = typeof DownloadHistorySelectionKeyActionSchema.Type;
 
+const hasValue = (value: unknown): boolean => Boolean(value);
+
 type HistoryRecordShape = {
   readonly id: string;
   readonly entryType?: string;
@@ -58,6 +62,7 @@ type HistoryRecordShape = {
   readonly url?: string | null;
   readonly status?: string;
   readonly title?: string;
+  readonly downloadPath?: string;
   readonly progress?: { readonly percent: number };
   readonly error?: unknown;
 };
@@ -376,25 +381,27 @@ export const downloadHistoryPruneSelectedIds: {
   (ids: readonly string[]): (prev: ReadonlySet<string>) => readonly string[] | undefined;
 } = dual(2, downloadHistoryPruneSelectedIdsBody);
 
+const DownloadHistorySelectionKeyInputSchema = S.Struct({
+  defaultPrevented: S.Boolean,
+  confirmActionActive: S.Boolean,
+  editableTarget: S.Boolean,
+  targetIsElement: S.Boolean,
+  inListScope: S.Boolean,
+  inOverlayRole: S.Boolean,
+  key: S.String,
+  metaKey: S.Boolean,
+  ctrlKey: S.Boolean,
+  selectedCount: S.Finite,
+  selectableCount: S.Finite,
+});
+
 /**
  * Key event descriptor for unified history selection shortcuts.
  *
  * @category models
  * @since 0.0.0
  */
-export type DownloadHistorySelectionKeyInput = {
-  readonly defaultPrevented: boolean;
-  readonly confirmActionActive: boolean;
-  readonly editableTarget: boolean;
-  readonly targetIsElement: boolean;
-  readonly inListScope: boolean;
-  readonly inOverlayRole: boolean;
-  readonly key: string;
-  readonly metaKey: boolean;
-  readonly ctrlKey: boolean;
-  readonly selectedCount: number;
-  readonly selectableCount: number;
-};
+export type DownloadHistorySelectionKeyInput = typeof DownloadHistorySelectionKeyInputSchema.Type;
 
 const downloadHistorySelectionKeyActionBody = (
   input: DownloadHistorySelectionKeyInput
@@ -436,19 +443,21 @@ const downloadHistorySelectionKeyActionBody = (
  */
 export const downloadHistorySelectionKeyAction = downloadHistorySelectionKeyActionBody;
 
+const DownloadHistoryBackgroundClickInputSchema = S.Struct({
+  contained: S.Boolean,
+  interactiveTarget: S.Boolean,
+  metaKey: S.Boolean,
+  ctrlKey: S.Boolean,
+  shiftKey: S.Boolean,
+});
+
 /**
  * Background click descriptor for clearing list selection.
  *
  * @category models
  * @since 0.0.0
  */
-export type DownloadHistoryBackgroundClickInput = {
-  readonly contained: boolean;
-  readonly interactiveTarget: boolean;
-  readonly metaKey: boolean;
-  readonly ctrlKey: boolean;
-  readonly shiftKey: boolean;
-};
+export type DownloadHistoryBackgroundClickInput = typeof DownloadHistoryBackgroundClickInputSchema.Type;
 
 const downloadHistoryBackgroundClickClearsSelectionBody = (input: DownloadHistoryBackgroundClickInput): boolean => {
   if (!input.contained) return false;
@@ -504,19 +513,16 @@ export const runDownloadHistoryRetryGroupFailed = Effect.fn("runDownloadHistoryR
   const failed = Arr.filter(input.records, (record) => record.status === "error" && Boolean(record.url));
   if (failed.length === 0) return;
   let retried = 0;
-  for (const record of failed) {
-    const ok = yield* input.retryDownload(record.id).pipe(
-      Effect.catchCause((cause) =>
-        Effect.sync(() => {
-          input.logError(cause);
-        }).pipe(Effect.as(false))
-      )
-    );
-    if (!ok) continue;
-    yield* Effect.sync(() => {
-      input.addDownload({ ...record, error: undefined, progress: { percent: 0 }, status: "pending" });
-    });
+  const retryRecord = Effect.fnUntraced(function* (record: HistoryRecordShape) {
+    const ok = yield* input.retryDownload(record.id);
+    if (!ok) return;
+    input.addDownload({ ...record, error: undefined, progress: { percent: 0 }, status: "pending" });
     retried += 1;
+  });
+  for (const record of failed) {
+    yield* retryRecord(record).pipe(
+      Effect.catchCause((cause) => Effect.sync(() => input.logError(Cause.squash(cause))))
+    );
   }
   if (retried === 0) {
     yield* Effect.sync(() => input.toast.info(input.t("notifications.downloadAlreadyQueued")));
@@ -591,4 +597,36 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
       input.toast.success(input.t("notifications.playlistHistoryRemoved", { count: confirmAction.ids.length }))
     );
   }
+});
+
+/**
+ * Delete eligible history files serially and report the failed record IDs in order.
+ *
+ * **Example** (Composition wiring)
+ *
+ * ```ts
+ * import { deleteDownloadHistoryFiles } from "./UnifiedDownloadHistoryPresentation.model.js"
+ * void deleteDownloadHistoryFiles
+ * ```
+ * @category effects
+ * @since 0.0.0
+ */
+export const deleteDownloadHistoryFiles = Effect.fn("deleteDownloadHistoryFiles")(function* <
+  T extends HistoryRecordShape,
+>(input: {
+  readonly records: readonly T[];
+  readonly downloadPath: string | undefined;
+  readonly paths: (record: T, downloadPath: string) => readonly string[];
+  readonly remove: (paths: readonly string[]) => Effect.Effect<boolean, never>;
+  readonly warn: (ids: readonly string[]) => void;
+}) {
+  const failedIds: string[] = [];
+  for (const record of input.records) {
+    if (record.title === undefined || !hasValue(record.title)) continue;
+    const downloadPath = record.downloadPath || input.downloadPath;
+    if (downloadPath === undefined || !hasValue(downloadPath)) continue;
+    const deleted = yield* input.remove(input.paths(record, downloadPath));
+    if (!deleted) failedIds.push(record.id);
+  }
+  if (failedIds.length > 0) input.warn(failedIds);
 });

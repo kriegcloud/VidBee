@@ -11,19 +11,28 @@ import {
 } from '@renderer/components/ui/select'
 import { TabItem, Tabs, TabsList } from '@renderer/components/ui/tabs'
 import { cn } from '@renderer/lib/utils'
-import type { OneClickQualityPreset, VideoFormat, VideoInfo } from '@shared/types'
+import type { VideoFormat, VideoInfo } from '@shared/types'
 import { TimeRangeOptions } from '@vidbee/ui/components/ui/time-range-options'
 import { useAtom } from 'jotai'
 import { ExternalLink, Loader2, Settings2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { settingsAtom } from '../../store/settings'
 import { pickPreferredAudioFormatId } from './audio-format-preferences'
 import { DownloadParseErrorBanner } from './DownloadParseErrorBanner'
 import { filterFormatsByType, getDisplayFormats } from './format-presentation'
 import {
-  singleVideoCodecShortName,
-  singleVideoFormatDurationLabel
+  singleVideoCodecs,
+  singleVideoContainers,
+  singleVideoFilteredFormats,
+  singleVideoFormatDurationLabel,
+  singleVideoFormatLabels,
+  singleVideoFormatsByCodec,
+  singleVideoFormatsByContainer,
+  singleVideoFramerates,
+  singleVideoPublishFormats,
+  singleVideoScheduleCodec,
+  singleVideoScheduleContainer
 } from './SingleVideoDownloadPresentation.model'
 
 export interface SingleVideoState {
@@ -49,16 +58,7 @@ interface SingleVideoDownloadProps {
   onStateChange: (state: Partial<SingleVideoState>) => void
 }
 
-const qualityPresetToVideoHeight: Record<OneClickQualityPreset, number | null> = {
-  best: null,
-  good: 1080,
-  normal: 720,
-  bad: 480,
-  worst: 360
-}
-
 const formatDuration = singleVideoFormatDurationLabel
-const getCodecShortName = singleVideoCodecShortName
 
 interface FormatListProps {
   formats: VideoFormat[]
@@ -75,174 +75,37 @@ const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: Fo
   const [videoFormats, setVideoFormats] = useState<VideoFormat[]>([])
   const [audioFormats, setAudioFormats] = useState<VideoFormat[]>([])
 
-  const getFileSize = useCallback((format: VideoFormat): number => {
-    return format.filesize ?? format.filesize_approx ?? 0
-  }, [])
-
-  const sortVideoFormatsByQuality = useCallback(
-    (a: VideoFormat, b: VideoFormat) => {
-      const aHeight = a.height ?? 0
-      const bHeight = b.height ?? 0
-      if (aHeight !== bHeight) {
-        return bHeight - aHeight
-      }
-      const aFps = a.fps ?? 0
-      const bFps = b.fps ?? 0
-      if (aFps !== bFps) {
-        return bFps - aFps
-      }
-      const aHasSize = !!(a.filesize || a.filesize_approx)
-      const bHasSize = !!(b.filesize || b.filesize_approx)
-      if (aHasSize !== bHasSize) {
-        return bHasSize ? 1 : -1
-      }
-      return getFileSize(b) - getFileSize(a)
-    },
-    [getFileSize]
-  )
-
-  const pickVideoFormatForPreset = useCallback(
-    (presetFormats: VideoFormat[], preset: OneClickQualityPreset): VideoFormat | null => {
-      if (presetFormats.length === 0) {
-        return null
-      }
-
-      const heightLimit = qualityPresetToVideoHeight[preset]
-      const sorted = [...presetFormats].sort(sortVideoFormatsByQuality)
-
-      if (preset === 'worst') {
-        return sorted.at(-1) ?? sorted[0]
-      }
-
-      if (!heightLimit) {
-        return sorted[0]
-      }
-
-      const matchingLimit = sorted.find((format) => {
-        if (!format.height) {
-          return false
-        }
-        return format.height <= heightLimit
-      })
-
-      return matchingLimit ?? sorted[0]
-    },
-    [sortVideoFormatsByQuality]
-  )
-
   useEffect(() => {
-    const { videoFormats: finalVideos, audioFormats: finalAudios } = getDisplayFormats({
+    singleVideoPublishFormats({
       formats,
       type,
-      codec
+      codec,
+      selectedFormat,
+      preset: settings.oneClickQuality,
+      preferredLanguage: settings.preferredAudioLanguage,
+      getDisplayFormats,
+      pickPreferredAudioFormatId,
+      setVideoFormats,
+      setAudioFormats,
+      onFormatChange
     })
-
-    setVideoFormats(finalVideos)
-    setAudioFormats(finalAudios)
-
-    if (type === 'video') {
-      const videosWithAudio = finalVideos.filter(
-        (format) => format.acodec && format.acodec !== 'none'
-      )
-      const autoVideos =
-        finalAudios.length > 0
-          ? finalVideos
-          : videosWithAudio.length > 0
-            ? videosWithAudio
-            : finalVideos
-
-      const hasSelectedVideo = finalVideos.some((format) => format.format_id === selectedFormat)
-      if (autoVideos.length > 0 && !(selectedFormat && hasSelectedVideo)) {
-        const preferred = pickVideoFormatForPreset(autoVideos, settings.oneClickQuality)
-        if (preferred) {
-          onFormatChange(preferred.format_id)
-        }
-      }
-    } else {
-      const hasSelectedAudio = finalAudios.some((format) => format.format_id === selectedFormat)
-      if (finalAudios.length > 0 && !(selectedFormat && hasSelectedAudio)) {
-        const preferredFormatId = pickPreferredAudioFormatId(
-          finalAudios,
-          settings.preferredAudioLanguage
-        )
-        if (preferredFormatId) {
-          onFormatChange(preferredFormatId)
-        }
-      }
-    }
   }, [
     formats,
     settings.oneClickQuality,
     type,
     selectedFormat,
     onFormatChange,
-    pickVideoFormatForPreset,
     codec,
     settings.preferredAudioLanguage
   ])
 
-  const formatSize = (bytes?: number) => {
-    if (!bytes) {
-      return t('download.unknownSize')
-    }
-    const mb = bytes / 1_000_000
-    if (mb < 0.1) {
-      return `${Math.max(1, Math.round(bytes / 1000))} KB`
-    }
-    if (mb < 10) {
-      return `${mb.toFixed(1)} MB`
-    }
-    return `${Math.round(mb)} MB`
-  }
-
-  const formatVideoQuality = (format: VideoFormat) => {
-    if (format.height) {
-      return `${format.height}p`
-    }
-    if (format.format_note) {
-      return format.format_note
-    }
-    if (typeof format.quality === 'number') {
-      return format.quality.toString()
-    }
-    return t('download.unknownQuality')
-  }
-
-  const formatAudioQuality = (format: VideoFormat) => {
-    if (format.tbr) {
-      return `${Math.round(format.tbr)} kbps`
-    }
-    if (format.format_note) {
-      return format.format_note
-    }
-    if (typeof format.quality === 'number') {
-      return format.quality.toString()
-    }
-    return t('download.unknownQuality')
-  }
-
-  const formatVideoDetail = (format: VideoFormat) => {
-    const parts: string[] = []
-    if (format.ext) {
-      parts.push(format.ext.toUpperCase())
-    }
-    if (format.vcodec && format.vcodec !== 'none') {
-      parts.push(getCodecShortName(format.vcodec))
-    }
-    if (format.fps) {
-      parts.push(`${format.fps} fps`)
-    }
-    return parts.join(' · ')
-  }
-
-  const formatAudioDetail = (format: VideoFormat) => {
-    const ext = format.ext === 'webm' ? 'opus' : format.ext
-    const parts: string[] = [ext.toUpperCase()]
-    if (format.acodec && format.acodec !== 'none') {
-      parts.push(getCodecShortName(format.acodec))
-    }
-    return parts.join(' · ')
-  }
+  const {
+    formatSize,
+    formatVideoQuality,
+    formatAudioQuality,
+    formatVideoDetail,
+    formatAudioDetail
+  } = singleVideoFormatLabels(t)
 
   const list = type === 'video' ? videoFormats : audioFormats
 
@@ -321,137 +184,61 @@ export function SingleVideoDownload({
     return filterFormatsByType(videoInfo.formats, activeTab)
   }, [videoInfo?.formats, activeTab])
 
-  const containers = useMemo(() => {
-    if (relevantFormats.length === 0) {
-      return []
-    }
-    const exts = new Set(relevantFormats.map((format) => format.ext))
-    return Array.from(exts).sort()
-  }, [relevantFormats])
+  const containers = useMemo(() => singleVideoContainers(relevantFormats), [relevantFormats])
 
-  useEffect(() => {
-    if (containers.length === 0) {
-      return undefined
-    }
-
-    if (selectedContainer && !containers.includes(selectedContainer)) {
-      let defaultContainer: string
-      if (activeTab === 'video') {
-        defaultContainer = containers.includes('mp4') ? 'mp4' : containers[0]
-      } else {
-        defaultContainer = containers.includes('m4a')
-          ? 'm4a'
-          : containers.includes('mp3')
-            ? 'mp3'
-            : containers[0]
-      }
-      const timer = setTimeout(() => {
-        onStateChange({ selectedContainer: defaultContainer, selectedCodec: 'auto' })
-      }, 0)
-      return () => clearTimeout(timer)
-    }
-
-    if (!selectedContainer) {
-      let defaultContainer: string
-      if (activeTab === 'video') {
-        defaultContainer = containers.includes('mp4') ? 'mp4' : containers[0]
-      } else {
-        defaultContainer = containers.includes('m4a')
-          ? 'm4a'
-          : containers.includes('mp3')
-            ? 'mp3'
-            : containers[0]
-      }
-      const timer = setTimeout(() => {
-        onStateChange({ selectedContainer: defaultContainer })
-      }, 0)
-      return () => clearTimeout(timer)
-    }
-
-    return undefined
-  }, [containers, selectedContainer, activeTab, onStateChange])
-
-  const formatsByContainer = useMemo(() => {
-    if (relevantFormats.length === 0) {
-      return []
-    }
-
-    if (!selectedContainer) {
-      return relevantFormats
-    }
-
-    return relevantFormats.filter((format) => format.ext === selectedContainer)
-  }, [relevantFormats, selectedContainer])
-
-  const codecs = useMemo(() => {
-    if (formatsByContainer.length === 0) {
-      return []
-    }
-
-    const SetVals = new Set<string>()
-    formatsByContainer.forEach((format) => {
-      if (activeTab === 'video') {
-        const c = format.vcodec
-        if (c && c !== 'none') {
-          SetVals.add(getCodecShortName(c))
+  useEffect(
+    () =>
+      singleVideoScheduleContainer({
+        containers,
+        selectedContainer,
+        activeTab,
+        onStateChange,
+        schedule: (callback) => {
+          const timer = setTimeout(callback, 0)
+          return () => clearTimeout(timer)
         }
-      } else {
-        const c = format.acodec
-        if (c && c !== 'none') {
-          SetVals.add(getCodecShortName(c))
+      }),
+    [containers, selectedContainer, activeTab, onStateChange]
+  )
+
+  const formatsByContainer = useMemo(
+    () => singleVideoFormatsByContainer({ relevantFormats, selectedContainer }),
+    [relevantFormats, selectedContainer]
+  )
+
+  const codecs = useMemo(
+    () => singleVideoCodecs({ formatsByContainer, activeTab }),
+    [formatsByContainer, activeTab]
+  )
+
+  useEffect(
+    () =>
+      singleVideoScheduleCodec({
+        codecs,
+        selectedCodec,
+        onStateChange,
+        schedule: (callback) => {
+          const timer = setTimeout(callback, 0)
+          return () => clearTimeout(timer)
         }
-      }
-    })
-    return Array.from(SetVals).sort()
-  }, [formatsByContainer, activeTab])
+      }),
+    [codecs, selectedCodec, onStateChange]
+  )
 
-  useEffect(() => {
-    if (codecs.length === 0) {
-      return undefined
-    }
-    if (selectedCodec && selectedCodec !== 'auto' && !codecs.includes(selectedCodec)) {
-      const timer = setTimeout(() => {
-        onStateChange({ selectedCodec: 'auto' })
-      }, 0)
-      return () => clearTimeout(timer)
-    }
-    return undefined
-  }, [codecs, selectedCodec, onStateChange])
+  const formatsByCodec = useMemo(
+    () => singleVideoFormatsByCodec({ formatsByContainer, selectedCodec, activeTab }),
+    [formatsByContainer, selectedCodec, activeTab]
+  )
 
-  const formatsByCodec = useMemo(() => {
-    if (!selectedCodec || selectedCodec === 'auto') {
-      return formatsByContainer
-    }
-    return formatsByContainer.filter((format) => {
-      if (activeTab === 'video') {
-        const c = format.vcodec
-        return c && c !== 'none' && getCodecShortName(c) === selectedCodec
-      }
-      const c = format.acodec
-      return c && c !== 'none' && getCodecShortName(c) === selectedCodec
-    })
-  }, [formatsByContainer, selectedCodec, activeTab])
+  const framerates = useMemo(
+    () => singleVideoFramerates({ formatsByCodec, activeTab }),
+    [formatsByCodec, activeTab]
+  )
 
-  const framerates = useMemo(() => {
-    if (activeTab !== 'video') {
-      return []
-    }
-    const SetVals = new Set<number>()
-    formatsByCodec.forEach((format) => {
-      if (format.fps) {
-        SetVals.add(format.fps)
-      }
-    })
-    return Array.from(SetVals).sort((a, b) => b - a)
-  }, [formatsByCodec, activeTab])
-
-  const filteredFormats = useMemo(() => {
-    let res = formatsByCodec
-    if (activeTab === 'video' && selectedFps && selectedFps !== 'highest') {
-      res = res.filter((format) => format.fps === Number(selectedFps))
-    }
-    return res
-  }, [formatsByCodec, selectedFps, activeTab])
+  const filteredFormats = useMemo(
+    () => singleVideoFilteredFormats({ formatsByCodec, selectedFps, activeTab }),
+    [formatsByCodec, selectedFps, activeTab]
+  )
 
   const hasParseResult = Boolean(loading || error || videoInfo)
 

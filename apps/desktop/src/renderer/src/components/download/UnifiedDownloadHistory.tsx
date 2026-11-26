@@ -88,6 +88,7 @@ import {
 import { DownloadSelectionContextMenuItems } from './DownloadSelectionContextMenuItems'
 import { usePlaylistExpanded } from './playlist-expanded-state'
 import {
+  deleteDownloadHistoryFiles,
   downloadHistoryBackgroundClickClearsSelection,
   downloadHistoryConfirmDialogCopy,
   downloadHistoryContextMenuSelectDecision,
@@ -424,11 +425,13 @@ export function UnifiedDownloadHistory({
     await Effect.runPromise(
       runDownloadHistoryRetryGroupFailed({
         records,
-        retryDownload: (id) =>
-          Effect.tryPromise({
-            try: () => ipcServices.download.retryDownload(id),
+        retryDownload: (id) => {
+          const record = { id }
+          return Effect.tryPromise({
+            try: () => ipcServices.download.retryDownload(record.id),
             catch: (error) => error
-          }).pipe(Effect.orDie),
+          }).pipe(Effect.orDie)
+        },
         addDownload: (record) =>
           addDownload({
             ...record,
@@ -461,35 +464,28 @@ export function UnifiedDownloadHistory({
     [confirmAction, translate]
   )
 
-  const deleteHistoryFiles = async (records: DownloadRecord[]) => {
-    const failedIds: string[] = []
-    for (const record of records) {
-      if (!record.title) {
-        continue
-      }
-      const downloadPath = record.downloadPath || settings.downloadPath
-      if (!downloadPath) {
-        continue
-      }
-      const formatForPath = resolveDownloadExtension(record)
-      const filePaths = buildFilePathCandidates(
-        downloadPath,
-        record.title,
-        formatForPath,
-        record.savedFileName,
-        record.filePath
-      )
-      const deleted = await tryFileOperation(filePaths, (filePath) =>
-        ipcServices.fs.deleteFile(filePath)
-      )
-      if (!deleted) {
-        failedIds.push(record.id)
-      }
-    }
-    if (failedIds.length > 0) {
-      logger.warn('Failed to delete some playlist files:', failedIds)
-    }
-  }
+  const deleteHistoryFiles = (records: DownloadRecord[]): Promise<void> =>
+    Effect.runPromise(
+      deleteDownloadHistoryFiles({
+        records,
+        downloadPath: settings.downloadPath,
+        paths: (record, downloadPath) =>
+          buildFilePathCandidates(
+            downloadPath,
+            record.title ?? '',
+            resolveDownloadExtension(record),
+            record.savedFileName,
+            record.filePath
+          ),
+        remove: (filePaths) =>
+          Effect.tryPromise({
+            try: () =>
+              tryFileOperation([...filePaths], (filePath) => ipcServices.fs.deleteFile(filePath)),
+            catch: (error) => error
+          }).pipe(Effect.orDie),
+        warn: (failedIds) => logger.warn('Failed to delete some playlist files:', failedIds)
+      })
+    )
 
   const handleConfirmAction = async () => {
     if (!confirmAction) {
@@ -503,14 +499,19 @@ export function UnifiedDownloadHistory({
           confirmAction: activeAction,
           alsoDeleteFiles,
           historyRecords,
-          removeHistoryItems: (ids) =>
+          removeHistoryItems: () =>
             Effect.tryPromise({
-              try: () => ipcServices.history.removeHistoryItems([...ids]),
+              try: () => ipcServices.history.removeHistoryItems(confirmAction.ids),
               catch: (error) => error
             }).pipe(Effect.orDie),
-          removeHistoryByPlaylist: (playlistId) =>
+          removeHistoryByPlaylist: () =>
             Effect.tryPromise({
-              try: () => ipcServices.history.removeHistoryByPlaylistId(playlistId),
+              try: async () => {
+                if (confirmAction.type !== 'delete-playlist') {
+                  return
+                }
+                await ipcServices.history.removeHistoryByPlaylistId(confirmAction.playlistId)
+              },
               catch: (error) => error
             }).pipe(Effect.orDie),
           removeHistoryRecords: (ids) => removeHistoryRecords([...ids]),

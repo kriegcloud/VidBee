@@ -1,3 +1,4 @@
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { dual } from "effect/Function";
 
 /**
@@ -60,7 +61,8 @@ export const downloadHistoryNestedTaskRowEstimatePx = 72 as const;
  */
 export const downloadHistoryVirtualOverscan = 8 as const;
 
-type ListRowKind = "playlist" | "task";
+const listRowKind = LiteralKit(["playlist", "task"]);
+type ListRowKind = typeof listRowKind.Type;
 
 const estimateDownloadHistoryRowSizeBody = (kind: ListRowKind | undefined, depth: number): number => {
   if (kind === "playlist") {

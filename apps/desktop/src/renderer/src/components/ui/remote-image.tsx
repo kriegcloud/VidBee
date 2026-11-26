@@ -19,9 +19,9 @@ function useDesktopImageCache() {
     async (url: string): Promise<string | undefined> =>
       Effect.runPromise(
         thumbnailCachePath(url, {
-          getThumbnailPath: (input) =>
+          getThumbnailPath: (url) =>
             Effect.tryPromise({
-              try: () => ipcServices.thumbnail.getThumbnailPath(input),
+              try: () => ipcServices.thumbnail.getThumbnailPath(url),
               catch: (error) => error
             }).pipe(Effect.orDie)
         })

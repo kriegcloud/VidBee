@@ -152,22 +152,24 @@ export const runSingleVideoDialogDownload = Effect.fn("DownloadDialog.strict.sin
     selectedFormat: selectedDownloadFormat,
   };
 
-  const started = yield* scope.startDownload(id, options).pipe(
+  const enqueue = Effect.fnUntraced(function* () {
+    const started = yield* scope.startDownload(id, options);
+    if (!started) {
+      scope.toast.info(scope.t("notifications.downloadAlreadyQueued"));
+      return;
+    }
+    scope.addDownload(downloadItem);
+    scope.transferToList(id);
+    scope.setOpen(false);
+  });
+  yield* enqueue().pipe(
     Effect.catchCause((cause) =>
       Effect.sync(() => {
         scope.logger.error("Failed to start download:", Cause.squash(cause));
         scope.toast.error(scope.t("notifications.downloadFailed"));
-      }).pipe(Effect.as("error" as const))
+      })
     )
   );
-  if (started === "error") return;
-  if (!started) {
-    scope.toast.info(scope.t("notifications.downloadAlreadyQueued"));
-    return;
-  }
-  scope.addDownload(downloadItem);
-  scope.transferToList(id);
-  scope.setOpen(false);
 });
 
 type OptimisticOneClickScope = {
@@ -225,40 +227,33 @@ export const runOptimisticOneClickDownload = Effect.fn("DownloadDialog.strict.on
   };
   scope.addDownload(downloadItem);
 
-  const started = yield* scope
-    .startDownload(id, {
+  const enqueue = Effect.fnUntraced(function* () {
+    const started = yield* scope.startDownload(id, {
       url: scope.trimmedUrl,
       type: scope.requestedType,
       format: scope.format,
       containerFormat: scope.containerFormat,
       customDownloadPath: scope.options?.customDownloadPath,
+    });
+    if (!started) {
+      scope.removeDownload(id);
+      scope.toast.info(scope.t("notifications.downloadAlreadyQueued"));
+      return false;
+    }
+    scope.toast.success(scope.t("download.oneClickDownloadStarted"));
+    scope.transferToList(id, scope.source);
+    if (scope.options?.clearInput === true) scope.setUrl("");
+    return true;
+  });
+  return yield* enqueue().pipe(
+    Effect.catchCause((cause) => {
+      scope.removeDownload(id);
+      if (scope.options?.collection === true) return cause.pipe(Cause.squash, Effect.die);
+      return Effect.sync(() => {
+        scope.logger.error("Failed to start one-click download:", Cause.squash(cause));
+        scope.toast.error(scope.t("notifications.downloadFailed"));
+        return false;
+      });
     })
-    .pipe(
-      Effect.catchCause((cause) => {
-        scope.removeDownload(id);
-        if (scope.options?.collection === true) {
-          return Effect.die("collection-reject");
-        }
-        return Effect.sync(() => {
-          scope.logger.error("Failed to start one-click download:", Cause.squash(cause));
-          scope.toast.error(scope.t("notifications.downloadFailed"));
-        }).pipe(Effect.as("failed" as const));
-      })
-    );
-
-  if (started === "failed") {
-    return false as const;
-  }
-  if (started === false) {
-    scope.removeDownload(id);
-    scope.toast.info(scope.t("notifications.downloadAlreadyQueued"));
-    return false as const;
-  }
-
-  scope.toast.success(scope.t("download.oneClickDownloadStarted"));
-  scope.transferToList(id, scope.source);
-  if (scope.options?.clearInput === true) {
-    scope.setUrl("");
-  }
-  return true as const;
+  );
 });

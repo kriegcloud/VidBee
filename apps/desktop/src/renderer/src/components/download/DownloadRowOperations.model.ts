@@ -90,11 +90,14 @@ export const savedFileExtension = (fileName?: string): string | undefined => {
  * @category utilities
  * @since 0.0.0
  */
-export const resolveDownloadExtensionModel = (download: DownloadRecordShape): string => {
+export const resolveDownloadExtensionModel: (download: DownloadRecordShape) => string = (download: {
+  readonly savedFileName?: string | null;
+  readonly selectedFormat?: { readonly ext?: { readonly toLowerCase: () => string } | null } | null;
+  readonly type?: string;
+}): string => {
   const savedExt = savedFileExtension(download.savedFileName ?? undefined);
   if (present(savedExt)) return savedExt;
-  const selectedRaw = download.selectedFormat?.ext;
-  const selectedExt = selectedRaw === undefined || selectedRaw === null ? undefined : Str.toLowerCase(selectedRaw);
+  const selectedExt = download.selectedFormat?.ext?.toLowerCase();
   if (present(selectedExt)) return selectedExt;
   return download.type === "audio" ? "mp3" : "mp4";
 };

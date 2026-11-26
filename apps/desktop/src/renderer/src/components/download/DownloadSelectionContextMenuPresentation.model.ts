@@ -1,5 +1,6 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
+import * as Cause from "effect/Cause";
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import { canRetryDownload } from "./DownloadPresentation.model";
@@ -220,7 +221,7 @@ export const runSelectionCopyLinks = Effect.fn("runSelectionCopyLinks")(function
     ),
     Effect.catchCause((cause) =>
       Effect.sync(() => {
-        input.logError(cause);
+        input.logError(Cause.squash(cause));
         input.toast.error(input.t("notifications.copyFailed"));
       })
     )
@@ -261,38 +262,32 @@ export const runSelectionBulkRetry = Effect.fn("runSelectionBulkRetry")(function
 }) {
   let failed = false;
   let alreadyQueued = false;
-  for (const record of input.targets) {
+  const retryRecord = Effect.fnUntraced(function* (record: RetryableRecord) {
     if (input.kind === "transcript") {
-      yield* input.retryTranscript(record.id).pipe(
-        Effect.catchCause((cause) =>
-          Effect.sync(() => {
-            failed = true;
-            input.logError(cause, { downloadId: record.id, kind: input.kind });
-          })
-        )
-      );
-      continue;
+      yield* input.retryTranscript(record.id);
+      return;
     }
-    const retried = yield* input.retryDownload(record.id).pipe(
+    const retried = yield* input.retryDownload(record.id);
+    if (!retried) {
+      alreadyQueued = true;
+      return;
+    }
+    input.addDownload({
+      ...record,
+      status: "pending",
+      progress: { percent: 0 },
+      error: undefined,
+    });
+  });
+  for (const record of input.targets) {
+    yield* retryRecord(record).pipe(
       Effect.catchCause((cause) =>
         Effect.sync(() => {
           failed = true;
-          input.logError(cause, { downloadId: record.id, kind: input.kind });
-        }).pipe(Effect.as(false))
+          input.logError(Cause.squash(cause), { downloadId: record.id, kind: input.kind });
+        })
       )
     );
-    if (!retried) {
-      alreadyQueued = true;
-      continue;
-    }
-    yield* Effect.sync(() => {
-      input.addDownload({
-        ...record,
-        status: "pending",
-        progress: { percent: 0 },
-        error: undefined,
-      });
-    });
   }
   if (alreadyQueued) {
     yield* Effect.sync(() => input.toast.info(input.t("notifications.downloadAlreadyQueued")));

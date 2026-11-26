@@ -77,11 +77,13 @@ export function DownloadSelectionContextMenuItems({
       runSelectionBulkRetry({
         kind,
         targets,
-        retryDownload: (id) =>
-          Effect.tryPromise({
-            try: () => ipcServices.download.retryDownload(id),
+        retryDownload: (id) => {
+          const record = { id }
+          return Effect.tryPromise({
+            try: () => ipcServices.download.retryDownload(record.id),
             catch: (error) => error
-          }).pipe(Effect.orDie),
+          }).pipe(Effect.orDie)
+        },
         retryTranscript: (id) =>
           Effect.tryPromise({
             try: () => ipcServices.transcript.retry(id),
