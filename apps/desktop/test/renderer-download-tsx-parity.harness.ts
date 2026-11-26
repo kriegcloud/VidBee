@@ -1,3 +1,4 @@
+import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
@@ -721,6 +722,7 @@ export const mountBundledStrict = async (
       const [version, setVersion] = React.useState(0);
       const [live, setLive] = React.useState(props);
       const liveRef = React.useRef(props);
+      const publications = React.useRef(0);
       const write = React.useCallback((key: string, value: unknown) => {
         const next = typeof value === "function" ? Reflect.apply(value, undefined, [liveRef.current[key]]) : value;
         sandbox.trace.push(["prop-write", key, next]);
@@ -736,6 +738,8 @@ export const mountBundledStrict = async (
       }, [write]);
       const onStateChange = React.useCallback(
         (patch: Record<string, unknown>) => {
+          publications.current++;
+          assert.ok(publications.current <= 32, "controlled video publication budget exceeded: unexpected reselection");
           const original = props.onStateChange;
           if (typeof original === "function") Reflect.apply(original, undefined, [patch]);
           write("state", (previous: Record<string, unknown>) => ({ ...previous, ...patch }));

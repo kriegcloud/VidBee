@@ -1033,8 +1033,8 @@ it("git cookie health and validation preserve recovery publication and stale gua
     }
 });
 
-/** Evaluate the original declaration text with its original free inputs supplied. */
-const baseValue = (file: string, name: string, environment: Record<string, unknown>): unknown => {
+/** Load and compile an original expression before observing its behavioral errors. */
+const baseEvaluator = (file: string, name: string, inputs: readonly string[]): Function => {
   const source = gitShow(file);
   const declaration = new RegExp(`(^|\n)([ ]*)(?:export )?const ${name}(?:[ :])`, "m").exec(source);
   assert.ok(declaration, name);
@@ -1045,8 +1045,12 @@ const baseValue = (file: string, name: string, environment: Record<string, unkno
   const end = Math.min(nextDeclaration?.index ?? tail.length, blank < 0 ? tail.length : blank);
   const expression = tail.slice(0, end).trim().replace(/;$/, "");
   const code = compileSource(`return (${expression});`, { loader: "tsx", format: "cjs" }).code;
-  return Function(...Object.keys(environment), code)(...Object.values(environment));
+  return Function(...inputs, code);
 };
+
+/** Evaluate the original declaration text with its original free inputs supplied. */
+const baseValue = (file: string, name: string, environment: Record<string, unknown>): unknown =>
+  Reflect.apply(baseEvaluator(file, name, Object.keys(environment)), undefined, Object.values(environment));
 
 it("git scalar matrix: row extension, group percent, browser controls and status labels", () => {
   const scalar: unknown[] = [
@@ -1242,22 +1246,28 @@ it("git scalar matrix: extension ordering and duplicate flags", async () => {
 it("git scalar matrix: selection URLs and transcript status preserve resolver calls", () => {
   const values: unknown[] = [undefined, null, Number.NaN, 0, "", false, true, 1, "https://fixture", "local", {}, []];
   const file = "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx";
+  const remoteRecords = baseEvaluator(file, "remoteRecords", [
+    "records",
+    "resolveDownloadPlatform",
+    "LOCAL_DOWNLOAD_PLATFORM_KEY",
+  ]);
+  const links = baseEvaluator(file, "links", ["remoteRecords"]);
   for (const value of values) {
     const oldCalls: unknown[] = [];
     const newCalls: unknown[] = [];
     const records = [{ id: "a", url: value, status: "error" }];
     const expected = scalarResult(() => {
-      const remote = baseValue(file, "remoteRecords", {
+      const remote = Reflect.apply(remoteRecords, undefined, [
         records,
-        resolveDownloadPlatform: (url: unknown) => {
+        (url: unknown) => {
           oldCalls.push(url);
           const helper = oldPlatformPackage.resolveDownloadPlatform;
           assert.ok(helper);
           return helper(url);
         },
-        LOCAL_DOWNLOAD_PLATFORM_KEY: "local",
-      });
-      return baseValue(file, "links", { remoteRecords: remote });
+        "local",
+      ]);
+      return Reflect.apply(links, undefined, [remote]);
     }, []);
     const predicate = (url: string | null | undefined): url is string =>
       isRemoteDownloadUrl(
@@ -1487,11 +1497,8 @@ it("git scalar matrix: retry gate, preview facts, confirm copy, default flags an
       "preview"
     );
     for (const action of [value, { type: "delete-playlist", title: value, playlistId: "p", ids: ["a"] }]) {
-      const expected = scalarResult(
-        () =>
-          baseValue(historyFile, "confirmContent", { confirmAction: action, t, useMemo: (f: () => unknown) => f() }),
-        []
-      );
+      const confirmContent = baseEvaluator(historyFile, "confirmContent", ["confirmAction", "t", "useMemo"]);
+      const expected = scalarResult(confirmContent, [action, t, (f: () => unknown) => f()]);
       assert.deepEqual(scalarResult(downloadHistoryConfirmDialogCopy, [action, t]), expected, "confirm");
     }
     assert.deepEqual(
@@ -2239,11 +2246,11 @@ it("git single-video rerenders retain no-filter identity and ordered effect publ
     return Reflect.apply(Function(...Object.keys(deps), body), undefined, Object.values(deps));
   };
   const formats: Parameters<typeof model.singleVideoFilteredFormats>[0]["formatsByCodec"] = [
-    { format_id: "v1", ext: "mp4", height: 1080, fps: 30, vcodec: "avc1", acodec: "aac" },
-    { format_id: "v2", ext: "webm", height: 720, fps: 60, vcodec: "vp9", acodec: "none" },
+    { format_id: "v1", ext: "mp4", height: 1080, fps: 30, vcodec: "avc1", acodec: "none" },
+    { format_id: "v2", ext: "webm", height: 720, fps: 60, vcodec: "vp9", acodec: "aac" },
   ];
   formats.push(
-    { format_id: "a-en", ext: "m4a", height: 0, fps: 0, vcodec: "none", acodec: "aac", language: "en" },
+    { format_id: "a-en", ext: "m4a", height: 0, fps: 0, vcodec: "none", acodec: "aac", language: "en", tbr: 192 },
     { format_id: "a-de", ext: "m4a", height: 0, fps: 0, vcodec: "none", acodec: "aac", language: "de" }
   );
   const start = source.indexOf("  useEffect(() => {");
