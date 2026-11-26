@@ -8,6 +8,7 @@
   "root": true,
   "files": {
     "includes": [
+      "apps/desktop/src/main/lib/MigrationSource.driver.ts",
       "apps/desktop/src/main/lib/VideoLibraryBackfill.program.ts",
       "apps/desktop/src/main/lib/VideoLibraryChains.program.ts",
       "apps/desktop/src/main/lib/VideoLibrarySynchronization.program.ts",

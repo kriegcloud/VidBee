@@ -58,17 +58,12 @@ export interface VideoSynchronizationHost {
  * @category programs
  * @since 0.0.0
  */
-export const makeVideoSynchronization = Effect.fn("VideoLibrary.makeSynchronization")(function* (
-  host: VideoSynchronizationHost
-) {
+export const makeVideoSynchronization = Effect.fnUntraced(function* (host: VideoSynchronizationHost) {
   const sources = yield* SourceFiles;
   const library = yield* VideoLibrary;
   const observe = <A>(operation: string, read: () => A) =>
     Effect.try({ try: read, catch: (original) => carry(operation, original) });
-  return Effect.fn("VideoLibrary.synchronize")(function* (
-    downloadId: string,
-    documents: ReadonlyArray<VideoSkillDocument>
-  ) {
+  return Effect.fnUntraced(function* (downloadId: string, documents: ReadonlyArray<VideoSkillDocument>) {
     const queue = yield* observe("library.queue", host.queue);
     const task = yield* observe("library.task", () => queue?.get(downloadId));
     if (queue === undefined || task === undefined) return;
@@ -88,7 +83,7 @@ export const makeVideoSynchronization = Effect.fn("VideoLibrary.makeSynchronizat
     const media = yield* library
       .groupVideo(
         source,
-        Effect.fn("VideoLibrary.relocateReferences")(function* (from, to) {
+        Effect.fnUntraced(function* (from, to) {
           yield* queue.relocate(from, to);
           yield* observe("library.relocateTranscript", () => database.relocateTranscript(from, to)).pipe(
             Effect.tapError(() => queue.relocate(to, from))

@@ -5,10 +5,22 @@ import * as R from "effect/Record";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { carry } from "./MediaFiles.driver.js";
-import { OwnedVideoResult, VideoResultManifest } from "./VideoLibraryPublication.model.js";
+import { OwnedVideoResult } from "./VideoLibraryPublication.model.js";
 import type { Path } from "effect/Path";
 import type { MainFailure } from "./MainFailure.errors.js";
 import type { VideoSkillDocument } from "./VideoLibrary.service.js";
+
+/**
+ * Native manifest property observations, supplied by the parser owner.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export interface VideoManifestObservation {
+  readonly assign: (name: string, value: OwnedVideoResult) => void;
+  readonly read: (name: string) => unknown;
+  readonly value: unknown;
+}
 
 /**
  * Synchronous filesystem, entropy and digest observations used by publication.
@@ -22,7 +34,7 @@ export interface VideoPublicationHost {
   readonly exists: (file: string) => boolean;
   readonly isFile: (file: string) => boolean;
   readonly isoDate: (timestamp: number) => string;
-  readonly parse: (text: string) => Effect.Effect<unknown, MainFailure>;
+  readonly parse: (text: string) => Effect.Effect<VideoManifestObservation, MainFailure>;
   readonly paths: Path;
   readonly read: (file: string) => string;
   readonly refused: (message: string) => MainFailure;
@@ -55,7 +67,7 @@ const manifestProperties = S.Record(S.String, S.Unknown);
  * @category programs
  * @since 0.0.0
  */
-export const publishVideoDocument = Effect.fn("VideoLibrary.publishDocument")(function* (
+export const publishVideoDocument = Effect.fnUntraced(function* (
   host: VideoPublicationHost,
   media: string,
   document: VideoSkillDocument
@@ -83,25 +95,23 @@ export const publishVideoDocument = Effect.fn("VideoLibrary.publishDocument")(fu
     if (Str.isEmpty(skill)) return yield* host.refused("Skill name cannot produce a safe filename");
     const directory = host.paths.dirname(media);
     const manifestPath = host.paths.join(directory, ".vidbee-ai-results.json");
-    let manifest: VideoResultManifest = {};
+    const empty: Record<string, unknown> = {};
+    let manifest: VideoManifestObservation = {
+      value: empty,
+      read: (name) => empty[name],
+      assign: (name, value) => {
+        empty[name] = value;
+      },
+    };
     if (yield* observe("library.manifest.exists", () => host.exists(manifestPath))) {
       if (!(yield* observe("library.manifest.file", () => host.isFile(manifestPath)))) {
         return yield* host.refused("AI result manifest must be a regular file");
       }
       const manifestText = yield* observe("library.manifest.read", () => host.read(manifestPath));
-      const raw = yield* host.parse(manifestText);
-      manifest = yield* S.decodeUnknownEffect(VideoResultManifest)(raw).pipe(
-        Effect.mapError((error) => carry("library.manifest", error))
-      );
-    }
-    // A null root failed on the original property read, before metadata or writes.
-    if (manifest === null || manifest === undefined) {
-      yield* S.decodeUnknownEffect(manifestProperties)(manifest).pipe(
-        Effect.mapError((error) => carry("library.manifest.readProperty", error))
-      );
+      manifest = yield* host.parse(manifestText);
     }
     let name = `${skill}.md`;
-    const rawPrevious = S.is(manifestProperties)(manifest) ? manifest[name] : undefined;
+    const rawPrevious = yield* observe("library.manifest.readProperty", () => manifest.read(name));
     const previous = S.is(manifestProperties)(rawPrevious) ? rawPrevious : {};
     const numericTime = yield* observe("library.generation", () => Num.Number(previous.createdAt));
     if (numericTime > document.createdAt) return null;
@@ -144,21 +154,10 @@ export const publishVideoDocument = Effect.fn("VideoLibrary.publishDocument")(fu
     }
     yield* atomic(file, text);
     const hash = yield* observe("library.digest", () => host.digest(text));
-    // Scalar roots used to fail on assignment after the Markdown commit. Arrays
-    // accepted that assignment, but JSON serialization ignored the named property.
-    if (!S.is(manifestProperties)(manifest) && !S.is(S.Array(S.Unknown))(manifest)) {
-      yield* S.decodeUnknownEffect(manifestProperties)(manifest).pipe(
-        Effect.mapError((error) => carry("library.manifest.assign", error))
-      );
-    }
-    manifest = S.is(manifestProperties)(manifest)
-      ? R.set<string, unknown, string, OwnedVideoResult>(
-          manifest,
-          name,
-          OwnedVideoResult.make({ hash, createdAt: document.createdAt })
-        )
-      : manifest;
-    const encoded = yield* S.encodeUnknownEffect(manifestJson)(manifest).pipe(
+    yield* observe("library.manifest.assign", () =>
+      manifest.assign(name, OwnedVideoResult.make({ hash, createdAt: document.createdAt }))
+    );
+    const encoded = yield* S.encodeUnknownEffect(manifestJson)(manifest.value).pipe(
       Effect.mapError((error) => carry("library.manifest.encode", error))
     );
     yield* atomic(manifestPath, `${encoded}\n`);

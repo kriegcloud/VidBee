@@ -106,14 +106,14 @@ export const videoBackfillEventId: {
  * @category programs
  * @since 0.0.0
  */
-export const startVideoBackfill = Effect.fn("VideoLibrary.startBackfill")(function* (host: VideoBackfillHost) {
+export const startVideoBackfill = Effect.fnUntraced(function* (host: VideoBackfillHost) {
   const observe = <A>(read: () => A) =>
     Effect.try({ try: read, catch: (original) => carry("library.backfill", original) });
   const queue = yield* observe(host.queue);
   if (queue === undefined) return;
   const store = yield* host.store;
   const database = yield* observe(host.database);
-  const backfill = Effect.fn("VideoLibrary.backfill")(function* (downloadId: string) {
+  const backfill = Effect.fnUntraced(function* (downloadId: string) {
     yield* host.schedule(downloadId, host.synchronize(downloadId));
     const rows = yield* observe(() => database.rows(downloadId));
     for (const row of rows) {
@@ -180,11 +180,11 @@ export const makeVideoLibraryHost = Effect.fn("VideoLibrary.makeHost")(function*
   const synchronize = yield* makeVideoSynchronization(host.synchronization);
   const schedule = yield* makeVideoChains(host.chains);
   const results = makeVideoResults({ ...host.results, synchronize });
-  const agent = Effect.fn("VideoLibrary.agent")(function* (thread: VideoAgentResultInput) {
+  const agent = Effect.fnUntraced(function* (thread: VideoAgentResultInput) {
     if (thread.promptId === "chat") return;
     yield* schedule(thread.downloadId, results.agent(thread));
   });
-  const prompt = Effect.fn("VideoLibrary.prompt")(function* (snapshot: VideoPromptResultInput) {
+  const prompt = Effect.fnUntraced(function* (snapshot: VideoPromptResultInput) {
     if (snapshot.status !== "completed" || Str.isEmpty(Str.trim(snapshot.text))) return;
     yield* schedule(snapshot.downloadId, results.prompt(snapshot));
   });

@@ -3,11 +3,16 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
+import { makeJsonSyntax } from '../JsonSyntax.driver'
+import { JsonSyntax } from '../JsonSyntax.service'
 import { unwrapLegacy } from '../MediaFiles.driver'
+import type { MigrationSourceHost } from '../MigrationSource.driver'
+import { readMigrationSession } from '../MigrationSource.driver'
 import type { MigrationHost } from '../TaskQueueMigration.layer'
 import { taskQueueMigrationLayer } from '../TaskQueueMigration.layer'
 import type { MigrateResult } from '../TaskQueueMigration.service'
 import { TaskQueueMigration } from '../TaskQueueMigration.service'
+import { parseNativeMigrationJson } from './JsonSyntaxHost.entry'
 
 const runtime = ManagedRuntime.make(Layer.empty)
 runtime.runSync(Effect.void)
@@ -26,3 +31,13 @@ export const makeTaskQueueMigrationEntry = (host: MigrationHost) => {
       runLegacySync(runtime, migration, (cause) => unwrapLegacy(Cause.squash(cause)))
   }
 }
+
+/** Binds the native source algorithm to synchronous startup I/O on the same warmed runtime. */
+export const makeMigrationSourceReader = (host: MigrationSourceHost) => (path: string) =>
+  runLegacySync(
+    runtime,
+    readMigrationSession(path, host).pipe(
+      Effect.provideService(JsonSyntax, makeJsonSyntax(parseNativeMigrationJson))
+    ),
+    (cause) => unwrapLegacy(Cause.squash(cause))
+  )

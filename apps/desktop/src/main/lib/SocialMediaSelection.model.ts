@@ -39,7 +39,7 @@ export const makeSocialMediaSelection = (
   host: SocialMediaSelectionHost
 ): ((task: Task) => Effect.Effect<string | null, MainFailure>) => {
   let resolved = HashMap.empty<string, string | null>();
-  return Effect.fn("SocialMediaSelection.resolve")(function* (task: Task) {
+  return Effect.fnUntraced(function* (task: Task) {
     const output = task.output;
     const manifestPath = output?.collectionSummary?.manifestPath;
     const hasManifest = Boolean(manifestPath);

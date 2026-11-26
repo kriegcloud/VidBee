@@ -71,7 +71,7 @@ export const makeHistory = <
   readonly projection: { readonly projectHistory: (task: Task) => Effect.Effect<HistoryItem | null, MainFailure> };
 }) => {
   const { host, projection } = dependencies;
-  const allTerminal = Effect.fn("History.allTerminal")(function* () {
+  const allTerminal = Effect.fnUntraced(function* () {
     const queue = yield* host.queue;
     const all: Task[] = [];
     let cursor: string | null = null;
@@ -85,7 +85,7 @@ export const makeHistory = <
     } while (cursor !== null && cursor.length > 0);
     return all;
   });
-  const deleteLegacy = Effect.fn("History.deleteLegacy")((ids: ReadonlyArray<string>) =>
+  const deleteLegacy = (ids: ReadonlyArray<string>) =>
     ids.length === 0
       ? Effect.void
       : host.deleteLegacyRows(ids).pipe(
@@ -95,9 +95,8 @@ export const makeHistory = <
               err: error.original,
             })
           )
-        )
-  );
-  const removeTerminalBody = Effect.fn("History.removeTerminal")(function* (id: string) {
+        );
+  const removeTerminalBody = Effect.fnUntraced(function* (id: string) {
     const queue = yield* host.queue;
     const row = yield* queue.get(id);
     if (row === undefined || !HashSet.has(terminal, row.status)) return false;
@@ -115,7 +114,7 @@ export const makeHistory = <
     const action = removeTerminalBody(id);
     return host.removalBoundary === undefined ? action : host.removalBoundary(action, adoption);
   };
-  const getHistory = Effect.fn("History.getHistory")(function* () {
+  const getHistory = Effect.fnUntraced(function* () {
     const items: HistoryItem[] = [];
     for (const row of yield* allTerminal()) {
       const item = yield* projection.projectHistory(row);
@@ -129,12 +128,12 @@ export const makeHistory = <
       })
     );
   });
-  const clearHistory = Effect.fn("History.clearHistory")(function* () {
+  const clearHistory = Effect.fnUntraced(function* () {
     const rows = yield* allTerminal();
     yield* deleteLegacy(A.map(rows, (row) => row.id));
     for (const row of rows) yield* removeTerminal(row.id);
   });
-  const getHistoryCount = Effect.fn("History.getHistoryCount")(function* () {
+  const getHistoryCount = Effect.fnUntraced(function* () {
     const counts = { active: 0, completed: 0, error: 0, cancelled: 0, total: 0 };
     for (const row of yield* allTerminal()) {
       counts.total += 1;
@@ -147,7 +146,7 @@ export const makeHistory = <
   });
   return {
     getHistory: getHistory(),
-    getHistoryById: Effect.fn("History.getHistoryById")(function* (id: string) {
+    getHistoryById: Effect.fnUntraced(function* (id: string) {
       const queue = yield* host.queue;
       const row = yield* queue.get(id);
       if (row === undefined || !HashSet.has(terminal, row.status)) return undefined;
@@ -159,18 +158,17 @@ export const makeHistory = <
       }
       return item;
     }),
-    addHistoryItem: Effect.fn("History.addHistoryItem")((item: HistoryItem) =>
+    addHistoryItem: (item: HistoryItem) =>
       host.warn("history-manager.addHistoryItem is a no-op after NEX-131", {
         id: item.id,
         url: item.url,
         status: item.status,
-      })
-    ),
-    removeHistoryItem: Effect.fn("History.removeHistoryItem")(function* (id: string) {
+      }),
+    removeHistoryItem: Effect.fnUntraced(function* (id: string) {
       yield* deleteLegacy([id]);
       return yield* removeTerminal(id, true);
     }),
-    removeHistoryItems: Effect.fn("History.removeHistoryItems")(function* (ids: ReadonlyArray<string>) {
+    removeHistoryItems: Effect.fnUntraced(function* (ids: ReadonlyArray<string>) {
       let seen = HashSet.empty<string>();
       const unique: string[] = [];
       for (const raw of ids) {
@@ -185,7 +183,7 @@ export const makeHistory = <
       for (const id of unique) if (yield* removeTerminal(id)) removed += 1;
       return removed;
     }),
-    removeHistoryByPlaylistId: Effect.fn("History.removeHistoryByPlaylistId")(function* (playlistId: string) {
+    removeHistoryByPlaylistId: Effect.fnUntraced(function* (playlistId: string) {
       const normalized = Str.trim(playlistId);
       if (normalized.length === 0) return 0;
       const all = yield* allTerminal();
@@ -197,7 +195,7 @@ export const makeHistory = <
     }),
     clearHistory: clearHistory(),
     getHistoryCount: getHistoryCount(),
-    hasHistoryForUrl: Effect.fn("History.hasHistoryForUrl")(function* (url: string) {
+    hasHistoryForUrl: Effect.fnUntraced(function* (url: string) {
       const target = Str.trim(url);
       if (target.length === 0) return false;
       const queue = yield* host.queue;
@@ -216,7 +214,7 @@ export const makeHistory = <
   };
 };
 
-const makeNativeHistory = Effect.fn("History.makeNative")(function* (host: HistoryHost) {
+const makeNativeHistory = Effect.fnUntraced(function* (host: HistoryHost) {
   const projection = yield* DownloadProjection;
   return makeHistory({ host, projection });
 });

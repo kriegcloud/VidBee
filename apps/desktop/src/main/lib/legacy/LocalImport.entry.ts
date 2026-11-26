@@ -6,10 +6,22 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
+import * as S from 'effect/Schema'
+import { DownloadHistoryItem as HistoryObservation } from '../../../shared/Downloads.model'
+import type { DownloadHistoryItem } from '../../../shared/types'
+import { projectHistory } from '../DownloadProjection.program'
 import type { ImportLocalMediaInput, ImportLocalMediaResult } from '../import-local-media'
 import { makeLocalImport } from '../LocalImport.layer'
 import { carry, tryHost, unwrapLegacy } from '../MediaFiles.driver'
-import { projectTaskForRendererHistory } from '../projection'
+import { resolveLegacySocialMediaFile } from '../social-media-file'
+
+// The old declaration narrows metadata that the actual projector forwards
+// unchanged. Validate the native observation, retaining the legacy typed view
+// and the same result/metadata references at this compatibility boundary.
+const LegacyHistoryObservation = S.declare<DownloadHistoryItem | null>(
+  (value): value is DownloadHistoryItem | null => value === null || S.is(HistoryObservation)(value)
+)
+const observeHistory = S.decodeUnknownSync(LegacyHistoryObservation)
 
 const runtime = ManagedRuntime.make(Layer.empty)
 runtime.runSync(Effect.void)
@@ -38,7 +50,11 @@ export const importLocalMediaFiles = (
     },
     options: input,
     projection: {
-      projectHistory: (task) => sync(() => projectTaskForRendererHistory(task))
+      projectHistory: (task) =>
+        projectHistory(task, {
+          basename,
+          social: (row) => sync(() => resolveLegacySocialMediaFile(row))
+        }).pipe(Effect.map(observeHistory))
     },
     transcript: {
       enqueueImported: (request) =>

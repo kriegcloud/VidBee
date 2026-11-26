@@ -35536,8 +35536,8 @@
     {
       "file": "apps/desktop/src/main/lib/TaskQueueMigration.service.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 authorized contract amendment; strict node/test coverage and frozen contract census remain enforced.",
       "executable": true
     },
     {
@@ -35557,8 +35557,8 @@
     {
       "file": "apps/desktop/src/main/lib/TranscriptEnqueue.service.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 authorized contract amendment; strict node/test coverage and frozen contract census remain enforced.",
       "executable": true
     },
     {
@@ -36304,7 +36304,7 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/src/main/lib/legacy/import-local-media.ts",
+      "file": "apps/desktop/src/main/lib/legacy/LocalImport.entry.ts",
       "package": "vidbee-desktop",
       "classification": "pending-port",
       "reason": "D2 compatibility composition over the strict local-import owner and its immutable-base differential.",
@@ -36318,7 +36318,7 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/src/main/lib/legacy/history-manager.ts",
+      "file": "apps/desktop/src/main/lib/legacy/HistoryManager.entry.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 D2 connected borrowed history owner and immutable-base timing differential.",
@@ -36350,6 +36350,20 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 D2 native History RPC adapter and connected ownership qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MigrationSource.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 native session source reader.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/TaskQueueMigrationHost.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 legacy startup composition entry supplying native migration and reader.",
       "executable": true
     },
     {
@@ -36444,7 +36458,7 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/src/main/lib/legacy/task-queue-migrate.ts",
+      "file": "apps/desktop/src/main/lib/legacy/TaskQueueMigration.entry.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1-D2 synchronous migration entry over the native startup owner.",

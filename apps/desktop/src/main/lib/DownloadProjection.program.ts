@@ -1,7 +1,6 @@
 import * as Effect from "effect/Effect";
 import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
-import * as Str from "effect/String";
 import { DownloadHistoryItem, DownloadItem, DownloadProgress } from "../../shared/Downloads.model.js";
 import { carry } from "./MediaFiles.driver.js";
 import type * as Types from "effect/Types";
@@ -93,60 +92,47 @@ const readRendererOptions = (task: Readonly<Task>): RendererTaskOptions => {
 };
 
 /** Describe saved admission settings only when execution provenance is missing. */
-const readConfiguredCookieSources = Effect.fn("DownloadProjection.configuredCookies")(
-  function* (task: Task) {
-    const hasRawArgs = Boolean(task.input.rawArgs?.length);
-    if (task.output?.cookieSources !== undefined || hasRawArgs) {
-      return undefined;
-    }
-    const value = task.input.options?.settings;
-    if (!P.isObjectOrArray(value)) {
-      return undefined;
-    }
-    const settings = {
-      browserForCookies: P.hasProperty(value, "browserForCookies") ? value.browserForCookies : undefined,
-      cookiesPath: P.hasProperty(value, "cookiesPath") ? value.cookiesPath : undefined,
-      configPath: P.hasProperty(value, "configPath") ? value.configPath : undefined,
-      cookieSource: P.hasProperty(value, "cookieSource") ? value.cookieSource : undefined,
-    };
-    const args = ["--ignore-config"];
-    const hasBrowser = Boolean(settings.browserForCookies);
-    const hasFile = Boolean(settings.cookiesPath);
-    const hasConfig = Boolean(settings.configPath);
-    if (hasBrowser && settings.browserForCookies !== "none") {
-      const decoded = yield* S.decodeUnknownEffect(S.String)(settings.browserForCookies);
-      args.push("--cookies-from-browser", decoded);
-    }
-    if (hasFile) {
-      const decoded = yield* S.decodeUnknownEffect(S.String)(settings.cookiesPath);
-      args.push("--cookies", decoded);
-    }
-    if (hasConfig) {
-      const decoded = yield* S.decodeUnknownEffect(S.String)(settings.configPath);
-      args.push("--config-location", decoded);
-    }
-    const sources: unknown[] = cookieSourcesFromArgs(args, {});
-    const hasSource = Boolean(settings.cookieSource);
-    if (hasFile && hasSource) {
-      const index = hasBrowser && settings.browserForCookies !== "none" ? 1 : 0;
-      const source = settings.cookieSource;
-      sources[index] =
-        P.isObjectOrArray(source) || P.isFunction(source)
-          ? { ...source }
-          : P.isString(source)
-            ? { ...Str.split(source, "") }
-            : {};
-    }
-    return sources;
-  },
-  Effect.mapError((error) => carry("projection.settings", error))
-);
+const readConfiguredCookieSources = Effect.fnUntraced(function* (task: Task) {
+  const hasRawArgs = Boolean(task.input.rawArgs?.length);
+  if (task.output?.cookieSources !== undefined || hasRawArgs) {
+    return undefined;
+  }
+  const value = task.input.options?.settings;
+  if (!P.isObjectOrArray(value)) {
+    return undefined;
+  }
+  const settings = {
+    browserForCookies: P.hasProperty(value, "browserForCookies") ? value.browserForCookies : undefined,
+    cookiesPath: P.hasProperty(value, "cookiesPath") ? value.cookiesPath : undefined,
+    configPath: P.hasProperty(value, "configPath") ? value.configPath : undefined,
+    cookieSource: P.hasProperty(value, "cookieSource") ? value.cookieSource : undefined,
+  };
+  const args: unknown[] = ["--ignore-config"];
+  const hasBrowser = Boolean(settings.browserForCookies);
+  const hasFile = Boolean(settings.cookiesPath);
+  const hasConfig = Boolean(settings.configPath);
+  if (hasBrowser && settings.browserForCookies !== "none") {
+    args.push("--cookies-from-browser", settings.browserForCookies);
+  }
+  if (hasFile) args.push("--cookies", settings.cookiesPath);
+  if (hasConfig) args.push("--config-location", settings.configPath);
+  // Persisted settings are weak observations. Let the real argument consumer
+  // consume them in its original order, including its native TypeErrors.
+  const raw: unknown = yield* Effect.try({
+    try: () => Reflect.apply(cookieSourcesFromArgs, undefined, [args, settings]),
+    catch: (error) => carry("projection.settings", error),
+  });
+  const sources = yield* S.decodeUnknownEffect(S.Array(S.Unknown))(raw).pipe(
+    Effect.mapError((error) => carry("projection.settings", error))
+  );
+  return sources;
+});
 
 /**
  * Expose the task's own media path. Social runs recorded before per-asset
  * reporting only kept the shared manifest, so look their post up in it.
  */
-const applyMediaFilePath = Effect.fn("DownloadProjection.mediaPath")(function* (
+const applyMediaFilePath = Effect.fnUntraced(function* (
   item: { filePath?: unknown; savedFileName?: unknown },
   task: Task,
   projected: string | undefined,
@@ -193,7 +179,7 @@ const buildProgress = (proj: ReturnType<typeof projectTaskToLegacy>): DownloadPr
  * @category projections
  * @since 0.0.0
  */
-export const projectActive = Effect.fn("DownloadProjection.active")(function* (task: Task, host: ProjectionHost) {
+export const projectActive = Effect.fnUntraced(function* (task: Task, host: ProjectionHost) {
   const proj = yield* Effect.try({
     try: () => projectTaskToLegacy(task),
     catch: (error) => carry("projection.task", error),
@@ -377,7 +363,7 @@ export const projectActive = Effect.fn("DownloadProjection.active")(function* (t
  * @category projections
  * @since 0.0.0
  */
-export const projectHistory = Effect.fn("DownloadProjection.history")(function* (task: Task, host: ProjectionHost) {
+export const projectHistory = Effect.fnUntraced(function* (task: Task, host: ProjectionHost) {
   const proj = yield* Effect.try({
     try: () => projectTaskToLegacy(task),
     catch: (error) => carry("projection.task", error),

@@ -31,10 +31,10 @@ export const videoLibraryLayer = ({
   readonly publication: VideoPublicationHost;
 }) =>
   Layer.succeed(VideoLibrary)({
-    groupVideo: Effect.fn("VideoLibrary.groupVideo")((source, relocate) =>
-      groupLibraryVideo(grouping, source, relocate)
-    ),
-    writeSkillDocument: Effect.fn("VideoLibrary.writeSkillDocument")((media, document) =>
-      publishVideoDocument(publication, media, document)
-    ),
+    groupVideo: Effect.fnUntraced(function* (source, relocate) {
+      return yield* groupLibraryVideo(grouping, source, relocate);
+    }),
+    writeSkillDocument: Effect.fnUntraced(function* (media, document) {
+      return yield* publishVideoDocument(publication, media, document);
+    }),
   });

@@ -29,7 +29,7 @@ import type { IpcCoalescer } from "./IpcCoalescer.service.js";
  * @category factories
  * @since 0.0.0
  */
-export const makeIpcCoalescer = Effect.fn("IpcCoalescer.make")(function* <Value>(options: {
+export const makeIpcCoalescer = Effect.fnUntraced(function* <Value>(options: {
   readonly intervalMs: number;
   readonly merge: (pending: Value | undefined, next: Value) => Value;
   readonly emit: (key: string, value: Value) => Effect.Effect<void>;

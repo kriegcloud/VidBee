@@ -101,7 +101,7 @@ export const makeLocalImport = <HistoryItem>(dependencies: {
     const resolved = host.resolve(path);
     return host.windows ? Str.toLowerCase(resolved) : resolved;
   };
-  const findExisting = Effect.fn("LocalImport.findExisting")(function* (path: string) {
+  const findExisting = Effect.fnUntraced(function* (path: string) {
     const needle = normalize(path);
     let cursor: string | null = null;
     do {
@@ -125,7 +125,7 @@ export const makeLocalImport = <HistoryItem>(dependencies: {
     return undefined;
   });
   return {
-    importPaths: Effect.fn("LocalImport.importPaths")(function* (paths: ReadonlyArray<string>) {
+    importPaths: Effect.fnUntraced(function* (paths: ReadonlyArray<string>) {
       const imported: Array<{
         path: string;
         downloadId: string;

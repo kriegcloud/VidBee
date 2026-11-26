@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/main/lib/MigrationSource.driver.ts",
     "src/main/lib/TaskQueueMigration.layer.ts",
     "src/main/lib/MigrationTask.model.ts",
     "test/migration-task-d2.spec.ts",

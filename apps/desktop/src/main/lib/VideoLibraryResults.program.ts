@@ -67,7 +67,7 @@ const selectedMessages = (thread: VideoAgentResultInput) => {
  * @since 0.0.0
  */
 export const makeVideoResults = (host: VideoResultsHost) => ({
-  agent: Effect.fn("VideoLibrary.saveAgentResult")(function* (thread: VideoAgentResultInput) {
+  agent: Effect.fnUntraced(function* (thread: VideoAgentResultInput) {
     const selected = selectedMessages(thread);
     const answers = A.filter(selected, (message) => {
       const user = O.getOrUndefined(A.findFirst(selected, (entry) => entry.id === message.parentId));
@@ -97,7 +97,7 @@ export const makeVideoResults = (host: VideoResultsHost) => ({
       },
     ]);
   }),
-  prompt: Effect.fn("VideoLibrary.savePromptResult")(function* (snapshot: VideoPromptResultInput) {
+  prompt: Effect.fnUntraced(function* (snapshot: VideoPromptResultInput) {
     const task = yield* host.task(snapshot.downloadId);
     yield* host.synchronize(snapshot.downloadId, [
       {

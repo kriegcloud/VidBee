@@ -132,15 +132,17 @@ export const MigrationHistoryRow = S.Struct({
   download_path: S.NullOr(S.String),
   saved_file_name: S.NullOr(S.String),
   error: S.NullOr(S.String),
-  yt_dlp_command: S.NullOr(S.String),
-  yt_dlp_log: S.NullOr(S.String),
+  // The converter never consumes these persisted columns. Keep their raw
+  // observations instead of rejecting a row on unused SQLite values.
+  yt_dlp_command: S.Unknown,
+  yt_dlp_log: S.Unknown,
   description: S.NullOr(S.String),
   channel: S.NullOr(S.String),
   uploader: S.NullOr(S.String),
   tags: S.NullOr(S.String),
-  origin: S.NullOr(S.String),
+  origin: S.Unknown,
   subscription_id: S.NullOr(S.String),
-  selected_format: S.NullOr(S.String),
+  selected_format: S.Unknown,
   playlist_id: S.NullOr(S.String),
   playlist_title: S.NullOr(S.String),
   file_size: S.NullOr(S.Finite),
@@ -150,7 +152,7 @@ export const MigrationHistoryRow = S.Struct({
   playlist_index: S.NullOr(S.Finite),
   playlist_size: S.NullOr(S.Finite),
   downloaded_at: S.Finite,
-  sort_key: S.Finite,
+  sort_key: S.Unknown,
 }).pipe(
   $I.annoteSchema("MigrationHistoryRow", {
     description: "Unnormalized legacy history columns before task construction.",
@@ -162,6 +164,30 @@ export const MigrationHistoryRow = S.Struct({
  * @since 0.0.0
  */
 export type MigrationHistoryRow = typeof MigrationHistoryRow.Type;
+
+/**
+ * Preserves the legacy typed SQLite view without normalizing its column values.
+ * The historical converter consumes raw columns only after its status guard;
+ * this boundary checks the record shape, leaving those observations to it.
+ *
+ * **Example** (Observe a stored row)
+ *
+ * ```ts
+ * import { MigrationHistoryObservation } from "./MigrationTask.model.js"
+ * import * as S from "effect/Schema"
+ * export const observe = S.decodeUnknownSync(MigrationHistoryObservation)
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const MigrationHistoryObservation = S.declare<MigrationHistoryRow>((value): value is MigrationHistoryRow =>
+  S.is(S.Record(S.String, S.Unknown))(value)
+).pipe(
+  $I.annoteSchema("MigrationHistoryObservation", {
+    description: "Uncoerced SQLite record view; the converter owns individual column interpretation.",
+  })
+);
 
 /**
  * Scalar observations returned by the startup count, marker and table queries.
@@ -180,9 +206,10 @@ export type MigrationHistoryRow = typeof MigrationHistoryRow.Type;
  */
 export const MigrationSqlObservation = S.UndefinedOr(
   S.Struct({
-    n: S.optional(S.Union([S.Finite, S.BigInt])),
-    value: S.optional(S.String),
-    name: S.optional(S.String),
+    // Coercion, strict equality and truthiness belong to the query consumer.
+    n: S.optional(S.Unknown),
+    value: S.optional(S.Unknown),
+    name: S.optional(S.Unknown),
   })
 ).pipe($I.annoteSchema("MigrationSqlObservation", { description: "Startup SQLite scalar query observations." }));
 

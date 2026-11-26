@@ -98,6 +98,7 @@
       "!**/src/main/lib/VideoLibrarySynchronization.program.ts",
       "!**/src/main/lib/VideoLibraryResults.program.ts",
       "!**/src/main/lib/VideoLibraryResults.model.ts",
+      "!**/src/main/lib/MigrationSource.driver.ts",
       "!**/src/main/lib/TaskQueueMigration.layer.ts",
       "!**/src/main/lib/MigrationTask.model.ts",
       "!**/test/migration-task-d2.spec.ts",

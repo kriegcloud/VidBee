@@ -25,10 +25,10 @@ export const ipcCoalescerTimersLayer = (host: {
   readonly after: (ms: number, action: () => void) => () => void;
 }) =>
   Layer.succeed(IpcCoalescerTimers)({
-    after: Effect.fn("IpcCoalescerTimers.after")((ms, action) =>
-      Effect.sync(() => {
+    after: Effect.fnUntraced(function* (ms, action) {
+      return yield* Effect.sync(() => {
         const cancel = host.after(ms, () => host.run(action));
         return Effect.sync(cancel);
-      })
-    ),
+      });
+    }),
   });

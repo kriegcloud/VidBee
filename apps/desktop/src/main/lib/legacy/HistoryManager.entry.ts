@@ -1,21 +1,33 @@
+import { basename } from 'node:path'
 import { runtimeForHandle } from '@vidbee/db/legacy'
 import { runLegacyPromise, runLegacySync } from '@vidbee/task-queue-legacy/runtime'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
+import * as S from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
+import { DownloadHistoryItem as HistoryObservation } from '../../../shared/Downloads.model'
 import type { DownloadHistoryItem } from '../../../shared/types'
 import { scopedLoggers } from '../../utils/logger'
+import { projectHistory } from '../DownloadProjection.program'
 import { getDatabaseConnection } from '../database'
 import { makeHistory } from '../History.layer'
 import { deleteLegacyHistoryRows } from '../HistorySql.program'
 import type { historyManager as OriginalHistoryManager } from '../history-manager'
 import type { MainFailure } from '../MainFailure.errors'
 import { carry, tryHost, unwrapLegacy } from '../MediaFiles.driver'
-import { projectTaskForRendererHistory } from '../projection'
+import { resolveLegacySocialMediaFile } from '../social-media-file'
 import { getDesktopTaskQueue } from '../task-queue-host'
 import { deleteTranscriptsForDownload } from '../transcript-host'
+
+// The old declaration narrows metadata that the actual projector forwards
+// unchanged. Validate the native observation, retaining the legacy typed view
+// and the same result/metadata references at this compatibility boundary.
+const LegacyHistoryObservation = S.declare<DownloadHistoryItem | null>(
+  (value): value is DownloadHistoryItem | null => value === null || S.is(HistoryObservation)(value)
+)
+const observeHistory = S.decodeUnknownSync(LegacyHistoryObservation)
 
 const runtime = ManagedRuntime.make(Layer.empty)
 runtime.runSync(Effect.void)
@@ -64,7 +76,13 @@ const owner = makeHistory({
         }
       })
   },
-  projection: { projectHistory: (task) => sync(() => projectTaskForRendererHistory(task)) }
+  projection: {
+    projectHistory: (task) =>
+      projectHistory(task, {
+        basename,
+        social: (row) => sync(() => resolveLegacySocialMediaFile(row))
+      }).pipe(Effect.map(observeHistory))
+  }
 })
 const failure = <E>(cause: Cause.Cause<E>) => unwrapLegacy(Cause.squash(cause))
 

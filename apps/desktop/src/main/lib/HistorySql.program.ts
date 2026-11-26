@@ -28,9 +28,7 @@ const TableRows = S.Array(S.Struct({ name: S.optional(S.Unknown) })).pipe(
  * @category commands
  * @since 0.0.0
  */
-export const deleteLegacyHistoryRows = Effect.fn("HistorySql.deleteLegacyHistoryRows")(function* (
-  ids: ReadonlyArray<string>
-) {
+export const deleteLegacyHistoryRows = Effect.fnUntraced(function* (ids: ReadonlyArray<string>) {
   if (ids.length === 0) return;
   const sql = yield* SqlClient.SqlClient;
   const read = sql.unsafe("SELECT name FROM sqlite_master WHERE type='table' AND name='download_history'");

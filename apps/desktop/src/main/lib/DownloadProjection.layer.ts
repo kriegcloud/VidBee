@@ -22,12 +22,22 @@ import type { ProjectionHost } from "./DownloadProjection.program.js";
  */
 export const downloadProjectionLayer = (host: ProjectionHost) =>
   Layer.succeed(DownloadProjection)({
-    readCreation: Effect.fn("DownloadProjection.readCreation")((task) =>
-      Effect.try({ try: () => readTaskCreation(task), catch: (error) => carry("projection.creation", error) })
-    ),
-    projectActive: Effect.fn("DownloadProjection.projectActive")((task) => projectActive(task, host)),
-    projectHistory: Effect.fn("DownloadProjection.projectHistory")((task) => projectHistory(task, host)),
-    projectProgress: Effect.fn("DownloadProjection.projectProgress")((task) =>
-      Effect.try({ try: () => projectProgress(task), catch: (error) => carry("projection.progress", error) })
-    ),
+    readCreation: Effect.fnUntraced(function* (task) {
+      return yield* Effect.try({
+        try: () => readTaskCreation(task),
+        catch: (error) => carry("projection.creation", error),
+      });
+    }),
+    projectActive: Effect.fnUntraced(function* (task) {
+      return yield* projectActive(task, host);
+    }),
+    projectHistory: Effect.fnUntraced(function* (task) {
+      return yield* projectHistory(task, host);
+    }),
+    projectProgress: Effect.fnUntraced(function* (task) {
+      return yield* Effect.try({
+        try: () => projectProgress(task),
+        catch: (error) => carry("projection.progress", error),
+      });
+    }),
   });

@@ -85,7 +85,7 @@ export const taskQueueMigrationLayer = (host: MigrationHost) => {
     Effect.try({ try: read, catch: (original) => carry(operation, original) });
   const log = (level: "info" | "warn" | "error", message: string, error?: unknown) =>
     observe("migration.log", () => host.log(level, message, error));
-  const migrate = Effect.fn("TaskQueueMigration.migrate")(function* () {
+  const migrate = Effect.fnUntraced(function* () {
     const result = MigrateResult.make({ sessionImported: 0, historyImported: 0, rolledBack: false });
     const userData = yield* observe("migration.userData", host.userData);
     const databasePath = yield* observe("migration.databasePath", host.databasePath);

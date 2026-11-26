@@ -48,7 +48,7 @@ export interface VideoGroupingHost {
  * @category programs
  * @since 0.0.0
  */
-export const groupLibraryVideo = Effect.fn("VideoLibrary.groupVideo")(function* (
+export const groupLibraryVideo = Effect.fnUntraced(function* (
   host: VideoGroupingHost,
   source: string,
   relocate: (from: string, to: string) => Effect.Effect<void, MainFailure>

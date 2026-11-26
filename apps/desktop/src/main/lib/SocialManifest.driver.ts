@@ -11,9 +11,15 @@ import { carry } from "./MediaFiles.driver.js";
 import type { SocialAssetFile } from "@vidbee/downloader-core/social-media";
 
 const $I = $DesktopId.create("main/lib/SocialManifest.driver");
-const ManifestRows = S.Array(S.Struct({ id: S.String, path: S.NullOr(S.String) })).pipe(
-  $I.annoteSchema("ManifestRows", { description: "Readonly social manifest asset keys and saved paths." })
-);
+const RawManifestRow = S.Struct({ id: S.Unknown, path: S.Unknown });
+// SQLite's historical typed observation is intentionally weaker than a media
+// path codec. Existence filtering and the original string operations consume
+// the raw column values, including a surviving BLOB with an explicit kind.
+const ManifestRows = S.Array(
+  S.declare<{ readonly id: string; readonly path: string | null }>(
+    (value): value is { readonly id: string; readonly path: string | null } => S.is(RawManifestRow)(value)
+  )
+).pipe($I.annoteSchema("ManifestRows", { description: "Uncoerced readonly SQLite asset observations." }));
 const images = HashSet.fromIterable(["jpg", "jpeg", "png", "webp", "gif", "avif", "heic"]);
 const audio = HashSet.fromIterable(["m4a", "mp3", "aac", "opus", "ogg", "wav", "flac"]);
 const kind = (key: string, path: string): SocialAssetFile["kind"] => {
@@ -49,7 +55,7 @@ export interface SocialManifestConnection {
  * @category drivers
  * @since 0.0.0
  */
-export const readSocialManifest = Effect.fn("SocialManifest.read")(function* (
+export const readSocialManifest = Effect.fnUntraced(function* (
   manifest: string,
   options: {
     readonly prefix: string;
@@ -68,16 +74,26 @@ export const readSocialManifest = Effect.fn("SocialManifest.read")(function* (
     const rows = yield* S.decodeUnknownEffect(ManifestRows)(raw).pipe(
       Effect.mapError((original) => carry("manifest.decode", original))
     );
-    return yield* Effect.try({
-      try: () =>
-        A.flatMap(rows, (row): SocialAssetFile[] => {
-          const hasPath = Boolean(row.path);
-          return row.path !== null && hasPath && options.exists(row.path)
-            ? [{ path: row.path, kind: kind(row.id, row.path) }]
-            : [];
-        }),
-      catch: (original) => carry("manifest.assets", original),
-    });
+    const assets = yield* Effect.forEach(
+      rows,
+      Effect.fnUntraced(function* (row) {
+        // Probe raw SQLite values before consuming text fields: TEXT columns
+        // can hold BLOBs, including paths that the base simply filters out.
+        const exists = yield* Effect.try({
+          try: () => Boolean(row.path) && Boolean(Reflect.apply(options.exists, undefined, [row.path])),
+          catch: (original) => carry("manifest.assets", original),
+        });
+        if (!exists) return [];
+        const path = row.path;
+        if (path === null) return [];
+        return yield* Effect.try({
+          try: (): SocialAssetFile[] => [{ path, kind: kind(row.id, path) }],
+          catch: (original) => carry("manifest.assets", original),
+        });
+      }),
+      { concurrency: 1 }
+    );
+    return A.flatten(assets);
   });
   const result = yield* Effect.acquireUseRelease(
     Effect.try({

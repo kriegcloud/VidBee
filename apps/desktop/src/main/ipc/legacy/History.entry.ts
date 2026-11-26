@@ -1,7 +1,7 @@
 import { type IpcContext, IpcService } from 'electron-ipc-decorator'
 import type { DownloadHistoryItem } from '../../../shared/types'
 import { registerLegacy } from '../../legacy/registrar'
-import { historyManager } from '../../lib/legacy/history-manager'
+import { historyManager } from '../../lib/legacy/HistoryManager.entry'
 
 const registered: string[] = []
 const once = <Args extends unknown[], Value>(

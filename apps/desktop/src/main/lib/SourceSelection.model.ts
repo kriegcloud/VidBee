@@ -39,7 +39,7 @@ const mediaExtensions = HashSet.fromIterable([
   ".flac",
 ]);
 
-const selectBody = Effect.fn("SourceSelection.resolve")(function* (task: Task, host: SourceSelectionHost) {
+const selectBody = Effect.fnUntraced(function* (task: Task, host: SourceSelectionHost) {
   const fileOk = (path: string | null | undefined): Effect.Effect<boolean, MainFailure> => {
     const hasPath = Boolean(path);
     if (path === null || path === undefined || !hasPath) return Effect.succeed(false);
