@@ -1556,3 +1556,68 @@ it("all 22 base builders load despite throwing desktop and workspace disk marker
   assert.equal(result.status, 0, `disk-marker base-builder probe failed:\n${result.stdout}\n${result.stderr}`);
   assert.ok(result.stdout.includes("22/22 base builders loaded with disk markers"));
 }, 130_000);
+
+it("mixed persisted playlist rows retain base parser and storage-load behavior", async () => {
+  const baseStoredPlaylist = loadCjs(await bundleBase("apps/desktop/src/renderer/src/lib/transcript-playlist.ts"), {
+    localStorage,
+  });
+  const mixed = [
+    " a ",
+    null,
+    3,
+    false,
+    true,
+    {},
+    ["nested"],
+    "",
+    "  ",
+    "b",
+    "a",
+    ...Array.from({ length: 130 }, (_, i) => `id-${i}`),
+  ];
+  for (const rows of [["a", null, "b"], ["a", 3, "b"], ["a", false, "b"], mixed]) {
+    const raw = JSON.stringify(rows);
+    same(strictPlaylist.parsePlaybackPlaylist(raw), call(basePlaylist, "parsePlaybackPlaylist", raw));
+    localStorage.setItem(strictPlaylist.PLAYBACK_PLAYLIST_STORAGE_KEY, raw);
+    same(strictPlaylist.loadPlaybackPlaylist(), call(baseStoredPlaylist, "loadPlaybackPlaylist"));
+  }
+});
+
+it("comparator closed domain rejects reassigned constructors integrity loss and proxies", () => {
+  for (const [intrinsic, left, right] of [
+    ["Map", '[["key", 1]]', '[["key", 2]]'],
+    ["Set", "[1]", "[2]"],
+    ["Date", "1", "2"],
+    ["ArrayBuffer", "1", "2"],
+  ]) {
+    const source = (args: string) =>
+      `(() => { class Items extends ${intrinsic} {}; const value = new Items(${args}); function Reassigned() {}; Reassigned.prototype = value; value.constructor = Reassigned; return value; })()`;
+    assert.throws(() => same(vm.runInNewContext(source(left)), vm.runInNewContext(source(right))), comparatorMismatch);
+  }
+  for (const integrity of [Object.preventExtensions, Object.seal, Object.freeze]) {
+    assert.throws(() => same({}, integrity({})), comparatorMismatch);
+  }
+  const dateProxy = (n: number) =>
+    new Proxy(new Date(n), {
+      get(target, key) {
+        const value = Reflect.get(target, key);
+        return value instanceof Function ? value.bind(target) : value;
+      },
+    });
+  assert.throws(() => same(dateProxy(1), dateProxy(2)), comparatorMismatch);
+  for (const intrinsic of [new Map(), vm.runInNewContext("new globalThis.Set()"), new ArrayBuffer(1)]) {
+    assert.throws(
+      () => same(new Proxy(intrinsic, {}), new Proxy(intrinsic, {})),
+      /Unsupported intrinsic in comparison: Proxy/
+    );
+  }
+  const revoked = Proxy.revocable({}, {});
+  revoked.revoke();
+  assert.throws(() => same(revoked.proxy, {}), /Unsupported intrinsic in comparison: Proxy/);
+  assert.throws(
+    () => same({ constructor: 1 }, { constructor: 1 }),
+    /Unsupported intrinsic in comparison: own constructor/
+  );
+  assert.throws(() => same(Object.create(Map.prototype), Object.create(Map.prototype)), /Unsupported intrinsic/);
+  same([Number.NaN, -0, 1n, undefined, null], [Number.NaN, -0, 1n, undefined, null]);
+});

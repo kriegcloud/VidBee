@@ -575,6 +575,7 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
     if (componentName === "TranscriptVideoJsPlayer") {
       for (const volume of [0.4, 0.8, 1]) {
         await act(async () => {
+          media.muted = true;
           liveControls.setVolume(volume);
           media.dispatchEvent(new Event("volumechange"));
         });

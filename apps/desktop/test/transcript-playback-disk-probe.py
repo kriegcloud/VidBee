@@ -14,12 +14,12 @@ with tempfile.TemporaryDirectory(prefix='r3-base-markers-', dir=root / '.cache')
     marked = 0
     for name in tracked:
         source = root / name
-        if not source.is_file() or source.suffix not in ('.ts', '.tsx', '.json', '.jsonc'):
+        if not source.is_file() or source.suffix not in ('.ts', '.tsx', '.js', '.mjs', '.cjs', '.jsx', '.json', '.jsonc'):
             continue
         target = mirror / name
         target.parent.mkdir(parents=True, exist_ok=True)
         shutil.copyfile(source, target)
-        if (name.startswith('apps/desktop/src/') or (name.startswith('packages/') and '/src/' in name)) and source.suffix in ('.ts', '.tsx') and not name.endswith('.d.ts'):
+        if (name.startswith('apps/desktop/src/') or (name.startswith('packages/') and '/src/' in name)) and source.suffix in ('.ts', '.tsx', '.js', '.mjs', '.cjs', '.jsx') and not name.endswith('.d.ts'):
             with target.open('a') as stream:
                 stream.write('\nthrow new Error("R3_BASE_DISK_MARKER");\n')
             marked += 1
@@ -62,8 +62,15 @@ const root=process.cwd();
         body += f"it('base {name}',async()=>{{{expr};}});\n"
     spec = 'apps/desktop/test/r3-base-disk-marker.spec.ts'
     (mirror / spec).write_text(prefix + helpers + body)
-    print(f'Poisoned {marked} desktop/all-workspace TS/TSX sources', flush=True)
-    result = subprocess.run(['bunx','--bun','vitest','run',spec], cwd=mirror, env={**os.environ, 'CI':'true'})
+    assert marked >= 1662, f'Expected at least 1662 poisoned sources, got {marked}'
+    print(f'Poisoned {marked} desktop/all-workspace implementation sources', flush=True)
+    report = mirror / 'builder-results.json'
+    result = subprocess.run(['bunx','--bun','vitest','run',spec,'--reporter=json',f'--outputFile={report}'], cwd=mirror, env={**os.environ, 'CI':'true'})
     if result.returncode:
         raise SystemExit(result.returncode)
+    results = json.loads(report.read_text())
+    cases = [case for suite in results['testResults'] for case in suite['assertionResults']]
+    assert results['numTotalTests'] == 22 and results['numPassedTests'] == 22, results
+    assert results['numPendingTests'] == 0 and results['numTodoTests'] == 0, results
+    assert len(cases) == 22 and all(case['status'] == 'passed' for case in cases), cases
     print('22/22 base builders loaded with disk markers', flush=True)

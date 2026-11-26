@@ -8,9 +8,12 @@ import { beforeEach, it } from "@effect/vitest";
 import { isNativelyPlayableAudio } from "@shared/utils/native-playable";
 import { createStore, Provider } from "jotai";
 import type { PrimitiveAtom } from "jotai";
-import { act, createElement, StrictMode, useEffect } from "react";
+import { act, createElement, StrictMode, useEffect, useMemo } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vitest";
+import { buildVttText } from "../src/renderer/src/lib/transcript-vtt";
+import { segmentAtTime } from "../src/renderer/src/lib/transcript-index";
+import type { TranscriptSegmentView } from "../src/renderer/src/store/TranscriptPlaybackViews.model";
 import {
   assertIpcTracesEqual,
   assertLegacyAttachThenDetach,
@@ -616,6 +619,7 @@ it("fresh production cue hook binds IPC automatically and matches the mounted ba
     const entry = era === "legacy" ? "store/transcript-playback-cues.ts" : "store/transcript-playback-cues.clients.ts";
     const extra = `
       export { playbackSessionAtom, playbackClockAtom } from "@renderer/store/transcript-playback";
+      ${era === "port" ? 'export { playbackCueStateAtom } from "@renderer/store/transcript-playback-cues";' : ""}
       export { transcriptMapAtom } from "@renderer/store/transcripts";
     `;
     const mod = loadCjs(
@@ -626,7 +630,8 @@ it("fresh production cue hook binds IPC automatically and matches the mounted ba
       { window: { ...window, electron: { ipcRenderer } } }
     ) as {
       releasePlaybackCueSyncPorts: () => void;
-      useTranscriptPlaybackCues: () => readonly unknown[];
+      useTranscriptPlaybackCues: () => TranscriptSegmentView[];
+      playbackCueStateAtom: PrimitiveAtom<{ segments: TranscriptSegmentView[] }>;
       playbackSessionAtom: PrimitiveAtom<unknown>;
       playbackClockAtom: PrimitiveAtom<unknown>;
       transcriptMapAtom: PrimitiveAtom<Record<string, unknown>>;
@@ -650,9 +655,13 @@ it("fresh production cue hook binds IPC automatically and matches the mounted ba
         record: { id: "t", updatedAt: 9, sourceKind: "asr", language: null, segmentsLoaded: false },
       },
     });
-    let cues: readonly unknown[] = [];
+    let cues: TranscriptSegmentView[] = [];
+    let vttRuns = 0;
+    let barRuns = 0;
     const Probe = () => {
       cues = mod.useTranscriptPlaybackCues();
+      useMemo(() => { vttRuns++; return buildVttText(cues); }, [cues]);
+      useMemo(() => { barRuns++; return segmentAtTime(cues, 500)?.text ?? null; }, [cues]);
       return null;
     };
     const host = document.createElement("div");
@@ -666,11 +675,47 @@ it("fresh production cue hook binds IPC automatically and matches the mounted ba
         "automatic cue IPC invocation"
       );
       assert.equal(cues.length, 1, "fetched cue must reach the mounted production hook");
-      return { invocations, cues };
+      const before = cues;
+      const beforeVtt = vttRuns;
+      const beforeBar = barRuns;
+      await act(async () => reactRoot.render(createElement(Provider, { store }, createElement(Probe))));
+      const identity = { stable: before === cues, storeAlias: cues === store.get(mod.playbackCueStateAtom).segments, vttReruns: vttRuns - beforeVtt, barReruns: barRuns - beforeBar };
+      assert.deepStrictEqual(identity, { stable: true, storeAlias: true, vttReruns: 0, barReruns: 0 }, "Host VTT and Bar segment memo dependencies retain the stored array");
+      return { invocations, cues, identity };
     } finally {
       await act(async () => reactRoot.unmount());
       host.remove();
     }
   };
   same(await run("port"), await run("legacy"));
+});
+
+
+it("media hook late rejection and late fulfillment preserve B render and IPC chronology", async () => {
+  for (const outcome of ["reject", "fulfill"]) {
+    const run = async (era: "legacy" | "port" | "port-production") => {
+      let settleA: () => void = () => { throw new Error("A was not started"); };
+      globalThis.__mediaAttachHandler = (filePath) => filePath.includes("pending-a")
+        ? new Promise<MediaAttachResult>((resolve, reject) => {
+          settleA = () => outcome === "reject" ? reject(new Error("late A failed")) : resolve({ playablePath: "/late-a.mp4", reason: null });
+        })
+        : Promise.resolve({ playablePath: "/ready-b.mp4", reason: null });
+      const timeline = await recordMediaTimelineWithIpc(era, async ({ setPath, wait }) => {
+        setPath("/pending-a.mkv");
+        await wait(0);
+        setPath("/pending-b.mkv");
+        await wait(0);
+        await act(async () => { settleA(); await Promise.resolve(); });
+        await wait(0);
+      });
+      const frames = timeline.flatMap((entry) => entry.kind === "render" ? [entry.frame] : []);
+      assert.deepStrictEqual(frames.at(-1), { playablePath: "/ready-b.mp4", error: null }, "late A must not overwrite prepared B");
+      return timeline;
+    };
+    const legacy = await run("legacy");
+    for (const era of ["port", "port-production"] as const) {
+      vi.resetModules();
+      assertMediaTimelinesEqual(await run(era), legacy);
+    }
+  }
 });
