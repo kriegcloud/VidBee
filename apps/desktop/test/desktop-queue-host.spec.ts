@@ -117,8 +117,8 @@ const spawnEnvironment = Effect.fn("DesktopQueueHost.spawnEnvironment")(function
   const lang = yield* optionalString("LANG");
   const env: { [key: string]: string } = {
     PATH: path,
-    TMPDIR: "/var/tmp/vidbee-91H",
-    BUN_TMPDIR: "/var/tmp/vidbee-91H",
+    TMPDIR: ".cache/9.1-I1w/H-tmp",
+    BUN_TMPDIR: ".cache/9.1-I1w/H-tmp",
   };
   if (Option.isSome(home)) env.HOME = home.value;
   if (Option.isSome(user)) env.USER = user.value;

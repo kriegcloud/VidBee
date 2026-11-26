@@ -76,15 +76,13 @@ const isRecord = (value: unknown): value is { readonly [key: string]: unknown } 
 const failure = (operation: string, original: unknown): MainFailure =>
   MainFailure.make({
     operation,
-    legacyMessage: original instanceof Error ? original.message : "queue host failed",
+    legacyMessage: "queue host failed",
     original,
   });
 
 const carry = (operation: string) => (error: unknown) => {
   if (S.is(MainFailure)(error) || S.is(QueueHostFailure)(error)) return failure(operation, error.original);
-  if (isRecord(error) && typeof error.legacyMessage === "string")
-    return MainFailure.make({ operation, legacyMessage: error.legacyMessage, original: error });
-  return failure(operation, error);
+  return failure(`queue.${operation}`, error);
 };
 
 const asDownload = (operation: string) => (error: unknown) =>
@@ -98,8 +96,8 @@ const asDownload = (operation: string) => (error: unknown) =>
 const tracePart = (value: unknown): string | number | boolean | null =>
   typeof value === "number" || typeof value === "string" || typeof value === "boolean" || value === null ? value : "";
 
-const waitingAbort = (): Error =>
-  Object.assign(new Error("The operation was aborted"), { code: "ABORT_ERR", name: "AbortError" });
+const waitingAbort = (reason: unknown): Error =>
+  Object.assign(new Error("The operation was aborted", { cause: reason }), { code: "ABORT_ERR", name: "AbortError" });
 
 const downloadQueue = (queue: TaskQueueShape) =>
   DownloadQueue.of({
@@ -204,7 +202,11 @@ const make = Effect.fnUntraced(function* () {
   const hostTiming = yield* Effect.serviceOption(LegacyTiming);
   const path = yield* Path;
   const inspection = yield* Effect.serviceOption(RegistryInspection);
-  const disposedError = failure("dispose", new Error("Desktop queue host is disposed"));
+  const disposedError = MainFailure.make({
+    operation: "dispose",
+    legacyMessage: "Desktop queue host is disposed",
+    original: new Error("Desktop queue host is disposed"),
+  });
   let owners = HashMap.empty<string, DedicatedProfileOwner>();
   let instagram: InstagramProfileInspector["Service"] | undefined;
   let slot: Deferred.Deferred<Graph, MainFailure> | undefined;
@@ -214,6 +216,7 @@ const make = Effect.fnUntraced(function* () {
   let stopGuard: (() => void) | undefined;
   let attempts = 0;
   let started = false;
+  let stopPrepared = false;
   let ready = false;
   let disposed = false;
   let persistentFlag = false;
@@ -305,6 +308,8 @@ const make = Effect.fnUntraced(function* () {
     const queue = Context.get(context, TaskQueue);
     const acquired = { queue, context, scope };
     if (publication.attach !== undefined) yield* publication.attach(acquired);
+    // Base assigns its queue before cap suppliers can reenter the owner.
+    if (caps.configure !== undefined && slot !== undefined) yield* Deferred.succeed(slot, acquired);
     const configured = yield* Effect.exit(
       Effect.gen(function* () {
         if (caps.configure !== undefined) yield* caps.configure(queue);
@@ -364,11 +369,14 @@ const make = Effect.fnUntraced(function* () {
     const current = yield* acquire();
     attempts += 1;
     yield* note(["start", attempts]);
-    yield* current.queue.start.pipe(Effect.mapError(carry("start")));
+    const recovered = yield* current.queue.start.pipe(Effect.mapError(carry("start")), Effect.exit);
+    if (Option.isSome(hostTiming)) yield* hostTiming.value.turn("host.awaitQueueStart");
+    yield* recovered;
     yield* restoreCaps(current.queue);
-    const counted = yield* Effect.exit(database.countTasks);
-    if (Exit.isSuccess(counted)) yield* log.info(persistedStartMessage(counted.value.count, counted.value.path));
-    else yield* log.info(RecoveredStartMessage.literals[0]);
+    const counted = yield* Effect.exit(
+      Effect.flatMap(database.countTasks, (counted) => log.info(persistedStartMessage(counted.count, counted.path)))
+    );
+    if (Exit.isFailure(counted)) yield* log.info(RecoveredStartMessage.literals[0]);
     stopGuard = yield* power.startGuard(current.queue, blocker);
     started = true;
     ready = true;
@@ -394,13 +402,20 @@ const make = Effect.fnUntraced(function* () {
     }
     yield* Deferred.succeed(reserved.deferred, undefined);
   });
-  const stop = Effect.fnUntraced(function* () {
+  const prepareStop = Effect.fnUntraced(function* () {
     if (disposed) return yield* disposedError;
     if (!started) return;
     const guard = stopGuard;
     stopGuard = undefined;
     if (guard !== undefined) guard();
     yield* lifecycle.stopAutoTranscription;
+    stopPrepared = true;
+  });
+  const stop = Effect.fnUntraced(function* () {
+    if (disposed) return yield* disposedError;
+    if (!started) return;
+    if (!stopPrepared) yield* prepareStop();
+    stopPrepared = false;
     const current = yield* acquire();
     yield* note(["stop"]);
     yield* current.queue.stop.pipe(Effect.mapError(carry("stop")));
@@ -411,7 +426,7 @@ const make = Effect.fnUntraced(function* () {
   const abortWait = (signal: AbortSignal) =>
     Effect.callback<never, MainFailure>((resume) => {
       const fail = () => {
-        resume(Effect.fail(failure("waitReady", waitingAbort())));
+        resume(Effect.fail(failure("waitReady", waitingAbort(signal.reason))));
       };
       if (signal.aborted) {
         fail();
@@ -447,11 +462,15 @@ const make = Effect.fnUntraced(function* () {
   });
   const stopProfileMappings = Effect.fnUntraced(function* () {
     if (disposed) return yield* disposedError;
-    if (instagram !== undefined) yield* instagram.stop;
+    const awaitStop = (stop: Effect.Effect<void, MainFailure>) =>
+      Effect.flatMap(Effect.exit(stop), (exit) =>
+        Option.isSome(hostTiming) ? Effect.andThen(hostTiming.value.turn("host.awaitProfileStop"), exit) : exit
+      );
+    yield* awaitStop(instagram === undefined ? Effect.void : instagram.stop);
     const onlyFans = HashMap.get(owners, "onlyfans");
-    if (Option.isSome(onlyFans)) yield* onlyFans.value.stop;
+    yield* awaitStop(Option.isSome(onlyFans) ? onlyFans.value.stop : Effect.void);
     const fansly = HashMap.get(owners, "fansly");
-    if (Option.isSome(fansly)) yield* fansly.value.stop;
+    yield* awaitStop(Option.isSome(fansly) ? fansly.value.stop : Effect.void);
   });
   const dispose = Effect.fnUntraced(function* () {
     if (disposed) return;
@@ -472,20 +491,19 @@ const make = Effect.fnUntraced(function* () {
     onlyFansProfiles: profile("onlyfans", profiles.onlyFans),
     instagramProfiles: instagramProfiles(),
     start: start(),
+    prepareStop: prepareStop(),
     stop: stop(),
     waitReady,
     persistent: Effect.sync(() => persistentFlag),
     dbPath: Effect.sync(() => dbPathValue),
-    applyConcurrency: Effect.ignore(
-      Effect.flatMap(acquire(), (current) =>
-        caps.configure !== undefined
-          ? caps.configure(current.queue)
-          : Effect.flatMap(settings.get("maxConcurrentDownloads"), (downloads) =>
-              Effect.flatMap(settings.get("maxConcurrentTranscriptions"), (transcriptions) =>
-                applyCaps(current.queue, downloads, transcriptions)
-              )
+    applyConcurrency: Effect.flatMap(acquire(), (current) =>
+      caps.configure !== undefined
+        ? caps.configure(current.queue)
+        : Effect.flatMap(settings.get("maxConcurrentDownloads"), (downloads) =>
+            Effect.flatMap(settings.get("maxConcurrentTranscriptions"), (transcriptions) =>
+              applyCaps(current.queue, downloads, transcriptions).pipe(Effect.ignore)
             )
-      )
+          )
     ),
     stopProfileMappings: stopProfileMappings(),
     dispose: Effect.uninterruptible(dispose()),

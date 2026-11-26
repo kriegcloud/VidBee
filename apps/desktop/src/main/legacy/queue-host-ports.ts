@@ -32,7 +32,7 @@ const sync = <A>(operation: string, action: () => A) =>
       MainFailure.make({
         operation,
         original,
-        legacyMessage: original instanceof Error ? original.message : String(original)
+        legacyMessage: 'queue host operation failed'
       })
   })
 
@@ -135,15 +135,17 @@ export const queueExecutorRouter = (
                 Effect.tryPromise({
                   try: () => run.cancel(timeout),
                   catch: (original) =>
-                    HostFailure.make({ original, legacyMessage: String(original) })
+                    HostFailure.make({ original, legacyMessage: 'queue host operation failed' })
                 }),
               pause: Effect.tryPromise({
                 try: () => run.pause(),
-                catch: (original) => HostFailure.make({ original, legacyMessage: String(original) })
+                catch: (original) =>
+                  HostFailure.make({ original, legacyMessage: 'queue host operation failed' })
               })
             }
           },
-          catch: (original) => HostFailure.make({ original, legacyMessage: String(original) })
+          catch: (original) =>
+            HostFailure.make({ original, legacyMessage: 'queue host operation failed' })
         })
     })
   return Layer.mergeAll(

@@ -1,10 +1,16 @@
 import { execFileSync, spawn } from 'node:child_process'
 import { once } from 'node:events'
-import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { runInThisContext } from 'node:vm'
 import { expect, test } from '@effect/vitest'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
+import { vi } from 'vitest'
+import * as BetterDriver from '../../../packages/db/src/BetterSqlite.driver.ts'
+
+vi.mock('effect/ManagedRuntime', { spy: true })
+
 import { releaseHandle, runtimeForHandle } from '@vidbee/db/legacy'
 import { TASK_QUEUE_DDL_V1 } from '@vidbee/db/task-queue'
 import { OutputProbe } from '@vidbee/task-queue/OutputProbe.service'
@@ -35,10 +41,14 @@ import {
 const scratch = resolve('.cache/9.1-I1')
 mkdirSync(scratch, { recursive: true })
 let serial = 0
-const base = async () => {
+const base = async (all = false) => {
   const outfile = resolve(scratch, `base-${serial++}.mjs`)
   await build({
-    entryPoints: ['packages/task-queue-legacy/src/api/index.ts'],
+    entryPoints: [
+      all
+        ? 'packages/task-queue-legacy/src/index.ts'
+        : 'packages/task-queue-legacy/src/api/index.ts'
+    ],
     outfile,
     bundle: true,
     platform: 'node',
@@ -81,7 +91,23 @@ const base = async () => {
       }
     ]
   })
-  return (await import(outfile)).TaskQueueAPI
+  const loaded = await import(outfile)
+  return all ? loaded : loaded.TaskQueueAPI
+}
+
+const expectExited = async (pid) => {
+  let state = null
+  for (let attempt = 0; attempt < 100; attempt++) {
+    state = null
+    try {
+      state = readFileSync(`/proc/${pid}/stat`, 'utf8').split(') ')[1].split(' ')[0]
+    } catch {}
+    if (state === null || state === 'Z') {
+      return
+    }
+    await new Promise((resolve) => setTimeout(resolve, 10))
+  }
+  expect(state === null || state === 'Z').toBe(true)
 }
 
 const tick = () => new Promise((resolve) => setImmediate(resolve))
@@ -125,6 +151,7 @@ const fixture = (overrides = {}) => {
     published = [],
     counts = []
   const sqlite = new Database(':memory:')
+  sqlite.function('strftime', { varargs: true }, () => '1')
   const admission = new LegacyAdmission()
   const objects = {
     settings: {
@@ -465,6 +492,9 @@ test('git-loaded recovery matches all task rows and events for dead and reused p
         const f = fixture()
         const persist = new SqlitePersistAdapter({ db: f.sqlite, ownsConnection: false })
         f.sqlite.exec(TASK_QUEUE_DDL_V1)
+        expect(f.sqlite.prepare("SELECT strftime('%s','now') AS clock").get()).toEqual({
+          clock: '1'
+        })
         const task = {
           ...row('recover'),
           pid,
@@ -522,15 +552,31 @@ test('verified alive identity recovers through TERM then KILL and preserves base
   const Base = await base()
   const child = spawn(
     process.execPath,
-    ['-e', 'process.on("SIGTERM",()=>{});console.log("ready");setInterval(()=>{},1000)'],
+    [
+      '-e',
+      `const {spawn}=require('node:child_process');
+      const child=spawn(process.execPath,['-e','process.on("SIGTERM",()=>{});console.log("ready");setInterval(()=>{},1000)']);
+      process.on('SIGTERM',()=>{});child.stdout.once('data',()=>console.log(child.pid));setInterval(()=>{},1000)`
+    ],
     { detached: true, stdio: ['ignore', 'pipe', 'inherit'] }
   )
+  const exited = once(child, 'exit')
   const fixtures = []
   try {
-    await once(child.stdout, 'data')
+    const [ready] = await once(child.stdout, 'data')
+    const grandchild = Number(ready.toString().trim())
+    let killRequests = 0
     const kill = (pid, signal) => {
       if (signal === 'SIGTERM') {
         killProcessTree(pid, signal)
+      } else {
+        // Both owners must observe the same live PID before either real KILL can remove it.
+        // Release both OS requests at the second KILL boundary, within this end-to-end run.
+        killRequests++
+        if (killRequests === 2) {
+          killProcessTree(pid, signal)
+          killProcessTree(pid, signal)
+        }
       }
     }
     const prepare = async (strict) => {
@@ -578,7 +624,11 @@ test('verified alive identity recovers through TERM then KILL and preserves base
     const old = await prepare(false),
       current = await prepare(true)
     await Promise.all([old.q.start(), current.q.start()])
+    await exited
     await settle()
+    expect(killRequests).toBe(2)
+    expect(isPidAlive(child.pid)).toBe(false)
+    await expectExited(grandchild)
     expect(await current.report()).toEqual(await old.report())
     expect((await current.report()).events.some((event) => event.type === 'orphan-killed')).toBe(
       true
@@ -609,7 +659,12 @@ test('composition preserves original getters, router count and lifecycle supplie
       calls.push('fansly-stop')
     }
   }
-  const instagram = { marker: 'original' }
+  const instagram = {
+    marker: 'original',
+    stop: async () => {
+      calls.push('instagram-stop')
+    }
+  }
   let routers = 0
   const nativeInstagram = {
     stop: Effect.sync(() => {
@@ -677,7 +732,7 @@ test('composition preserves original getters, router count and lifecycle supplie
   }
 })
 
-const baseHost = (objects) => {
+const baseHost = (objects, supplied = {}) => {
   const source = execFileSync(
     'git',
     ['show', 'f28d553c:apps/desktop/src/main/lib/task-queue-host.ts'],
@@ -688,7 +743,8 @@ const baseHost = (objects) => {
   const modules = {
     '../settings.compatibility': { settingsManager: objects.settings },
     electron: { app: objects.paths },
-    '@vidbee/task-queue-legacy/source-admission': { SourceAdmission: LegacyAdmission }
+    '@vidbee/task-queue-legacy/source-admission': { SourceAdmission: LegacyAdmission },
+    ...supplied
   }
   const module = { exports: {} }
   runInThisContext(`(function(require,module,exports){${code}\n})`)(
@@ -725,6 +781,7 @@ test('git-loaded host and supplied settings and paths preserve values, receiver 
 })
 
 test('queue and history use one statement cache and borrowed transactions release before handle close', async () => {
+  const adapter = vi.spyOn(BetterDriver, 'layerFromHandle')
   const f = fixture()
   const prepare = f.sqlite.prepare.bind(f.sqlite)
   const prepared = []
@@ -736,15 +793,32 @@ test('queue and history use one statement cache and borrowed transactions releas
     const q = f.owner.getDesktopTaskQueue()
     const history = runtimeForHandle(f.sqlite)
     const sql = history.runSync(SqlClient.SqlClient)
-    const query = 'SELECT id FROM tasks WHERE id = ?'
+    const query = '\nSELECT 1 AS present FROM tasks WHERE id = ?\n'
     await q.importCompleted({
       id: 'cached',
       input: { kind: 'video', url: 'https://example.org/cached' },
       output: { filePath: '/fixture/cache', size: 1, durationMs: null, sha256: null }
     })
     expect(await q.hasTask('cached')).toBe(true)
-    expect(await history.runPromise(sql.unsafe(query, ['cached']))).toEqual([{ id: 'cached' }])
+    expect(await history.runPromise(sql.unsafe(query, ['cached']))).toEqual([{ present: 1 }])
     expect(prepared.filter((text) => text === query)).toHaveLength(1)
+    expect(adapter.mock.calls.filter(([handle]) => handle === f.sqlite)).toHaveLength(1)
+    let resume
+    const held = history.runPromiseExit(
+      sql.withTransaction(
+        Effect.callback((r) => {
+          resume = r
+        })
+      )
+    )
+    await settle()
+    const blocked = await q.hasTask('cached').then(
+      (value) => ({ value }),
+      (error) => ({ error })
+    )
+    expect(String(blocked.error)).toContain('Database access suspended while holding a permit')
+    resume(Effect.void)
+    await held
     const sentinel = new Error('history rollback')
     const exit = await history.runPromiseExit(
       sql.withTransaction(
@@ -767,6 +841,7 @@ test('queue and history use one statement cache and borrowed transactions releas
     expect(f.sqlite.prepare('SELECT id FROM tasks').all()).toEqual([{ id: 'cached' }])
   } finally {
     await f.close()
+    adapter.mockRestore()
   }
 })
 
@@ -779,13 +854,19 @@ test('cancel crosses the attached executor router and matches git base TERM KILL
       events = []
     const child = spawn(
       process.execPath,
-      ['-e', 'process.on("SIGTERM",()=>{});console.log("ready");setInterval(()=>{},1000)'],
+      [
+        '-e',
+        `const {spawn}=require('node:child_process');
+      const child=spawn(process.execPath,['-e','process.on("SIGTERM",()=>{});console.log("ready");setInterval(()=>{},1000)']);
+      process.on('SIGTERM',()=>{});child.stdout.once('data',()=>console.log(child.pid));setInterval(()=>{},1000)`
+      ],
       { detached: true, stdio: ['ignore', 'pipe', 'inherit'] }
     )
     let host
     let q
     try {
-      await once(child.stdout, 'data')
+      const [ready] = await once(child.stdout, 'data')
+      const grandchild = Number(ready.toString().trim())
       const raw = {
         run(context, sink) {
           return {
@@ -845,6 +926,7 @@ test('cancel crosses the attached executor router and matches git base TERM KILL
       await settle()
       expect(signals).toEqual(['SIGTERM', 'SIGKILL'])
       expect(isPidAlive(child.pid)).toBe(false)
+      await expectExited(grandchild)
       return { signals, events, rows: q.list(), stats: q.stats() }
     } finally {
       killProcessTree(child.pid, 'SIGKILL')
@@ -1147,4 +1229,1076 @@ test('a cap supplier failure retains the already constructed owner like git base
     await owner.dispose()
     await f.close()
   }
+})
+
+// Constructors are provider boundaries. Proxy construction returns the supplied owner unchanged.
+const constructorFor = (acquire) => new Proxy(class Provider {}, { construct: acquire })
+
+const capture = (action) => {
+  try {
+    return { value: action() }
+  } catch (error) {
+    return { error }
+  }
+}
+const turns = async (action, trace) => {
+  const p = action()
+  p.then(
+    () => trace.push('settled'),
+    (error) => trace.push(['rejected', error])
+  )
+  for (let i = 0; i < 500; i++) {
+    trace.push(i)
+    await Promise.resolve()
+  }
+  await p.catch(() => {})
+  return trace
+}
+const compositionFixture = async (overrides = {}) => {
+  const { makeDesktopQueueHost } = await import('../src/main/legacy/desktop-queue-host.ts')
+  const f = overrides.fixture ?? fixture()
+  const profile = { stop: async () => {} }
+  overrides.configure?.(f.objects)
+  const host = makeDesktopQueueHost({
+    objects: f.objects,
+    admission: f.admission,
+    onlyFans: () => profile,
+    fansly: () => profile,
+    instagram: () => profile,
+    instagramService: (original) => ({
+      stop: Effect.tryPromise({ try: () => original.stop(), catch: (original) => original })
+    }),
+    executor: () => ({ run: () => ({ cancel: async () => {}, pause: async () => {} }) }),
+    publish: (q) => f.published.push(q),
+    clock: () => 1000,
+    random: { next: Effect.succeed(0), uuid: Effect.succeed('attempt') },
+    ...overrides
+  })
+  return {
+    ...f,
+    host,
+    close: async () => {
+      await host.dispose()
+      await f.close()
+    }
+  }
+}
+
+test('F1 synchronous concurrency suppliers and acquisition preserve identity', async () => {
+  const { hostHarness } = await import('./desktop-downloads-characterization/continuation-h.mjs')
+  for (const key of ['maxConcurrentDownloads', 'maxConcurrentTranscriptions']) {
+    for (const acquired of [false, true]) {
+      let broken = false
+      const sentinel = Object.create(null)
+      const get = (k) => {
+        if (broken && k === key) {
+          throw sentinel
+        }
+        return 2
+      }
+      const old = hostHarness(
+        {
+          file: 'apps/desktop/src/main/lib/task-queue-host.ts',
+          apply: () =>
+            execFileSync('git', ['show', 'f28d553c:apps/desktop/src/main/lib/task-queue-host.ts'], {
+              encoding: 'utf8'
+            })
+        },
+        'persistent',
+        get
+      )
+      const f = fixture({ settings: { get } })
+      try {
+        if (acquired) {
+          old.api.getDesktopTaskQueue()
+          f.owner.getDesktopTaskQueue()
+        }
+        broken = true
+        expect(capture(() => old.api.applyDesktopQueueConcurrency()).error).toBe(sentinel)
+        expect(capture(() => f.owner.applyDesktopQueueConcurrency()).error).toBe(sentinel)
+      } finally {
+        await f.close()
+      }
+    }
+  }
+})
+
+test('F2 every supplier retains hostile thrown values without reading them', async () => {
+  const hostile = Object.create(null)
+  for (const key of ['message', '_tag', 'legacyMessage', 'original', 'cause', 'toString']) {
+    Object.defineProperty(hostile, key, {
+      get() {
+        throw new Error(`read ${key}`)
+      }
+    })
+  }
+  const coercion = {
+    toString() {
+      throw new Error('toString')
+    },
+    [Symbol.toPrimitive]() {
+      throw new Error('primitive')
+    }
+  }
+  for (const sentinel of [Object.create(null), hostile, coercion, Symbol('failure'), undefined]) {
+    for (const boundary of [
+      'settings',
+      'paths',
+      'database',
+      'merge',
+      'info',
+      'warn',
+      'lifecycle'
+    ]) {
+      const fail = () => {
+        throw sentinel
+      }
+      const f = await compositionFixture({
+        configure: (objects) => {
+          if (boundary === 'settings') {
+            objects.settings.get = fail
+          }
+          if (boundary === 'paths') {
+            objects.settings.get = () => undefined
+            objects.paths.getPath = fail
+          }
+          if (boundary === 'database') {
+            objects.database = fail
+            objects.logger.warn = (_message, error) => {
+              expect(error).toBe(sentinel)
+              throw error
+            }
+          }
+          if (boundary === 'merge') {
+            objects.merge = fail
+            objects.logger.warn = (_message, error) => {
+              expect(error).toBe(sentinel)
+              throw error
+            }
+          }
+          if (boundary === 'info') {
+            objects.merge = () => ({ merged: true, tasksCopied: 1 })
+            objects.logger.info = fail
+            objects.logger.warn = (_message, error) => {
+              expect(error).toBe(sentinel)
+              throw error
+            }
+          }
+          if (boundary === 'warn') {
+            objects.database = () => {
+              throw new Error('db')
+            }
+            objects.logger.warn = fail
+          }
+          if (boundary === 'lifecycle') {
+            objects.stopAutoTranscription = fail
+          }
+        }
+      })
+      try {
+        if (boundary === 'lifecycle') {
+          await f.host.startDesktopTaskQueue()
+        }
+        const operation =
+          boundary === 'lifecycle'
+            ? () => f.host.stopDesktopTaskQueue()
+            : () =>
+                boundary === 'settings' || boundary === 'paths'
+                  ? f.host.resolveDesktopDownloadDir()
+                  : f.host.getDesktopTaskQueue()
+        if (boundary === 'lifecycle') {
+          const result = await operation().then(
+            () => ({ success: true }),
+            (error) => ({ error })
+          )
+          expect('error' in result).toBe(true)
+          expect(result.error).toBe(sentinel)
+        } else {
+          const result = capture(operation)
+          expect('error' in result).toBe(true)
+          expect(result.error).toBe(sentinel)
+        }
+      } finally {
+        await f.close()
+      }
+    }
+    for (const key of ['onlyFans', 'fansly', 'instagram', 'executor', 'publish']) {
+      const f = await compositionFixture({
+        [key]: () => {
+          throw sentinel
+        }
+      })
+      try {
+        const op =
+          key === 'onlyFans'
+            ? () => f.host.getDesktopOnlyFansProfiles()
+            : key === 'fansly'
+              ? () => f.host.getDesktopFanslyProfiles()
+              : key === 'instagram'
+                ? () => f.host.getDesktopInstagramProfileInspector()
+                : () => f.host.getDesktopTaskQueue()
+        const result = capture(op)
+        expect('error' in result).toBe(true)
+        expect(result.error).toBe(sentinel)
+      } finally {
+        await f.close()
+      }
+    }
+  }
+})
+
+test('F3 complete profile teardown turns match git base for optional and failing managers', async () => {
+  for (const mask of [0, 1, 2, 3, 4, 7]) {
+    for (const failure of [-1, 0, 1, 2]) {
+      for (const mode of ['promise', 'thenable', 'throw']) {
+        const sentinel = Object.create(null)
+        const run = async (strict) => {
+          const trace = []
+          const profiles = ['instagram', 'onlyfans', 'fansly'].map((name, index) => ({
+            stop() {
+              trace.push(['stop', name, this === profiles[index]])
+              if (failure === index && mode === 'throw') {
+                throw sentinel
+              }
+              if (mode === 'thenable') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve, reject) {
+                    trace.push(['then', name])
+                    if (failure === index) {
+                      reject(sentinel)
+                    } else {
+                      resolve()
+                    }
+                  }
+                })
+              }
+              return failure === index ? Promise.reject(sentinel) : Promise.resolve()
+            }
+          }))
+          const f = await compositionFixture({
+            onlyFans: () => profiles[1],
+            fansly: () => profiles[2],
+            instagram: () => profiles[0]
+          })
+          const old = baseHost(f.objects, {
+            '@vidbee/browser-capture-legacy/onlyfans-profile': {
+              OnlyFansProfiles: constructorFor(() => profiles[1])
+            },
+            '@vidbee/browser-capture-legacy/fansly-profile': {
+              FanslyProfiles: constructorFor(() => profiles[2])
+            },
+            '@vidbee/downloader-core-legacy': {
+              InstagramProfileInspector: constructorFor(() => profiles[0])
+            }
+          })
+          const host = strict ? f.host : old
+          try {
+            if ([1, 3, 7].includes(mask)) {
+              host.getDesktopInstagramProfileInspector()
+            }
+            if ([2, 3, 7].includes(mask)) {
+              host.getDesktopOnlyFansProfiles()
+            }
+            if ([4, 7].includes(mask)) {
+              host.getDesktopFanslyProfiles()
+            }
+            return await turns(() => host.stopDesktopInstagramProfileMappings(), trace)
+          } finally {
+            await f.close()
+          }
+        }
+        expect(await run(true)).toEqual(await run(false))
+      }
+    }
+  }
+}, 30_000)
+
+test('F4 waiting AbortError preserves reason and pre-abort throws the original reason', async () => {
+  for (const reason of [{ reason: true }, new Error('abort'), undefined, 'primitive', 3]) {
+    const f = fixture(),
+      old = baseHost(f.objects)
+    try {
+      for (const pre of [false, true]) {
+        const ac = new AbortController(),
+          bc = new AbortController()
+        if (pre) {
+          ac.abort(reason)
+          bc.abort(reason)
+        }
+        const expected = old.waitForDesktopTaskQueueReady(ac.signal).catch((error) => error)
+        const actual = f.owner.waitForDesktopTaskQueueReady(bc.signal).catch((error) => error)
+        if (!pre) {
+          ac.abort(reason)
+          bc.abort(reason)
+        }
+        const a = await actual,
+          b = await expected
+        if (pre) {
+          expect(a).toBe(bc.signal.reason)
+          expect(b).toBe(ac.signal.reason)
+        } else {
+          expect(a.cause).toBe(bc.signal.reason)
+          expect(b.cause).toBe(ac.signal.reason)
+          expect(Object.getOwnPropertyDescriptor(a, 'cause').enumerable).toBe(
+            Object.getOwnPropertyDescriptor(b, 'cause').enumerable
+          )
+          expect([a.name, a.code, a.message]).toEqual([b.name, b.code, b.message])
+        }
+      }
+    } finally {
+      await f.close()
+    }
+  }
+})
+
+const frozenCapabilities = async () => {
+  const outfile = resolve(scratch, `host-capabilities-${serial++}.mjs`)
+  const nativeRequire = createRequire(import.meta.url)
+  await build({
+    stdin: {
+      contents: `export { restoreInstagramProfileGroupCaps } from './packages/downloader-core-legacy/src/instagram-enqueue.ts';
+      export { restoreSocialMediaGroupCaps } from './packages/downloader-core-legacy/src/social-media-service.ts';
+      export { restoreBrowserCaptureGroupCap } from './packages/downloader-core-legacy/src/playlist-plan.ts';
+      export { applyTranscriptionConcurrency } from './packages/transcription-legacy/src/concurrency.ts';
+      export { startDownloadPowerSaveGuard } from './apps/desktop/src/main/lib/download-power-save.ts';`,
+      resolveDir: process.cwd()
+    },
+    outfile,
+    bundle: true,
+    platform: 'node',
+    format: 'esm',
+    packages: 'external',
+    plugins: [
+      {
+        name: 'git-host-capabilities',
+        setup(builder) {
+          builder.onResolve({ filter: /^@vidbee\// }, (args) => ({
+            path: nativeRequire.resolve(args.path)
+          }))
+          builder.onLoad({ filter: /\/(packages|apps)\/.*\.ts$/ }, (args) => ({
+            contents: execFileSync(
+              'git',
+              ['show', `f28d553c:${args.path.slice(process.cwd().length + 1)}`],
+              { encoding: 'utf8' }
+            ),
+            loader: 'ts'
+          }))
+        }
+      }
+    ]
+  })
+  return import(outfile)
+}
+
+const fullHostPair = async (strict, capabilities, Base, configure = () => {}) => {
+  const trace = []
+  const f = fixture()
+  const profiles = Object.fromEntries(
+    ['onlyfans', 'fansly', 'instagram'].map((name) => [
+      name,
+      {
+        stop: async () => {
+          trace.push(['profile-stop', name])
+        }
+      }
+    ])
+  )
+  const provider = (name) => {
+    f.objects.paths.getPath('userData')
+    trace.push(['profile', name])
+    return profiles[name]
+  }
+  const raw = {
+    run: (context, sink) => ({
+      cancel: async () => {
+        sink.onFinish({
+          ...context,
+          closedAt: 1001,
+          stdoutTail: '',
+          stderrTail: '',
+          result: { type: 'cancelled' }
+        })
+      },
+      pause: async () => {}
+    })
+  }
+  f.objects.settings.get = (key) => {
+    trace.push(['get', key])
+    return key === 'downloadPath' ? '/fixture/out' : 3
+  }
+  f.objects.paths.getPath = (key) => {
+    trace.push(['path', key])
+    return `/fixture/${key}`
+  }
+  f.objects.logger.info = function (...args) {
+    trace.push(['info', this === f.objects.logger, args])
+  }
+  f.objects.logger.warn = function (...args) {
+    trace.push(['warn', this === f.objects.logger, args])
+  }
+  f.objects.stopAutoTranscription = () => trace.push(['auto-stop'])
+  const published = []
+  configure(f, trace)
+  let host
+  if (strict) {
+    const merge = f.objects.merge
+    f.objects.merge = (sqlite) => {
+      f.objects.paths.getPath('userData')
+      return merge(sqlite)
+    }
+    const { makeDesktopQueueHost } = await import('../src/main/legacy/desktop-queue-host.ts')
+    host = makeDesktopQueueHost({
+      objects: f.objects,
+      admission: f.admission,
+      onlyFans: () => provider('onlyfans'),
+      fansly: () => provider('fansly'),
+      instagram: () => provider('instagram'),
+      instagramService: (original) => ({
+        stop: Effect.tryPromise({ try: () => original.stop(), catch: (original) => original })
+      }),
+      executor: () => {
+        host.resolveDesktopDownloadDir()
+        host.resolveDesktopDownloadDir()
+        host.resolveDesktopDownloadDir()
+        host.getDesktopOnlyFansProfiles()
+        host.getDesktopFanslyProfiles()
+        f.objects.paths.getPath('userData')
+        return raw
+      },
+      publish: (q) => published.push(q),
+      clock: () => 1000,
+      random: { next: Effect.succeed(0), uuid: Effect.succeed('attempt') }
+    })
+  } else {
+    class EmptyExecutor {}
+    host = baseHost(f.objects, {
+      electron: { app: f.objects.paths, powerSaveBlocker: f.objects.blocker },
+      '../utils/logger': { scopedLoggers: { engine: f.objects.logger } },
+      './database': { getDatabaseConnection: f.objects.database },
+      './queue-ref': { setDesktopTaskQueueRef: (q) => published.push(q) },
+      '@vidbee/db/legacy/task-queue': { TASK_QUEUE_DDL_V1 },
+      '@vidbee/db/legacy/transcripts': {
+        TRANSCRIPT_DDL_V1: (await import('@vidbee/db/transcripts')).TRANSCRIPT_DDL_V1
+      },
+      '@vidbee/task-queue-legacy': {
+        MemoryPersistAdapter,
+        SqlitePersistAdapter,
+        TaskQueueAPI: class extends Base {
+          constructor(options) {
+            super({ ...options, clock: () => 1000, rng: () => 0 })
+          }
+        },
+        ExecutorRouter: constructorFor(() => raw)
+      },
+      '@vidbee/browser-capture-legacy': {
+        BrowserCaptureExecutor: EmptyExecutor,
+        DrmFallbackExecutor: EmptyExecutor
+      },
+      '@vidbee/browser-capture-legacy/onlyfans-profile': {
+        OnlyFansBrowserExecutor: EmptyExecutor,
+        OnlyFansProfiles: constructorFor(() => {
+          trace.push(['profile', 'onlyfans'])
+          return profiles.onlyfans
+        })
+      },
+      '@vidbee/browser-capture-legacy/fansly-profile': {
+        FanslyProfiles: constructorFor(() => {
+          trace.push(['profile', 'fansly'])
+          return profiles.fansly
+        })
+      },
+      '@vidbee/downloader-core-legacy': {
+        ...capabilities,
+        YtDlpExecutor: EmptyExecutor,
+        GalleryDlExecutor: EmptyExecutor,
+        HostRoutingExecutor: EmptyExecutor,
+        InstagramProfileInspector: constructorFor(() => {
+          trace.push(['profile', 'instagram'])
+          return profiles.instagram
+        })
+      },
+      '@vidbee/downloader-core-legacy/social-media-service': capabilities,
+      '@vidbee/transcription-legacy': {
+        ...capabilities,
+        mergeLegacyTaskQueueDb: () => f.objects.merge(f.sqlite),
+        nodeBinaryName: () => 'node',
+        resolveBundledNodePath: () => '/fixture/node',
+        TranscriptionExecutor: EmptyExecutor
+      },
+      './bundled-resources-path': { resolveBundledResourcesPath: () => '/fixture/resources' },
+      './transcript-host': {
+        getTranscriptStore: () => ({}),
+        getModelManager: () => ({ modelsDir: '/fixture/models' }),
+        resolveTranscriptionWorkerScript: () => '/fixture/worker',
+        resolveTranscriptionBackend: () => 'local',
+        stopAutoTranscription: () => f.objects.stopAutoTranscription()
+      },
+      './media-transform-executor': { MediaTransformExecutor: EmptyExecutor },
+      './subtitle-download-executor': { SubtitleDownloadExecutor: EmptyExecutor },
+      './asr-model-executor': { AsrModelExecutor: EmptyExecutor },
+      './download-power-save': capabilities
+    })
+  }
+  return {
+    ...f,
+    host,
+    trace,
+    profiles,
+    published,
+    close: async () => {
+      await host.stopDesktopTaskQueue().catch(() => {})
+      await host.dispose?.()
+      await f.close()
+    }
+  }
+}
+
+test('F5 complete host acquisition start retry stop caps and getter traces match git base', async () => {
+  const capabilities = await frozenCapabilities(),
+    Base = await base()
+  for (const failLoad of [false, true]) {
+    const run = async (strict) => {
+      const f = await fullHostPair(strict, capabilities, Base)
+      try {
+        const h = f.host
+        f.trace.push(['initial', h.isDesktopTaskQueuePersistent(), h.getDesktopTaskQueueDbPath()])
+        const q = h.getDesktopTaskQueue()
+        expect(h.getDesktopTaskQueue()).toBe(q)
+        expect(f.published).toEqual([q])
+        expect(h.getDesktopOnlyFansProfiles()).toBe(f.profiles.onlyfans)
+        expect(h.getDesktopFanslyProfiles()).toBe(f.profiles.fansly)
+        expect(h.getDesktopInstagramProfileInspector()).toBe(f.profiles.instagram)
+        f.trace.push([
+          'getters',
+          h.isDesktopTaskQueuePersistent(),
+          h.getDesktopTaskQueueDbPath(),
+          h.resolveDesktopDownloadDir()
+        ])
+        h.applyDesktopQueueConcurrency()
+        for (const name of ['setMaxPerGroup']) {
+          const method = q[name]
+          q[name] = function (...args) {
+            f.trace.push(['cap', ...args])
+            return method.apply(this, args)
+          }
+        }
+        const prepare = f.sqlite.prepare.bind(f.sqlite)
+        const failure = new Error('load')
+        let broken = failLoad
+        f.sqlite.prepare = (sql) => {
+          if (broken && sql.includes('SELECT tasks.*')) {
+            throw failure
+          }
+          return prepare(sql)
+        }
+        await turns(() => h.startDesktopTaskQueue(), f.trace)
+        broken = false
+        await turns(() => h.startDesktopTaskQueue(), f.trace)
+        await turns(() => h.stopDesktopTaskQueue(), f.trace)
+        expect(h.getDesktopTaskQueue()).toBe(q)
+        await turns(() => h.stopDesktopInstagramProfileMappings(), f.trace)
+        return f.trace
+      } finally {
+        await f.close()
+      }
+    }
+    const actual = await run(true),
+      expected = await run(false)
+    writeFileSync(
+      resolve(scratch, 'host-traces.txt'),
+      (await import('node:util')).inspect({ actual, expected }, { depth: 10, maxArrayLength: null })
+    )
+    expect(actual).toEqual(expected)
+  }
+}, 30_000)
+
+test('F5 runtime is lazy and warms once across all host consumers', async () => {
+  const make = vi.mocked(ManagedRuntime.make)
+  const original = fixture()
+  make.mockClear()
+  const f = await compositionFixture({ fixture: original })
+  try {
+    expect(make.mock.calls).toHaveLength(0)
+    f.host.isDesktopTaskQueuePersistent()
+    f.host.getDesktopTaskQueueDbPath()
+    expect(make.mock.calls).toHaveLength(0)
+    f.host.resolveDesktopDownloadDir()
+    const warmed = make.mock.calls.length
+    expect(warmed).toBe(1)
+    const q = f.host.getDesktopTaskQueue()
+    const acquired = make.mock.calls.length
+    expect(acquired).toBe(2) // queue host, and the database owner's borrowed client
+    f.host.getDesktopOnlyFansProfiles()
+    f.host.getDesktopFanslyProfiles()
+    expect(f.host.getDesktopTaskQueue()).toBe(q)
+    await f.host.startDesktopTaskQueue()
+    await f.host.stopDesktopTaskQueue()
+    expect(make.mock.calls).toHaveLength(acquired)
+  } finally {
+    await f.close()
+    make.mockClear()
+  }
+})
+
+test('F5 pragma order retains the one swallowed boundary under every pragma failure', async () => {
+  const FrozenAdapter = (await base(true)).SqlitePersistAdapter
+  for (const failed of [-1, 0, 1, 2]) {
+    const run = async (strict) => {
+      const trace = [],
+        f = fixture()
+      const pragma = f.sqlite.pragma.bind(f.sqlite)
+      f.sqlite.pragma = (value) => {
+        trace.push(value)
+        if (trace.length - 1 === failed) {
+          throw Object.create(null)
+        }
+        return pragma(value)
+      }
+      try {
+        if (strict) {
+          f.owner.getDesktopTaskQueue()
+        } else {
+          f.sqlite.exec(TASK_QUEUE_DDL_V1)
+          const adapter = new FrozenAdapter({ db: f.sqlite, ownsConnection: false })
+          expect(adapter.loadAllTasks).toBeTypeOf('function')
+        }
+        expect(f.sqlite.open).toBe(true)
+        return trace
+      } finally {
+        await f.close()
+      }
+    }
+    expect(await run(true)).toEqual(await run(false))
+  }
+})
+
+test('F5 warning forwards full arguments receiver and original acquisition error', async () => {
+  const capabilities = await frozenCapabilities(),
+    Base = await base()
+  const sentinel = Object.create(null)
+  const run = async (strict) => {
+    const f = await fullHostPair(strict, capabilities, Base, (f) => {
+      f.objects.database = () => {
+        throw sentinel
+      }
+    })
+    try {
+      f.host.getDesktopTaskQueue()
+      expect(f.trace.find((e) => e[0] === 'warn')[2][1]).toBe(sentinel)
+      return f.trace
+    } finally {
+      await f.close()
+    }
+  }
+  expect(await run(true)).toEqual(await run(false))
+})
+
+test('F5 conversion cap admits one held conversion and releases in base order', async () => {
+  const Base = await base(),
+    capabilities = await frozenCapabilities()
+  const run = async (strict) => {
+    const f = await fullHostPair(strict, capabilities, Base)
+    const calls = []
+    try {
+      const q = f.host.getDesktopTaskQueue()
+      await q.start()
+      // The conversion executor is an external provider; hold both attempts until cancellation.
+      const starts = []
+      const subscription = q.on('transition', (e) => {
+        calls.push([e.taskId, e.to])
+        if (e.to === 'running') {
+          starts.push(e.taskId)
+        }
+      })
+      await q.add({
+        id: 'one',
+        kind: 'conversion',
+        groupKey: 'conversion',
+        input: { kind: 'conversion', url: '/fixture/one' }
+      })
+      await q.add({
+        id: 'two',
+        kind: 'conversion',
+        groupKey: 'conversion',
+        input: { kind: 'conversion', url: '/fixture/two' }
+      })
+      await settle()
+      expect(starts).toEqual(['one'])
+      await q.cancel('one')
+      await settle()
+      expect(starts).toEqual(['one', 'two'])
+      subscription()
+      return { calls, rows: q.list() }
+    } finally {
+      await f.close()
+    }
+  }
+  expect(await run(true)).toEqual(await run(false))
+})
+
+test('F5 default timer policy arms unreferenced 15000ms idle timer and cancels it on stop', async () => {
+  const Base = await base(),
+    capabilities = await frozenCapabilities()
+  const run = async (strict) => {
+    const armed = [],
+      cancelled = []
+    const realSet = globalThis.setTimeout,
+      realClear = globalThis.clearTimeout
+    globalThis.setTimeout = (callback, delay, ...args) => {
+      const timer = realSet(callback, delay, ...args)
+      if (delay === 15_000 || delay === 30_000) {
+        const item = { delay, unref: false }
+        armed.push(item)
+        const unref = timer.unref.bind(timer)
+        timer.unref = () => {
+          item.unref = true
+          return unref()
+        }
+        timer.__idleObservation = item
+      }
+      return timer
+    }
+    globalThis.clearTimeout = (timer) => {
+      if (timer?.__idleObservation) {
+        cancelled.push(timer.__idleObservation)
+      }
+      return realClear(timer)
+    }
+    const f = await fullHostPair(strict, capabilities, Base)
+    try {
+      await f.host.startDesktopTaskQueue()
+      await f.host.stopDesktopTaskQueue()
+      expect(armed).toEqual([{ delay: 15_000, unref: true }])
+      expect(cancelled).toEqual(armed)
+      return { armed, cancelled }
+    } finally {
+      await f.close()
+      globalThis.setTimeout = realSet
+      globalThis.clearTimeout = realClear
+    }
+  }
+  expect(await run(true)).toEqual(await run(false))
+})
+
+test('F1 every cap call keeps synchronous errors and leaves rejected Promises detached', async () => {
+  const Base = await base(),
+    capabilities = await frozenCapabilities()
+  const sentinel = new Error('cap call')
+  for (const failing of [0, 1, 2, 3, 4]) {
+    for (const detached of [false, true]) {
+      const run = async (strict) => {
+        const f = await fullHostPair(strict, capabilities, Base)
+        const calls = [],
+          adopted = []
+        try {
+          const q = f.host.getDesktopTaskQueue()
+          let position = 0
+          for (const method of [
+            'setMaxPerGroup',
+            'setMaxConcurrency',
+            'setMaxConcurrentDownloads'
+          ]) {
+            q[method] = (...args) => {
+              const index = position++
+              calls.push([method, args])
+              if (index === failing) {
+                if (!detached) {
+                  throw sentinel
+                }
+                const p = Promise.reject(sentinel)
+                Promise.prototype.then.call(p, undefined, () => {})
+                Object.defineProperty(p, 'then', {
+                  value: (...args) => {
+                    adopted.push(index)
+                    return Promise.prototype.then.apply(p, args)
+                  }
+                })
+                return p
+              }
+              return Promise.resolve()
+            }
+          }
+          const outcome = capture(() => f.host.applyDesktopQueueConcurrency())
+          await Promise.resolve()
+          if (detached) {
+            expect(outcome).toEqual({ value: undefined })
+            expect(adopted).toEqual([])
+          } else {
+            expect(outcome.error).toBe(sentinel)
+          }
+          return { outcome, calls, adopted }
+        } finally {
+          await f.close()
+        }
+      }
+      expect(await run(true)).toEqual(await run(false))
+    }
+  }
+})
+
+test('F2 profile rejection and every executor and process boundary keep hostile originals', async () => {
+  const { queueExecutorRouter } = await import('../src/main/legacy/queue-host-ports.ts')
+  const { DesktopQueueRouter } = await import('../src/main/lib/DesktopQueueHost.model.ts')
+  const getters = Object.create(null)
+  for (const key of ['message', '_tag', 'legacyMessage', 'original', 'cause']) {
+    Object.defineProperty(getters, key, {
+      get() {
+        throw new Error(`read ${key}`)
+      }
+    })
+  }
+  const sentinels = [
+    Object.create(null),
+    getters,
+    {
+      toString() {
+        throw new Error('coercion')
+      },
+      [Symbol.toPrimitive]() {
+        throw new Error('primitive')
+      }
+    },
+    Symbol('executor'),
+    undefined
+  ]
+  for (const sentinel of sentinels) {
+    for (const boundary of ['run', 'cancel', 'pause', 'kill']) {
+      const ports = queueExecutorRouter(
+        () => ({
+          run() {
+            if (boundary === 'run') {
+              throw sentinel
+            }
+            return {
+              cancel: () => Promise.reject(sentinel),
+              pause: () => {
+                throw sentinel
+              }
+            }
+          }
+        }),
+        Effect.runSync
+      )
+      const effect = DesktopQueueRouter.use((router) =>
+        Effect.gen(function* () {
+          const executor = yield* router.acquire
+          const execution = yield* executor.run(
+            { taskId: 'task', attemptId: 'attempt', input: { kind: 'video', url: 'x' } },
+            { emit: () => Effect.void }
+          )
+          if (boundary === 'cancel') {
+            yield* execution.cancel(37)
+          }
+          if (boundary === 'pause') {
+            yield* execution.pause
+          }
+        })
+      )
+      const exit =
+        boundary === 'kill'
+          ? await Effect.runPromiseExit(
+              ProcessControl.use((control) => control.kill(1, 'SIGKILL')).pipe(
+                Effect.provide(
+                  queueProcessPorts(undefined, () => {
+                    throw sentinel
+                  })
+                )
+              )
+            )
+          : await Effect.runPromiseExit(effect.pipe(Effect.provide(ports)))
+      expect(Exit.isFailure(exit)).toBe(true)
+      expect(exit.cause.reasons[0].error.original).toBe(sentinel)
+    }
+    for (const name of ['onlyFans', 'fansly', 'instagram']) {
+      const original = { stop: () => Promise.reject(sentinel) }
+      const f = await compositionFixture({ [name]: () => original })
+      try {
+        const getter =
+          name === 'onlyFans'
+            ? 'getDesktopOnlyFansProfiles'
+            : name === 'fansly'
+              ? 'getDesktopFanslyProfiles'
+              : 'getDesktopInstagramProfileInspector'
+        f.host[getter]()
+        const result = await f.host.stopDesktopInstagramProfileMappings().then(
+          () => ({ success: true }),
+          (error) => ({ error })
+        )
+        expect('error' in result).toBe(true)
+        expect(result.error).toBe(sentinel)
+      } finally {
+        await f.close()
+      }
+    }
+  }
+})
+
+test('F5 host acquisition retry and lifecycle and logger failures preserve complete traces', async () => {
+  const Base = await base(),
+    capabilities = await frozenCapabilities()
+  const sentinel = Object.create(null)
+  for (const boundary of ['acquire', 'info', 'fallback-info', 'stop']) {
+    const run = async (strict) => {
+      let broken = true
+      const f = await fullHostPair(strict, capabilities, Base, (f, trace) => {
+        const get = f.objects.settings.get
+        f.objects.settings.get = (key) => {
+          if (broken && boundary === 'acquire' && key === 'maxConcurrentDownloads') {
+            throw sentinel
+          }
+          return get(key)
+        }
+        const info = f.objects.logger.info
+        f.objects.logger.info = function (...args) {
+          if (boundary === 'info' || boundary === 'fallback-info') {
+            trace.push(['info-attempt', args])
+            if (args[0].includes('persisted tasks') || boundary === 'fallback-info') {
+              throw sentinel
+            }
+          }
+          return info.apply(this, args)
+        }
+        f.objects.stopAutoTranscription = () => {
+          trace.push(['auto-stop'])
+          if (boundary === 'stop') {
+            throw sentinel
+          }
+        }
+      })
+      try {
+        await turns(() => f.host.startDesktopTaskQueue(), f.trace)
+        broken = false
+        if (boundary === 'acquire') {
+          await turns(() => f.host.startDesktopTaskQueue(), f.trace)
+        }
+        await turns(() => f.host.stopDesktopTaskQueue(), f.trace)
+        return f.trace
+      } finally {
+        await f.close()
+      }
+    }
+    expect(await run(true)).toEqual(await run(false))
+  }
+})
+
+test('F6 SQLite clock is fixed at I/O for complete progress rows on both owners', async () => {
+  const FrozenAdapter = (await base(true)).SqlitePersistAdapter
+  const run = async (strict) => {
+    const f = fixture()
+    f.sqlite.exec(TASK_QUEUE_DDL_V1)
+    const legacy = new FrozenAdapter({ db: f.sqlite, ownsConnection: false })
+    try {
+      await legacy.insertTask(row('clock'))
+      const progress = { ...row('clock').progress, ticks: 2 }
+      if (strict) {
+        await Effect.runPromise(
+          TaskPersistence.use((p) => p.upsertProgress('clock', progress)).pipe(
+            Effect.provide(persistenceForHandle(f.sqlite))
+          )
+        )
+      } else {
+        await legacy.upsertProgress('clock', progress)
+      }
+      const rows = await legacy.loadAllTasks()
+      expect(rows[0].updatedAt).toBe(1000)
+      return rows
+    } finally {
+      await f.close()
+    }
+  }
+  expect(await run(true)).toEqual(await run(false))
+})
+
+test('F5 acquisition callbacks and startup logger reenter the same published owner', async () => {
+  const Base = await base(),
+    capabilities = await frozenCapabilities()
+  const run = async (strict) => {
+    let host, queue, starting, reentered
+    let reads = 0
+    const f = await fullHostPair(strict, capabilities, Base, (f, trace) => {
+      const get = f.objects.settings.get
+      f.objects.settings.get = (key) => {
+        const value = get(key)
+        if (key === 'maxConcurrentDownloads' && ++reads === 2) {
+          reentered = host.getDesktopTaskQueue()
+          trace.push([
+            'cap-reentry',
+            host.isDesktopTaskQueuePersistent(),
+            host.getDesktopTaskQueueDbPath()
+          ])
+        }
+        return value
+      }
+      const info = f.objects.logger.info
+      f.objects.logger.info = function (...args) {
+        trace.push([
+          'start-reentry',
+          host.getDesktopTaskQueue() === queue,
+          host.startDesktopTaskQueue() === starting
+        ])
+        return info.apply(this, args)
+      }
+    })
+    host = f.host
+    try {
+      queue = host.getDesktopTaskQueue()
+      expect(reentered).toBe(queue)
+      starting = host.startDesktopTaskQueue()
+      await turns(() => starting, f.trace)
+      await turns(() => host.stopDesktopTaskQueue(), f.trace)
+      expect(f.published).toEqual([queue])
+      return f.trace
+    } finally {
+      await f.close()
+    }
+  }
+  expect(await run(true)).toEqual(await run(false))
+})
+
+test('F2 all synchronous getter failures match the git host by identity', async () => {
+  const sentinel = Object.create(null)
+  const fail = () => {
+    throw sentinel
+  }
+  for (const name of [
+    'getDesktopOnlyFansProfiles',
+    'getDesktopFanslyProfiles',
+    'getDesktopInstagramProfileInspector',
+    'resolveDesktopDownloadDir'
+  ]) {
+    const f = await compositionFixture({
+      onlyFans: fail,
+      fansly: fail,
+      instagram: fail,
+      configure: (objects) => {
+        objects.settings.get = fail
+      }
+    })
+    const old = baseHost(f.objects, {
+      '@vidbee/browser-capture-legacy/onlyfans-profile': { OnlyFansProfiles: constructorFor(fail) },
+      '@vidbee/browser-capture-legacy/fansly-profile': { FanslyProfiles: constructorFor(fail) },
+      '@vidbee/downloader-core-legacy': { InstagramProfileInspector: constructorFor(fail) }
+    })
+    try {
+      expect(capture(() => old[name]()).error).toBe(sentinel)
+      expect(capture(() => f.host[name]()).error).toBe(sentinel)
+    } finally {
+      await f.close()
+    }
+  }
+})
+
+test('F3 low-level compatibility host retains all three absent profile awaits', async () => {
+  const run = async (strict) => {
+    const f = fixture()
+    try {
+      return await turns(
+        () => (strict ? f.owner : baseHost(f.objects)).stopDesktopInstagramProfileMappings(),
+        []
+      )
+    } finally {
+      await f.close()
+    }
+  }
+  expect(await run(true)).toEqual(await run(false))
 })

@@ -13,7 +13,7 @@ import { queueExecutorRouter, queueHostPorts } from './queue-host-ports.js'
 export interface DesktopQueueComposition<
   OnlyFans extends { stop(): Promise<void> },
   Fansly extends { stop(): Promise<void> },
-  Instagram
+  Instagram extends { stop(): Promise<void> }
 > {
   readonly objects: Omit<QueueHostObjects, 'profiles' | 'admission'>
   readonly instagramService: (owner: Instagram) => InstagramProfileInspector['Service']
@@ -35,7 +35,7 @@ export interface DesktopQueueComposition<
 export const makeDesktopQueueHost = <
   OnlyFans extends { stop(): Promise<void> },
   Fansly extends { stop(): Promise<void> },
-  Instagram
+  Instagram extends { stop(): Promise<void> }
 >(
   composition: DesktopQueueComposition<OnlyFans, Fansly, Instagram>
 ) => {
@@ -68,22 +68,32 @@ export const makeDesktopQueueHost = <
         MainFailure.make({
           operation: 'profile.stop',
           original,
-          legacyMessage: original instanceof Error ? original.message : String(original)
+          legacyMessage: 'queue host operation failed'
+        })
+    })
+  const profile = <A>(action: () => A) =>
+    Effect.try({
+      try: action,
+      catch: (original) =>
+        MainFailure.make({
+          operation: 'profile.acquire',
+          original,
+          legacyMessage: 'profile acquisition failed'
         })
     })
   const ports = queueHostPorts({
     ...composition.objects,
     admission: composition.admission.state,
     profiles: {
-      onlyFans: Effect.sync(() => {
+      onlyFans: profile(() => {
         const original = getOnlyFans()
         return { stop: stop(() => original.stop()) }
       }),
-      fansly: Effect.sync(() => {
+      fansly: profile(() => {
         const original = getFansly()
         return { stop: stop(() => original.stop()) }
       }),
-      instagram: Effect.sync(() => composition.instagramService(getInstagram()))
+      instagram: profile(() => composition.instagramService(getInstagram()))
     }
   })
   owned = makeQueueHost(
@@ -101,6 +111,12 @@ export const makeDesktopQueueHost = <
   return {
     ...owner,
     sourceAdmission: composition.admission,
+    // Optional chaining still awaits undefined: each old stop has its own suspension.
+    stopDesktopInstagramProfileMappings: async (): Promise<void> => {
+      await instagram?.value.stop()
+      await onlyFans?.stop()
+      await fansly?.stop()
+    },
     getDesktopOnlyFansProfiles: () => {
       owner.getDesktopOnlyFansProfiles()
       return getOnlyFans()

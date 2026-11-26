@@ -40,11 +40,12 @@ export class DesktopQueueHost extends Context.Service<
     readonly onlyFansProfiles: Effect.Effect<DedicatedProfileOwner, MainFailure>;
     readonly instagramProfiles: Effect.Effect<InstagramProfileInspector["Service"], MainFailure>;
     readonly start: Effect.Effect<void, MainFailure>;
+    readonly prepareStop: Effect.Effect<void, MainFailure>;
     readonly stop: Effect.Effect<void, MainFailure>;
     readonly waitReady: (signal: AbortSignal) => Effect.Effect<void, MainFailure>;
     readonly persistent: Effect.Effect<boolean>;
     readonly dbPath: Effect.Effect<string | null>;
-    readonly applyConcurrency: Effect.Effect<void>;
+    readonly applyConcurrency: Effect.Effect<void, MainFailure>;
     readonly stopProfileMappings: Effect.Effect<void, MainFailure>;
     readonly dispose: Effect.Effect<void, MainFailure>;
   }

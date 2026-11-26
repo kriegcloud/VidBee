@@ -1,6 +1,11 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, statSync } from 'node:fs'
 import { runtimeForHandle } from '@vidbee/db/legacy'
+import {
+  restoreBrowserCaptureGroupCap,
+  restoreInstagramProfileGroupCaps
+} from '@vidbee/downloader-core-legacy'
+import { restoreSocialMediaGroupCaps } from '@vidbee/downloader-core-legacy/social-media-service'
 import * as QueueLogger from '@vidbee/logger'
 import { LegacyTiming } from '@vidbee/task-queue/LegacyTiming.service'
 import { OutputProbe } from '@vidbee/task-queue/OutputProbe.service'
@@ -24,7 +29,6 @@ import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Scheduler from 'effect/Scheduler'
-import * as S from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import { borrowedPersistence } from '../lib/DesktopQueueHost.driver.js'
 import { base, liveCaps } from '../lib/DesktopQueueHost.layer.js'
@@ -36,11 +40,21 @@ import {
 import { DesktopQueueHost } from '../lib/DesktopQueueHost.service.js'
 import { MainFailure } from '../lib/MainFailure.errors.js'
 
+const hostSync = <A>(operation: string, action: () => A) =>
+  Effect.try({
+    try: action,
+    catch: (original) =>
+      MainFailure.make({ operation, original, legacyMessage: 'queue host operation failed' })
+  })
+
 const legacyError = (cause: Cause.Cause<unknown>): unknown => {
   const error = Cause.squash(cause)
-  return S.is(MainFailure)(error)
-    ? queueLegacyError(Cause.fail(error.original))
-    : queueLegacyError(cause)
+  if (error instanceof MainFailure) {
+    return error.operation.startsWith('queue.')
+      ? queueLegacyError(Cause.fail(error.original))
+      : error.original
+  }
+  return queueLegacyError(cause)
 }
 
 /** Borrow the existing database owner's adapter. Only that owner calls releaseHandle. */
@@ -64,7 +78,8 @@ export const queueProcessPorts = (
       kill: (pid, signal) =>
         Effect.try({
           try: () => kill(pid, signal),
-          catch: (original) => HostFailure.make({ original, legacyMessage: String(original) })
+          catch: (original) =>
+            HostFailure.make({ original, legacyMessage: 'queue host operation failed' })
         }),
       isAlive: (pid) => Effect.sync(() => isPidAlive(pid)),
       startTime: (pid) => Effect.sync(() => readPidStartTime(pid))
@@ -89,7 +104,7 @@ export const makeQueueHost = <E>(
       Effect.gen(function* () {
         const context = Context.add(acquired.context, Scheduler.PreventSchedulerYield, true)
         const syncExit = Effect.runSyncExitWith(context)
-        const fork = Effect.runForkWith(context)
+        const fork = Effect.runForkWith(context.pipe(Context.omit(Scheduler.Scheduler)))
         const captured: LegacyQueueRunners = {
           sync: (effect) => {
             const exit = syncExit(effect)
@@ -116,7 +131,7 @@ export const makeQueueHost = <E>(
         attached = Context.get(attachment, QueueAttachment).api
       }),
     publish: () =>
-      Effect.sync(() => {
+      hostSync('publish', () => {
         if (attached === undefined) {
           throw new Error('Queue attachment was not prepared')
         }
@@ -137,9 +152,8 @@ export const makeQueueHost = <E>(
     const caps = Layer.effect(
       DesktopQueueCaps,
       Effect.gen(function* () {
-        const original = yield* DesktopQueueCaps
         const settings = yield* DesktopQueueSettings
-        const fixed = Effect.sync(() => {
+        const fixed = hostSync('caps.fixed', () => {
           if (attached === undefined) {
             throw new Error('Queue attachment was not prepared')
           }
@@ -147,7 +161,7 @@ export const makeQueueHost = <E>(
           void attached.setMaxPerGroup('model-download', 1)
         })
         const transcription = (downloads: unknown, transcriptions: unknown) =>
-          Effect.sync(() => {
+          hostSync('caps.transcription', () => {
             if (attached === undefined) {
               throw new Error('Queue attachment was not prepared')
             }
@@ -170,7 +184,32 @@ export const makeQueueHost = <E>(
                 })
               )
             ),
-          restore: original.restore
+          restore: () =>
+            Effect.gen(function* () {
+              const queue = attached
+              if (queue === undefined) {
+                return yield* MainFailure.make({
+                  operation: 'caps.restore',
+                  original: undefined,
+                  legacyMessage: 'Queue attachment was not prepared'
+                })
+              }
+              const awaitCall = (action: () => Promise<void>) =>
+                Effect.tryPromise({
+                  try: action,
+                  catch: (original) =>
+                    MainFailure.make({
+                      operation: 'caps.restore',
+                      original,
+                      legacyMessage: 'queue cap restoration failed'
+                    })
+                })
+              yield* awaitCall(() => restoreInstagramProfileGroupCaps(queue))
+              yield* awaitCall(() => restoreSocialMediaGroupCaps(queue))
+              yield* awaitCall(() => restoreBrowserCaptureGroupCap(queue))
+              yield* awaitCall(() => queue.setMaxPerGroup('onlyfans-browser', 1))
+              yield* awaitCall(() => queue.setMaxPerGroup('fansly-browser', 1))
+            })
         })
       })
     ).pipe(Layer.provide(Layer.mergeAll(liveCaps, ports)))
@@ -273,6 +312,7 @@ export const makeQueueHost = <E>(
       if (!started) {
         return
       }
+      sync(DesktopQueueHost.use((host) => host.prepareStop))
       await promise(DesktopQueueHost.use((host) => host.stop))
       started = false
     },

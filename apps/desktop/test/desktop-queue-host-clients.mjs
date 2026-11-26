@@ -8,7 +8,7 @@ import { Effect, Layer } from 'effect'
 import * as Str from 'effect/String'
 import * as Client from 'effect/sql/SqlClient'
 
-const root = '/var/tmp/vidbee-91H'
+const root = '.cache/9.1-I1w/H-tmp'
 mkdirSync(root, { recursive: true })
 const statements = []
 const seen = new WeakSet()

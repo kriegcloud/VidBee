@@ -194,7 +194,7 @@ type Expectation<K extends string, M> = And<
     ? ReturnsUnsubscribe<M>
     : K extends "isAppWindow" | "isShareCaptureWindow"
       ? ReturnsBoolean<M>
-      : K extends "applyConcurrency" | "persistent" | "dbPath"
+      : K extends "persistent" | "dbPath"
         ? ExactError<M, never>
         : ExactError<M, MainFailure>,
   And<NoDeliveryToken<M>, PublicFailureExcluded<M>>
@@ -325,6 +325,7 @@ const queueChannels = channels<DesktopQueueHost["Service"]>()({
   onlyFansProfiles: true,
   instagramProfiles: true,
   start: true,
+  prepareStop: true,
   stop: true,
   waitReady: true,
   persistent: true,
