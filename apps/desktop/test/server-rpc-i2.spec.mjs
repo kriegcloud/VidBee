@@ -235,6 +235,34 @@ const outcome = async (run) => {
     return { _tag: 'Failure', error }
   }
 }
+// Errors created in separate VM realms have separate constructor identities.
+// Retain and inspect the real errors, including every own descriptor. Stack call
+// sites differ between git-base and candidate, so compare its header and shape.
+const compareCaptureFailure = (actual, expected) => {
+  expect(actual.constructor.name).toBe(expected.constructor.name)
+  expect(Object.prototype.toString.call(actual)).toBe(Object.prototype.toString.call(expected))
+  expect(actual.name).toBe(expected.name)
+  expect(actual.message).toBe(expected.message)
+  expect(Reflect.ownKeys(actual)).toEqual(Reflect.ownKeys(expected))
+  for (const key of Reflect.ownKeys(expected)) {
+    const left = Object.getOwnPropertyDescriptor(actual, key)
+    const right = Object.getOwnPropertyDescriptor(expected, key)
+    if (key === 'line' || key === 'column' || key === 'sourceURL') {
+      // Bun adds VM source coordinates; candidate and git-base have different layouts.
+      expect(typeof left.value).toBe(typeof right.value)
+      expect({ ...left, value: undefined }).toEqual({ ...right, value: undefined })
+    } else if (key === 'stack') {
+      expect(typeof left.value).toBe('string')
+      expect(left.value.split('\n')[0]).toBe(right.value.split('\n')[0])
+      expect({ ...left, value: undefined }).toEqual({ ...right, value: undefined })
+    } else {
+      expect(left).toEqual(right)
+    }
+  }
+}
+it('capture failure comparison rejects a different class with the same message', () => {
+  expect(() => compareCaptureFailure(new TypeError('closed'), new Error('closed'))).toThrow()
+})
 const compare = (reply, expected, kind, label) => {
   expect(reply.cuts).toEqual([])
   expect(reply.exit._tag).toBe(expected._tag)
@@ -1977,9 +2005,10 @@ for (const [tag, method, fields] of [
 }
 
 // A throwing legacy send orphans the readiness Promise in base as well; that path is unchanged and not driven here.
-for (const mode of ['success', 'throw', 'release', 'reentry', 'teardown']) {
+for (const mode of ['success', 'throw', 'release', 'reentry', 'teardown', 'opening-failure']) {
   for (const kind of ['card', 'mermaid']) {
     it(`capture ${kind} owner differential with observer ${mode}`, async () => {
+      const original = Object.assign(new Error('send failed'), { code: 'CAPTURE_FIXTURE' })
       const run = async (native) => {
         const trace = []
         const diagnostics = []
@@ -1988,7 +2017,6 @@ for (const mode of ['success', 'throw', 'release', 'reentry', 'teardown']) {
         let extra
         let size = { width: 2, height: 1 }
         let marker = 1
-        const original = new Error('send failed')
         const png = Buffer.from([137, 80, 78, 71])
         const image = {
           isEmpty: () => false,
@@ -2038,6 +2066,9 @@ for (const mode of ['success', 'throw', 'release', 'reentry', 'teardown']) {
             }
           }
           loadURL() {
+            if (mode === 'opening-failure') {
+              return Promise.reject(original)
+            }
             queueMicrotask(() => answer({ requestId: 0, width: 1, height: 1 }))
             return Promise.resolve()
           }
@@ -2120,7 +2151,7 @@ for (const mode of ['success', 'throw', 'release', 'reentry', 'teardown']) {
           }
         }
         if (native) {
-          expect(delivered).toBe(mode === 'reentry' ? 2 : 1)
+          expect(delivered).toBe(mode === 'opening-failure' ? 0 : mode === 'reentry' ? 2 : 1)
         }
         if (native && mode === 'throw') {
           expect(diagnostics).toEqual([
@@ -2133,13 +2164,21 @@ for (const mode of ['success', 'throw', 'release', 'reentry', 'teardown']) {
           ])
         }
         host.destroyShareCaptureWindow()
-        return {
-          trace,
-          result:
-            result._tag === 'Failure' ? { tag: 'Failure', message: result.error.message } : result
+        if (mode === 'opening-failure') {
+          expect(result._tag).toBe('Failure')
+          expect(result.error).toBe(original)
         }
+        return { trace, result }
       }
-      expect(await run(true)).toEqual(await run(false))
+      const actual = await run(true)
+      const expected = await run(false)
+      expect(actual.trace).toEqual(expected.trace)
+      expect(actual.result._tag).toBe(expected.result._tag)
+      if (expected.result._tag === 'Failure') {
+        compareCaptureFailure(actual.result.error, expected.result.error)
+      } else {
+        expect(actual.result.value).toEqual(expected.result.value)
+      }
     })
   }
 }
@@ -2350,3 +2389,125 @@ for (const group of ['Files', 'Thumbnail', 'Player', 'BrowserCookies', 'History'
     )
   })
 }
+
+for (const bothFail of [false, true]) {
+  it(`Darwin settings supplier preserves target order and complete logger arguments (bothFail=${bothFail})`, async () => {
+    const trace = []
+    const denied = new Error('denied')
+    const external = async (url) => {
+      trace.push(['open', url])
+      if (bothFail || trace.filter(([kind]) => kind === 'open').length === 1) {
+        throw denied
+      }
+    }
+    const logger = {
+      error: (...args) => trace.push(['error', ...args]),
+      warn: (...args) => trace.push(['warn', ...args])
+    }
+    const common = {
+      electron: { shell: { openExternal: external } },
+      'node:os': {},
+      'node:child_process': { execFile() {}, execSync() {} },
+      '../../portable': { isPortableMode: false },
+      '../../utils/logger': { scopedLoggers: { system: logger } },
+      '../../lib/markdown-export': {},
+      '../../lib/markdown-pdf': {},
+      '../../lib/share-capture-window': {},
+      '../../lib/share-image-split': {}
+    }
+    const globals = { process: { ...process, platform: 'darwin' } }
+    const base = new (loadBase(
+      'apps/desktop/src/main/ipc/services/file-system-service.ts',
+      common,
+      globals
+    ).FileSystemService)()
+    const expected = await legacyCall(base, 'openMacFilesAndFoldersSettings', [])
+    const expectedTrace = [...trace]
+    trace.length = 0
+    const supplied = loadEntry(
+      'apps/desktop/src/main/ipc/legacy/FilesSupplier.entry.ts',
+      {
+        ...common,
+        '../../../shared/types/share-card': require('../src/shared/types/share-card.ts'),
+        '../../lib/Files.layer': { layer: filesLayer },
+        '../../lib/MediaFiles.driver': require('../src/main/lib/MediaFiles.driver.ts')
+      },
+      globals
+    ).filesSupplierLayer
+    const actual = await Effect.runPromise(
+      Effect.flatMap(
+        require('../src/main/lib/Files.service.ts').Files,
+        (service) => service.openMacFilesAndFoldersSettings
+      ).pipe(Effect.provide(supplied))
+    )
+    expect(actual).toBe(expected)
+    expect(actual).toBe(!bothFail)
+    expect(trace).toEqual(expectedTrace)
+    expect(trace.filter(([kind]) => kind === 'open')).toHaveLength(2)
+    expect(trace.filter(([kind]) => kind === 'error')).toEqual(
+      bothFail ? [['error', 'Failed to open Files & Folders settings']] : []
+    )
+  })
+}
+
+it('legacy Downloads channels execute without native RPC instrumentation', async () => {
+  const spans = []
+  const tracer = Tracer.make({
+    span(options) {
+      spans.push(options.name)
+      return new Tracer.NativeSpan(options)
+    }
+  })
+  const channels = new Map()
+  const registrar = loadEntry('apps/desktop/src/main/legacy/registrar.ts', {
+    electron: { ipcMain: { handle: (name, handler) => channels.set(name, handler) } }
+  })
+  const binder = loadEntry('apps/desktop/src/main/ipc/legacy/Downloads.entry.ts', {
+    '../../legacy/registrar.js': registrar
+  })
+  const calls = []
+  const engine = new Proxy(
+    {},
+    {
+      get:
+        (_target, name) =>
+        (...args) => {
+          calls.push([name, args])
+          return name === 'getActiveDownloads' ? [] : true
+        }
+    }
+  )
+  const { decorators } = installedDecorators()
+  const service = new (loadEntry('apps/desktop/src/main/ipc/services/download-service.ts', {
+    'electron-ipc-decorator': decorators,
+    '../../lib/download-facade': { downloadEngine: engine },
+    '../legacy/Downloads.entry': binder
+  }).DownloadService)()
+  expect(service.constructor.groupName).toBe('download')
+  expect(channels.size).toBe(32)
+  await Effect.runPromise(
+    Effect.promise(async () => {
+      for (const [channel, handler] of channels) {
+        await handler({ sender: {} }, 'fixture', {})
+        expect(calls.at(-1)[0]).toBe(channel.slice('download.'.length))
+      }
+    }).pipe(Effect.provideService(Tracer.Tracer, tracer))
+  )
+  for (const name of downloadsRpcSpans) {
+    expect(spans).not.toContain(name)
+  }
+  Effect.runSync(
+    Effect.withSpan(Effect.void, 'legacy tracer control').pipe(
+      Effect.provideService(Tracer.Tracer, tracer)
+    )
+  )
+  expect(spans).toEqual(['legacy tracer control'])
+})
+
+const downloadsRpcSpans = [
+  'DownloadsStreams.owner',
+  'DownloadsStreams.bindOptional',
+  'Downloads.complete',
+  'Downloads.run',
+  'Downloads.GetActiveDownloads'
+]

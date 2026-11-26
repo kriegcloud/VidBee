@@ -8,6 +8,7 @@ import * as Exit from 'effect/Exit'
 import * as Fiber from 'effect/Fiber'
 import * as Scheduler from 'effect/Scheduler'
 import * as Stream from 'effect/Stream'
+import * as Tracer from 'effect/Tracer'
 import { transformSync } from 'esbuild'
 import { makeDownloadsStreams } from '../src/main/DownloadsStreams.service.ts'
 
@@ -202,6 +203,13 @@ const shippingSamples = async () => {
 let baselineReplies
 for (const extra of ['baseline', false, true]) {
   it(`real server composition shares its wire, codec, classifier and context (extra=${extra})`, async () => {
+    const spans = []
+    const tracer = Tracer.make({
+      span(options) {
+        spans.push(options.name)
+        return new Tracer.NativeSpan(options)
+      }
+    })
     await Effect.runPromise(
       Effect.scoped(
         Effect.gen(function* () {
@@ -484,6 +492,17 @@ for (const extra of ['baseline', false, true]) {
               yield* Fiber.interrupt(watcher)
             }
           }
+          if (extra !== true) {
+            for (const name of [
+              'DownloadsStreams.owner',
+              'DownloadsStreams.bindOptional',
+              'Downloads.complete',
+              'Downloads.run',
+              'Downloads.GetActiveDownloads'
+            ]) {
+              expect(spans, `native RPC records ${name}`).toContain(name)
+            }
+          }
           if (extra === 'baseline') {
             baselineReplies = replies
           }
@@ -494,7 +513,7 @@ for (const extra of ['baseline', false, true]) {
           expect(worker.pollUnsafe()).toBeUndefined()
           yield* operations.drain
         })
-      ).pipe(Effect.timeout('10 seconds'))
+      ).pipe(Effect.timeout('10 seconds'), Effect.provideService(Tracer.Tracer, tracer))
     )
   })
 }

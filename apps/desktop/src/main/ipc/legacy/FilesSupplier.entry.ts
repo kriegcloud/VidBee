@@ -101,7 +101,7 @@ export const filesSupplierHosts: FilesHosts = {
     await execute(command, [...args])
   },
   logWarn: (message) => scopedLoggers.system.warn(message),
-  logError: (message, error) => scopedLoggers.system.error(message, error),
+  logError: (...args) => scopedLoggers.system.error(...args),
   toFileUrl: (target) => pathToFileURL(target).toString(),
   writeClipboard: (format, bytes) => clipboard.writeBuffer(format, Buffer.from(bytes)),
   share: async (fileName, bytes) => {

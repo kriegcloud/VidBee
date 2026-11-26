@@ -164,7 +164,7 @@ export const makeDownloadsStreams = ({
   let generation = 0;
   let clients = HashMap.empty<string, { readonly owner: Owner; references: number }>();
   const key = (lease: Lease) => `${lease.request.session}/${lease.request.client}`;
-  const owner = Effect.fnUntraced(function* (headers: Readonly<Record<string, string>>) {
+  const owner = Effect.fn("DownloadsStreams.owner")(function* (headers: Readonly<Record<string, string>>) {
     const lease = yield* server.requestLease(headers);
     const id = key(lease);
     let current = O.getOrUndefined(HashMap.get(clients, id));
@@ -335,7 +335,7 @@ export const makeDownloadsStreams = ({
         (value) => ({ value, bytes: value.url.length + 32 })
       )
     );
-  const bindOptional = Effect.fnUntraced(function* (
+  const bindOptional = Effect.fn("DownloadsStreams.bindOptional")(function* (
     headers: Readonly<Record<string, string>>,
     families: ReadonlyArray<string>
   ) {
