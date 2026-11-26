@@ -45,10 +45,10 @@ const customPathSelected = (options: Pick<DownloadOptions, "customDownloadPath">
   return customDownloadPath !== undefined && P.isTruthy(legacyProbe);
 };
 
-const applyBody = (
-  options: DownloadOptions,
+const applyBody = <T extends DownloadOptions>(
+  options: T,
   settings: Pick<AppSettings, "downloadPath" | "downloadWithoutChannelSubfolders">
-): DownloadOptions => {
+): T => {
   if (customPathSelected(options)) {
     return options;
   }
@@ -85,11 +85,11 @@ const applyBody = (
  * @since 0.0.0
  */
 export const applyAutoVideoDownloadPath: {
-  (
-    options: DownloadOptions,
+  <T extends DownloadOptions>(
+    options: T,
     settings: Pick<AppSettings, "downloadPath" | "downloadWithoutChannelSubfolders">
-  ): DownloadOptions;
+  ): T;
   (
     settings: Pick<AppSettings, "downloadPath" | "downloadWithoutChannelSubfolders">
-  ): (options: DownloadOptions) => DownloadOptions;
+  ): <T extends DownloadOptions>(options: T) => T;
 } = dual(2, applyBody);

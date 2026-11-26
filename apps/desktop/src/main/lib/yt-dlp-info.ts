@@ -11,26 +11,12 @@
 
 import { mapPlaylistInfo } from '@vidbee/downloader-core'
 import { retryTransientYtDlpNetworkError } from '@vidbee/downloader-core-legacy'
-import * as Effect from 'effect/Effect'
 import type { PlaylistInfo, VideoInfo, VideoInfoCommandResult } from '../../shared/types'
 import { settingsManager } from '../settings.compatibility'
 import { scopedLoggers } from '../utils/logger'
 import { probeConfiguredBrowserCookieAccess } from './browser-cookie-access'
 import { buildPlaylistInfoArgs, buildVideoInfoArgs, formatYtDlpCommand } from './command-utils'
-import {
-  captureMetadata,
-  fetchMetadata,
-  fetchMetadataWithCommand,
-  inflateMetadataSizes,
-  interpretCapturedMetadata,
-  interpretPlaylistMetadata,
-  interpretVideoMetadata,
-  metadataSettingsForUrl,
-  parseMetadataPayload
-} from './DesktopMetadata.layer'
 import { applyExtensionCookieSettings } from './extension-cookies'
-import { runHydration, runMetadataParse } from './legacy/DownloadsCleanup.entry'
-import { carry, tryHost } from './MediaFiles.driver'
 import { runYtDlpMetadataCommand } from './yt-dlp-metadata-command'
 import { ytdlpManager } from './ytdlp-manager'
 
@@ -42,8 +28,6 @@ const cookieAccessError = (): string | null =>
 
 const logger = scopedLoggers.download
 
-// Retained self-contained for the frozen transport source-extraction hook.
-// Production interpretation uses the shared strict inflateMetadataSizes owner.
 const inflateEstimatedSizes = (info: VideoInfo): VideoInfo => {
   if (!(Array.isArray(info.formats) && info.duration) || info.duration <= 0) {
     return info
@@ -61,130 +45,124 @@ const inflateEstimatedSizes = (info: VideoInfo): VideoInfo => {
   return info
 }
 
-void inflateEstimatedSizes
-
-const parseVideoInfoPayload = (stdout: string): VideoInfo =>
-  runMetadataParse(
-    parseMetadataPayload(stdout, (text) =>
-      Effect.try({
-        try: () => JSON.parse(text) as VideoInfo,
-        catch: (error) => carry('DesktopMetadata.parse', error)
-      })
-    )
-  )
+const parseVideoInfoPayload = (stdout: string): VideoInfo => {
+  try {
+    return JSON.parse(stdout) as VideoInfo
+  } catch (error) {
+    const firstLine = stdout
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .find((line) => line.startsWith('{') || line.startsWith('['))
+    if (!firstLine) {
+      throw error
+    }
+    return JSON.parse(firstLine) as VideoInfo
+  }
+}
 
 /** Run a metadata probe with the active binary and complete structured output. */
-const execMetadata = (url: string, args: string[], signal?: AbortSignal): Promise<string> =>
-  runHydration(
-    captureMetadata(url, args, signal, {
-      executable: () => ytdlpManager.getPath(),
-      run: (executable, argv, callerSignal) =>
-        tryHost('DesktopMetadata.execMetadata', () =>
-          Promise.resolve(runYtDlpMetadataCommand(executable, argv, callerSignal))
-        ),
-      error: (sourceUrl, error) => logger.error('Failed to fetch metadata for:', sourceUrl, error)
-    })
-  )
+const execMetadata = async (url: string, args: string[], signal?: AbortSignal): Promise<string> => {
+  try {
+    return await runYtDlpMetadataCommand(ytdlpManager.getPath(), args, signal)
+  } catch (error) {
+    logger.error('Failed to fetch metadata for:', url, error)
+    throw error
+  }
+}
 
 /** Run one yt-dlp `-j` probe and parse the resulting video info payload. */
-const execVideoInfo = (url: string, args: string[], signal?: AbortSignal): Promise<VideoInfo> =>
-  runHydration(
-    interpretCapturedMetadata({
-      capture: () => tryHost('DesktopMetadata.execVideo', () => execMetadata(url, args, signal)),
-      interpret: (stdout) =>
-        interpretVideoMetadata(stdout, {
-          parse: (text) =>
-            Effect.try({
-              try: () => parseVideoInfoPayload(text),
-              catch: (error) => carry('DesktopMetadata.parse', error)
-            }),
-          inflate: inflateMetadataSizes
-        })
-    })
-  )
+const execVideoInfo = async (
+  url: string,
+  args: string[],
+  signal?: AbortSignal
+): Promise<VideoInfo> => {
+  const stdout = await execMetadata(url, args, signal)
+  try {
+    return inflateEstimatedSizes(parseVideoInfoPayload(stdout))
+  } catch (error) {
+    throw new Error(`Failed to parse video info: ${error}`)
+  }
+}
 
 /**
  * Merge live extension cookies into the current app settings when available.
  *
  * @param url Download or metadata URL.
  */
-const settingsForUrl = (url: string) =>
-  runHydration(
-    metadataSettingsForUrl(url, {
-      read: () => {
-        const settings = settingsManager.getAll()
-        return settings
-      },
-      overlay: (sourceUrl, settings) => applyExtensionCookieSettings(sourceUrl, settings)
-    })
-  )
+const settingsForUrl = async (url: string) => {
+  const settings = settingsManager.getAll()
+  const overlay = await applyExtensionCookieSettings(url, {
+    browserForCookies: settings.browserForCookies,
+    cookiesPath: settings.cookiesPath
+  })
+  return overlay ? { ...settings, ...overlay } : settings
+}
 
-export const fetchVideoInfo = (url: string, signal?: AbortSignal): Promise<VideoInfo> =>
-  runHydration(
-    fetchMetadata({
-      settings: () => tryHost('DesktopMetadata.settings', () => settingsForUrl(url)),
-      cookieError: cookieAccessError,
-      args: (settings) => buildVideoInfoArgs(url, settings),
-      run: (args) =>
-        tryHost('DesktopMetadata.retry', () =>
-          retryTransientYtDlpNetworkError(() => execVideoInfo(url, args, signal))
-        )
-    })
-  )
+export const fetchVideoInfo = async (url: string, signal?: AbortSignal): Promise<VideoInfo> => {
+  const settings = await settingsForUrl(url)
+  if (settings.browserForCookies && settings.browserForCookies !== 'none') {
+    const blocked = cookieAccessError()
+    if (blocked) {
+      throw new Error(blocked)
+    }
+  }
+  const args = buildVideoInfoArgs(url, settings)
+  return retryTransientYtDlpNetworkError(() => execVideoInfo(url, args, signal))
+}
 
-export const fetchVideoInfoWithCommand = (url: string): Promise<VideoInfoCommandResult> =>
-  runHydration(
-    fetchMetadataWithCommand({
-      settings: () => tryHost('DesktopMetadata.settings', () => settingsForUrl(url)),
-      args: (settings) => buildVideoInfoArgs(url, settings),
-      command: (args) => formatYtDlpCommand(args),
-      cookieError: cookieAccessError,
-      run: (args) =>
-        tryHost('DesktopMetadata.retry', () =>
-          retryTransientYtDlpNetworkError(() => execVideoInfo(url, args))
-        )
-    })
-  )
+export const fetchVideoInfoWithCommand = async (url: string): Promise<VideoInfoCommandResult> => {
+  const settings = await settingsForUrl(url)
+  const args = buildVideoInfoArgs(url, settings)
+  const ytDlpCommand = formatYtDlpCommand(args)
+  if (settings.browserForCookies && settings.browserForCookies !== 'none') {
+    const blocked = cookieAccessError()
+    if (blocked) {
+      return { error: blocked, ytDlpCommand }
+    }
+  }
+  try {
+    const info = await retryTransientYtDlpNetworkError(() => execVideoInfo(url, args))
+    return { info, ytDlpCommand }
+  } catch (error) {
+    return {
+      ytDlpCommand,
+      error: error instanceof Error ? error.message : 'Failed to fetch video info'
+    }
+  }
+}
 
 /**
  * Run one yt-dlp playlist listing probe.
  */
-const execPlaylistInfo = (
+const execPlaylistInfo = async (
   url: string,
   args: string[],
   signal?: AbortSignal
-): Promise<PlaylistInfo> =>
-  runHydration(
-    interpretCapturedMetadata({
-      capture: () => tryHost('DesktopMetadata.execPlaylist', () => execMetadata(url, args, signal)),
-      interpret: (stdout) =>
-        interpretPlaylistMetadata(stdout, url, {
-          parse: (stdout) =>
-            Effect.try({
-              try: () => {
-                const parsed = JSON.parse(stdout) as {
-                  id?: string
-                  title?: string
-                  entries?: Record<string, unknown>[]
-                }
-                return parsed
-              },
-              catch: (error) => carry('DesktopMetadata.parse', error)
-            }),
-          map: mapPlaylistInfo
-        })
-    })
-  )
+): Promise<PlaylistInfo> => {
+  const stdout = await execMetadata(url, args, signal)
+  try {
+    const parsed = JSON.parse(stdout) as {
+      id?: string
+      title?: string
+      entries?: Record<string, unknown>[]
+    }
+    return mapPlaylistInfo(parsed, url)
+  } catch (error) {
+    throw new Error(`Failed to parse playlist info: ${error}`)
+  }
+}
 
-export const fetchPlaylistInfo = (url: string, signal?: AbortSignal): Promise<PlaylistInfo> =>
-  runHydration(
-    fetchMetadata({
-      settings: () => tryHost('DesktopMetadata.settings', () => settingsForUrl(url)),
-      cookieError: cookieAccessError,
-      args: (settings) => buildPlaylistInfoArgs(url, settings),
-      run: (args) =>
-        tryHost('DesktopMetadata.retry', () =>
-          retryTransientYtDlpNetworkError(() => execPlaylistInfo(url, args, signal))
-        )
-    })
-  )
+export const fetchPlaylistInfo = async (
+  url: string,
+  signal?: AbortSignal
+): Promise<PlaylistInfo> => {
+  const settings = await settingsForUrl(url)
+  if (settings.browserForCookies && settings.browserForCookies !== 'none') {
+    const blocked = cookieAccessError()
+    if (blocked) {
+      throw new Error(blocked)
+    }
+  }
+  const args = buildPlaylistInfoArgs(url, settings)
+  return retryTransientYtDlpNetworkError(() => execPlaylistInfo(url, args, signal))
+}

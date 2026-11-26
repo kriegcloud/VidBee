@@ -46,7 +46,7 @@ export interface HydrationFields {
  * @category programs
  * @since 0.0.0
  */
-export const hydrateMetadata = Effect.fnUntraced(function* <T extends HydrationFields, A>(
+export const hydrateMetadata = Effect.fn("DesktopMetadata.hydrateMetadata")(function* <T extends HydrationFields, A>(
   options: T,
   host: {
     readonly signal: AbortSignal | undefined;
@@ -107,7 +107,7 @@ export const hydrateMetadata = Effect.fnUntraced(function* <T extends HydrationF
  * @category programs
  * @since 0.0.0
  */
-export const metadataSettingsForUrl = Effect.fnUntraced(function* <
+export const metadataSettingsForUrl = Effect.fn("DesktopMetadata.settingsForUrl")(function* <
   Settings extends { readonly browserForCookies?: string | undefined; readonly cookiesPath?: string | undefined },
 >(
   url: string,
@@ -148,7 +148,7 @@ export const metadataSettingsForUrl = Effect.fnUntraced(function* <
  * @category programs
  * @since 0.0.0
  */
-export const captureMetadata = Effect.fnUntraced(function* (
+export const captureMetadata = Effect.fn("DesktopMetadata.execMetadata")(function* (
   url: string,
   args: string[],
   signal: AbortSignal | undefined,
@@ -242,7 +242,7 @@ export const inflateMetadataSizes = <Value>(value: Value): Value => {
  * @category programs
  * @since 0.0.0
  */
-export const parseMetadataPayload = Effect.fnUntraced(function* <Value>(
+export const parseMetadataPayload = Effect.fn("DesktopMetadata.parseMetadataPayload")(function* <Value>(
   stdout: string,
   parse: (text: string) => Effect.Effect<Value, MainFailure>
 ) {
@@ -270,7 +270,7 @@ export const parseMetadataPayload = Effect.fnUntraced(function* <Value>(
  * @category programs
  * @since 0.0.0
  */
-export const interpretVideoMetadata = Effect.fnUntraced(function* <Value>(
+export const interpretVideoMetadata = Effect.fn("DesktopMetadata.interpretVideoMetadata")(function* <Value>(
   stdout: string,
   host: {
     readonly parse: (text: string) => Effect.Effect<Value, MainFailure>;
@@ -303,7 +303,10 @@ export const interpretVideoMetadata = Effect.fnUntraced(function* <Value>(
  * @category programs
  * @since 0.0.0
  */
-export const interpretPlaylistMetadata = Effect.fnUntraced(function* <Value, Result>(
+export const interpretPlaylistMetadata = Effect.fn("DesktopMetadata.interpretPlaylistMetadata")(function* <
+  Value,
+  Result,
+>(
   stdout: string,
   url: string,
   host: {
@@ -337,7 +340,9 @@ export const interpretPlaylistMetadata = Effect.fnUntraced(function* <Value, Res
  * @category programs
  * @since 0.0.0
  */
-export const interpretCapturedMetadata = Effect.fnUntraced(function* <Result>(host: {
+export const interpretCapturedMetadata = Effect.fn("DesktopMetadata.interpretCapturedMetadata")(function* <
+  Result,
+>(host: {
   readonly capture: () => Effect.Effect<string, MainFailure>;
   readonly interpret: (stdout: string) => Effect.Effect<Result, MainFailure>;
 }) {
@@ -360,7 +365,7 @@ const isBlocked = (message: string | null): boolean => Boolean(message);
  * @category programs
  * @since 0.0.0
  */
-export const fetchMetadata = Effect.fnUntraced(function* <
+export const fetchMetadata = Effect.fn("DesktopMetadata.fetchMetadata")(function* <
   Settings extends { readonly browserForCookies?: string | undefined },
   Result,
 >(host: {
@@ -399,7 +404,7 @@ export const fetchMetadata = Effect.fnUntraced(function* <
  * @category programs
  * @since 0.0.0
  */
-export const fetchMetadataWithCommand = Effect.fnUntraced(function* <
+export const fetchMetadataWithCommand = Effect.fn("DesktopMetadata.fetchMetadataWithCommand")(function* <
   Settings extends { readonly browserForCookies?: string | undefined },
   Result,
 >(host: {

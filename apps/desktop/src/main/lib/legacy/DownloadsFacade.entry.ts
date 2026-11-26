@@ -32,9 +32,15 @@ import {
   sourceAdmission,
   startDesktopTaskQueue
 } from '../task-queue-host'
+import { continueStart } from './DownloadsCleanup.entry'
 import { downloadEngine } from './download-facade.js'
 
 type FacadeHost = Parameters<typeof DownloadsFacadeHost.of>[0]
+
+const interactiveStartHost = () =>
+  downloadEngine.interactiveStartHost((id, options, pending) => {
+    void continueStart(id, options, downloadEngine.nativeContinuationHost(id, pending))
+  })
 
 /**
  * Supplies the live download facade as the strict host port.
@@ -130,9 +136,7 @@ export const facadeHostLayer = Layer.succeed(
     // strings and forwards them unchecked, exactly as before the port. This member is the
     // single place where the two declarations meet (see OWNER-REVIEW, phase 9.1, D1).
     interactiveStartHost: () =>
-      downloadEngine.interactiveStartHost() as unknown as ReturnType<
-        FacadeHost['interactiveStartHost']
-      >,
+      interactiveStartHost() as unknown as ReturnType<FacadeHost['interactiveStartHost']>,
     getPendingStart: (id) => downloadEngine.getPendingStart(id),
     deletePendingStart: (id) => {
       downloadEngine.deletePendingStart(id)
