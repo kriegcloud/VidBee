@@ -6,6 +6,8 @@ import { createRequire } from "node:module";
 import path from "node:path";
 import { beforeEach, it } from "@effect/vitest";
 import { isNativelyPlayableAudio } from "@shared/utils/native-playable";
+import { createStore, Provider } from "jotai";
+import type { PrimitiveAtom } from "jotai";
 import { act, createElement, StrictMode, useEffect } from "react";
 import { createRoot } from "react-dom/client";
 import { vi } from "vitest";
@@ -18,6 +20,8 @@ import {
   bundlePortComponent,
   gitText,
   installWindowMediaIpc,
+  loadCjs,
+  same,
 } from "./transcript-playback-bundle.js";
 import type { FC } from "react";
 import type { Root } from "react-dom/client";
@@ -588,4 +592,85 @@ it("position hook resume and restart match base with two saved ids", async () =>
   vi.resetModules();
   assert.deepStrictEqual(await run("port", true), legacy);
   assert.equal(legacy[0].getStartAt, 24);
+});
+
+it("fresh production cue hook binds IPC automatically and matches the mounted base hook", async () => {
+  const run = async (era: "legacy" | "port") => {
+    const invocations: unknown[] = [];
+    const segment = { id: "s", startMs: 0, endMs: 1000, text: "cue", sortIndex: 0, confidence: null, speakerId: null };
+    const ipcRenderer = {
+      invoke: async (channel: string, ...args: unknown[]) => {
+        invocations.push([channel, args]);
+        return {
+          transcriptId: "t",
+          updatedAt: 9,
+          sourceKind: "asr",
+          snapshotSourceKind: "asr",
+          language: null,
+          segments: [segment],
+        };
+      },
+      on: () => () => undefined,
+      removeListener: () => undefined,
+    };
+    const entry = era === "legacy" ? "store/transcript-playback-cues.ts" : "store/transcript-playback-cues.clients.ts";
+    const extra = `
+      export { playbackSessionAtom, playbackClockAtom } from "@renderer/store/transcript-playback";
+      export { transcriptMapAtom } from "@renderer/store/transcripts";
+    `;
+    const mod = loadCjs(
+      await (era === "legacy" ? bundleLegacyComponent : bundlePortComponent)(
+        `apps/desktop/src/renderer/src/${entry}`,
+        extra
+      ),
+      { window: { ...window, electron: { ipcRenderer } } }
+    ) as {
+      releasePlaybackCueSyncPorts: () => void;
+      useTranscriptPlaybackCues: () => readonly unknown[];
+      playbackSessionAtom: PrimitiveAtom<unknown>;
+      playbackClockAtom: PrimitiveAtom<unknown>;
+      transcriptMapAtom: PrimitiveAtom<Record<string, unknown>>;
+    };
+    // Each freshly evaluated bundle has its own module state. Release ports but never bind them here.
+    if (era === "port") mod.releasePlaybackCueSyncPorts();
+    const store = createStore();
+    store.set(mod.playbackSessionAtom, {
+      downloadId: "needs-body",
+      filePath: "/clip.mp4",
+      title: "clip",
+      thumbnail: null,
+      kind: "video",
+    });
+    store.set(mod.playbackClockAtom, { currentTime: 0, duration: 120, playing: true });
+    store.set(mod.transcriptMapAtom, {
+      "needs-body": {
+        downloadTaskId: "needs-body",
+        sourceKind: "asr",
+        bodyStale: false,
+        record: { id: "t", updatedAt: 9, sourceKind: "asr", language: null, segmentsLoaded: false },
+      },
+    });
+    let cues: readonly unknown[] = [];
+    const Probe = () => {
+      cues = mod.useTranscriptPlaybackCues();
+      return null;
+    };
+    const host = document.createElement("div");
+    document.body.appendChild(host);
+    const reactRoot = createRoot(host);
+    try {
+      await act(async () => reactRoot.render(createElement(Provider, { store }, createElement(Probe))));
+      assert.deepStrictEqual(
+        invocations,
+        [["transcript.getPlaybackCues", ["needs-body"]]],
+        "automatic cue IPC invocation"
+      );
+      assert.equal(cues.length, 1, "fetched cue must reach the mounted production hook");
+      return { invocations, cues };
+    } finally {
+      await act(async () => reactRoot.unmount());
+      host.remove();
+    }
+  };
+  same(await run("port"), await run("legacy"));
 });

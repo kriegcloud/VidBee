@@ -40,6 +40,7 @@ import {
   bundlePortComponent,
   evaluateShareCaptureMainEntry,
   gitText,
+  gitWorkspacePlugin,
   installWindowMediaIpc,
   loadCjs,
   resolveGitPath,
@@ -119,6 +120,7 @@ const bundleHook = async (entry: string, era: "legacy" | "port"): Promise<string
     write: false,
     logLevel: "silent",
     plugins: [
+      ...(era === "legacy" ? [gitWorkspacePlugin()] : []),
       {
         name: "hook-era",
         setup: (build) => {
@@ -150,7 +152,7 @@ const bundleHook = async (entry: string, era: "legacy" | "port"): Promise<string
           }));
           build.onLoad({ filter: /.*/, namespace: "git" }, (args) => ({
             contents: gitText(args.path),
-            loader: "ts",
+            loader: args.path.endsWith(".json") ? "json" : args.path.endsWith(".tsx") ? "tsx" : "ts",
             resolveDir: path.join(root, path.dirname(args.path)),
           }));
         },
@@ -559,6 +561,7 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
       mediaMuted: media.muted,
       volumeState: store.get(mod.playbackVolumeAtom),
       aspectRatio: store.get(mod.playbackAspectRatioAtom),
+      rateState: store.get(mod.playbackRateAtom),
       playbackRate: media.playbackRate,
       defaultPlaybackRate: media.defaultPlaybackRate,
     });
@@ -570,11 +573,13 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
       observe();
     }
     if (componentName === "TranscriptVideoJsPlayer") {
-      await act(async () => {
-        liveControls.setVolume(0.4);
-        media.dispatchEvent(new Event("volumechange"));
-      });
-      observe();
+      for (const volume of [0.4, 0.8, 1]) {
+        await act(async () => {
+          liveControls.setVolume(volume);
+          media.dispatchEvent(new Event("volumechange"));
+        });
+        observe();
+      }
     }
     if (componentName !== "TranscriptPlaybackBar") {
       for (const muted of [true, false]) {
@@ -619,6 +624,27 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
         store.set(mod.playbackVolumeAtom, { volume: 0.7, muted: true });
       });
       observe();
+      for (const rate of [1.5, 2]) {
+        const trigger = host.querySelector<HTMLButtonElement>('[data-testid="transcript-playback-bar-rate"]');
+        assert.ok(trigger, "real rate menu trigger");
+        await act(async () => trigger.click());
+        const option = document.querySelector<HTMLButtonElement>(
+          `[data-testid="transcript-playback-bar-rate-${rate}"]`
+        );
+        assert.ok(option, `real non-default rate option ${rate}`);
+        const before = trace.length;
+        await act(async () => option.click());
+        assert.deepStrictEqual(
+          trace.slice(before),
+          [["rate", rate]],
+          "rate menu must forward the selected rate exactly"
+        );
+        assert.equal(store.get(mod.playbackRateAtom), rate, "selected rate must reach the rate atom");
+        observe();
+        await act(async () => {
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        });
+      }
       const volumeTrigger = host.querySelector<HTMLButtonElement>('[data-testid="transcript-playback-bar-volume-trigger"]');
       assert.ok(volumeTrigger, "real volume popover trigger");
       await act(async () => volumeTrigger.click());

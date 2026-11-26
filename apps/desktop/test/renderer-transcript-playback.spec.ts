@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 
+import { spawnSync } from "node:child_process";
 import vm from "node:vm";
 import { vi } from "vitest";
 
@@ -93,6 +94,10 @@ beforeAll(async () => {
   baseLibrary = await loadBaseEntry("apps/desktop/src/renderer/src/lib/transcript-library.ts");
 });
 
+const comparatorMismatch = (error: unknown): boolean =>
+  error instanceof assert.AssertionError ||
+  (error instanceof Error && error.message.startsWith("Unsupported intrinsic in comparison:"));
+
 const call = (mod: Record<string, unknown>, name: string, ...args: unknown[]) =>
   (mod[name] as (...params: unknown[]) => unknown)(...args);
 
@@ -144,6 +149,10 @@ it("playback position policy matches base", () => {
     )
   );
   const resumeCases: ReadonlyArray<readonly [number, number, number, number | undefined]> = [
+    [30, 29.45, 120, 0.5],
+    [30, 29.51, 120, 0.5],
+    [30, 29.49, 120, 0.5],
+    [30, 29.5, 120, 0.5],
     [30, 29, 120, 0.5],
     [30, 29, 120, 2],
     [30, 28.5, 120, undefined],
@@ -152,6 +161,7 @@ it("playback position policy matches base", () => {
   for (const [startAt, currentTime, duration, stuckEpsilon] of resumeCases) {
     const expected = call(basePosition, "planResumeSeek", startAt, currentTime, duration, stuckEpsilon);
     assert.equal(strictPosition.planResumeSeek(startAt, currentTime, duration, stuckEpsilon), expected);
+    assert.equal(strictPosition.planResumeSeek(currentTime, duration, stuckEpsilon)(startAt), expected);
     assert.equal(portPositionFacade.planResumeSeek(startAt, currentTime, duration, stuckEpsilon), expected);
   }
   assert.equal(
@@ -776,30 +786,35 @@ it("comparator rejects five lossy structural counterexamples", () => {
       },
     }
   );
-  assert.throws(() => same(vm.runInNewContext("new globalThis.Set([1])"), [1]));
-  assert.throws(() => same(vm.runInNewContext("new Map([[1, 2]])"), vm.runInNewContext("new Map([[1, 3]])")));
-  const symbol = Symbol("extra");
-  assert.throws(() => same({ a: 1, [symbol]: 2 }, { a: 1 }));
-  assert.throws(() => same({ 0: "x", length: 1, extra: true }, { 0: "x", length: 1 }));
-  assert.throws(() =>
-    same(
-      {
-        a: 1,
-        callback: function act(value: unknown) {
-          return value;
-        },
-      },
-      { a: 1 }
-    )
+  assert.throws(() => same(vm.runInNewContext("new globalThis.Set([1])"), [1]), comparatorMismatch);
+  assert.throws(
+    () => same(vm.runInNewContext("new Map([[1, 2]])"), vm.runInNewContext("new Map([[1, 3]])")),
+    comparatorMismatch
   );
-  assert.throws(() => same(Object.assign([1], { extra: 2 }), [1]));
+  const symbol = Symbol("extra");
+  assert.throws(() => same({ a: 1, [symbol]: 2 }, { a: 1 }), comparatorMismatch);
+  assert.throws(() => same({ 0: "x", length: 1, extra: true }, { 0: "x", length: 1 }), comparatorMismatch);
+  assert.throws(
+    () =>
+      same(
+        {
+          a: 1,
+          callback: function act(value: unknown) {
+            return value;
+          },
+        },
+        { a: 1 }
+      ),
+    comparatorMismatch
+  );
+  assert.throws(() => same(Object.assign([1], { extra: 2 }), [1]), comparatorMismatch);
   const sparse: unknown[] = [];
   sparse.length = 2;
   sparse[1] = 1;
-  assert.throws(() => same(sparse, [undefined, 1]));
-  assert.throws(() => same({ x: undefined }, {}));
-  assert.throws(() => same(Number.NaN, null));
-  assert.throws(() => same(-0, 0));
+  assert.throws(() => same(sparse, [undefined, 1]), comparatorMismatch);
+  assert.throws(() => same({ x: undefined }, {}), comparatorMismatch);
+  assert.throws(() => same(Number.NaN, null), comparatorMismatch);
+  assert.throws(() => same(-0, 0), comparatorMismatch);
 });
 
 it("live player readers preserve every getter and proxy access", async () => {
@@ -992,38 +1007,43 @@ it("frame readers preserve inherited accessors and avoid proxy has traps", () =>
 it("comparator distinguishes intrinsic bytes prototypes descriptors and decorated functions", () => {
   same(vm.runInNewContext("({ x: [1, 2] })"), { x: [1, 2] });
   same(vm.runInNewContext("/a/g"), /a/g);
-  assert.throws(() => same(/a/g, /b/i));
-  assert.throws(() => same(Uint8Array.of(1).buffer, Uint8Array.of(2).buffer));
-  assert.throws(() => same(new DataView(Uint8Array.of(1).buffer), new DataView(Uint8Array.of(2).buffer)));
-  assert.throws(() => same(Uint16Array.of(1), Uint16Array.of(2)));
-  assert.throws(() => same(Object.create(null), {}));
-  assert.throws(() => same(Object.create({ x: 1 }), Object.create({ x: 2 })));
+  assert.throws(() => same(/a/g, /b/i), comparatorMismatch);
+  assert.throws(() => same(Uint8Array.of(1).buffer, Uint8Array.of(2).buffer), comparatorMismatch);
+  assert.throws(
+    () => same(new DataView(Uint8Array.of(1).buffer), new DataView(Uint8Array.of(2).buffer)),
+    comparatorMismatch
+  );
+  assert.throws(() => same(Uint16Array.of(1), Uint16Array.of(2)), comparatorMismatch);
+  assert.throws(() => same(Object.create(null), {}), comparatorMismatch);
+  assert.throws(() => same(Object.create({ x: 1 }), Object.create({ x: 2 })), comparatorMismatch);
   class First {
     x = 1;
   }
   class Second {
     x = 1;
   }
-  assert.throws(() => same(new First(), new Second()));
-  assert.throws(() =>
-    same(
-      {
-        get x() {
-          return 1;
+  assert.throws(() => same(new First(), new Second()), comparatorMismatch);
+  assert.throws(
+    () =>
+      same(
+        {
+          get x() {
+            return 1;
+          },
         },
-      },
-      { x: 1 }
-    )
+        { x: 1 }
+      ),
+    comparatorMismatch
   );
-  assert.throws(() => same(Object.defineProperty({}, "x", { value: 1 }), { x: 1 }));
+  assert.throws(() => same(Object.defineProperty({}, "x", { value: 1 }), { x: 1 }), comparatorMismatch);
   const left = Object.assign(function callback() {}, { x: 1 });
   const right = Object.assign(function callback() {}, { x: 2 });
-  assert.throws(() => same(left, right));
+  assert.throws(() => same(left, right), comparatorMismatch);
   const error = (message: string, code: number, name = "Error") =>
     Object.assign(new Error(message), { stack: "fixed stack", code, name });
-  assert.throws(() => same(error("a", 1), error("a", 2)));
-  assert.throws(() => same(error("a", 1), error("b", 1)));
-  assert.throws(() => same(error("a", 1), error("a", 1, "CustomError")));
+  assert.throws(() => same(error("a", 1), error("a", 2)), comparatorMismatch);
+  assert.throws(() => same(error("a", 1), error("b", 1)), comparatorMismatch);
+  assert.throws(() => same(error("a", 1), error("a", 1, "CustomError")), comparatorMismatch);
   same(vm.runInNewContext("new Uint8Array([1,2]).buffer"), Uint8Array.of(1, 2).buffer);
   same(vm.runInNewContext("new DataView(new Uint8Array([1,2]).buffer)"), new DataView(Uint8Array.of(1, 2).buffer));
   assert.throws(() => same(new WeakMap(), new WeakMap()), /Unsupported intrinsic/);
@@ -1036,13 +1056,13 @@ it("comparator retains array subclasses view offsets backing sharing and buffer 
   class Second extends Array {
     inherited = 1;
   }
-  assert.throws(() => same(new First(1, 2), new Second(1, 2)));
+  assert.throws(() => same(new First(1, 2), new Second(1, 2)), comparatorMismatch);
   const custom = (value: number) => {
     class Items extends Array {}
     Object.defineProperty(Items.prototype, "inherited", { value });
     return new Items(1, 2);
   };
-  assert.throws(() => same(custom(1), custom(2)));
+  assert.throws(() => same(custom(1), custom(2)), comparatorMismatch);
   same(
     vm.runInNewContext("class Items extends Array {}; new Items(1, 2)"),
     (() => {
@@ -1051,13 +1071,18 @@ it("comparator retains array subclasses view offsets backing sharing and buffer 
     })()
   );
   for (const View of [DataView, Uint8Array]) {
-    assert.throws(() =>
-      same(new View(Uint8Array.of(9, 1, 2).buffer, 1, 2), new View(Uint8Array.of(1, 2).buffer, 0, 2))
+    assert.throws(
+      () => same(new View(Uint8Array.of(9, 1, 2).buffer, 1, 2), new View(Uint8Array.of(1, 2).buffer, 0, 2)),
+      comparatorMismatch
     );
-    assert.throws(() => same(new View(new ArrayBuffer(4), 0, 2), new View(new ArrayBuffer(4), 1, 2)));
+    assert.throws(
+      () => same(new View(new ArrayBuffer(4), 0, 2), new View(new ArrayBuffer(4), 1, 2)),
+      comparatorMismatch
+    );
     const buffer = Uint8Array.of(1, 2).buffer;
-    assert.throws(() =>
-      same([new View(buffer), new View(buffer)], [new View(buffer.slice(0)), new View(buffer.slice(0))])
+    assert.throws(
+      () => same([new View(buffer), new View(buffer)], [new View(buffer.slice(0)), new View(buffer.slice(0))]),
+      comparatorMismatch
     );
     same(
       vm.runInNewContext("new " + View.name + "(new Uint8Array([9,1,2]).buffer, 1, 2)"),
@@ -1066,11 +1091,11 @@ it("comparator retains array subclasses view offsets backing sharing and buffer 
   }
   // Construct in the VM too: the capacity probes run on the same engine as the base sandbox.
   const buffer = (capacity: number) => vm.runInNewContext("new ArrayBuffer(2, { maxByteLength: " + capacity + " })");
-  assert.throws(() => same(buffer(4), buffer(8)));
-  assert.throws(() => same(buffer(2), new ArrayBuffer(2)));
+  assert.throws(() => same(buffer(4), buffer(8)), comparatorMismatch);
+  assert.throws(() => same(buffer(2), new ArrayBuffer(2)), comparatorMismatch);
   same(buffer(4), new ArrayBuffer(2, { maxByteLength: 4 }));
   same(vm.runInNewContext("new SharedArrayBuffer(2)"), new SharedArrayBuffer(2));
-  assert.throws(() => same(new SharedArrayBuffer(2), new ArrayBuffer(2)));
+  assert.throws(() => same(new SharedArrayBuffer(2), new ArrayBuffer(2)), comparatorMismatch);
   assert.throws(
     () =>
       same(
@@ -1360,7 +1385,11 @@ it("comparator retains custom intrinsic subclass prototype chains and cycles acr
       return item;
     })()`;
     same(vm.runInNewContext(source(1)), vm.runInNewContext(source(1)));
-    assert.throws(() => same(vm.runInNewContext(source(1)), vm.runInNewContext(source(2))), intrinsic);
+    assert.throws(
+      () => same(vm.runInNewContext(source(1)), vm.runInNewContext(source(2))),
+      comparatorMismatch,
+      intrinsic
+    );
   }
   for (const intrinsic of ["Uint8Array", "Map", "Set"]) {
     const source = (inherited: number) => `(() => {
@@ -1369,7 +1398,11 @@ it("comparator retains custom intrinsic subclass prototype chains and cycles acr
       return new Items();
     })()`;
     same(vm.runInNewContext(source(1)), vm.runInNewContext(source(1)));
-    assert.throws(() => same(vm.runInNewContext(source(1)), vm.runInNewContext(source(2))), intrinsic);
+    assert.throws(
+      () => same(vm.runInNewContext(source(1)), vm.runInNewContext(source(2))),
+      comparatorMismatch,
+      intrinsic
+    );
   }
 });
 
@@ -1485,3 +1518,41 @@ it("remaining native dual overloads agree in both calling forms", async () => {
   };
   same(await sync(false), await sync(true));
 });
+
+it("comparator rejects concealed intrinsic brands deliberately and handles arbitrary constructor cycles", () => {
+  for (const [intrinsic, left, right] of [
+    ["Map", '[["key", 1]]', '[["key", 2]]'],
+    ["Set", "[1]", "[2]"],
+    ["Date", "1", "2"],
+    ["ArrayBuffer", "1", "2"],
+  ]) {
+    const source = (args: string) => `(() => { class Items extends ${intrinsic} {};
+      Object.defineProperty(Items.prototype, Symbol.toStringTag, { value: "Object" });
+      return new Items(${args}); })()`;
+    assert.throws(() => same(vm.runInNewContext(source(left)), vm.runInNewContext(source(right))), comparatorMismatch);
+  }
+  for (const intrinsic of ["Map", "Set", "ArrayBuffer", "SharedArrayBuffer", "DataView"]) {
+    const source = `(() => { class A extends ${intrinsic} {}; class B extends A {}; class C extends B {}; class D extends C {};
+      C.prototype.back = D; D.cycle = A.prototype;
+      return new D(${intrinsic === "DataView" ? "new ArrayBuffer(4)" : ""}); })()`;
+    same(vm.runInNewContext(source), vm.runInNewContext(source));
+  }
+});
+
+it("invalid frame ratios retain the base widescreen style", () => {
+  for (const ratio of [Number.NaN, 0, -1, Number.POSITIVE_INFINITY]) {
+    const expected = call(baseFrame, "transcriptPlayerAspectStyle", ratio);
+    same(strictFrame.transcriptPlayerAspectStyle(ratio), expected);
+    assert.equal(Reflect.get(Object(expected), "--transcript-video-aspect"), String(16 / 9));
+  }
+});
+
+it("all 22 base builders load despite throwing desktop and workspace disk markers", () => {
+  const result = spawnSync("python", ["apps/desktop/test/transcript-playback-disk-probe.py"], {
+    cwd: process.cwd(),
+    encoding: "utf8",
+    timeout: 120_000,
+  });
+  assert.equal(result.status, 0, `disk-marker base-builder probe failed:\n${result.stdout}\n${result.stderr}`);
+  assert.ok(result.stdout.includes("22/22 base builders loaded with disk markers"));
+}, 130_000);

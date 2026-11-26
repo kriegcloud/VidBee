@@ -21,6 +21,18 @@ export const toPlain = (value: unknown): unknown => {
       Function.prototype.toString.call(ownConstructor).includes("[native code]")) {
       return { builtinPrototype: ownConstructor.name };
     }
+    // Reject concealed internal slots deliberately; a custom tag cannot prove a brand.
+    for (let owner = input; owner !== null; owner = Object.getPrototypeOf(owner)) {
+      const ctor = Object.getOwnPropertyDescriptor(owner, "constructor")?.value;
+      const native =
+        Predicate.isFunction(ctor) &&
+        ctor.prototype === owner &&
+        Function.prototype.toString.call(ctor).includes("[native code]");
+      if (native) break;
+      if (Object.hasOwn(owner, Symbol.toStringTag)) {
+        throw new Error("Unsupported intrinsic in comparison: custom Symbol.toStringTag");
+      }
+    }
     const tag = Object.prototype.toString.call(input).slice(8, -1);
     const proto = Object.getPrototypeOf(input);
     const prototype = proto === null ? "null" : Array.isArray(input) && Object.hasOwn(proto, "constructor") && proto.constructor?.name === "Array" ? "array" :
@@ -41,7 +53,7 @@ export const toPlain = (value: unknown): unknown => {
     const prototypeProperties = proto !== null && !builtinPrototype ? encode(proto, true) : undefined;
     const common = { tag, prototype, prototypeProperties, properties };
     if (typeof input !== "object") return { ...common, name: input.name, arity: input.length };
-    if (prototypeOnly) return common;
+    if (prototypeOnly || (Predicate.isFunction(ownConstructor) && ownConstructor.prototype === input)) return common;
     if (tag === "Map") return { ...common,
       entries: Array.from(Map.prototype.entries.call(input), ([key, entry]) => [encode(key), encode(entry)]) };
     if (tag === "Set") return { ...common, values: Array.from(Set.prototype.values.call(input), (entry) => encode(entry)) };
@@ -139,6 +151,61 @@ export const resolveGitPath = (fromRelDir: string, request: string): string => {
   }
   return resolved;
 };
+
+// Discover names and export maps in git, including packages not previously imported here.
+const workspacePackages = execFileSync("git", ["ls-tree", "-r", "--name-only", BASE, "packages", "apps"], {
+  cwd: root,
+  encoding: "utf8",
+})
+  .split("\n")
+  .flatMap((file) => {
+    if (!/^[^/]+\/[^/]+\/package\.json$/.test(file)) return [];
+    const manifest = JSON.parse(gitText(file));
+    return typeof manifest.name === "string" ? [{ directory: path.dirname(file), manifest }] : [];
+  });
+
+export const lookupGitWorkspace = (request: string): string | null => {
+  const pkg = workspacePackages.find(
+    ({ manifest }) => request === manifest.name || request.startsWith(`${manifest.name}/`)
+  );
+  if (pkg === undefined) {
+    if (request.startsWith("@vidbee/")) throw bundleError(`workspace package missing at ${BASE}: ${request}`);
+    return null;
+  }
+  const subpath = request === pkg.manifest.name ? "." : `.${request.slice(pkg.manifest.name.length)}`;
+  const exports = pkg.manifest.exports;
+  const choose = (target: unknown): string | null => {
+    if (typeof target === "string") return target;
+    if (target === null || typeof target !== "object") return null;
+    for (const condition of ["node", "import", "default"]) {
+      const found = choose(Reflect.get(target, condition));
+      if (found !== null) return found;
+    }
+    return null;
+  };
+  let target = typeof exports === "string" && subpath === "." ? exports : choose(exports?.[subpath]);
+  if (target === null && exports && typeof exports === "object") {
+    for (const key of Object.keys(exports)) {
+      const [prefix, suffix] = key.split("*");
+      if (suffix === undefined || !subpath.startsWith(prefix) || !subpath.endsWith(suffix)) continue;
+      const pattern = choose(exports[key]);
+      if (pattern !== null)
+        target = pattern.replaceAll("*", subpath.slice(prefix.length, subpath.length - suffix.length));
+    }
+  }
+  if (target === null || target === undefined) throw bundleError(`workspace export missing at ${BASE}: ${request}`);
+  return resolveGitPath(pkg.directory, target);
+};
+
+export const gitWorkspacePlugin = (): esbuild.Plugin => ({
+  name: "git-workspace-exports",
+  setup(build) {
+    build.onResolve({ filter: /.*/ }, (args) => {
+      const resolved = lookupGitWorkspace(args.path);
+      return resolved === null ? null : { path: resolved, namespace: "git" };
+    });
+  },
+});
 
 const existsOnDisk = (relativePath: string): boolean => existsSync(path.join(root, relativePath));
 
@@ -258,6 +325,7 @@ export const bundleBase = async (entry: string): Promise<string> => {
       logLevel: "silent",
       external: [...EXTERNALS],
       plugins: [
+        gitWorkspacePlugin(),
         {
           name: "transcript-base",
           setup: (build) => {
@@ -317,7 +385,7 @@ export const bundleBase = async (entry: string): Promise<string> => {
             });
             build.onLoad({ filter: /.*/, namespace: "git" }, (args) => ({
               contents: gitText(args.path),
-              loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
+              loader: args.path.endsWith(".json") ? "json" : args.path.endsWith(".tsx") ? "tsx" : "ts",
               resolveDir: path.join(root, path.dirname(args.path)),
             }));
           },
@@ -448,6 +516,7 @@ const componentStubs: Record<string, string> = {
 };
 
 const legacyComponentPlugins = (): esbuild.Plugin[] => [
+  gitWorkspacePlugin(),
   {
     name: "legacy-component",
     setup: (build) => {
@@ -513,7 +582,7 @@ const legacyComponentPlugins = (): esbuild.Plugin[] => [
       });
       build.onLoad({ filter: /.*/, namespace: "git" }, (args) => ({
         contents: gitText(args.path),
-        loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
+        loader: args.path.endsWith(".json") ? "json" : args.path.endsWith(".tsx") ? "tsx" : "ts",
         resolveDir: path.join(root, path.dirname(args.path)),
       }));
     },
@@ -586,7 +655,7 @@ const portComponentPlugins = (): esbuild.Plugin[] => [
       });
       build.onLoad({ filter: /.*/, namespace: "port" }, (args) => ({
         contents: readFileSync(path.join(root, args.path), "utf8"),
-        loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
+        loader: args.path.endsWith(".json") ? "json" : args.path.endsWith(".tsx") ? "tsx" : "ts",
         resolveDir: path.join(root, path.dirname(args.path)),
       }));
     },
@@ -828,7 +897,7 @@ const shareMainPlugins = (era: "legacy" | "port"): esbuild.Plugin => ({
     });
     build.onLoad({ filter: /.*/, namespace: "git" }, (args) => ({
       contents: gitText(args.path),
-      loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
+      loader: args.path.endsWith(".json") ? "json" : args.path.endsWith(".tsx") ? "tsx" : "ts",
       resolveDir: path.join(root, path.dirname(args.path)),
     }));
   },
@@ -861,7 +930,7 @@ export const evaluateShareCaptureMainEntry = async (era: "legacy" | "port", bind
         "import.meta.env.DEV": "false",
         "import.meta.hot": "undefined",
       },
-      plugins: [shareMainPlugins(era)],
+      plugins: era === "legacy" ? [gitWorkspacePlugin(), shareMainPlugins(era)] : [shareMainPlugins(era)],
     })
     .then(
       (value) => value,
