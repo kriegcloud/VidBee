@@ -133,9 +133,33 @@ const gitPackage = async (
   Function("module", "exports", "require", code)(module, module.exports, require);
   return module.exports;
 };
+const oldDisplayPackage = await gitPackage("apps/desktop/src/renderer/src/components/download/format-presentation.ts");
+const oldAudioPackage = await gitPackage(
+  "apps/desktop/src/renderer/src/components/download/audio-format-preferences.ts"
+);
+const currentDisplayPackage = await gitPackage(
+  "apps/desktop/src/renderer/src/components/download/format-presentation.ts",
+  "port"
+);
+const currentAudioPackage = await gitPackage(
+  "apps/desktop/src/renderer/src/components/download/audio-format-preferences.ts",
+  "port"
+);
+assert.equal(typeof oldDisplayPackage.getDisplayFormats, "function");
+assert.equal(typeof oldAudioPackage.pickPreferredAudioFormatId, "function");
+assert.equal(typeof currentDisplayPackage.getDisplayFormats, "function");
+assert.equal(typeof currentAudioPackage.pickPreferredAudioFormatId, "function");
+
+const oldUrlPackage = await gitPackage("apps/desktop/src/renderer/src/lib/url.ts");
+const currentUrlPackage = await gitPackage("apps/desktop/src/renderer/src/lib/url.ts", "port");
+const oldPlatformPackage = await gitPackage("packages/ui/src/lib/download-platform.ts");
+const currentPlatformPackage = await gitPackage("packages/ui/src/lib/download-platform.ts", "port");
+const oldPromptPackage = await gitPackage("apps/desktop/src/renderer/src/lib/ai-prompt-label.ts");
 const oldCookiePackage = await gitPackage("packages/downloader-core/src/cookie-setup.ts");
 const oldBrowserPackage = await gitPackage("packages/downloader-core/src/browser-cookies-setting.ts");
 const oldFilePackage = await gitPackage("packages/downloader-core/src/download-file.ts");
+const oldPathPackage = await gitPackage("apps/desktop/src/compatibility/shared/utils/download-file.ts");
+const currentPathPackage = await gitPackage("apps/desktop/src/compatibility/shared/utils/download-file.ts", "port");
 const oldUnconfiguredCookieHealth = oldCookiePackage.unconfiguredCookieHealth;
 const oldBuildBrowserCookiesSetting = oldBrowserPackage.buildBrowserCookiesSetting;
 const oldNormalizeSavedFileName = oldFilePackage.normalizeSavedFileName;
@@ -1117,13 +1141,7 @@ it("git scalar matrix: task depth title, failure copy, virtual estimates and Mar
     loader: "ts",
     format: "cjs",
   }).code;
-  const titleBase = Function(
-    "AI_CHAT_PROMPT_ID",
-    "aiPromptLabel",
-    agentCode
-  )("chat", () => {
-    throw new Error("unexpected prompt");
-  });
+  const titleBase = Function("AI_CHAT_PROMPT_ID", "aiPromptLabel", agentCode)("chat", oldPromptPackage.aiPromptLabel);
   const cookie = baseFunctions("apps/desktop/src/renderer/src/components/download/DownloadParseErrorBanner.tsx", [
     "cookieFailureCopy",
   ]).cookieFailureCopy;
@@ -1197,7 +1215,15 @@ it("git scalar matrix: extension ordering and duplicate flags", async () => {
       const orders: unknown[] = [];
       const move = baseValue(file, "moveSource", {
         snapshot,
-        updateSources: async (update: () => Promise<unknown>) => update(),
+        updateSources: baseValue(file, "updateSources", {
+          saving: false,
+          setSaving: () => undefined,
+          setSnapshot: () => undefined,
+          onOrderChange: () => undefined,
+          t: (key: string) => key,
+          logger: { error: () => undefined },
+          toast: { error: () => undefined },
+        }),
         ipcServices: {
           browserCookies: {
             setExtensionSourceOrder: async (order: unknown) => {
@@ -1220,27 +1246,33 @@ it("git scalar matrix: selection URLs and transcript status preserve resolver ca
     const oldCalls: unknown[] = [];
     const newCalls: unknown[] = [];
     const records = [{ id: "a", url: value, status: "error" }];
-    const remote = baseValue(file, "remoteRecords", {
-      records,
-      resolveDownloadPlatform: (url: unknown) => {
-        oldCalls.push(url);
-        return { key: url === "local" ? "local" : "remote" };
-      },
-      LOCAL_DOWNLOAD_PLATFORM_KEY: "local",
-    });
+    const expected = scalarResult(() => {
+      const remote = baseValue(file, "remoteRecords", {
+        records,
+        resolveDownloadPlatform: (url: unknown) => {
+          oldCalls.push(url);
+          const helper = oldPlatformPackage.resolveDownloadPlatform;
+          assert.ok(helper);
+          return helper(url);
+        },
+        LOCAL_DOWNLOAD_PLATFORM_KEY: "local",
+      });
+      return baseValue(file, "links", { remoteRecords: remote });
+    }, []);
     const predicate = (url: string | null | undefined): url is string =>
       isRemoteDownloadUrl(
         url,
         (input) => {
           newCalls.push(input);
-          return { key: input === "local" ? "local" : "remote" };
+          const helper = currentPlatformPackage.resolveDownloadPlatform;
+          assert.ok(helper);
+          return helper(input);
         },
         "local"
       );
-    const expectedLinks = baseValue(file, "links", { remoteRecords: remote });
     assert.deepEqual(
-      Reflect.apply(selectionContextRemoteLinks, undefined, [records, predicate]),
-      expectedLinks,
+      scalarResult(selectionContextRemoteLinks, [records, predicate]),
+      expected,
       `remote links ${String(value)}`
     );
     assert.deepEqual(newCalls, oldCalls, `resolver calls ${String(value)}`);
@@ -1321,14 +1353,18 @@ it("git cookie help platform and profile programs preserve success failure and l
     after.length = 0;
     await cookieBaseClosure("handleOpenLink", {
       ipcServices: { fs: { openExternal: old.run } },
-      withDesktopUtm: (url: string) => `decorated:${url}`,
+      withDesktopUtm: oldUrlPackage.withDesktopUtm,
       logger: { error: old.log },
       toast: { error: old.error },
       t: (key: string) => key,
     })("url");
     await Effect.runPromise(
       openCookieLink("url", {
-        decorate: (url) => `decorated:${url}`,
+        decorate: (url) => {
+          const helper = currentUrlPackage.withDesktopUtm;
+          assert.ok(helper);
+          return helper(url);
+        },
         open: (url) => adapt(() => current.run(url)),
         ...current,
       })
@@ -1370,15 +1406,29 @@ it("git cookie help platform and profile programs preserve success failure and l
     browserForCookiesValue: "firefox",
     buildBrowserCookiesSetting: oldBuildBrowserCookiesSetting,
     ipcServices: { browserCookies: { getBrowserProfilePath: () => oldPending } },
-    handleSettingChange: async (...args: unknown[]) => before.push(["setting", ...args]),
+    handleSettingChange: cookieBaseClosure("handleSettingChange", {
+      saveSetting: async (input: object) => before.push(["save", input]),
+      logger: { error: (...args: unknown[]) => before.push(["log", ...args]) },
+      toast: {
+        success: (key: string) => before.push(["success", key]),
+        error: (key: string) => before.push(["error", key]),
+      },
+      t: (key: string) => key,
+    }),
     logger: { error: (...args: unknown[]) => before.push(["log", ...args]) },
   })();
   const strict = Effect.runPromise(
     detectCookieProfile("firefox", "", {
       detect: () => Effect.promise(() => newPending),
-      setting: (...args) =>
-        Effect.sync(() => {
-          after.push(["setting", ...args]);
+      setting: (key, value) =>
+        saveCookieSetting(key, value, {
+          save: (input) =>
+            Effect.sync(() => {
+              after.push(["save", input]);
+            }),
+          log: (...args) => after.push(["log", ...args]),
+          success: (key) => after.push(["success", key]),
+          error: (key) => after.push(["error", key]),
         }),
       log: (...args) => after.push(["log", ...args]),
     })
@@ -1413,8 +1463,12 @@ it("git scalar matrix: retry gate, preview facts, confirm copy, default flags an
     for (const ready of [false, true]) {
       const expected = baseValue(dialogFile, "canRetry", {
         request: { downloadId: value },
-        health: {},
-        isCookieHealthReady: () => ready,
+        health: { status: ready ? "ok" : "unconfigured" },
+        isCookieHealthReady: baseValue(
+          "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
+          "isCookieHealthReady",
+          {}
+        ),
         unconfiguredCookieHealth: oldUnconfiguredCookieHealth,
       });
       assert.deepEqual(Reflect.apply(cookiesSetupDialogCanRetry, undefined, [value, ready]), expected, "retry");
@@ -1607,14 +1661,14 @@ it("git single-video extracted algorithms retain sorting filters labels and canc
       format_id: "a",
       ext: "mp4",
       height: 1080,
-      fps: 30,
+      fps: 29.97,
       vcodec: "avc1",
       acodec: "aac",
       filesize: 0,
       filesize_approx: 1500000,
     },
     { format_id: "b", ext: "webm", height: 720, fps: 60, vcodec: "vp9", acodec: "none", filesize: 2000000 },
-    { format_id: "c", ext: "mp4", height: 720, fps: 30, vcodec: "avc1", acodec: "aac", filesize: 3000000 },
+    { format_id: "c", ext: "mp4", height: 720, fps: 29, vcodec: "avc1", acodec: "aac", filesize: 3000000 },
   ];
   const quality = source.slice(
     source.indexOf("const qualityPresetToVideoHeight:"),
@@ -1623,7 +1677,15 @@ it("git single-video extracted algorithms retain sorting filters labels and canc
   const sort = source.slice(source.indexOf("  const getFileSize ="), source.indexOf("  useEffect(() => {"));
   const pick = evaluate(`${quality}\n${sort}\nreturn pickVideoFormatForPreset;`, { useCallback: (fn: unknown) => fn });
   for (const preset of ["best", "good", "normal", "bad", "worst"] as const) {
-    for (const rows of [formats, [], [...formats].reverse()])
+    for (const rows of [
+      formats,
+      [],
+      [...formats].reverse(),
+      [
+        { format_id: "zero", height: 720, fps: 30, filesize: 0, filesize_approx: 5000 },
+        { format_id: "ten", height: 720, fps: 30, filesize: 10 },
+      ],
+    ])
       assert.equal(
         model.singleVideoPickFormatForPreset({ presetFormats: rows, preset }),
         pick(rows, preset),
@@ -1694,7 +1756,7 @@ it("git single-video extracted algorithms retain sorting filters labels and canc
           model.singleVideoFramerates({ formatsByCodec: byCodec, activeTab }),
           memo("framerates", { formatsByCodec: byCodec, activeTab })
         );
-        for (const selectedFps of [undefined, "highest", "30", "60"]) {
+        for (const selectedFps of [undefined, "29.97", "highest", undefined, "30", "60"]) {
           if (activeTab === "audio" || selectedFps === undefined || selectedFps === "highest")
             assert.equal(
               model.singleVideoFilteredFormats({ formatsByCodec: byCodec, selectedFps, activeTab }),
@@ -1789,19 +1851,39 @@ it("git history file deletion preserves eligibility paths serial order failures 
       const error = new Error("file sentinel");
       const collect = async (legacy: boolean) => {
         const trace: unknown[] = [];
+        const file = "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx";
+        const oldSaved = baseValue(file, "getSavedFileExtension", {
+          normalizeSavedFileName: oldNormalizeSavedFileName,
+        });
+        const oldExtension = baseValue(file, "resolveDownloadExtension", { getSavedFileExtension: oldSaved });
+        const oldTry = baseValue(file, "tryFileOperation", {});
+        assert.equal(typeof oldExtension, "function");
+        assert.equal(typeof oldTry, "function");
         const resolveDownloadExtension = (record: object) => {
           trace.push(["extension", record]);
-          return "mp4";
+          return legacy
+            ? Reflect.apply(oldExtension as Function, undefined, [record])
+            : Reflect.apply(resolveDownloadExtensionModel, undefined, [record]);
         };
         const buildFilePathCandidates = (...args: unknown[]) => {
           trace.push(["paths", ...args]);
-          return [`${args[0]}/${args[1]}.${args[2]}`];
+          const helper = (legacy ? oldPathPackage : currentPathPackage).buildFilePathCandidates;
+          assert.ok(helper);
+          return helper(...args);
         };
-        const remove = async (paths: readonly string[]) => {
-          trace.push(["delete", paths]);
+        const deleteFile = async (filePath: string) => {
+          trace.push(["delete", filePath]);
           if (reject) throw error;
-          return !paths[0]?.includes("/failed/");
+          return !filePath.includes("/failed/");
         };
+        const remove = (paths: readonly string[]) =>
+          legacy
+            ? Reflect.apply(oldTry as Function, undefined, [paths, deleteFile])
+            : Effect.runPromise(
+                tryFileOperationPaths(paths, (filePath) =>
+                  Effect.tryPromise({ try: () => deleteFile(filePath), catch: (caught) => caught }).pipe(Effect.orDie)
+                )
+              );
         const warn = (ids: readonly string[]) => trace.push(["warn", ids]);
         let result: unknown;
         if (legacy) {
@@ -2156,11 +2238,14 @@ it("git single-video rerenders retain no-filter identity and ordered effect publ
     const deps = { getCodecShortName: oldCodec, ...scope };
     return Reflect.apply(Function(...Object.keys(deps), body), undefined, Object.values(deps));
   };
-  const formats = [
+  const formats: Parameters<typeof model.singleVideoFilteredFormats>[0]["formatsByCodec"] = [
     { format_id: "v1", ext: "mp4", height: 1080, fps: 30, vcodec: "avc1", acodec: "aac" },
     { format_id: "v2", ext: "webm", height: 720, fps: 60, vcodec: "vp9", acodec: "none" },
   ];
-  const audio = [{ format_id: "a1", ext: "m4a", acodec: "aac" }];
+  formats.push(
+    { format_id: "a-en", ext: "m4a", height: 0, fps: 0, vcodec: "none", acodec: "aac", language: "en" },
+    { format_id: "a-de", ext: "m4a", height: 0, fps: 0, vcodec: "none", acodec: "aac", language: "de" }
+  );
   const start = source.indexOf("  useEffect(() => {");
   const end = source.indexOf("\n  }, [", start);
   assert.ok(start >= 0 && end > start, "git format publication effect");
@@ -2186,7 +2271,7 @@ it("git single-video rerenders retain no-filter identity and ordered effect publ
     const host = dom.document.createElement("div");
     dom.document.body.appendChild(host);
     const root = createRoot(host);
-    const ids: object[] = [formats, audio];
+    const ids: object[] = [formats];
     const identity = (value: object) => {
       let index = ids.indexOf(value);
       if (index < 0) {
@@ -2200,8 +2285,9 @@ it("git single-video rerenders retain no-filter identity and ordered effect publ
       codec: string | undefined;
       fps: string | undefined;
       kind: "video" | "audio";
+      selected?: string;
     };
-    const Probe = ({ container, codec, fps, kind }: Filters) => {
+    const Probe = ({ container, codec, fps, kind, selected = "" }: Filters) => {
       const byContainer = React.useMemo(
         () =>
           legacy
@@ -2228,28 +2314,41 @@ it("git single-video rerenders retain no-filter identity and ordered effect publ
         [byCodec, fps, kind]
       );
       React.useEffect(() => {
+        const selectionCount = trace.length;
         trace.push(["effect", identity(byContainer), identity(byCodec), identity(filtered), kind, codec]);
+        let displayed: { videoFormats: object[]; audioFormats: object[] } | undefined;
         const getDisplayFormats = (input: object) => {
           trace.push(["display", input]);
-          return { videoFormats: filtered, audioFormats: audio };
+          const helper = (legacy ? oldDisplayPackage : currentDisplayPackage).getDisplayFormats;
+          assert.ok(helper);
+          const result = helper(input);
+          displayed = result;
+          trace.push(["display-result", result]);
+          return result;
         };
         const setVideoFormats = (rows: object) => {
-          assert.equal(rows, filtered, "published video producer identity");
-          trace.push(["video", identity(rows)]);
+          assert.equal(rows, displayed?.videoFormats, "published video helper-result identity");
+          trace.push(["video", rows, identity(rows)]);
         };
         const setAudioFormats = (rows: object) => {
-          assert.equal(rows, audio, "published audio producer identity");
-          trace.push(["audio", identity(rows)]);
+          assert.equal(rows, displayed?.audioFormats, "published audio helper-result identity");
+          trace.push(["audio", rows, identity(rows)]);
         };
         const onFormatChange = (id: string) => trace.push(["select", id]);
-        const pickPreferredAudioFormatId = () => "a1";
+        const pickPreferredAudioFormatId = (rows: object[], language: string | undefined) => {
+          assert.equal(rows, displayed?.audioFormats, "audio preference helper-result identity");
+          trace.push(["preference", rows, language]);
+          const helper = (legacy ? oldAudioPackage : currentAudioPackage).pickPreferredAudioFormatId;
+          assert.ok(helper);
+          return helper(rows, language);
+        };
         if (legacy) {
           const scope = {
             formats: filtered,
             type: kind,
             codec,
-            selectedFormat: "",
-            settings: { oneClickQuality: "best", preferredAudioLanguage: undefined },
+            selectedFormat: selected,
+            settings: { oneClickQuality: "best", preferredAudioLanguage: "de" },
             getDisplayFormats,
             setVideoFormats,
             setAudioFormats,
@@ -2264,19 +2363,24 @@ it("git single-video rerenders retain no-filter identity and ordered effect publ
             formats: filtered,
             type: kind,
             codec,
-            selectedFormat: "",
+            selectedFormat: selected,
             preset: "best",
-            preferredLanguage: undefined,
+            preferredLanguage: "de",
             getDisplayFormats,
             pickPreferredAudioFormatId,
             setVideoFormats,
             setAudioFormats,
             onFormatChange,
           });
+        if (selected === "v1")
+          assert.ok(
+            !trace.slice(selectionCount).some((entry) => Array.isArray(entry) && entry[0] === "select"),
+            "valid selected producer ID has no auto-select callback"
+          );
         return () => {
           trace.push(["cleanup", identity(filtered), kind, codec]);
         };
-      }, [byContainer, byCodec, filtered, kind, codec]);
+      }, [byContainer, byCodec, filtered, kind, codec, selected]);
       return React.createElement("div", null, kind);
     };
     try {
@@ -2287,7 +2391,7 @@ it("git single-video rerenders retain no-filter identity and ordered effect publ
         { container: undefined, codec: "auto", fps: undefined, kind: "video" },
         { container: undefined, codec: undefined, fps: "60", kind: "audio" },
         { container: undefined, codec: "auto", fps: "highest", kind: "audio" },
-        { container: undefined, codec: undefined, fps: undefined, kind: "video" },
+        { container: undefined, codec: undefined, fps: undefined, kind: "video", selected: "v1" },
       ] satisfies Filters[]) {
         await act(async () => root.render(React.createElement(Probe, state)));
         trace.push(["rendered", state]);
@@ -2297,6 +2401,14 @@ it("git single-video rerenders retain no-filter identity and ordered effect publ
         trace.some((entry) => Array.isArray(entry) && entry[0] === "video"),
         "publication effect executed"
       );
+      assert.ok(
+        trace.some((entry) => Array.isArray(entry) && entry[0] === "preference" && entry[2] === "de"),
+        "real preference helper executed with saved German language"
+      );
+      assert.ok(
+        trace.some((entry) => Array.isArray(entry) && entry[0] === "select" && entry[1] === "a-de"),
+        "German producer selected"
+      );
       return trace;
     } finally {
       await act(async () => root.unmount());
@@ -2305,4 +2417,83 @@ it("git single-video rerenders retain no-filter identity and ordered effect publ
     }
   };
   assert.deepEqual(await run(false), await run(true), "ordered memo/effect/publication rerenders");
+});
+
+it("git transcript bulk retry retains exact IDs serial recovery and original errors", async () => {
+  const source = gitShow("apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx");
+  const start = source.indexOf("  const handleRetry =");
+  const end = source.indexOf("  return (", start);
+  assert.ok(start >= 0 && end > start, "git transcript handler boundaries");
+  const body = compileSource(source.slice(start, end) + ";return handleRetry;", { loader: "ts", format: "cjs" }).code;
+  const records = [{ id: "first" }, { id: "middle" }, { id: "last" }];
+  const error = new Error("transcript sentinel");
+  const collect = async (legacy: boolean) => {
+    const trace: unknown[] = [];
+    const releases: (() => void)[] = [];
+    const retry = (id: string) => {
+      trace.push(["request", id]);
+      return new Promise<void>((resolve, reject) =>
+        releases.push(() => {
+          trace.push(["settle", id]);
+          if (id === "middle") reject(error);
+          else resolve();
+        })
+      );
+    };
+    const toast = {
+      info: (key: string) => trace.push(["info", key]),
+      error: (key: string) => trace.push(["notice", key]),
+    };
+    const logError = (caught: unknown, context: object) => {
+      assert.equal(caught, error, "original transcript error identity");
+      trace.push(["log", context, caught]);
+    };
+    const addDownload = (record: object) => trace.push(["add", record]);
+    let pending: Promise<unknown>;
+    if (legacy) {
+      const scope = {
+        retryableTranscripts: records,
+        retryableDownloads: [],
+        ipcServices: {
+          transcript: { retry },
+          download: { retryDownload: () => assert.fail("download provider called") },
+        },
+        toast,
+        t: (key: string) => key,
+        addDownload,
+        logger: {
+          error: (_message: string, context: { error: unknown; downloadId: string; kind: string }) =>
+            logError(context.error, { downloadId: context.downloadId, kind: context.kind }),
+        },
+      };
+      const run = Reflect.apply(Function(...Object.keys(scope), body), undefined, Object.values(scope));
+      pending = run("transcript");
+    } else {
+      pending = Effect.runPromise(
+        runSelectionBulkRetry({
+          targets: records,
+          kind: "transcript",
+          retryTranscript: (id) =>
+            Effect.tryPromise({ try: () => retry(id), catch: (caught) => caught }).pipe(Effect.orDie),
+          retryDownload: () => Effect.die("download provider called"),
+          addDownload,
+          toast,
+          t: (key) => key,
+          logError: (caught, context) => logError(caught, context),
+        })
+      );
+    }
+    for (let index = 0; index < records.length; index++) {
+      for (let turn = 0; releases.length <= index && turn < 100; turn++) await Promise.resolve();
+      assert.equal(releases.length, index + 1, "only one serial request in flight");
+      const release = releases[index];
+      assert.ok(release, "request release registered");
+      release();
+    }
+    await pending;
+    assert.equal(releases.length, 3, "continued after middle failure");
+    assert.ok(!trace.some((entry) => Array.isArray(entry) && entry[0] === "add"), "no download publication");
+    return trace;
+  };
+  assert.deepEqual(await collect(false), await collect(true), "transcript target IDs and serial recovery order");
 });
