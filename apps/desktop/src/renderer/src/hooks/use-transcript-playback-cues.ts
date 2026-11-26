@@ -74,5 +74,5 @@ export const useTranscriptPlaybackCues = (): TranscriptSegmentView[] => {
   if (!downloadId || cues.downloadTaskId !== downloadId || cues.identity !== identity) {
     return EMPTY_SEGMENTS
   }
-  return [...cues.segments]
+  return cues.segments
 }

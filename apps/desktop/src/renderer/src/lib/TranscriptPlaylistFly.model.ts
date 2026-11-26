@@ -1,4 +1,12 @@
 import { dual } from "effect/Function";
+import * as S from "effect/Schema";
+
+// In-process geometry/cue metadata intentionally permits every JavaScript number.
+// No runtime decoding is added: this declaration preserves the existing numeric contract.
+const PlaybackNumber = S.declare((value: unknown): value is number => typeof value === "number");
+
+const FlyBox = S.Struct({ height: PlaybackNumber, left: PlaybackNumber, top: PlaybackNumber, width: PlaybackNumber });
+const FlyTransform = S.Struct({ scale: PlaybackNumber, translateX: PlaybackNumber, translateY: PlaybackNumber });
 
 /**
  * Fly-to-playlist animation duration in milliseconds.
@@ -66,12 +74,7 @@ export const PLAYLIST_FLY_CLIP_SELECTOR = ".transcript-playback-bar-slot-clip";
  * @category models
  * @since 0.0.0
  */
-export interface PlaylistFlyBox {
-  readonly height: number;
-  readonly left: number;
-  readonly top: number;
-  readonly width: number;
-}
+export type PlaylistFlyBox = typeof FlyBox.Type;
 
 /**
  * Scale and translation applied while a cover flies to the playlist button.
@@ -79,11 +82,7 @@ export interface PlaylistFlyBox {
  * @category models
  * @since 0.0.0
  */
-export interface PlaylistFlyTransform {
-  readonly scale: number;
-  readonly translateX: number;
-  readonly translateY: number;
-}
+export type PlaylistFlyTransform = typeof FlyTransform.Type;
 
 /**
  * Map a cover rect onto the playlist button so the clone shrinks into it.

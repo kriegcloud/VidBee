@@ -1,10 +1,14 @@
+import { TranscriptSegmentView } from "@renderer/store/TranscriptPlaybackViews.model.js";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as A from "effect/Array";
 import { dual } from "effect/Function";
+import * as S from "effect/Schema";
 import { atom } from "jotai";
-import type {
-  TranscriptPlaybackSnapshotView,
-  TranscriptSegmentView,
-} from "@renderer/store/TranscriptPlaybackViews.model.js";
+import type { TranscriptPlaybackSnapshotView } from "@renderer/store/TranscriptPlaybackViews.model.js";
+
+// In-process geometry/cue metadata intentionally permits every JavaScript number.
+// No runtime decoding is added: this declaration preserves the existing numeric contract.
+const PlaybackNumber = S.declare((value: unknown): value is number => typeof value === "number");
 
 const EMPTY_SEGMENTS: TranscriptSegmentView[] = [];
 
@@ -31,22 +35,62 @@ export const playbackCueBodyKey = (
   return A.join([record.id, record.sourceKind ?? "", record.language ?? "", snapshot?.sourceKind ?? ""], "\0");
 };
 
+const CueSourceKind = LiteralKit(["asr", "captions"]);
+const CueSegment = S.Struct({
+  confidence: S.NullOr(PlaybackNumber),
+  endMs: PlaybackNumber,
+  id: S.String,
+  sortIndex: PlaybackNumber,
+  speakerId: S.NullOr(S.String),
+  startMs: PlaybackNumber,
+  text: S.String,
+  words: S.optionalKey(S.Unknown),
+});
+const CueInflight = S.Struct({
+  downloadTaskId: S.String,
+  identity: S.String,
+  language: S.NullOr(S.String),
+  requestId: PlaybackNumber,
+  snapshotSourceKind: S.NullOr(CueSourceKind),
+  sourceKind: CueSourceKind,
+  transcriptId: S.String,
+  updatedAt: PlaybackNumber,
+});
+const CuePayload = S.Struct({
+  language: S.NullOr(S.String),
+  segments: S.Array(CueSegment),
+  snapshotSourceKind: S.NullOr(CueSourceKind),
+  sourceKind: CueSourceKind,
+  transcriptId: S.String,
+  updatedAt: PlaybackNumber,
+});
+const CueState = S.Struct({
+  downloadTaskId: S.NullOr(S.String),
+  identity: S.NullOr(S.String),
+  inflight: S.NullOr(CueInflight),
+  loaded: S.Boolean,
+  requestId: PlaybackNumber,
+  segments: TranscriptSegmentView.pipe(S.Array, S.mutable),
+  updatedAt: PlaybackNumber,
+});
+const CueRequest = S.Struct({
+  downloadTaskId: S.NullOr(S.String),
+  identity: S.NullOr(S.String),
+  language: S.String.pipe(S.NullOr, S.optionalKey),
+  paused: S.optionalKey(S.Boolean),
+  snapshotSourceKind: CueSourceKind.pipe(S.NullOr, S.optionalKey),
+  sourceKind: CueSourceKind.pipe(S.NullOr, S.optionalKey),
+  transcriptId: S.String.pipe(S.NullOr, S.optionalKey),
+  updatedAt: PlaybackNumber,
+});
+
 /**
  * In-flight cue fetch token used to ignore stale responses.
  *
  * @category models
  * @since 0.0.0
  */
-export interface PlaybackCueInflight {
-  readonly downloadTaskId: string;
-  readonly identity: string;
-  readonly language: string | null;
-  readonly requestId: number;
-  readonly snapshotSourceKind: "asr" | "captions" | null;
-  readonly sourceKind: "asr" | "captions";
-  readonly transcriptId: string;
-  readonly updatedAt: number;
-}
+export type PlaybackCueInflight = typeof CueInflight.Type;
 
 /**
  * Cue payload returned from the renderer cue sync path.
@@ -54,23 +98,7 @@ export interface PlaybackCueInflight {
  * @category models
  * @since 0.0.0
  */
-export interface PlaybackCuePayload {
-  readonly language: string | null;
-  readonly segments: ReadonlyArray<{
-    readonly confidence: number | null;
-    readonly endMs: number;
-    readonly id: string;
-    readonly sortIndex: number;
-    readonly speakerId: string | null;
-    readonly startMs: number;
-    readonly text: string;
-    readonly words?: unknown;
-  }>;
-  readonly snapshotSourceKind: "asr" | "captions" | null;
-  readonly sourceKind: "asr" | "captions";
-  readonly transcriptId: string;
-  readonly updatedAt: number;
-}
+export type PlaybackCuePayload = typeof CuePayload.Type;
 
 /**
  * Strict store state for transcript playback cues.
@@ -78,15 +106,7 @@ export interface PlaybackCuePayload {
  * @category models
  * @since 0.0.0
  */
-export interface PlaybackCueState {
-  readonly downloadTaskId: string | null;
-  readonly identity: string | null;
-  readonly inflight: PlaybackCueInflight | null;
-  readonly loaded: boolean;
-  readonly requestId: number;
-  readonly segments: readonly TranscriptSegmentView[];
-  readonly updatedAt: number;
-}
+export type PlaybackCueState = typeof CueState.Type;
 
 /**
  * Request describing the cue sync the host should perform.
@@ -94,16 +114,7 @@ export interface PlaybackCueState {
  * @category models
  * @since 0.0.0
  */
-export interface PlaybackCueRequest {
-  readonly downloadTaskId: string | null;
-  readonly identity: string | null;
-  readonly language?: string | null;
-  readonly paused?: boolean;
-  readonly snapshotSourceKind?: "asr" | "captions" | null;
-  readonly sourceKind?: "asr" | "captions" | null;
-  readonly transcriptId?: string | null;
-  readonly updatedAt: number;
-}
+export type PlaybackCueRequest = typeof CueRequest.Type;
 
 /**
  * Ports for phase-9.3 cue fetch. Reducers stay free of IPC.

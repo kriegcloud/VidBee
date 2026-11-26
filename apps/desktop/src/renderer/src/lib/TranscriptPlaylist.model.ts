@@ -79,7 +79,9 @@ export type PlaylistSkipDirection = typeof PlaylistSkipDirection.Encoded;
 
 const PlaybackPlaylistIds = S.Array(S.String);
 
-const playbackPlaylistJson = PlaybackPlaylistIds.pipe(S.toCodecJson, S.fromJsonString);
+// Persistence accepts mixed rows; semantic output remains string ids.
+const PlaybackPlaylistReadEnvelope = S.Array(S.Unknown);
+const playbackPlaylistJson = PlaybackPlaylistReadEnvelope.pipe(S.toCodecJson, S.fromJsonString);
 
 /**
  * Parse a persisted playlist and discard invalid or duplicate ids.
@@ -102,7 +104,7 @@ export const parsePlaybackPlaylist = (raw: string | null): ReadonlyArray<string>
   if (O.isNone(decoded) || !A.isArray(decoded.value)) {
     return [];
   }
-  const ids: string[] = [];
+  const ids: Array<(typeof PlaybackPlaylistIds.Type)[number]> = [];
   const seen = MutableHashSet.empty<string>();
   for (const value of decoded.value) {
     if (typeof value !== "string") {

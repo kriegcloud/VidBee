@@ -38,6 +38,21 @@ const Snapshot = S.Struct({
 export type TranscriptSegmentView = typeof Segment.Type;
 
 /**
+ * Schema for a karaoke segment, reused without decoding or copying cue state.
+ *
+ * **Example** (Segment schema)
+ *
+ * ```ts
+ * import { TranscriptSegmentView } from "./TranscriptPlaybackViews.model.js"
+ * TranscriptSegmentView.make({ id: "s", startMs: 0, endMs: 1, text: "hi", sortIndex: 0, confidence: null, speakerId: null })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const TranscriptSegmentView = Segment;
+
+/**
  * Minimal transcript detail snapshot consumed by playback cue sync.
  *
  * @category models
