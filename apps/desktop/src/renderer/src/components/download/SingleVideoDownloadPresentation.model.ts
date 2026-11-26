@@ -1,9 +1,42 @@
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
 import * as Order from "effect/Order";
+import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import {
+  VideoFormat as FormatSchema,
+  OneClickQualityPreset as PresetSchema,
+} from "../../../../shared/types/Desktop.model.js";
 import type { OneClickQualityPreset, VideoFormat } from "../../../../shared/types/index.js";
+
+const mediaKind = LiteralKit(["video", "audio"]);
+const formatRows = FormatSchema.pipe(S.Array, S.mutable);
+const presetInput = S.Struct({ presetFormats: formatRows, preset: PresetSchema });
+const containerInput = S.Struct({ relevantFormats: formatRows, selectedContainer: S.UndefinedOr(S.String) });
+const codecInput = S.Struct({ formatsByContainer: formatRows, activeTab: mediaKind });
+const codecFilterInput = S.Struct({ ...codecInput.fields, selectedCodec: S.UndefinedOr(S.String) });
+const fpsInput = S.Struct({ formatsByCodec: formatRows, activeTab: mediaKind });
+const fpsFilterInput = S.Struct({ ...fpsInput.fields, selectedFps: S.UndefinedOr(S.String) });
+const displayInput = S.Struct({ formats: formatRows, type: mediaKind, codec: S.optional(S.String) });
+const displayResult = S.Struct({ videoFormats: formatRows, audioFormats: formatRows });
+const publicationInput = S.Struct({
+  formats: formatRows,
+  type: mediaKind,
+  codec: S.UndefinedOr(S.String),
+  selectedFormat: S.String,
+  preset: PresetSchema,
+  preferredLanguage: S.UndefinedOr(S.String),
+});
+const containerSelection = S.Struct({
+  containers: S.String.pipe(S.Array, S.mutable),
+  selectedContainer: S.UndefinedOr(S.String),
+  activeTab: mediaKind,
+});
+const containerPatch = S.Struct({ selectedContainer: S.optional(S.String), selectedCodec: S.optionalKey(S.String) });
+const codecSelection = S.Struct({ codecs: S.String.pipe(S.Array, S.mutable), selectedCodec: S.UndefinedOr(S.String) });
+const codecPatch = S.Struct({ selectedCodec: S.String });
 
 type UpperCaseCapability = { readonly toUpperCase: () => string };
 type DetailFormat = Omit<VideoFormat, "ext"> & { readonly ext: UpperCaseCapability | "webm" };
@@ -105,10 +138,7 @@ const sortVideoFormatsByQuality = (a: VideoFormat, b: VideoFormat) => {
 export const singleVideoPickFormatForPreset = ({
   presetFormats,
   preset,
-}: {
-  presetFormats: VideoFormat[];
-  preset: OneClickQualityPreset;
-}): VideoFormat | null => {
+}: typeof presetInput.Type): VideoFormat | null => {
   if (presetFormats.length === 0) {
     return null;
   }
@@ -254,13 +284,7 @@ export const singleVideoContainers = (relevantFormats: VideoFormat[]) => {
  * @category utilities
  * @since 0.0.0
  */
-export const singleVideoFormatsByContainer = ({
-  relevantFormats,
-  selectedContainer,
-}: {
-  relevantFormats: VideoFormat[];
-  selectedContainer: string | undefined;
-}) => {
+export const singleVideoFormatsByContainer = ({ relevantFormats, selectedContainer }: typeof containerInput.Type) => {
   if (relevantFormats.length === 0) {
     return [];
   }
@@ -284,13 +308,7 @@ export const singleVideoFormatsByContainer = ({
  * @category utilities
  * @since 0.0.0
  */
-export const singleVideoCodecs = ({
-  formatsByContainer,
-  activeTab,
-}: {
-  formatsByContainer: VideoFormat[];
-  activeTab: "video" | "audio";
-}) => {
+export const singleVideoCodecs = ({ formatsByContainer, activeTab }: typeof codecInput.Type) => {
   if (formatsByContainer.length === 0) {
     return [];
   }
@@ -328,11 +346,7 @@ export const singleVideoFormatsByCodec = ({
   formatsByContainer,
   selectedCodec,
   activeTab,
-}: {
-  formatsByContainer: VideoFormat[];
-  selectedCodec: string | undefined;
-  activeTab: "video" | "audio";
-}) => {
+}: typeof codecFilterInput.Type) => {
   if (selectedCodec === undefined || !truthy(selectedCodec) || selectedCodec === "auto") {
     return formatsByContainer;
   }
@@ -358,13 +372,7 @@ export const singleVideoFormatsByCodec = ({
  * @category utilities
  * @since 0.0.0
  */
-export const singleVideoFramerates = ({
-  formatsByCodec,
-  activeTab,
-}: {
-  formatsByCodec: VideoFormat[];
-  activeTab: "video" | "audio";
-}) => {
+export const singleVideoFramerates = ({ formatsByCodec, activeTab }: typeof fpsInput.Type) => {
   if (activeTab !== "video") {
     return [];
   }
@@ -392,15 +400,7 @@ export const singleVideoFramerates = ({
  * @category utilities
  * @since 0.0.0
  */
-export const singleVideoFilteredFormats = ({
-  formatsByCodec,
-  selectedFps,
-  activeTab,
-}: {
-  formatsByCodec: VideoFormat[];
-  selectedFps: string | undefined;
-  activeTab: "video" | "audio";
-}) => {
+export const singleVideoFilteredFormats = ({ formatsByCodec, selectedFps, activeTab }: typeof fpsFilterInput.Type) => {
   let res = formatsByCodec;
   if (activeTab === "video" && selectedFps !== undefined && truthy(selectedFps) && selectedFps !== "highest") {
     res = Arr.filter(res, (format) => format.fps === Number(selectedFps));
@@ -432,18 +432,8 @@ export const singleVideoPublishFormats = ({
   setVideoFormats,
   setAudioFormats,
   onFormatChange,
-}: {
-  readonly formats: VideoFormat[];
-  readonly type: "video" | "audio";
-  readonly codec: string | undefined;
-  readonly selectedFormat: string;
-  readonly preset: OneClickQualityPreset;
-  readonly preferredLanguage: string | undefined;
-  readonly getDisplayFormats: (input: {
-    formats: VideoFormat[];
-    type: "video" | "audio";
-    codec?: string | undefined;
-  }) => { videoFormats: VideoFormat[]; audioFormats: VideoFormat[] };
+}: typeof publicationInput.Type & {
+  readonly getDisplayFormats: (input: typeof displayInput.Type) => typeof displayResult.Type;
   readonly pickPreferredAudioFormatId: (formats: VideoFormat[], language: string | undefined) => string | undefined;
   readonly setVideoFormats: (formats: VideoFormat[]) => void;
   readonly setAudioFormats: (formats: VideoFormat[]) => void;
@@ -502,11 +492,8 @@ export const singleVideoScheduleContainer = ({
   activeTab,
   onStateChange,
   schedule,
-}: {
-  readonly containers: string[];
-  readonly selectedContainer: string | undefined;
-  readonly activeTab: "video" | "audio";
-  readonly onStateChange: (patch: { selectedContainer?: string | undefined; selectedCodec?: string }) => void;
+}: typeof containerSelection.Type & {
+  readonly onStateChange: (patch: typeof containerPatch.Type) => void;
   readonly schedule: (callback: () => void) => () => void;
 }): (() => void) | undefined => {
   if (containers.length === 0) {
@@ -565,10 +552,8 @@ export const singleVideoScheduleCodec = ({
   selectedCodec,
   onStateChange,
   schedule,
-}: {
-  readonly codecs: string[];
-  readonly selectedCodec: string | undefined;
-  readonly onStateChange: (patch: { selectedCodec: string }) => void;
+}: typeof codecSelection.Type & {
+  readonly onStateChange: (patch: typeof codecPatch.Type) => void;
   readonly schedule: (callback: () => void) => () => void;
 }): (() => void) | undefined => {
   if (codecs.length === 0) {

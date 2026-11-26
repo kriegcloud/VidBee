@@ -1,6 +1,6 @@
 import { strict as assert } from "node:assert";
 import { it } from "@effect/vitest";
-import { act } from "react";
+import React, { act } from "react";
 import { defaultRecords, mountParityPair, normalizeMarkup } from "./renderer-download-tsx-parity.harness.js";
 import type { MountResult } from "./renderer-download-tsx-parity.harness.js";
 
@@ -1149,3 +1149,46 @@ it("interaction: troubleshoot creation failure logs and resets busy", async () =
     pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "toast-error" && e[1] === "download.troubleshootFailed")
   );
 }, 180000);
+
+it("interaction: Response custom link and image overrides retain props and ordered callbacks", async () => {
+  const custom = (kind: "link" | "image") => (props: Record<string, unknown>) => {
+    const host = globalThis as { __downloadParity?: { trace: unknown[] } };
+    assert.ok(host.__downloadParity);
+    const trace = host.__downloadParity.trace;
+    trace.push(["override-render", kind, props]);
+    return React.createElement(kind === "link" ? "a" : "img", {
+      ...props,
+      "data-custom": kind,
+      onClick: (event: React.MouseEvent) => {
+        event.preventDefault();
+        trace.push(["override-click", kind, event.type, props]);
+      },
+      onLoad: (event: React.SyntheticEvent) => trace.push(["override-load", kind, event.type, props]),
+      onError: (event: React.SyntheticEvent) => trace.push(["override-error", kind, event.type, props]),
+    });
+  };
+  const pair = await mountParityPair(
+    "apps/desktop/src/renderer/src/components/ui/response.tsx",
+    "Response",
+    {
+      children: "custom [link](https://fixture.invalid/link) ![image](https://fixture.invalid/custom.png)",
+      components: { a: custom("link"), img: custom("image") },
+    },
+    async (document, trace) => {
+      assert.ok(document.querySelector('a[data-custom="link"]'), "custom link rendered");
+      assert.ok(document.querySelector('img[data-custom="image"]'), "custom image rendered");
+      await step(document, trace, "custom-link", () => target(document, 'a[data-custom="link"]').click());
+      for (const type of ["load", "error"])
+        await step(document, trace, `custom-image-${type}`, () =>
+          target(document, 'img[data-custom="image"]').dispatchEvent(new Event(type))
+        );
+    },
+    interactionSeed
+  );
+  assertPair(pair.legacy, pair.port, "Response custom overrides");
+  for (const kind of ["override-click", "override-load", "override-error"])
+    assert.ok(
+      pair.legacy.trace.some((entry) => Array.isArray(entry) && entry[0] === kind),
+      `${kind} executed`
+    );
+}, 180_000);

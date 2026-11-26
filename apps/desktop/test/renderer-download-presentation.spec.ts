@@ -1,16 +1,16 @@
 import { strict as assert } from "node:assert";
 import { execFileSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import * as Fs from "node:fs";
+import { mkdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { it } from "@effect/vitest";
-import { buildBrowserCookiesSetting } from "@vidbee/downloader-core/browser-cookies-setting";
-import { unconfiguredCookieHealth } from "@vidbee/downloader-core/cookie-setup";
-import { normalizeSavedFileName } from "@vidbee/downloader-core/download-file";
 import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import { buildSync } from "esbuild";
 import { Window } from "happy-dom";
+import React, { act } from "react";
+import { createRoot } from "react-dom/client";
 import {
   agentTaskDistinctChipIndices,
   agentTaskFallbackTitle,
@@ -109,7 +109,7 @@ import {
 import { homeDownloadHistoryProps } from "../src/renderer/src/pages/HomePresentation.model.js";
 import { APP_PROTOCOL_SCHEME } from "../src/shared/constants.js";
 import { buildVideoInfoDownloadMetadata } from "../src/shared/utils/video-info-metadata.js";
-import { rCases } from "./desktop-downloads-characterization/continuation-r.mjs";
+import { bundleDownloadTsx } from "./renderer-download-tsx-parity.harness.js";
 
 const compileSource = (contents: string, options: { loader: "ts" | "tsx"; format: "cjs" }) => {
   const output = buildSync({ stdin: { contents, loader: options.loader }, format: options.format, write: false });
@@ -123,35 +123,99 @@ const base = "f28d553c";
 
 const gitShow = (path: string) => execFileSync("git", ["show", `${base}:${path}`], { cwd: root, encoding: "utf8" });
 
+const gitPackage = async (
+  file: string,
+  era: "legacy" | "port" = "legacy",
+  transform?: (source: string, file: string) => string
+) => {
+  const code = await bundleDownloadTsx(file, era, transform);
+  const module = { exports: {} as Record<string, Function> };
+  Function("module", "exports", "require", code)(module, module.exports, require);
+  return module.exports;
+};
+const oldCookiePackage = await gitPackage("packages/downloader-core/src/cookie-setup.ts");
+const oldBrowserPackage = await gitPackage("packages/downloader-core/src/browser-cookies-setting.ts");
+const oldFilePackage = await gitPackage("packages/downloader-core/src/download-file.ts");
+const oldUnconfiguredCookieHealth = oldCookiePackage.unconfiguredCookieHealth;
+const oldBuildBrowserCookiesSetting = oldBrowserPackage.buildBrowserCookiesSetting;
+const oldNormalizeSavedFileName = oldFilePackage.normalizeSavedFileName;
+assert.ok(oldUnconfiguredCookieHealth && oldBuildBrowserCookiesSetting && oldNormalizeSavedFileName);
+
+const gitRowControls = (source = gitShow("apps/desktop/src/renderer/src/components/download/DownloadItem.tsx")) => {
+  const start = source.indexOf("  const handleCancel =");
+  const end = source.indexOf("  const handleRetryDownload =", start);
+  assert.ok(start >= 0 && end > start, "git row handler boundaries");
+  const code = compileSource(
+    `const {download,isHistory,ipcServices,removeDownload,logger}=scope;${source.slice(start, end)};return {handleCancel,handlePause,handleResume};`,
+    { loader: "ts", format: "cjs" }
+  ).code;
+  return (scope: object): Record<string, () => Promise<void>> => Function("scope", code)(scope);
+};
+const runGitControlMatrixCase = async (isHistory: boolean, result: boolean | "error") => {
+  const trace: unknown[] = [];
+  const sentinel = new Error("control sentinel");
+  let settle: (() => void) | undefined;
+  const request = (name: string, id: string) => {
+    trace.push(["request", name, id]);
+    return new Promise((resolve, reject) => {
+      settle = () => (result === "error" ? reject(sentinel) : resolve(result));
+    });
+  };
+  const controls = gitRowControls()({
+    download: { id: "fixture" },
+    isHistory,
+    ipcServices: {
+      download: Object.fromEntries(
+        ["cancelDownload", "pauseDownload", "resumeDownload"].map((name) => [name, (id: string) => request(name, id)])
+      ),
+    },
+    removeDownload: (id: string) => trace.push(["remove", id]),
+    logger: {
+      error: (message: string, error: unknown) => {
+        assert.equal(error, sentinel);
+        trace.push(["error", message, error]);
+      },
+    },
+  });
+  for (const name of ["handleCancel", "handlePause", "handleResume"]) {
+    const operation = controls[name];
+    assert.ok(operation);
+    const pending = operation();
+    trace.push(["returned", name]);
+    settle?.();
+    settle = undefined;
+    await pending;
+    trace.push(["settled", name]);
+  }
+  return trace;
+};
+
 const legacyEditableTarget = (target: EventTarget | null): boolean => {
-  if (!(target && target instanceof HTMLElement)) return false;
-  if (target.isContentEditable) return true;
-  const tagName = target.tagName;
-  return tagName === "INPUT" || tagName === "TEXTAREA" || tagName === "SELECT";
+  const fn = baseFunctions("apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx", [
+    "isEditableTarget",
+  ]).isEditableTarget;
+  assert.ok(fn);
+  return fn(target) === true;
 };
 
 it("strict row helpers match the pre-port bundle", async () => {
-  const tryLegacy = async () => {
-    const paths = ["/a", "/b"];
-    for (const filePath of paths) {
-      if (filePath === "/b") return true;
-    }
-    return false;
-  };
+  const file = "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx";
+  const tryLegacy = baseValue(file, "tryFileOperation", {});
+  assert.equal(typeof tryLegacy, "function");
   assert.equal(
     await Effect.runPromise(tryFileOperationPaths(["/a", "/b"], (path) => Effect.succeed(path === "/b"))),
-    await tryLegacy()
+    await Reflect.apply(tryLegacy as Function, undefined, [["/a", "/b"], async (path: string) => path === "/b"])
   );
-  const legacyGetSavedFileExtension = (fileName?: string): string | undefined => {
-    const normalized = normalizeSavedFileName(fileName);
-    if (!normalized) return undefined;
-    if (!normalized.includes(".")) return undefined;
-    return normalized.split(".").pop()?.toLowerCase();
-  };
-  for (const sample of ["clip.MP4", "title.f137.mp4", " spaced.webm ", "noext"]) {
-    assert.equal(savedFileExtension(sample), legacyGetSavedFileExtension(sample));
-  }
-  assert.equal(resolveDownloadExtensionModel({ type: "audio" }), "mp3");
+  const saved = baseValue(file, "getSavedFileExtension", { normalizeSavedFileName: oldNormalizeSavedFileName });
+  assert.equal(typeof saved, "function");
+  for (const sample of ["clip.MP4", "title.f137.mp4", " spaced.webm ", "noext"])
+    assert.equal(savedFileExtension(sample), Reflect.apply(saved as Function, undefined, [sample]));
+  const extension = baseValue(file, "resolveDownloadExtension", { getSavedFileExtension: saved });
+  assert.equal(typeof extension, "function");
+  assert.equal(
+    resolveDownloadExtensionModel({ type: "audio" }),
+    Reflect.apply(extension as Function, undefined, [{ type: "audio" }])
+  );
 });
 
 it("playlist preview facts match pre-port ordering", () => {
@@ -662,19 +726,29 @@ const normalizeControlErrors = (trace: unknown[]) =>
     if (!Array.isArray(entry) || entry[0] !== "error") return entry;
     const error = entry[2];
     assert.ok(error instanceof Error, "control error payload is retained");
-    return [entry[0], entry[1], { ...error, name: error.name, message: error.message }];
+    return [
+      entry[0],
+      entry[1],
+      {
+        ...error,
+        name: error.name,
+        message: error.message,
+        ...(error.cause === undefined ? {} : { cause: error.cause }),
+      },
+    ];
   });
 
 it("download item controls match row-control history guard matrix", async () => {
-  const legacyRows = await rCases["R/row-control-false-and-history-guards"](null);
-  for (const { isHistory, result, trace: legacyTrace } of legacyRows) {
-    const strictTrace = await runControlMatrixCase(isHistory, result);
-    assert.deepEqual(
-      normalizeControlErrors(strictTrace),
-      normalizeControlErrors(legacyTrace),
-      `isHistory=${isHistory} result=${String(result)}`
-    );
-  }
+  for (const isHistory of [false, true])
+    for (const result of [false, true, "error"] as const) {
+      const legacyTrace = await runGitControlMatrixCase(isHistory, result);
+      const strictTrace = await runControlMatrixCase(isHistory, result);
+      assert.deepEqual(
+        normalizeControlErrors(strictTrace),
+        normalizeControlErrors(legacyTrace),
+        `isHistory=${isHistory} result=${String(result)}`
+      );
+    }
 });
 
 const baseFunctions = (file: string, names: readonly string[]): Record<string, (...args: unknown[]) => unknown> => {
@@ -838,7 +912,7 @@ it("git cookie programs preserve browser/file success recovery and ordered write
       toast: { success: old.success, error: old.error },
       t: (key: string) => key,
       saveSetting: old.save,
-      buildBrowserCookiesSetting,
+      buildBrowserCookiesSetting: oldBuildBrowserCookiesSetting,
       ipcServices: {
         browserCookies: { getBrowserProfilePath: old.profile },
         fs: { selectFile: old.select, validateCookiesFile: old.validate },
@@ -895,7 +969,7 @@ it("git cookie health and validation preserve recovery publication and stale gua
         setHealthLoading: (value: boolean) => before.push(["loading", value]),
         setHealth: (value: unknown) => before.push(["publish", value]),
         onHealthChange: (value: unknown) => before.push(["notify", value]),
-        unconfiguredCookieHealth,
+        unconfiguredCookieHealth: oldUnconfiguredCookieHealth,
         logger: { error: (...args: unknown[]) => before.push(["log", ...args]) },
       };
       await cookieBaseClosure("refreshHealth", deps)();
@@ -968,7 +1042,7 @@ it("git scalar matrix: row extension, group percent, browser controls and status
     [],
   ];
   const historyFile = "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx";
-  const saved = baseValue(historyFile, "getSavedFileExtension", { normalizeSavedFileName });
+  const saved = baseValue(historyFile, "getSavedFileExtension", { normalizeSavedFileName: oldNormalizeSavedFileName });
   assert.equal(typeof saved, "function");
   const extension = baseValue(historyFile, "resolveDownloadExtension", { getSavedFileExtension: saved });
   assert.equal(typeof extension, "function");
@@ -1202,7 +1276,7 @@ it("git cookie health recovers a throwing publication callback before releasing 
     setHealthLoading: native.loading,
     setHealth: native.publish,
     onHealthChange: native.notify,
-    unconfiguredCookieHealth,
+    unconfiguredCookieHealth: oldUnconfiguredCookieHealth,
     logger: { error: native.log },
   })();
   await Effect.runPromise(
@@ -1294,7 +1368,7 @@ it("git cookie help platform and profile programs preserve success failure and l
   });
   const native = cookieBaseClosure("detectProfilePath", {
     browserForCookiesValue: "firefox",
-    buildBrowserCookiesSetting,
+    buildBrowserCookiesSetting: oldBuildBrowserCookiesSetting,
     ipcServices: { browserCookies: { getBrowserProfilePath: () => oldPending } },
     handleSettingChange: async (...args: unknown[]) => before.push(["setting", ...args]),
     logger: { error: (...args: unknown[]) => before.push(["log", ...args]) },
@@ -1341,7 +1415,7 @@ it("git scalar matrix: retry gate, preview facts, confirm copy, default flags an
         request: { downloadId: value },
         health: {},
         isCookieHealthReady: () => ready,
-        unconfiguredCookieHealth,
+        unconfiguredCookieHealth: oldUnconfiguredCookieHealth,
       });
       assert.deepEqual(Reflect.apply(cookiesSetupDialogCanRetry, undefined, [value, ready]), expected, "retry");
     }
@@ -1550,12 +1624,21 @@ it("git single-video extracted algorithms retain sorting filters labels and canc
   const pick = evaluate(`${quality}\n${sort}\nreturn pickVideoFormatForPreset;`, { useCallback: (fn: unknown) => fn });
   for (const preset of ["best", "good", "normal", "bad", "worst"] as const) {
     for (const rows of [formats, [], [...formats].reverse()])
-      assert.deepEqual(model.singleVideoPickFormatForPreset({ presetFormats: rows, preset }), pick(rows, preset));
+      assert.equal(
+        model.singleVideoPickFormatForPreset({ presetFormats: rows, preset }),
+        pick(rows, preset),
+        "preset producer identity"
+      );
   }
   const labels = source.slice(source.indexOf("  const formatSize ="), source.indexOf("  const list ="));
   const legacyLabels = evaluate(
     `${labels}\nreturn {formatSize,formatVideoQuality,formatAudioQuality,formatVideoDetail,formatAudioDetail};`,
-    { t: (key: string) => key, getCodecShortName: model.singleVideoCodecShortName }
+    {
+      t: (key: string) => key,
+      getCodecShortName: baseFunctions("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx", [
+        "getCodecShortName",
+      ]).getCodecShortName,
+    }
   );
   const strictLabels = model.singleVideoFormatLabels((key) => key);
   for (const bytes of [undefined, 0, Number.NaN, 1, 99999, 100000, 1500000, 11000000])
@@ -1570,7 +1653,9 @@ it("git single-video extracted algorithms retain sorting filters labels and canc
     const start = source.indexOf(`  const ${name} = useMemo(() => {`);
     const end = source.indexOf("\n  }, [", start);
     return evaluate(`return (() => {${source.slice(start + `  const ${name} = useMemo(() => {`.length, end)}})();`, {
-      getCodecShortName: model.singleVideoCodecShortName,
+      getCodecShortName: baseFunctions("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx", [
+        "getCodecShortName",
+      ]).getCodecShortName,
       ...scope,
     });
   };
@@ -1579,6 +1664,12 @@ it("git single-video extracted algorithms retain sorting filters labels and canc
     assert.deepEqual(model.singleVideoContainers(formats), containers);
     for (const selectedContainer of [undefined, "mp4", "missing"]) {
       const byContainer = memo("formatsByContainer", { relevantFormats: formats, selectedContainer });
+      if (selectedContainer === undefined)
+        assert.equal(
+          model.singleVideoFormatsByContainer({ relevantFormats: formats, selectedContainer }),
+          byContainer,
+          "container no-filter identity"
+        );
       assert.deepEqual(
         model.singleVideoFormatsByContainer({ relevantFormats: formats, selectedContainer }),
         byContainer
@@ -1589,6 +1680,12 @@ it("git single-video extracted algorithms retain sorting filters labels and canc
       );
       for (const selectedCodec of [undefined, "auto", "AVC1", "missing"]) {
         const byCodec = memo("formatsByCodec", { formatsByContainer: byContainer, selectedCodec, activeTab });
+        if (selectedCodec === undefined || selectedCodec === "auto")
+          assert.equal(
+            model.singleVideoFormatsByCodec({ formatsByContainer: byContainer, selectedCodec, activeTab }),
+            byCodec,
+            "codec no-filter identity"
+          );
         assert.deepEqual(
           model.singleVideoFormatsByCodec({ formatsByContainer: byContainer, selectedCodec, activeTab }),
           byCodec
@@ -1597,11 +1694,18 @@ it("git single-video extracted algorithms retain sorting filters labels and canc
           model.singleVideoFramerates({ formatsByCodec: byCodec, activeTab }),
           memo("framerates", { formatsByCodec: byCodec, activeTab })
         );
-        for (const selectedFps of [undefined, "highest", "30", "60"])
+        for (const selectedFps of [undefined, "highest", "30", "60"]) {
+          if (activeTab === "audio" || selectedFps === undefined || selectedFps === "highest")
+            assert.equal(
+              model.singleVideoFilteredFormats({ formatsByCodec: byCodec, selectedFps, activeTab }),
+              memo("filteredFormats", { formatsByCodec: byCodec, selectedFps, activeTab }),
+              "FPS no-filter identity"
+            );
           assert.deepEqual(
             model.singleVideoFilteredFormats({ formatsByCodec: byCodec, selectedFps, activeTab }),
             memo("filteredFormats", { formatsByCodec: byCodec, selectedFps, activeTab })
           );
+        }
       }
     }
   }
@@ -1887,7 +1991,11 @@ it("git scalar receiver audit preserves detail and selected-extension diagnostic
     "t",
     "getCodecShortName",
     compileSource(`${labels}; return {formatAudioDetail,formatVideoDetail};`, { loader: "ts", format: "cjs" }).code
-  )((key: string) => key, singleVideoCodecShortName);
+  )(
+    (key: string) => key,
+    baseFunctions("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx", ["getCodecShortName"])
+      .getCodecShortName
+  );
   const currentLabels = singleVideoFormatLabels((key) => key);
   const observe = (fn: Function, value: unknown) => {
     try {
@@ -1915,9 +2023,286 @@ it("git scalar receiver audit preserves detail and selected-extension diagnostic
       `${extract("getSavedFileExtension")}\n${extract("resolveDownloadExtension")}\nreturn resolveDownloadExtension;`,
       { loader: "ts", format: "cjs" }
     ).code
-  )(normalizeSavedFileName);
+  )(oldNormalizeSavedFileName);
   for (const ext of [125, true, null, undefined, "WEBM", ""]) {
     const download = { selectedFormat: { ext }, type: "video" };
     assert.deepEqual(observe(resolveDownloadExtensionModel, download), observe(legacyExtension, download));
   }
+});
+
+it("git legacy marker controls ignore scratch implementation while current controls execute it", async () => {
+  const marker = "REVIEW6_PACKAGE_DISK_MARKER";
+  const directory = path.join(root, ".cache/r2-legacy-markers");
+  mkdirSync(directory, { recursive: true });
+  const rows = [
+    {
+      file: "packages/downloader-core/src/cookie-setup.ts",
+      needle: '  source: "none",\n  status: "unconfigured",',
+      replacement: `  cookiesPath: "${marker}",\n  source: "none",\n  status: "unconfigured",`,
+      name: "unconfiguredCookieHealth",
+      args: [],
+    },
+    {
+      file: "packages/downloader-core/src/browser-cookies-setting.ts",
+      needle: "  const trimmedBrowser = Str.trim(browser);",
+      replacement: `  const trimmedBrowser = Str.trim(browser) + "${marker}";`,
+      name: "buildBrowserCookiesSetting",
+      args: ["firefox", "Default"],
+    },
+    {
+      file: "packages/downloader-core/src/download-file.ts",
+      needle: "  const trimmed = Str.trim(fileName);",
+      replacement: `  const trimmed = Str.trim(fileName) + "${marker}";`,
+      name: "normalizeSavedFileName",
+      args: ["video.mp4"],
+    },
+    {
+      file: "apps/desktop/src/renderer/src/components/download/SingleVideoDownloadPresentation.model.ts",
+      needle: "Str.toUpperCase(head);",
+      replacement: `Str.toUpperCase(head) + "${marker}";`,
+      name: "singleVideoCodecShortName",
+      args: ["avc1.42"],
+    },
+  ];
+  try {
+    for (const [index, row] of rows.entries()) {
+      const disk = readFileSync(path.join(root, row.file), "utf8");
+      assert.ok(disk.includes(row.needle), `marker needle ${row.name}`);
+      const scratch = `${directory}/${index}.ts`;
+      Fs.writeFileSync(scratch, /* .cache/ */ disk.replace(row.needle, row.replacement)); // .cache/ marker copy
+      assert.ok(readFileSync(scratch, "utf8").includes(marker), "marker planted on disk");
+      let currentLoads = 0;
+      const current = await gitPackage(row.file, "port", (source, file) => {
+        if (file !== row.file) return source;
+        currentLoads++;
+        return readFileSync(scratch, "utf8");
+      });
+      assert.equal(currentLoads, 1, "current marker copy loaded exactly once");
+      const currentFn = current[row.name];
+      assert.ok(currentFn);
+      const observed = Reflect.apply(currentFn, undefined, row.args);
+      assert.ok(JSON.stringify(observed).includes(marker), `positive current marker executed ${row.name}`);
+      if (index === 3) {
+        const old = baseFunctions("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx", [
+          "getCodecShortName",
+        ]).getCodecShortName;
+        assert.ok(old);
+        assert.equal(
+          JSON.stringify(Reflect.apply(old, undefined, row.args)).includes(marker),
+          false,
+          "legacy codec ignores marker"
+        );
+      } else {
+        const old =
+          index === 0
+            ? oldUnconfiguredCookieHealth
+            : index === 1
+              ? oldBuildBrowserCookiesSetting
+              : oldNormalizeSavedFileName;
+        assert.ok(old);
+        assert.equal(
+          JSON.stringify(Reflect.apply(old, undefined, row.args)).includes(marker),
+          false,
+          `legacy package ignores marker ${row.name}`
+        );
+      }
+    }
+    const file = "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx";
+    const disk = readFileSync(path.join(root, file), "utf8");
+    const needle = "  const handleCancel = async (): Promise<void> => {";
+    assert.ok(disk.includes(needle), "row marker needle");
+    const markedRow = disk.includes("ROW_DISK_MARKER")
+      ? disk
+      : disk.replace(needle, `${needle} logger.error("ROW_DISK_MARKER");`);
+    Fs.writeFileSync(`${directory}/row.tsx`, markedRow); // .cache/ marker copy
+    const scratch = readFileSync(`${directory}/row.tsx`, "utf8");
+    assert.ok(scratch.includes("ROW_DISK_MARKER"), "row marker planted");
+    const calls: unknown[] = [];
+    const scope = {
+      download: { id: "fixture" },
+      isHistory: true,
+      logger: { error: (...args: unknown[]) => calls.push(args) },
+    };
+    const current = gitRowControls(scratch)(scope).handleCancel;
+    assert.ok(current);
+    await current();
+    assert.deepEqual(calls, [["ROW_DISK_MARKER"]], "positive current row marker executed");
+    calls.length = 0;
+    const old = gitRowControls()(scope).handleCancel;
+    assert.ok(old);
+    await old();
+    assert.deepEqual(calls, [], "legacy row ignores disk marker");
+  } finally {
+    Fs.rmSync(directory, /* .cache/ */ { recursive: true, force: true });
+  } // .cache/ marker copy
+});
+
+it("git single-video rerenders retain no-filter identity and ordered effect publications", async () => {
+  const model = await import("../src/renderer/src/components/download/SingleVideoDownloadPresentation.model.js");
+  const source = gitShow("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx");
+  const oldCodec = baseFunctions("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx", [
+    "getCodecShortName",
+  ]).getCodecShortName;
+  assert.ok(oldCodec);
+  const memo = (name: string, scope: Record<string, unknown>) => {
+    const anchor = `  const ${name} = useMemo(() => {`;
+    const start = source.indexOf(anchor);
+    const end = source.indexOf("\n  }, [", start);
+    assert.ok(start >= 0 && end > start, name);
+    const body = compileSource(`return (()=>{${source.slice(start + anchor.length, end)}})();`, {
+      loader: "ts",
+      format: "cjs",
+    }).code;
+    const deps = { getCodecShortName: oldCodec, ...scope };
+    return Reflect.apply(Function(...Object.keys(deps), body), undefined, Object.values(deps));
+  };
+  const formats = [
+    { format_id: "v1", ext: "mp4", height: 1080, fps: 30, vcodec: "avc1", acodec: "aac" },
+    { format_id: "v2", ext: "webm", height: 720, fps: 60, vcodec: "vp9", acodec: "none" },
+  ];
+  const audio = [{ format_id: "a1", ext: "m4a", acodec: "aac" }];
+  const start = source.indexOf("  useEffect(() => {");
+  const end = source.indexOf("\n  }, [", start);
+  assert.ok(start >= 0 && end > start, "git format publication effect");
+  const effectBody = compileSource(source.slice(start + "  useEffect(() => {".length, end), {
+    loader: "ts",
+    format: "cjs",
+  }).code;
+  const quality = source.slice(
+    source.indexOf("const qualityPresetToVideoHeight:"),
+    source.indexOf("const formatDuration")
+  );
+  const pick = source.slice(source.indexOf("  const getFileSize ="), start);
+  const run = async (legacy: boolean) => {
+    const trace: unknown[] = [];
+    const dom = new Window();
+    const previous = { window: globalThis.window, document: globalThis.document, HTMLElement: globalThis.HTMLElement };
+    Object.assign(globalThis, {
+      window: dom,
+      document: dom.document,
+      HTMLElement: dom.HTMLElement,
+      IS_REACT_ACT_ENVIRONMENT: true,
+    });
+    const host = dom.document.createElement("div");
+    dom.document.body.appendChild(host);
+    const root = createRoot(host);
+    const ids: object[] = [formats, audio];
+    const identity = (value: object) => {
+      let index = ids.indexOf(value);
+      if (index < 0) {
+        index = ids.length;
+        ids.push(value);
+      }
+      return index;
+    };
+    type Filters = {
+      container: string | undefined;
+      codec: string | undefined;
+      fps: string | undefined;
+      kind: "video" | "audio";
+    };
+    const Probe = ({ container, codec, fps, kind }: Filters) => {
+      const byContainer = React.useMemo(
+        () =>
+          legacy
+            ? memo("formatsByContainer", { relevantFormats: formats, selectedContainer: container })
+            : model.singleVideoFormatsByContainer({ relevantFormats: formats, selectedContainer: container }),
+        [container]
+      );
+      const byCodec = React.useMemo(
+        () =>
+          legacy
+            ? memo("formatsByCodec", { formatsByContainer: byContainer, selectedCodec: codec, activeTab: kind })
+            : model.singleVideoFormatsByCodec({
+                formatsByContainer: byContainer,
+                selectedCodec: codec,
+                activeTab: kind,
+              }),
+        [byContainer, codec, kind]
+      );
+      const filtered = React.useMemo(
+        () =>
+          legacy
+            ? memo("filteredFormats", { formatsByCodec: byCodec, selectedFps: fps, activeTab: kind })
+            : model.singleVideoFilteredFormats({ formatsByCodec: byCodec, selectedFps: fps, activeTab: kind }),
+        [byCodec, fps, kind]
+      );
+      React.useEffect(() => {
+        trace.push(["effect", identity(byContainer), identity(byCodec), identity(filtered), kind, codec]);
+        const getDisplayFormats = (input: object) => {
+          trace.push(["display", input]);
+          return { videoFormats: filtered, audioFormats: audio };
+        };
+        const setVideoFormats = (rows: object) => {
+          assert.equal(rows, filtered, "published video producer identity");
+          trace.push(["video", identity(rows)]);
+        };
+        const setAudioFormats = (rows: object) => {
+          assert.equal(rows, audio, "published audio producer identity");
+          trace.push(["audio", identity(rows)]);
+        };
+        const onFormatChange = (id: string) => trace.push(["select", id]);
+        const pickPreferredAudioFormatId = () => "a1";
+        if (legacy) {
+          const scope = {
+            formats: filtered,
+            type: kind,
+            codec,
+            selectedFormat: "",
+            settings: { oneClickQuality: "best", preferredAudioLanguage: undefined },
+            getDisplayFormats,
+            setVideoFormats,
+            setAudioFormats,
+            onFormatChange,
+            pickPreferredAudioFormatId,
+            useCallback: (fn: unknown) => fn,
+          };
+          const code = compileSource(`${quality}\n${pick}\n${effectBody}`, { loader: "ts", format: "cjs" }).code;
+          Reflect.apply(Function(...Object.keys(scope), code), undefined, Object.values(scope));
+        } else
+          model.singleVideoPublishFormats({
+            formats: filtered,
+            type: kind,
+            codec,
+            selectedFormat: "",
+            preset: "best",
+            preferredLanguage: undefined,
+            getDisplayFormats,
+            pickPreferredAudioFormatId,
+            setVideoFormats,
+            setAudioFormats,
+            onFormatChange,
+          });
+        return () => {
+          trace.push(["cleanup", identity(filtered), kind, codec]);
+        };
+      }, [byContainer, byCodec, filtered, kind, codec]);
+      return React.createElement("div", null, kind);
+    };
+    try {
+      for (const state of [
+        { container: undefined, codec: undefined, fps: undefined, kind: "video" },
+        { container: undefined, codec: "auto", fps: "highest", kind: "video" },
+        { container: "mp4", codec: "AVC1", fps: "30", kind: "video" },
+        { container: undefined, codec: "auto", fps: undefined, kind: "video" },
+        { container: undefined, codec: undefined, fps: "60", kind: "audio" },
+        { container: undefined, codec: "auto", fps: "highest", kind: "audio" },
+        { container: undefined, codec: undefined, fps: undefined, kind: "video" },
+      ] satisfies Filters[]) {
+        await act(async () => root.render(React.createElement(Probe, state)));
+        trace.push(["rendered", state]);
+      }
+      await act(async () => root.unmount());
+      assert.ok(
+        trace.some((entry) => Array.isArray(entry) && entry[0] === "video"),
+        "publication effect executed"
+      );
+      return trace;
+    } finally {
+      await act(async () => root.unmount());
+      Object.assign(globalThis, previous);
+      dom.happyDOM.abort();
+    }
+  };
+  assert.deepEqual(await run(false), await run(true), "ordered memo/effect/publication rerenders");
 });
