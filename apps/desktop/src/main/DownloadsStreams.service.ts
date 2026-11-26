@@ -76,8 +76,8 @@ const wireDownloadEvents = (
   registerRaw: RegisterRaw,
   publish: (event: DownloadEvent) => void,
   ownRelease: (release: () => void) => void,
-  progress: CoalescerHandle<DownloadProgress>,
-  log: CoalescerHandle<string>
+  makeProgress: () => CoalescerHandle<DownloadProgress>,
+  makeLog: () => CoalescerHandle<string>
 ): void => {
   // The foundation releases in reverse acquisition order. Give it one owned
   // release per resource, draining this FIFO to retain the legacy teardown order.
@@ -90,7 +90,9 @@ const wireDownloadEvents = (
       assigned?.();
     });
   };
+  const progress = makeProgress();
   own(() => progress.dispose());
+  const log = makeLog();
   own(() => log.dispose());
   const register = <EventName extends RawDownloadEventName>(
     event: EventName,
@@ -162,7 +164,7 @@ export const makeDownloadsStreams = ({
   let generation = 0;
   let clients = HashMap.empty<string, { readonly owner: Owner; references: number }>();
   const key = (lease: Lease) => `${lease.request.session}/${lease.request.client}`;
-  const owner = Effect.fn("DownloadsStreams.owner")(function* (headers: Readonly<Record<string, string>>) {
+  const owner = Effect.fnUntraced(function* (headers: Readonly<Record<string, string>>) {
     const lease = yield* server.requestLease(headers);
     const id = key(lease);
     let current = O.getOrUndefined(HashMap.get(clients, id));
@@ -288,20 +290,22 @@ export const makeDownloadsStreams = ({
     );
     let publishRef: ((event: DownloadEvent) => void) | undefined;
     const progressInterval = 250;
-    const progress = coalesce<DownloadProgress>({
-      intervalMs: progressInterval,
-      merge: (_pending, next) => next,
-      emit: (taskId, progressValue) => {
-        publishRef?.({ _tag: "Progress", id: taskId, progress: progressValue });
-      },
-    });
-    const log = coalesce<string>({
-      intervalMs: 200,
-      merge: (pending, next) => `${pending ?? ""}${next}`,
-      emit: (taskId, chunk) => {
-        publishRef?.({ _tag: "Log", id: taskId, chunk });
-      },
-    });
+    const progress = () =>
+      coalesce<DownloadProgress>({
+        intervalMs: progressInterval,
+        merge: (_pending, next) => next,
+        emit: (taskId, progressValue) => {
+          publishRef?.({ _tag: "Progress", id: taskId, progress: progressValue });
+        },
+      });
+    const log = () =>
+      coalesce<string>({
+        intervalMs: 200,
+        merge: (pending, next) => `${pending ?? ""}${next}`,
+        emit: (taskId, chunk) => {
+          publishRef?.({ _tag: "Log", id: taskId, chunk });
+        },
+      });
     const sub = yield* captured.owner.acquire<DownloadEvent>(
       DownloadsFamily,
       (publish, ownRelease) => {
@@ -331,7 +335,7 @@ export const makeDownloadsStreams = ({
         (value) => ({ value, bytes: value.url.length + 32 })
       )
     );
-  const bindOptional = Effect.fn("DownloadsStreams.bindOptional")(function* (
+  const bindOptional = Effect.fnUntraced(function* (
     headers: Readonly<Record<string, string>>,
     families: ReadonlyArray<string>
   ) {

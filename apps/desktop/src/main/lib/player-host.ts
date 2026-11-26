@@ -23,7 +23,6 @@ class PlayerHost {
   borrowRpcGeneration() {
     return { advance: () => ++this.attachGeneration, current: () => this.attachGeneration }
   }
-
   private attachGeneration = 0
 
   /**

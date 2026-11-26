@@ -439,7 +439,7 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
     const message: ShareCaptureRenderMessage = { payload, requestId }
     window.webContents.send(SHARE_CAPTURE_RENDER_CHANNEL, message)
     for (const receiveCardCommand of cardObservers.slice()) {
-      receiveCardCommand(window.webContents, message)
+      deliverCardCommand(receiveCardCommand, window.webContents, message)
     }
     const size = await ready
     if (!(size.width > 0 && size.height > 0)) {
@@ -528,7 +528,15 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
         const ready = waitForShareCardReady(requestId)
         window.webContents.send(MERMAID_EXPORT_CHANNEL, { requestId, payload })
         for (const receiveMermaidCommand of mermaidObservers.slice()) {
-          receiveMermaidCommand(window.webContents, { requestId, payload })
+          try {
+            receiveMermaidCommand(window.webContents, { requestId, payload })
+          } catch (observerFailure) {
+            try {
+              log.warn('Mermaid command observer failed:', observerFailure)
+            } catch {
+              /* Diagnostic failure cannot replace capture completion. */
+            }
+          } // End mermaid observer isolation.
         }
         const result = await ready
         signal.throwIfAborted()
@@ -563,6 +571,21 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
     return splitShareImage(png, layout, imageCount)
   }
 
+  const deliverCardCommand = (
+    receiveCardCommand: (typeof cardObservers)[number],
+    sender: ShareCaptureWindowLike['webContents'],
+    message: ShareCaptureRenderMessage
+  ): void => {
+    try {
+      receiveCardCommand(sender, message)
+    } catch (observerFailure) {
+      try {
+        log.warn('Card command observer failed:', observerFailure)
+      } catch {
+        /* Diagnostic failure cannot replace capture completion. */
+      }
+    } // End card observer isolation.
+  }
   return {
     rpcDelivery: {
       card: (
@@ -620,6 +643,5 @@ export const isShareCaptureWindow = defaultHost.isShareCaptureWindow as (
   window: BrowserWindow
 ) => boolean
 export const writeShareImagePng = defaultHost.writeShareImagePng
-
 /** Borrows command observation and Ready from the existing hidden-window owner. */
 export const shareCaptureRpcDelivery = defaultHost.rpcDelivery

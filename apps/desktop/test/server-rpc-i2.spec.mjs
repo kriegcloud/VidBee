@@ -4,9 +4,12 @@ import { createRequire } from 'node:module'
 import path from 'node:path'
 import vm from 'node:vm'
 import { expect, it } from '@effect/vitest'
+import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as RpcTest from 'effect/rpc/RpcTest'
+import * as SchemaIssue from 'effect/SchemaIssue'
+import * as Tracer from 'effect/Tracer'
 import { transformSync } from 'esbuild'
 import { makeDownloadsStreams } from '../src/main/DownloadsStreams.service.ts'
 import { makeBrowserCookiesHandlers } from '../src/main/ipc/BrowserCookiesRpc.layer.ts'
@@ -38,8 +41,30 @@ import { ThumbnailRpcs } from '../src/shared/Thumbnail.rpc.ts'
 import { ShareCaptureReadyMessage } from '../src/shared/types/share-card.ts'
 
 const require = createRequire(import.meta.url)
-const decorators = { IpcService: class {}, IpcMethod: () => () => {} }
+const installedDecorators = () => {
+  const registered = new Map()
+  const module = { exports: {} }
+  const code = transformSync(readFileSync(require.resolve('electron-ipc-decorator'), 'utf8'), {
+    loader: 'js',
+    format: 'cjs'
+  }).code
+  vm.runInNewContext(code, {
+    module,
+    exports: module.exports,
+    console,
+    require: () => ({ ipcMain: { handle: (channel, handler) => registered.set(channel, handler) } })
+  })
+  return { decorators: module.exports, registered }
+}
+const legacyCall = (service, method, args) => {
+  const { decorators, registered } = installedDecorators()
+  const owner = new decorators.IpcService()
+  owner.constructor.groupName = service.constructor.groupName
+  owner.registerMethod(method, (...input) => service[method](...input))
+  return registered.get(`${service.constructor.groupName}.${method}`)({ sender: {} }, ...args)
+}
 const loadBase = (entry, mocks, globals = {}) => {
+  const { decorators } = installedDecorators()
   const cache = new Map()
   const load = (file) => {
     if (cache.has(file)) {
@@ -55,14 +80,17 @@ const loadBase = (entry, mocks, globals = {}) => {
     const module = { exports: {} }
     cache.set(file, module)
     const resolve = (id) => {
+      if (id === 'electron') {
+        return { ...mocks.electron, ipcMain: { ...mocks.electron?.ipcMain, handle() {} } }
+      }
       if (Object.hasOwn(mocks, id)) {
         return mocks[id]
       }
+      if (id === '@vidbee/ui/lib/url-kind') {
+        return load('packages/ui/src/lib/url-kind.ts')
+      }
       if (id === 'electron-ipc-decorator') {
         return decorators
-      }
-      if (id.startsWith('../legacy/')) {
-        return { ...decorators, bindFiles() {}, bindThumbnail() {}, bindPlayer() {} }
       }
       if (id.startsWith('.')) {
         return load(
@@ -119,8 +147,15 @@ const server = {
   requestLease: () => Effect.succeed({ request: { session: '17/1', client: 1 } }),
   ownSubscription: () => Effect.void
 }
-const rpc = (group, handlers, services, run) =>
-  Effect.runPromise(
+const rpc = async (group, handlers, services, run, handlerTrace) => {
+  const names = []
+  const tracer = Tracer.make({
+    span(options) {
+      names.push(options.name)
+      return new Tracer.NativeSpan(options)
+    }
+  })
+  const result = await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
         const operations = yield* makeOperations({ reserve: () => true, release() {} })
@@ -130,7 +165,13 @@ const rpc = (group, handlers, services, run) =>
               Layer.provide(
                 Layer.mergeAll(
                   services,
-                  Layer.succeed(ElectronRpcServer, server),
+                  Layer.succeed(ElectronRpcServer, {
+                    ...server,
+                    requestLease: () => {
+                      handlerTrace?.push('handler')
+                      return server.requestLease()
+                    }
+                  }),
                   Layer.succeed(ApplicationOperations, operations)
                 )
               )
@@ -140,9 +181,53 @@ const rpc = (group, handlers, services, run) =>
         const result = yield* run(client)
         yield* operations.drain
         return result
-      })
+      }).pipe(Effect.provideService(Tracer.Tracer, tracer))
     )
   )
+  for (const name of names) {
+    expect(
+      /^(Files\.[a-z]|Thumbnail\.[a-z]|BrowserCookies\.[a-z]|Player\.(attach|syncIconMenu))/.test(
+        name
+      ),
+      `unexpected supplier span ${name}`
+    ).toBe(false)
+  }
+  names.length = 0
+  Effect.runSync(
+    Effect.withSpan(Effect.void, 'positive control').pipe(
+      Effect.provideService(Tracer.Tracer, tracer)
+    )
+  )
+  expect(names).toEqual(['positive control'])
+  return result
+}
+// RpcTest uses the real client's payload constructor even on its no-serialization path.
+// A decode defect must precede lease acquisition and every supplier/host observation.
+const refusesPayload = async (group, handlers, services, tag, payload, trace) => {
+  trace.length = 0
+  const handlerTrace = []
+  await rpc(
+    group,
+    handlers,
+    services,
+    (client) =>
+      Effect.gen(function* () {
+        const exit = yield* Effect.exit(Effect.suspend(() => client[tag](payload)))
+        expect(exit._tag, `${tag} refuses ${String(payload)}`).toBe('Failure')
+        const error = Cause.squash(exit.cause)
+        expect(error).toBeInstanceOf(Error)
+        expect(error.message).toBe('Schema validation failed')
+        expect(SchemaIssue.isIssue(error.cause), `${tag} schema issue`).toBe(true)
+        expect(SchemaIssue.makeFormatterDefault()(error.cause)).toMatch(
+          /Expected (string|object)|Missing key/
+        )
+      }),
+    handlerTrace
+  )
+  expect(handlerTrace, `${tag} must not acquire a handler lease`).toEqual([])
+  expect(trace, `${tag} must not run a host`).toEqual([])
+}
+
 const outcome = async (run) => {
   try {
     return { _tag: 'Success', value: await run() }
@@ -156,7 +241,13 @@ const compare = (reply, expected, kind, label) => {
   if (expected._tag === 'Success') {
     expect.soft(reply.exit.value, label).toEqual(expected.value)
   } else {
-    expect(reply.exit.error.message).toBe(expected.error.message)
+    expect(reply.exit.error.message).toBe(
+      expected.error instanceof Error
+        ? expected.error.message
+        : typeof expected.error === 'string'
+          ? expected.error
+          : expected.error.message
+    )
     expect(reply.exit.error.kind).toBe(kind)
     expect(Reflect.ownKeys(reply.exit.error)).not.toContain('original')
   }
@@ -212,7 +303,7 @@ for (const mode of ['success', 'miss', 'failure']) {
     ]
     for (const [tag, payload, method, arg] of cases) {
       trace.length = 0
-      const expected = await outcome(() => base[method]({}, arg))
+      const expected = await outcome(() => legacyCall(base, method, [arg]))
       const expectedTrace = [...trace]
       trace.length = 0
       const reply = await rpc(ThumbnailRpcs, makeThumbnailHandlers, services, (client) =>
@@ -221,37 +312,89 @@ for (const mode of ['success', 'miss', 'failure']) {
       compare(reply, expected, 'file')
       expect(trace).toEqual(expectedTrace)
     }
+    for (const url of [false, 0, Number.NaN]) {
+      await refusesPayload(
+        ThumbnailRpcs,
+        makeThumbnailHandlers,
+        services,
+        'Thumbnail.GetThumbnailPath',
+        { url },
+        trace
+      )
+    }
+    for (const url of [undefined, null, false, 0, Number.NaN]) {
+      trace.length = 0
+      const expected = await outcome(() => legacyCall(base, 'getThumbnailPath', [url]))
+      const expectedTrace = [...trace]
+      trace.length = 0
+      const actual = await outcome(() =>
+        Effect.runPromise(
+          Effect.flatMap(require('../src/main/lib/Thumbnail.service.ts').Thumbnail, (service) =>
+            service.getThumbnailPath(url)
+          ).pipe(Effect.provide(services))
+        )
+      )
+      expect(actual).toEqual(expected)
+      expect(trace).toEqual(expectedTrace)
+    }
   })
 }
 
-for (const mode of ['success', 'missing', 'failure', 'audio']) {
+for (const mode of [
+  'success',
+  'missing',
+  'failure',
+  'audio',
+  'initialize-failure',
+  'path-failure',
+  'menu-failure',
+  'menu-scalar',
+  'stale',
+  'cache-failure',
+  'info-failure',
+  'exists-failure'
+]) {
   it(`Player unary RPC differential through the strict layer: ${mode}`, async () => {
     const trace = []
     const original = new Error('prepare failure')
     const exists = (target) => {
       trace.push(['exists', target])
+      if (mode === 'exists-failure') {
+        throw original
+      }
       return mode !== 'missing'
-    }
-    const audio = (target) => {
-      trace.push(['audio', target])
-      return mode === 'audio'
     }
     const initialize = async () => {
       trace.push(['initialize'])
+      if (mode === 'initialize-failure') {
+        throw original
+      }
     }
     const ffmpeg = () => {
       trace.push(['ffmpeg'])
+      if (mode === 'path-failure') {
+        throw original
+      }
       return '/ffmpeg'
     }
+    let detachActive = async () => {}
     const prepare = async (binary, target, options) => {
       trace.push(['prepare', binary, target, options])
+      if (mode === 'stale') {
+        await detachActive()
+      }
       if (mode === 'failure') {
         throw original
       }
       return { mode: 'original', playablePath: target }
     }
     const logs = {
-      info: (...args) => trace.push(['info', ...args]),
+      info: (...args) => {
+        trace.push(['info', ...args])
+        if (mode === 'info-failure') {
+          throw original
+        }
+      },
       warn: (...args) => trace.push(['warn', ...args])
     }
     const nativeHost = loadBase('apps/desktop/src/main/lib/player-host.ts', {
@@ -260,17 +403,25 @@ for (const mode of ['success', 'missing', 'failure', 'audio']) {
         app: {
           getPath: () => {
             trace.push(['cache'])
+            if (mode === 'cache-failure') {
+              throw original
+            }
             return '/cache'
           }
         }
       },
-      '../../shared/utils/native-playable': { isNativelyPlayableAudio: audio },
       '../utils/logger': { scopedLoggers: { player: logs } },
       './ffmpeg-manager': { ffmpegManager: { ensureInitialized: initialize, getPath: ffmpeg } },
       './playable-media': { preparePlayableMedia: prepare }
     })
     const menu = (state) => {
       trace.push(['menu', state])
+      if (mode === 'menu-failure') {
+        throw original
+      }
+      if (mode === 'menu-scalar') {
+        throw [original, 'menu scalar'][1]
+      }
     }
     const base = new (loadBase('apps/desktop/src/main/ipc/services/player-service.ts', {
       '../../lib/player-host': nativeHost,
@@ -284,11 +435,14 @@ for (const mode of ['success', 'missing', 'failure', 'audio']) {
         app: {
           getPath: () => {
             trace.push(['cache'])
+            if (mode === 'cache-failure') {
+              throw original
+            }
             return '/cache'
           }
         }
       },
-      '../../../shared/utils/native-playable': { isNativelyPlayableAudio: audio },
+      '../../../shared/utils/native-playable': require('../src/shared/utils/native-playable.ts'),
       '../../lib/app-icon-menu': { setAppIconMenuState: menu },
       '../../lib/ffmpeg-manager': {
         ffmpegManager: { ensureInitialized: initialize, getPath: ffmpeg }
@@ -311,8 +465,9 @@ for (const mode of ['success', 'missing', 'failure', 'audio']) {
         throw new Error('not a download stream')
       }
     })
+    const mediaPath = mode === 'audio' ? '/clip.mp3' : '/clip.mp4'
     for (const [tag, payload, method, args] of [
-      ['Attach', { input: { filePath: '/clip.mp4' } }, 'attach', [{ filePath: '/clip.mp4' }]],
+      ['Attach', { input: { filePath: mediaPath } }, 'attach', [{ filePath: mediaPath }]],
       ['Detach', undefined, 'detach', []],
       [
         'SyncIconMenu',
@@ -322,9 +477,13 @@ for (const mode of ['success', 'missing', 'failure', 'audio']) {
       ]
     ]) {
       trace.length = 0
-      const expected = await outcome(() => base[method]({}, ...args))
+      detachActive = () => base.detach({})
+      const expected = await outcome(() => legacyCall(base, method, args))
       const expectedTrace = [...trace]
       trace.length = 0
+      detachActive = async () => {
+        sharedGeneration.advance()
+      }
       const reply = await rpc(PlayerRpcs, makePlayerHandlers(streams), services, (client) =>
         client[`Player.${tag}`](payload)
       )
@@ -402,7 +561,24 @@ const fileCases = [
     ['done', 'body', ['/clip.mp4'], '/downloads']
   ]
 ]
-for (const mode of ['success', 'missing', 'failure', 'cancel']) {
+fileCases.push([
+  'SaveBinaryFile',
+  { options: { data: new Uint8Array([255, 0, 17]), defaultFileName: 'typed.png' } },
+  'saveBinaryFile',
+  [{ data: new Uint8Array([255, 0, 17]), defaultFileName: 'typed.png' }]
+])
+for (const mode of [
+  'success',
+  'missing',
+  'failure',
+  'cancel',
+  'focused',
+  'focus-changing',
+  'focus-throw',
+  'notification',
+  'notification-warning',
+  'notification-constructor-failure'
+]) {
   it(`Files every unary through RpcTest against git-loaded decorator: ${mode}`, async () => {
     const trace = []
     const original = Object.assign(new Error('file failure'), {
@@ -415,15 +591,38 @@ for (const mode of ['success', 'missing', 'failure', 'cancel']) {
       }
       return { isFile: () => true, isDirectory: () => false }
     }
-    const open = async (options) => {
-      trace.push(['open-dialog', options])
+    const focusParent = { id: 44 }
+    let focusReads = 0
+    const focused = () => {
+      trace.push(['focus'])
+      if (mode === 'focus-throw') {
+        throw original
+      }
+      return mode === 'focused' || (mode === 'focus-changing' && focusReads++ === 0)
+        ? focusParent
+        : null
+    }
+    const open = async (...options) => {
+      trace.push(['open-dialog', ...options])
+      const fields = options.at(-1)
+      trace.push([
+        'open-keys',
+        Object.keys(fields),
+        fields.filters?.map((filter) => Object.keys(filter))
+      ])
       if (mode === 'failure') {
         throw original
       }
       return { canceled: mode === 'cancel', filePaths: mode === 'cancel' ? [] : ['/clip.mp4'] }
     }
-    const save = async (options) => {
-      trace.push(['save-dialog', options])
+    const save = async (...options) => {
+      trace.push(['save-dialog', ...options])
+      const fields = options.at(-1)
+      trace.push([
+        'save-keys',
+        Object.keys(fields),
+        fields.filters.map((filter) => Object.keys(filter))
+      ])
       if (mode === 'failure') {
         throw original
       }
@@ -440,7 +639,7 @@ for (const mode of ['success', 'missing', 'failure', 'cancel']) {
       if (mode === 'failure') {
         throw original
       }
-      return ''
+      return mode === 'notification-warning' ? 'shell refused' : ''
     }
     const reveal = (target) => {
       trace.push(['reveal', target])
@@ -454,8 +653,8 @@ for (const mode of ['success', 'missing', 'failure', 'cancel']) {
         throw original
       }
     }
-    const write = async (target, _data, encoding) => {
-      trace.push(['write', target, encoding])
+    const write = async (target, data, encoding) => {
+      trace.push(['write', target, data, encoding])
       if (mode === 'failure') {
         throw original
       }
@@ -464,7 +663,9 @@ for (const mode of ['success', 'missing', 'failure', 'cancel']) {
       trace.push(['embed', content, thread])
       return content
     }
+    let lastPdfOptions
     const pdf = async (target, options) => {
+      lastPdfOptions = options
       trace.push(['pdf', target, options])
       if (mode === 'failure') {
         throw original
@@ -480,6 +681,32 @@ for (const mode of ['success', 'missing', 'failure', 'cancel']) {
     const log = {
       warn: (...args) => trace.push(['warn', ...args]),
       error: (...args) => trace.push(['error', ...args])
+    }
+    let notificationClick
+    const notificationSpans = []
+    const notificationTracer = Tracer.make({
+      span(options) {
+        notificationSpans.push(options.name)
+        return new Tracer.NativeSpan(options)
+      }
+    })
+    class Notice {
+      static isSupported() {
+        return mode.startsWith('notification')
+      }
+      constructor(options) {
+        trace.push(['notification', options])
+        if (mode === 'notification-constructor-failure') {
+          throw original
+        }
+      }
+      on(name, callback) {
+        trace.push(['notification-listen', name])
+        notificationClick = callback
+      }
+      show() {
+        trace.push(['notification-show'])
+      }
     }
     const home = () => '/home/fixture'
     const xdg = () => '/downloads'
@@ -515,15 +742,14 @@ for (const mode of ['success', 'missing', 'failure', 'cancel']) {
       'node:os': { homedir: home },
       'node:child_process': { execSync: xdg, execFile: (_cmd, _args, callback) => callback(null) },
       electron: {
-        BrowserWindow: { getFocusedWindow: () => null },
+        BrowserWindow: { getFocusedWindow: focused },
         clipboard: { read: () => '', writeBuffer: () => {} },
         dialog: { showOpenDialog: open, showSaveDialog: save },
         shell: { openExternal: external, openPath, showItemInFolder: reveal },
-        Notification: { isSupported: () => false }
+        Notification: Notice
       },
       '../../portable': { isPortableMode: false },
       '../../utils/logger': { scopedLoggers: { system: log } },
-      '@vidbee/ui/lib/url-kind': { isBrowserOpenableUrl: (url) => url.startsWith('https:') },
       '../../lib/markdown-export': { markdownWithEmbeddedImages: embed, writeMarkdownPdf: pdf },
       '../../lib/markdown-pdf': {},
       '../../lib/share-capture-window': { captureShareCardPages: capture },
@@ -555,17 +781,23 @@ for (const mode of ['success', 'missing', 'failure', 'cancel']) {
         },
         'node:os': { homedir: home },
         electron: {
-          BrowserWindow: { getFocusedWindow: () => null },
+          BrowserWindow: { getFocusedWindow: focused },
           clipboard: { read: () => '', writeBuffer: () => {} },
           dialog: { showOpenDialog: open, showSaveDialog: save },
           shell: { openExternal: external, openPath, showItemInFolder: reveal },
-          Notification: { isSupported: () => false }
+          Notification: Notice
         },
         '../../../shared/types/share-card': require('../src/shared/types/share-card.ts'),
         '../../lib/Files.layer': { layer: filesLayer },
+        '../../lib/MediaFiles.driver': require('../src/main/lib/MediaFiles.driver.ts'),
+        'effect/Effect': {
+          ...Effect,
+          runPromise: (action) =>
+            Effect.runPromise(action.pipe(Effect.provideService(Tracer.Tracer, notificationTracer)))
+        },
         '../../portable': { isPortableMode: false },
         '../../utils/logger': { scopedLoggers: { system: log } },
-        '@vidbee/ui/lib/url-kind': { isBrowserOpenableUrl: (url) => url.startsWith('https:') },
+        '@vidbee/ui/lib/url-kind': require('@vidbee/ui/lib/url-kind'),
         '../../lib/markdown-export': { markdownWithEmbeddedImages: embed, writeMarkdownPdf: pdf },
         '../../lib/markdown-pdf': {},
         '../../lib/share-capture-window': { captureShareCardPages: capture },
@@ -574,19 +806,138 @@ for (const mode of ['success', 'missing', 'failure', 'cancel']) {
     )
     for (const [tag, payload, method, args] of fileCases) {
       trace.length = 0
-      const expected = await outcome(() => base[method]({}, ...args))
+      focusReads = 0
+      const expected = await outcome(() => legacyCall(base, method, args))
+      if (
+        tag === 'ShowDownloadCompletedNotification' &&
+        (mode === 'notification' || mode === 'notification-warning')
+      ) {
+        notificationClick()
+        for (let turn = 0; turn < 20; turn++) {
+          await Promise.resolve()
+        }
+      }
       const expectedTrace = [...trace]
       trace.length = 0
+      focusReads = 0
       const reply = await rpc(FilesRpcs, makeFilesHandlers, filesSupplierLayer, (client) =>
         client[`Files.${tag}`](payload)
       )
+      if (
+        tag === 'ShowDownloadCompletedNotification' &&
+        (mode === 'notification' || mode === 'notification-warning')
+      ) {
+        notificationClick()
+        for (let turn = 0; turn < 20; turn++) {
+          await Promise.resolve()
+        }
+        expect(notificationSpans).toEqual([])
+        Effect.runSync(
+          Effect.withSpan(Effect.void, 'notification positive control').pipe(
+            Effect.provideService(Tracer.Tracer, notificationTracer)
+          )
+        )
+        expect(notificationSpans).toEqual(['notification positive control'])
+      }
       compare(reply, expected, 'file', tag)
       expect.soft(trace, tag).toEqual(expectedTrace)
     }
+    for (const tag of [
+      'OpenFile',
+      'OpenFileLocation',
+      'FileExists',
+      'CopyFileToClipboard',
+      'ValidateCookiesFile',
+      'DeleteFile',
+      'OpenExternal'
+    ]) {
+      const field = tag === 'OpenExternal' ? 'url' : 'filePath'
+      for (const payload of [
+        {},
+        ...[null, undefined, false, 0, Number.NaN].map((value) => ({ [field]: value }))
+      ]) {
+        await refusesPayload(
+          FilesRpcs,
+          makeFilesHandlers,
+          filesSupplierLayer,
+          `Files.${tag}`,
+          payload,
+          trace
+        )
+      }
+    }
+    for (const method of [
+      'openFile',
+      'openFileLocation',
+      'fileExists',
+      'copyFileToClipboard',
+      'validateCookiesFile',
+      'deleteFile',
+      'openExternal'
+    ]) {
+      for (const value of [null, undefined, false, 0, Number.NaN]) {
+        trace.length = 0
+        const expected = await outcome(() => legacyCall(base, method, [value]))
+        const expectedTrace = [...trace]
+        trace.length = 0
+        const actual = await outcome(() =>
+          Effect.runPromise(
+            Effect.flatMap(require('../src/main/lib/Files.service.ts').Files, (service) =>
+              service[method](value)
+            ).pipe(Effect.provide(filesSupplierLayer))
+          )
+        )
+        expect(actual).toEqual(expected)
+        expect(trace).toEqual(expectedTrace)
+      }
+    }
+    let getterReads = 0
+    const pdfOptions = {
+      markdown: 'text',
+      threadId: undefined,
+      get defaultFileName() {
+        getterReads++
+        return 'report.pdf'
+      },
+      get source() {
+        getterReads++
+        return undefined
+      }
+    }
+    trace.length = 0
+    focusReads = 0
+    lastPdfOptions = undefined
+    const basePdf = await outcome(() => legacyCall(base, 'saveMarkdownPdf', [pdfOptions]))
+    const baseReads = getterReads
+    const baseOwnUndefined =
+      lastPdfOptions === undefined ? undefined : Object.hasOwn(lastPdfOptions, 'threadId')
+    const baseForwarded = lastPdfOptions
+    const baseTrace = [...trace]
+    getterReads = 0
+    trace.length = 0
+    focusReads = 0
+    lastPdfOptions = undefined
+    const nativePdf = await outcome(() =>
+      Effect.runPromise(
+        Effect.flatMap(require('../src/main/lib/Files.service.ts').Files, (service) =>
+          service.saveMarkdownPdf(pdfOptions)
+        ).pipe(
+          Effect.provide(filesSupplierLayer),
+          Effect.mapError(require('../src/main/lib/MediaFiles.driver.ts').unwrapLegacy)
+        )
+      )
+    )
+    expect(nativePdf).toEqual(basePdf)
+    expect(getterReads).toBe(baseReads)
+    expect(lastPdfOptions).toBe(baseForwarded)
+    expect(
+      lastPdfOptions === undefined ? undefined : Object.hasOwn(lastPdfOptions, 'threadId')
+    ).toBe(baseOwnUndefined)
+    expect(trace).toEqual(baseTrace)
   })
 }
 
-for (const mode of ['empty', 'extension', 'discovery-failure', 'missing-file']) {
+for (const mode of ['empty', 'extension', 'discovery-failure', 'missing-file', 'binary-head']) {
   it(`BrowserCookies every procedure differential: ${mode}`, async () => {
     const trace = []
     const original = new Error('directory discovery failed')
@@ -630,12 +981,51 @@ for (const mode of ['empty', 'extension', 'discovery-failure', 'missing-file']) 
       existsSync: () => false,
       openSync: (target) => {
         sample(target)
+        if (mode === 'binary-head') {
+          return 7
+        }
         throw original
+      },
+      fstatSync: () => {
+        trace.push(['fstat'])
+        return { size: 100 }
+      },
+      readSync: (_fd, buffer) => {
+        trace.push(['read-head'])
+        buffer.set([0, 1])
+        return 2
+      },
+      closeSync: () => {
+        trace.push(['close'])
+      },
+      readFileSync: (target) => {
+        trace.push(['read-file', target])
+        return '# Netscape HTTP Cookie File\n'
       },
       promises: {
         open: async (target) => {
           sample(target)
+          if (mode === 'binary-head') {
+            return {
+              stat: async () => {
+                trace.push(['fstat'])
+                return { size: 100 }
+              },
+              read: async (buffer) => {
+                trace.push(['read-head'])
+                buffer.set([0, 1])
+                return { bytesRead: 2 }
+              },
+              close: async () => {
+                trace.push(['close'])
+              }
+            }
+          }
           throw original
+        },
+        readFile: async (target) => {
+          trace.push(['read-file', target])
+          return '# Netscape HTTP Cookie File\n'
         }
       }
     }
@@ -653,8 +1043,7 @@ for (const mode of ['empty', 'extension', 'discovery-failure', 'missing-file']) 
         inspectBrowserCookieAccess: () => {
           throw new Error('unexpected configured browser health')
         }
-      },
-      '../../utils/path-helpers': { resolvePathWithHome: (target) => target }
+      }
     }).BrowserCookiesService)()
     const services = loadEntry('apps/desktop/src/main/ipc/legacy/BrowserCookiesSupplier.entry.ts', {
       'node:fs': filesystem,
@@ -681,11 +1070,17 @@ for (const mode of ['empty', 'extension', 'discovery-failure', 'missing-file']) 
           input: {
             browser: '',
             profile: '',
-            cookiesPath: mode === 'missing-file' ? '/cookies' : ''
+            cookiesPath: mode === 'missing-file' || mode === 'binary-head' ? '/cookies' : ''
           }
         },
         'inspectCookieHealth',
-        [{ browser: '', profile: '', cookiesPath: mode === 'missing-file' ? '/cookies' : '' }]
+        [
+          {
+            browser: '',
+            profile: '',
+            cookiesPath: mode === 'missing-file' || mode === 'binary-head' ? '/cookies' : ''
+          }
+        ]
       ],
       ['GetBrowserProfilePath', { browser: 'firefox' }, 'getBrowserProfilePath', ['firefox']],
       [
@@ -696,14 +1091,82 @@ for (const mode of ['empty', 'extension', 'discovery-failure', 'missing-file']) 
       ]
     ]) {
       trace.length = 0
-      const expected = await outcome(() => base[method]({}, ...args))
+      const expected = await outcome(() => legacyCall(base, method, args))
       const expectedTrace = [...trace]
       trace.length = 0
-      const reply = await rpc(BrowserCookiesRpcs, makeBrowserCookiesHandlers, services, (client) =>
-        client[`BrowserCookies.${tag}`](payload)
+      const delivered = await outcome(() =>
+        rpc(BrowserCookiesRpcs, makeBrowserCookiesHandlers, services, (client) =>
+          client[`BrowserCookies.${tag}`](payload)
+        )
       )
+      expect(delivered._tag, `${tag} returns a Completion`).toBe('Success')
+      const reply = delivered.value
       compare(reply, expected, 'cookie', tag)
       expect(trace, tag).toEqual(expectedTrace)
+    }
+    const weakCases = [
+      ...[
+        {},
+        { profile: '' },
+        { browser: '' },
+        { cookiesPath: '' },
+        { browser: null, cookiesPath: null, profile: null },
+        ...['browser', 'profile', 'cookiesPath'].flatMap((field) =>
+          [null, undefined].map((value) => ({
+            browser: '',
+            profile: '',
+            cookiesPath: '',
+            [field]: value
+          }))
+        )
+      ].map((input) => ['InspectCookieHealth', { input }, 'inspectCookieHealth', [input]]),
+      ...[null, undefined, false, 0, Number.NaN].flatMap((browser) => [
+        ['GetBrowserProfilePath', { browser }, 'getBrowserProfilePath', [browser]],
+        [
+          'ValidateBrowserProfilePath',
+          { browser, profilePath: '' },
+          'validateBrowserProfilePath',
+          [browser, '']
+        ]
+      ])
+    ]
+    for (const [tag, payload, method, args] of weakCases) {
+      trace.length = 0
+      const expected = await outcome(() => legacyCall(base, method, args))
+      const expectedTrace = [...trace]
+      trace.length = 0
+      const actual = await outcome(() =>
+        Effect.runPromise(
+          Effect.flatMap(
+            require('../src/main/lib/BrowserCookies.service.ts').BrowserCookies,
+            (service) => service[method](...args)
+          ).pipe(Effect.provide(services))
+        )
+      )
+      expect(actual, `${tag} native weak input`).toEqual(expected)
+      expect(trace, `${tag} native weak input`).toEqual(expectedTrace)
+      await refusesPayload(
+        BrowserCookiesRpcs,
+        makeBrowserCookiesHandlers,
+        services,
+        `BrowserCookies.${tag}`,
+        payload,
+        trace
+      )
+    }
+    for (const [tag, payload] of [
+      ['GetBrowserProfilePath', {}],
+      ['ValidateBrowserProfilePath', { profilePath: '' }],
+      ['InspectCookieHealth', {}]
+    ]) {
+      await refusesPayload(
+        BrowserCookiesRpcs,
+        makeBrowserCookiesHandlers,
+        services,
+        `BrowserCookies.${tag}`,
+        payload,
+        trace
+      )
     }
   })
 }
@@ -1063,3 +1526,827 @@ it('Player Watch delivers ordered commands without replay and releases its sourc
   expect(values).toHaveLength(4)
   expect(released).toBe(1)
 })
+
+it('real HistorySupplier matches all eight git-loaded History procedures with nonzero data', async () => {
+  const { History } = require('../src/main/lib/History.service.ts')
+  const { makeHistory } = require('../src/main/lib/History.layer.ts')
+  const { projectHistory } = require('../src/main/lib/DownloadProjection.program.ts')
+  const { deleteLegacyHistoryRows } = require('../src/main/lib/HistorySql.program.ts')
+  const { DownloadHistoryItem } = require('../src/shared/Downloads.model.ts')
+  const { historyRpcLayer } = require('../src/main/ipc/HistoryRpc.layer.ts')
+  const { HistoryRpcs } = require('../src/shared/History.rpc.ts')
+  const trace = []
+  const rows = ['completed', 'failed', 'cancelled'].map((status, index) => ({
+    id: `item-${index}`,
+    kind: 'video',
+    parentId: null,
+    input: { kind: 'video', url: `https://example.test/${index}`, playlistId: 'list' },
+    priority: 0,
+    groupKey: 'group',
+    status,
+    prevStatus: null,
+    statusReason: null,
+    enteredStatusAt: index + 1,
+    attempt: 1,
+    maxAttempts: 5,
+    nextRetryAt: null,
+    progress: require('@vidbee/task-queue/types').EMPTY_PROGRESS,
+    output: null,
+    lastError: null,
+    pid: null,
+    pidStartedAt: null,
+    createdAt: index + 1,
+    updatedAt: 2
+  }))
+  const queue = {
+    list: (query) => {
+      trace.push(['list', query])
+      return { tasks: rows, nextCursor: null }
+    },
+    get: (id) => {
+      trace.push(['get', id])
+      return rows.find((row) => row.id === id)
+    },
+    getTaskLog: async (id) => {
+      trace.push(['log', id])
+      return 'saved log'
+    },
+    removeFromHistory: async (id) => {
+      trace.push(['remove', id])
+    }
+  }
+  const table = () => {
+    trace.push(['table'])
+    return undefined
+  }
+  const warn = (...args) => {
+    trace.push(['warn', ...args])
+  }
+  const cleanup = (id) => trace.push(['cleanup', id])
+  const baseOwner = loadBase('apps/desktop/src/main/lib/history-manager.ts', {
+    './task-queue-host': { getDesktopTaskQueue: () => queue },
+    './database': {
+      getDatabaseConnection: () => ({ sqlite: { prepare: () => ({ get: table }) } })
+    },
+    './transcript-host': { deleteTranscriptsForDownload: cleanup },
+    './social-media-file': { resolveLegacySocialMediaFile: () => null },
+    '../utils/logger': { scopedLoggers: { engine: { warn } } }
+  })
+  const base = new (loadBase('apps/desktop/src/main/ipc/services/history-service.ts', {
+    '../../lib/history-manager': baseOwner
+  }).HistoryService)()
+  const historySpans = []
+  const tracer = Tracer.make({
+    span(options) {
+      historySpans.push(options.name)
+      return new Tracer.NativeSpan(options)
+    }
+  })
+  const ownerEntry = loadEntry(
+    'apps/desktop/src/main/lib/legacy/HistoryManager.entry.ts',
+    {
+      'effect/ManagedRuntime': {
+        ...require('effect/ManagedRuntime'),
+        make: (layer) => {
+          const runtime = require('effect/ManagedRuntime').make(
+            Layer.merge(layer, Layer.succeed(Tracer.Tracer, tracer))
+          )
+          runtime.runSync(Effect.withSpan(Effect.void, 'history positive control'))
+          expect(historySpans).toEqual(['history positive control'])
+          historySpans.length = 0
+          return runtime
+        }
+      },
+      '@vidbee/db/legacy': {
+        runtimeForHandle: () => ({
+          runSync: () => ({
+            unsafe: () =>
+              Effect.sync(() => {
+                table()
+                return []
+              })
+          })
+        })
+      },
+      '../../../shared/Downloads.model': { DownloadHistoryItem },
+      '../../utils/logger': { scopedLoggers: { engine: { warn } } },
+      '../DownloadProjection.program': { projectHistory },
+      '../database': { getDatabaseConnection: () => ({ sqlite: {} }) },
+      '../History.layer': { makeHistory },
+      '../HistorySql.program': { deleteLegacyHistoryRows },
+      '../MediaFiles.driver': require('../src/main/lib/MediaFiles.driver.ts'),
+      '../social-media-file': { resolveLegacySocialMediaFile: () => null },
+      '../task-queue-host': { getDesktopTaskQueue: () => queue },
+      '../transcript-host': { deleteTranscriptsForDownload: cleanup }
+    },
+    { queueMicrotask }
+  )
+  const supplied = loadEntry('apps/desktop/src/main/ipc/legacy/HistorySupplier.entry.ts', {
+    '../../../shared/Downloads.model': { DownloadHistoryItem },
+    '../../lib/History.service': { History },
+    '../../lib/legacy/HistoryManager.entry': ownerEntry
+  }).historySupplierLayer
+  const item = base.getHistory({})[0]
+  for (const [tag, payload, method, args] of [
+    [
+      'GetHistory',
+      { token: { document: 'd', client: 'c', generation: 1, family: 'downloads', serial: 1 } },
+      'getHistory',
+      []
+    ],
+    ['GetHistoryById', { id: 'item-0' }, 'getHistoryById', ['item-0']],
+    ['AddHistoryItem', { item }, 'addHistoryItem', [item]],
+    ['GetHistoryCount', undefined, 'getHistoryCount', []],
+    ['RemoveHistoryItem', { id: 'item-0' }, 'removeHistoryItem', ['item-0']],
+    [
+      'RemoveHistoryItems',
+      { ids: ['item-0', 'item-1'] },
+      'removeHistoryItems',
+      [['item-0', 'item-1']]
+    ],
+    ['RemoveHistoryByPlaylistId', { playlistId: 'list' }, 'removeHistoryByPlaylistId', ['list']],
+    ['ClearHistory', undefined, 'clearHistory', []]
+  ]) {
+    trace.length = 0
+    const expected = await outcome(() => legacyCall(base, method, args))
+    const expectedTrace = [...trace]
+    trace.length = 0
+    const legacyActual = await outcome(() => ownerEntry.historyManager[method](...args))
+    expect(legacyActual).toEqual(expected)
+    expect(trace).toEqual(expectedTrace)
+    expect(historySpans).toEqual([])
+    trace.length = 0
+    const reply = await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const operations = yield* makeOperations({ reserve: () => true, release() {} })
+          const handlers = historyRpcLayer({
+            operations,
+            originAccount: 'a',
+            subscriptions: {
+              requireFamily: () => Effect.void,
+              bindOptional: () => Effect.succeed({ capture: Effect.succeed([]) })
+            }
+          }).pipe(Layer.provide(supplied))
+          const client = yield* RpcTest.makeClient(HistoryRpcs).pipe(Effect.provide(handlers))
+          const reply = yield* client[`History.${tag}`](payload)
+          yield* operations.drain
+          return reply
+        })
+      )
+    )
+    compare(reply, expected, 'persistence', tag)
+    expect(trace, tag).toEqual(expectedTrace)
+    if (tag === 'GetHistoryCount') {
+      expect(reply.exit.value.total).toBe(3)
+    }
+  }
+})
+
+const instrumentMenu = (baseline, mocks) => {
+  const file = 'apps/desktop/src/main/lib/app-icon-menu.ts'
+  const source = (
+    baseline
+      ? execFileSync('git', ['show', `f28d553c:${file}`], { encoding: 'utf8' })
+      : readFileSync(file, 'utf8')
+  ).replace('const sendIconMenuCommand =', 'export const sendIconMenuCommand =')
+  const module = { exports: {} }
+  vm.runInNewContext(transformSync(source, { loader: 'ts', format: 'cjs' }).code, {
+    module,
+    exports: module.exports,
+    require: (id) => (Object.hasOwn(mocks, id) ? mocks[id] : require(id))
+  })
+  return module.exports
+}
+it('review: menu observer ordering, reentry and throwing observer preserve legacy return', () => {
+  const trace = []
+  const diagnostics = []
+  const original = new Error('observer failure')
+  const win = {
+    isDestroyed: () => false,
+    webContents: { id: 17, send: (...a) => trace.push(['send', ...a]) }
+  }
+  const mocks = {
+    '@shared/app-icon-menu': {
+      APP_ICON_MENU_COMMAND_CHANNEL: 'command',
+      EMPTY_APP_ICON_MENU_STATE: {}
+    },
+    '@vidbee/i18n': {},
+    '@vidbee/i18n/languages': {},
+    electron: { app: { isReady: () => false }, BrowserWindow: { getAllWindows: () => [win] } },
+    '../legacy/foundation-events': {},
+    '../settings.compatibility': {},
+    '../utils/dock': {},
+    '../utils/logger': {
+      scopedLoggers: {
+        player: {
+          warn: (...args) => {
+            diagnostics.push(args)
+          }
+        }
+      }
+    },
+    './share-capture-window': { isAppWindow: () => true }
+  }
+  const base = instrumentMenu(true, mocks),
+    port = instrumentMenu(false, mocks)
+  base.sendIconMenuCommand('next')
+  const expected = [...trace]
+  trace.length = 0
+  port.sendIconMenuCommand('next')
+  expect(trace).toEqual(expected)
+  trace.length = 0
+  const release = port.listenPlayerRpcCommands((id, command) => {
+    trace.push(['observer', id, command])
+    if (command === 'next') {
+      port.sendIconMenuCommand('previous')
+    }
+  })
+  port.sendIconMenuCommand('next')
+  expect(trace).toEqual([
+    ['send', 'command', 'next'],
+    ['observer', 17, 'next'],
+    ['send', 'command', 'previous'],
+    ['observer', 17, 'previous']
+  ])
+  release()
+  port.listenPlayerRpcCommands(() => {
+    throw original
+  })
+  const remaining = []
+  port.listenPlayerRpcCommands((id, command) => {
+    remaining.push([id, command])
+  })
+  expect(() => port.sendIconMenuCommand('next')).not.toThrow()
+  expect(remaining).toEqual([[17, 'next']])
+  expect(diagnostics).toEqual([['Player command observer failed:', original]])
+})
+
+const mermaidRun = async (baseline, observer, dual = false) => {
+  const trace = []
+  let ready, window, host
+  const diagram = { data: new Uint8Array([1]), width: 1, height: 1 }
+  const duplicate = { data: new Uint8Array([2]), width: 2, height: 2 }
+  const answer = (message) => {
+    if (!baseline && dual) {
+      ready({ sender: window.webContents }, message)
+      host.rpcDelivery.ready(window.webContents, { ...message, diagram: duplicate })
+      ready({ sender: window.webContents }, { ...message, diagram: duplicate })
+    } else {
+      ready({ sender: window.webContents }, message)
+    }
+  }
+  class Window {
+    constructor() {
+      window = this
+      trace.push('create')
+      this.webContents = {
+        setBackgroundThrottling() {},
+        isDestroyed: () => false,
+        send: (channel, message) => {
+          trace.push(['send', channel, message])
+          queueMicrotask(() =>
+            answer({ requestId: message.requestId, width: 1, height: 1, diagram })
+          )
+        }
+      }
+    }
+    isDestroyed() {
+      return false
+    }
+    on() {}
+    destroy() {
+      trace.push('destroy')
+    }
+    loadURL() {
+      queueMicrotask(() => answer({ requestId: 0, width: 1, height: 1 }))
+      return Promise.resolve()
+    }
+  }
+  const deps = {
+    BrowserWindow: Window,
+    clipboard: { writeImage() {} },
+    nativeImage: {},
+    ipcMain: {
+      on(_c, fn) {
+        ready = fn
+      }
+    }
+  }
+  const mocks = {
+    '@shared/constants': { APP_PROTOCOL_SCHEME: 'vidbee://' },
+    '@shared/types/mermaid-export': require('../src/shared/types/mermaid-export.ts'),
+    '../../compatibility/shared/types/share-card': require('../src/shared/types/share-card.ts'),
+    electron: deps,
+    '../../renderer/src/transport/DocumentDelivery.errors': {},
+    '../legacy/foundation-windows': { registerFoundationWindow() {} },
+    '../utils/logger': { scopedLoggers: { window: { warn() {} } } },
+    './share-image-split': {}
+  }
+  const globals = { queueMicrotask, setTimeout: () => 0, clearTimeout() {} }
+  host = (
+    baseline
+      ? loadBase('apps/desktop/src/main/lib/share-capture-window.ts', mocks, globals)
+      : loadEntry('apps/desktop/src/main/lib/share-capture-window.ts', mocks, globals)
+  ).createShareCaptureHost(deps)
+  if (observer) {
+    host.rpcDelivery.mermaid((_sender, _message) => {
+      if (observer === 'throw') {
+        throw new Error('observer failure')
+      }
+    })
+  }
+  const result = await outcome(() =>
+    host.exportMermaidDiagram(
+      { source: 'graph LR; a-->b', format: 'svg', theme: 'dark' },
+      new AbortController().signal
+    )
+  )
+  return { trace, result, diagram }
+}
+
+for (const observer of [false, 'throw']) {
+  it(`Mermaid successful owner completion survives observer=${observer}`, async () => {
+    const base = await mermaidRun(true, false)
+    const port = await mermaidRun(false, observer, true)
+    expect(port.trace).toEqual(base.trace)
+    expect(port.result).toEqual(base.result)
+    expect(port.result.value).toBe(port.diagram)
+  })
+}
+it('real menu owner routes CapabilityDelivery to exactly the intended recipient', async () => {
+  let current = 17
+  const windows = [17, 42].map((id) => ({
+    isDestroyed: () => false,
+    webContents: { id, send() {} }
+  }))
+  const mocks = {
+    '@shared/app-icon-menu': {
+      APP_ICON_MENU_COMMAND_CHANNEL: 'command',
+      EMPTY_APP_ICON_MENU_STATE: {}
+    },
+    '@vidbee/i18n': {},
+    '@vidbee/i18n/languages': {},
+    electron: { app: { isReady: () => false }, BrowserWindow: { getAllWindows: () => windows } },
+    '../legacy/foundation-events': {},
+    '../settings.compatibility': {},
+    '../utils/dock': {},
+    '../utils/logger': { scopedLoggers: { player: { warn() {} } } },
+    './share-capture-window': { isAppWindow: (window) => window.webContents.id === current }
+  }
+  const menu = instrumentMenu(false, mocks)
+  const delivery = loadEntry('apps/desktop/src/main/ipc/legacy/CapabilityDelivery.entry.ts', {
+    electron: { BrowserWindow: { getAllWindows: () => windows } },
+    '../../../shared/types/share-card': { ShareCaptureReadyMessage },
+    '../../lib/app-icon-menu': menu,
+    '../../lib/MediaFiles.driver': { carry },
+    '../../lib/share-capture-window': { shareCaptureRpcDelivery: {} },
+    '../CapabilityDelivery.model': { CardCommand, MermaidCommand, PlayerCommand },
+    '../CapabilityDelivery.service': { CaptureDelivery, PlayerDelivery }
+  }).capabilityDeliveryLayer
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const owner = yield* PlayerDelivery
+        const received = []
+        const offA = owner.listen('17/1', (value) => received.push([17, value]))
+        const offB = owner.listen('42/1', (value) => received.push([42, value]))
+        menu.sendIconMenuCommand('next')
+        current = 42
+        menu.sendIconMenuCommand('previous')
+        offA()
+        offB()
+        menu.sendIconMenuCommand('toggle')
+        expect(received).toEqual([
+          [17, 'next'],
+          [42, 'previous']
+        ])
+      }).pipe(Effect.provide(delivery))
+    )
+  )
+})
+
+for (const [tag, method, fields] of [
+  ['SaveTextFile', 'saveTextFile', { content: 'hi', defaultFileName: 'hi.txt' }],
+  ['SaveMarkdownPdf', 'saveMarkdownPdf', { markdown: 'hi', defaultFileName: 'hi.pdf' }],
+  ['SaveSplitShareImage', 'saveSplitShareImage', { payload: {}, defaultFileName: 'hi.png' }]
+]) {
+  it(`${tag} forwards decoded options by identity without reading getters or dropping undefined keys`, async () => {
+    let suppliedOptions
+    let reads = 0
+    const options = {
+      ...fields,
+      threadId: undefined,
+      get thinkingLabel() {
+        reads++
+        return 'thinking'
+      }
+    }
+    const services = Layer.succeed(require('../src/main/lib/Files.service.ts').Files, {
+      [method]: (input) => {
+        suppliedOptions = input
+        return Effect.succeed(null)
+      }
+    })
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const operations = yield* makeOperations({ reserve: () => true, release() {} })
+          const handler = yield* FilesRpcs.accessHandler(`Files.${tag}`).pipe(
+            Effect.provide(
+              makeFilesHandlers.pipe(
+                Layer.provide(
+                  Layer.mergeAll(
+                    services,
+                    Layer.succeed(ElectronRpcServer, server),
+                    Layer.succeed(ApplicationOperations, operations)
+                  )
+                )
+              )
+            )
+          )
+          yield* handler({ options }, { headers: {} })
+          yield* operations.drain
+        })
+      )
+    )
+    expect(suppliedOptions).toBe(options)
+    expect(reads).toBe(0)
+    expect(Object.hasOwn(suppliedOptions, 'threadId')).toBe(true)
+  })
+}
+
+// A throwing legacy send orphans the readiness Promise in base as well; that path is unchanged and not driven here.
+for (const mode of ['success', 'throw', 'release', 'reentry', 'teardown']) {
+  for (const kind of ['card', 'mermaid']) {
+    it(`capture ${kind} owner differential with observer ${mode}`, async () => {
+      const run = async (native) => {
+        const trace = []
+        const diagnostics = []
+        let ready, window, host, release
+        let reentered = false
+        let extra
+        let size = { width: 2, height: 1 }
+        let marker = 1
+        const original = new Error('send failed')
+        const png = Buffer.from([137, 80, 78, 71])
+        const image = {
+          isEmpty: () => false,
+          getSize: () => size,
+          toBitmap: () => {
+            const bytes = Buffer.alloc(size.width * size.height * 4)
+            bytes.writeUIntLE(marker, (size.width - 1) * 4, 3)
+            return bytes
+          },
+          crop: () => ({ isEmpty: () => false, toPNG: () => png }),
+          toPNG: () => png
+        }
+        const answer = (message) => ready({ sender: window.webContents }, message)
+        class Window {
+          constructor() {
+            window = this
+            trace.push('create')
+            this.webContents = {
+              setBackgroundThrottling() {},
+              isDestroyed: () => false,
+              send: (channel, message) => {
+                trace.push(['send', channel, message])
+                if (mode === 'teardown') {
+                  host.destroyShareCaptureWindow()
+                  return
+                }
+                queueMicrotask(() =>
+                  answer({
+                    requestId: message.requestId,
+                    width: 1,
+                    height: 1,
+                    diagram: { data: new Uint8Array([1]), width: 1, height: 1 }
+                  })
+                )
+              },
+              executeJavaScript: async (script) => {
+                trace.push(['execute', script])
+                const match = script.match(/background:#([a-f0-9]{6})/)
+                if (match) {
+                  marker = Number.parseInt(match[1], 16)
+                }
+                return script === 'window.devicePixelRatio' ? 1 : undefined
+              },
+              on: (_tag, listener) => queueMicrotask(() => listener({}, {}, image)),
+              removeListener() {},
+              invalidate() {}
+            }
+          }
+          loadURL() {
+            queueMicrotask(() => answer({ requestId: 0, width: 1, height: 1 }))
+            return Promise.resolve()
+          }
+          setContentSize(width, height) {
+            size = { width, height }
+            trace.push(['size', width, height])
+          }
+          isDestroyed() {
+            return false
+          }
+          on() {}
+          destroy() {
+            trace.push('destroy')
+          }
+        }
+        const deps = {
+          BrowserWindow: Window,
+          clipboard: {},
+          nativeImage: {},
+          ipcMain: {
+            on: (_channel, receive) => {
+              ready = receive
+            }
+          }
+        }
+        const mocks = {
+          '@shared/constants': { APP_PROTOCOL_SCHEME: 'vidbee://' },
+          '@shared/types/mermaid-export': require('../src/shared/types/mermaid-export.ts'),
+          '../../compatibility/shared/types/share-card': require('../src/shared/types/share-card.ts'),
+          electron: deps,
+          '../../renderer/src/transport/DocumentDelivery.errors': {},
+          '../legacy/foundation-windows': { registerFoundationWindow() {} },
+          '../utils/logger': {
+            scopedLoggers: { window: { warn: (...args) => diagnostics.push(args) } }
+          },
+          './share-image-split': {}
+        }
+        const globals = { queueMicrotask, setTimeout: () => 0, clearTimeout() {} }
+        host = (
+          native
+            ? loadEntry('apps/desktop/src/main/lib/share-capture-window.ts', mocks, globals)
+            : loadBase('apps/desktop/src/main/lib/share-capture-window.ts', mocks, globals)
+        ).createShareCaptureHost(deps)
+        const capture = () =>
+          kind === 'card'
+            ? host.captureShareCardPng({
+                kind: 'prompt',
+                markdown: 'a',
+                promptTitle: 'b',
+                tagline: 'c'
+              })
+            : host.exportMermaidDiagram(
+                { source: 'graph LR; a-->b', format: 'svg', theme: 'dark' },
+                new AbortController().signal
+              )
+        let delivered = 0
+        if (native) {
+          release = host.rpcDelivery[kind](() => {
+            if (mode === 'throw') {
+              throw original
+            }
+            if (mode === 'release') {
+              release()
+            }
+            if (mode === 'reentry' && !reentered) {
+              reentered = true
+              extra = capture()
+            }
+          })
+          host.rpcDelivery[kind](() => {
+            delivered++
+          })
+        }
+        const result = await outcome(capture)
+        if (mode === 'reentry') {
+          if (native) {
+            await extra
+          } else {
+            await capture()
+          }
+        }
+        if (native) {
+          expect(delivered).toBe(mode === 'reentry' ? 2 : 1)
+        }
+        if (native && mode === 'throw') {
+          expect(diagnostics).toEqual([
+            [
+              kind === 'card'
+                ? 'Card command observer failed:'
+                : 'Mermaid command observer failed:',
+              original
+            ]
+          ])
+        }
+        host.destroyShareCaptureWindow()
+        return {
+          trace,
+          result:
+            result._tag === 'Failure' ? { tag: 'Failure', message: result.error.message } : result
+        }
+      }
+      expect(await run(true)).toEqual(await run(false))
+    })
+  }
+}
+
+it('installed decorator wrapper preserves Error and scalar failures and its async catch turn', async () => {
+  for (const original of [undefined, new Error('wrapper failure'), 'scalar failure']) {
+    const { decorators, registered } = installedDecorators()
+    const logs = []
+    const trace = []
+    const saved = console.error
+    console.error = (...args) => {
+      logs.push(args)
+    }
+    try {
+      const owner = new decorators.IpcService()
+      owner.constructor.groupName = 'probe'
+      owner.registerMethod('run', () => {
+        trace.push('handler')
+        return original === undefined ? Promise.resolve('ok') : Promise.reject(original)
+      })
+      const promise = outcome(() => registered.get('probe.run')({ sender: {} }, 'input'))
+      trace.push('returned')
+      const result = await promise
+      expect(trace).toEqual(['handler', 'returned'])
+      if (original === undefined) {
+        expect(result).toEqual({ _tag: 'Success', value: 'ok' })
+        expect(logs).toEqual([])
+      } else {
+        expect(result.error).toBe(original)
+        expect(logs).toEqual([['Error in IPC method probe.run:', original]])
+      }
+    } finally {
+      console.error = saved
+    }
+  }
+})
+
+it('Player synchronous host primitives retain Error and scalar originals in MainFailure', async () => {
+  const Cause = require('effect/Cause')
+  const { Player } = require('../src/main/lib/Player.service.ts')
+  const state = { canNext: true, canPrevious: false, canToggle: true, playing: false }
+  for (const primitive of [
+    'exists',
+    'nativeAudio',
+    'cacheDir',
+    'getPath',
+    'logInfo',
+    'syncIconMenu',
+    'advance',
+    'current'
+  ]) {
+    for (const original of [new Error(`${primitive} failed`), `${primitive} scalar`]) {
+      const host = {
+        exists: () => true,
+        nativeAudio: () => false,
+        cacheDir: () => '/cache',
+        initialize: async () => {},
+        getPath: () => '/ffmpeg',
+        ffmpegPath: async () => '/ffmpeg',
+        prepare: async () => ({ mode: 'original', playablePath: '/clip.mp4' }),
+        logInfo() {},
+        logWarn() {},
+        syncIconMenu() {},
+        generation: { advance: () => 1, current: () => 1 }
+      }
+      if (primitive === 'advance' || primitive === 'current') {
+        host.generation[primitive] = () => {
+          throw original
+        }
+      } else {
+        host[primitive] = () => {
+          throw original
+        }
+      }
+      const exit = await Effect.runPromise(
+        Effect.exit(
+          Effect.flatMap(Player, (service) =>
+            primitive === 'syncIconMenu'
+              ? service.syncIconMenu(state)
+              : service.attach({ filePath: '/clip.mp4' })
+          ).pipe(Effect.provide(playerLayer(host)))
+        )
+      )
+      expect(exit._tag).toBe('Failure')
+      expect(Cause.squash(exit.cause).original).toBe(original)
+      const reply = await rpc(
+        PlayerRpcs,
+        makePlayerHandlers(makeDownloadsStreams({ server, epoch: 'e', coalesce() {} })),
+        Layer.mergeAll(
+          playerLayer(host),
+          Layer.succeed(PlayerDelivery, { listen: () => () => {} })
+        ),
+        (client) =>
+          primitive === 'syncIconMenu'
+            ? client['Player.SyncIconMenu']({ state })
+            : client['Player.Attach']({ input: { filePath: '/clip.mp4' } })
+      )
+      expect(reply.exit._tag).toBe('Failure')
+      expect(reply.exit.error.message).toBe(original instanceof Error ? original.message : original)
+      expect(reply.cuts).toEqual([])
+    }
+  }
+})
+
+for (const group of ['Files', 'Thumbnail', 'Player', 'BrowserCookies', 'History', 'ShareCapture']) {
+  it(`${group} accepted work survives request departure with an observed Promise boundary`, async () => {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          const entered = yield* Deferred.make()
+          const release = yield* Deferred.make()
+          const finished = yield* Deferred.make()
+          const trace = []
+          const work = Effect.gen(function* () {
+            trace.push('accepted')
+            yield* Deferred.succeed(entered, undefined)
+            yield* Deferred.await(release)
+            yield* tryHost('turn', async () => {
+              trace.push('promise')
+              await Promise.resolve()
+              trace.push('continued')
+            })
+            yield* Deferred.succeed(finished, undefined)
+          })
+          const operations = yield* makeOperations({ reserve: () => true, release() {} })
+          let rpcs, handlers, services, tag, payload
+          if (group === 'Files') {
+            rpcs = FilesRpcs
+            handlers = makeFilesHandlers
+            tag = 'Files.FileExists'
+            payload = { filePath: '/file' }
+            services = Layer.succeed(require('../src/main/lib/Files.service.ts').Files, {
+              fileExists: () => Effect.as(work, true)
+            })
+          } else if (group === 'Thumbnail') {
+            rpcs = ThumbnailRpcs
+            handlers = makeThumbnailHandlers
+            tag = 'Thumbnail.GetThumbnailPath'
+            payload = { url: 'https://example.test' }
+            services = Layer.succeed(require('../src/main/lib/Thumbnail.service.ts').Thumbnail, {
+              getThumbnailPath: () => Effect.as(work, null)
+            })
+          } else if (group === 'Player') {
+            rpcs = PlayerRpcs
+            handlers = makePlayerHandlers(
+              makeDownloadsStreams({ server, epoch: 'e', coalesce() {} })
+            )
+            tag = 'Player.Detach'
+            services = Layer.mergeAll(
+              Layer.succeed(require('../src/main/lib/Player.service.ts').Player, { detach: work }),
+              Layer.succeed(PlayerDelivery, {})
+            )
+          } else if (group === 'BrowserCookies') {
+            rpcs = BrowserCookiesRpcs
+            handlers = makeBrowserCookiesHandlers
+            tag = 'BrowserCookies.GetBrowserProfilePath'
+            payload = { browser: 'firefox' }
+            services = Layer.succeed(
+              require('../src/main/lib/BrowserCookies.service.ts').BrowserCookies,
+              { getBrowserProfilePath: () => Effect.as(work, '') }
+            )
+          } else if (group === 'History') {
+            rpcs = require('../src/shared/History.rpc.ts').HistoryRpcs
+            tag = 'History.RemoveHistoryItem'
+            payload = { id: 'a' }
+            handlers = require('../src/main/ipc/HistoryRpc.layer.ts').historyRpcLayer({
+              operations,
+              originAccount: 'a',
+              subscriptions: { bindOptional: () => Effect.succeed({ capture: Effect.succeed([]) }) }
+            })
+            services = Layer.succeed(require('../src/main/lib/History.service.ts').History, {
+              removeHistoryItem: () => Effect.as(work, true)
+            })
+          } else {
+            rpcs = ShareCaptureRpcs
+            tag = 'ShareCapture.Ready'
+            payload = { tokens: [], message: { requestId: 0, width: 1, height: 1 } }
+            handlers = makeShareCaptureHandlers({
+              owner: () => Effect.succeed({ requireExactFamilies: () => Effect.void })
+            })
+            services = Layer.succeed(CaptureDelivery, { ready: () => work })
+          }
+          const client = yield* RpcTest.makeClient(rpcs).pipe(
+            Effect.provide(
+              handlers.pipe(
+                Layer.provide(
+                  Layer.mergeAll(
+                    services,
+                    Layer.succeed(ElectronRpcServer, server),
+                    Layer.succeed(ApplicationOperations, operations)
+                  )
+                )
+              )
+            )
+          )
+          const request = yield* Effect.forkScoped(client[tag](payload))
+          yield* Deferred.await(entered)
+          trace.push('departing')
+          yield* Fiber.interrupt(request)
+          trace.push('departed')
+          expect(trace).toEqual(['accepted', 'departing', 'departed'])
+          yield* Deferred.succeed(release, undefined)
+          yield* Deferred.await(finished)
+          yield* operations.drain
+          expect(trace).toEqual(['accepted', 'departing', 'departed', 'promise', 'continued'])
+        })
+      )
+    )
+  })
+}

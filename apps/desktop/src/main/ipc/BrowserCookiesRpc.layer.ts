@@ -32,9 +32,17 @@ export const makeBrowserCookiesHandlers = BrowserCookiesRpcs.toLayer(
       "BrowserCookies.InspectCookieHealth": ({ input }, invocation) =>
         complete(invocation.headers, () => service.inspectCookieHealth(input), "cookie"),
       "BrowserCookies.GetBrowserProfilePath": ({ browser }, invocation) =>
-        complete(invocation.headers, () => service.getBrowserProfilePath(browser), "cookie"),
+        complete(
+          invocation.headers,
+          () => service.getBrowserProfilePath(typeof browser === "string" ? browser : ""),
+          "cookie"
+        ),
       "BrowserCookies.ValidateBrowserProfilePath": ({ browser, profilePath }, invocation) =>
-        complete(invocation.headers, () => service.validateBrowserProfilePath(browser, profilePath), "cookie"),
+        complete(
+          invocation.headers,
+          () => service.validateBrowserProfilePath(typeof browser === "string" ? browser : "", profilePath),
+          "cookie"
+        ),
     });
   })
 );

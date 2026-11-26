@@ -17,10 +17,9 @@ export const playerSupplierLayer = playerLayer({
   },
   cacheDir: () => path.join(app.getPath('userData'), 'html5-preview'),
   exists: existsSync,
-  ffmpegPath: async () => {
-    await ffmpegManager.ensureInitialized()
-    return ffmpegManager.getPath()
-  },
+  initialize: () => ffmpegManager.ensureInitialized(),
+  getPath: () => ffmpegManager.getPath(),
+  ffmpegPath: () => Promise.resolve(ffmpegManager.getPath()),
   prepare: (ffmpegPath, filePath, cacheDir) =>
     preparePlayableMedia(ffmpegPath, filePath, { cacheDir }),
   nativeAudio: isNativelyPlayableAudio,

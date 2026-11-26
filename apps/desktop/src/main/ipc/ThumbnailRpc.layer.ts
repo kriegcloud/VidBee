@@ -22,7 +22,7 @@ export const makeThumbnailHandlers = ThumbnailRpcs.toLayer(
     const complete = yield* makeCompletionRpc();
     return ThumbnailRpcs.of({
       "Thumbnail.GetThumbnailPath": ({ url }, invocation) =>
-        complete(invocation.headers, () => service.getThumbnailPath(url), "file"),
+        complete(invocation.headers, () => service.getThumbnailPath(typeof url === "string" ? url : null), "file"),
       "Thumbnail.GetLocalPoster": ({ request }, invocation) =>
         complete(invocation.headers, () => service.getLocalPoster(request), "file"),
     });

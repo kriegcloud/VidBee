@@ -159,7 +159,7 @@ export const exactFamilySelection: {
 });
 
 /**
- * Restricts the authenticated hidden document to capture registration and Ready.
+ * Retains hidden-document foundation reads and adds exact capture registration and Ready.
  * Visible documents retain ordinary authority and cannot register capture streams.
  *
  * **Example** (Deny a hidden file operation)
@@ -175,5 +175,11 @@ export const allowsCaptureProcedure: {
   (role: "visible" | "capture", tag: string): boolean;
 } = dual(2, (role: "visible" | "capture", tag: string): boolean => {
   const capture = tag === "ShareCapture.Watch" || tag === "ShareCapture.WatchMermaid" || tag === "ShareCapture.Ready";
-  return role === "capture" ? capture : !capture;
+  const foundation =
+    tag === "App.GetPlatform" ||
+    tag === "App.GetVersion" ||
+    tag === "Settings.WatchChanged" ||
+    tag === "Settings.Get" ||
+    tag === "Settings.GetAll";
+  return role === "capture" ? capture || foundation : !capture;
 });

@@ -43,7 +43,7 @@ export const makeDownloadsHandlers = ({
     const downloads = yield* Downloads;
     const deeplinkHost = yield* DownloadsDeeplinkHost;
     const streams = sharedStreams ?? makeDownloadsStreams({ server, epoch, coalesce });
-    const complete = Effect.fn("Downloads.complete")(function* <A, E>(
+    const complete = Effect.fnUntraced(function* <A, E>(
       effect: Effect.Effect<A, E>,
       bound: {
         readonly capture: import("effect/Effect").Effect<
@@ -60,7 +60,7 @@ export const makeDownloadsHandlers = ({
         cuts: yield* bound.capture,
       };
     });
-    const run = Effect.fn("Downloads.run")(function* <A>(
+    const run = Effect.fnUntraced(function* <A>(
       procedure: string,
       headers: Readonly<Record<string, string>>,
       body: () => Effect.Effect<A, MainFailure>
@@ -137,7 +137,7 @@ export const makeDownloadsHandlers = ({
         run("Downloads.CancelAllDownloads", options.headers, () => downloads.cancelAllDownloads),
       "Downloads.GetQueueStatus": (_payload, options) =>
         run("Downloads.GetQueueStatus", options.headers, () => downloads.getQueueStatus),
-      "Downloads.GetActiveDownloads": Effect.fn("Downloads.GetActiveDownloads")(function* ({ token }, options) {
+      "Downloads.GetActiveDownloads": Effect.fnUntraced(function* ({ token }, options) {
         const subscriptions = yield* streams.owner(options.headers);
         yield* subscriptions.requireFamily(token, DownloadsFamily);
         return yield* run("Downloads.GetActiveDownloads", options.headers, () => downloads.getActiveDownloads);

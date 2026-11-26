@@ -13,7 +13,7 @@ import { Files } from "./Files.service.js";
 import { mediaFileDialogFilters } from "./LocalMediaDialog.model.js";
 import { MainFailure } from "./MainFailure.errors.js";
 import { carry, tryHost } from "./MediaFiles.driver.js";
-import type { ExportVideoSource, SharePayload } from "../../shared/Downloads.model.js";
+import type { SharePayload } from "../../shared/Downloads.model.js";
 import type { SaveMarkdownOptions, SaveTextOptions } from "./Files.service.js";
 
 /**
@@ -88,7 +88,7 @@ export interface FilesHosts {
     readonly filters: ReadonlyArray<DialogFilter>;
     readonly parented: boolean;
   }) => Promise<{ readonly canceled: boolean; readonly filePath?: string }>;
-  readonly sourceMarkdown: (content: string, source: ExportVideoSource | undefined) => string;
+  readonly sourceMarkdown: (content: string, source: SaveTextOptions["source"]) => string;
   readonly stat: (filePath: string) => Promise<FileStat>;
   readonly toFileUrl: (filePath: string) => string;
   readonly trace: (event: string) => void;
@@ -237,7 +237,10 @@ const chosenSave = (
       : paths.normalize(sanitizePath(result.filePath))
   );
 
-const namedOr = (fileName: string, fallback: string): string => (Str.isEmpty(fileName) ? fallback : fileName);
+const namedOr = (fileName: string, fallback: string): string => {
+  const hasName = Boolean(fileName);
+  return hasName ? fileName : fallback;
+};
 
 const withSuffix = (fileName: string, suffix: string): string =>
   Str.endsWith(suffix)(Str.toLowerCase(fileName)) ? fileName : `${fileName}${suffix}`;
@@ -260,27 +263,21 @@ const extensionName = (fileName: string, paths: Path.Path): string => {
  * @category layers
  * @since 0.0.0
  */
-const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
+const make = Effect.fnUntraced(function* (hosts: FilesHosts) {
   const paths = yield* Path.Path;
-  const selectDirectory = Effect.fn("Files.selectDirectory")(function* (): Effect.fn.Return<
-    string | null,
-    MainFailure
-  > {
+  const selectDirectory = Effect.fnUntraced(function* (): Effect.fn.Return<string | null, MainFailure> {
     hosts.trace("dialog");
     const result = yield* openSelection(hosts, ["openDirectory", "createDirectory"], false);
     if (result.canceled || result.filePaths.length === 0) return null;
     return result.filePaths[0] ?? null;
   });
-  const selectFile = Effect.fn("Files.selectFile")(function* (): Effect.fn.Return<string | null, MainFailure> {
+  const selectFile = Effect.fnUntraced(function* (): Effect.fn.Return<string | null, MainFailure> {
     hosts.trace("dialog");
     const result = yield* openSelection(hosts, ["openFile"], false);
     if (result.canceled || result.filePaths.length === 0) return null;
     return result.filePaths[0] ?? null;
   });
-  const selectMediaFiles = Effect.fn("Files.selectMediaFiles")(function* (): Effect.fn.Return<
-    ReadonlyArray<string>,
-    MainFailure
-  > {
+  const selectMediaFiles = Effect.fnUntraced(function* (): Effect.fn.Return<ReadonlyArray<string>, MainFailure> {
     hosts.trace("dialog");
     const result = yield* openSelection(
       hosts,
@@ -291,7 +288,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     if (result.canceled || result.filePaths.length === 0) return [];
     return result.filePaths;
   });
-  const saveTextFile = Effect.fn("Files.saveTextFile")(function* (
+  const saveTextFile = Effect.fnUntraced(function* (
     options: SaveTextOptions
   ): Effect.fn.Return<PathResult | null, MainFailure> {
     const fileName = paths.basename(namedOr(options.defaultFileName, "transcript.txt"));
@@ -305,7 +302,8 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     const normalized = yield* chosenSave(saved, paths);
     if (normalized === null) return null;
     let content = yield* tryHost("export", () => hosts.embedMarkdown(options.content, options.threadId));
-    if (options.threadId !== undefined && Str.isNonEmpty(options.threadId)) {
+    const hasThread = Boolean(options.threadId);
+    if (hasThread) {
       content = hosts.attributeMarkdown(content, options.thinkingLabel);
     }
     if (extension === "md") content = hosts.sourceMarkdown(content, options.source);
@@ -313,7 +311,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     yield* tryHost("write", () => hosts.writeText(normalized, content));
     return yield* decodePath(normalized);
   });
-  const saveMarkdownPdf = Effect.fn("Files.saveMarkdownPdf")(function* (
+  const saveMarkdownPdf = Effect.fnUntraced(function* (
     options: SaveMarkdownOptions
   ): Effect.fn.Return<PathResult | null, MainFailure> {
     const fileName = withSuffix(paths.basename(namedOr(options.defaultFileName, "VidBeep.pdf")), ".pdf");
@@ -324,7 +322,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     yield* tryHost("pdf", () => hosts.writePdf(normalized, options));
     return yield* decodePath(normalized);
   });
-  const saveBinaryFile = Effect.fn("Files.saveBinaryFile")(function* (options: {
+  const saveBinaryFile = Effect.fnUntraced(function* (options: {
     readonly data: Uint8Array;
     readonly defaultFileName: string;
   }): Effect.fn.Return<PathResult | null, MainFailure> {
@@ -336,10 +334,10 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     yield* tryHost("write", () => hosts.writeBytes(normalized, options.data));
     return yield* decodePath(normalized);
   });
-  const saveSplitShareImage = Effect.fn("Files.saveSplitShareImage")(function* (options: {
+  const saveSplitShareImage = Effect.fnUntraced(function* (options: {
     readonly payload: SharePayload;
     readonly defaultFileName: string;
-    readonly imageCount?: number;
+    readonly imageCount?: number | undefined;
   }): Effect.fn.Return<{ readonly path: string; readonly count: number } | null, MainFailure> {
     hosts.trace("dialog");
     const selected = yield* openSelection(hosts, ["openDirectory", "createDirectory"], false);
@@ -349,7 +347,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     const images = yield* tryHost("capture", () => hosts.captureShare(options.payload, options.imageCount));
     return yield* tryHost("share", () => hosts.saveShareParts(directory, images, options.defaultFileName));
   });
-  const shareFile = Effect.fn("Files.shareFile")(function* (options: {
+  const shareFile = Effect.fnUntraced(function* (options: {
     readonly data: Uint8Array;
     readonly fileName: string;
   }): Effect.fn.Return<boolean, MainFailure> {
@@ -359,10 +357,11 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     const shared = yield* Effect.exit(tryHost("share", () => hosts.share(fileName, options.data)));
     return Exit.isSuccess(shared) ? shared.value : false;
   });
-  const validateCookiesFile = Effect.fn("Files.validateCookiesFile")(function* (
+  const validateCookiesFile = Effect.fnUntraced(function* (
     filePath: string
   ): Effect.fn.Return<Validation, MainFailure> {
-    if (Str.isEmpty(filePath)) return yield* decodeValidation(false, "not-found");
+    const hasPath = Boolean(filePath);
+    if (!hasPath) return yield* decodeValidation(false, "not-found");
     const normalized = paths.normalize(sanitizePath(filePath));
     const read = yield* Effect.exit(tryHost("cookies", () => hosts.readSample(normalized)));
     if (Exit.isFailure(read)) {
@@ -394,7 +393,8 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     return true;
   });
   const openLocation = Effect.fnUntraced(function* (filePath: string) {
-    if (Str.isEmpty(filePath)) return false;
+    const hasPath = Boolean(filePath);
+    if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
     if (stats?.isFile() === true) {
@@ -417,7 +417,8 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
       })
     );
   const openFileBody = Effect.fnUntraced(function* (filePath: string) {
-    if (Str.isEmpty(filePath)) return false;
+    const hasPath = Boolean(filePath);
+    if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
     if (stats === null || !(stats.isFile() || stats.isDirectory())) {
@@ -440,7 +441,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
       },
       catch: (original) => carry("clipboard", original),
     });
-  const copyWindows = Effect.fn("Files.copyWindows")(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
+  const copyWindows = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
     const escaped = replaceAll(resolved, "'", "''");
     const copied = yield* Effect.exit(
       tryHost("clipboard", () =>
@@ -468,7 +469,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     yield* writeClipboard("FileNameW", utf16le(`${base}\u0000`));
     yield* writeClipboard("FileName", ascii(`${base}\u0000`));
   });
-  const copyDarwin = Effect.fn("Files.copyDarwin")(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
+  const copyDarwin = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
     const escaped = replaceAll(replaceAll(resolved, "\\", "\\\\"), '"', '\\"');
     const copied = yield* Effect.exit(
       tryHost("clipboard", () => hosts.execFile("osascript", ["-e", `set the clipboard to (POSIX file "${escaped}")`]))
@@ -495,15 +496,14 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     yield* writeClipboard("NSFilenamesPboardType", plist);
     yield* writeClipboard("public.file-url", utf8(`${hosts.toFileUrl(resolved)}\n`));
   });
-  const copyLinux = Effect.fn("Files.copyLinux")(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
+  const copyLinux = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
     const fileUrl = hosts.toFileUrl(resolved);
     yield* writeClipboard("x-special/gnome-copied-files", utf8(`copy\n${fileUrl}`));
     yield* writeClipboard("text/uri-list", utf8(`${fileUrl}\n`));
   });
-  const copyFileToClipboard = Effect.fn("Files.copyFileToClipboard")(function* (
-    filePath: string
-  ): Effect.fn.Return<boolean, MainFailure> {
-    if (Str.isEmpty(filePath)) return false;
+  const copyFileToClipboard = Effect.fnUntraced(function* (filePath: string): Effect.fn.Return<boolean, MainFailure> {
+    const hasPath = Boolean(filePath);
+    if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const observed = yield* Effect.exit(tryHost("stat", () => hosts.stat(normalized)));
     if (Exit.isFailure(observed)) {
@@ -526,7 +526,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     }
     return true;
   });
-  const openExternal = Effect.fn("Files.openExternal")(function* (url: string): Effect.fn.Return<boolean, MainFailure> {
+  const openExternal = Effect.fnUntraced(function* (url: string): Effect.fn.Return<boolean, MainFailure> {
     if (!hosts.isWebUrl(url)) {
       hosts.logWarn("Refused to open a non-web URL externally");
       return false;
@@ -538,34 +538,32 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     }
     return true;
   });
-  const openMacFilesAndFoldersSettings = Effect.fn("Files.openMacFilesAndFoldersSettings")(
-    function* (): Effect.fn.Return<boolean, MainFailure> {
-      if (hosts.platform !== "darwin") return false;
-      const urls = [
-        "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
-        "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders",
-      ];
-      for (const url of urls) {
-        const opened = yield* Effect.exit(tryHost("open", () => hosts.openExternal(url)));
-        if (Exit.isSuccess(opened)) return true;
-      }
-      hosts.logError("Failed to open Files & Folders settings");
-      return false;
+  const openMacFilesAndFoldersSettings = Effect.fnUntraced(function* (): Effect.fn.Return<boolean, MainFailure> {
+    if (hosts.platform !== "darwin") return false;
+    const urls = [
+      "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
+      "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders",
+    ];
+    for (const url of urls) {
+      const opened = yield* Effect.exit(tryHost("open", () => hosts.openExternal(url)));
+      if (Exit.isSuccess(opened)) return true;
     }
-  );
-  const fileExists = Effect.fn("Files.fileExists")(function* (
-    filePath: string
-  ): Effect.fn.Return<boolean, MainFailure> {
-    if (Str.isEmpty(filePath)) return false;
+    hosts.logError("Failed to open Files & Folders settings");
+    return false;
+  });
+  const fileExists = Effect.fnUntraced(function* (filePath: string): Effect.fn.Return<boolean, MainFailure> {
+    const hasPath = Boolean(filePath);
+    if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
     return stats?.isFile() === true;
   });
-  const deleteBody = Effect.fn("Files.deleteBody")(function* (
+  const deleteBody = Effect.fnUntraced(function* (
     filePath: string,
     allowMissing: boolean
   ): Effect.fn.Return<boolean, MainFailure> {
-    if (Str.isEmpty(filePath)) return false;
+    const hasPath = Boolean(filePath);
+    if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* missingAsNull(tryHost("stat", () => hosts.stat(normalized)));
     if (stats === null) return allowMissing;
@@ -592,7 +590,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     }
     return false;
   });
-  const deleteFile = Effect.fn("Files.deleteFile")(function* (
+  const deleteFile = Effect.fnUntraced(function* (
     filePath: string,
     allowMissing = false
   ): Effect.fn.Return<boolean, MainFailure> {
@@ -639,29 +637,38 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     copyFileToClipboard,
     openExternal,
     openMacFilesAndFoldersSettings: openMacFilesAndFoldersSettings(),
-    showDownloadCompletedNotification: Effect.fn("Files.showDownloadCompletedNotification")(function* (input: {
+    showDownloadCompletedNotification: Effect.fnUntraced(function* (input: {
       readonly title: string;
       readonly body: string;
       readonly filePaths: ReadonlyArray<string>;
       readonly downloadPath: string;
     }): Effect.fn.Return<boolean, MainFailure> {
-      const notification = hosts.notify(input.title, input.body);
+      const notification = yield* Effect.try({
+        try: () => hosts.notify(input.title, input.body),
+        catch: (error) => carry("notification", error),
+      });
       if (!notification.supported) return false;
-      const openTarget = Effect.fn("Files.openNotification")(function* (): Effect.fn.Return<void, MainFailure> {
+      const openTarget = Effect.fnUntraced(function* (): Effect.fn.Return<void, MainFailure> {
         hosts.trace("notification-click");
         for (const filePath of input.filePaths) {
           const normalized = paths.normalize(sanitizePath(filePath));
           const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
           if (stats === null || !stats.isFile()) continue;
-          const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(normalized)));
-          if (Exit.isSuccess(opened) && opened.value.length === 0) return;
+          const opened = yield* tryHost("open", () => hosts.openPath(normalized));
+          if (opened.length === 0) return;
+          hosts.logError("Failed to open notification file target:", opened);
         }
-        if (Str.isEmpty(input.downloadPath)) return;
+        const hasDownloadPath = Boolean(input.downloadPath);
+        if (!hasDownloadPath) return;
         const directory = paths.normalize(sanitizePath(input.downloadPath));
-        yield* tryHost("open", () => hosts.openPath(directory)).pipe(Effect.ignore);
+        const opened = yield* tryHost("open", () => hosts.openPath(directory));
+        if (Str.isNonEmpty(opened)) hosts.logError("Failed to open notification download path:", opened);
       });
-      notification.onClick(openTarget());
-      notification.show();
+      yield* Effect.try({
+        try: () => notification.onClick(openTarget()),
+        catch: (error) => carry("notification", error),
+      });
+      yield* Effect.try({ try: () => notification.show(), catch: (error) => carry("notification", error) });
       hosts.trace("show");
       return true;
     }),

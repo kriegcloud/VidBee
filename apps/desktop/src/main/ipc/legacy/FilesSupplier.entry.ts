@@ -12,6 +12,7 @@ import { BrowserWindow, clipboard, dialog, Notification, ShareMenu, shell } from
 import { ShareCardPayload } from '../../../shared/types/share-card'
 import type { FilesHosts } from '../../lib/Files.layer'
 import { layer as filesLayer } from '../../lib/Files.layer'
+import { unwrapLegacy } from '../../lib/MediaFiles.driver'
 import { markdownWithEmbeddedImages, writeMarkdownPdf } from '../../lib/markdown-export'
 import { withVidBeeExportAttribution, withVideoSourceLink } from '../../lib/markdown-pdf'
 import { captureShareCardPages } from '../../lib/share-capture-window'
@@ -38,7 +39,7 @@ export const filesSupplierHosts: FilesHosts = {
   },
   clipboardRead: (format) => clipboard.read(format),
   fileUrlToPath: fileURLToPath,
-  focused: () => Boolean(BrowserWindow.getFocusedWindow()),
+  focused: () => true,
   showOpen: (input) => {
     const properties: NonNullable<OpenDialogOptions['properties']> = []
     for (const value of input.properties) {
@@ -52,15 +53,15 @@ export const filesSupplierHosts: FilesHosts = {
       }
     }
     const options = {
-      properties,
       ...(input.filters
         ? {
             filters: input.filters.map((filter) => ({
-              name: filter.name,
-              extensions: [...filter.extensions]
+              extensions: [...filter.extensions],
+              name: filter.name
             }))
           }
-        : {})
+        : {}),
+      properties
     }
     const parent = input.parented ? BrowserWindow.getFocusedWindow() : null
     return parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options)
@@ -69,8 +70,8 @@ export const filesSupplierHosts: FilesHosts = {
     const options = {
       defaultPath: input.defaultPath,
       filters: input.filters.map((filter) => ({
-        name: filter.name,
-        extensions: [...filter.extensions]
+        extensions: [...filter.extensions],
+        name: filter.name
       }))
     }
     const parent = input.parented ? BrowserWindow.getFocusedWindow() : null
@@ -78,7 +79,7 @@ export const filesSupplierHosts: FilesHosts = {
   },
   stat: (target) => fs.stat(target),
   writeText: (target, text) => fs.writeFile(target, text, 'utf8'),
-  writeBytes: (target, bytes) => fs.writeFile(target, bytes),
+  writeBytes: (target, bytes) => fs.writeFile(target, Buffer.from(bytes)),
   readSample: async (target) => {
     const handle = await fs.open(target, 'r')
     try {
@@ -129,7 +130,7 @@ export const filesSupplierHosts: FilesHosts = {
       supported,
       onClick: (handle) => {
         notification?.on('click', () => {
-          void Effect.runPromise(handle)
+          void Effect.runPromise(handle.pipe(Effect.mapError(unwrapLegacy)))
         })
       },
       show: () => notification?.show()

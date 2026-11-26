@@ -20,9 +20,8 @@ import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { Coalesce } from "./DownloadsStreams.service.js";
 import type { ApplicationOperations } from "./runtime/ApplicationOperations.service.js";
 
-const expandedRpcs = DesktopRpcs.merge(DownloadsRpcs, CapabilityRpcs);
-
 const rpcForTag = (tag: string) => DesktopRpcs.requests.get(tag) ?? DownloadsRpcs.requests.get(tag);
+const expandedRpcs = DesktopRpcs.merge(DownloadsRpcs, CapabilityRpcs);
 
 const withServer =
   (server: ElectronRpcServer["Service"]) =>

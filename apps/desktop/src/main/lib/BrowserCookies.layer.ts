@@ -38,35 +38,38 @@ const fromOwners = <R>(
     R
   >
 ) => {
-  const make = Effect.fn("BrowserCookies.layer")(function* () {
+  const make = Effect.fnUntraced(function* () {
     const extension = yield* connection;
-    const inspect = Effect.fn("BrowserCookies.inspectCookieHealth")(function* (input: {
-      readonly browser: string;
-      readonly cookiesPath: string;
-      readonly profile: string;
+    const inspect = Effect.fnUntraced(function* (input: {
+      readonly browser?: string | null | undefined;
+      readonly cookiesPath?: string | null | undefined;
+      readonly profile?: string | null | undefined;
     }) {
       const extensionHealth = yield* extension.health;
       if (extensionHealth !== null) return extensionHealth;
-      const cookiesPath = Str.trim(input.cookiesPath);
+      const cookiesPath = Str.trim(input.cookiesPath ?? "");
       if (cookiesPath.length > 0)
         return yield* attempt("inspectCookieHealth")(() => inspectCookiesFileHealth(files, cookiesPath));
-      const browser = Str.trim(input.browser);
+      const browser = Str.trim(input.browser ?? "");
       if (browser.length === 0 || browser === "none") return unconfiguredCookieHealth();
-      return yield* attempt("inspectCookieHealth")(() => inspectBrowserCookieAccess(files, browser, input.profile));
+      return yield* attempt("inspectCookieHealth")(() =>
+        inspectBrowserCookieAccess(files, browser, input.profile ?? "")
+      );
     });
     return BrowserCookies.of({
-      getBrowserProfilePath: Effect.fn("BrowserCookies.getBrowserProfilePath")((browser: string) =>
-        attempt("getBrowserProfilePath")(() => browserProfilePath(files, browser))
-      ),
+      getBrowserProfilePath: Effect.fnUntraced(function* (browser: string) {
+        return yield* attempt("getBrowserProfilePath")(() => browserProfilePath(files, browser));
+      }),
       getExtensionConnection: extension.connection,
       inspectCookieHealth: inspect,
       listInstalledBrowsers: attempt("listInstalledBrowsers")(() => listInstalledBrowsers(files)),
       removeExtensionSource: extension.remove,
       setExtensionSourceOrder: extension.setOrder,
-      validateBrowserProfilePath: Effect.fn("BrowserCookies.validateBrowserProfilePath")(
-        (browser: string, profilePath: string) =>
-          attempt("validateBrowserProfilePath")(() => validationOf(validateBrowserProfile(files, browser, profilePath)))
-      ),
+      validateBrowserProfilePath: Effect.fnUntraced(function* (browser: string, profilePath: string) {
+        return yield* attempt("validateBrowserProfilePath")(() =>
+          validationOf(validateBrowserProfile(files, browser, profilePath))
+        );
+      }),
     });
   });
   return Layer.effect(BrowserCookies, make());

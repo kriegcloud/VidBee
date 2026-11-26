@@ -21,6 +21,8 @@ export interface PlayerHostPort {
   readonly exists: (filePath: string) => boolean;
   readonly ffmpegPath: () => Promise<string>;
   readonly generation?: { readonly advance: () => number; readonly current: () => number };
+  readonly getPath?: () => string;
+  readonly initialize?: () => Promise<unknown>;
   readonly logInfo: (message: string, mode: string, playablePath: string) => void;
   readonly logWarn: (message: string, filePath: string, error: unknown) => void;
   readonly nativeAudio: (filePath: string) => boolean;
@@ -31,6 +33,9 @@ export interface PlayerHostPort {
   ) => Promise<{ readonly mode: string; readonly playablePath: string }>;
   readonly syncIconMenu: (state: AppIconMenuState) => void;
 }
+
+const attempt = <A>(operation: string, run: () => A): Effect.Effect<A, MainFailure> =>
+  Effect.try({ try: run, catch: (original) => carry(operation, original) });
 
 const decodeResult = (value: { readonly playablePath: string }): Effect.Effect<PlayerAttachResult, MainFailure> => {
   const decoded = S.decodeResult(PlayerAttachResult)(value);
@@ -68,43 +73,51 @@ export const layer = (host: PlayerHostPort) => {
   const detachGeneration = () => {
     advanceGeneration();
   };
-  const attach = Effect.fn("Player.attach")(function* (
+  const attach = Effect.fnUntraced(function* (
     input: PlayerAttachInput
   ): Effect.fn.Return<PlayerAttachResult, MainFailure> {
-    const current = advanceGeneration();
-    if (!host.exists(input.filePath)) {
+    const current = yield* attempt("attach", advanceGeneration);
+    if (!(yield* attempt("attach", () => host.exists(input.filePath)))) {
       return yield* carry("attach", new Error(`Media file is missing: ${input.filePath}`));
     }
-    if (host.nativeAudio(input.filePath)) {
-      host.logInfo("Prepared in-page media:", "original", input.filePath);
+    if (yield* attempt("attach", () => host.nativeAudio(input.filePath))) {
+      yield* attempt("attach", () => host.logInfo("Prepared in-page media:", "original", input.filePath));
       return yield* decodeResult({ playablePath: input.filePath });
     }
-    const ffmpeg = yield* tryHost("attach", () => host.ffmpegPath());
-    const prepared = yield* Effect.exit(tryHost("attach", () => host.prepare(ffmpeg, input.filePath, host.cacheDir())));
+    if (host.initialize !== undefined) yield* tryHost("attach", host.initialize);
+    const initializedPath = host.getPath === undefined ? yield* tryHost("attach", () => host.ffmpegPath()) : "";
+    const preparation = Effect.fnUntraced(function* () {
+      const ffmpeg = host.getPath === undefined ? initializedPath : yield* attempt("attach", host.getPath);
+      const cacheDir = yield* attempt("attach", host.cacheDir);
+      const value = yield* tryHost("attach", () => host.prepare(ffmpeg, input.filePath, cacheDir));
+      if (current === (yield* attempt("attach", currentGeneration))) {
+        yield* attempt("attach", () => host.logInfo("Prepared in-page media:", value.mode, value.playablePath));
+      }
+      return value;
+    });
+    const prepared = yield* Effect.exit(preparation());
     if (Exit.isFailure(prepared)) {
       const failure = Cause.squash(prepared.cause);
-      host.logWarn(
-        "Failed to prepare in-page media:",
-        input.filePath,
-        S.is(MainFailure)(failure) ? failure.original : failure
+      yield* attempt("attach", () =>
+        host.logWarn(
+          "Failed to prepare in-page media:",
+          input.filePath,
+          S.is(MainFailure)(failure) ? failure.original : failure
+        )
       );
       return yield* Effect.failCause(prepared.cause);
     }
-    if (current !== currentGeneration()) return yield* decodeResult({ playablePath: prepared.value.playablePath });
-    host.logInfo("Prepared in-page media:", prepared.value.mode, prepared.value.playablePath);
     return yield* decodeResult({ playablePath: prepared.value.playablePath });
   });
   return Layer.sync(Player, () =>
     Player.of({
       attach,
-      detach: Effect.sync(detachGeneration),
-      dispose: Effect.sync(() => {
+      detach: attempt("detach", detachGeneration),
+      dispose: attempt("dispose", () => {
         advanceGeneration();
       }),
-      syncIconMenu: Effect.fn("Player.syncIconMenu")(function* (
-        state: AppIconMenuState
-      ): Effect.fn.Return<void, MainFailure> {
-        host.syncIconMenu(state);
+      syncIconMenu: Effect.fnUntraced(function* (state: AppIconMenuState): Effect.fn.Return<void, MainFailure> {
+        yield* attempt("syncIconMenu", () => host.syncIconMenu(state));
       }),
     })
   );

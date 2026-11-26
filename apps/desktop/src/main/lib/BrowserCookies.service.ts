@@ -30,9 +30,9 @@ export class BrowserCookies extends Context.Service<
     ) => Effect.Effect<ExtensionConnection, MainFailure>;
     readonly removeExtensionSource: (sourceId: string) => Effect.Effect<ExtensionConnection, MainFailure>;
     readonly inspectCookieHealth: (input: {
-      readonly browser: string;
-      readonly profile: string;
-      readonly cookiesPath: string;
+      readonly browser?: string | null | undefined;
+      readonly profile?: string | null | undefined;
+      readonly cookiesPath?: string | null | undefined;
     }) => Effect.Effect<CookieHealth, MainFailure>;
     readonly getBrowserProfilePath: (browser: string) => Effect.Effect<string, MainFailure>;
     readonly validateBrowserProfilePath: (
