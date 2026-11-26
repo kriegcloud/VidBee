@@ -44,8 +44,33 @@ export interface HistoryHost {
 
 const terminal = HashSet.fromIterable<Task["status"]>(["completed", "failed", "cancelled"]);
 
-const makeHistory = Effect.fn("History.make")(function* (host: HistoryHost) {
-  const projection = yield* DownloadProjection;
+/**
+ * Constructs the shared history algorithm over the caller's projected observation.
+ * Compatibility keeps its existing metadata declaration and supplies the same
+ * borrowed queue, SQL client and transcript owner as native composition.
+ *
+ * **Example** (Share a history owner)
+ *
+ * ```ts
+ * import { makeHistory } from "./History.layer.js"
+ * void makeHistory
+ * ```
+ *
+ * @category constructors
+ * @since 0.0.0
+ */
+export const makeHistory = <
+  HistoryItem extends Pick<DownloadHistoryItem, "id" | "url" | "status" | "completedAt" | "downloadedAt">,
+>(dependencies: {
+  readonly host: HistoryHost & {
+    readonly removalBoundary?: <Value>(
+      action: Effect.Effect<Value, MainFailure>,
+      adoption: boolean
+    ) => Effect.Effect<Value, MainFailure>;
+  };
+  readonly projection: { readonly projectHistory: (task: Task) => Effect.Effect<HistoryItem | null, MainFailure> };
+}) => {
+  const { host, projection } = dependencies;
   const allTerminal = Effect.fn("History.allTerminal")(function* () {
     const queue = yield* host.queue;
     const all: Task[] = [];
@@ -72,7 +97,7 @@ const makeHistory = Effect.fn("History.make")(function* (host: HistoryHost) {
           )
         )
   );
-  const removeTerminal = Effect.fn("History.removeTerminal")(function* (id: string) {
+  const removeTerminalBody = Effect.fn("History.removeTerminal")(function* (id: string) {
     const queue = yield* host.queue;
     const row = yield* queue.get(id);
     if (row === undefined || !HashSet.has(terminal, row.status)) return false;
@@ -86,15 +111,19 @@ const makeHistory = Effect.fn("History.make")(function* (host: HistoryHost) {
       );
     return true;
   });
+  const removeTerminal = (id: string, adoption = false) => {
+    const action = removeTerminalBody(id);
+    return host.removalBoundary === undefined ? action : host.removalBoundary(action, adoption);
+  };
   const getHistory = Effect.fn("History.getHistory")(function* () {
-    const items: DownloadHistoryItem[] = [];
+    const items: HistoryItem[] = [];
     for (const row of yield* allTerminal()) {
       const item = yield* projection.projectHistory(row);
       if (item !== null) items.push(item);
     }
     return A.sort(
       items,
-      Order.make<DownloadHistoryItem>((a, b) => {
+      Order.make<HistoryItem>((a, b) => {
         const difference = Number(b.completedAt ?? b.downloadedAt) - Number(a.completedAt ?? a.downloadedAt);
         return difference < 0 ? -1 : difference > 0 ? 1 : 0;
       })
@@ -130,7 +159,7 @@ const makeHistory = Effect.fn("History.make")(function* (host: HistoryHost) {
       }
       return item;
     }),
-    addHistoryItem: Effect.fn("History.addHistoryItem")((item) =>
+    addHistoryItem: Effect.fn("History.addHistoryItem")((item: HistoryItem) =>
       host.warn("history-manager.addHistoryItem is a no-op after NEX-131", {
         id: item.id,
         url: item.url,
@@ -139,7 +168,7 @@ const makeHistory = Effect.fn("History.make")(function* (host: HistoryHost) {
     ),
     removeHistoryItem: Effect.fn("History.removeHistoryItem")(function* (id: string) {
       yield* deleteLegacy([id]);
-      return yield* removeTerminal(id);
+      return yield* removeTerminal(id, true);
     }),
     removeHistoryItems: Effect.fn("History.removeHistoryItems")(function* (ids: ReadonlyArray<string>) {
       let seen = HashSet.empty<string>();
@@ -185,6 +214,11 @@ const makeHistory = Effect.fn("History.make")(function* (host: HistoryHost) {
       return false;
     }),
   };
+};
+
+const makeNativeHistory = Effect.fn("History.makeNative")(function* (host: HistoryHost) {
+  const projection = yield* DownloadProjection;
+  return makeHistory({ host, projection });
 });
 
 /**
@@ -202,4 +236,4 @@ const makeHistory = Effect.fn("History.make")(function* (host: HistoryHost) {
  * @category layers
  * @since 0.0.0
  */
-export const historyLayer = (host: HistoryHost) => Layer.effect(History)(makeHistory(host));
+export const historyLayer = (host: HistoryHost) => Layer.effect(History)(makeNativeHistory(host));

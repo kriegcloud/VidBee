@@ -87,11 +87,20 @@
 
 
 
+
       "**/*.ts",
       "**/*.tsx",
       "**/*.js",
       "**/*.jsx",
       "**/*.json",
+      "!**/src/main/lib/TaskQueueMigration.layer.ts",
+      "!**/src/main/lib/MigrationTask.model.ts",
+      "!**/test/migration-task-d2.spec.ts",
+      "!**/src/main/ipc/HistoryRpc.layer.ts",
+      "!**/test/history-rpc-d2.spec.ts",
+      "!**/src/main/lib/LocalImport.layer.ts",
+      "!**/test/local-import-d2.spec.ts",
+      "!**/test/LocalImportOracle.driver.ts",
       "!**/src/main/lib/VideoLibraryPublication.model.ts",
       "!**/src/main/lib/VideoLibraryPublication.program.ts",
       "!**/src/main/lib/VideoLibrary.layer.ts",
@@ -100,6 +109,7 @@
       "!**/src/main/lib/DownloadProjection.layer.ts",
       "!**/test/projection-d2.spec.ts",
       "!**/src/main/lib/History.layer.ts",
+      "!**/src/main/lib/HistorySql.program.ts",
       "!**/test/HistoryOracle.driver.ts",
       "!**/test/history-d2.spec.ts",
       "!**/test/VideoGroupingOracle.driver.ts",

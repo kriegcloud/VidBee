@@ -16,13 +16,22 @@ import * as P from "effect/Predicate";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as R from "effect/Record";
+import * as Reactivity from "effect/reactivity/Reactivity";
+import * as Semaphore from "effect/Semaphore";
+import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
+import * as SqlClient from "effect/sql/SqlClient";
+import { classifySqliteError, SqlError } from "effect/sql/SqlError";
+import * as Statement from "effect/sql/Statement";
 import { transformSync } from "esbuild";
 import { downloadProjectionLayer } from "../src/main/lib/DownloadProjection.layer.js";
 import { historyLayer } from "../src/main/lib/History.layer.js";
 import { History } from "../src/main/lib/History.service.js";
+import { deleteLegacyHistoryRows } from "../src/main/lib/HistorySql.program.js";
 import { carry } from "../src/main/lib/MediaFiles.driver.js";
 import { observeBaseHistory } from "./HistoryOracle.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
+import type { Connection } from "effect/sql/SqlConnection";
 import type { HistoryQueue } from "../src/main/lib/History.layer.js";
 import type { MainFailure } from "../src/main/lib/MainFailure.errors.js";
 
@@ -72,7 +81,7 @@ const ordered = (value: unknown): unknown => {
   return ["value", value];
 };
 
-it.layer(NodeServices.layer)((it) => {
+it.layer(Layer.merge(NodeServices.layer, Reactivity.layer))((it) => {
   it.effect(
     "compares immutable history reads, serial removals, swallowed cleanup failures and stopping failures",
     Effect.fnUntraced(function* () {
@@ -85,11 +94,15 @@ it.layer(NodeServices.layer)((it) => {
         ChildProcess.make("git", ["show", "1427e7aa:apps/desktop/src/main/lib/projection.ts"])
       );
       const original = new Error("history I/O failure");
+      const rollbackFailure = new Error("history rollback failure");
       const trace: unknown[] = [];
       let failure = "";
       const io = (name: string, ...args: unknown[]) => {
         trace.push([name, ...args]);
-        if (failure === name) throw original;
+        if (failure === "rollback" && name === "rollback") throw rollbackFailure;
+        if (failure === "rollback" && name === "deleteLegacy") throw original;
+        if (failure === name || (failure === "delete-second" && name === "deleteLegacy" && args[0] === "failed"))
+          throw original;
       };
       const rows = [
         fixture("completed", { createdAt: 9, enteredStatusAt: 9 }),
@@ -124,7 +137,79 @@ it.layer(NodeServices.layer)((it) => {
       };
       const warning = (message: string, metadata: unknown) => io("warn", message, metadata);
       const cleanup = (id: string) => io("cleanup", id);
-      const deleteRows = (ids: ReadonlyArray<string>) => io("deleteLegacy", ids);
+      let tablePresent = true;
+      const table = () => {
+        io("table");
+        return tablePresent ? { name: "download_history" } : undefined;
+      };
+      const deletion = (id: unknown) => io("deleteLegacy", id);
+      const database = {
+        prepare: (sql: string) => ({
+          get: () => {
+            expect(sql).toBe("SELECT name FROM sqlite_master WHERE type='table' AND name='download_history'");
+            return table();
+          },
+          run: (id: string) => {
+            expect(sql).toBe("DELETE FROM download_history WHERE id = ?");
+            deletion(id);
+          },
+        }),
+        transaction: (run: (ids: ReadonlyArray<string>) => void) => (ids: ReadonlyArray<string>) => {
+          io("begin");
+          try {
+            run(ids);
+            io("commit");
+          } catch (error) {
+            io("rollback");
+            throw error;
+          }
+        },
+      };
+      let inTransaction = false;
+      const execute = (sql: string, params: ReadonlyArray<unknown>) =>
+        Effect.try({
+          try: (): ReadonlyArray<{ readonly name: string }> => {
+            if (Str.startsWith("SELECT name")(sql)) {
+              expect(sql).toBe("SELECT name FROM sqlite_master WHERE type='table' AND name='download_history'");
+              const row = table();
+              return row === undefined ? [] : [row];
+            }
+            if (sql === "BEGIN") {
+              io("begin");
+              inTransaction = true;
+            } else if (sql === "COMMIT") {
+              io("commit");
+              inTransaction = false;
+            } else if (sql === "ROLLBACK") {
+              io("rollback");
+              inTransaction = false;
+            } else {
+              expect(sql).toBe("DELETE FROM download_history WHERE id = ?");
+              deletion(params[0]);
+            }
+            return [];
+          },
+          catch: (cause) => SqlError.make({ reason: classifySqliteError(cause, { operation: "execute" }) }),
+        });
+      const connection: Connection = {
+        execute,
+        executeRaw: execute,
+        executeUnprepared: execute,
+        executeValues: (sql, params) => Effect.as(execute(sql, params), []),
+        executeValuesUnprepared: (sql, params) => Effect.as(execute(sql, params), []),
+        executeStream: () => Stream.die("Streaming is outside this history operation"),
+      };
+      const semaphore = yield* Semaphore.make(1);
+      const client = yield* SqlClient.make({
+        ...SqlClient.makeSqliteAcquirers({
+          connection: Effect.succeed(connection),
+          semaphore,
+          isTransaction: () => inTransaction,
+        }),
+        compiler: Statement.makeCompilerSqlite(),
+        driver: "history-differential",
+        spanAttributes: [],
+      });
       const project: { exports: { readonly projectTaskForRendererHistory: (task: Task) => unknown } } = {
         exports: {
           projectTaskForRendererHistory: () => {
@@ -175,21 +260,7 @@ it.layer(NodeServices.layer)((it) => {
               },
             };
           if (id === "./transcript-host") return { deleteTranscriptsForDownload: cleanup };
-          if (id === "./database")
-            return {
-              getDatabaseConnection: () => ({
-                sqlite: {
-                  prepare: (sql: string) => ({
-                    get: () => ({ name: "download_history" }),
-                    run: (id: string) => {
-                      if (sql !== "DELETE FROM download_history WHERE id = ?") throw new Error("Unexpected SQL");
-                      return id;
-                    },
-                  }),
-                  transaction: () => deleteRows,
-                },
-              }),
-            };
+          if (id === "./database") return { getDatabaseConnection: () => ({ sqlite: database }) };
           throw new Error(`Unexpected immutable history dependency: ${id}`);
         },
       });
@@ -210,7 +281,8 @@ it.layer(NodeServices.layer)((it) => {
             io("queue");
             return nativeQueue;
           }),
-          deleteLegacyRows: (ids) => sync(() => deleteRows(ids)),
+          deleteLegacyRows: (ids) =>
+            deleteLegacyHistoryRows(ids).pipe(Effect.provideService(SqlClient.SqlClient, client)),
           deleteTranscripts: (id) => sync(() => cleanup(id)),
           warn: (message, metadata) => sync(() => warning(message, metadata)),
         }).pipe(
@@ -263,7 +335,30 @@ it.layer(NodeServices.layer)((it) => {
         ],
         [() => observeBaseHistory(() => base.exports.historyManager.clearHistory()), native.clearHistory],
       ];
-      for (const stage of ["", "queue", "list", "get", "log", "remove", "cleanup", "deleteLegacy", "warn"]) {
+      for (const scenario of [
+        { stage: "", table: true },
+        { stage: "", table: false },
+        ...A.map(
+          [
+            "queue",
+            "list",
+            "get",
+            "log",
+            "remove",
+            "cleanup",
+            "table",
+            "begin",
+            "deleteLegacy",
+            "delete-second",
+            "rollback",
+            "commit",
+            "warn",
+          ],
+          (stage) => ({ stage, table: true })
+        ),
+      ]) {
+        const stage = scenario.stage;
+        tablePresent = scenario.table;
         failure = stage;
         for (const [runBase, runNative] of methods) {
           trace.length = 0;

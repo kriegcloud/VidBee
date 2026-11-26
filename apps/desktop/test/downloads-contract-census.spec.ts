@@ -355,7 +355,7 @@ const projectionChannels = channels<DownloadProjection["Service"]>()({
   projectProgress: true,
 });
 const cacheChannels = channels<ThumbnailCache["Service"]>()({ pathFor: true });
-const enqueueChannels = channels<TranscriptEnqueue["Service"]>()({ enqueueForDownload: true });
+const enqueueChannels = channels<TranscriptEnqueue["Service"]>()({ enqueueForDownload: true, enqueueImported: true });
 const exportChannels = channels<DesktopExport["Service"]>()({
   markdownWithImages: true,
   writePdf: true,

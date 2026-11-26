@@ -67,9 +67,12 @@ export const makeSocialMediaSelection = (
       filePath = yield* host.read(manifestPath, prefix).pipe(
         Effect.map(selectPrimarySocialFile),
         Effect.catch((error) =>
-          Effect.sync(() => {
-            host.warn("[social-media-file] failed to read collection manifest", error.original);
-            return null;
+          Effect.try({
+            try: () => {
+              host.warn("[social-media-file] failed to read collection manifest", error.original);
+              return null;
+            },
+            catch: (original) => carry("manifest.warn", original),
           })
         )
       );

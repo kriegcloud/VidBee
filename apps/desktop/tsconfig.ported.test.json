@@ -1,6 +1,13 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/main/lib/TaskQueueMigration.layer.ts",
+    "src/main/lib/MigrationTask.model.ts",
+    "test/migration-task-d2.spec.ts",
+
+    "src/main/ipc/HistoryRpc.layer.ts",
+    "test/history-rpc-d2.spec.ts",
+
     "src/main/logging/DesktopConsoleFormat.ts",
     "src/main/logging/DesktopLogger.layer.ts",
     "src/main/logging/DesktopLogging.entry.ts",
@@ -262,10 +269,14 @@
     "src/main/lib/DownloadProjection.program.ts",
     "src/main/lib/DownloadProjection.layer.ts",
     "src/main/lib/History.layer.ts",
+    "src/main/lib/HistorySql.program.ts",
     "test/video-library-publication-d2.spec.ts",
     "test/projection-d2.spec.ts",
     "test/HistoryOracle.driver.ts",
-    "test/history-d2.spec.ts"
+    "test/history-d2.spec.ts",
+    "src/main/lib/LocalImport.layer.ts",
+    "test/local-import-d2.spec.ts",
+    "test/LocalImportOracle.driver.ts"
   ],
   "include": [],
   "compilerOptions": {

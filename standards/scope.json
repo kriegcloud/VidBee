@@ -36164,6 +36164,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/history-sql-host-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 real borrowed history SQL compatibility differential.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/ipc-coalescer-host-d2.spec.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -36255,6 +36262,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/HistorySql.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 derived history and immutable-base differential.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/HistoryOracle.driver.ts",
       "package": "vidbee",
       "classification": "active",
@@ -36266,6 +36280,104 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 D2 derived history and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalImport.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 serial local import and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/local-import-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 serial local import and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/LocalImportOracle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 controlled asynchronous import I/O proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/import-local-media.ts",
+      "package": "vidbee-desktop",
+      "classification": "pending-port",
+      "reason": "D2 compatibility composition over the strict local-import owner and its immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/local-import-host-d2.spec.ts",
+      "package": "vidbee-desktop",
+      "classification": "pending-port",
+      "reason": "D2 compatibility composition over the strict local-import owner and its immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/history-manager.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected borrowed history owner and immutable-base timing differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/History.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 nondecorated history IPC forwarder over the qualified shared owner.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/history-host-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected borrowed history owner and immutable-base timing differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/HistoryRpc.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 native History RPC adapter and connected ownership qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/history-rpc-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 native History RPC adapter and connected ownership qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MigrationTask.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 schema-backed migration conversion and executed immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/migration-task-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 schema-backed migration conversion and executed immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TaskQueueMigration.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 startup migration orchestration and executed immutable-base SQLite differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/migration-orchestration-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 startup migration orchestration and executed immutable-base SQLite differential.",
       "executable": true
     }
   ]

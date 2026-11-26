@@ -1,6 +1,11 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/main/lib/TaskQueueMigration.layer.ts",
+    "src/main/lib/MigrationTask.model.ts",
+
+    "src/main/ipc/HistoryRpc.layer.ts",
+
     "src/main/logging/DesktopConsoleFormat.ts",
     "src/main/logging/DesktopLogger.layer.ts",
     "src/main/logging/DesktopLogging.entry.ts",
@@ -237,7 +242,9 @@
     "src/main/lib/VideoLibrary.layer.ts",
     "src/main/lib/DownloadProjection.program.ts",
     "src/main/lib/DownloadProjection.layer.ts",
-    "src/main/lib/History.layer.ts"
+    "src/main/lib/History.layer.ts",
+    "src/main/lib/HistorySql.program.ts",
+    "src/main/lib/LocalImport.layer.ts"
   ],
   "include": [],
   "compilerOptions": {
