@@ -33,7 +33,7 @@ import {
   DownloadProgress as ConstructionProgress,
   VideoInfo as ConstructionVideoInfo,
 } from "../src/shared/types/Desktop.model.js";
-import { ObservedDownloadProgress } from "../src/shared/types/index.js";
+import { ObservedDownloadProgress } from "../src/shared/types/ObservedDownloads.model.js";
 import type { BrowserCookies } from "../src/main/lib/BrowserCookies.service.js";
 import type { DedicatedSession } from "../src/main/lib/DedicatedSession.service.js";
 import type { DesktopExport } from "../src/main/lib/DesktopExport.service.js";
@@ -676,6 +676,19 @@ const ipcMethodLines = (text: string, method: string): ReadonlyArray<number> => 
   return found;
 };
 
+const downloadRegistrationLines = (
+  sources: ReadonlyArray<CensusSource>,
+  service: string,
+  method: string
+): ReadonlyArray<number> => {
+  const binder = stripComments(textOf(sources, "apps/desktop/src/main/ipc/legacy/Downloads.entry.ts"));
+  const registered = new RegExp(
+    `once\\(\\s*['"]download\\.${method}['"],\\s*\\([^)]*\\)\\s*=>\\s*service\\.${method}\\(`
+  );
+  if (!registered.test(binder) || !/bindDownloads\(this\)/.test(stripComments(service))) return [];
+  return matchLines(stripComments(service), new RegExp(`^\\s*(?:async\\s+)?${method}\\s*\\(`, "gm"));
+};
+
 const anchor = (path: string, line: number, kind: string): CensusAnchor => ({ path, line, kind });
 
 const callSites = (
@@ -777,7 +790,12 @@ export const deriveCensus = (input: {
     if (!item.stream && Option.isSome(serviceFound)) {
       const service = serviceFound.value;
       const method = camel(localOf(item.procedure));
-      for (const line of ipcMethodLines(textOf(input.sources, service.file), method)) {
+      const serviceText = textOf(input.sources, service.file);
+      const lines =
+        owner === "Downloads"
+          ? downloadRegistrationLines(input.sources, serviceText, method)
+          : ipcMethodLines(serviceText, method);
+      for (const line of lines) {
         producer.push(anchor(service.file, line, "ipc-method"));
       }
       const found = HashMap.get(invokes, `${service.api}.${method}`);
@@ -862,7 +880,7 @@ export const deriveCensus = (input: {
       producer.length === 0
         ? item.stream
           ? `no main send or ipcMain.on anchor for ${item.procedure}`
-          : `no @IpcMethod ${camel(localOf(item.procedure))} in the legacy service`
+          : `no download-service handler for ${camel(localOf(item.procedure))}`
         : wireLines.length === 0
           ? `no Rpc.make for ${item.procedure}`
           : null;

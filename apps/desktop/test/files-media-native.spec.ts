@@ -19,7 +19,8 @@ import { Files } from "../src/main/lib/Files.service.js";
 import { layer as posterLayer } from "../src/main/lib/LocalPoster.layer.js";
 import { LocalPoster } from "../src/main/lib/LocalPoster.service.js";
 import { MainFailure } from "../src/main/lib/MainFailure.errors.js";
-import { adaptFilesFailure, carry, carryMapped, tryHost, unwrapLegacy } from "../src/main/lib/MediaFiles.driver.js";
+import { carry, carryMapped, tryHost, unwrapLegacy } from "../src/main/lib/MediaFiles.driver.js";
+import { adaptFilesFailure } from "../src/main/lib/MediaFilesFailure.driver.js";
 import { layer as playableLayer } from "../src/main/lib/PlayableMedia.layer.js";
 import { PlayableMedia } from "../src/main/lib/PlayableMedia.service.js";
 import { layer as playerLayer } from "../src/main/lib/Player.layer.js";
@@ -117,6 +118,15 @@ it.effect("filesystem carrier keeps the thrown object and the RPC cut is one fil
     expect(rpc.kind).toBe("file");
     expect(rpc.operation).toBe("write");
     expect(rpc.message).toBe("filesystem");
+    expect(adaptFilesFailure.name).toBe("adaptFilesFailure");
+    const curried = adaptFilesFailure(() => {
+      cuts.push("curried cut");
+    })(carried);
+    expect(cuts).toEqual(["cut", "curried cut"]);
+    expect(S.is(DownloadsFailure)(curried)).toBe(true);
+    expect(curried.kind).toBe("file");
+    expect(curried.operation).toBe(rpc.operation);
+    expect(curried.message).toBe(rpc.message);
     const mapped = carryMapped("write", original);
     expect(unwrapLegacy(mapped)).not.toBe(original);
     expect(mapped.legacyMessage).toBe("filesystem");

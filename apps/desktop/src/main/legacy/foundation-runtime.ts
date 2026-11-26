@@ -42,16 +42,15 @@ export const nativeSettingsEffects = (
   }
   return settingsEffects(entries)
 }
-export const foundationRuntime = ManagedRuntime.make(
-  Layer.mergeAll(
-    SettingsLive.pipe(Layer.provide(foundationHosts.settings.layer)),
-    AppLive.pipe(Layer.provide(foundationHosts.app.layer)),
-    WindowLive.pipe(Layer.provide(foundationHosts.window.layer)),
-    Layer.effect(ApplicationOperations)(makeOperations(foundationAdmission.operationAccount)),
-    logging,
-    Layer.succeed(References.PreventSchedulerYield, true)
-  )
+export const foundationServicesLayer = Layer.mergeAll(
+  SettingsLive.pipe(Layer.provide(foundationHosts.settings.layer)),
+  AppLive.pipe(Layer.provide(foundationHosts.app.layer)),
+  WindowLive.pipe(Layer.provide(foundationHosts.window.layer)),
+  Layer.effect(ApplicationOperations)(makeOperations(foundationAdmission.operationAccount)),
+  logging,
+  Layer.succeed(References.PreventSchedulerYield, true)
 )
+export const foundationRuntime = ManagedRuntime.make(foundationServicesLayer)
 const synchronous = makeSynchronousHost({
   runtime: foundationRuntime,
   ...foundationAdmission.synchronousAccount('foundation-host')

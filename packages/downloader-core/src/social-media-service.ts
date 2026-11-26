@@ -33,7 +33,7 @@ export interface ProfileMapOptions {
   knownIds?: readonly string[] | undefined;
 }
 export interface SocialMediaDownloadRequest {
-  categories?: string[] | undefined;
+  categories?: ReadonlyArray<string> | undefined;
   customDownloadPath?: string | undefined;
   options?: Partial<SocialMediaOptions> | undefined;
   settings?: import("./types.js").DownloadRuntimeSettings | undefined;

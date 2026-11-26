@@ -73,6 +73,7 @@
     "../../apps/desktop/src/shared/types/Desktop.model.ts",
     "../../apps/desktop/src/shared/types/auth.ts",
     "../../apps/desktop/src/shared/types/index.ts",
+    "../../apps/desktop/src/shared/types/ObservedDownloads.model.ts",
     "../../apps/desktop/src/shared/types/ipc.ts",
     "../../apps/desktop/src/shared/types/mermaid-export.ts",
     "../../apps/desktop/src/shared/types/player.ts",

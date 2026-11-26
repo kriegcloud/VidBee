@@ -1,7 +1,6 @@
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import * as S from "effect/Schema";
-import { DownloadsFailure } from "../../shared/Downloads.model.js";
 import { MainFailure } from "./MainFailure.errors.js";
 
 /**
@@ -100,33 +99,3 @@ export const tryHost: {
  * @since 0.0.0
  */
 export const unwrapLegacy = (error: unknown): unknown => (S.is(MainFailure)(error) ? error.original : error);
-
-const adaptFilesFailureBody = (failure: MainFailure, cut: () => void): DownloadsFailure => {
-  cut();
-  return DownloadsFailure.make({
-    operation: failure.operation,
-    message: failure.legacyMessage,
-    kind: "file",
-  });
-};
-
-/**
- * One RPC failure after the empty filesystem-family cut. The cut runs once, then one `file` failure is returned.
- *
- * **Example** (Record the cut before the RPC failure)
- *
- * ```ts
- * import { adaptFilesFailure, carry } from "./MediaFiles.driver.js"
- * const cuts: Array<string> = [];
- * adaptFilesFailure(carry("write", new Error("filesystem")), () => {
- *   cuts.push("cut")
- * }).kind === "file"
- * ```
- *
- * @category errors
- * @since 0.0.0
- */
-export const adaptFilesFailure: {
-  (cut: () => void): (failure: MainFailure) => DownloadsFailure;
-  (failure: MainFailure, cut: () => void): DownloadsFailure;
-} = Object.defineProperty(dual(2, adaptFilesFailureBody), "name", { value: "adaptFilesFailure" });

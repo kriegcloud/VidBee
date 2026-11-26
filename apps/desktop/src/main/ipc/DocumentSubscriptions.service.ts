@@ -17,7 +17,13 @@ import { exactFamilySelection } from "./RegistrationPolicy.model.js";
 import type { DeliveryError } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import type { Cut, Token } from "../../renderer/src/transport/DocumentDelivery.model.js";
 
-interface Lifecycle {
+/**
+ * Subscription identity and close handle before registration-specific observation state is attached.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export interface Lifecycle {
   active: boolean;
   close: Effect.Effect<void>;
   readonly epoch: string;

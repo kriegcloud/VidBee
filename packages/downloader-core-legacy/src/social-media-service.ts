@@ -95,7 +95,7 @@ export interface ProfileMapOptions {
 
 export interface SocialMediaDownloadRequest {
   url: string
-  categories?: string[]
+  categories?: ReadonlyArray<string>
   options?: Partial<SocialMediaOptions>
   customDownloadPath?: string
   settings?: DownloadRuntimeSettings

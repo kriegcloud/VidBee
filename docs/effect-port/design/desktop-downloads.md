@@ -251,7 +251,7 @@ The old surfaces retain their existing serialization.
 | `format,audioFormat,startTime,endTime,customDownloadPath,customFilenameTemplate,subscriptionId,batchId,batchTitle` | String |
 | `audioFormatIds,tags` | Mutable dense string arrays |
 | `downloadSubs,singleVideo` | Boolean |
-| `containerFormat` | auto/mp4/mkv/webm/mov |
+| `containerFormat` | auto/mp4/mkv/webm/original (package `OneClickContainerOption`; amended 2026-11-26 in lane D1: the frozen text listed `mov`, which the application never offered, and omitted `original`) |
 | `origin` | Package `TaskOrigin` |
 | `batchOrder` | Finite number |
 | `socialMedia` | Preserving input view of the existing social-options contract |
