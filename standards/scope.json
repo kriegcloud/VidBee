@@ -36827,6 +36827,34 @@
       "classification": "active",
       "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/queue-host.ts",
+      "package": "@vidbee/desktop",
+      "classification": "active",
+      "reason": "Phase 9.1 inert queue host integration and differential verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/queue-host-ports.ts",
+      "package": "@vidbee/desktop",
+      "classification": "active",
+      "reason": "Phase 9.1 inert queue host integration and differential verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/queue-host-integration.spec.mjs",
+      "package": "@vidbee/desktop",
+      "classification": "active",
+      "reason": "Phase 9.1 inert queue host integration and differential verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/desktop-queue-host.ts",
+      "package": "@vidbee/desktop",
+      "classification": "active",
+      "reason": "Phase 9.1 inert queue composition from existing owners.",
+      "executable": true
     }
   ]
 }

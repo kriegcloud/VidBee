@@ -39,3 +39,5 @@ export interface LegacyQueueRunners {
   readonly sync: <A, E>(effect: Effect.Effect<A, E>) => A
   readonly promise: <A, E>(effect: Effect.Effect<A, E>) => Promise<A>
 }
+
+export { legacyError } from './errors.js'

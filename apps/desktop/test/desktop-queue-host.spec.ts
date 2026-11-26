@@ -1,5 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { InstagramProfileInspector } from "@vidbee/downloader-core/instagram-profile";
+import { OutputProbe } from "@vidbee/task-queue/OutputProbe.service";
+import { ProcessControl } from "@vidbee/task-queue/ProcessControl.service";
 import { RegistryInspection } from "@vidbee/task-queue/RegistryInspection.service";
 import { layer as admissionLayer } from "@vidbee/task-queue/SourceAdmission.layer";
 import { SourceAdmission } from "@vidbee/task-queue/SourceAdmission.service";
@@ -353,6 +355,20 @@ const harness = Effect.fn("DesktopQueueHost.harness")(function* (
       }),
       stop: Effect.fn("DesktopQueueHost.testBlockerStop")(function* () {
         return true;
+      }),
+    }),
+    Layer.succeed(OutputProbe, {
+      filePresent: Effect.fnUntraced(function* () {
+        return true;
+      }),
+    }),
+    Layer.succeed(ProcessControl, {
+      kill: Effect.fnUntraced(function* () {}),
+      isAlive: Effect.fnUntraced(function* () {
+        return false;
+      }),
+      startTime: Effect.fnUntraced(function* () {
+        return null;
       }),
     }),
     Layer.succeed(TaskExecutor, {

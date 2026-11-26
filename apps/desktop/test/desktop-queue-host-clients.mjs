@@ -65,6 +65,7 @@ const open = async () => {
   }
   const { default: Database } = await import('better-sqlite3')
   const { borrowedSqlLayer } = await import('../src/main/lib/DesktopQueueHost.driver.ts')
+  const { runtimeForHandle, releaseHandle } = await import('@vidbee/db/legacy')
   let released = false
   let closed = false
   const Tracking = class extends Database {
@@ -93,10 +94,13 @@ const open = async () => {
         )
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {
+            releaseHandle(handle)
             released = true
           })
         )
-        return layerSql.pipe(Layer.provideMerge(borrowedSqlLayer(handle)))
+        return layerSql.pipe(
+          Layer.provideMerge(borrowedSqlLayer(runtimeForHandle(handle).runSync(Client.SqlClient)))
+        )
       })
     )
   }
