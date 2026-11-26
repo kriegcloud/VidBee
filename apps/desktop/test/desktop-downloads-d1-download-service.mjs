@@ -7,7 +7,7 @@ const harness = fileURLToPath(
   new URL('./desktop-downloads-d1-download-service-harness.mjs', import.meta.url)
 )
 
-test('download-service handlers forward pause resume and queue status', () => {
+test('real download-service registration matches base channels, capture, errors and forwarding', () => {
   const result = spawnSync(
     process.execPath,
     ['--experimental-test-module-mocks', '--import', 'tsx', harness],

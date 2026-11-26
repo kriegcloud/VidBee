@@ -6,16 +6,10 @@ import type * as OF from "@vidbee/downloader-core/onlyfans-profile";
 import type * as Profile from "@vidbee/downloader-core/Profile.model";
 import type * as Inventory from "@vidbee/downloader-core/ProfilePersistence.model";
 import type * as Social from "@vidbee/downloader-core/social-media";
-import type {
-  CountResult,
-  DownloadItem,
-  DownloadOptions,
-  PlaylistDownloadOptions,
-  PlaylistDownloadResult,
-  PlaylistInfo,
-  VideoInfo,
-  VideoInfoCommandResult,
-} from "../../shared/Downloads.model.js";
+import type { Task } from "@vidbee/task-queue/Task.model";
+import type { AddTaskRequest } from "@vidbee/task-queue/TaskQueue.model";
+import type { CountResult, DownloadItem, DownloadOptions } from "../../shared/Downloads.model.js";
+import type { AppSettings } from "../../shared/types/index.js";
 import type { RawDownloadEventName, RawDownloadListeners, SocialRequest } from "./Downloads.service.js";
 
 const $I = $DesktopId.create("main/lib/DownloadsFacadeHost.service");
@@ -41,10 +35,18 @@ type OnlyFansDownload = typeof OF.OnlyFansDownloadSchema.Type;
 export class DownloadsFacadeHost extends Context.Service<
   DownloadsFacadeHost,
   {
-    readonly prepare: (options: DownloadOptions) => Promise<DownloadOptions>;
     readonly restoreActiveDownloads: () => void;
-    readonly flushDownloadSession: () => void;
-    readonly updateMaxConcurrent: (max: number) => void;
+    readonly applyConcurrency: () => void;
+    readonly queueStats: () => { readonly running: number; readonly queued: number };
+    readonly queueList: (options: { readonly limit: number; readonly cursor: string | null }) => {
+      readonly tasks: ReadonlyArray<Readonly<Task>>;
+      readonly nextCursor: string | null;
+    };
+    readonly projectActive: (task: Readonly<Task>) => DownloadItem;
+    readonly debug: (
+      message: string,
+      details: { readonly id: string; readonly updates: Partial<DownloadItem> }
+    ) => void;
     readonly on: <EventName extends RawDownloadEventName>(
       event: EventName,
       listener: RawDownloadListeners[EventName]
@@ -54,60 +56,68 @@ export class DownloadsFacadeHost extends Context.Service<
       listener: RawDownloadListeners[EventName]
     ) => void;
     readonly openSocialProfileLogin: (url: string) => void | Promise<void>;
-    readonly getSocialProfile: (url: string) => Promise<Inventory.SocialMappedProfile>;
-    readonly listSocialProfiles: () => Promise<ReadonlyArray<Inventory.SocialMappedProfile>>;
-    readonly mapSocialProfile: (url: string, category: string) => Promise<Inventory.SocialMappedProfile>;
-    readonly stopSocialProfile: (url: string) => Promise<Inventory.SocialMappedProfile>;
-    readonly downloadSocialProfileItems: (
+    readonly getSocialProfile: (url: string) => Inventory.SocialMappedProfile;
+    readonly listSocialProfiles: () => ReadonlyArray<Inventory.SocialMappedProfile>;
+    readonly acquireSocialMapper: () => (
       url: string,
       category: string,
-      ids: string[],
-      destination?: string
-    ) => Promise<CountResult>;
+      settings: D.DownloadRuntimeSettings
+    ) => Inventory.SocialMappedProfile;
+    readonly stopSocialProfile: (url: string) => Promise<Inventory.SocialMappedProfile>;
     readonly inspectSocialMedia: (url: string) => Promise<{
       readonly source: typeof Social.SocialSourceSchema.Type;
       readonly preview: typeof Social.SocialMediaPreviewSchema.Type;
     }>;
-    readonly downloadSocialMedia: (request: SocialRequest) => Promise<{
+    readonly acquireSocialEnqueue: () => (
+      request: Omit<SocialRequest, "customDownloadPath"> & { readonly customDownloadPath?: string | undefined },
+      batch?: { readonly id: string; readonly title: string; readonly order: number }
+    ) => Promise<{
       readonly groupId: string;
       readonly ids: ReadonlyArray<string>;
     }>;
     readonly resolveUrl: (url: string) => Promise<string>;
-    readonly getVideoInfo: (url: string) => Promise<VideoInfo>;
-    readonly getVideoInfoWithCommand: (url: string) => Promise<VideoInfoCommandResult>;
-    readonly getPlaylistInfo: (url: string) => Promise<PlaylistInfo>;
     readonly fanslyProfileCommand: (input: FanslyCommand) => Promise<OnlyFansProfile>;
-    readonly listFanslyProfiles: () => Promise<ReadonlyArray<OnlyFansProfile>>;
-    readonly downloadFanslyProfile: (input: OnlyFansDownload) => Promise<CountResult>;
+    readonly listFanslyProfiles: () => ReadonlyArray<OnlyFansProfile>;
+    readonly enqueueFanslyProfile: (input: OnlyFansDownload) => Promise<CountResult>;
     readonly onlyFansProfileCommand: (input: OnlyFansCommand) => Promise<OnlyFansProfile>;
-    readonly listOnlyFansProfiles: () => Promise<ReadonlyArray<OnlyFansProfile>>;
-    readonly downloadOnlyFansProfile: (input: OnlyFansDownload) => Promise<CountResult>;
-    readonly listInstagramProfiles: () => Promise<
-      ReadonlyArray<{
-        readonly inspectionId: Profile.InstagramProfileInspection["inspectionId"];
-        readonly profile: Profile.InstagramProfileInspection["profile"];
-        readonly totalSourceCount: number;
-        readonly totalAssetCount: number;
-        readonly mapping: Profile.InstagramProfileInspection["mapping"];
-      }>
-    >;
+    readonly listOnlyFansProfiles: () => ReadonlyArray<OnlyFansProfile>;
+    readonly enqueueOnlyFansProfile: (input: OnlyFansDownload) => Promise<CountResult>;
+    readonly listInstagramProfiles: () => ReadonlyArray<{
+      readonly inspectionId: Profile.InstagramProfileInspection["inspectionId"];
+      readonly profile: Profile.InstagramProfileInspection["profile"];
+      readonly totalSourceCount: number;
+      readonly totalAssetCount: number;
+      readonly mapping: Profile.InstagramProfileInspection["mapping"];
+    }>;
     readonly cancelInstagramProfileMapping: (url: string) => boolean;
     readonly inspectInstagramProfile: (
       url: string,
+      settings: D.DownloadRuntimeSettings,
       categories?: ReadonlyArray<Profile.InstagramProfileCategory>
     ) => Promise<Profile.InstagramProfileInspection>;
     readonly startDownload: (id: string, options: DownloadOptions) => boolean;
-    readonly cancelDownload: (id: string) => Promise<boolean>;
-    readonly cancelAllDownloads: () => Promise<{ readonly cancelled: number; readonly failed: number }>;
-    readonly pauseDownload: (id: string) => boolean;
-    readonly resumeDownload: (id: string) => boolean;
-    readonly retryDownload: (id: string) => Promise<boolean>;
-    readonly getQueueStatus: () => { readonly active: number; readonly pending: number };
-    readonly getActiveDownloads: () => ReadonlyArray<DownloadItem>;
-    readonly updateDownloadInfo: (id: string, updates: Partial<DownloadItem>) => void;
-    readonly startPlaylistDownload: (options: PlaylistDownloadOptions) => Promise<PlaylistDownloadResult>;
-    readonly startInstagramProfileDownload: (
-      input: D.InstagramProfileDownloadInput
+    readonly getPendingStart: (id: string) => { cancelled: boolean; readonly identity: string | null } | undefined;
+    readonly deletePendingStart: (id: string) => void;
+    readonly pendingStartIds: () => ReadonlyArray<string>;
+    readonly emitCancelled: (id: string) => void;
+    readonly cancelTask: (id: string, reason: string) => Promise<void>;
+    readonly pauseTask: (id: string, reason: string) => Promise<void>;
+    readonly resumeTask: (id: string) => Promise<void>;
+    readonly error: (message: string, original: unknown) => void;
+    readonly startQueue: () => Promise<void>;
+    readonly getTask: (id: string) => Readonly<Task> | undefined;
+    readonly addTask: (request: AddTaskRequest) => Promise<{ readonly id: string }>;
+    readonly retryTask: (id: string, options: Task["input"]["options"]) => Promise<void>;
+    readonly readRuntimeSettings: () => D.DownloadRuntimeSettings;
+    readonly readSettings: () => AppSettings;
+    readonly uuid: () => string;
+    readonly now: () => number;
+    readonly random: () => number;
+    readonly joinPath: (...parts: string[]) => string;
+    readonly mkdir: (directory: string) => void;
+    readonly warn: (message: string, original: unknown) => void;
+    readonly enqueueInstagramProfile: (
+      input: D.InstagramProfileDownloadInput & { readonly settings: D.DownloadRuntimeSettings }
     ) => Promise<D.InstagramProfileDownloadResult>;
   }
 >()($I`DownloadsFacadeHost`) {}

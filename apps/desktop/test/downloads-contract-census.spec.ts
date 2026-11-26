@@ -663,23 +663,30 @@ const constantNamesForValues = (
 const ipcMethodLines = (text: string, method: string): ReadonlyArray<number> => {
   const lines = Str.split("\n")(stripComments(text));
   const found: number[] = [];
-  const methodPattern = new RegExp(`^(?:async\\s+)?${method}\\s*\\(`);
   for (let index = 0; index < lines.length; index += 1) {
     const current = lines[index];
-    if (current === undefined) continue;
-    if (Str.includes("@IpcMethod")(current)) {
-      for (let cursor = index + 1; cursor < Math.min(index + 12, lines.length); cursor += 1) {
-        const line = Str.trim(lines[cursor] ?? "");
-        if (Str.isEmpty(line) || Str.startsWith("*")(line) || Str.startsWith("@")(line)) continue;
-        if (methodPattern.test(line)) found.push(cursor + 1);
-        break;
-      }
-      continue;
+    if (current === undefined || !Str.includes("@IpcMethod")(current)) continue;
+    for (let cursor = index + 1; cursor < Math.min(index + 12, lines.length); cursor += 1) {
+      const line = Str.trim(lines[cursor] ?? "");
+      if (Str.isEmpty(line) || Str.startsWith("*")(line) || Str.startsWith("@")(line)) continue;
+      if (new RegExp(`^(?:async\\s+)?${method}\\s*\\(`).test(line)) found.push(cursor + 1);
+      break;
     }
-    const trimmed = Str.trim(current);
-    if (methodPattern.test(trimmed)) found.push(index + 1);
   }
   return found;
+};
+
+const downloadRegistrationLines = (
+  sources: ReadonlyArray<CensusSource>,
+  service: string,
+  method: string
+): ReadonlyArray<number> => {
+  const binder = stripComments(textOf(sources, "apps/desktop/src/main/ipc/legacy/Downloads.entry.ts"));
+  const registered = new RegExp(
+    `once\\(\\s*['"]download\\.${method}['"],\\s*\\([^)]*\\)\\s*=>\\s*service\\.${method}\\(`
+  );
+  if (!registered.test(binder) || !/bindDownloads\(this\)/.test(stripComments(service))) return [];
+  return matchLines(stripComments(service), new RegExp(`^\\s*(?:async\\s+)?${method}\\s*\\(`, "gm"));
 };
 
 const anchor = (path: string, line: number, kind: string): CensusAnchor => ({ path, line, kind });
@@ -783,7 +790,12 @@ export const deriveCensus = (input: {
     if (!item.stream && Option.isSome(serviceFound)) {
       const service = serviceFound.value;
       const method = camel(localOf(item.procedure));
-      for (const line of ipcMethodLines(textOf(input.sources, service.file), method)) {
+      const serviceText = textOf(input.sources, service.file);
+      const lines =
+        owner === "Downloads"
+          ? downloadRegistrationLines(input.sources, serviceText, method)
+          : ipcMethodLines(serviceText, method);
+      for (const line of lines) {
         producer.push(anchor(service.file, line, "ipc-method"));
       }
       const found = HashMap.get(invokes, `${service.api}.${method}`);

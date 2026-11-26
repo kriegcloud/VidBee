@@ -57,7 +57,6 @@ import { buildPendingDownloadItem } from '../../compatibility/shared/utils/pendi
 import type {
   DownloadItem,
   DownloadOptions,
-  DownloadProgress,
   PlaylistDownloadOptions,
   PlaylistDownloadResult,
   PlaylistInfo,
@@ -68,9 +67,19 @@ import { settingsManager } from '../settings.compatibility'
 import { scopedLoggers } from '../utils/logger'
 import { cancelledPartTargets, deleteCancelledDownloadParts } from './cancelled-download-parts'
 import { toSharedSettings } from './command-utils'
+import {
+  buildDownloadTaskInput,
+  canAdmitInteractiveDownload,
+  makeDownloadReads
+} from './DownloadsControl.driver'
 import { hydrateDownloadMetadata } from './download-metadata'
-import { shouldSurfaceQueuedDownload } from './download-queue-events'
+import { makeDownloadQueueHandlers, shouldSurfaceQueuedDownload } from './download-queue-events'
 import { galleryDlManager } from './gallery-dl-manager'
+import {
+  cleanupCancelledTask,
+  continueStart,
+  prepareTaskInput
+} from './legacy/DownloadsCleanup.entry'
 import { applyAutoVideoDownloadPath } from './path-resolver'
 import { projectProgressForRenderer, projectTaskForRenderer } from './projection'
 import { getSocialProfileManager } from './social-profile-manager'
@@ -111,125 +120,59 @@ const ensureDirectoryExists = (dir?: string): void => {
 }
 
 const sequentialNextByDir = new Map<string, number>()
-const SEQUENTIAL_PREFIX_REGEX = /^(\d+)\./
-
-const scanMaxSequentialIndex = (dir: string): number => {
-  let max = -1
-  try {
-    for (const name of fs.readdirSync(dir)) {
-      const match = SEQUENTIAL_PREFIX_REGEX.exec(name)
-      if (!match) {
-        continue
-      }
-      const index = Number.parseInt(match[1] ?? '', 10)
-      if (Number.isFinite(index) && index > max) {
-        max = index
-      }
-    }
-  } catch {
-    // A missing or unreadable destination is equivalent to an empty one.
-  }
-  return max
-}
-
-const reserveSequentialIndex = (dir: string): number => {
-  const filesystemMax = scanMaxSequentialIndex(dir)
-  const reserved = sequentialNextByDir.get(dir) ?? 0
-  const next = Math.max(filesystemMax + 1, reserved)
-  sequentialNextByDir.set(dir, next + 1)
-  return next
-}
-
-const applySequentialFilename = (options: DownloadOptions): DownloadOptions => {
-  const settings = settingsManager.getAll()
-  if (!settings.sequentialFilenames || options.customFilenameTemplate?.trim()) {
-    return options
-  }
-  const dir = options.customDownloadPath?.trim() || settings.downloadPath || ''
-  if (!dir) {
-    return options
-  }
-  return { ...options, customFilenameTemplate: `${reserveSequentialIndex(dir)}.%(ext)s` }
-}
-
-/** Hydrate display metadata only for kinds yt-dlp can probe; gallery and profile tasks map themselves. */
-const hydrateMediaDownloadMetadata = async (options: DownloadOptions): Promise<DownloadOptions> =>
-  resolveDownloadTaskKind(options.url, options.type) === options.type
-    ? hydrateDownloadMetadata(options)
-    : options
-
-const buildTaskInput = (id: string, options: DownloadOptions): TaskInput => {
-  const settings = settingsManager.getAll()
-  const downloadPath = options.customDownloadPath?.trim() || settings.downloadPath || ''
-  return {
-    url: options.url,
-    kind: options.singleVideo ? options.type : resolveDownloadTaskKind(options.url, options.type),
-    subscriptionId: options.subscriptionId,
-    // Stash renderer-fetched metadata at the canonical TaskInput slots so
-    // projectTaskToLegacy round-trips them. Without these, the renderer's
-    // optimistic row gets its title/thumbnail/etc. wiped the first time
-    // snapshot-changed fires `download:updated` with the bare projection.
-    title: options.title,
-    thumbnail: options.thumbnail,
-    options: {
-      type: options.type,
-      singleVideo: options.singleVideo,
-      socialMedia: resolveSocialSource(options.url)
-        ? SocialMediaOptionsSchema.parse(options.socialMedia ?? {})
-        : undefined,
-      sourceMediaKind:
-        resolveSocialSource(options.url) && !options.singleVideo
-          ? options.socialMedia?.media === 'images'
-            ? 'image'
-            : options.socialMedia?.media === 'videos'
-              ? 'video'
-              : 'mixed'
-          : undefined,
-      format: options.format,
-      audioFormat: options.audioFormat,
-      audioFormatIds: options.audioFormatIds,
-      startTime: options.startTime,
-      endTime: options.endTime,
-      customDownloadPath: options.customDownloadPath || downloadPath,
-      customFilenameTemplate: options.customFilenameTemplate,
-      containerFormat: options.containerFormat,
-      // Snapshot the runtime download settings (cookies, proxy, embed flags) at
-      // enqueue time. Without these the task-queue executor falls back to empty
-      // defaults, so cookie-gated sites (e.g. Bilibili) fail with HTTP 412 and
-      // embed/proxy preferences are silently ignored.
-      settings: toSharedSettings(settings),
-      // Renderer hint: stash original client id for diagnostics; not used
-      // for correlation (the kernel id is canonical).
-      clientId: id,
-      origin: options.origin ?? 'manual',
-      tags: options.tags,
-      downloadPath,
-      // Metadata mirrored back through projectTaskToLegacy → projection.ts
-      // so the renderer sees the same fields it saw on optimistic insert.
-      description: options.description,
-      channel: options.channel,
-      uploader: options.uploader,
-      viewCount: options.viewCount,
-      duration: options.duration,
-      selectedFormat: options.selectedFormat,
-      batchId: options.batchId,
-      batchKind: options.batchId ? 'social-media' : undefined,
-      batchTitle: options.batchTitle,
-      batchOrder: options.batchOrder
-    }
+const sequentialFilenameHost = {
+  readSettings: () => settingsManager.getAll(),
+  listNames: (dir: string) => fs.readdirSync(dir),
+  reserved: (dir: string) => sequentialNextByDir.get(dir),
+  commit: (dir: string, next: number) => {
+    sequentialNextByDir.set(dir, next + 1)
   }
 }
+
+const buildTaskInput = (id: string, options: DownloadOptions): TaskInput =>
+  buildDownloadTaskInput(id, options, {
+    readSettings: () => settingsManager.getAll(),
+    get runtimeSettings() {
+      return toSharedSettings
+    },
+    get resolveKind() {
+      return resolveDownloadTaskKind
+    },
+    get resolveSource() {
+      return resolveSocialSource
+    },
+    parseSocialOptions: (value) => SocialMediaOptionsSchema.parse(value)
+  })
 
 /** Share metadata, directory and settings preparation with callers that await queue admission. */
-export const prepareDownloadTaskInput = async (
+export const prepareDownloadTaskInput = (
   id: string,
   options: DownloadOptions
-): Promise<TaskInput> => {
-  const hydrated = await hydrateMediaDownloadMetadata(options)
-  const resolved = applyAutoVideoDownloadPath(hydrated, settingsManager.getAll())
-  ensureDirectoryExists(resolved.customDownloadPath)
-  return buildTaskInput(id, resolved)
-}
+): Promise<TaskInput> =>
+  prepareTaskInput(id, options, {
+    get applyPath() {
+      return applyAutoVideoDownloadPath
+    },
+    get hydrate() {
+      return hydrateDownloadMetadata
+    },
+    readSettings: () => settingsManager.getAll(),
+    get runtimeSettings() {
+      return toSharedSettings
+    },
+    get resolveKind() {
+      return resolveDownloadTaskKind
+    },
+    get resolveSource() {
+      return resolveSocialSource
+    },
+    parseSocialOptions: (value) => SocialMediaOptionsSchema.parse(value),
+    mkdir: (directory) => {
+      const fs = require('node:fs') as typeof import('node:fs')
+      fs.mkdirSync(directory, { recursive: true })
+    },
+    warn: (message, original) => logger.warn(message, original)
+  })
 
 class DownloadFacade extends EventEmitter {
   openSocialProfileLogin(url: string) {
@@ -345,6 +288,21 @@ class DownloadFacade extends EventEmitter {
     { cancelled: boolean; identity: string | null }
   >()
 
+  /** Primitive access to the existing pending owner for the strict download service. */
+  getPendingStart(id: string) {
+    return this.pendingStarts.get(id)
+  }
+
+  /** Remove a pending registration from the existing owner. */
+  deletePendingStart(id: string): void {
+    this.pendingStarts.delete(id)
+  }
+
+  /** Snapshot pending IDs in insertion order. */
+  pendingStartIds(): string[] {
+    return [...this.pendingStarts.keys()]
+  }
+
   private get queue(): TaskQueueAPI {
     return getDesktopTaskQueue()
   }
@@ -355,71 +313,54 @@ class DownloadFacade extends EventEmitter {
     }
     this.subscribed = true
     const queue = this.queue
-    queue.on('task-removed', (event) => {
-      this.logBuffers.delete(event.taskId)
-      this.emit('download-removed', event.taskId)
-    })
-    queue.on('snapshot-changed', (event) => {
-      if (!isLibraryTaskKind(event.task.kind)) {
-        return
-      }
-      const item = projectTaskForRenderer(event.task)
-      this.emit('download-updated', item.id, item)
-    })
-    queue.on('transition', (event) => {
-      const task = queue.get(event.taskId)
-      if (!(task && isLibraryTaskKind(task.kind))) {
-        return
-      }
-      const item = projectTaskForRenderer(task)
-      switch (event.to) {
-        case 'queued':
-          if (shouldSurfaceQueuedDownload(event.from)) {
-            this.logBuffers.delete(event.taskId)
-            this.emit('download-queued', item)
-          }
-          break
-        case 'running':
-          this.emit('download-started', event.taskId)
-          break
-        case 'completed':
-          this.logBuffers.delete(event.taskId)
-          this.emit('download-completed', event.taskId)
-          break
-        case 'failed': {
-          this.logBuffers.delete(event.taskId)
-          const message = task.lastError?.rawMessage ?? 'Download failed'
-          this.emit('download-error', event.taskId, new Error(message))
-          break
-        }
-        case 'cancelled':
-          this.logBuffers.delete(event.taskId)
-          void this.removeCancelledPartialFiles(task)
-          this.emit('download-cancelled', event.taskId)
-          break
-        default:
-          // paused / retry-scheduled / processing surface via download-updated.
-          break
+    const handlers = makeDownloadQueueHandlers({
+      getTask: (id) => queue.get(id),
+      isLibrary: (kind) => isLibraryTaskKind(kind),
+      projectTask: (task) => projectTaskForRenderer(task),
+      projectProgress: (task) => projectProgressForRenderer(task),
+      surfaceQueued: (from) => shouldSurfaceQueuedDownload(from),
+      deleteLog: (id) => {
+        this.logBuffers.delete(id)
+      },
+      getLog: (id) => this.logBuffers.get(id),
+      setLog: (id, value) => {
+        this.logBuffers.set(id, value)
+      },
+      appendLog: (previous, chunk) => appendCappedLog(previous, chunk),
+      cleanup: (task) => this.removeCancelledPartialFiles(task),
+      removed: (id) => {
+        this.emit('download-removed', id)
+      },
+      updated: (id, item) => {
+        this.emit('download-updated', id, item)
+      },
+      queued: (item) => {
+        this.emit('download-queued', item)
+      },
+      started: (id) => {
+        this.emit('download-started', id)
+      },
+      completed: (id) => {
+        this.emit('download-completed', id)
+      },
+      failed: (id, error) => {
+        this.emit('download-error', id, error)
+      },
+      cancelled: (id) => {
+        this.emit('download-cancelled', id)
+      },
+      progress: (id, progress) => {
+        this.emit('download-progress', id, progress)
+      },
+      log: (id, chunk) => {
+        this.emit('download-log', id, chunk)
       }
     })
-    queue.on('progress', (event) => {
-      const task = queue.get(event.taskId)
-      if (!task) {
-        return
-      }
-      const progress = projectProgressForRenderer(task)
-      if (progress) {
-        this.emit('download-progress', event.taskId, progress as DownloadProgress)
-      }
-    })
-    // Stream live yt-dlp output. The buffer stays capped for in-process readers.
-    // Renderer IPC receives only the appended line; the main process coalesces it.
-    queue.on('log', (event) => {
-      const chunk = `${event.line}\n`
-      const buffer = appendCappedLog(this.logBuffers.get(event.taskId) ?? '', chunk)
-      this.logBuffers.set(event.taskId, buffer)
-      this.emit('download-log', event.taskId, chunk)
-    })
+    queue.on('task-removed', handlers.removed)
+    queue.on('snapshot-changed', handlers.snapshot)
+    queue.on('transition', handlers.transition)
+    queue.on('progress', handlers.progress)
+    queue.on('log', handlers.log)
   }
 
   // ───────────── Stateless metadata ─────────────
@@ -490,11 +431,12 @@ class DownloadFacade extends EventEmitter {
     const input = buildTaskInput(id, options)
     const identity = downloadIdentity(input)
     if (
-      this.queue.get(id) ||
-      this.queue.findDuplicateDownload(input) ||
-      this.pendingStarts.has(id) ||
-      (identity &&
-        [...this.pendingStarts.values()].some((pending) => pending.identity === identity))
+      !canAdmitInteractiveDownload(id, input, identity, {
+        taskExists: (taskId) => Boolean(this.queue.get(taskId)),
+        duplicateExists: (taskInput) => Boolean(this.queue.findDuplicateDownload(taskInput)),
+        pendingExists: (taskId) => this.pendingStarts.has(taskId),
+        pendingIdentities: () => [...this.pendingStarts.values()]
+      })
     ) {
       return false
     }
@@ -503,58 +445,53 @@ class DownloadFacade extends EventEmitter {
     this.emit('download-queued', buildPendingDownloadItem(id, options))
     const pending = { cancelled: false, identity }
     this.pendingStarts.set(id, pending)
-    void (async () => {
-      try {
-        await startDesktopTaskQueue()
-        if (pending.cancelled) {
-          return
-        }
-        // Share-sheet links hide whether the post is a video or a photo set.
-        const resolvedOptions = { ...options, url: await expandTikTokShortLink(options.url) }
-        if (pending.cancelled) {
-          return
-        }
-        const hydratedOptions = await hydrateMediaDownloadMetadata(resolvedOptions)
-        if (pending.cancelled) {
-          return
-        }
-        const pathResolvedOptions =
-          resolveSocialSource(hydratedOptions.url) && !hydratedOptions.singleVideo
-            ? hydratedOptions
-            : applyAutoVideoDownloadPath(hydratedOptions, settingsManager.getAll())
-        const finalOptions = applySequentialFilename(pathResolvedOptions)
-        ensureDirectoryExists(finalOptions.customDownloadPath)
-        // Pass the renderer-generated id through so optimistic-UI rows merge
-        // with the real task instead of showing as two separate entries.
-        const result = await this.queue.add({
-          id,
-          input: buildTaskInput(id, finalOptions),
-          groupKey:
-            resolveSocialSource(finalOptions.url) && !finalOptions.singleVideo
-              ? `social:${resolveSocialSource(finalOptions.url)?.platform}`
-              : undefined,
-          priority: PRIORITY_USER
-        })
-        if (result.id !== id) {
-          this.emit('download-removed', id)
-          return
-        }
-        if (pending.cancelled) {
-          await this.queue.cancel(id, 'user')
-        }
-      } catch (err) {
-        if (pending.cancelled) {
-          return
-        }
-        logger.error('download-facade: startDownload failed', err)
-        const message = err instanceof Error ? err : new Error(String(err))
-        this.emit('download-error', id, message)
-      } finally {
+    void continueStart(id, options, {
+      ...sequentialFilenameHost,
+      get priority() {
+        return PRIORITY_USER
+      },
+      get applyPath() {
+        return applyAutoVideoDownloadPath
+      },
+      get hydrate() {
+        return hydrateDownloadMetadata
+      },
+      get runtimeSettings() {
+        return toSharedSettings
+      },
+      get resolveKind() {
+        return resolveDownloadTaskKind
+      },
+      get resolveSource() {
+        return resolveSocialSource
+      },
+      parseSocialOptions: (value) => SocialMediaOptionsSchema.parse(value),
+      mkdir: (directory) => {
+        const fs = require('node:fs') as typeof import('node:fs')
+        fs.mkdirSync(directory, { recursive: true })
+      },
+      warn: (message, original) => logger.warn(message, original),
+      acquireAdd: () => {
+        const queue = this.queue
+        return queue.add.bind(queue)
+      },
+      cancel: (taskId) => this.queue.cancel(taskId, 'user'),
+      cancelled: () => pending.cancelled,
+      error: (message, original) => logger.error(message, original),
+      emitError: (taskId, error) => {
+        this.emit('download-error', taskId, error)
+      },
+      emitRemoved: (taskId) => {
+        this.emit('download-removed', taskId)
+      },
+      expand: (url) => expandTikTokShortLink(url),
+      startQueue: () => startDesktopTaskQueue(),
+      finalize: () => {
         if (this.pendingStarts.get(id) === pending) {
           this.pendingStarts.delete(id)
         }
       }
-    })()
+    })
     return true
   }
 
@@ -563,33 +500,21 @@ class DownloadFacade extends EventEmitter {
    *
    * @param task Cancelled download task.
    */
-  private async removeCancelledPartialFiles(task: Task): Promise<void> {
-    if (task.kind === 'subtitles') {
-      return
-    }
-    try {
-      const options = task.input.options ?? {}
-      let configured = ''
-      if (typeof options.customDownloadPath === 'string') {
-        configured = options.customDownloadPath
-      } else if (typeof options.downloadPath === 'string') {
-        configured = options.downloadPath
-      }
-      const downloadDir = configured.trim()
-      const log = await this.queue.getTaskLog(task.id)
-      const targets = cancelledPartTargets({
-        downloadDir,
-        filePath: task.output?.filePath,
-        log,
-        outputTemplate:
-          typeof options.customFilenameTemplate === 'string' ? options.customFilenameTemplate : null
-      })
-      for (const target of targets) {
-        await deleteCancelledDownloadParts(target.directory, target.basenames)
-      }
-    } catch (err) {
-      logger.warn('download-facade: failed to remove cancelled partial files', err)
-    }
+  private removeCancelledPartialFiles(task: Task): Promise<void> {
+    const facade = this
+    return cleanupCancelledTask(task, {
+      get getTaskLog() {
+        const queue = facade.queue
+        return queue.getTaskLog.bind(queue)
+      },
+      get targets() {
+        return cancelledPartTargets
+      },
+      get deleteParts() {
+        return deleteCancelledDownloadParts
+      },
+      warn: (message, original) => logger.warn(message, original)
+    })
   }
 
   /**
@@ -825,24 +750,23 @@ class DownloadFacade extends EventEmitter {
 
   // ───────────── Read-only ─────────────
 
+  private reads() {
+    return makeDownloadReads<DownloadItem>({
+      stats: () => this.queue.stats(),
+      list: (options) => this.queue.list(options),
+      isLibrary: (kind) => isLibraryTaskKind(kind),
+      project: (task) => projectTaskForRenderer(task),
+      applyConcurrency: () => applyDesktopQueueConcurrency(),
+      debug: (message, details) => logger.debug(message, details)
+    })
+  }
+
   getQueueStatus(): { active: number; pending: number } {
-    const stats = this.queue.stats()
-    return { active: stats.running, pending: stats.queued }
+    return this.reads().getQueueStatus()
   }
 
   getActiveDownloads(): DownloadItem[] {
-    const active: DownloadItem[] = []
-    let cursor: string | null = null
-    do {
-      const page = this.queue.list({ limit: 200, cursor })
-      for (const t of page.tasks) {
-        if (NON_TERMINAL.has(t.status) && isLibraryTaskKind(t.kind)) {
-          active.push(projectTaskForRenderer(t))
-        }
-      }
-      cursor = page.nextCursor
-    } while (cursor)
-    return active.sort((a, b) => b.createdAt - a.createdAt)
+    return this.reads().getActiveDownloads()
   }
 
   // ───────────── Lifecycle (no-ops; the kernel handles persistence + recovery) ─────────────
@@ -863,10 +787,7 @@ class DownloadFacade extends EventEmitter {
    * @param max Requested download cap; ignored when not a positive number.
    */
   updateMaxConcurrent(max: number): void {
-    if (typeof max !== 'number' || max <= 0) {
-      return
-    }
-    applyDesktopQueueConcurrency()
+    this.reads().updateMaxConcurrent(max)
   }
 
   /**
@@ -875,10 +796,7 @@ class DownloadFacade extends EventEmitter {
    * the call is dropped with a debug log.
    */
   updateDownloadInfo(id: string, updates: Partial<DownloadItem>): void {
-    if (Object.keys(updates).length === 0) {
-      return
-    }
-    logger.debug('download-facade: updateDownloadInfo dropped', { id, updates })
+    this.reads().updateDownloadInfo(id, updates)
   }
 }
 

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-test('ipc-coalescer.ts matches f28d553c (oracle needle; strict KeyedCoalescer is the runtime)', () => {
+test('ipc-coalescer.ts matches f28d553c (oracle needle; shared synchronous delivery capability)', () => {
   const path = fileURLToPath(new URL('../src/main/lib/ipc-coalescer.ts', import.meta.url))
   const onDisk = readFileSync(path, 'utf8')
   const base = execFileSync(

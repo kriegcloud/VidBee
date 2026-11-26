@@ -1,10 +1,21 @@
+import { DownloadTiming } from '@vidbee/downloader-core/DownloadTiming.service'
+import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
+import { settingsManager } from '../../settings.compatibility'
+import { scopedLoggers } from '../../utils/logger'
+import { probeConfiguredBrowserCookieAccess } from '../browser-cookie-access'
+import { buildPlaylistInfoArgs, buildVideoInfoArgs } from '../command-utils'
+import { layer as metadataImplementation } from '../DesktopMetadata.layer.js'
 import { DesktopMetadataHost } from '../DesktopMetadataHost.service.js'
-import { hydrateDownloadMetadata } from '../download-metadata.js'
-import { fetchPlaylistInfo, fetchVideoInfo, fetchVideoInfoWithCommand } from '../yt-dlp-info.js'
+import { applyExtensionCookieSettings } from '../extension-cookies'
+import { layer as syntaxLayer } from '../JsonSyntax.driver.js'
+import { layer as processImplementation } from '../MetadataProcess.driver.js'
+import { ytdlpManager } from '../ytdlp-manager'
+import { parseNativeJson } from './JsonSyntaxHost.entry.js'
+import { metadataProcessHostLayer } from './MetadataProcess.entry.js'
 
 /**
- * Supplies yt-dlp metadata reads from the legacy stack.
+ * Supplies only settings, cookie, argument and logging primitives to the metadata owner.
  *
  * **Example** (The layer is a layer)
  *
@@ -17,14 +28,42 @@ import { fetchPlaylistInfo, fetchVideoInfo, fetchVideoInfoWithCommand } from '..
  * @category entrypoints
  * @since 0.0.0
  */
-type MetadataHost = Parameters<typeof DesktopMetadataHost.of>[0]
-
 export const metadataHostLayer = Layer.succeed(
   DesktopMetadataHost,
   DesktopMetadataHost.of({
-    fetchVideoInfo,
-    fetchVideoInfoWithCommand,
-    fetchPlaylistInfo,
-    hydrateDownloadMetadata
-  } as unknown as MetadataHost)
+    readSettings: () => settingsManager.getAll(),
+    applyCookieSettings: applyExtensionCookieSettings,
+    probeCookieAccess: probeConfiguredBrowserCookieAccess,
+    buildVideoArgs: buildVideoInfoArgs,
+    buildPlaylistArgs: buildPlaylistInfoArgs,
+    executable: () => ytdlpManager.getPath(),
+    error: (message, url, original) => scopedLoggers.download.error(message, url, original),
+    warn: (message, original) => scopedLoggers.download.warn(message, original)
+  })
+)
+
+/**
+ * Composes the strict metadata owner with the existing application providers and native syntax parser.
+ *
+ * **Example** (Inspect the fully supplied metadata layer)
+ *
+ * ```ts
+ * import { metadataLayer } from "./DesktopMetadataHost.entry.js";
+ * import * as Layer from "effect/Layer";
+ * Layer.isLayer(metadataLayer) === true;
+ * ```
+ *
+ * @category entrypoints
+ * @since 0.0.0
+ */
+export const metadataLayer = metadataImplementation.pipe(
+  Layer.provide(metadataHostLayer),
+  Layer.provide(processImplementation.pipe(Layer.provide(metadataProcessHostLayer))),
+  Layer.provide(syntaxLayer(parseNativeJson)),
+  Layer.provide(
+    Layer.succeed(DownloadTiming, {
+      turn: () => Effect.promise(() => Promise.resolve()),
+      sleep: (milliseconds) => Effect.sleep(milliseconds)
+    })
+  )
 )

@@ -1,12 +1,11 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
-import type { DownloadOptions, PlaylistInfo, VideoInfoCommandResult } from "../../shared/Downloads.model.js";
-import type { VideoInfo } from "../../shared/types/index.js";
+import type { AppSettings } from "../../shared/types/index.js";
 
 const $I = $DesktopId.create("main/lib/DesktopMetadataHost.service");
 
 /**
- * Legacy yt-dlp metadata reads injected at the application boundary.
+ * Primitive settings, cookie, argument and diagnostic providers for metadata orchestration.
  *
  * **Example** (Read the metadata host contract)
  *
@@ -21,9 +20,16 @@ const $I = $DesktopId.create("main/lib/DesktopMetadataHost.service");
 export class DesktopMetadataHost extends Context.Service<
   DesktopMetadataHost,
   {
-    readonly fetchVideoInfo: (url: string, signal?: AbortSignal) => Promise<VideoInfo>;
-    readonly fetchVideoInfoWithCommand: (url: string) => Promise<VideoInfoCommandResult>;
-    readonly fetchPlaylistInfo: (url: string, signal?: AbortSignal) => Promise<PlaylistInfo>;
-    readonly hydrateDownloadMetadata: <T extends DownloadOptions>(options: T, signal?: AbortSignal) => Promise<T>;
+    readonly readSettings: () => AppSettings;
+    readonly applyCookieSettings: (
+      url: string,
+      settings: Pick<AppSettings, "browserForCookies" | "cookiesPath">
+    ) => Promise<Partial<AppSettings> | undefined>;
+    readonly probeCookieAccess: (browser: string | undefined) => string | null;
+    readonly buildVideoArgs: (url: string, settings: AppSettings) => string[];
+    readonly buildPlaylistArgs: (url: string, settings: AppSettings) => string[];
+    readonly executable: () => string;
+    readonly error: (message: string, url: string, original: unknown) => void;
+    readonly warn: (message: string, original: unknown) => void;
   }
 >()($I`DesktopMetadataHost`) {}

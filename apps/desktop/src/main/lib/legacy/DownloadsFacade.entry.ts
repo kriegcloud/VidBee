@@ -1,21 +1,37 @@
+import { randomUUID } from 'node:crypto'
+import fs from 'node:fs'
+import path from 'node:path'
+import {
+  enqueueInstagramProfileDownload,
+  expandTikTokShortLink
+} from '@vidbee/downloader-core-legacy'
+import { FanslyCommandSchema } from '@vidbee/downloader-core-legacy/fansly-profile'
+import {
+  downloadSocialMedia,
+  previewSocialMedia
+} from '@vidbee/downloader-core-legacy/social-media-service'
 import * as Layer from 'effect/Layer'
-import type { PlaylistDownloadOptions as StrictPlaylistDownloadOptions } from '../../../shared/Downloads.model.js'
-import type { PlaylistDownloadOptions as LegacyPlaylistDownloadOptions } from '../../../shared/types'
+import * as S from 'effect/Schema'
+import { DownloadItem } from '../../../shared/Downloads.model.js'
+import { settingsManager } from '../../settings.compatibility'
+import { scopedLoggers } from '../../utils/logger'
+import { toSharedSettings } from '../command-utils'
 import { DownloadsFacadeHost } from '../DownloadsFacadeHost.service.js'
-import { hydrateDownloadMetadata } from '../download-metadata.js'
+import { galleryDlManager } from '../gallery-dl-manager'
+import { projectTaskForRenderer } from '../projection'
+import { getSocialProfileManager } from '../social-profile-manager'
+import { socialSessionManager } from '../social-session-manager'
+import {
+  applyDesktopQueueConcurrency,
+  getDesktopFanslyProfiles,
+  getDesktopInstagramProfileInspector,
+  getDesktopOnlyFansProfiles,
+  getDesktopTaskQueue,
+  resolveDesktopDownloadDir,
+  sourceAdmission,
+  startDesktopTaskQueue
+} from '../task-queue-host'
 import { downloadEngine } from './download-facade.js'
-
-const toLegacyPlaylistDownloadOptions = (
-  options: StrictPlaylistDownloadOptions
-): LegacyPlaylistDownloadOptions => {
-  const { containerFormat, ...rest } = options
-  if (containerFormat === undefined) {
-    return rest
-  }
-  const legacyContainer: LegacyPlaylistDownloadOptions['containerFormat'] =
-    containerFormat === 'mov' ? 'mp4' : containerFormat
-  return { ...rest, containerFormat: legacyContainer }
-}
 
 type FacadeHost = Parameters<typeof DownloadsFacadeHost.of>[0]
 
@@ -36,71 +52,103 @@ type FacadeHost = Parameters<typeof DownloadsFacadeHost.of>[0]
 export const facadeHostLayer = Layer.succeed(
   DownloadsFacadeHost,
   DownloadsFacadeHost.of({
-    prepare: (options) => hydrateDownloadMetadata(options),
     restoreActiveDownloads: () => {
       downloadEngine.restoreActiveDownloads()
     },
-    flushDownloadSession: () => {
-      downloadEngine.flushDownloadSession()
+    applyConcurrency: applyDesktopQueueConcurrency,
+    queueStats: () => getDesktopTaskQueue().stats(),
+    queueList: (options) => getDesktopTaskQueue().list(options),
+    projectActive: (task) => {
+      const item = projectTaskForRenderer(task)
+      if (S.is(DownloadItem)(item)) {
+        return item
+      }
+      return S.decodeUnknownSync(DownloadItem)(item)
     },
-    updateMaxConcurrent: (max) => {
-      downloadEngine.updateMaxConcurrent(max)
-    },
+    debug: (message, details) => scopedLoggers.download.debug(message, details),
     on: (event, listener) => {
       downloadEngine.on(event, listener)
     },
     off: (event, listener) => {
       downloadEngine.off(event, listener)
     },
-    openSocialProfileLogin: (url) => downloadEngine.openSocialProfileLogin(url),
-    getSocialProfile: (url) => downloadEngine.getSocialProfile(url),
-    listSocialProfiles: () => Promise.resolve(downloadEngine.listSocialProfiles()),
-    mapSocialProfile: (url, category) =>
-      Promise.resolve(downloadEngine.mapSocialProfile(url, category)),
-    stopSocialProfile: (url) => downloadEngine.stopSocialProfile(url),
-    downloadSocialProfileItems: (url, category, ids, destination) =>
-      downloadEngine.downloadSocialProfileItems(url, category, ids, destination),
-    inspectSocialMedia: (url) => downloadEngine.inspectSocialMedia(url),
-    downloadSocialMedia: (request) =>
-      downloadEngine.downloadSocialMedia({
-        url: request.url,
-        ...(request.categories === undefined ? {} : { categories: [...request.categories] }),
-        ...(request.options === undefined ? {} : { options: request.options }),
-        ...(request.customDownloadPath === undefined
-          ? {}
-          : { customDownloadPath: request.customDownloadPath }),
-        ...(request.settings === undefined ? {} : { settings: request.settings })
-      }),
-    resolveUrl: (url) => downloadEngine.resolveUrl(url),
-    getVideoInfo: (url) => downloadEngine.getVideoInfo(url),
-    getVideoInfoWithCommand: (url) => downloadEngine.getVideoInfoWithCommand(url),
-    getPlaylistInfo: (url) => downloadEngine.getPlaylistInfo(url),
-    fanslyProfileCommand: (input) => downloadEngine.fanslyProfileCommand(input),
-    listFanslyProfiles: () => Promise.resolve(downloadEngine.listFanslyProfiles()),
-    downloadFanslyProfile: (input) => downloadEngine.downloadFanslyProfile(input),
-    onlyFansProfileCommand: (input) => downloadEngine.onlyFansProfileCommand(input),
-    listOnlyFansProfiles: () => Promise.resolve(downloadEngine.listOnlyFansProfiles()),
-    downloadOnlyFansProfile: (input) => downloadEngine.downloadOnlyFansProfile(input),
-    listInstagramProfiles: () => Promise.resolve(downloadEngine.listInstagramProfiles()),
-    cancelInstagramProfileMapping: (url) => downloadEngine.cancelInstagramProfileMapping(url),
-    inspectInstagramProfile: (url, categories) =>
-      downloadEngine.inspectInstagramProfile(
-        url,
-        categories === undefined ? undefined : [...categories]
-      ),
-    startDownload: (id, options) => downloadEngine.startDownload(id, options),
-    cancelDownload: (id) => downloadEngine.cancelDownload(id),
-    cancelAllDownloads: () => downloadEngine.cancelAllDownloads(),
-    pauseDownload: (id) => downloadEngine.pauseDownload(id),
-    resumeDownload: (id) => downloadEngine.resumeDownload(id),
-    retryDownload: (id) => downloadEngine.retryDownload(id),
-    getQueueStatus: () => downloadEngine.getQueueStatus(),
-    getActiveDownloads: () => downloadEngine.getActiveDownloads(),
-    updateDownloadInfo: (id, updates) => {
-      downloadEngine.updateDownloadInfo(id, updates)
+    openSocialProfileLogin: (url) => socialSessionManager.open(url),
+    getSocialProfile: (url) => getSocialProfileManager().get(url),
+    listSocialProfiles: () => getSocialProfileManager().list(),
+    acquireSocialMapper: () => {
+      const manager = getSocialProfileManager()
+      return manager.map.bind(manager)
     },
-    startPlaylistDownload: (options) =>
-      downloadEngine.startPlaylistDownload(toLegacyPlaylistDownloadOptions(options)),
-    startInstagramProfileDownload: (input) => downloadEngine.startInstagramProfileDownload(input)
+    stopSocialProfile: (url) => getSocialProfileManager().stop(url),
+    inspectSocialMedia: (url) =>
+      previewSocialMedia(
+        url,
+        {
+          admission: sourceAdmission,
+          resolveBinaryPath: () => galleryDlManager.getPath(),
+          resolveExtraArgs: (settings, sourceUrl) =>
+            galleryDlManager.getRuntimeArgs(settings, sourceUrl)
+        },
+        toSharedSettings(settingsManager.getAll())
+      ),
+    acquireSocialEnqueue: () => {
+      const queue = getDesktopTaskQueue()
+      return (request, batch) =>
+        downloadSocialMedia(
+          queue,
+          {
+            ...request
+          },
+          batch
+        )
+    },
+    resolveUrl: expandTikTokShortLink,
+    fanslyProfileCommand: (input) =>
+      getDesktopFanslyProfiles().command(FanslyCommandSchema.parse(input)),
+    listFanslyProfiles: () => getDesktopFanslyProfiles().list(),
+    enqueueFanslyProfile: (input) =>
+      getDesktopFanslyProfiles().enqueue(getDesktopTaskQueue(), input),
+    onlyFansProfileCommand: (input) => getDesktopOnlyFansProfiles().command(input),
+    listOnlyFansProfiles: () => getDesktopOnlyFansProfiles().list(),
+    enqueueOnlyFansProfile: (input) =>
+      getDesktopOnlyFansProfiles().enqueue(getDesktopTaskQueue(), input),
+    listInstagramProfiles: () => getDesktopInstagramProfileInspector().list(),
+    cancelInstagramProfileMapping: (url) => getDesktopInstagramProfileInspector().cancel(url),
+    inspectInstagramProfile: (url, settings, categories) =>
+      getDesktopInstagramProfileInspector().inspect(url, settings, categories),
+    startDownload: (id, options) => downloadEngine.startDownload(id, options),
+    getPendingStart: (id) => downloadEngine.getPendingStart(id),
+    deletePendingStart: (id) => {
+      downloadEngine.deletePendingStart(id)
+    },
+    pendingStartIds: () => downloadEngine.pendingStartIds(),
+    emitCancelled: (id) => {
+      downloadEngine.emit('download-cancelled', id)
+    },
+    cancelTask: (id, reason) => getDesktopTaskQueue().cancel(id, reason),
+    pauseTask: (id, reason) => getDesktopTaskQueue().pause(id, reason),
+    resumeTask: (id) => getDesktopTaskQueue().resume(id),
+    error: (message, original) => scopedLoggers.download.error(message, original),
+    startQueue: startDesktopTaskQueue,
+    getTask: (id) => getDesktopTaskQueue().get(id),
+    addTask: (request) => getDesktopTaskQueue().add(request),
+    retryTask: (id, options) => getDesktopTaskQueue().retryManual(id, options),
+    readRuntimeSettings: () => toSharedSettings(settingsManager.getAll()),
+    readSettings: () => settingsManager.getAll(),
+    uuid: randomUUID,
+    now: () => Date.now(),
+    random: () => Math.random(),
+    joinPath: (...parts) => path.join(...parts),
+    mkdir: (directory) => {
+      fs.mkdirSync(directory, { recursive: true })
+    },
+    warn: (message, original) => scopedLoggers.download.warn(message, original),
+    enqueueInstagramProfile: (input) =>
+      enqueueInstagramProfileDownload({
+        queue: getDesktopTaskQueue(),
+        inspector: getDesktopInstagramProfileInspector(),
+        input,
+        defaultDownloadDir: resolveDesktopDownloadDir()
+      })
   } as unknown as FacadeHost)
 )

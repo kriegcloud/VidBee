@@ -6,15 +6,34 @@ import * as Stream from "effect/Stream";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
 import { makeSubscriptions } from "./ipc/DocumentSubscriptions.service.js";
 import { DownloadsFamily } from "./ipc/RegistrationPolicy.model.js";
-import { makeKeyedCoalescer } from "./lib/KeyedCoalescer.layer.js";
-import { LOG_IPC_INTERVAL_MS, PROGRESS_IPC_INTERVAL_MS } from "./lib/KeyedCoalescer.service.js";
 import type { ObservedValue } from "../renderer/src/transport/RpcObservation.model.js";
-import type { DownloadEvent, DownloadItem, DownloadProgress } from "../shared/Downloads.model.js";
+import type { DownloadEvent, DownloadProgress } from "../shared/Downloads.model.js";
 import type { Lease } from "./ipc/ElectronRpcAdmission.service.js";
 import type { ElectronRpcServer } from "./ipc/ElectronRpcServer.layer.js";
 import type { RawDownloadEventName, RawDownloadListeners } from "./lib/Downloads.service.js";
 import type { DownloadDeeplinkPayload } from "./lib/DownloadsDeeplinkHost.service.js";
-import type { KeyedCoalescerHandle } from "./lib/KeyedCoalescer.service.js";
+/**
+ * Synchronous coalescing boundary supplied by composition from the existing IPC owner.
+ * @category models
+ * @since 0.0.0
+ */
+export interface CoalescerHandle<A> {
+  clear(key: string): void;
+  dispose(): void;
+  flush(key: string): void;
+  push(key: string, value: A): void;
+}
+
+/**
+ * Factory contract preserving the existing first-push timer and same-stack flush.
+ * @category models
+ * @since 0.0.0
+ */
+export type Coalesce = <A>(options: {
+  intervalMs: number;
+  merge: (pending: A | undefined, next: A) => A;
+  emit: (key: string, value: A) => void;
+}) => CoalescerHandle<A>;
 
 type RegisterRaw = <EventName extends RawDownloadEventName>(
   event: EventName,
@@ -27,13 +46,13 @@ const updatesOf = (value: unknown): Record<string, ObservedValue> => {
   if (typeof value !== "object" || value === null) {
     return {};
   }
-  const record = value as { readonly id?: string; readonly [key: string]: unknown };
+  const record = value;
   const out: Record<string, ObservedValue> = {};
   for (const key of Reflect.ownKeys(record)) {
     if (typeof key !== "string" || key === "id") {
       continue;
     }
-    out[key] = record[key] as ObservedValue;
+    out[key] = Reflect.get(record, key);
   }
   return out;
 };
@@ -42,11 +61,11 @@ const queuedDownloadId = (item: unknown): string => {
   if (typeof item !== "object" || item === null || !("id" in item)) {
     return "";
   }
-  const id = (item as { readonly id?: unknown }).id;
+  const id = item.id;
   return typeof id === "string" ? id : "";
 };
 
-const flushCoalescedIpc = (id: string, progress: KeyedCoalescerHandle<unknown>, log: KeyedCoalescerHandle<string>) => {
+const flushCoalescedIpc = (id: string, progress: CoalescerHandle<DownloadProgress>, log: CoalescerHandle<string>) => {
   progress.flush(id);
   log.flush(id);
   progress.clear(id);
@@ -57,8 +76,8 @@ const wireDownloadEvents = (
   registerRaw: RegisterRaw,
   publish: (event: DownloadEvent) => void,
   ownRelease: (release: () => void) => void,
-  progress: KeyedCoalescerHandle<unknown>,
-  log: KeyedCoalescerHandle<string>
+  progress: CoalescerHandle<DownloadProgress>,
+  log: CoalescerHandle<string>
 ): void => {
   const unsubscribers: Array<() => void> = [];
   const register = <EventName extends RawDownloadEventName>(
@@ -77,7 +96,7 @@ const wireDownloadEvents = (
       progress.clear(id);
       log.clear(id);
     }
-    publish({ _tag: "Queued", item: item as DownloadItem });
+    publish({ _tag: "Queued", item });
   });
   register("download-updated", (id, updates) => {
     publish({ _tag: "Updated", id, updates: updatesOf(updates) });
@@ -128,9 +147,11 @@ const wireDownloadEvents = (
 export const makeDownloadsStreams = ({
   server,
   epoch,
+  coalesce,
 }: {
   readonly server: ElectronRpcServer["Service"];
   readonly epoch: string;
+  readonly coalesce: Coalesce;
 }) => {
   type Owner = ReturnType<typeof makeSubscriptions>;
   let generation = 0;
@@ -262,16 +283,16 @@ export const makeDownloadsStreams = ({
           })
         );
         let publishRef: ((event: DownloadEvent) => void) | undefined;
-        const progressInterval = PROGRESS_IPC_INTERVAL_MS;
-        const progress = yield* makeKeyedCoalescer<DownloadProgress | unknown>({
+        const progressInterval = 250;
+        const progress = coalesce<DownloadProgress>({
           intervalMs: progressInterval,
           merge: (_pending, next) => next,
           emit: (taskId, progressValue) => {
-            publishRef?.({ _tag: "Progress", id: taskId, progress: progressValue as DownloadProgress });
+            publishRef?.({ _tag: "Progress", id: taskId, progress: progressValue });
           },
         });
-        const log = yield* makeKeyedCoalescer<string>({
-          intervalMs: LOG_IPC_INTERVAL_MS,
+        const log = coalesce<string>({
+          intervalMs: 200,
           merge: (pending, next) => `${pending ?? ""}${next}`,
           emit: (taskId, chunk) => {
             publishRef?.({ _tag: "Log", id: taskId, chunk });
@@ -303,5 +324,22 @@ export const makeDownloadsStreams = ({
       },
       (value) => ({ value, bytes: value.url.length + 32 })
     );
-  return { owner, watch, watchDeeplink };
+  const bindOptional = Effect.fn("DownloadsStreams.bindOptional")(function* (
+    headers: Readonly<Record<string, string>>,
+    families: ReadonlyArray<string>
+  ) {
+    const lease = yield* server.requestLease(headers);
+    const current = O.getOrUndefined(HashMap.get(clients, key(lease)));
+    const bindings =
+      current === undefined
+        ? []
+        : yield* Effect.forEach(families, (family) => current.owner.bindOptional(family), { concurrency: 1 });
+    return {
+      capture: Effect.map(
+        Effect.forEach(bindings, (binding) => binding.capture, { concurrency: 1 }),
+        (cuts) => cuts.flat()
+      ),
+    };
+  });
+  return { owner, watch, watchDeeplink, bindOptional };
 };

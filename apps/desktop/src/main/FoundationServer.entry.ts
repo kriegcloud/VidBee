@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -13,6 +14,8 @@ import { makeFoundationHandlers } from "./FoundationHandlers.layer.js";
 import { makeDownloadsHandlers } from "./ipc/DownloadsDelivery.layer.js";
 import { ElectronRpcAdmission } from "./ipc/ElectronRpcAdmission.service.js";
 import { ElectronRpcServer, ElectronRpcWire, makeServerProtocol } from "./ipc/ElectronRpcServer.layer.js";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+import type { Coalesce } from "./DownloadsStreams.service.js";
 
 const rpcForTag = (tag: string) => DesktopRpcs.requests.get(tag) ?? DownloadsRpcs.requests.get(tag);
 
@@ -36,6 +39,7 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
   readonly admission: ElectronRpcAdmission["Service"];
   readonly handlers: Parameters<typeof makeFoundationHandlers>[0];
   readonly mountDownloads?: boolean;
+  readonly coalesce: Coalesce;
   readonly ready: () => void;
 }) {
   const mountDownloads = options.mountDownloads === true;
@@ -55,22 +59,20 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
         },
       });
       const foundationHandlers = yield* Layer.build(makeFoundationHandlers(options.handlers).pipe(withServer(server)));
-      yield* Effect.forkScoped(
-        RpcServer.make(DesktopRpcs, { disableFatalDefects: true, onRequest: server.onRequest }).pipe(
-          Effect.provideContext(foundationHandlers),
-          Effect.provideService(RpcServer.Protocol, server.protocol)
-        )
-      );
-      if (mountDownloads) {
-        const downloadsHandlers = yield* Layer.build(
-          makeDownloadsHandlers({ epoch: options.handlers.epoch }).pipe(withServer(server))
-        );
-        yield* Effect.forkScoped(
-          RpcServer.make(DownloadsRpcs, { disableFatalDefects: true, onRequest: server.onRequest }).pipe(
-            Effect.provideContext(downloadsHandlers),
+      const serve = <R extends Rpc.Any>(group: RpcGroup.RpcGroup<R>, handlers: Context.Context<Rpc.ToHandler<R>>) =>
+        Effect.forkScoped(
+          RpcServer.make(group, { disableFatalDefects: true, onRequest: server.onRequest }).pipe(
+            Effect.provideContext(handlers),
             Effect.provideService(RpcServer.Protocol, server.protocol)
           )
         );
+      if (mountDownloads) {
+        const downloadsHandlers = yield* Layer.build(
+          makeDownloadsHandlers({ epoch: options.handlers.epoch, coalesce: options.coalesce }).pipe(withServer(server))
+        );
+        yield* serve(DesktopRpcs.merge(DownloadsRpcs), Context.merge(foundationHandlers, downloadsHandlers));
+      } else {
+        yield* serve(DesktopRpcs, foundationHandlers);
       }
       yield* Effect.sync(options.ready);
       return yield* Effect.never;

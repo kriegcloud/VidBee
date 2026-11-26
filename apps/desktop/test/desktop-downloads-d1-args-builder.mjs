@@ -54,4 +54,18 @@ test('args-builder matches f28d553c base in-run', async () => {
     'node:/bin/node'
   ])
   assert.deepEqual(built, builtBase)
+  for (const type of ['video', 'audio']) {
+    const input = { ...options, type }
+    for (const tail of [[], [undefined], [[]], [['--js-runtimes', 'node:/bin/node']]]) {
+      assert.deepEqual(
+        entry.buildDownloadArgs(input, '/downloads', settings, ...tail),
+        base.buildDownloadArgs(input, '/downloads', settings, ...tail)
+      )
+      assert.deepEqual(
+        entry.buildDownloadArgs('/downloads', settings, ...tail)(input),
+        base.buildDownloadArgs(input, '/downloads', settings, ...tail)
+      )
+    }
+    assert.equal(current.resolveAudioFormatSelector(input), base.resolveAudioFormatSelector(input))
+  }
 })

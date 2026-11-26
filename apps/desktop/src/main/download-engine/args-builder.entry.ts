@@ -1,18 +1,18 @@
+import * as os from "node:os";
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
-import { buildDownloadArgs as buildDownloadArgsEffect } from "@vidbee/downloader-core/yt-dlp-args";
 import { DownloadFilesLive } from "@vidbee/downloader-core/DownloadFiles.layer";
-import type { DownloadFiles } from "@vidbee/downloader-core/DownloadFiles.service";
-import type { DownloadHost } from "@vidbee/downloader-core/DownloadHost.service";
 import { downloadHostLayer } from "@vidbee/downloader-core/DownloadHost.layer";
-import type * as FileSystem from "effect/FileSystem";
-import type * as Path from "effect/Path";
+import { buildDownloadArgs as buildDownloadArgsEffect } from "@vidbee/downloader-core/yt-dlp-args";
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
-import * as os from "node:os";
 import { toSharedOptions, toSharedSettings } from "./args-builder.js";
+import type { DownloadFiles } from "@vidbee/downloader-core/DownloadFiles.service";
+import type { DownloadHost } from "@vidbee/downloader-core/DownloadHost.service";
+import type * as FileSystem from "effect/FileSystem";
+import type * as Path from "effect/Path";
 import type { AppSettings, DownloadOptions } from "../../shared/types/index.js";
 
 const hostCapabilities = {
@@ -43,15 +43,11 @@ const buildDownloadArgsBody = (
   downloadPath: string,
   settings: AppSettings,
   jsRuntimeArgs: readonly string[] = []
-): readonly string[] =>
-  runDownloadArgsEffect(
-    buildDownloadArgsEffect(
-      toSharedOptions(options),
-      downloadPath,
-      toSharedSettings(settings),
-      [...jsRuntimeArgs]
-    )
-  );
+): string[] => [
+  ...runDownloadArgsEffect(
+    buildDownloadArgsEffect(toSharedOptions(options), downloadPath, toSharedSettings(settings), [...jsRuntimeArgs])
+  ),
+];
 
 /**
  * Build the yt-dlp argv array for a download with desktop settings.
@@ -67,15 +63,10 @@ const buildDownloadArgsBody = (
  * @since 0.0.0
  */
 export const buildDownloadArgs: {
-  (
-    options: DownloadOptions,
-    downloadPath: string,
-    settings: AppSettings,
-    jsRuntimeArgs?: readonly string[]
-  ): readonly string[];
+  (options: DownloadOptions, downloadPath: string, settings: AppSettings, jsRuntimeArgs?: readonly string[]): string[];
   (
     downloadPath: string,
     settings: AppSettings,
     jsRuntimeArgs?: readonly string[]
-  ): (options: DownloadOptions) => readonly string[];
-} = dual(4, buildDownloadArgsBody);
+  ): (options: DownloadOptions) => string[];
+} = dual((args) => typeof args[0] !== "string", buildDownloadArgsBody);

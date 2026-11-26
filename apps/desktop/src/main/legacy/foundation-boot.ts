@@ -10,6 +10,8 @@ import { runFoundationServer } from '../FoundationServer.entry'
 import { makeElectronWire } from '../ipc/ElectronRpcServer.driver'
 import { layer as downloadsLayer } from '../lib/Downloads.layer'
 import { registerFoundationDisposal } from '../lib/foundation-disposal'
+import { createKeyedCoalescer } from '../lib/ipc-coalescer'
+import { metadataLayer } from '../lib/legacy/DesktopMetadataHost.entry'
 import { deeplinkHostLayer } from '../lib/legacy/DownloadsDeeplink.entry'
 import { facadeHostLayer } from '../lib/legacy/DownloadsFacade.entry'
 import { ApplicationOperations } from '../runtime/ApplicationOperations.service'
@@ -26,6 +28,7 @@ import { foundationWindowRole } from './foundation-windows'
 
 const downloadsHosts = downloadsLayer.pipe(
   Layer.provide(facadeHostLayer),
+  Layer.provide(metadataLayer),
   Layer.provide(deeplinkHostLayer)
 )
 const foundationTransportRuntime = ManagedRuntime.make(
@@ -65,6 +68,7 @@ export const startFoundationTransport = (): void => {
         epoch: randomUUID()
       },
       mountDownloads: true,
+      coalesce: createKeyedCoalescer,
       ready: () => {
         ready = true
       }

@@ -249,13 +249,10 @@
     "src/main/lib/download-path-policy.ts",
     "src/main/lib/path-resolver.ts",
     "src/main/lib/download-queue-events.ts",
-    "src/main/lib/KeyedCoalescer.service.ts",
-    "src/main/lib/KeyedCoalescer.layer.ts",
     "test/desktop-downloads-d1-pure.spec.ts",
     "test/desktop-downloads-d1-snapshot.spec.ts",
-    "test/desktop-downloads-d1-coalescer.spec.ts",
-    "test/desktop-downloads-d1-coalescer-golden.ts",
-    "test/desktop-downloads-d1-watch-coalescing.spec.ts"
+    "src/main/download-engine/format-utils.ts",
+    "src/main/lib/DownloadsControl.driver.ts"
   ],
   "include": [],
   "compilerOptions": {

@@ -1,3 +1,5 @@
+import { downloadEngine as engine } from '../download-facade.js'
+
 /**
  * Legacy download-engine surface over the historical facade module. Oracle needles remain on `../download-facade.ts`.
  *
@@ -11,5 +13,4 @@
  * @category entrypoints
  * @since 0.0.0
  */
-// biome-ignore lint/performance/noBarrelFile: Preserve oracle module id while re-exporting the characterized facade.
-export { downloadEngine } from '../download-facade.js'
+export const downloadEngine = engine

@@ -70,11 +70,6 @@ export interface DownloadsChannels {
   ): Promise<InstagramProfileDownloadResult>
 }
 
-/** Keeps the historical decorator text without recording decorator metadata. */
-export function IpcMethod() {
-  return (_target: object, _key: string | symbol, descriptor: PropertyDescriptor) => descriptor
-}
-
 const registered: string[] = []
 
 const once = <A extends unknown[], R>(
@@ -101,7 +96,42 @@ const once = <A extends unknown[], R>(
  * @category entrypoints
  * @since 0.0.0
  */
-export const bindDownloads = (service: DownloadsChannels): void => {
+export const bindDownloads = (source: DownloadsChannels): void => {
+  const service: DownloadsChannels = {
+    fanslyProfileCommand: source.fanslyProfileCommand.bind(source),
+    listFanslyProfiles: source.listFanslyProfiles.bind(source),
+    downloadFanslyProfile: source.downloadFanslyProfile.bind(source),
+    onlyFansProfileCommand: source.onlyFansProfileCommand.bind(source),
+    listOnlyFansProfiles: source.listOnlyFansProfiles.bind(source),
+    downloadOnlyFansProfile: source.downloadOnlyFansProfile.bind(source),
+    inspectSocialMedia: source.inspectSocialMedia.bind(source),
+    openSocialProfileLogin: source.openSocialProfileLogin.bind(source),
+    getSocialProfile: source.getSocialProfile.bind(source),
+    listSocialProfiles: source.listSocialProfiles.bind(source),
+    mapSocialProfile: source.mapSocialProfile.bind(source),
+    stopSocialProfile: source.stopSocialProfile.bind(source),
+    downloadSocialProfileItems: source.downloadSocialProfileItems.bind(source),
+    downloadSocialMedia: source.downloadSocialMedia.bind(source),
+    getVideoInfo: source.getVideoInfo.bind(source),
+    resolveUrl: source.resolveUrl.bind(source),
+    getVideoInfoWithCommand: source.getVideoInfoWithCommand.bind(source),
+    getPlaylistInfo: source.getPlaylistInfo.bind(source),
+    listInstagramProfiles: source.listInstagramProfiles.bind(source),
+    cancelInstagramProfileMapping: source.cancelInstagramProfileMapping.bind(source),
+    inspectInstagramProfile: source.inspectInstagramProfile.bind(source),
+    startDownload: source.startDownload.bind(source),
+    cancelDownload: source.cancelDownload.bind(source),
+    cancelAllDownloads: source.cancelAllDownloads.bind(source),
+    pauseDownload: source.pauseDownload.bind(source),
+    resumeDownload: source.resumeDownload.bind(source),
+    retryDownload: source.retryDownload.bind(source),
+    getQueueStatus: source.getQueueStatus.bind(source),
+    getActiveDownloads: source.getActiveDownloads.bind(source),
+    updateDownloadInfo: source.updateDownloadInfo.bind(source),
+    startPlaylistDownload: source.startPlaylistDownload.bind(source),
+    startInstagramProfileDownload: source.startInstagramProfileDownload.bind(source)
+  }
+
   once('download.fanslyProfileCommand', (context: IpcContext, input: OnlyFansCommand) =>
     service.fanslyProfileCommand(context, input)
   )

@@ -25,8 +25,6 @@ export const publishDownloadDeeplink = (payload: DownloadDeeplinkPayload): void 
   }
 }
 
-type DeeplinkHost = Parameters<typeof DownloadsDeeplinkHost.of>[0]
-
 export const deeplinkHostLayer = Layer.succeed(
   DownloadsDeeplinkHost,
   DownloadsDeeplinkHost.of({
@@ -36,5 +34,5 @@ export const deeplinkHostLayer = Layer.succeed(
         listeners.delete(listener)
       }
     }
-  } as unknown as DeeplinkHost)
+  })
 )

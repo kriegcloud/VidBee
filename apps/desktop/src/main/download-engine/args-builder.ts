@@ -2,9 +2,8 @@ import {
   resolveAudioFormatSelector as resolveSharedAudioFormatSelector,
   resolveVideoFormatSelector as resolveSharedVideoFormatSelector,
   sanitizeFilenameTemplate as sanitizeSharedFilenameTemplate,
-  type YtDlpDownloadOptions,
-  type YtDlpDownloadSettings,
 } from "@vidbee/downloader-core/yt-dlp-args";
+import type { YtDlpDownloadOptions, YtDlpDownloadSettings } from "@vidbee/downloader-core/yt-dlp-args";
 import type { AppSettings, DownloadOptions } from "../../shared/types/index.js";
 
 /**

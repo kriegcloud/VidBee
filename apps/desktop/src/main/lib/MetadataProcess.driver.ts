@@ -1,6 +1,8 @@
+import { Buffer } from "node:buffer";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
-import { tryHost } from "./MediaFiles.driver.js";
+import { createBoundedTextBuffer } from "./bounded-output-buffer.js";
+import { carry } from "./MediaFiles.driver.js";
 import { MetadataProcess } from "./MetadataProcess.service.js";
 import { MetadataProcessHost } from "./MetadataProcessHost.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
@@ -13,13 +15,88 @@ const compose = Effect.fn("MetadataProcess.compose")(function* () {
       args: readonly string[],
       signal?: AbortSignal
     ): Effect.fn.Return<string, MainFailure> {
-      return yield* tryHost("MetadataProcess.run", () => host.run(executable, args, signal));
+      return yield* Effect.callback<string, MainFailure>((resume) => {
+        // Acquisition and listener installation share the original synchronous prefix.
+        try {
+          signal?.throwIfAborted();
+          const child = host.spawn(executable, args);
+          host.lowerPriority(child.pid);
+          let chunks: Array<Buffer> = [];
+          let bytes = 0;
+          let stderr = createBoundedTextBuffer();
+          let settled = false;
+          const cleanup = (): void => {
+            signal?.removeEventListener("abort", abort);
+            chunks = [];
+            stderr = createBoundedTextBuffer();
+          };
+          const kill = (): void => {
+            if (child.exitCode === null && child.signalCode === null) {
+              host.kill(child.pid);
+            }
+          };
+          const fail = (error: Error): void => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            kill();
+            resume(Effect.fail(carry("MetadataProcess.run", error)));
+          };
+          const abort = (): void => {
+            const error = new Error("Metadata request aborted");
+            error.name = "AbortError";
+            fail(error);
+          };
+          child.stdout?.on("data", (chunk: Buffer) => {
+            if (settled) return;
+            bytes += chunk.byteLength;
+            if (bytes > 64 * 1024 * 1024) {
+              fail(new Error("yt-dlp metadata exceeds the 64 MiB safety limit"));
+              return;
+            }
+            chunks.push(chunk);
+          });
+          child.stderr?.on("data", (chunk: Buffer) => {
+            if (!settled) stderr.append(chunk);
+          });
+          child.stdout?.once("error", fail);
+          child.stderr?.once("error", fail);
+          child.once("error", fail);
+          child.once("close", (code) => {
+            if (settled) return;
+            if (code !== 0 || bytes === 0) {
+              fail(new Error(stderr.get() || `yt-dlp metadata exited with code ${String(code)}`));
+              return;
+            }
+            try {
+              const stdout = Buffer.concat(chunks, bytes).toString("utf8");
+              settled = true;
+              cleanup();
+              resume(Effect.succeed(stdout));
+            } catch (error) {
+              fail(error instanceof Error ? error : new Error(String(error)));
+            }
+          });
+          signal?.addEventListener("abort", abort, { once: true });
+          if (signal?.aborted === true) abort();
+          // A native fiber owns its child even without a legacy AbortSignal.
+          return Effect.sync(() => {
+            if (settled) return;
+            settled = true;
+            cleanup();
+            kill();
+          });
+        } catch (error) {
+          resume(Effect.fail(carry("MetadataProcess.run", error)));
+          return;
+        }
+      });
     }),
   });
 });
 
 /**
- * Metadata child-process driver over the injected legacy host (ProcessSpec).
+ * Metadata process capture over primitive child acquisition, priority and tree signals.
  *
  * **Example** (Compose the metadata process service)
  *

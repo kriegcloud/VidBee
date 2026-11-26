@@ -22,6 +22,19 @@ const bundleBase = () => {
 
 const statuses = [null, 'failed', 'cancelled', 'paused', 'running', 'queued']
 
+const { EventEmitter } = await import('node:events')
+const { readFileSync } = await import('node:fs')
+const { transform } = await import('esbuild')
+const queueEvents = await import('../src/main/lib/download-queue-events.ts')
+const compile = async (source) => (await transform(source, { loader: 'ts', format: 'cjs' })).code
+const baseFacade = await compile(
+  execFileSync('git', ['show', 'f28d553c:apps/desktop/src/main/lib/download-facade.ts'], {
+    encoding: 'utf8'
+  })
+)
+const currentFacade = await compile(
+  readFileSync(new URL('../src/main/lib/download-facade.ts', import.meta.url), 'utf8')
+)
 test('download-queue-events matches f28d553c base', async () => {
   const base = await import(bundleBase())
   const current = await import(
@@ -35,3 +48,228 @@ test('download-queue-events matches f28d553c base', async () => {
     )
   }
 })
+
+const original = new Error('original event failure')
+const observeEvents = (code, scenario, status) => {
+  const trace = []
+  const snapshots = []
+  const task = {
+    id: 'task',
+    kind: scenario === 'non-library' ? 'transcription' : 'video',
+    lastError:
+      scenario === 'default-error'
+        ? undefined
+        : { rawMessage: scenario === 'empty-error' ? '' : 'raw failure' }
+  }
+  const item = { id: 'projected', retained: {} }
+  const progress = { percent: 17 }
+  const queue = new EventEmitter()
+  const on = queue.on
+  queue.on = function (name, callback) {
+    trace.push(['register', name])
+    if (scenario === `register-${name}`) {
+      throw original
+    }
+    return on.call(this, name, callback)
+  }
+  queue.get = (id) => {
+    trace.push(['get', id])
+    if (scenario === 'get-throw') {
+      throw original
+    }
+    return scenario === 'missing' ? undefined : task
+  }
+  const imports = {
+    'node:events': { EventEmitter },
+    './download-queue-events': queueEvents,
+    '@vidbee/task-queue-legacy': {
+      isLibraryTaskKind: (kind) => {
+        trace.push(['library', kind])
+        if (scenario === 'library-throw') {
+          throw original
+        }
+        return kind !== 'transcription'
+      }
+    },
+    './task-queue-host': {
+      getDesktopTaskQueue: () => {
+        trace.push(['queue'])
+        return queue
+      }
+    },
+    './projection': {
+      projectTaskForRenderer: (value) => {
+        assert.equal(value, task)
+        trace.push(['project'])
+        if (scenario === 'project-throw') {
+          throw original
+        }
+        return item
+      },
+      projectProgressForRenderer: (value) => {
+        assert.equal(value, task)
+        trace.push(['project-progress'])
+        if (scenario === 'progress-throw') {
+          throw original
+        }
+        return scenario === 'no-progress' ? undefined : progress
+      }
+    },
+    '../../compatibility/shared/live-log': {
+      appendCappedLog: (previous, chunk) => {
+        trace.push(['append', previous, chunk])
+        if (scenario === 'append-throw') {
+          throw original
+        }
+        return (previous + chunk).slice(-15)
+      }
+    },
+    '../utils/logger': { scopedLoggers: { download: {} } }
+  }
+  const module = { exports: {} }
+  new Function('module', 'exports', 'require', code)(module, module.exports, (id) => {
+    if (Object.hasOwn(imports, id)) {
+      return imports[id]
+    }
+    return new Proxy(
+      {},
+      {
+        get: (_target, key) => () => {
+          throw new Error(`unexpected queue-event provider ${id}.${String(key)}`)
+        }
+      }
+    )
+  })
+  const engine = module.exports.downloadEngine
+  engine.removeCancelledPartialFiles = (value) => {
+    assert.equal(value, task)
+    trace.push(['cleanup'])
+    if (scenario === 'cleanup-throw') {
+      throw original
+    }
+    return Promise.resolve()
+  }
+  const names = [
+    'removed',
+    'updated',
+    'queued',
+    'started',
+    'completed',
+    'error',
+    'cancelled',
+    'progress',
+    'log'
+  ]
+  const downstream = (id) => trace.push(['downstream', id])
+  let listenerChanged = false
+  for (const name of names) {
+    engine.on(`download-${name}`, (...args) => {
+      if (name === 'updated') {
+        assert.equal(args[1], item)
+      }
+      if (name === 'queued') {
+        assert.equal(args[0], item)
+      }
+      if (name === 'progress') {
+        assert.equal(args[1], progress)
+      }
+      trace.push([
+        name,
+        ...args.map((value) => (value instanceof Error ? [value.name, value.message] : value))
+      ])
+      if (name === 'progress' && !listenerChanged) {
+        listenerChanged = true
+        if (scenario === 'listener-remove') {
+          engine.off('download-progress', downstream)
+        }
+        if (scenario === 'listener-add') {
+          engine.on('download-progress', downstream)
+        }
+      }
+      if (scenario === `listener-${name}`) {
+        throw original
+      }
+      if (scenario === 'reentry' && name === 'completed') {
+        queue.emit('log', { taskId: 'task', line: 'reentrant' })
+      }
+    })
+  }
+  if (scenario === 'listener-remove') {
+    engine.on('download-progress', downstream)
+  }
+  const attempt = (label, action) => {
+    try {
+      action()
+      snapshots.push([label, 'returned', [...engine.logBuffers], trace.slice()])
+    } catch (error) {
+      if (error !== original) {
+        throw error
+      }
+      snapshots.push([label, 'original failure', [...engine.logBuffers], trace.slice()])
+    }
+  }
+  attempt('subscribe', () => engine.restoreActiveDownloads())
+  attempt('subscribe-again', () => engine.restoreActiveDownloads())
+  // Every callback runs on the same stack; no Promise turn can conceal publication order.
+  for (const [name, event] of [
+    ['log', { taskId: 'task', line: 'first log line' }],
+    ['progress', { taskId: 'task' }],
+    ['progress', { taskId: 'task' }],
+    ['snapshot-changed', { task }],
+    ['transition', { taskId: 'task', from: status, to: 'queued' }],
+    ['transition', { taskId: 'task', from: 'queued', to: 'running' }],
+    ['log', { taskId: 'task', line: 'second log line' }],
+    ['transition', { taskId: 'task', from: 'running', to: 'completed' }],
+    ['log', { taskId: 'task', line: 'before failure' }],
+    ['transition', { taskId: 'task', from: 'running', to: 'failed' }],
+    ['log', { taskId: 'task', line: 'before cancellation' }],
+    ['transition', { taskId: 'task', from: 'running', to: 'cancelled' }],
+    ['transition', { taskId: 'task', from: 'running', to: 'paused' }],
+    ['transition', { taskId: 'task', from: 'running', to: 'processing' }],
+    ['transition', { taskId: 'task', from: 'running', to: 'retry-scheduled' }],
+    ['log', { taskId: 'task', line: 'before removal' }],
+    ['task-removed', { taskId: 'task' }]
+  ]) {
+    attempt(name, () => queue.emit(name, event))
+  }
+  return snapshots
+}
+for (const scenario of [
+  'success',
+  'missing',
+  'non-library',
+  'default-error',
+  'empty-error',
+  'no-progress',
+  'get-throw',
+  'library-throw',
+  'project-throw',
+  'progress-throw',
+  'append-throw',
+  'cleanup-throw',
+  'reentry',
+  'listener-remove',
+  'listener-add',
+  ...[
+    'removed',
+    'updated',
+    'queued',
+    'started',
+    'completed',
+    'error',
+    'cancelled',
+    'progress',
+    'log'
+  ].map((name) => `listener-${name}`),
+  ...['task-removed', 'snapshot-changed', 'transition', 'progress', 'log'].map(
+    (name) => `register-${name}`
+  )
+]) {
+  for (const status of statuses) {
+    test(`actual queue-event facade / ${scenario} / ${status}`, () => {
+      const expected = observeEvents(baseFacade, scenario, status)
+      const actual = observeEvents(currentFacade, scenario, status)
+      assert.deepEqual(actual, expected)
+    })
+  }
+}
