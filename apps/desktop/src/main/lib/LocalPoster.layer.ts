@@ -1,5 +1,4 @@
 import * as Cause from "effect/Cause";
-import * as Digest from "effect/crypto/Digest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -9,12 +8,13 @@ import * as Layer from "effect/Layer";
 import * as MutableHashMap from "effect/MutableHashMap";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as Scheduler from "effect/Scheduler";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { makeLimiter } from "./Concurrency.layer.js";
 import { LocalPoster } from "./LocalPoster.service.js";
 import { MainFailure } from "./MainFailure.errors.js";
-import { tryHost } from "./MediaFiles.driver.js";
+import { posterSourceKey, posterTurn, tryHost } from "./MediaFiles.driver.js";
 import type { LocalPosterRequest } from "../../shared/Downloads.model.js";
 
 /** Matches `APP_PROTOCOL_SCHEME` without importing the legacy constants module. */
@@ -136,7 +136,6 @@ const appUrl = (paths: Path.Path, userData: string, filePath: string): string =>
  */
 const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
   const paths = yield* Path.Path;
-  const digest = yield* Digest.Digest;
   let cacheDir: string | undefined;
   const pending = MutableHashMap.empty<string, Deferred.Deferred<string | null>>();
   const step = <A>(operation: string, run: () => Promise<A>) => tryHost(operation, run);
@@ -158,6 +157,7 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
       const info = yield* step("poster", () => disk.stat(paths.join(directory, entry))).pipe(
         Effect.orElseSucceed(() => null)
       );
+      yield* posterTurn;
       if (info?.isFile() === true && info.size > 0) names.push(entry);
     }
     names.sort((left, right) => Str.localeCompare(right)(left));
@@ -172,14 +172,14 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
       candidate = request.filePath;
     } else if (request.directory !== undefined && request.directory !== null && Str.isNonEmpty(request.directory)) {
       candidate = yield* firstMedia(request.directory);
+      yield* posterTurn;
     }
     if (candidate === null) return null;
     const info = yield* step("poster", () => disk.stat(candidate)).pipe(Effect.orElseSucceed(() => null));
     if (info === null || !(info.isFile() && info.size > 0)) return null;
-    const key = yield* digest.digestHex(
-      Digest.sha1,
-      new TextEncoder().encode(`${candidate}:${info.mtimeMs}:${info.size}`)
-    );
+    // Base hashes synchronously at this stat continuation. An asynchronous
+    // digest can reorder cache misses before they reach the FIFO render gate.
+    const key = posterSourceKey(candidate, info);
     return { key, path: candidate };
   });
   const renderBody = Effect.fn("LocalPoster.renderBody")(function* (
@@ -197,6 +197,7 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
       ).pipe(Effect.orElseSucceed(() => -1));
       if (code !== 0) continue;
       const written = yield* step("poster", () => disk.stat(temporary)).pipe(Effect.orElseSucceed(() => null));
+      yield* posterTurn;
       if (written?.isFile() === true && written.size > 0) {
         yield* step("poster", () => disk.rename(temporary, target));
         return appUrl(paths, disk.userDataPath(), target);
@@ -216,30 +217,43 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
     const failure = Cause.squash(exit.cause);
     disk.logDebug("Failed to render local poster:", S.is(MainFailure)(failure) ? failure.original : failure);
     yield* step("poster", () => disk.rm(temporary, { force: true })).pipe(Effect.ignore);
+    yield* posterTurn;
     return null;
   });
   const limiter = yield* makeLimiter(maxConcurrentRenders);
-  const pathFor = Effect.fn("LocalPoster.pathFor")(function* (
-    request: LocalPosterRequest
-  ): Effect.fn.Return<string | null, MainFailure> {
-    const source = yield* resolveSource(request);
-    if (source === null) return null;
-    const waiting = MutableHashMap.get(pending, source.key);
-    if (Option.isSome(waiting)) return yield* Deferred.await(waiting.value);
-    const deferred = yield* Deferred.make<string | null>();
-    MutableHashMap.set(pending, source.key, deferred);
-    const target = paths.join(ensureCacheDir(), `poster-${source.key}.jpg`);
-    const existing = yield* step("poster", () => disk.stat(target)).pipe(Effect.orElseSucceed(() => null));
-    let value: string | null = null;
-    if (existing?.isFile() === true && existing.size > 0) {
-      value = appUrl(paths, disk.userDataPath(), target);
-    } else {
-      value = yield* limiter.run(render(source.path, target));
-    }
-    MutableHashMap.remove(pending, source.key);
-    yield* Deferred.succeed(deferred, value);
-    return value;
-  });
+  const pathFor = Effect.fn("LocalPoster.pathFor")(
+    function* (request: LocalPosterRequest): Effect.fn.Return<string | null, MainFailure> {
+      const source = yield* resolveSource(request);
+      // getPosterUrl awaits the async resolvePosterSource return.
+      yield* posterTurn;
+      if (source === null) return null;
+      const waiting = MutableHashMap.get(pending, source.key);
+      if (Option.isSome(waiting)) return yield* Deferred.await(waiting.value);
+      const deferred = yield* Deferred.make<string | null>();
+      MutableHashMap.set(pending, source.key, deferred);
+      const target = paths.join(ensureCacheDir(), `poster-${source.key}.jpg`);
+      const existing = yield* step("poster", () => disk.stat(target)).pipe(Effect.orElseSucceed(() => null));
+      // The old stat().catch(...) creates a continuation before its await.
+      yield* posterTurn;
+      let value: string | null = null;
+      if (existing?.isFile() === true && existing.size > 0) {
+        value = appUrl(paths, disk.userDataPath(), target);
+        yield* posterTurn;
+      } else {
+        value = yield* limiter.run(
+          // await acquire(), then await the complete render before releasing.
+          posterTurn.pipe(Effect.andThen(render(source.path, target)), Effect.ensuring(posterTurn))
+        );
+        // produce adopts the limiter Promise; its finally callback owns dedup cleanup.
+        yield* posterTurn;
+        yield* posterTurn;
+      }
+      MutableHashMap.remove(pending, source.key);
+      yield* Deferred.succeed(deferred, value);
+      return value;
+    },
+    Effect.provideService(Scheduler.PreventSchedulerYield, true)
+  );
   return LocalPoster.of({ pathFor });
 });
 
@@ -258,5 +272,4 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
  * @category layers
  * @since 0.0.0
  */
-export const layer = (disk: PosterDisk) =>
-  Layer.effect(LocalPoster, make(disk)).pipe(Layer.provide(Path.layer), Layer.provide(Digest.layerWebCrypto));
+export const layer = (disk: PosterDisk) => Layer.effect(LocalPoster, make(disk)).pipe(Layer.provide(Path.layer));

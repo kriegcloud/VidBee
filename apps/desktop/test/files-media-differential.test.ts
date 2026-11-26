@@ -8,6 +8,7 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Fiber from 'effect/Fiber'
+import * as Scheduler from 'effect/Scheduler'
 import * as S from 'effect/Schema'
 import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness.mjs'
 import { layer as exportLayer } from '../src/main/lib/DesktopExport.layer'
@@ -17,6 +18,7 @@ import { Files } from '../src/main/lib/Files.service'
 import { layer as posterLayer } from '../src/main/lib/LocalPoster.layer'
 import { LocalPoster } from '../src/main/lib/LocalPoster.service'
 import { MainFailure } from '../src/main/lib/MainFailure.errors'
+import { posterSourceKey } from '../src/main/lib/MediaFiles.driver'
 import { layer as playableLayer } from '../src/main/lib/PlayableMedia.layer'
 import { PlayableMedia } from '../src/main/lib/PlayableMedia.service'
 import { layer as playerLayer } from '../src/main/lib/Player.layer'
@@ -374,9 +376,9 @@ const loadPoster = (files, notes, execFile, hooks = {}) => {
       }
       if (id === 'node:fs/promises') {
         return {
-          stat: posterStat(files),
+          stat: hooks.stat ?? posterStat(files),
           readdir: async () => ['still.png'],
-          rename: async () => undefined,
+          rename: hooks.rename ?? (async () => undefined),
           rm: async (filePath, options) => {
             notes?.push(['rm', filePath, options ?? null])
             if (hooks.rm) {
@@ -395,6 +397,8 @@ const loadPoster = (files, notes, execFile, hooks = {}) => {
 }
 
 test('local poster matches seek order, exec options, the render cap and same-key dedup', async () => {
+  // The fake host settles in microtasks. Drain a turn, not a timed sleep.
+  const nextTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
   const files = new Map([
     ['/library/still.png', { size: 8, mtimeMs: 3 }],
     ['/library/a.mp4', { size: 4, mtimeMs: 1 }],
@@ -443,7 +447,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
         (filePath) => Effect.forkChild(portService.pathFor({ filePath })),
         { concurrency: 1 }
       )
-      yield* Effect.promise(() => pause())
+      yield* Effect.promise(() => nextTurn())
       return yield* Effect.sync(() => {
         assert.equal(legacyTrace.length, 2)
         assert.equal(portTrace.length, 2)
@@ -484,7 +488,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
   })
   const dedupeCache = new dedupeModule.LocalPosterCache('/fixture/user', 2)
   const first = dedupeCache.getPosterUrl({ filePath: '/library/clip.mp4' })
-  await pause()
+  await nextTurn()
   const second = dedupeCache.getPosterUrl({ filePath: '/library/clip.mp4' })
   const dedupeDisk = {
     ...disk,
@@ -495,9 +499,9 @@ test('local poster matches seek order, exec options, the render cap and same-key
   }
   const dedupeService = await runPort(LocalPoster.pipe(Effect.provide(posterLayer(dedupeDisk))))
   const portFirst = runPort(dedupeService.pathFor({ filePath: '/library/clip.mp4' }))
-  await pause()
+  await nextTurn()
   const portSecond = runPort(dedupeService.pathFor({ filePath: '/library/clip.mp4' }))
-  await pause()
+  await nextTurn()
   assert.equal(dedupeLegacy.length, 1)
   assert.equal(dedupePort.length, 1)
   dedupeRelease()
@@ -2106,4 +2110,188 @@ test('darwin share writes the legacy temp path', async () => {
   same(legacyWrites, [[expectedPath, Buffer.from(bytes).toString('hex')]])
   same(legacyMenus, [{ filePaths: [expectedPath] }])
   same(portShares, [['a_b_.png', Buffer.from(bytes).toString('hex')]])
+})
+
+// An async digest must not become an extra host suspension between stat and
+// admission. Force its losing order instead of hoping the thread pool races.
+test('local poster preserves admission when an asynchronous digest would finish b before a', async (t) => {
+  const files = new Map([
+    ['/library/a.mp4', { size: 4, mtimeMs: 1 }],
+    ['/library/b.mp4', { size: 4, mtimeMs: 1 }],
+    ['/library/c.mp4', { size: 4, mtimeMs: 1 }]
+  ])
+  const held = Promise.withResolvers<void>()
+  const digest = globalThis.crypto.subtle.digest.bind(globalThis.crypto.subtle)
+  t.mock.method(globalThis.crypto.subtle, 'digest', (algorithm, input) => {
+    const text = new TextDecoder().decode(input)
+    return text.startsWith('/library/a.mp4:')
+      ? held.promise.then(() => digest(algorithm, input))
+      : digest(algorithm, input)
+  })
+  const legacyTrace: unknown[] = []
+  const portTrace: unknown[] = []
+  const legacyModule = loadPoster(files, null, (_binary, args, options, callback) => {
+    legacyTrace.push({ args: [...args], options: { ...options } })
+    callback(Object.assign(new Error('ffmpeg exited 3'), { code: 3 }))
+  })
+  const service = await runPort(
+    LocalPoster.pipe(
+      Effect.provide(
+        posterLayer(
+          posterDisk(files, [], async (_binary, args, options) => {
+            portTrace.push({ args: [...args], options: { ...options } })
+            if (args.includes('/library/b.mp4')) {
+              held.resolve()
+            }
+            return 3
+          })
+        )
+      )
+    )
+  )
+  const legacy = new legacyModule.LocalPosterCache('/fixture/user', 2)
+  const inputs = ['/library/a.mp4', '/library/b.mp4', '/library/c.mp4']
+  const expected = await Promise.all(inputs.map((filePath) => legacy.getPosterUrl({ filePath })))
+  const actual = await Promise.all(inputs.map((filePath) => runPort(service.pathFor({ filePath }))))
+  same(actual, expected)
+  same(portTrace, legacyTrace)
+})
+
+// Hold every host operation independently. Completion batches cover both queue
+// handoff and retries racing with another holder, without a real-time sleep.
+test('local poster waiting jobs and retries follow base across controlled host completion orders', async () => {
+  const inputs = ['/library/a.mp4', '/library/b.mp4', '/library/c.mp4']
+  const files = new Map(inputs.map((filePath) => [filePath, { size: 4, mtimeMs: 1 }]))
+  const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
+  const makeHost = (seed) => {
+    const pending: Array<{ label: string; settle: () => void }> = []
+    const trace: unknown[] = []
+    const defer = <A>(label: string, value: A, reject = false): Promise<A> => {
+      const gate = Promise.withResolvers<A>()
+      pending.push({
+        label,
+        settle: () => (reject ? gate.reject(new Error('missing')) : gate.resolve(value))
+      })
+      return gate.promise
+    }
+    const execCode = (args) =>
+      seed <= 96 || (seed + inputs.indexOf(args[args.indexOf('-i') + 1])) % 3 === 0 ? 3 : 0
+    const recordExec = (args, options) => {
+      trace.push({ args: [...args], options: { ...options } })
+      const source = args[args.indexOf('-i') + 1]
+      return `exec:${source}:${args.includes('-ss') ? 1 : 0}`
+    }
+    const host = posterDisk(
+      files,
+      [],
+      (_binary, args, options) => {
+        return defer(recordExec(args, options), execCode(args))
+      },
+      { ffmpeg: () => defer('ffmpeg', 'ffmpeg') }
+    )
+    host.stat = (filePath) => {
+      const info =
+        files.get(filePath) ??
+        (filePath.endsWith('.tmp') && seed % 2 === 0 ? { size: 8, mtimeMs: 1 } : undefined)
+      return defer(
+        `stat:${filePath}`,
+        { isFile: () => true, size: info?.size ?? 0, mtimeMs: info?.mtimeMs ?? 0 },
+        !info
+      )
+    }
+    host.rm = (filePath) => defer(`rm:${filePath}`, undefined)
+    host.rename = (from, to) => defer(`rename:${from}:${to}`, undefined)
+    return { host, pending, trace, recordExec, execCode }
+  }
+  for (let seed = 1; seed <= 192; seed += 1) {
+    const left = makeHost(seed)
+    const right = makeHost(seed)
+    const legacyModule = loadPoster(
+      files,
+      null,
+      (_binary, args, options, callback) => {
+        left.pending.push({
+          label: left.recordExec(args, options),
+          settle: () =>
+            callback(
+              left.execCode(args) === 0
+                ? null
+                : Object.assign(new Error('ffmpeg exited 3'), { code: 3 })
+            )
+        })
+      },
+      {
+        ensureInitialized: left.host.ffmpeg,
+        rm: left.host.rm,
+        stat: left.host.stat,
+        rename: left.host.rename
+      }
+    )
+    const legacy = new legacyModule.LocalPosterCache('/fixture/user', 2)
+    const service = await runPort(LocalPoster.pipe(Effect.provide(posterLayer(right.host))))
+    const leftJobs = inputs.map((filePath) => legacy.getPosterUrl({ filePath }))
+    const rightJobs = inputs.map((filePath) =>
+      runPort(
+        service
+          .pathFor({ filePath })
+          .pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, seed % 2 === 0 ? 2048 : 8))
+      )
+    )
+    let random = seed
+    const completed: string[] = []
+    for (let step = 0; step < 32; step += 1) {
+      await turn()
+      assert.deepEqual(
+        right.pending.map((item) => item.label),
+        left.pending.map((item) => item.label),
+        `seed=${seed} step=${step} completed=${completed.join(',')}`
+      )
+      same(right.trace, left.trace)
+      if (left.pending.length === 0) {
+        break
+      }
+      random = (random * 1_664_525 + 1_013_904_223) % 4_294_967_296
+      const count = 1 + (random % left.pending.length)
+      for (let index = 0; index < count; index += 1) {
+        random = (random * 1_664_525 + 1_013_904_223) % 4_294_967_296
+        const selected = random % left.pending.length
+        const item = left.pending.splice(selected, 1)[0]
+        completed.push(item.label)
+        item.settle()
+        right.pending.splice(selected, 1)[0].settle()
+      }
+    }
+    same(await Promise.all(rightJobs), await Promise.all(leftJobs))
+    if (seed <= 96) {
+      assert.equal(left.trace.length, 6)
+    } else {
+      assert.ok(left.trace.length >= 3 && left.trace.length <= 6)
+    }
+    same(right.trace, left.trace)
+  }
+})
+
+test('synchronous poster keys match base SHA-1 at padding boundaries and for UTF-8 paths', () => {
+  const paths = [
+    '',
+    '/clip.mp4',
+    '/路径/🎬.mp4',
+    '/bad-\ud800.mp4',
+    ...Array.from({ length: 260 }, (_, size) => 'a'.repeat(size))
+  ]
+  const infos = [
+    { mtimeMs: 0, size: 0 },
+    { mtimeMs: 1.25, size: 4096 },
+    { mtimeMs: -1, size: 1_000_000 }
+  ]
+  for (const filePath of paths) {
+    for (const info of infos) {
+      const expected = crypto
+        .createHash('sha1')
+        .update(`${filePath}:${info.mtimeMs}:${info.size}`)
+        .digest('hex')
+      assert.equal(posterSourceKey(filePath, info), expected)
+      assert.equal(posterSourceKey(info)(filePath), expected)
+    }
+  }
 })
