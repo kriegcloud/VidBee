@@ -1,5 +1,6 @@
 import type { IpcContext } from 'electron-ipc-decorator'
 import { registerLegacy } from '../../legacy/registrar.js'
+import { posterSourceKey } from '../../lib/local-poster-args'
 
 /** Channels registered for the historical thumbnail service. */
 export interface ThumbnailChannels {
@@ -53,3 +54,6 @@ export const bindThumbnail = (service: ThumbnailChannels): void => {
     ) => service.getLocalPoster(context, request)
   )
 }
+
+/** Synchronous poster identity supplied by the legacy Node crypto host. */
+export const posterKey = posterSourceKey

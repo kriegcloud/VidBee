@@ -317,6 +317,7 @@ it.layer(
         ),
         Effect.provide(
           posterLayer({
+            key: (filePath, info) => `${filePath}:${info.mtimeMs}:${info.size}`,
             userDataPath: () => "/fixture",
             existsSync: () => true,
             mkdirSync: () => undefined,
@@ -843,6 +844,7 @@ it.effect("a cached poster short-circuits and a failed render returns null", () 
       ),
       Effect.provide(
         posterLayer({
+          key: (filePath, info) => `${filePath}:${info.mtimeMs}:${info.size}`,
           ...posterDisk,
           stat: (filePath) =>
             Promise.resolve({
@@ -870,6 +872,7 @@ it.effect("a cached poster short-circuits and a failed render returns null", () 
       ),
       Effect.provide(
         posterLayer({
+          key: (filePath, info) => `${filePath}:${info.mtimeMs}:${info.size}`,
           ...posterDisk,
           stat: (filePath) =>
             filePath.includes("poster-")

@@ -11,6 +11,7 @@ import * as Fiber from 'effect/Fiber'
 import * as Scheduler from 'effect/Scheduler'
 import * as S from 'effect/Schema'
 import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness.mjs'
+import { posterKey } from '../src/main/ipc/legacy/Thumbnail.entry'
 import { layer as exportLayer } from '../src/main/lib/DesktopExport.layer'
 import { DesktopExport } from '../src/main/lib/DesktopExport.service'
 import { layer as filesLayer } from '../src/main/lib/Files.layer'
@@ -18,7 +19,6 @@ import { Files } from '../src/main/lib/Files.service'
 import { layer as posterLayer } from '../src/main/lib/LocalPoster.layer'
 import { LocalPoster } from '../src/main/lib/LocalPoster.service'
 import { MainFailure } from '../src/main/lib/MainFailure.errors'
-import { posterSourceKey } from '../src/main/lib/MediaFiles.driver'
 import { layer as playableLayer } from '../src/main/lib/PlayableMedia.layer'
 import { PlayableMedia } from '../src/main/lib/PlayableMedia.service'
 import { layer as playerLayer } from '../src/main/lib/Player.layer'
@@ -421,6 +421,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
   })
   const legacyCache = new legacyModule.LocalPosterCache('/fixture/user', 2)
   const disk = {
+    key: posterKey,
     userDataPath: () => '/fixture/user',
     existsSync: () => true,
     mkdirSync: () => undefined,
@@ -511,6 +512,7 @@ test('local poster matches seek order, exec options, the render cap and same-key
 })
 
 const posterDisk = (files, notes, exec, hooks = {}) => ({
+  key: posterKey,
   userDataPath: () => '/fixture/user',
   existsSync: () => true,
   mkdirSync: () => undefined,
@@ -2277,6 +2279,8 @@ test('synchronous poster keys match base SHA-1 at padding boundaries and for UTF
     '/clip.mp4',
     '/路径/🎬.mp4',
     '/bad-\ud800.mp4',
+    '/bad-\udfff.mp4',
+    ...[55, 56, 63, 64, 119, 120].map((size) => 'a'.repeat(size - 4)),
     ...Array.from({ length: 260 }, (_, size) => 'a'.repeat(size))
   ]
   const infos = [
@@ -2290,8 +2294,331 @@ test('synchronous poster keys match base SHA-1 at padding boundaries and for UTF
         .createHash('sha1')
         .update(`${filePath}:${info.mtimeMs}:${info.size}`)
         .digest('hex')
-      assert.equal(posterSourceKey(filePath, info), expected)
-      assert.equal(posterSourceKey(info)(filePath), expected)
+      assert.equal(posterKey(filePath, info), expected)
+      assert.equal(posterDisk(new Map(), [], async () => 0).key(filePath, info), expected)
     }
+  }
+})
+
+// Observe exactly like the compatibility runtime: no extra runPromise handler.
+const observePoster = (effect) =>
+  new Promise((resolve, reject) => {
+    const fiber = Effect.runFork(effect, { scheduler: new Scheduler.MixedScheduler('sync') })
+    fiber.addObserver((exit) =>
+      Exit.isSuccess(exit) ? resolve(exit.value) : reject(thrownOf(exit))
+    )
+    fiber.currentDispatcher.flush()
+  })
+
+const posterScheduleSuite = () => {
+  let active: {
+    host: ReturnType<typeof posterDisk>
+    exec: (
+      binary: string,
+      args: string[],
+      options: object,
+      callback: (error: Error | null) => void
+    ) => void
+  }
+  const load = sourceLoader({
+    $require: (id, filename) => {
+      if (!/local-poster(-args)?\.ts$/.test(String(filename))) {
+        return undefined
+      }
+      if (id === 'electron') {
+        return { app: { getPath: () => '/fixture/user' } }
+      }
+      if (id === '../utils/logger') {
+        return {
+          scopedLoggers: { thumbnail: { debug: (...args) => active.host.logDebug(...args) } }
+        }
+      }
+      if (id === './ffmpeg-manager') {
+        return { ffmpegManager: { ensureInitialized: () => active.host.ffmpeg() } }
+      }
+      if (id === 'node:fs') {
+        return {
+          existsSync: (p) => active.host.existsSync(p),
+          mkdirSync: (p) => active.host.mkdirSync(p)
+        }
+      }
+      if (id === 'node:fs/promises') {
+        return Object.fromEntries(
+          ['stat', 'readdir', 'rename', 'rm'].map((op) => [
+            op,
+            (...args) => active.host[op](...args)
+          ])
+        )
+      }
+      if (id === 'node:child_process') {
+        return {
+          execFile: (binary, args, options, callback) =>
+            active.exec(binary, args, options, callback)
+        }
+      }
+      return undefined
+    }
+  })
+  const Base = load('apps/desktop/src/main/lib/local-poster.ts').LocalPosterCache
+  const turn = () => new Promise<void>((resolve) => setImmediate(resolve))
+  const coverage = new Set()
+  const run = async (seed, small = false) => {
+    const make = () => {
+      const trace: unknown[][] = []
+      const pending: Array<{ label: string; settle: () => void }> = []
+      const completion = (op, args, value, fails, callback?) => {
+        // Copy VM-owned containers at the call boundary, never reorder events.
+        const values = args.map((arg) =>
+          Array.isArray(arg) ? [...arg] : typeof arg === 'object' && arg !== null ? { ...arg } : arg
+        )
+        trace.push(['call', op, ...values])
+        const gate = callback ? undefined : Promise.withResolvers()
+        pending.push({
+          label: JSON.stringify([op, ...values]),
+          settle: () => {
+            trace.push(['done', op, ...values, fails ? 'reject' : 'resolve'])
+            coverage.add(op + (fails ? ':reject' : ':resolve'))
+            const error = new Error(`${op} refused`)
+            if (callback) {
+              callback(fails ? error : null)
+            } else if (fails) {
+              gate.reject(error)
+            } else {
+              gate.resolve(value)
+            }
+          }
+        })
+        return gate?.promise
+      }
+      const failExec = (args) =>
+        !small && (seed % 3 === 0 || (args.includes('-ss') && seed % 2 === 0))
+      const host = {
+        key: posterKey,
+        userDataPath: () => '/fixture/user',
+        pid: process.pid,
+        existsSync: (p) => {
+          trace.push(['exists', p])
+          return small || seed % 23 !== 0
+        },
+        mkdirSync: (p) => {
+          trace.push(['mkdir', p])
+          throw new Error('mkdir refused')
+        },
+        stat: (p) =>
+          completion(
+            'stat',
+            [p],
+            { isFile: () => true, size: 4, mtimeMs: 1 },
+            p.includes('poster-')
+              ? p.endsWith('.tmp')
+                ? !small && seed % 3 === 0
+                : small || seed % 11 !== 0
+              : !small && seed % 13 === 0 && p.endsWith('/1.mp4')
+          ),
+        readdir: (p) => completion('readdir', [p], ['b.mp4', 'a.png', 'no.txt'], seed % 17 === 0),
+        ffmpeg: () => completion('ffmpeg', [], 'ffmpeg', !small && seed % 19 === 0),
+        exec: (binary, args, options) =>
+          completion('exec', [binary, args, options], 0, failExec(args)),
+        rename: (p, q) => completion('rename', [p, q], undefined, !small && seed % 5 === 0),
+        rm: (p, options) => completion('rm', [p, options], undefined, !small && seed % 7 === 0),
+        logDebug: (message, error) => trace.push(['log', message, error.message])
+      }
+      return {
+        trace,
+        pending,
+        host,
+        exec: (binary, args, options, callback) =>
+          completion('exec', [binary, args, options], 0, failExec(args), callback)
+      }
+    }
+    const left = make()
+    const right = make()
+    active = left
+    const legacy = new Base('/fixture/user', 2)
+    const service = await observePoster(LocalPoster.pipe(Effect.provide(posterLayer(right.host))))
+    const count = small ? 2 : 3 + (seed % 4)
+    const inputs = Array.from({ length: count }, (_, i) =>
+      i === count - 1 || small
+        ? { filePath: '/media/0.mp4' }
+        : seed % 4 === 0 && i === 1
+          ? { directory: '/media/dir' }
+          : { filePath: `/media/${i}.mp4` }
+    )
+    const launch = (side, request, index, again) => {
+      side.trace.push(['request', index, { ...request }])
+      const promise =
+        side === left
+          ? legacy.getPosterUrl(request)
+          : observePoster(
+              service
+                .pathFor(request)
+                .pipe(Effect.provideService(Scheduler.MaxOpsBeforeYield, seed % 2 === 0 ? 2048 : 4))
+            )
+      const settle = (kind, value) => {
+        side.trace.push(['result', index, kind, kind === 'reject' ? value.message : value])
+        if (again) {
+          // Exercise both a newly admitted key and cleanup of the just-finished key.
+          const next = small || index % 2 === 0 ? { filePath: `/next${index}.mp4` } : request
+          launch(side, next, index + count, false)
+        }
+      }
+      promise.then(
+        (value) => settle('resolve', value),
+        (error) => settle('reject', error)
+      )
+    }
+    inputs.forEach((request, index) => {
+      launch(left, request, index, index < 2)
+    })
+    inputs.forEach((request, index) => {
+      launch(right, request, index, index < 2)
+    })
+    let state = seed
+    const draw = () => {
+      state = (state * 1_664_525 + 1_013_904_223) % 4_294_967_296
+      return state
+    }
+    for (let step = 0; step < 200; step += 1) {
+      await turn()
+      assert.deepEqual(
+        right.pending.map((x) => x.label),
+        left.pending.map((x) => x.label),
+        `pending seed=${seed} step=${step}`
+      )
+      if (left.pending.length === 0) {
+        assert.deepEqual(right.trace, left.trace, `complete trace seed=${seed}`)
+        assert.equal(left.trace.filter((x) => x[0] === 'result').length, count + 2)
+        return
+      }
+      const batch = 1 + (draw() % left.pending.length)
+      for (let i = 0; i < batch; i += 1) {
+        const selected = draw() % left.pending.length
+        left.pending.splice(selected, 1)[0].settle()
+        right.pending.splice(selected, 1)[0].settle()
+      }
+    }
+    assert.fail(`schedule ${seed} did not finish`)
+  }
+  return { run, coverage }
+}
+
+const comparePosterReentry = async (reject) => {
+  const side = async (ported) => {
+    const trace: unknown[][] = []
+    const held = Promise.withResolvers()
+    const files = new Map(
+      ['/same.mp4', '/next0.mp4', '/next1.mp4'].map((p) => [p, { size: 4, mtimeMs: 1 }])
+    )
+    const stat = async (p) => {
+      trace.push(['stat', p])
+      if (p.includes('poster-') && !p.endsWith('.tmp')) {
+        throw new Error('missing')
+      }
+      return { isFile: () => true, size: 4, mtimeMs: 1 }
+    }
+    const host = posterDisk(files, [], (_binary, args) => {
+      const source = args[args.indexOf('-i') + 1]
+      trace.push(['exec', source])
+      return source === '/same.mp4' ? held.promise.then(() => 0) : Promise.resolve(0)
+    })
+    host.stat = stat
+    host.existsSync = () => !reject
+    host.mkdirSync = () => {
+      throw new Error('mkdir refused')
+    }
+    const load = sourceLoader({
+      $require: (id, filename) => {
+        if (!/local-poster(-args)?\.ts$/.test(String(filename))) {
+          return undefined
+        }
+        if (id === 'electron') {
+          return { app: { getPath: () => '/fixture/user' } }
+        }
+        if (id === '../utils/logger') {
+          return { scopedLoggers: { thumbnail: { debug() {} } } }
+        }
+        if (id === './ffmpeg-manager') {
+          return { ffmpegManager: { ensureInitialized: host.ffmpeg } }
+        }
+        if (id === 'node:fs') {
+          return { existsSync: host.existsSync, mkdirSync: host.mkdirSync }
+        }
+        if (id === 'node:fs/promises') {
+          return host
+        }
+        if (id === 'node:child_process') {
+          return {
+            execFile: (_binary, args, _options, callback) => {
+              const source = args[args.indexOf('-i') + 1]
+              trace.push(['exec', source])
+              if (source === '/same.mp4') {
+                held.promise.then(() => callback(null))
+              } else {
+                callback(null)
+              }
+            }
+          }
+        }
+        return undefined
+      }
+    })
+    const base = new (load('apps/desktop/src/main/lib/local-poster.ts').LocalPosterCache)(
+      '/fixture/user',
+      2
+    )
+    const service = await observePoster(LocalPoster.pipe(Effect.provide(posterLayer(host))))
+    const request = (filePath) =>
+      ported ? observePoster(service.pathFor({ filePath })) : base.getPosterUrl({ filePath })
+    const jobs = [0, 1].map((index) => {
+      const done = (kind) => {
+        trace.push([kind, index])
+        return request(`/next${index}.mp4`).catch((error) => error.message)
+      }
+      return request('/same.mp4').then(
+        () => done('resolve'),
+        () => done('reject')
+      )
+    })
+    await new Promise<void>((resolve) => setImmediate(resolve))
+    held.resolve()
+    await Promise.all(jobs)
+    return trace
+  }
+  assert.deepEqual(
+    await side(true),
+    await side(false),
+    'same-key completion must preserve reentrant admission order'
+  )
+}
+
+test('same-key completion preserves reentrant admission order', async () => {
+  await comparePosterReentry(false)
+})
+
+test('same-key rejection settles callers and clears pending before reentry', async () => {
+  await comparePosterReentry(true)
+  await posterScheduleSuite().run(23)
+})
+
+test('local poster complete traces match base over 2400 seeded schedules', async () => {
+  const suite = posterScheduleSuite()
+  for (let seed = 1; seed <= 2400; seed += 1) {
+    await suite.run(seed)
+  }
+  for (const branch of [
+    'stat:resolve',
+    'stat:reject',
+    'readdir:resolve',
+    'readdir:reject',
+    'ffmpeg:resolve',
+    'ffmpeg:reject',
+    'exec:resolve',
+    'exec:reject',
+    'rename:resolve',
+    'rename:reject',
+    'rm:resolve',
+    'rm:reject'
+  ]) {
+    assert.ok(suite.coverage.has(branch), branch)
   }
 })

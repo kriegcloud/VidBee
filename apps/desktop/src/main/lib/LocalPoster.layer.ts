@@ -1,5 +1,4 @@
 import * as Cause from "effect/Cause";
-import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { dual } from "effect/Function";
@@ -14,8 +13,9 @@ import * as Str from "effect/String";
 import { makeLimiter } from "./Concurrency.layer.js";
 import { LocalPoster } from "./LocalPoster.service.js";
 import { MainFailure } from "./MainFailure.errors.js";
-import { posterSourceKey, posterTurn, tryHost } from "./MediaFiles.driver.js";
+import { makePosterTask, posterTurn, tryHost } from "./MediaFiles.driver.js";
 import type { LocalPosterRequest } from "../../shared/Downloads.model.js";
+import type { PosterTask } from "./MediaFiles.driver.js";
 
 /** Matches `APP_PROTOCOL_SCHEME` without importing the legacy constants module. */
 const APP_PROTOCOL_SCHEME = "vidbee://";
@@ -40,6 +40,7 @@ export interface PosterDisk {
   ) => Promise<number>;
   readonly existsSync: (filePath: string) => boolean;
   readonly ffmpeg: () => Promise<string>;
+  readonly key: (filePath: string, info: { readonly mtimeMs: number; readonly size: number }) => string;
   readonly logDebug: (message: string, error: unknown) => void;
   readonly mkdirSync: (directory: string) => void;
   readonly pid: number;
@@ -116,6 +117,7 @@ const appUrl = (paths: Path.Path, userData: string, filePath: string): string =>
  * import { layer } from "./LocalPoster.layer.js"
  * import * as Layer from "effect/Layer"
  * const disk = {
+ *   key: () => "fixture-key",
  *   userDataPath: () => "/fixture",
  *   existsSync: () => true,
  *   mkdirSync: () => undefined,
@@ -137,7 +139,7 @@ const appUrl = (paths: Path.Path, userData: string, filePath: string): string =>
 const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
   const paths = yield* Path.Path;
   let cacheDir: string | undefined;
-  const pending = MutableHashMap.empty<string, Deferred.Deferred<string | null>>();
+  const pending = MutableHashMap.empty<string, PosterTask>();
   const step = <A>(operation: string, run: () => Promise<A>) => tryHost(operation, run);
   const ensureCacheDir = (): string => {
     if (cacheDir !== undefined) return cacheDir;
@@ -179,7 +181,7 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
     if (info === null || !(info.isFile() && info.size > 0)) return null;
     // Base hashes synchronously at this stat continuation. An asynchronous
     // digest can reorder cache misses before they reach the FIFO render gate.
-    const key = posterSourceKey(candidate, info);
+    const key = disk.key(candidate, info);
     return { key, path: candidate };
   });
   const renderBody = Effect.fn("LocalPoster.renderBody")(function* (
@@ -221,36 +223,47 @@ const make = Effect.fn("LocalPoster.compose")(function* (disk: PosterDisk) {
     return null;
   });
   const limiter = yield* makeLimiter(maxConcurrentRenders);
-  const pathFor = Effect.fn("LocalPoster.pathFor")(
+  // The named fn wrapper can spend the restored caller's tiny scheduler budget
+  // after the protected body returns, delaying public completion behind hosts.
+  // Keep this boundary untraced and protect discovery as well as admission:
+  // producer-only protection changes independently completed source ordering.
+  const pathFor = Effect.fnUntraced(
     function* (request: LocalPosterRequest): Effect.fn.Return<string | null, MainFailure> {
       const source = yield* resolveSource(request);
       // getPosterUrl awaits the async resolvePosterSource return.
       yield* posterTurn;
       if (source === null) return null;
       const waiting = MutableHashMap.get(pending, source.key);
-      if (Option.isSome(waiting)) return yield* Deferred.await(waiting.value);
-      const deferred = yield* Deferred.make<string | null>();
-      MutableHashMap.set(pending, source.key, deferred);
-      const target = paths.join(ensureCacheDir(), `poster-${source.key}.jpg`);
-      const existing = yield* step("poster", () => disk.stat(target)).pipe(Effect.orElseSucceed(() => null));
-      // The old stat().catch(...) creates a continuation before its await.
-      yield* posterTurn;
-      let value: string | null = null;
-      if (existing?.isFile() === true && existing.size > 0) {
-        value = appUrl(paths, disk.userDataPath(), target);
+      if (Option.isSome(waiting)) return yield* waiting.value.adopt;
+      const task = makePosterTask(() => MutableHashMap.remove(pending, source.key));
+      MutableHashMap.set(pending, source.key, task);
+      const produce = Effect.fnUntraced(function* (): Effect.fn.Return<string | null, MainFailure> {
+        const target = paths.join(ensureCacheDir(), `poster-${source.key}.jpg`);
+        const existing = yield* step("poster", () => disk.stat(target)).pipe(Effect.orElseSucceed(() => null));
+        // The old stat().catch(...) creates a continuation before its await.
         yield* posterTurn;
-      } else {
-        value = yield* limiter.run(
-          // await acquire(), then await the complete render before releasing.
-          posterTurn.pipe(Effect.andThen(render(source.path, target)), Effect.ensuring(posterTurn))
-        );
-        // produce adopts the limiter Promise; its finally callback owns dedup cleanup.
-        yield* posterTurn;
-        yield* posterTurn;
-      }
-      MutableHashMap.remove(pending, source.key);
-      yield* Deferred.succeed(deferred, value);
-      return value;
+        let value: string | null = null;
+        if (existing?.isFile() === true && existing.size > 0) {
+          value = appUrl(paths, disk.userDataPath(), target);
+        } else {
+          value = yield* limiter.run(
+            // await acquire(), then await the complete render before releasing.
+            posterTurn.pipe(Effect.andThen(render(source.path, target)), Effect.ensuring(posterTurn))
+          );
+          // produce adopts the limiter Promise; its finally callback owns dedup cleanup.
+          yield* posterTurn;
+        }
+        return value;
+      });
+      yield* produce().pipe(
+        Effect.onExit((exit) =>
+          Effect.sync(() => {
+            task.complete(exit);
+          })
+        ),
+        Effect.forkDetach({ startImmediately: true })
+      );
+      return yield* task.adopt;
     },
     Effect.provideService(Scheduler.PreventSchedulerYield, true)
   );
