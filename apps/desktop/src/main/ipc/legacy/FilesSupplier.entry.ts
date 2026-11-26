@@ -1,0 +1,155 @@
+import { execFile, execSync } from 'node:child_process'
+import fs from 'node:fs/promises'
+import os from 'node:os'
+import path from 'node:path'
+import { fileURLToPath, pathToFileURL } from 'node:url'
+import { promisify } from 'node:util'
+import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
+import * as Effect from 'effect/Effect'
+import * as S from 'effect/Schema'
+import type { OpenDialogOptions } from 'electron'
+import { BrowserWindow, clipboard, dialog, Notification, ShareMenu, shell } from 'electron'
+import { ShareCardPayload } from '../../../shared/types/share-card'
+import type { FilesHosts } from '../../lib/Files.layer'
+import { layer as filesLayer } from '../../lib/Files.layer'
+import { markdownWithEmbeddedImages, writeMarkdownPdf } from '../../lib/markdown-export'
+import { withVidBeeExportAttribution, withVideoSourceLink } from '../../lib/markdown-pdf'
+import { captureShareCardPages } from '../../lib/share-capture-window'
+import { saveSplitShareImageFiles } from '../../lib/share-image-split'
+import { getPortableDownloadsPath, isPortableMode } from '../../portable'
+import { scopedLoggers } from '../../utils/logger'
+
+const execute = promisify(execFile)
+/** Bind file host ports to Electron and the existing export/capture owners. Nothing is installed until this Layer is selected. */
+export const filesSupplierHosts: FilesHosts = {
+  platform: process.platform,
+  portableDir: isPortableMode ? getPortableDownloadsPath() : null,
+  homedir: () => os.homedir(),
+  xdgDownload: () => {
+    try {
+      return execSync('xdg-user-dir DOWNLOAD', { encoding: 'utf8' }).trim()
+    } catch (error) {
+      scopedLoggers.system.warn(
+        'Unable to resolve XDG download directory, falling back to default:',
+        error
+      )
+      throw error
+    }
+  },
+  clipboardRead: (format) => clipboard.read(format),
+  fileUrlToPath: fileURLToPath,
+  focused: () => Boolean(BrowserWindow.getFocusedWindow()),
+  showOpen: (input) => {
+    const properties: NonNullable<OpenDialogOptions['properties']> = []
+    for (const value of input.properties) {
+      if (
+        value === 'openFile' ||
+        value === 'openDirectory' ||
+        value === 'multiSelections' ||
+        value === 'createDirectory'
+      ) {
+        properties.push(value)
+      }
+    }
+    const options = {
+      properties,
+      ...(input.filters
+        ? {
+            filters: input.filters.map((filter) => ({
+              name: filter.name,
+              extensions: [...filter.extensions]
+            }))
+          }
+        : {})
+    }
+    const parent = input.parented ? BrowserWindow.getFocusedWindow() : null
+    return parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options)
+  },
+  showSave: (input) => {
+    const options = {
+      defaultPath: input.defaultPath,
+      filters: input.filters.map((filter) => ({
+        name: filter.name,
+        extensions: [...filter.extensions]
+      }))
+    }
+    const parent = input.parented ? BrowserWindow.getFocusedWindow() : null
+    return parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options)
+  },
+  stat: (target) => fs.stat(target),
+  writeText: (target, text) => fs.writeFile(target, text, 'utf8'),
+  writeBytes: (target, bytes) => fs.writeFile(target, bytes),
+  readSample: async (target) => {
+    const handle = await fs.open(target, 'r')
+    try {
+      const buffer = Buffer.alloc(1024)
+      const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+      return buffer.subarray(0, bytesRead)
+    } finally {
+      await handle.close().catch(() => {})
+    }
+  },
+  unlink: (target) => fs.unlink(target),
+  rmdir: (target) => fs.rmdir(target),
+  readdir: (target) => fs.readdir(target),
+  openPath: (target) => shell.openPath(target),
+  openExternal: (url) => shell.openExternal(url),
+  reveal: (target) => shell.showItemInFolder(target),
+  isWebUrl: (url) => isBrowserOpenableUrl(url),
+  execFile: async (command, args) => {
+    await execute(command, [...args])
+  },
+  logWarn: (message) => scopedLoggers.system.warn(message),
+  logError: (message, error) => scopedLoggers.system.error(message, error),
+  toFileUrl: (target) => pathToFileURL(target).toString(),
+  writeClipboard: (format, bytes) => clipboard.writeBuffer(format, Buffer.from(bytes)),
+  share: async (fileName, bytes) => {
+    const tempPath = path.join(os.tmpdir(), `vidbee-share-${process.pid}-${Date.now()}-${fileName}`)
+    try {
+      await fs.writeFile(tempPath, Buffer.from(bytes))
+      const window = BrowserWindow.getFocusedWindow()
+      return await new Promise<boolean>((resolve) => {
+        try {
+          const menu = new ShareMenu({ filePaths: [tempPath] })
+          menu.popup({ ...(window ? { window } : {}), callback: () => resolve(true) })
+        } catch (error) {
+          scopedLoggers.system.error('Failed to open share sheet:', error)
+          resolve(false)
+        }
+      })
+    } catch (error) {
+      scopedLoggers.system.error('Failed to prepare share file:', error)
+      return false
+    }
+  },
+  notify: (title, body) => {
+    const supported = Notification.isSupported()
+    const notification = supported ? new Notification({ title, body, silent: false }) : undefined
+    return {
+      supported,
+      onClick: (handle) => {
+        notification?.on('click', () => {
+          void Effect.runPromise(handle)
+        })
+      },
+      show: () => notification?.show()
+    }
+  },
+  trace: () => {},
+  embedMarkdown: (content, threadId) => markdownWithEmbeddedImages(content, threadId),
+  attributeMarkdown: (content, thinkingLabel) =>
+    withVidBeeExportAttribution(content, thinkingLabel),
+  sourceMarkdown: (content, source) => withVideoSourceLink(content, source),
+  writePdf: (target, options) => writeMarkdownPdf(target, options),
+  captureShare: (payload, imageCount) =>
+    S.is(ShareCardPayload)(payload)
+      ? captureShareCardPages(payload, imageCount)
+      : Promise.reject(new Error('Invalid share capture payload')),
+  saveShareParts: (directory, images, defaultFileName) =>
+    saveSplitShareImageFiles(directory, {
+      images: images.map((image) => Buffer.from(image)),
+      defaultFileName
+    })
+}
+/** File supplier only; imported by no production root. */
+export const filesSupplierLayer = filesLayer(filesSupplierHosts)

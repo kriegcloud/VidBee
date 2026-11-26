@@ -404,7 +404,16 @@
       "apps/desktop/test/renderer-transcript-playback.spec.ts",
       "apps/desktop/test/renderer-transcript-playback-ui.spec.ts",
       "apps/desktop/test/renderer-transcript-playback-hooks.spec.ts",
-      "apps/desktop/test/transcript-playback-bundle.ts"
+      "apps/desktop/test/transcript-playback-bundle.ts",
+      "apps/desktop/src/main/ipc/CompletionRpc.layer.ts",
+      "apps/desktop/src/main/ipc/ThumbnailRpc.layer.ts",
+      "apps/desktop/src/main/ipc/BrowserCookiesRpc.layer.ts",
+      "apps/desktop/src/main/ipc/FilesRpc.layer.ts",
+      "apps/desktop/src/main/ipc/CapabilityDelivery.model.ts",
+      "apps/desktop/src/main/ipc/CapabilityDelivery.service.ts",
+      "apps/desktop/src/main/ipc/PlayerRpc.layer.ts",
+      "apps/desktop/src/main/ipc/ShareCaptureRpc.layer.ts",
+      "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts"
     ]
   },
   "css": {

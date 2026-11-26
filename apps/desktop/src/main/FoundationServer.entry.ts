@@ -10,12 +10,17 @@ import * as S from "effect/Schema";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
 import { DesktopRpcs } from "../shared/Desktop.rpc.js";
 import { DownloadsRpcs } from "../shared/Downloads.rpc.js";
+import { makeDownloadsStreams } from "./DownloadsStreams.service.js";
 import { makeFoundationHandlers } from "./FoundationHandlers.layer.js";
+import { CapabilityRpcs } from "./ipc/CapabilityRpc.layer.js";
 import { makeDownloadsHandlers } from "./ipc/DownloadsDelivery.layer.js";
 import { ElectronRpcAdmission } from "./ipc/ElectronRpcAdmission.service.js";
 import { ElectronRpcServer, ElectronRpcWire, makeServerProtocol } from "./ipc/ElectronRpcServer.layer.js";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { Coalesce } from "./DownloadsStreams.service.js";
+import type { ApplicationOperations } from "./runtime/ApplicationOperations.service.js";
+
+const expandedRpcs = DesktopRpcs.merge(DownloadsRpcs, CapabilityRpcs);
 
 const rpcForTag = (tag: string) => DesktopRpcs.requests.get(tag) ?? DownloadsRpcs.requests.get(tag);
 
@@ -39,6 +44,13 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
   readonly admission: ElectronRpcAdmission["Service"];
   readonly handlers: Parameters<typeof makeFoundationHandlers>[0];
   readonly mountDownloads?: boolean;
+  readonly capabilities?: (
+    streams: ReturnType<typeof makeDownloadsStreams>
+  ) => Layer.Layer<
+    Rpc.ToHandler<typeof CapabilityRpcs extends RpcGroup.RpcGroup<infer Member> ? Member : never>,
+    never,
+    ElectronRpcServer | ApplicationOperations
+  >;
   readonly coalesce: Coalesce;
   readonly ready: () => void;
 }) {
@@ -47,10 +59,23 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
     Effect.gen(function* () {
       const server = yield* makeServerProtocol({
         isStream: (tag) => {
+          if (options.capabilities !== undefined) {
+            const declared = expandedRpcs.requests.get(tag);
+            return declared !== undefined && RpcSchema.isStreamSchema(declared.successSchema);
+          }
           const rpc = mountDownloads ? rpcForTag(tag) : DesktopRpcs.requests.get(tag);
           return rpc !== undefined && RpcSchema.isStreamSchema(rpc.successSchema);
         },
         encodeFailure: (tag, error) => {
+          if (options.capabilities !== undefined) {
+            const declaredFailure = expandedRpcs.requests.get(tag);
+            if (declaredFailure === undefined) return Effect.fail(failure("UnknownProcedure"));
+            const declaredExit = error.pipe(Exit.fail);
+            const encoding = S.encodeEffect(RpcSerialization.json.codecFor(Rpc.exitSchema(declaredFailure)))(
+              declaredExit
+            );
+            return Effect.mapError(encoding, () => failure("EncodeFailed"));
+          }
           const rpc = mountDownloads ? rpcForTag(tag) : DesktopRpcs.requests.get(tag);
           if (rpc === undefined) return Effect.fail(failure("UnknownProcedure"));
           return S.encodeEffect(RpcSerialization.json.codecFor(Rpc.exitSchema(rpc)))(error.pipe(Exit.fail)).pipe(
@@ -66,6 +91,27 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
             Effect.provideService(RpcServer.Protocol, server.protocol)
           )
         );
+      if (options.capabilities !== undefined) {
+        const sharedStreams = makeDownloadsStreams({
+          server,
+          epoch: options.handlers.epoch,
+          coalesce: options.coalesce,
+        });
+        const expandedDownloads = yield* Layer.build(
+          makeDownloadsHandlers({
+            epoch: options.handlers.epoch,
+            coalesce: options.coalesce,
+            streams: sharedStreams,
+          }).pipe(withServer(server))
+        );
+        const expandedHandlers = yield* Layer.build(options.capabilities(sharedStreams).pipe(withServer(server)));
+        yield* serve(
+          expandedRpcs,
+          Context.merge(Context.merge(foundationHandlers, expandedDownloads), expandedHandlers)
+        );
+        yield* Effect.sync(() => options.ready());
+        return yield* Effect.as(Effect.never, undefined);
+      }
       if (mountDownloads) {
         const downloadsHandlers = yield* Layer.build(
           makeDownloadsHandlers({ epoch: options.handlers.epoch, coalesce: options.coalesce }).pipe(withServer(server))

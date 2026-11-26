@@ -368,6 +368,7 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     if (Exit.isFailure(read)) {
       const failure = Cause.squash(read.cause);
       const code = S.is(MainFailure)(failure) ? hostCode(failure) : undefined;
+      if (code !== "ENOENT") hosts.logError("Failed to validate cookies file:", thrownOf(failure));
       return yield* decodeValidation(false, code === "ENOENT" ? "not-found" : "binary");
     }
     const sample = read.value.subarray(0, 1024);
@@ -384,35 +385,54 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     if (!looksNetscape) return yield* decodeValidation(false, "not-netscape");
     return yield* decodeValidation(true);
   });
-  const openFileLocation = Effect.fn("Files.openFileLocation")(function* (
-    filePath: string
-  ): Effect.fn.Return<boolean, MainFailure> {
+  const openPath = Effect.fnUntraced(function* (target: string, message: string) {
+    const opened = yield* tryHost("open", () => hosts.openPath(target));
+    if (Str.isNonEmpty(opened)) {
+      hosts.logError(message, opened);
+      return false;
+    }
+    return true;
+  });
+  const openLocation = Effect.fnUntraced(function* (filePath: string) {
     if (Str.isEmpty(filePath)) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
     if (stats?.isFile() === true) {
       hosts.trace("reveal");
-      hosts.reveal(normalized);
+      yield* Effect.try({ try: () => hosts.reveal(normalized), catch: (error) => carry("reveal", error) });
       return true;
     }
-    if (stats?.isDirectory() === true) {
-      const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(normalized)));
-      return Exit.isSuccess(opened) && opened.value.length === 0;
-    }
+    if (stats?.isDirectory() === true) return yield* openPath(normalized, "Failed to open directory:");
     const parent = paths.dirname(normalized);
     const parentStats = yield* tryHost("stat", () => hosts.stat(parent)).pipe(Effect.orElseSucceed(() => null));
-    if (parentStats === null || !parentStats.isDirectory()) return false;
-    const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(parent)));
-    return Exit.isSuccess(opened) && opened.value.length === 0;
+    if (parentStats?.isDirectory() === true) return yield* openPath(parent, "Failed to open parent directory:");
+    hosts.logError("File or directory does not exist:", normalized);
+    return false;
   });
-  const openFile = Effect.fn("Files.openFile")(function* (filePath: string): Effect.fn.Return<boolean, MainFailure> {
+  const openFileLocation = (filePath: string) =>
+    openLocation(filePath).pipe(
+      Effect.catch((error) => {
+        hosts.logError("Failed to open file location:", error.original);
+        return Effect.succeed(false);
+      })
+    );
+  const openFileBody = Effect.fnUntraced(function* (filePath: string) {
     if (Str.isEmpty(filePath)) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
-    if (stats === null || !(stats.isFile() || stats.isDirectory())) return false;
-    const opened = yield* Effect.exit(tryHost("open", () => hosts.openPath(normalized)));
-    return Exit.isSuccess(opened) && opened.value.length === 0;
+    if (stats === null || !(stats.isFile() || stats.isDirectory())) {
+      hosts.logError("File does not exist:", normalized);
+      return false;
+    }
+    return yield* openPath(normalized, "Failed to open file:");
   });
+  const openFile = (filePath: string) =>
+    openFileBody(filePath).pipe(
+      Effect.catch((error) => {
+        hosts.logError("Failed to open file:", error.original);
+        return Effect.succeed(false);
+      })
+    );
   const writeClipboard = (format: string, bytes: Uint8Array) =>
     Effect.try({
       try: () => {
@@ -485,8 +505,12 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
   ): Effect.fn.Return<boolean, MainFailure> {
     if (Str.isEmpty(filePath)) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
-    const stats = yield* tryHost("stat", () => hosts.stat(normalized)).pipe(Effect.orElseSucceed(() => null));
-    if (stats === null || !stats.isFile()) return false;
+    const observed = yield* Effect.exit(tryHost("stat", () => hosts.stat(normalized)));
+    if (Exit.isFailure(observed)) {
+      hosts.logError("Failed to copy file to clipboard:", thrownOf(observed.cause.pipe(Cause.squash)));
+      return false;
+    }
+    if (!observed.value.isFile()) return false;
     hosts.trace("clipboard-write");
     const resolved = paths.resolve(normalized);
     const copied = yield* Effect.exit(
@@ -573,7 +597,11 @@ const make = Effect.fn("Files.compose")(function* (hosts: FilesHosts) {
     allowMissing = false
   ): Effect.fn.Return<boolean, MainFailure> {
     const exit = yield* Effect.exit(deleteBody(filePath, allowMissing));
-    return Exit.isSuccess(exit) ? exit.value : false;
+    if (Exit.isFailure(exit)) {
+      hosts.logError("Failed to delete file:", thrownOf(exit.cause.pipe(Cause.squash)));
+      return false;
+    }
+    return exit.value;
   });
   return Files.of({
     readClipboardFilePaths: Effect.sync(() => {

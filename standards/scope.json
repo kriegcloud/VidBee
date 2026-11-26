@@ -36827,6 +36827,24 @@
       "classification": "active",
       "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
       "executable": true
-    }
+    },
+    {"file": "apps/desktop/src/main/ipc/BrowserCookiesRpc.layer.ts", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/CapabilityDelivery.model.ts", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/CapabilityDelivery.service.ts", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/CompletionRpc.layer.ts", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/FilesRpc.layer.ts", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/PlayerRpc.layer.ts", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/ShareCaptureRpc.layer.ts", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/ThumbnailRpc.layer.ts", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/legacy/BrowserCookiesSupplier.entry.ts", "package": "vidbee", "classification": "compatibility-owner", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/legacy/CapabilityDelivery.entry.ts", "package": "vidbee", "classification": "compatibility-owner", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/legacy/CapabilitySuppliers.entry.ts", "package": "vidbee", "classification": "compatibility-owner", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/legacy/FilesSupplier.entry.ts", "package": "vidbee", "classification": "compatibility-owner", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/legacy/PlayerSupplier.entry.ts", "package": "vidbee", "classification": "compatibility-owner", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/legacy/ThumbnailSupplier.entry.ts", "package": "vidbee", "classification": "compatibility-owner", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/test/server-integration-i2.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/test/server-rpc-i2.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Phase 9.1 I2 inert server integration and behavioral verification.", "executable": true},
+    {"file": "apps/desktop/src/main/ipc/legacy/HistorySupplier.entry.ts", "package": "vidbee", "classification": "compatibility-owner", "reason": "Phase 9.1 I2 borrowed history supplier.", "executable": true}
   ]
 }

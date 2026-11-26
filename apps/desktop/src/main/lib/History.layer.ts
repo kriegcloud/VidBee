@@ -158,7 +158,7 @@ export const makeHistory = <
       }
       return item;
     }),
-    addHistoryItem: (item: HistoryItem) =>
+    addHistoryItem: (item: Pick<HistoryItem, "id" | "url" | "status">) =>
       host.warn("history-manager.addHistoryItem is a no-op after NEX-131", {
         id: item.id,
         url: item.url,

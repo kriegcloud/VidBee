@@ -20,6 +20,7 @@ export interface PlayerHostPort {
   readonly cacheDir: () => string;
   readonly exists: (filePath: string) => boolean;
   readonly ffmpegPath: () => Promise<string>;
+  readonly generation?: { readonly advance: () => number; readonly current: () => number };
   readonly logInfo: (message: string, mode: string, playablePath: string) => void;
   readonly logWarn: (message: string, filePath: string, error: unknown) => void;
   readonly nativeAudio: (filePath: string) => boolean;
@@ -62,13 +63,15 @@ const decodeResult = (value: { readonly playablePath: string }): Effect.Effect<P
  */
 export const layer = (host: PlayerHostPort) => {
   let generation = 0;
+  const advanceGeneration = () => (host.generation === undefined ? ++generation : host.generation.advance());
+  const currentGeneration = () => (host.generation === undefined ? generation : host.generation.current());
   const detachGeneration = () => {
-    generation += 1;
+    advanceGeneration();
   };
   const attach = Effect.fn("Player.attach")(function* (
     input: PlayerAttachInput
   ): Effect.fn.Return<PlayerAttachResult, MainFailure> {
-    const current = ++generation;
+    const current = advanceGeneration();
     if (!host.exists(input.filePath)) {
       return yield* carry("attach", new Error(`Media file is missing: ${input.filePath}`));
     }
@@ -87,7 +90,7 @@ export const layer = (host: PlayerHostPort) => {
       );
       return yield* Effect.failCause(prepared.cause);
     }
-    if (current !== generation) return yield* decodeResult({ playablePath: prepared.value.playablePath });
+    if (current !== currentGeneration()) return yield* decodeResult({ playablePath: prepared.value.playablePath });
     host.logInfo("Prepared in-page media:", prepared.value.mode, prepared.value.playablePath);
     return yield* decodeResult({ playablePath: prepared.value.playablePath });
   });
@@ -96,7 +99,7 @@ export const layer = (host: PlayerHostPort) => {
       attach,
       detach: Effect.sync(detachGeneration),
       dispose: Effect.sync(() => {
-        generation += 1;
+        advanceGeneration();
       }),
       syncIconMenu: Effect.fn("Player.syncIconMenu")(function* (
         state: AppIconMenuState

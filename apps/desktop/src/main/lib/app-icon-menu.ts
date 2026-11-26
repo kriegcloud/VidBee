@@ -112,12 +112,17 @@ const ensureMainWindow = async (): Promise<BrowserWindow | null> => {
 /**
  * Ask the renderer to run a playback command from the dock or tray menu.
  */
+const rpcPlayerObservers: Array<(recipient: number, command: AppIconMenuCommand) => void> = []
+
 const sendIconMenuCommand = (command: AppIconMenuCommand): void => {
   const mainWindow = findMainWindow()
   if (!mainWindow) {
     return
   }
   mainWindow.webContents.send(APP_ICON_MENU_COMMAND_CHANNEL, command)
+  for (const receivePlayerCommand of rpcPlayerObservers.slice()) {
+    receivePlayerCommand(mainWindow.webContents.id, command)
+  }
 }
 
 /**
@@ -208,4 +213,17 @@ export function setAppIconMenuState(nextState: AppIconMenuState): void {
 
 if (app.isReady()) {
   refreshAppIconMenus()
+}
+
+/** Borrows live commands at the existing recipient send point; no replay. */
+export const listenPlayerRpcCommands = (
+  receive: (recipient: number, command: AppIconMenuCommand) => void
+): (() => void) => {
+  rpcPlayerObservers.push(receive)
+  return () => {
+    const position = rpcPlayerObservers.indexOf(receive)
+    if (position >= 0) {
+      rpcPlayerObservers.splice(position, 1)
+    }
+  }
 }

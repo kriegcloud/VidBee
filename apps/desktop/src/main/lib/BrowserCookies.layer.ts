@@ -30,22 +30,16 @@ const attempt =
 const validationOf = (result: { readonly reason?: string; readonly valid: boolean }) =>
   result.reason === undefined ? Validation.make({ valid: result.valid }) : Validation.make(result);
 
-/**
- * Browser cookie owner. Profile reads come from the injected file driver, and extension health comes from the shared cookie bridge.
- *
- * **Example** (Build the browser cookie layer)
- *
- * ```ts
- * import { browserCookiesLayer } from "./BrowserCookies.layer.js"
- * browserCookiesLayer.name // => "browserCookiesLayer"
- * ```
- *
- * @category layers
- * @since 0.0.0
- */
-export const browserCookiesLayer = (files: BrowserCookieFiles) => {
+const fromOwners = <R>(
+  files: BrowserCookieFiles,
+  connection: Effect.Effect<
+    Pick<ExtensionCookies["Service"], "connection" | "setOrder" | "remove" | "health">,
+    never,
+    R
+  >
+) => {
   const make = Effect.fn("BrowserCookies.layer")(function* () {
-    const extension = yield* ExtensionCookies;
+    const extension = yield* connection;
     const inspect = Effect.fn("BrowserCookies.inspectCookieHealth")(function* (input: {
       readonly browser: string;
       readonly cookiesPath: string;
@@ -77,6 +71,36 @@ export const browserCookiesLayer = (files: BrowserCookieFiles) => {
   });
   return Layer.effect(BrowserCookies, make());
 };
+
+/**
+ * Browser cookie owner. Profile reads come from the injected file driver, and extension health comes from the shared cookie bridge.
+ *
+ * **Example** (Build the browser cookie layer)
+ *
+ * ```ts
+ * import { browserCookiesLayer } from "./BrowserCookies.layer.js"
+ * browserCookiesLayer.name // => "browserCookiesLayer"
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+export const browserCookiesLayer = (files: BrowserCookieFiles) => fromOwners(files, ExtensionCookies);
+
+/**
+ * Borrows the existing extension connection owner without allocating a session table.
+ * **Example** (Read the borrowed-owner constructor)
+ * ```ts
+ * import { browserCookiesOwnersLayer } from "./BrowserCookies.layer.js";
+ * void browserCookiesOwnersLayer;
+ * ```
+ * @category layers
+ * @since 0.0.0
+ */
+export const browserCookiesOwnersLayer = (options: {
+  readonly files: BrowserCookieFiles;
+  readonly connection: Pick<ExtensionCookies["Service"], "connection" | "setOrder" | "remove" | "health">;
+}) => fromOwners(options.files, Effect.succeed(options.connection));
 
 /**
  * Empty profile paths remain successful strings. This alias keeps the health result visible to callers.

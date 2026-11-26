@@ -406,7 +406,8 @@ const inspectCookiesFileHealthData = (files: BrowserCookieFiles, cookiesPath: st
   if (head.length >= 16 && magic === "SQLite format 3") return fileHealth(resolvedPath, "invalid-format");
   if (head.includes(0)) return fileHealth(resolvedPath, "invalid-format");
   const text = files.readText(resolvedPath);
-  if (text === undefined || !looksLikeNetscapeCookies(text)) return fileHealth(resolvedPath, "invalid-format");
+  if (text === undefined) return fileHealth(resolvedPath, "missing-file");
+  if (!looksLikeNetscapeCookies(text)) return fileHealth(resolvedPath, "invalid-format");
   return inspectNetscapeCookies(text, files.now(), resolvedPath);
 };
 
