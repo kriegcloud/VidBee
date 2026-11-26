@@ -82,6 +82,7 @@ test('compatibility attachment survives dispose like legacy queue singleton', as
     }),
     Layer.succeed(DesktopQueueLifecycle, { stopAutoTranscription: Effect.void }),
     Layer.succeed(DesktopQueueProfiles, {
+      rawStops: { instagram: () => undefined, onlyFans: () => undefined, fansly: () => undefined },
       onlyFans: Effect.sync(() => ({ stop: Effect.void })),
       fansly: Effect.sync(() => ({ stop: Effect.void })),
       instagram: Effect.sync(() =>
@@ -181,6 +182,7 @@ test('compatibility attachment shares one queue and stable api', async () => {
     }),
     Layer.succeed(DesktopQueueLifecycle, { stopAutoTranscription: Effect.void }),
     Layer.succeed(DesktopQueueProfiles, {
+      rawStops: { instagram: () => undefined, onlyFans: () => undefined, fansly: () => undefined },
       onlyFans: Effect.sync(() => ({ stop: Effect.void })),
       fansly: Effect.sync(() => ({ stop: Effect.void })),
       instagram: Effect.sync(() =>

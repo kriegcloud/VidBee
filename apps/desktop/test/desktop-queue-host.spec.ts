@@ -292,6 +292,7 @@ const harness = Effect.fn("DesktopQueueHost.harness")(function* (
       }),
     }),
     Layer.succeed(DesktopQueueProfiles, {
+      rawStops: { instagram: () => undefined, onlyFans: () => undefined, fansly: () => undefined },
       onlyFans: Effect.sync(() => {
         trace.push(["profile-construct"]);
         return {

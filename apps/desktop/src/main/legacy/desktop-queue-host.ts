@@ -85,6 +85,11 @@ export const makeDesktopQueueHost = <
     ...composition.objects,
     admission: composition.admission.state,
     profiles: {
+      rawStops: {
+        instagram: () => instagram?.value,
+        onlyFans: () => onlyFans,
+        fansly: () => fansly
+      },
       onlyFans: profile(() => {
         const original = getOnlyFans()
         return { stop: stop(() => original.stop()) }
@@ -111,12 +116,6 @@ export const makeDesktopQueueHost = <
   return {
     ...owner,
     sourceAdmission: composition.admission,
-    // Optional chaining still awaits undefined: each old stop has its own suspension.
-    stopDesktopInstagramProfileMappings: async (): Promise<void> => {
-      await instagram?.value.stop()
-      await onlyFans?.stop()
-      await fansly?.stop()
-    },
     getDesktopOnlyFansProfiles: () => {
       owner.getDesktopOnlyFansProfiles()
       return getOnlyFans()

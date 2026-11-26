@@ -456,6 +456,19 @@ export class DesktopQueueLifecycle extends Context.Service<
 >()($I`DesktopQueueLifecycle`) {}
 
 /**
+ * Raw optional manager getters for JavaScript's compatibility await boundary.
+ * The getter never acquires an absent owner; stop is called with its manager receiver.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export interface RawProfileStops {
+  readonly fansly: () => { stop(): unknown } | undefined;
+  readonly instagram: () => { stop(): unknown } | undefined;
+  readonly onlyFans: () => { stop(): unknown } | undefined;
+}
+
+/**
  * Profile owners. Acquisition constructs OnlyFans and then Fansly. Instagram stays lazy.
  *
  * **Example** (Read the profile port)
@@ -471,6 +484,7 @@ export class DesktopQueueLifecycle extends Context.Service<
 export class DesktopQueueProfiles extends Context.Service<
   DesktopQueueProfiles,
   {
+    readonly rawStops: RawProfileStops;
     readonly onlyFans: Effect.Effect<DedicatedProfileOwner, MainFailure>;
     readonly fansly: Effect.Effect<DedicatedProfileOwner, MainFailure>;
     readonly instagram: Effect.Effect<InstagramProfileInspector["Service"], MainFailure>;

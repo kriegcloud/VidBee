@@ -325,8 +325,12 @@ export const makeQueueHost = <E>(
       runtime === undefined ? false : sync(DesktopQueueHost.use((host) => host.persistent)),
     getDesktopTaskQueueDbPath: () =>
       runtime === undefined ? null : sync(DesktopQueueHost.use((host) => host.dbPath)),
-    stopDesktopInstagramProfileMappings: () =>
-      promise(DesktopQueueHost.use((host) => host.stopProfileMappings)),
+    stopDesktopInstagramProfileMappings: async (): Promise<void> => {
+      const raw = sync(DesktopQueueHost.use((host) => Effect.succeed(host.rawProfileStops)))
+      await raw.instagram()?.stop()
+      await raw.onlyFans()?.stop()
+      await raw.fansly()?.stop()
+    },
     dispose: async () => {
       if (runtime === undefined || disposed) {
         return

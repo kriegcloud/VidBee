@@ -39,6 +39,7 @@ import type { DedicatedSession } from "../src/main/lib/DedicatedSession.service.
 import type { DesktopExport } from "../src/main/lib/DesktopExport.service.js";
 import type { DesktopMetadata } from "../src/main/lib/DesktopMetadata.service.js";
 import type { DesktopPowerSave } from "../src/main/lib/DesktopPowerSave.service.js";
+import type { RawProfileStops } from "../src/main/lib/DesktopQueueHost.model.js";
 import type { DedicatedProfileOwner, DesktopQueueHost } from "../src/main/lib/DesktopQueueHost.service.js";
 import type { DownloadProjection } from "../src/main/lib/DownloadProjection.service.js";
 import type { Downloads } from "../src/main/lib/Downloads.service.js";
@@ -189,16 +190,19 @@ type ReturnsBoolean<T> = T extends (...args: never[]) => infer R
     : never
   : never;
 type PublicFailureExcluded<T> = [DownloadsFailure] extends [EffectErrorOf<T>] ? never : true;
-type Expectation<K extends string, M> = And<
-  K extends "registerRaw"
-    ? ReturnsUnsubscribe<M>
-    : K extends "isAppWindow" | "isShareCaptureWindow"
-      ? ReturnsBoolean<M>
-      : K extends "persistent" | "dbPath"
-        ? ExactError<M, never>
-        : ExactError<M, MainFailure>,
-  And<NoDeliveryToken<M>, PublicFailureExcluded<M>>
->;
+type RawStopsContract<M> = [M] extends [RawProfileStops] ? ([RawProfileStops] extends [M] ? true : never) : never;
+type Expectation<K extends string, M> = K extends "rawProfileStops"
+  ? RawStopsContract<M>
+  : And<
+      K extends "registerRaw"
+        ? ReturnsUnsubscribe<M>
+        : K extends "isAppWindow" | "isShareCaptureWindow"
+          ? ReturnsBoolean<M>
+          : K extends "persistent" | "dbPath"
+            ? ExactError<M, never>
+            : ExactError<M, MainFailure>,
+      And<NoDeliveryToken<M>, PublicFailureExcluded<M>>
+    >;
 type SignalParam<T, I extends number, Required extends boolean> = T extends (...args: infer P) => unknown
   ? `${I}` extends keyof P
     ? AbortSignal extends NonNullable<P[`${I}` & keyof P]>
@@ -331,6 +335,7 @@ const queueChannels = channels<DesktopQueueHost["Service"]>()({
   persistent: true,
   dbPath: true,
   applyConcurrency: true,
+  rawProfileStops: true,
   stopProfileMappings: true,
   dispose: true,
 });

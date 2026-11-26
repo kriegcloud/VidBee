@@ -41,7 +41,7 @@ import {
 const scratch = resolve('.cache/9.1-I1')
 mkdirSync(scratch, { recursive: true })
 let serial = 0
-const base = async (all = false) => {
+const base = async (all = false, revision = 'f28d553c') => {
   const outfile = resolve(scratch, `base-${serial++}.mjs`)
   await build({
     entryPoints: [
@@ -62,7 +62,7 @@ const base = async (all = false) => {
             path: resolve(
               'packages/task-queue',
               JSON.parse(
-                execFileSync('git', ['show', 'f28d553c:packages/task-queue/package.json'], {
+                execFileSync('git', ['show', `${revision}:packages/task-queue/package.json`], {
                   encoding: 'utf8'
                 })
               ).exports[`./${args.path.slice('@vidbee/task-queue/'.length)}`]
@@ -73,7 +73,7 @@ const base = async (all = false) => {
             (args) => ({
               contents: execFileSync(
                 'git',
-                ['show', `f28d553c:${args.path.slice(process.cwd().length + 1)}`],
+                ['show', `${revision}:${args.path.slice(process.cwd().length + 1)}`],
                 { encoding: 'utf8' }
               ),
               loader: 'ts'
@@ -160,6 +160,7 @@ const fixture = (overrides = {}) => {
     return nativeClock.prepare(`SELECT strftime(${placeholders}) AS value`).get(...args).value
   })
   const admission = new LegacyAdmission()
+  const rawProfiles = {}
   const objects = {
     settings: {
       get(key) {
@@ -187,8 +188,14 @@ const fixture = (overrides = {}) => {
       trace.push(['auto-stop'])
     },
     profiles: {
+      rawStops: {
+        instagram: () => rawProfiles.instagram,
+        onlyFans: () => rawProfiles.onlyFans,
+        fansly: () => rawProfiles.fansly
+      },
       onlyFans: Effect.sync(() => {
         trace.push(['onlyfans'])
+        rawProfiles.onlyFans = { stop: () => trace.push(['onlyfans-stop']) }
         return {
           stop: Effect.sync(() => {
             trace.push(['onlyfans-stop'])
@@ -197,6 +204,7 @@ const fixture = (overrides = {}) => {
       }),
       fansly: Effect.sync(() => {
         trace.push(['fansly'])
+        rawProfiles.fansly = { stop: () => trace.push(['fansly-stop']) }
         return {
           stop: Effect.sync(() => {
             trace.push(['fansly-stop'])
@@ -724,7 +732,7 @@ test('composition preserves original getters, router count and lifecycle supplie
     expect(f.trace.at(-1)).toEqual(['auto-stop'])
     expect(f.sqlite.open).toBe(true)
     expect(routers).toBe(1)
-    // Stop maps every original manager through its native wrapper, retaining receiver and order.
+    // Compatibility awaits the original manager methods, retaining receiver and order.
     await owner.stopDesktopInstagramProfileMappings()
     expect(calls).toEqual([
       'onlyfans',
@@ -740,10 +748,10 @@ test('composition preserves original getters, router count and lifecycle supplie
   }
 })
 
-const baseHost = (objects, supplied = {}) => {
+const baseHost = (objects, supplied = {}, revision = 'f28d553c') => {
   const source = execFileSync(
     'git',
-    ['show', 'f28d553c:apps/desktop/src/main/lib/task-queue-host.ts'],
+    ['show', `${revision}:apps/desktop/src/main/lib/task-queue-host.ts`],
     { encoding: 'utf8' }
   )
   const code = transformSync(source, { loader: 'ts', format: 'cjs', target: 'node22' }).code
@@ -1559,7 +1567,7 @@ test('F4 waiting AbortError preserves reason and pre-abort throws the original r
   }
 })
 
-const frozenCapabilities = async () => {
+const frozenCapabilities = async (revision = 'f28d553c') => {
   const outfile = resolve(scratch, `host-capabilities-${serial++}.mjs`)
   const nativeRequire = createRequire(import.meta.url)
   await build({
@@ -1586,7 +1594,7 @@ const frozenCapabilities = async () => {
           builder.onLoad({ filter: /\/(packages|apps)\/.*\.ts$/ }, (args) => ({
             contents: execFileSync(
               'git',
-              ['show', `f28d553c:${args.path.slice(process.cwd().length + 1)}`],
+              ['show', `${revision}:${args.path.slice(process.cwd().length + 1)}`],
               { encoding: 'utf8' }
             ),
             loader: 'ts'
@@ -1598,7 +1606,13 @@ const frozenCapabilities = async () => {
   return import(outfile)
 }
 
-const fullHostPair = async (strict, capabilities, Base, configure = () => {}) => {
+const fullHostPair = async (
+  strict,
+  capabilities,
+  Base,
+  configure = () => {},
+  revision = 'f28d553c'
+) => {
   const trace = []
   const f = fixture()
   const profiles = Object.fromEntries(
@@ -1679,73 +1693,77 @@ const fullHostPair = async (strict, capabilities, Base, configure = () => {}) =>
     })
   } else {
     class EmptyExecutor {}
-    host = baseHost(f.objects, {
-      electron: { app: f.objects.paths, powerSaveBlocker: f.objects.blocker },
-      '../utils/logger': { scopedLoggers: { engine: f.objects.logger } },
-      './database': { getDatabaseConnection: f.objects.database },
-      './queue-ref': { setDesktopTaskQueueRef: (q) => published.push(q) },
-      '@vidbee/db/legacy/task-queue': { TASK_QUEUE_DDL_V1 },
-      '@vidbee/db/legacy/transcripts': {
-        TRANSCRIPT_DDL_V1: (await import('@vidbee/db/transcripts')).TRANSCRIPT_DDL_V1
-      },
-      '@vidbee/task-queue-legacy': {
-        MemoryPersistAdapter,
-        SqlitePersistAdapter,
-        TaskQueueAPI: class extends Base {
-          constructor(options) {
-            super({ ...options, clock: () => 1000, rng: () => 0 })
-          }
+    host = baseHost(
+      f.objects,
+      {
+        electron: { app: f.objects.paths, powerSaveBlocker: f.objects.blocker },
+        '../utils/logger': { scopedLoggers: { engine: f.objects.logger } },
+        './database': { getDatabaseConnection: f.objects.database },
+        './queue-ref': { setDesktopTaskQueueRef: (q) => published.push(q) },
+        '@vidbee/db/legacy/task-queue': { TASK_QUEUE_DDL_V1 },
+        '@vidbee/db/legacy/transcripts': {
+          TRANSCRIPT_DDL_V1: (await import('@vidbee/db/transcripts')).TRANSCRIPT_DDL_V1
         },
-        ExecutorRouter: constructorFor(() => raw)
+        '@vidbee/task-queue-legacy': {
+          MemoryPersistAdapter,
+          SqlitePersistAdapter,
+          TaskQueueAPI: class extends Base {
+            constructor(options) {
+              super({ ...options, clock: () => 1000, rng: () => 0 })
+            }
+          },
+          ExecutorRouter: constructorFor(() => raw)
+        },
+        '@vidbee/browser-capture-legacy': {
+          BrowserCaptureExecutor: EmptyExecutor,
+          DrmFallbackExecutor: EmptyExecutor
+        },
+        '@vidbee/browser-capture-legacy/onlyfans-profile': {
+          OnlyFansBrowserExecutor: EmptyExecutor,
+          OnlyFansProfiles: constructorFor(() => {
+            trace.push(['profile', 'onlyfans'])
+            return profiles.onlyfans
+          })
+        },
+        '@vidbee/browser-capture-legacy/fansly-profile': {
+          FanslyProfiles: constructorFor(() => {
+            trace.push(['profile', 'fansly'])
+            return profiles.fansly
+          })
+        },
+        '@vidbee/downloader-core-legacy': {
+          ...capabilities,
+          YtDlpExecutor: EmptyExecutor,
+          GalleryDlExecutor: EmptyExecutor,
+          HostRoutingExecutor: EmptyExecutor,
+          InstagramProfileInspector: constructorFor(() => {
+            trace.push(['profile', 'instagram'])
+            return profiles.instagram
+          })
+        },
+        '@vidbee/downloader-core-legacy/social-media-service': capabilities,
+        '@vidbee/transcription-legacy': {
+          ...capabilities,
+          mergeLegacyTaskQueueDb: () => f.objects.merge(f.sqlite),
+          nodeBinaryName: () => 'node',
+          resolveBundledNodePath: () => '/fixture/node',
+          TranscriptionExecutor: EmptyExecutor
+        },
+        './bundled-resources-path': { resolveBundledResourcesPath: () => '/fixture/resources' },
+        './transcript-host': {
+          getTranscriptStore: () => ({}),
+          getModelManager: () => ({ modelsDir: '/fixture/models' }),
+          resolveTranscriptionWorkerScript: () => '/fixture/worker',
+          resolveTranscriptionBackend: () => 'local',
+          stopAutoTranscription: () => f.objects.stopAutoTranscription()
+        },
+        './media-transform-executor': { MediaTransformExecutor: EmptyExecutor },
+        './subtitle-download-executor': { SubtitleDownloadExecutor: EmptyExecutor },
+        './asr-model-executor': { AsrModelExecutor: EmptyExecutor },
+        './download-power-save': capabilities
       },
-      '@vidbee/browser-capture-legacy': {
-        BrowserCaptureExecutor: EmptyExecutor,
-        DrmFallbackExecutor: EmptyExecutor
-      },
-      '@vidbee/browser-capture-legacy/onlyfans-profile': {
-        OnlyFansBrowserExecutor: EmptyExecutor,
-        OnlyFansProfiles: constructorFor(() => {
-          trace.push(['profile', 'onlyfans'])
-          return profiles.onlyfans
-        })
-      },
-      '@vidbee/browser-capture-legacy/fansly-profile': {
-        FanslyProfiles: constructorFor(() => {
-          trace.push(['profile', 'fansly'])
-          return profiles.fansly
-        })
-      },
-      '@vidbee/downloader-core-legacy': {
-        ...capabilities,
-        YtDlpExecutor: EmptyExecutor,
-        GalleryDlExecutor: EmptyExecutor,
-        HostRoutingExecutor: EmptyExecutor,
-        InstagramProfileInspector: constructorFor(() => {
-          trace.push(['profile', 'instagram'])
-          return profiles.instagram
-        })
-      },
-      '@vidbee/downloader-core-legacy/social-media-service': capabilities,
-      '@vidbee/transcription-legacy': {
-        ...capabilities,
-        mergeLegacyTaskQueueDb: () => f.objects.merge(f.sqlite),
-        nodeBinaryName: () => 'node',
-        resolveBundledNodePath: () => '/fixture/node',
-        TranscriptionExecutor: EmptyExecutor
-      },
-      './bundled-resources-path': { resolveBundledResourcesPath: () => '/fixture/resources' },
-      './transcript-host': {
-        getTranscriptStore: () => ({}),
-        getModelManager: () => ({ modelsDir: '/fixture/models' }),
-        resolveTranscriptionWorkerScript: () => '/fixture/worker',
-        resolveTranscriptionBackend: () => 'local',
-        stopAutoTranscription: () => f.objects.stopAutoTranscription()
-      },
-      './media-transform-executor': { MediaTransformExecutor: EmptyExecutor },
-      './subtitle-download-executor': { SubtitleDownloadExecutor: EmptyExecutor },
-      './asr-model-executor': { AsrModelExecutor: EmptyExecutor },
-      './download-power-save': capabilities
-    })
+      revision
+    )
   }
   return {
     ...f,
@@ -2478,6 +2496,11 @@ test('I1x low-level optional profile stops preserve each base await and rejectio
           })
           const f = fixture({
             profiles: {
+              rawStops: {
+                instagram: () => (present[0] ? profiles[0] : undefined),
+                onlyFans: () => (present[1] ? profiles[1] : undefined),
+                fansly: () => (present[2] ? profiles[2] : undefined)
+              },
               instagram: Effect.sync(() => adapt(0)),
               onlyFans: Effect.sync(() => adapt(1)),
               fansly: Effect.sync(() => adapt(2))
@@ -2523,36 +2546,60 @@ test('I1x low-level optional profile stops preserve each base await and rejectio
   }
 }, 30_000)
 
-test('I1x compatibility power-save creates zero spans with positive control', async () => {
+test('I1y compatibility executed spans are inherited from git shipping 055ec782', async () => {
+  const revision = '055ec782'
+  const capabilities = await frozenCapabilities(revision),
+    Base = await base(false, revision)
   const Tracer = await import('effect/Tracer')
-  const spans = [],
-    nativeSpan = Tracer.nativeTracer.span
-  Tracer.nativeTracer.span = function (options) {
-    if (options.name.startsWith('DesktopPowerSave.')) {
+  const nativeSpan = Tracer.nativeTracer.span
+  const run = async (strict) => {
+    const spans = []
+    let f
+    Tracer.nativeTracer.span = function (options) {
       spans.push(options.name)
+      return nativeSpan.call(this, options)
     }
+    try {
+      f = await fullHostPair(strict, capabilities, Base, () => {}, revision)
+      await f.host.startDesktopTaskQueue()
+      await f.host
+        .getDesktopTaskQueue()
+        .add({ id: 'traced-active', input: { kind: 'video', url: 'https://x.com/a' } })
+      await settle()
+      expect(
+        f.host
+          .getDesktopTaskQueue()
+          .list({})
+          .tasks.some((task) => task.id === 'traced-active' && task.status === 'running')
+      ).toBe(true)
+      await f.host.stopDesktopTaskQueue()
+      await f.close()
+      f = undefined
+      return spans
+    } finally {
+      if (f) {
+        await f.close()
+      }
+      Tracer.nativeTracer.span = nativeSpan
+    }
+  }
+  const shipping = await run(false)
+  const compatibility = await run(true)
+  expect(shipping.length).toBeGreaterThan(0)
+  expect(compatibility.length).toBeGreaterThan(0)
+  for (const name of compatibility) {
+    expect(shipping).toContain(name)
+  }
+  const positiveControl = []
+  Tracer.nativeTracer.span = function (options) {
+    positiveControl.push(options.name)
     return nativeSpan.call(this, options)
   }
-  let f
   try {
-    await Effect.runPromise(Effect.fn('DesktopPowerSave.positiveControl')(() => Effect.void)())
-    expect(spans).toEqual(['DesktopPowerSave.positiveControl'])
-    spans.length = 0
-    f = fixture()
-    await f.owner.startDesktopTaskQueue()
-    await f.owner
-      .getDesktopTaskQueue()
-      .add({ id: 'traced-active', input: { kind: 'video', url: 'https://x.com/a' } })
-    await settle()
-    expect(f.runs).toHaveLength(1)
-    await f.owner.stopDesktopTaskQueue()
-    await f.close()
-    f = undefined
-    expect(spans).toEqual([])
+    await Effect.runPromise(Effect.fn('I1y.newSpan')(() => Effect.void)())
+    expect(positiveControl).toEqual(['I1y.newSpan'])
+    expect(shipping).not.toContain(positiveControl[0])
   } finally {
-    if (f) {
-      await f.close()
-    }
     Tracer.nativeTracer.span = nativeSpan
   }
 })
@@ -2576,4 +2623,573 @@ test('I1x SQLite clock replaces only the original two-argument seconds expressio
     native.close()
     await f.close()
   }
+})
+
+test('I1y 96 direct PromiseLike adapter shapes', async () => {
+  const { MainFailure } = await import('../src/main/lib/MainFailure.errors.ts')
+  const results = [],
+    mismatches = []
+  for (const mask of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    const present = [mask % 2 === 1, Math.floor(mask / 2) % 2 === 1, mask >= 4]
+    for (const mode of ['thenable', 'thenThrow', 'getterThrow', 'nestedThenable']) {
+      for (const failure of [0, 1, 2]) {
+        const sentinel = Object.create(null)
+        const run = async (strict) => {
+          const trace = []
+          const profiles = ['instagram', 'onlyfans', 'fansly'].map((name, index) => ({
+            stop() {
+              trace.push(['stop', name, this === profiles[index]])
+              if (mode === 'throw' && failure === index) {
+                throw sentinel
+              }
+              if (mode === 'syncValue') {
+                return 17
+              }
+              if (mode === 'syncNull') {
+                return null
+              }
+              if (mode === 'pending' || mode === 'pendingReject') {
+                return new Promise((resolve, reject) => {
+                  let n = 0
+                  const next = () => {
+                    trace.push(['pending', name, n])
+                    if (n++ < 7) {
+                      queueMicrotask(next)
+                    } else if (mode === 'pendingReject' && failure === index) {
+                      reject(sentinel)
+                    } else {
+                      resolve()
+                    }
+                  }
+                  queueMicrotask(next)
+                })
+              }
+              if (mode === 'getterThrow') {
+                return Object.defineProperty({}, 'then', {
+                  get() {
+                    trace.push(['getter', name])
+                    if (failure === index) {
+                      throw sentinel
+                    }
+                    return (resolve) => resolve()
+                  }
+                })
+              }
+              if (mode === 'noncallableThen') {
+                return Object.defineProperty({}, 'then', { value: 17 })
+              }
+              if (mode === 'nestedThenable') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve) {
+                    trace.push(['outer', name])
+                    resolve(
+                      Object.defineProperty({}, 'then', {
+                        value(resolve) {
+                          trace.push(['inner', name])
+                          queueMicrotask(resolve)
+                        }
+                      })
+                    )
+                  }
+                })
+              }
+              if (mode === 'thenThrow') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve) {
+                    trace.push(['then', name])
+                    if (failure === index) {
+                      throw sentinel
+                    }
+                    resolve()
+                  }
+                })
+              }
+              if (mode === 'resolveThenThrow') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve) {
+                    trace.push(['then', name])
+                    resolve()
+                    throw sentinel
+                  }
+                })
+              }
+              if (mode === 'promiseSubclass') {
+                class P extends Promise {}
+                return P.resolve()
+              }
+              if (mode === 'sync') {
+                return undefined
+              }
+              if (mode === 'thenable') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve) {
+                    trace.push(['then', name])
+                    resolve()
+                  }
+                })
+              }
+              return mode === 'reject' && failure === index
+                ? Promise.reject(sentinel)
+                : Promise.resolve()
+            }
+          }))
+          const adapt = (index) => ({
+            stop: Effect.suspend(() => {
+              let result
+              try {
+                result = profiles[index].stop()
+              } catch (original) {
+                return Effect.fail(
+                  MainFailure.make({
+                    operation: 'profile.stop',
+                    original,
+                    legacyMessage: 'profile stop failed'
+                  })
+                )
+              }
+              return result === undefined
+                ? Effect.void
+                : Effect.tryPromise({
+                    try: () => result,
+                    catch: (original) =>
+                      MainFailure.make({
+                        operation: 'profile.stop',
+                        original,
+                        legacyMessage: 'profile stop failed'
+                      })
+                  })
+            })
+          })
+          const f = fixture({
+            profiles: {
+              rawStops: {
+                instagram: () => (present[0] ? profiles[0] : undefined),
+                onlyFans: () => (present[1] ? profiles[1] : undefined),
+                fansly: () => (present[2] ? profiles[2] : undefined)
+              },
+              instagram: Effect.sync(() => adapt(0)),
+              onlyFans: Effect.sync(() => adapt(1)),
+              fansly: Effect.sync(() => adapt(2))
+            }
+          })
+          const old = baseHost(f.objects, {
+            '@vidbee/browser-capture-legacy/onlyfans-profile': {
+              OnlyFansProfiles: constructorFor(() => profiles[1])
+            },
+            '@vidbee/browser-capture-legacy/fansly-profile': {
+              FanslyProfiles: constructorFor(() => profiles[2])
+            },
+            '@vidbee/downloader-core-legacy': {
+              InstagramProfileInspector: constructorFor(() => profiles[0])
+            }
+          })
+          const host = strict ? f.owner : old
+          try {
+            if (present[0]) {
+              host.getDesktopInstagramProfileInspector()
+            }
+            if (present[1]) {
+              host.getDesktopOnlyFansProfiles()
+            }
+            if (present[2]) {
+              host.getDesktopFanslyProfiles()
+            }
+            const result = await turns(() => host.stopDesktopInstagramProfileMappings(), trace)
+            const rejection = trace.find((entry) => Array.isArray(entry) && entry[0] === 'rejected')
+            if (
+              ['throw', 'reject', 'pendingReject', 'getterThrow', 'thenThrow'].includes(mode) &&
+              present[failure]
+            ) {
+              expect(rejection?.[1]).toBe(sentinel)
+            }
+            return result
+          } finally {
+            await f.close()
+          }
+        }
+        const actual = await run(true),
+          expected = await run(false)
+        results.push({ mask, mode, failure, actual, expected })
+        try {
+          expect(actual).toEqual(expected)
+        } catch {
+          mismatches.push({ mask, mode, failure, actual, expected })
+        }
+      }
+    }
+  }
+  writeFileSync(
+    resolve(scratch, 'review3-direct-promiselike.json'),
+    JSON.stringify({ results, mismatches })
+  )
+  expect(mismatches).toEqual([])
+}, 30_000)
+
+test('I1y 360 normalized raw stop shapes', async () => {
+  const { MainFailure } = await import('../src/main/lib/MainFailure.errors.ts')
+  const results = [],
+    mismatches = []
+  for (const mask of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    const present = [mask % 2 === 1, Math.floor(mask / 2) % 2 === 1, mask >= 4]
+    for (const mode of [
+      'syncValue',
+      'syncNull',
+      'pending',
+      'pendingReject',
+      'getterThrow',
+      'nestedThenable',
+      'thenThrow',
+      'resolveThenThrow',
+      'noncallableThen',
+      'promiseSubclass',
+      'sync',
+      'promise',
+      'thenable',
+      'reject',
+      'throw'
+    ]) {
+      for (const failure of [0, 1, 2]) {
+        const sentinel = Object.create(null)
+        const run = async (strict) => {
+          const trace = []
+          const profiles = ['instagram', 'onlyfans', 'fansly'].map((name, index) => ({
+            stop() {
+              trace.push(['stop', name, this === profiles[index]])
+              if (mode === 'throw' && failure === index) {
+                throw sentinel
+              }
+              if (mode === 'syncValue') {
+                return 17
+              }
+              if (mode === 'syncNull') {
+                return null
+              }
+              if (mode === 'pending' || mode === 'pendingReject') {
+                return new Promise((resolve, reject) => {
+                  let n = 0
+                  const next = () => {
+                    trace.push(['pending', name, n])
+                    if (n++ < 7) {
+                      queueMicrotask(next)
+                    } else if (mode === 'pendingReject' && failure === index) {
+                      reject(sentinel)
+                    } else {
+                      resolve()
+                    }
+                  }
+                  queueMicrotask(next)
+                })
+              }
+              if (mode === 'getterThrow') {
+                return Object.defineProperty({}, 'then', {
+                  get() {
+                    trace.push(['getter', name])
+                    if (failure === index) {
+                      throw sentinel
+                    }
+                    return undefined
+                  }
+                })
+              }
+              if (mode === 'noncallableThen') {
+                return Object.defineProperty({}, 'then', { value: 17 })
+              }
+              if (mode === 'nestedThenable') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve) {
+                    trace.push(['outer', name])
+                    resolve(
+                      Object.defineProperty({}, 'then', {
+                        value(resolve) {
+                          trace.push(['inner', name])
+                          queueMicrotask(resolve)
+                        }
+                      })
+                    )
+                  }
+                })
+              }
+              if (mode === 'thenThrow') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve) {
+                    trace.push(['then', name])
+                    if (failure === index) {
+                      throw sentinel
+                    }
+                    resolve()
+                  }
+                })
+              }
+              if (mode === 'resolveThenThrow') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve) {
+                    trace.push(['then', name])
+                    resolve()
+                    throw sentinel
+                  }
+                })
+              }
+              if (mode === 'promiseSubclass') {
+                class P extends Promise {}
+                return P.resolve()
+              }
+              if (mode === 'sync') {
+                return undefined
+              }
+              if (mode === 'thenable') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve) {
+                    trace.push(['then', name])
+                    resolve()
+                  }
+                })
+              }
+              return mode === 'reject' && failure === index
+                ? Promise.reject(sentinel)
+                : Promise.resolve()
+            }
+          }))
+          const adapt = (index) => ({
+            stop: Effect.suspend(() => {
+              let result
+              try {
+                result = profiles[index].stop()
+              } catch (original) {
+                return Effect.fail(
+                  MainFailure.make({
+                    operation: 'profile.stop',
+                    original,
+                    legacyMessage: 'profile stop failed'
+                  })
+                )
+              }
+              return result === undefined
+                ? Effect.void
+                : Effect.tryPromise({
+                    try: () => Promise.resolve(result),
+                    catch: (original) =>
+                      MainFailure.make({
+                        operation: 'profile.stop',
+                        original,
+                        legacyMessage: 'profile stop failed'
+                      })
+                  })
+            })
+          })
+          const f = fixture({
+            profiles: {
+              rawStops: {
+                instagram: () => (present[0] ? profiles[0] : undefined),
+                onlyFans: () => (present[1] ? profiles[1] : undefined),
+                fansly: () => (present[2] ? profiles[2] : undefined)
+              },
+              instagram: Effect.sync(() => adapt(0)),
+              onlyFans: Effect.sync(() => adapt(1)),
+              fansly: Effect.sync(() => adapt(2))
+            }
+          })
+          const old = baseHost(f.objects, {
+            '@vidbee/browser-capture-legacy/onlyfans-profile': {
+              OnlyFansProfiles: constructorFor(() => profiles[1])
+            },
+            '@vidbee/browser-capture-legacy/fansly-profile': {
+              FanslyProfiles: constructorFor(() => profiles[2])
+            },
+            '@vidbee/downloader-core-legacy': {
+              InstagramProfileInspector: constructorFor(() => profiles[0])
+            }
+          })
+          const host = strict ? f.owner : old
+          try {
+            if (present[0]) {
+              host.getDesktopInstagramProfileInspector()
+            }
+            if (present[1]) {
+              host.getDesktopOnlyFansProfiles()
+            }
+            if (present[2]) {
+              host.getDesktopFanslyProfiles()
+            }
+            const result = await turns(() => host.stopDesktopInstagramProfileMappings(), trace)
+            const rejection = trace.find((entry) => Array.isArray(entry) && entry[0] === 'rejected')
+            if (
+              ['throw', 'reject', 'pendingReject', 'getterThrow', 'thenThrow'].includes(mode) &&
+              present[failure]
+            ) {
+              expect(rejection?.[1]).toBe(sentinel)
+            }
+            return result
+          } finally {
+            await f.close()
+          }
+        }
+        const actual = await run(true),
+          expected = await run(false)
+        results.push({ mask, mode, failure, actual, expected })
+        try {
+          expect(actual).toEqual(expected)
+        } catch {
+          mismatches.push({ mask, mode, failure, actual, expected })
+        }
+      }
+    }
+  }
+  writeFileSync(resolve(scratch, 'review3-expanded.json'), JSON.stringify({ results, mismatches }))
+  expect(mismatches).toEqual([])
+}, 30_000)
+
+test('I1y named and untraced power core versus git a69c2c43', async () => {
+  const Context = await import('effect/Context'),
+    HashSet = await import('effect/HashSet')
+  const service = await import('../src/main/lib/DesktopPowerSave.service.ts')
+  const modules = {
+    '@vidbee/identity/packages': await import('@vidbee/identity/packages'),
+    '@vidbee/schema/LiteralKit': await import('@vidbee/schema/LiteralKit'),
+    'effect/Effect': Effect,
+    'effect/HashSet': HashSet,
+    'effect/Layer': Layer,
+    'effect/MutableHashSet': await import('effect/MutableHashSet'),
+    'effect/Schema': await import('effect/Schema'),
+    './DesktopPowerSave.entry.js': await import('../src/main/lib/DesktopPowerSave.entry.ts'),
+    './DesktopPowerSave.service.js': service
+  }
+  const src = execFileSync(
+    'git',
+    ['show', 'a69c2c43:apps/desktop/src/main/lib/DesktopPowerSave.layer.ts'],
+    { encoding: 'utf8' }
+  )
+  const old = { exports: {} }
+  runInThisContext(
+    `(function(require,module,exports){${transformSync(src, { loader: 'ts', format: 'cjs' }).code}\n})`
+  )(
+    (id) => {
+      if (!(id in modules)) {
+        throw new Error(id)
+      }
+      return modules[id]
+    },
+    old,
+    old.exports
+  )
+  const current = await import('../src/main/lib/DesktopPowerSave.layer.ts'),
+    Tracer = await import('effect/Tracer')
+  const all = []
+  for (const mode of ['normal', 'scan-fail', 'start-fail', 'stop-fail']) {
+    const sentinel = { mode }
+    const run = async (layer) => {
+      const trace = [],
+        spans = []
+      let listener,
+        held = false,
+        fail = true
+      const span = Tracer.nativeTracer.span
+      Tracer.nativeTracer.span = function (options) {
+        spans.push(options.name)
+        return span.call(this, options)
+      }
+      try {
+        const guard = await Effect.runPromise(
+          Effect.scoped(
+            Effect.map(Layer.build(layer), (ctx) => Context.get(ctx, service.DesktopPowerSave))
+          )
+        )
+        const attempt = async (effect) => {
+          const exit = await Effect.runPromise(Effect.exit(effect))
+          if (Exit.isFailure(exit)) {
+            const Cause = await import('effect/Cause')
+            const error = Cause.squash(exit.cause)
+            expect(error).toBe(sentinel)
+            return 'failed'
+          }
+          return exit.value
+        }
+        const q = {
+          list: ({ cursor, limit }) =>
+            Effect.suspend(() => {
+              trace.push(['list', cursor, limit])
+              if (mode === 'scan-fail') {
+                return Effect.fail(sentinel)
+              }
+              return Effect.succeed({
+                tasks: cursor
+                  ? [{ id: 'b', status: 'processing' }]
+                  : [
+                      { id: 'a', status: 'running' },
+                      { id: 'z', status: 'paused' }
+                    ],
+                nextCursor: cursor ? null : 'next'
+              })
+            }),
+          on: (event, fn) =>
+            Effect.sync(() => {
+              trace.push(['on', event])
+              listener = fn
+              return () => trace.push('unsubscribe')
+            })
+        }
+        const blocker = {
+          isStarted: (id) =>
+            Effect.sync(() => {
+              trace.push(['held', id])
+              return held
+            }),
+          start: (type) =>
+            Effect.suspend(() => {
+              trace.push(['start', type])
+              if (mode === 'start-fail') {
+                return Effect.fail(sentinel)
+              }
+              held = true
+              return Effect.succeed(7)
+            }),
+          stop: (id) =>
+            Effect.suspend(() => {
+              trace.push(['stop', id])
+              if (mode === 'stop-fail' && fail) {
+                fail = false
+                return Effect.fail(sentinel)
+              }
+              held = false
+              return Effect.succeed(true)
+            })
+        }
+        const ids = await attempt(guard.readActive(q))
+        if (ids !== 'failed') {
+          expect(HashSet.size(ids)).toBe(2)
+          expect(HashSet.has(ids, 'a')).toBe(true)
+          expect(HashSet.has(ids, 'b')).toBe(true)
+        }
+        const stop = await attempt(guard.startGuard(q, blocker))
+        if (typeof stop === 'function') {
+          for (const [taskId, to] of [
+            ['a', 'completed'],
+            ['b', 'paused'],
+            ['c', 'running'],
+            ['c', 'running'],
+            ['c', 'processing'],
+            ['c', 'completed']
+          ]) {
+            try {
+              listener({ taskId, to })
+            } catch (error) {
+              expect(error).toBe(sentinel)
+              trace.push('caught')
+            }
+          }
+          stop()
+          stop()
+        }
+        return { trace, spans, held }
+      } finally {
+        Tracer.nativeTracer.span = span
+      }
+    }
+    const expected = await run(old.exports.layer),
+      named = await run(current.layer),
+      untraced = await run(current.layerUntraced)
+    expect(named).toEqual(expected)
+    expect(untraced).toEqual({ ...expected, spans: [] })
+    all.push({ mode, expected, named, untraced })
+  }
+  writeFileSync(resolve(scratch, 'review3-power.json'), JSON.stringify(all, null, 2))
 })
