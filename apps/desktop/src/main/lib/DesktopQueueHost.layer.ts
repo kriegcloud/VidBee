@@ -9,18 +9,22 @@ import { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
 import { OutputProbe } from "@vidbee/task-queue/OutputProbe.service";
 import { ProcessControl } from "@vidbee/task-queue/ProcessControl.service";
 import { layer as randomLayer } from "@vidbee/task-queue/QueueRandom.layer";
+import { QueueRandom } from "@vidbee/task-queue/QueueRandom.service";
 import { layer as timersLayer } from "@vidbee/task-queue/QueueTimers.layer";
+import { QueueTimers } from "@vidbee/task-queue/QueueTimers.service";
 import { RegistryInspection } from "@vidbee/task-queue/RegistryInspection.service";
 import { layerFromShared } from "@vidbee/task-queue/SourceAdmission.layer";
 import { SourceAdmission } from "@vidbee/task-queue/SourceAdmission.service";
 import { layer as eventsLayer } from "@vidbee/task-queue/TaskEvents.layer";
 import { TaskExecutor } from "@vidbee/task-queue/TaskExecutor.service";
 import { layerMemory } from "@vidbee/task-queue/TaskPersistence.layer";
+import { HostFailure as QueueHostFailure } from "@vidbee/task-queue/TaskQueue.errors";
 import { internalLayers, layer as queueLayer } from "@vidbee/task-queue/TaskQueue.layer";
 import { TaskQueue } from "@vidbee/task-queue/TaskQueue.service";
 import { layer as storeLayer } from "@vidbee/task-queue/TaskStore.layer";
 import { TRANSCRIPTION_GROUP_KEY } from "@vidbee/task-queue/types";
 import { clampMaxConcurrentDownloads, clampMaxConcurrentTranscriptions } from "@vidbee/transcription/concurrency";
+import * as Cause from "effect/Cause";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
@@ -30,6 +34,7 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import { Path, layer as pathLayer } from "effect/Path";
 import * as Scheduler from "effect/Scheduler";
+import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Str from "effect/String";
 import { layer as powerLayer } from "./DesktopPowerSave.layer.js";
@@ -48,6 +53,7 @@ import {
   DesktopQueuePolicy,
   DesktopQueueProfiles,
   DesktopQueuePublication,
+  DesktopQueueRouter,
   DesktopQueueSettings,
   DesktopQueueView,
   decideDownloadCap,
@@ -70,15 +76,13 @@ const isRecord = (value: unknown): value is { readonly [key: string]: unknown } 
 const failure = (operation: string, original: unknown): MainFailure =>
   MainFailure.make({
     operation,
-    legacyMessage: original instanceof Error ? original.message : "queue host failed",
+    legacyMessage: "queue host failed",
     original,
   });
 
 const carry = (operation: string) => (error: unknown) => {
-  if (isRecord(error) && error.original instanceof Error) return failure(operation, error.original);
-  if (isRecord(error) && typeof error.legacyMessage === "string")
-    return MainFailure.make({ operation, legacyMessage: error.legacyMessage, original: error });
-  return failure(operation, error);
+  if (S.is(MainFailure)(error) || S.is(QueueHostFailure)(error)) return failure(operation, error.original);
+  return failure(`queue.${operation}`, error);
 };
 
 const asDownload = (operation: string) => (error: unknown) =>
@@ -92,36 +96,30 @@ const asDownload = (operation: string) => (error: unknown) =>
 const tracePart = (value: unknown): string | number | boolean | null =>
   typeof value === "number" || typeof value === "string" || typeof value === "boolean" || value === null ? value : "";
 
-const waitingAbort = (): Error =>
-  Object.assign(new Error("The operation was aborted"), { code: "ABORT_ERR", name: "AbortError" });
+const waitingAbort = (reason: unknown): Error =>
+  Object.assign(new Error("The operation was aborted", { cause: reason }), { code: "ABORT_ERR", name: "AbortError" });
 
 const downloadQueue = (queue: TaskQueueShape) =>
   DownloadQueue.of({
-    add: Effect.fn("DesktopQueueHost.downloadAdd")(function* (request) {
+    add: Effect.fnUntraced(function* (request) {
       return yield* queue.add(request).pipe(Effect.mapError(asDownload("add")));
     }),
-    get: Effect.fn("DesktopQueueHost.downloadGet")(function* (id: string) {
+    get: Effect.fnUntraced(function* (id: string) {
       return yield* queue.get(id);
     }),
     identity: queue,
-    list: Effect.fn("DesktopQueueHost.downloadList")(function* (options: {
-      readonly limit: number;
-      readonly cursor: string | null;
-    }) {
+    list: Effect.fnUntraced(function* (options: { readonly limit: number; readonly cursor: string | null }) {
       return yield* queue.list({ limit: options.limit, cursor: options.cursor });
     }),
-    retryManual: Effect.fn("DesktopQueueHost.downloadRetry")(function* (
-      id: string,
-      options?: Parameters<TaskQueueShape["retryManual"]>[1]
-    ) {
+    retryManual: Effect.fnUntraced(function* (id: string, options?: Parameters<TaskQueueShape["retryManual"]>[1]) {
       return yield* queue.retryManual(id, options).pipe(Effect.mapError(asDownload("retry")));
     }),
-    setMaxPerGroup: Effect.fn("DesktopQueueHost.downloadGroup")(function* (group: string, maximum: number | null) {
+    setMaxPerGroup: Effect.fnUntraced(function* (group: string, maximum: number | null) {
       return yield* queue.setMaxPerGroup(group, maximum).pipe(Effect.mapError(asDownload("group")));
     }),
   });
 
-const liveConstruction = Effect.fn("DesktopQueueHost.constructionCaps")(function* (
+const liveConstruction = Effect.fnUntraced(function* (
   queue: TaskQueueShape,
   downloads: unknown,
   transcriptions: unknown
@@ -137,7 +135,7 @@ const liveConstruction = Effect.fn("DesktopQueueHost.constructionCaps")(function
   yield* queue.setMaxConcurrentDownloads(downloadCap).pipe(Effect.mapError(carry("transcription")));
 });
 
-const liveRestore = Effect.fn("DesktopQueueHost.restoreCaps")(function* (queue: TaskQueueShape) {
+const liveRestore = Effect.fnUntraced(function* (queue: TaskQueueShape) {
   const adapter = downloadQueue(queue);
   const run = <A, E>(effect: Effect.Effect<A, E, DownloadQueue>) =>
     effect.pipe(Effect.provideService(DownloadQueue, adapter), Effect.mapError(carry("restore")));
@@ -168,7 +166,7 @@ export const liveCaps = Layer.succeed(DesktopQueueCaps, {
 });
 
 const silentObservation = Layer.succeed(DesktopQueueObservation, {
-  event: Effect.fn("DesktopQueueHost.silentEvent")(function* (event: QueueTraceEvent) {
+  event: Effect.fnUntraced(function* (event: QueueTraceEvent) {
     yield* Effect.sync(() => {
       void event;
     });
@@ -176,10 +174,11 @@ const silentObservation = Layer.succeed(DesktopQueueObservation, {
 });
 
 interface Graph {
+  readonly constructionFailure?: Cause.Cause<MainFailure>;
   readonly queue: TaskQueueShape;
 }
 
-const make = Effect.fn("DesktopQueueHost.layer")(function* () {
+const make = Effect.fnUntraced(function* () {
   const settings = yield* DesktopQueueSettings;
   const paths = yield* DesktopQueuePaths;
   const database = yield* DesktopQueueDatabase;
@@ -195,9 +194,19 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
   const blocker = yield* DesktopQueueBlocker;
   const admission = yield* SourceAdmission;
   const executor = yield* TaskExecutor;
+  const router = yield* Effect.serviceOption(DesktopQueueRouter);
+  const outputProbe = yield* OutputProbe;
+  const processControl = yield* ProcessControl;
+  const hostRandom = yield* Effect.serviceOption(QueueRandom);
+  const hostTimers = yield* Effect.serviceOption(QueueTimers);
+  const hostTiming = yield* Effect.serviceOption(LegacyTiming);
   const path = yield* Path;
   const inspection = yield* Effect.serviceOption(RegistryInspection);
-  const disposedError = failure("dispose", new Error("Desktop queue host is disposed"));
+  const disposedError = MainFailure.make({
+    operation: "dispose",
+    legacyMessage: "Desktop queue host is disposed",
+    original: new Error("Desktop queue host is disposed"),
+  });
   let owners = HashMap.empty<string, DedicatedProfileOwner>();
   let instagram: InstagramProfileInspector["Service"] | undefined;
   let slot: Deferred.Deferred<Graph, MainFailure> | undefined;
@@ -207,12 +216,13 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
   let stopGuard: (() => void) | undefined;
   let attempts = 0;
   let started = false;
+  let stopPrepared = false;
   let ready = false;
   let disposed = false;
   let persistentFlag = false;
   let dbPathValue: string | null = null;
   const note = (event: QueueTraceEvent) => observation.event(event);
-  const closeOwned = Effect.fn("DesktopQueueHost.closeOwned")(function* () {
+  const closeOwned = Effect.fnUntraced(function* () {
     const scope = owned;
     owned = undefined;
     if (scope !== undefined) {
@@ -221,27 +231,20 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
     }
   });
   yield* Effect.addFinalizer(() => closeOwned());
-  const profile = Effect.fn("DesktopQueueHost.profile")(function* (
-    key: string,
-    load: Effect.Effect<DedicatedProfileOwner, MainFailure>
-  ) {
+  const profile = Effect.fnUntraced(function* (key: string, load: Effect.Effect<DedicatedProfileOwner, MainFailure>) {
     const existing = HashMap.get(owners, key);
     if (Option.isSome(existing)) return existing.value;
     const created = yield* load;
     owners = HashMap.set(owners, key, created);
     return created;
   });
-  const applyCaps = Effect.fn("DesktopQueueHost.applyCaps")(function* (
-    queue: TaskQueueShape,
-    downloads: unknown,
-    transcriptions: unknown
-  ) {
+  const applyCaps = Effect.fnUntraced(function* (queue: TaskQueueShape, downloads: unknown, transcriptions: unknown) {
     yield* note(["group", ConstructionGroup.literals[0], 1]);
     yield* note(["group", ConstructionGroup.literals[1], 1]);
     yield* note(["transcription-caps", tracePart(downloads), tracePart(transcriptions)]);
     yield* caps.construction(queue, downloads, transcriptions);
   });
-  const restoreCaps = Effect.fn("DesktopQueueHost.restoreCapsHost")(function* (queue: TaskQueueShape) {
+  const restoreCaps = Effect.fnUntraced(function* (queue: TaskQueueShape) {
     yield* note(["restore", "instagram"]);
     yield* note(["restore", "social"]);
     yield* note(["restore", "capture"]);
@@ -249,7 +252,7 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
     yield* note(["group", DedicatedBrowserGroup.literals[1], 1]);
     yield* caps.restore(queue);
   });
-  const openPersistent = Effect.fn("DesktopQueueHost.openPersistent")(function* () {
+  const openPersistent = Effect.fnUntraced(function* () {
     const connection = yield* database.open;
     yield* connection.exec(TASK_QUEUE_DDL_V1);
     yield* connection.exec(TRANSCRIPT_DDL_V1);
@@ -258,23 +261,24 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
     const persistence = yield* connection.borrow;
     return { path: connection.path, persistence };
   });
-  const assemble = Effect.fn("DesktopQueueHost.assemble")(function* (scope: Scope.Scope) {
-    const downloads = yield* settings.get("maxConcurrentDownloads");
-    const transcriptions = yield* settings.get("maxConcurrentTranscriptions");
-    const cap = decideDownloadCap(downloads);
+  const assemble = Effect.fnUntraced(function* (scope: Scope.Scope) {
     const opened = yield* Effect.exit(openPersistent());
     const persistence = Exit.isSuccess(opened) ? opened.value.persistence : memory.persistence;
     const kind = Exit.isSuccess(opened) ? "sqlite" : "memory";
     if (Exit.isFailure(opened)) {
       persistentFlag = false;
       dbPathValue = null;
-      yield* log.warn(SqliteFallbackWarning.literals[0]);
+      const error = Cause.squash(opened.cause);
+      yield* log.warn(SqliteFallbackWarning.literals[0], S.is(MainFailure)(error) ? error.original : error);
     } else {
       persistentFlag = true;
       dbPathValue = opened.value.path;
     }
+    const acquiredExecutor = Option.isSome(router) ? yield* router.value.acquire : executor;
     yield* profile("onlyfans", profiles.onlyFans);
     yield* profile("fansly", profiles.fansly);
+    const downloads = yield* settings.get("maxConcurrentDownloads");
+    const cap = decideDownloadCap(downloads);
     const options = desktopQueueGraphOptions({
       idleQueueKickMs: policy.idleQueueKickMs,
       maxConcurrency: cap,
@@ -285,29 +289,12 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
       eventsLayer,
       persistence,
       layerFromShared(admission),
-      timersLayer,
-      randomLayer,
-      Layer.succeed(OutputProbe, {
-        filePresent: Effect.fn("DesktopQueueHost.filePresent")(function* (filePath: string) {
-          return filePath.length >= 0;
-        }),
-      }),
-      Layer.succeed(ProcessControl, {
-        kill: Effect.fn("DesktopQueueHost.kill")(function* (pid: number, signal: "SIGTERM" | "SIGKILL") {
-          if (pid < 0 && signal === "SIGKILL") yield* Effect.void;
-        }),
-        isAlive: Effect.fn("DesktopQueueHost.isAlive")(function* (pid: number) {
-          return pid < 0;
-        }),
-        startTime: Effect.fn("DesktopQueueHost.startTime")(function* (pid: number) {
-          yield* Effect.sync(() => {
-            void pid;
-          });
-          return null;
-        }),
-      }),
-      LegacyTiming.layer,
-      Layer.succeed(TaskExecutor, executor),
+      Option.isSome(hostTimers) ? Layer.succeed(QueueTimers, hostTimers.value) : timersLayer,
+      Option.isSome(hostRandom) ? Layer.succeed(QueueRandom, hostRandom.value) : randomLayer,
+      Layer.succeed(OutputProbe, outputProbe),
+      Layer.succeed(ProcessControl, processControl),
+      Option.isSome(hostTiming) ? Layer.succeed(LegacyTiming, hostTiming.value) : LegacyTiming.layer,
+      Layer.succeed(TaskExecutor, acquiredExecutor),
       Layer.succeed(Scheduler.PreventSchedulerYield, true),
       Option.isSome(inspection) ? Layer.succeed(RegistryInspection, inspection.value) : Layer.empty
     );
@@ -315,14 +302,35 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
       Layer.provide(Layer.mergeAll(dependencies, internalLayers(options).pipe(Layer.provide(dependencies))))
     );
     yield* note(["queue-construct", cap, kind]);
-    const context = yield* Layer.buildWithScope(graphLayer, scope);
+    const ownerContext = yield* Effect.context<never>();
+    const graphContext = yield* Layer.buildWithScope(graphLayer, scope);
+    const context = Context.merge(ownerContext, graphContext);
     const queue = Context.get(context, TaskQueue);
-    yield* applyCaps(queue, downloads, transcriptions);
-    const acquired = { queue };
-    yield* publication.publish(acquired);
-    return acquired;
+    const acquired = { queue, context, scope };
+    if (publication.attach !== undefined) yield* publication.attach(acquired);
+    // Base assigns its queue before cap suppliers can reenter the owner.
+    if (caps.configure !== undefined && slot !== undefined) yield* Deferred.succeed(slot, acquired);
+    const configured = yield* Effect.exit(
+      Effect.gen(function* () {
+        if (caps.configure !== undefined) yield* caps.configure(queue);
+        else {
+          const transcriptions = yield* settings.get("maxConcurrentTranscriptions");
+          yield* applyCaps(queue, downloads, transcriptions);
+        }
+        yield* publication.publish(acquired);
+      })
+    );
+    if (Exit.isFailure(configured)) {
+      if (caps.configure !== undefined) {
+        const retained: Graph = { ...acquired, constructionFailure: configured.cause };
+        return retained;
+      }
+      return yield* Effect.failCause(configured.cause);
+    }
+    const graph: Graph = acquired;
+    return graph;
   });
-  const build = Effect.fn("DesktopQueueHost.build")(function* () {
+  const build = Effect.fnUntraced(function* () {
     const scope = Scope.makeUnsafe("sequential");
     owned = scope;
     const built = yield* Effect.exit(assemble(scope));
@@ -338,7 +346,7 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
     }
     return built.value;
   });
-  const acquire = Effect.fn("DesktopQueueHost.acquire")(function* () {
+  const acquire = Effect.fnUntraced(function* () {
     if (disposed) return yield* disposedError;
     const reserved = yield* Effect.sync(() => {
       if (slot !== undefined) return { lead: false as const, deferred: slot };
@@ -354,23 +362,27 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
       return yield* Effect.failCause(exit.cause);
     }
     yield* Deferred.succeed(reserved.deferred, exit.value);
+    if (exit.value.constructionFailure !== undefined) return yield* Effect.failCause(exit.value.constructionFailure);
     return exit.value;
   });
-  const initialize = Effect.fn("DesktopQueueHost.initialize")(function* () {
+  const initialize = Effect.fnUntraced(function* () {
     const current = yield* acquire();
     attempts += 1;
     yield* note(["start", attempts]);
-    yield* current.queue.start.pipe(Effect.mapError(carry("start")));
+    const recovered = yield* current.queue.start.pipe(Effect.mapError(carry("start")), Effect.exit);
+    if (Option.isSome(hostTiming)) yield* hostTiming.value.turn("host.awaitQueueStart");
+    yield* recovered;
     yield* restoreCaps(current.queue);
-    const counted = yield* Effect.exit(database.countTasks);
-    if (Exit.isSuccess(counted)) yield* log.info(persistedStartMessage(counted.value.count, counted.value.path));
-    else yield* log.info(RecoveredStartMessage.literals[0]);
+    const counted = yield* Effect.exit(
+      Effect.flatMap(database.countTasks, (counted) => log.info(persistedStartMessage(counted.count, counted.path)))
+    );
+    if (Exit.isFailure(counted)) yield* log.info(RecoveredStartMessage.literals[0]);
     stopGuard = yield* power.startGuard(current.queue, blocker);
     started = true;
     ready = true;
     yield* Deferred.succeed(readyWait, undefined);
   });
-  const start = Effect.fn("DesktopQueueHost.start")(function* () {
+  const start = Effect.fnUntraced(function* () {
     if (disposed) return yield* disposedError;
     if (started) return;
     const reserved = yield* Effect.sync(() => {
@@ -390,13 +402,20 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
     }
     yield* Deferred.succeed(reserved.deferred, undefined);
   });
-  const stop = Effect.fn("DesktopQueueHost.stop")(function* () {
+  const prepareStop = Effect.fnUntraced(function* () {
     if (disposed) return yield* disposedError;
     if (!started) return;
     const guard = stopGuard;
-    stopGuard = undefined;
     if (guard !== undefined) guard();
+    stopGuard = undefined;
     yield* lifecycle.stopAutoTranscription;
+    stopPrepared = true;
+  });
+  const stop = Effect.fnUntraced(function* () {
+    if (disposed) return yield* disposedError;
+    if (!started) return;
+    if (!stopPrepared) yield* prepareStop();
+    stopPrepared = false;
     const current = yield* acquire();
     yield* note(["stop"]);
     yield* current.queue.stop.pipe(Effect.mapError(carry("stop")));
@@ -407,7 +426,7 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
   const abortWait = (signal: AbortSignal) =>
     Effect.callback<never, MainFailure>((resume) => {
       const fail = () => {
-        resume(Effect.fail(failure("waitReady", waitingAbort())));
+        resume(Effect.fail(failure("waitReady", waitingAbort(signal.reason))));
       };
       if (signal.aborted) {
         fail();
@@ -418,7 +437,7 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
         signal.removeEventListener("abort", fail);
       });
     });
-  const waitReady = Effect.fn("DesktopQueueHost.waitReady")(function* (signal: AbortSignal) {
+  const waitReady = Effect.fnUntraced(function* (signal: AbortSignal) {
     if (disposed) return yield* disposedError;
     yield* Effect.try({
       try: () => {
@@ -430,26 +449,26 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
     if (waiting.ready) return;
     yield* Deferred.await(waiting.deferred).pipe(Effect.raceFirst(abortWait(signal)));
   });
-  const downloadDir = Effect.fn("DesktopQueueHost.downloadDir")(function* () {
+  const downloadDir = Effect.fnUntraced(function* () {
     const configured = yield* settings.get("downloadPath");
     if (typeof configured === "string" && Str.trim(configured).length > 0) return configured;
     const downloads = yield* paths.downloads;
     return path.join(downloads, "VidBee");
   });
-  const instagramProfiles = Effect.fn("DesktopQueueHost.instagramProfiles")(function* () {
+  const instagramProfiles = Effect.fnUntraced(function* () {
     if (instagram !== undefined) return instagram;
     instagram = yield* profiles.instagram;
     return instagram;
   });
-  const stopProfileMappings = Effect.fn("DesktopQueueHost.stopProfileMappings")(function* () {
+  const stopProfileMappings = Effect.fnUntraced(function* () {
     if (disposed) return yield* disposedError;
-    if (instagram !== undefined) yield* instagram.stop;
+    yield* instagram === undefined ? Effect.void : instagram.stop;
     const onlyFans = HashMap.get(owners, "onlyfans");
-    if (Option.isSome(onlyFans)) yield* onlyFans.value.stop;
+    yield* Option.isSome(onlyFans) ? onlyFans.value.stop : Effect.void;
     const fansly = HashMap.get(owners, "fansly");
-    if (Option.isSome(fansly)) yield* fansly.value.stop;
+    yield* Option.isSome(fansly) ? fansly.value.stop : Effect.void;
   });
-  const dispose = Effect.fn("DesktopQueueHost.dispose")(function* () {
+  const dispose = Effect.fnUntraced(function* () {
     if (disposed) return;
     disposed = true;
     started = false;
@@ -468,19 +487,21 @@ const make = Effect.fn("DesktopQueueHost.layer")(function* () {
     onlyFansProfiles: profile("onlyfans", profiles.onlyFans),
     instagramProfiles: instagramProfiles(),
     start: start(),
+    prepareStop: prepareStop(),
     stop: stop(),
     waitReady,
     persistent: Effect.sync(() => persistentFlag),
     dbPath: Effect.sync(() => dbPathValue),
-    applyConcurrency: Effect.ignore(
-      Effect.flatMap(acquire(), (current) =>
-        Effect.flatMap(settings.get("maxConcurrentDownloads"), (downloads) =>
-          Effect.flatMap(settings.get("maxConcurrentTranscriptions"), (transcriptions) =>
-            applyCaps(current.queue, downloads, transcriptions)
+    applyConcurrency: Effect.flatMap(acquire(), (current) =>
+      caps.configure !== undefined
+        ? caps.configure(current.queue)
+        : Effect.flatMap(settings.get("maxConcurrentDownloads"), (downloads) =>
+            Effect.flatMap(settings.get("maxConcurrentTranscriptions"), (transcriptions) =>
+              applyCaps(current.queue, downloads, transcriptions).pipe(Effect.ignore)
+            )
           )
-        )
-      )
     ),
+    rawProfileStops: profiles.rawStops,
     stopProfileMappings: stopProfileMappings(),
     dispose: Effect.uninterruptible(dispose()),
   });

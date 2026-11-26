@@ -4,10 +4,12 @@ import * as Context from "effect/Context";
 import { dual } from "effect/Function";
 import * as S from "effect/Schema";
 import type { InstagramProfileInspector } from "@vidbee/downloader-core/instagram-profile";
+import type { TaskExecutor } from "@vidbee/task-queue/TaskExecutor.service";
 import type { TaskPersistence } from "@vidbee/task-queue/TaskPersistence.service";
-import type { TaskQueueShape } from "@vidbee/task-queue/TaskQueue.service";
+import type { TaskQueue, TaskQueueShape } from "@vidbee/task-queue/TaskQueue.service";
 import type * as Effect from "effect/Effect";
 import type * as Layer from "effect/Layer";
+import type * as Scope from "effect/Scope";
 import type { PowerSaveBlocker } from "./DesktopPowerSave.service.js";
 import type { DedicatedProfileOwner } from "./DesktopQueueHost.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
@@ -168,7 +170,9 @@ export const desktopQueueGraphOptions = <Options extends Record<string, unknown>
  * @since 0.0.0
  */
 export interface DesktopQueueAcquired {
+  readonly context: Context.Context<TaskQueue>;
   readonly queue: TaskQueueShape;
+  readonly scope: Scope.Scope;
 }
 
 /**
@@ -406,7 +410,7 @@ export class DesktopQueueLog extends Context.Service<
   DesktopQueueLog,
   {
     readonly info: (message: string) => Effect.Effect<void, MainFailure>;
-    readonly warn: (message: string) => Effect.Effect<void, MainFailure>;
+    readonly warn: (message: string, original?: unknown) => Effect.Effect<void, MainFailure>;
   }
 >()($I`DesktopQueueLog`) {}
 
@@ -426,6 +430,7 @@ export class DesktopQueueLog extends Context.Service<
 export class DesktopQueuePublication extends Context.Service<
   DesktopQueuePublication,
   {
+    readonly attach?: (acquired: DesktopQueueAcquired) => Effect.Effect<void, MainFailure>;
     readonly publish: (acquired: DesktopQueueAcquired) => Effect.Effect<void, MainFailure>;
   }
 >()($I`DesktopQueuePublication`) {}
@@ -451,6 +456,19 @@ export class DesktopQueueLifecycle extends Context.Service<
 >()($I`DesktopQueueLifecycle`) {}
 
 /**
+ * Raw optional manager getters for JavaScript's compatibility await boundary.
+ * The getter never acquires an absent owner; stop is called with its manager receiver.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export interface RawProfileStops {
+  readonly fansly: () => { stop(): unknown } | undefined;
+  readonly instagram: () => { stop(): unknown } | undefined;
+  readonly onlyFans: () => { stop(): unknown } | undefined;
+}
+
+/**
  * Profile owners. Acquisition constructs OnlyFans and then Fansly. Instagram stays lazy.
  *
  * **Example** (Read the profile port)
@@ -466,6 +484,7 @@ export class DesktopQueueLifecycle extends Context.Service<
 export class DesktopQueueProfiles extends Context.Service<
   DesktopQueueProfiles,
   {
+    readonly rawStops: RawProfileStops;
     readonly onlyFans: Effect.Effect<DedicatedProfileOwner, MainFailure>;
     readonly fansly: Effect.Effect<DedicatedProfileOwner, MainFailure>;
     readonly instagram: Effect.Effect<InstagramProfileInspector["Service"], MainFailure>;
@@ -528,6 +547,7 @@ export class DesktopQueueObservation extends Context.Service<
 export class DesktopQueueCaps extends Context.Service<
   DesktopQueueCaps,
   {
+    readonly configure?: (queue: TaskQueueShape) => Effect.Effect<void, MainFailure>;
     readonly construction: (
       queue: TaskQueueShape,
       downloads: unknown,
@@ -593,3 +613,21 @@ export class DesktopQueueView extends Context.Service<
     readonly queue: Effect.Effect<TaskQueueShape, MainFailure>;
   }
 >()($I`DesktopQueueView`) {}
+
+/**
+ * Lazy acquisition of the existing executor router after database preparation.
+ *
+ * **Example** (Read the router port)
+ *
+ * ```ts
+ * import { DesktopQueueRouter } from "./DesktopQueueHost.model.js"
+ * void DesktopQueueRouter
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
+export class DesktopQueueRouter extends Context.Service<
+  DesktopQueueRouter,
+  { readonly acquire: Effect.Effect<TaskExecutor["Service"], MainFailure> }
+>()($I`DesktopQueueRouter`) {}

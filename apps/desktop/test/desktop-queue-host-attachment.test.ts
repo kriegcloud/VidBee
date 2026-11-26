@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { InstagramProfileInspector } from '@vidbee/downloader-core/instagram-profile'
+import { OutputProbe } from '@vidbee/task-queue/OutputProbe.service'
+import { ProcessControl } from '@vidbee/task-queue/ProcessControl.service'
 import { layer as admissionLayer } from '@vidbee/task-queue/SourceAdmission.layer'
 import { TaskExecutor } from '@vidbee/task-queue/TaskExecutor.service'
 import { layerMemory } from '@vidbee/task-queue/TaskPersistence.layer'
@@ -80,6 +82,7 @@ test('compatibility attachment survives dispose like legacy queue singleton', as
     }),
     Layer.succeed(DesktopQueueLifecycle, { stopAutoTranscription: Effect.void }),
     Layer.succeed(DesktopQueueProfiles, {
+      rawStops: { instagram: () => undefined, onlyFans: () => undefined, fansly: () => undefined },
       onlyFans: Effect.sync(() => ({ stop: Effect.void })),
       fansly: Effect.sync(() => ({ stop: Effect.void })),
       instagram: Effect.sync(() =>
@@ -103,6 +106,12 @@ test('compatibility attachment survives dispose like legacy queue singleton', as
       isStarted: () => Effect.succeed(false),
       start: () => Effect.succeed(1),
       stop: () => Effect.succeed(true)
+    }),
+    Layer.succeed(OutputProbe, { filePresent: () => Effect.succeed(true) }),
+    Layer.succeed(ProcessControl, {
+      kill: () => Effect.void,
+      isAlive: () => Effect.succeed(false),
+      startTime: () => Effect.succeed(null)
     }),
     Layer.succeed(TaskExecutor, {
       run: () => Effect.succeed({ cancel: () => Effect.void, pause: Effect.void })
@@ -173,6 +182,7 @@ test('compatibility attachment shares one queue and stable api', async () => {
     }),
     Layer.succeed(DesktopQueueLifecycle, { stopAutoTranscription: Effect.void }),
     Layer.succeed(DesktopQueueProfiles, {
+      rawStops: { instagram: () => undefined, onlyFans: () => undefined, fansly: () => undefined },
       onlyFans: Effect.sync(() => ({ stop: Effect.void })),
       fansly: Effect.sync(() => ({ stop: Effect.void })),
       instagram: Effect.sync(() =>
@@ -196,6 +206,12 @@ test('compatibility attachment shares one queue and stable api', async () => {
       isStarted: () => Effect.succeed(false),
       start: () => Effect.succeed(1),
       stop: () => Effect.succeed(true)
+    }),
+    Layer.succeed(OutputProbe, { filePresent: () => Effect.succeed(true) }),
+    Layer.succeed(ProcessControl, {
+      kill: () => Effect.void,
+      isAlive: () => Effect.succeed(false),
+      startTime: () => Effect.succeed(null)
     }),
     Layer.succeed(TaskExecutor, {
       run: () => Effect.succeed({ cancel: () => Effect.void, pause: Effect.void })

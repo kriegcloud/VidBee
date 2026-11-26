@@ -1,24 +1,32 @@
+import { execFileSync } from 'node:child_process'
 import { TaskQueueAPI } from '@vidbee/task-queue-legacy'
 import { hCases, hostHarness } from './desktop-downloads-characterization/continuation-h.mjs'
 import { outcome } from './desktop-downloads-characterization/continuation-harness.mjs'
 
-const rows = await hCases['H/lazy-singleton-start-retry-stop-borrowed'](undefined)
-const cap = hostHarness(undefined, 'persistent', (key) =>
+const frozen = {
+  file: 'apps/desktop/src/main/lib/task-queue-host.ts',
+  apply: () =>
+    execFileSync('git', ['show', 'f28d553c:apps/desktop/src/main/lib/task-queue-host.ts'], {
+      encoding: 'utf8'
+    })
+}
+const rows = await hCases['H/lazy-singleton-start-retry-stop-borrowed'](frozen)
+const cap = hostHarness(frozen, 'persistent', (key) =>
   key === 'downloadPath' ? ' /fixture/downloads ' : key === 'maxConcurrentDownloads' ? 0 : 2
 )
 cap.api.getDesktopTaskQueue()
 const constructed = cap.trace.find((event) => event[0] === 'queue-construct')
-const spaced = hostHarness(undefined, 'persistent')
-const blank = hostHarness(undefined, 'persistent', (key) =>
+const spaced = hostHarness(frozen, 'persistent')
+const blank = hostHarness(frozen, 'persistent', (key) =>
   key === 'downloadPath' ? '' : key === 'maxConcurrentDownloads' ? 3 : 2
 )
-const whitespace = hostHarness(undefined, 'persistent', (key) =>
+const whitespace = hostHarness(frozen, 'persistent', (key) =>
   key === 'downloadPath' ? '   ' : key === 'maxConcurrentDownloads' ? 3 : 2
 )
-const tabNewline = hostHarness(undefined, 'persistent', (key) =>
+const tabNewline = hostHarness(frozen, 'persistent', (key) =>
   key === 'downloadPath' ? '\t\n' : key === 'maxConcurrentDownloads' ? 3 : 2
 )
-const powerCycleHost = hostHarness(undefined, 'persistent')
+const powerCycleHost = hostHarness(frozen, 'persistent')
 powerCycleHost.gate.resolve()
 await powerCycleHost.api.startDesktopTaskQueue()
 await powerCycleHost.api.stopDesktopTaskQueue()
@@ -27,7 +35,7 @@ await powerCycleHost.api.stopDesktopTaskQueue()
 const powerCycle = powerCycleHost.trace.filter(
   (event) => event[0] === 'power-start' || event[0] === 'power-stop'
 )
-const concurrencyHost = hostHarness(undefined, 'persistent')
+const concurrencyHost = hostHarness(frozen, 'persistent')
 const concurrencyQueue = concurrencyHost.api.getDesktopTaskQueue()
 const originalSetMax = concurrencyQueue.setMaxPerGroup.bind(concurrencyQueue)
 concurrencyQueue.setMaxPerGroup = async (group, maximum) => {
@@ -52,21 +60,21 @@ const applyOutcome = {
       : { name: 'Error', message: String(reason) }
   )
 }
-const profiles = hostHarness(undefined, 'persistent')
+const profiles = hostHarness(frozen, 'persistent')
 profiles.api.getDesktopTaskQueue()
 profiles.api.getDesktopInstagramProfileInspector()
 await profiles.api.stopDesktopInstagramProfileMappings()
 const aborted = new AbortController()
 aborted.abort()
 const immediate = await outcome(
-  hostHarness(undefined, 'persistent').api.waitForDesktopTaskQueueReady(aborted.signal)
+  hostHarness(frozen, 'persistent').api.waitForDesktopTaskQueueReady(aborted.signal)
 )
-const waitingHost = hostHarness(undefined, 'persistent')
+const waitingHost = hostHarness(frozen, 'persistent')
 const waitingSignal = new AbortController()
 const pending = waitingHost.api.waitForDesktopTaskQueueReady(waitingSignal.signal)
 waitingSignal.abort(new Error('waiting sentinel'))
 const waiting = await outcome(pending)
-const restarted = hostHarness(undefined, 'persistent')
+const restarted = hostHarness(frozen, 'persistent')
 restarted.gate.resolve()
 await restarted.api.startDesktopTaskQueue()
 await restarted.api.stopDesktopTaskQueue()

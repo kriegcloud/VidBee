@@ -5868,6 +5868,24 @@
       "partition": "legacy",
       "capability": "9.1-downloads",
       "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/queue-host.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/queue-host-ports.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/desktop-queue-host.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
     }
   ],
   "renames": [

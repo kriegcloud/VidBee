@@ -1,5 +1,7 @@
 import { expect, it } from "@effect/vitest";
 import { InstagramProfileInspector } from "@vidbee/downloader-core/instagram-profile";
+import { OutputProbe } from "@vidbee/task-queue/OutputProbe.service";
+import { ProcessControl } from "@vidbee/task-queue/ProcessControl.service";
 import { RegistryInspection } from "@vidbee/task-queue/RegistryInspection.service";
 import { layer as admissionLayer } from "@vidbee/task-queue/SourceAdmission.layer";
 import { SourceAdmission } from "@vidbee/task-queue/SourceAdmission.service";
@@ -49,7 +51,7 @@ interface BunSpawn {
   readonly spawnSync: (options: {
     readonly cmd: ReadonlyArray<string>;
     readonly cwd: string;
-    readonly env: { readonly [key: string]: string };
+    readonly env?: { readonly [key: string]: string };
     readonly stdout: "pipe";
     readonly stderr: "pipe";
   }) => SpawnResult;
@@ -115,8 +117,8 @@ const spawnEnvironment = Effect.fn("DesktopQueueHost.spawnEnvironment")(function
   const lang = yield* optionalString("LANG");
   const env: { [key: string]: string } = {
     PATH: path,
-    TMPDIR: "/var/tmp/vidbee-91H",
-    BUN_TMPDIR: "/var/tmp/vidbee-91H",
+    TMPDIR: ".cache/9.1-I1w/H-tmp",
+    BUN_TMPDIR: ".cache/9.1-I1w/H-tmp",
   };
   if (Option.isSome(home)) env.HOME = home.value;
   if (Option.isSome(user)) env.USER = user.value;
@@ -127,20 +129,27 @@ const spawnEnvironment = Effect.fn("DesktopQueueHost.spawnEnvironment")(function
 
 const freshController = (): AbortController => new AbortController();
 
-const readLegacy = Effect.fn("DesktopQueueHost.readLegacy")(function* () {
-  const env = yield* spawnEnvironment();
-  const result = Bun.spawnSync({
-    cmd: ["node", "--import", "tsx", "apps/desktop/test/desktop-queue-host-legacy.mjs"],
-    cwd: process.cwd(),
-    env,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const stdout = new TextDecoder().decode(result.stdout);
-  if (result.exitCode !== 0) {
-    return yield* Effect.die(new TextDecoder().decode(result.stderr));
+// Acquire the git-loaded subprocess graph during collection. The decoded report
+// contains observations only; each test still builds its own fresh native host.
+const legacySource = Bun.spawnSync({
+  cmd: [
+    "env",
+    "TMPDIR=.cache/9.1-I1w/H-tmp",
+    "BUN_TMPDIR=.cache/9.1-I1w/H-tmp",
+    "node",
+    "--import",
+    "tsx",
+    "apps/desktop/test/desktop-queue-host-legacy.mjs",
+  ],
+  cwd: process.cwd(),
+  stdout: "pipe",
+  stderr: "pipe",
+});
+const readLegacy = Effect.fnUntraced(function* () {
+  if (legacySource.exitCode !== 0) {
+    return yield* Effect.die(new TextDecoder().decode(legacySource.stderr));
   }
-  return yield* decodeLegacy(stdout);
+  return yield* decodeLegacy(new TextDecoder().decode(legacySource.stdout));
 });
 
 const failure = (operation: string, original: unknown) =>
@@ -283,6 +292,7 @@ const harness = Effect.fn("DesktopQueueHost.harness")(function* (
       }),
     }),
     Layer.succeed(DesktopQueueProfiles, {
+      rawStops: { instagram: () => undefined, onlyFans: () => undefined, fansly: () => undefined },
       onlyFans: Effect.sync(() => {
         trace.push(["profile-construct"]);
         return {
@@ -353,6 +363,20 @@ const harness = Effect.fn("DesktopQueueHost.harness")(function* (
       }),
       stop: Effect.fn("DesktopQueueHost.testBlockerStop")(function* () {
         return true;
+      }),
+    }),
+    Layer.succeed(OutputProbe, {
+      filePresent: Effect.fnUntraced(function* () {
+        return true;
+      }),
+    }),
+    Layer.succeed(ProcessControl, {
+      kill: Effect.fnUntraced(function* () {}),
+      isAlive: Effect.fnUntraced(function* () {
+        return false;
+      }),
+      startTime: Effect.fnUntraced(function* () {
+        return null;
       }),
     }),
     Layer.succeed(TaskExecutor, {
