@@ -20,6 +20,9 @@ import { carry, unwrapLegacy } from "../src/main/lib/MediaFiles.driver.js";
 import { readSocialManifest } from "../src/main/lib/SocialManifest.driver.js";
 import { makeSocialMediaSelection } from "../src/main/lib/SocialMediaSelection.model.js";
 
+const warnedErrors = (trace: ReadonlyArray<unknown>): ReadonlyArray<unknown> =>
+  A.flatMap(trace, (entry) => (A.isArray(entry) && entry[0] === "warn" ? [entry[2]] : []));
+
 it.layer(NodeServices.layer)((it) => {
   it.effect(
     "compares manifest selection, cache, SQL escaping, asset kinds and failures with the executed base",
@@ -37,7 +40,7 @@ it.layer(NodeServices.layer)((it) => {
         return String(path) !== "/missing.mp4";
       };
       const warn = (message: string, error: unknown) => {
-        trace.push(["warn", message, error instanceof Error ? error.message : String(error)]);
+        trace.push(["warn", message, error]);
       };
       const base: {
         exports: {
@@ -299,6 +302,19 @@ it.layer(NodeServices.layer)((it) => {
               expect(unwrapLegacy(Cause.squash(actual.cause))).toBe(expected.cause.pipe(Cause.squash, unwrapLegacy));
           }
           expect(trace).toEqual(expectedTrace);
+          // Structural equality cannot tell a forwarded error from a clone of it.
+          const warned = warnedErrors(trace);
+          const expectedWarned = warnedErrors(expectedTrace);
+          expect(warned.length).toBe(expectedWarned.length);
+          for (const [index, error] of warned.entries()) {
+            expect(error).toBe(expectedWarned[index]);
+            expect(error === original || error === closing).toBe(true);
+          }
+          // A failed read warns once; the cached second lookup stays silent.
+          if (mode === "query") {
+            expect(warned.length).toBe(repeat === 0 ? 1 : 0);
+            if (repeat === 0) expect(warned[0]).toBe(original);
+          }
         }
       }
     })

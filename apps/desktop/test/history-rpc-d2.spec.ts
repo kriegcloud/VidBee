@@ -176,6 +176,8 @@ const setup = Effect.fn("HistoryRpcTest.setup")(function* (
   };
 });
 
+const warnedErrors = (trace: ReadonlyArray<unknown>): ReadonlyArray<unknown> =>
+  A.flatMap(trace, (entry) => (A.isArray(entry) && entry[0] === "warn" ? [entry[2]] : []));
 const closed = (exit: Exit.Exit<unknown, unknown>) => {
   expect(Exit.isFailure(exit)).toBe(true);
   if (Exit.isFailure(exit)) expect(Cause.squash(exit.cause)).toMatchObject({ reason: "RegistrationClosed" });
@@ -775,6 +777,12 @@ it.layer(NodeServices.layer)((it) => {
                   }
                 }
                 expect(io, `${mode}/${endpoint}/${repeat}`).toEqual(expectedTrace);
+                // Structural equality cannot tell a forwarded error from a clone of it.
+                const warned = warnedErrors(io);
+                const expectedWarned = warnedErrors(expectedTrace);
+                expect(warned.length, `${mode}/${endpoint}/${repeat}`).toBe(expectedWarned.length);
+                for (const [index, error] of warned.entries())
+                  expect(error, `${mode}/${endpoint}/${repeat}`).toBe(expectedWarned[index]);
                 yield* test.operations.drain;
                 expect(test.admission.stats().appNative).toBe(0);
                 expect(test.admission.stats().appBytes).toBe(0);
