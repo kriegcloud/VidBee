@@ -13,10 +13,31 @@ const load = async (base) => {
     "import { ytdlpManager } from './ytdlp-manager'",
     "const ytdlpManager = { getJsRuntimeArgs: () => ['--js-runtimes', 'node:/fixture/node'] }"
   )
-  source = source.replace(
-    "'../download-engine/args-builder'",
-    JSON.stringify(new URL('../src/main/download-engine/args-builder.ts', import.meta.url).href)
-  )
+  if (base) {
+    const argsPath = 'apps/desktop/src/main/download-engine/args-builder.ts'
+    const argsSource = execFileSync('git', ['show', `f28d553c:${argsPath}`], { encoding: 'utf8' })
+    const argsTarget = new URL('../../../.cache/d1x-command-base-args.mjs', import.meta.url)
+    writeFileSync(
+      argsTarget,
+      (
+        await transform(
+          argsSource.replace(
+            "'./args-builder.entry.js'",
+            JSON.stringify(
+              new URL('../src/main/download-engine/args-builder.entry.ts', import.meta.url).href
+            )
+          ),
+          { loader: 'ts', format: 'esm' }
+        )
+      ).code
+    )
+    source = source.replace("'../download-engine/args-builder'", JSON.stringify(argsTarget.href))
+  } else {
+    source = source.replace(
+      "'./legacy/CommandUtils.entry'",
+      JSON.stringify(new URL('../src/main/lib/legacy/CommandUtils.entry.ts', import.meta.url).href)
+    )
+  }
   const target = new URL(
     `../../../.cache/d1x-command-${base ? 'base' : 'current'}.mjs`,
     import.meta.url

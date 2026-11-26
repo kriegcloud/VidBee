@@ -40,8 +40,8 @@ export const sanitizeFolderName = sanitizeSharedFolderName;
 export const resolveAutoVideoDownloadPath = resolveSharedVideoDownloadPath;
 
 const customPathSelected = (options: Pick<DownloadOptions, "customDownloadPath">): boolean => {
-  const legacyProbe = options.customDownloadPath == null ? undefined : Str.trim(options.customDownloadPath);
   const customDownloadPath = options.customDownloadPath;
+  const legacyProbe = customDownloadPath == null ? undefined : Str.trim(customDownloadPath);
   return customDownloadPath !== undefined && P.isTruthy(legacyProbe);
 };
 
@@ -57,8 +57,8 @@ const applyBody = <T extends DownloadOptions>(
     customDownloadPath: resolveAutoVideoDownloadPath(
       settings.downloadPath,
       {
-        ...(options.title === undefined ? {} : { title: options.title }),
-        ...(options.uploader === undefined ? {} : { uploader: options.uploader }),
+        title: options.title,
+        uploader: options.uploader,
       },
       settings.downloadWithoutChannelSubfolders
     ),

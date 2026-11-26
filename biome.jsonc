@@ -233,6 +233,8 @@
       "apps/desktop/src/main/lib/MetadataProcessHost.service.ts",
       "apps/desktop/src/main/lib/DownloadsDeeplinkHost.service.ts",
       "apps/desktop/src/main/lib/download-queue-events.ts",
+      "apps/desktop/src/main/lib/CommandUtils.model.ts",
+      "apps/desktop/src/main/lib/CommandUtils.layer.ts",
       "apps/desktop/src/main/lib/path-resolver.ts",
       "apps/desktop/src/main/DownloadsStreams.service.ts",
       "apps/desktop/src/main/download-engine/format-utils.ts",

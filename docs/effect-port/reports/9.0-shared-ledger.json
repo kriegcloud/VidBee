@@ -3029,7 +3029,8 @@
       "digest": "87ea710bed9dc84eab2143b2d2f87178515c96bb7e8d03df80717148eb1b7c71",
       "consumers": [
         "apps/desktop/src/main/lib/download-facade.ts",
-        "apps/desktop/src/main/lib/download-metadata.ts"
+        "apps/desktop/src/main/lib/download-metadata.ts",
+        "apps/desktop/src/main/lib/legacy/DownloadsFacade.entry.ts"
       ],
       "originalSignatures": [
         "hasDisplayMetadata (\n  options: Pick<DownloadOptions, 'title' | 'thumbnail'>\n): boolean =>",
@@ -3777,7 +3778,8 @@
       "digest": "87ea710bed9dc84eab2143b2d2f87178515c96bb7e8d03df80717148eb1b7c71",
       "consumers": [
         "apps/desktop/src/main/lib/download-facade.ts",
-        "apps/desktop/src/main/lib/download-metadata.ts"
+        "apps/desktop/src/main/lib/download-metadata.ts",
+        "apps/desktop/src/main/lib/legacy/DownloadsFacade.entry.ts"
       ],
       "tests": [
         "scripts/desktop-foundation/shared-complete.test.mjs",

@@ -2,6 +2,7 @@ import { strict as assert } from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { mock } from 'node:test'
+import { isDeepStrictEqual } from 'node:util'
 import { transform } from 'esbuild'
 
 let registered = []
@@ -174,7 +175,10 @@ try {
     440,
     'all methods, paths and provider timing scenarios executed'
   )
-  assert.deepEqual(actual, expected, 'registration, capture, forwarding and wrapper parity')
+  assert.ok(
+    isDeepStrictEqual(actual, expected),
+    'registration, capture, forwarding and wrapper parity'
+  )
 } finally {
   console.error = oldConsole
 }

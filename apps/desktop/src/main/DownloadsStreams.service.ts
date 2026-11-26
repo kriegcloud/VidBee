@@ -186,143 +186,144 @@ export const makeDownloadsStreams = ({
     }
     return current.owner;
   });
-  const stream = <A>(
+  const streamProgram = Effect.fnUntraced(function* <A>(
     headers: Readonly<Record<string, string>>,
     install: (publish: (value: A) => void, ownRelease: (release: () => void) => void) => void,
     snapshot: (value: A) => { readonly value: A; readonly bytes: number }
-  ) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const lease = yield* server.requestLease(headers);
-        const id = key(lease);
-        let current = O.getOrUndefined(HashMap.get(clients, id));
-        if (current !== undefined && current.owner.stats().failedReleases > 0) {
-          return yield* failure("CleanupFailed");
-        }
-        if (current === undefined) {
-          if (generation >= Number.MAX_SAFE_INTEGER || HashMap.size(clients) >= 4096) {
-            return yield* failure("RegistrationCapacity");
+  ) {
+    const lease = yield* server.requestLease(headers);
+    const id = key(lease);
+    let current = O.getOrUndefined(HashMap.get(clients, id));
+    if (current !== undefined && current.owner.stats().failedReleases > 0) {
+      return yield* failure("CleanupFailed");
+    }
+    if (current === undefined) {
+      if (generation >= Number.MAX_SAFE_INTEGER || HashMap.size(clients) >= 4096) {
+        return yield* failure("RegistrationCapacity");
+      }
+      generation++;
+      current = {
+        owner: makeSubscriptions({
+          identity: {
+            document: lease.request.session,
+            client: String(lease.request.client),
+            generation,
+            epoch,
+          },
+          resources: lease.resources,
+          onTerminal: () => {},
+        }),
+        references: 0,
+      };
+      clients = HashMap.set(clients, id, current);
+    }
+    const captured = current;
+    captured.references++;
+    yield* Effect.addFinalizer(
+      Effect.fnUntraced(function* () {
+        captured.references--;
+        if (captured.references === 0) {
+          yield* captured.owner.disconnect;
+          if (captured.owner.stats().failedReleases === 0) {
+            clients = HashMap.remove(clients, id);
           }
-          generation++;
-          current = {
-            owner: makeSubscriptions({
-              identity: {
-                document: lease.request.session,
-                client: String(lease.request.client),
-                generation,
-                epoch,
-              },
-              resources: lease.resources,
-              onTerminal: () => {},
-            }),
-            references: 0,
-          };
-          clients = HashMap.set(clients, id, current);
         }
-        const captured = current;
-        captured.references++;
-        yield* Effect.addFinalizer(() =>
-          Effect.gen(function* () {
-            captured.references--;
-            if (captured.references === 0) {
-              yield* captured.owner.disconnect;
-              if (captured.owner.stats().failedReleases === 0) {
-                clients = HashMap.remove(clients, id);
-              }
-            }
-          })
-        );
-        const sub = yield* captured.owner.acquire<A>(DownloadsFamily, install, snapshot);
-        yield* server.ownSubscription(headers, {
-          registered: { _tag: "Registered", token: sub.token, epoch: sub.epoch },
-          close: sub.close,
-        });
-        return captured.owner.watch(sub);
       })
     );
+    const sub = yield* captured.owner.acquire<A>(DownloadsFamily, install, snapshot);
+    yield* server.ownSubscription(headers, {
+      registered: { _tag: "Registered", token: sub.token, epoch: sub.epoch },
+      close: sub.close,
+    });
+    return captured.owner.watch(sub);
+  });
+  const watchProgram = Effect.fnUntraced(function* (
+    headers: Readonly<Record<string, string>>,
+    registerRaw: RegisterRaw
+  ) {
+    const lease = yield* server.requestLease(headers);
+    const id = key(lease);
+    let current = O.getOrUndefined(HashMap.get(clients, id));
+    if (current !== undefined && current.owner.stats().failedReleases > 0) {
+      return yield* failure("CleanupFailed");
+    }
+    if (current === undefined) {
+      if (generation >= Number.MAX_SAFE_INTEGER || HashMap.size(clients) >= 4096) {
+        return yield* failure("RegistrationCapacity");
+      }
+      generation++;
+      current = {
+        owner: makeSubscriptions({
+          identity: {
+            document: lease.request.session,
+            client: String(lease.request.client),
+            generation,
+            epoch,
+          },
+          resources: lease.resources,
+          onTerminal: () => {},
+        }),
+        references: 0,
+      };
+      clients = HashMap.set(clients, id, current);
+    }
+    const captured = current;
+    captured.references++;
+    yield* Effect.addFinalizer(
+      Effect.fnUntraced(function* () {
+        captured.references--;
+        if (captured.references === 0) {
+          yield* captured.owner.disconnect;
+          if (captured.owner.stats().failedReleases === 0) {
+            clients = HashMap.remove(clients, id);
+          }
+        }
+      })
+    );
+    let publishRef: ((event: DownloadEvent) => void) | undefined;
+    const progressInterval = 250;
+    const progress = coalesce<DownloadProgress>({
+      intervalMs: progressInterval,
+      merge: (_pending, next) => next,
+      emit: (taskId, progressValue) => {
+        publishRef?.({ _tag: "Progress", id: taskId, progress: progressValue });
+      },
+    });
+    const log = coalesce<string>({
+      intervalMs: 200,
+      merge: (pending, next) => `${pending ?? ""}${next}`,
+      emit: (taskId, chunk) => {
+        publishRef?.({ _tag: "Log", id: taskId, chunk });
+      },
+    });
+    const sub = yield* captured.owner.acquire<DownloadEvent>(
+      DownloadsFamily,
+      (publish, ownRelease) => {
+        publishRef = publish;
+        wireDownloadEvents(registerRaw, publish, ownRelease, progress, log);
+      },
+      (value) => ({ value, bytes: 0 })
+    );
+    yield* server.ownSubscription(headers, {
+      registered: { _tag: "Registered", token: sub.token, epoch: sub.epoch },
+      close: sub.close,
+    });
+    return captured.owner.watch(sub);
+  });
   const watch = (headers: Readonly<Record<string, string>>, registerRaw: RegisterRaw) =>
-    Stream.unwrap(
-      Effect.gen(function* () {
-        const lease = yield* server.requestLease(headers);
-        const id = key(lease);
-        let current = O.getOrUndefined(HashMap.get(clients, id));
-        if (current !== undefined && current.owner.stats().failedReleases > 0) {
-          return yield* failure("CleanupFailed");
-        }
-        if (current === undefined) {
-          if (generation >= Number.MAX_SAFE_INTEGER || HashMap.size(clients) >= 4096) {
-            return yield* failure("RegistrationCapacity");
-          }
-          generation++;
-          current = {
-            owner: makeSubscriptions({
-              identity: {
-                document: lease.request.session,
-                client: String(lease.request.client),
-                generation,
-                epoch,
-              },
-              resources: lease.resources,
-              onTerminal: () => {},
-            }),
-            references: 0,
-          };
-          clients = HashMap.set(clients, id, current);
-        }
-        const captured = current;
-        captured.references++;
-        yield* Effect.addFinalizer(() =>
-          Effect.gen(function* () {
-            captured.references--;
-            if (captured.references === 0) {
-              yield* captured.owner.disconnect;
-              if (captured.owner.stats().failedReleases === 0) {
-                clients = HashMap.remove(clients, id);
-              }
-            }
-          })
-        );
-        let publishRef: ((event: DownloadEvent) => void) | undefined;
-        const progressInterval = 250;
-        const progress = coalesce<DownloadProgress>({
-          intervalMs: progressInterval,
-          merge: (_pending, next) => next,
-          emit: (taskId, progressValue) => {
-            publishRef?.({ _tag: "Progress", id: taskId, progress: progressValue });
-          },
-        });
-        const log = coalesce<string>({
-          intervalMs: 200,
-          merge: (pending, next) => `${pending ?? ""}${next}`,
-          emit: (taskId, chunk) => {
-            publishRef?.({ _tag: "Log", id: taskId, chunk });
-          },
-        });
-        const sub = yield* captured.owner.acquire<DownloadEvent>(
-          DownloadsFamily,
-          (publish, ownRelease) => {
-            publishRef = publish;
-            wireDownloadEvents(registerRaw, publish, ownRelease, progress, log);
-          },
-          (value) => ({ value, bytes: 0 })
-        );
-        yield* server.ownSubscription(headers, {
-          registered: { _tag: "Registered", token: sub.token, epoch: sub.epoch },
-          close: sub.close,
-        });
-        return captured.owner.watch(sub);
-      })
-    );
+    Stream.unwrap(watchProgram(headers, registerRaw));
   const watchDeeplink = (
     headers: Readonly<Record<string, string>>,
     listen: (listener: (payload: DownloadDeeplinkPayload) => void) => () => void
   ) =>
-    stream<DownloadDeeplinkPayload>(
-      headers,
-      (publish, ownRelease) => {
-        ownRelease(listen((payload) => publish(payload)));
-      },
-      (value) => ({ value, bytes: value.url.length + 32 })
+    Stream.unwrap(
+      streamProgram<DownloadDeeplinkPayload>(
+        headers,
+        (publish, ownRelease) => {
+          ownRelease(listen((payload) => publish(payload)));
+        },
+        (value) => ({ value, bytes: value.url.length + 32 })
+      )
     );
   const bindOptional = Effect.fn("DownloadsStreams.bindOptional")(function* (
     headers: Readonly<Record<string, string>>,

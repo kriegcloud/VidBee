@@ -89,3 +89,44 @@ test('applyAutoVideoDownloadPath matches f28d553c base in-run', async () => {
     false
   )
 })
+
+test('getter observations and enabled channel folders match live base', async () => {
+  const base = await importAtCommit('apps/desktop/src/main/lib/path-resolver.ts')
+  const current = await import('../src/main/lib/path-resolver.ts')
+  for (const custom of ['/explicit', undefined, '']) {
+    const run = (implementation) => {
+      const reads = []
+      let pathReads = 0
+      const options = {
+        url: 'u',
+        type: 'video',
+        format: 'best',
+        get customDownloadPath() {
+          reads.push('customDownloadPath')
+          return ++pathReads === 1 ? custom : undefined
+        },
+        get title() {
+          reads.push('title')
+          return 'Title'
+        },
+        get uploader() {
+          reads.push('uploader')
+          return 'Channel'
+        }
+      }
+      const result = implementation.applyAutoVideoDownloadPath(options, {
+        downloadPath: '/downloads',
+        downloadWithoutChannelSubfolders: false
+      })
+      return { same: result === options, result: { ...result }, reads }
+    }
+    assert.deepEqual(run(current), run(base), 'getter reads, order, own keys and result')
+  }
+  const options = { url: 'u', type: 'video', title: 'Episode', uploader: 'Channel' }
+  const settings = { downloadPath: '/downloads', downloadWithoutChannelSubfolders: false }
+  assert.deepEqual(
+    current.applyAutoVideoDownloadPath(options, settings),
+    base.applyAutoVideoDownloadPath(options, settings),
+    'enabled channel subfolder'
+  )
+})

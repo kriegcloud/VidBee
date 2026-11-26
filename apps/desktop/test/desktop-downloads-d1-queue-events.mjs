@@ -5,6 +5,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { pathToFileURL } from 'node:url'
+import * as currentLog from '../src/compatibility/shared/live-log.ts'
+import { importAtCommit } from './d1-git-base.mjs'
 
 const bundleBase = () => {
   const source = execFileSync(
@@ -35,6 +37,22 @@ const baseFacade = await compile(
 const currentFacade = await compile(
   readFileSync(new URL('../src/main/lib/download-facade.ts', import.meta.url), 'utf8')
 )
+const baseLogShared = await importAtCommit('apps/desktop/src/shared/live-log.ts')
+const baseLogModule = { exports: {} }
+new Function(
+  'module',
+  'exports',
+  'require',
+  await compile(
+    execFileSync('git', ['show', 'f28d553c:apps/desktop/src/compatibility/shared/live-log.ts'], {
+      encoding: 'utf8'
+    })
+  )
+)(baseLogModule, baseLogModule.exports, (id) => {
+  assert.equal(id, '../../shared/live-log')
+  return baseLogShared
+})
+const baseLog = baseLogModule.exports
 test('download-queue-events matches f28d553c base', async () => {
   const base = await import(bundleBase())
   const current = await import(
@@ -50,7 +68,7 @@ test('download-queue-events matches f28d553c base', async () => {
 })
 
 const original = new Error('original event failure')
-const observeEvents = (code, scenario, status, native = false) => {
+const observeEvents = (code, scenario, status, native = false, logOwner = currentLog) => {
   const trace = []
   const snapshots = []
   const task = {
@@ -121,7 +139,7 @@ const observeEvents = (code, scenario, status, native = false) => {
         if (scenario === 'append-throw') {
           throw original
         }
-        return (previous + chunk).slice(-15)
+        return logOwner.appendCappedLog(previous, chunk)
       }
     },
     '../utils/logger': { scopedLoggers: { download: {} } }
@@ -269,13 +287,14 @@ const observeEvents = (code, scenario, status, native = false) => {
   attempt('subscribe-again', () => engine.restoreActiveDownloads())
   // Every callback runs on the same stack; no Promise turn can conceal publication order.
   for (const [name, event] of [
-    ['log', { taskId: 'task', line: 'first log line' }],
+    ['log', { taskId: 'task', line: `first log line${'a'.repeat(40_000)}` }],
+    ['log', { taskId: 'task', line: `contiguous log line${'b'.repeat(40_000)}` }],
     ['progress', { taskId: 'task' }],
     ['progress', { taskId: 'task' }],
     ['snapshot-changed', { task }],
     ['transition', { taskId: 'task', from: status, to: 'queued' }],
     ['transition', { taskId: 'task', from: 'queued', to: 'running' }],
-    ['log', { taskId: 'task', line: 'second log line' }],
+    ['log', { taskId: 'task', line: `second log line${'b'.repeat(40_000)}` }],
     ['transition', { taskId: 'task', from: 'running', to: 'completed' }],
     ['log', { taskId: 'task', line: 'before failure' }],
     ['transition', { taskId: 'task', from: 'running', to: 'failed' }],
@@ -324,7 +343,7 @@ for (const scenario of [
 ]) {
   for (const status of statuses) {
     test(`actual queue-event facade / ${scenario} / ${status}`, () => {
-      const expected = observeEvents(baseFacade, scenario, status)
+      const expected = observeEvents(baseFacade, scenario, status, false, baseLog)
       const actual = observeEvents(currentFacade, scenario, status)
       assert.deepEqual(actual, expected)
       assert.deepEqual(observeEvents(currentFacade, scenario, status, true), expected)

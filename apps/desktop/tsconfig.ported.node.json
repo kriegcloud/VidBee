@@ -235,7 +235,9 @@
     "src/main/lib/path-resolver.ts",
     "src/main/lib/download-queue-events.ts",
     "src/main/download-engine/format-utils.ts",
-    "src/main/lib/DownloadsControl.driver.ts"
+    "src/main/lib/DownloadsControl.driver.ts",
+    "src/main/lib/CommandUtils.model.ts",
+    "src/main/lib/CommandUtils.layer.ts"
   ],
   "include": [],
   "compilerOptions": {

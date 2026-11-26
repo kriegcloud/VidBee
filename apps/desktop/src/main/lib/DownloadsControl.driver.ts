@@ -109,7 +109,7 @@ export interface CancelledPartsHost {
  * @category programs
  * @since 0.0.0
  */
-export const removeCancelledPartialFiles = Effect.fn("Downloads.removeCancelledPartialFiles")(function* (
+export const removeCancelledPartialFiles = Effect.fnUntraced(function* (
   task: Readonly<Task>,
   host: CancelledPartsHost
 ) {
@@ -117,7 +117,7 @@ export const removeCancelledPartialFiles = Effect.fn("Downloads.removeCancelledP
   const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
   const subtitles = yield* sync(() => task.kind === "subtitles");
   if (subtitles) return;
-  const cleanup = Effect.fn("Downloads.cleanupParts")(function* () {
+  const cleanup = Effect.fnUntraced(function* () {
     const options = yield* sync(() => task.input.options ?? {});
     const configured = yield* sync(() => {
       let directory = "";
@@ -340,7 +340,7 @@ export interface DownloadPreparationHost extends TaskInputHost {
  * @category programs
  * @since 0.0.0
  */
-export const prepareDownloadInput = Effect.fn("Downloads.prepareDownloadInput")(function* (
+export const prepareDownloadInput = Effect.fnUntraced(function* (
   id: string,
   options: DownloadOptions,
   host: DownloadPreparationHost,
@@ -858,7 +858,7 @@ export interface CancelAllHost {
  * @category programs
  * @since 0.0.0
  */
-export const cancelAllDownloadTasks = Effect.fn("Downloads.cancelAllDownloadTasks")(function* (
+export const cancelAllDownloadTasks = Effect.fnUntraced(function* (
   host: CancelAllHost,
   cancel: (id: string) => Effect.Effect<boolean, MainFailure>
 ) {

@@ -14,7 +14,12 @@ const run = async (base) => {
   const end = source.indexOf('const handleDeepLinkUrl =', begin)
   const { code } = await transform(source.slice(begin, end), { loader: 'ts' })
   const trace = []
-  const publish = (data) => trace.push(['publish', data])
+  const publications = []
+  const order = []
+  const publish = (data) => {
+    publications.push(data)
+    order.push(['publish', data])
+  }
   const window = {
     isMinimized: () => true,
     restore: () => trace.push(['restore']),
@@ -27,9 +32,10 @@ const run = async (base) => {
     'trace',
     'publishDownloadDeeplink',
     'fanoutDownloadDeeplink',
-    `let isRendererReady=false; let isYtdlpReady=false; const pendingDeepLinkUrls=[]; const getActiveMainWindow=()=>window; const sendToRenderer=(channel,data)=>{trace.push([channel,data]);${base ? 'publishDownloadDeeplink(data)' : ''}};${code};return {deliverDeepLink,flushPendingDeepLinks,ready:()=>{isRendererReady=true;isYtdlpReady=true}}`
+    'order',
+    `let isRendererReady=false; let isYtdlpReady=false; const pendingDeepLinkUrls=[]; const getActiveMainWindow=()=>window; const sendToRenderer=(channel,data)=>{trace.push([channel,data]);order.push(['send', data])};${code};return {deliverDeepLink,flushPendingDeepLinks,ready:()=>{isRendererReady=true;isYtdlpReady=true}}`
   )
-  const host = factory(window, trace, publish, fanoutDownloadDeeplink)
+  const host = factory(window, trace, publish, fanoutDownloadDeeplink, order)
   host.deliverDeepLink({ url: 'https://one.test', type: 'single' })
   host.flushPendingDeepLinks()
   assert.deepEqual(trace, [], 'not-ready queues without publishing')
@@ -37,13 +43,28 @@ const run = async (base) => {
   host.flushPendingDeepLinks()
   host.flushPendingDeepLinks()
   host.deliverDeepLink({ url: 'https://two.test', type: 'playlist' })
-  return trace
+  return { trace, publications, order }
 }
 
 test('real index ready and pending deeplink paths preserve sends and additive publication order', async () => {
+  const current = await run(false)
+  const base = await run(true)
+  assert.deepEqual(current.trace, base.trace, 'unmodified legacy sends and window controls')
+  assert.deepEqual(base.publications, [], 'base has no additive publisher')
+  const messages = [
+    { url: 'https://one.test', type: 'single' },
+    { url: 'https://two.test', type: 'playlist' }
+  ]
+  assert.deepEqual(current.publications, messages, 'exactly one publication per delivered message')
   assert.deepEqual(
-    await run(false),
-    await run(true),
-    'legacy sends, focus/restore/show and exactly one additive publication per send'
+    base.order,
+    messages.map((data) => ['send', data])
+  )
+  assert.deepEqual(
+    current.order,
+    messages.flatMap((data) => [
+      ['send', data],
+      ['publish', data]
+    ])
   )
 })

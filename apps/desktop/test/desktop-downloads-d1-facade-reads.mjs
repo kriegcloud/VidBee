@@ -1484,6 +1484,13 @@ const loadActualSupplier = (f) => {
     '@vidbee/downloader-core-legacy/social-media': { SocialMediaOptionsSchema },
     '@vidbee/downloader-core-legacy/social-media-service': { downloadSocialMedia: f.enqueueSocial },
     'effect/Layer': Layer,
+    'effect/Effect': Effect,
+    '../../../compatibility/shared/utils/pending-download': {},
+    '../../../shared/utils/video-info-metadata': {},
+    '../DownloadsControl.driver.js': Control,
+    '../DesktopMetadata.layer.js': {},
+    '../MediaFiles.driver.js': {},
+    '../yt-dlp-info': {},
     'effect/Schema': S,
     '../../../shared/Downloads.model.js': {},
     '../../settings.compatibility': { settingsManager: { getAll: f.primitive.readSettings } },
@@ -2714,3 +2721,26 @@ for (const [method, owner, field] of [
     })
   }
 }
+
+test('actual supplier queue counters match the live base facade', () => {
+  const expectedFixture = fixture('success')
+  const expected = loadBase(expectedFixture).getQueueStatus()
+  const actualFixture = fixture('success')
+  const supplier = loadActualSupplier({
+    ...actualFixture,
+    acquireQueue: () => ({ stats: actualFixture.primitive.queueStats })
+  })
+  const actual = Effect.runSync(
+    Downloads.pipe(
+      Effect.provide(
+        layer.pipe(Layer.provide(supplier), Layer.provide(Layer.succeed(DesktopMetadata, {})))
+      )
+    )
+  )
+  assert.deepEqual(Effect.runSync(actual.getQueueStatus), expected, 'actual supplier counters')
+  assert.deepEqual(
+    actualFixture.trace,
+    expectedFixture.trace,
+    'stats read once from the existing owner'
+  )
+})

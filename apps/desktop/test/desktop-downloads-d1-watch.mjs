@@ -80,20 +80,22 @@ const names = {
   Started: 'started',
   Updated: 'updated'
 }
-const legacyPayload = (event) => {
-  if (event._tag === 'Progress') {
-    return { id: event.id, progress: event.progress }
+const toNativeEvent = (channel, value) => {
+  const tag = Object.keys(names).find((key) => channel === `download:${names[key]}`)
+  assert.ok(tag, `known base channel ${channel}`)
+  if (tag === 'Progress') {
+    return { _tag: tag, id: value.id, progress: value.progress }
   }
-  if (event._tag === 'Log') {
-    return { id: event.id, chunk: event.chunk }
+  if (tag === 'Log') {
+    return { _tag: tag, id: value.id, chunk: value.chunk }
   }
-  if (event._tag === 'Error') {
-    return { id: event.id, error: event.error }
+  if (tag === 'Error') {
+    return { _tag: tag, id: value.id, error: value.error }
   }
-  if (event._tag === 'Queued') {
-    return event.item
+  if (tag === 'Queued') {
+    return { _tag: tag, item: value }
   }
-  return event.id
+  return { _tag: tag, id: value }
 }
 const item = {
   id: 'task',
@@ -189,6 +191,8 @@ for (const [name, steps] of scenarios) {
     const run = async (native) => {
       const clock = fakeTime()
       const trace = []
+      const nativeTrace = []
+      const registrations = []
       const listeners = {}
       let flush = () => {}
       let dispose
@@ -199,7 +203,8 @@ for (const [name, steps] of scenarios) {
             coalesce: createKeyedCoalescer,
             server: {
               requestLease: () => Effect.succeed({ request: { session: 'document', client: 1 } }),
-              ownSubscription: () => Effect.void
+              ownSubscription: (_headers, subscription) =>
+                Effect.sync(() => registrations.push(subscription.registered))
             }
           })
           const fiber = Effect.runFork(
@@ -214,13 +219,7 @@ for (const [name, steps] of scenarios) {
                 .pipe(
                   Stream.runForEach((event) =>
                     Effect.sync(() => {
-                      if (event._tag === 'Observation') {
-                        trace.push({
-                          at: clock.now(),
-                          channel: `download:${names[event.value._tag]}`,
-                          value: legacyPayload(event.value)
-                        })
-                      }
+                      nativeTrace.push({ at: clock.now(), event })
                     })
                   )
                 )
@@ -273,17 +272,44 @@ for (const [name, steps] of scenarios) {
         }
         flush()
         await dispose()
-        return trace
+        return { trace, nativeTrace, registrations }
       } finally {
         clock.restore()
       }
     }
     const expected = await run(false)
     const actual = await run(true)
+    assert.deepEqual(expected.nativeTrace, [], 'legacy does not author native transport controls')
+    assert.equal(actual.registrations.length, 1, 'exactly one native registration')
+    const registered = actual.registrations[0]
+    assert.deepEqual(registered, {
+      _tag: 'Registered',
+      token: {
+        document: 'document',
+        client: '1',
+        generation: 1,
+        epoch: 'epoch',
+        family: 'downloads',
+        serial: 1
+      },
+      epoch: 'epoch'
+    })
     assert.deepEqual(
-      actual,
-      expected,
-      'values, order and fake-clock publication timing match live base'
+      actual.nativeTrace,
+      [
+        { at: 0, event: registered },
+        ...expected.trace.map((row, index) => ({
+          at: row.at,
+          event: {
+            _tag: 'Observation',
+            token: registered.token,
+            epoch: 'epoch',
+            sequence: index + 1,
+            value: toNativeEvent(row.channel, row.value)
+          }
+        }))
+      ],
+      'complete unfiltered Watch stream, including registration, token, epoch, sequence and payload'
     )
   })
 }

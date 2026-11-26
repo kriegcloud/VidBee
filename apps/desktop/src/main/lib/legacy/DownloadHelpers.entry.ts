@@ -12,11 +12,19 @@
  * @since 0.0.0
  */
 
-// biome-ignore lint/performance/noBarrelFile: Legacy entry re-exports strict helpers under one import surface.
-export { resolveStartupDownloadPath } from '../download-path-policy.js'
-export { SurfacedDownloadStatus, shouldSurfaceQueuedDownload } from '../download-queue-events.js'
-export {
+import { resolveStartupDownloadPath } from '../download-path-policy.js'
+import { SurfacedDownloadStatus, shouldSurfaceQueuedDownload } from '../download-queue-events.js'
+import {
   applyAutoVideoDownloadPath,
   resolveAutoVideoDownloadPath,
   sanitizeFolderName
 } from '../path-resolver.js'
+
+export {
+  applyAutoVideoDownloadPath,
+  resolveAutoVideoDownloadPath,
+  resolveStartupDownloadPath,
+  SurfacedDownloadStatus,
+  sanitizeFolderName,
+  shouldSurfaceQueuedDownload
+}

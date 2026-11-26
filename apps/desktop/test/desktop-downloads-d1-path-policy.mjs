@@ -66,7 +66,14 @@ test('resolveStartupDownloadPath matches f28d553c base in-run', async () => {
   const { resolveStartupDownloadPath } = await import(
     new URL('../src/main/lib/download-path-policy.ts', import.meta.url).href
   )
-  for (const fixture of fixtures) {
+  for (const fixture of [
+    ...fixtures,
+    ...[null, false, 0, ''].map((previousPortableRoot) => ({
+      ...fixtures[2],
+      previousPortableRoot
+    })),
+    ...[true, 7, Number.NaN].map((currentPath) => ({ ...fixtures[0], currentPath }))
+  ]) {
     assert.equal(resolveStartupDownloadPath(fixture), base.resolveStartupDownloadPath(fixture))
   }
   assert.equal(

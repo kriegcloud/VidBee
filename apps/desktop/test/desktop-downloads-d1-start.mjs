@@ -28,7 +28,11 @@ import { applyAutoVideoDownloadPath } from '../src/main/lib/path-resolver.ts'
 import { DownloadOptions } from '../src/shared/types/Desktop.model.ts'
 import * as PendingDownload from '../src/shared/utils/pending-download.ts'
 import { buildVideoInfoDownloadMetadata } from '../src/shared/utils/video-info-metadata.ts'
+import { importAtCommit } from './d1-git-base.mjs'
 
+const baseArgs = await importAtCommit('apps/desktop/src/main/download-engine/args-builder.ts')
+const basePaths = await importAtCommit('apps/desktop/src/main/lib/path-resolver.ts')
+const baseMetadata = await importAtCommit('apps/desktop/src/shared/utils/video-info-metadata.ts')
 const compile = async (source) => (await transform(source, { loader: 'ts', format: 'cjs' })).code
 const base = await compile(
   execFileSync('git', ['show', 'f28d553c:apps/desktop/src/main/lib/download-facade.ts'], {
@@ -218,12 +222,10 @@ const fixture = (scenario, shape, mode) => {
       }
     },
     '@vidbee/downloader-core': {
-      resolveDownloadTaskKind:
-        scenario === 'borrowed-routing' ? (_url, type) => type : resolveDownloadTaskKind
+      resolveDownloadTaskKind
     },
     '@vidbee/downloader-core/social-media': {
-      resolveSocialSource:
-        scenario === 'borrowed-routing' ? () => ({ platform: 'x' }) : resolveSocialSource
+      resolveSocialSource
     },
     '@vidbee/task-queue-legacy': {
       downloadIdentity: (input) => {
@@ -262,7 +264,9 @@ const fixture = (scenario, shape, mode) => {
         }
       }
     },
-    './command-utils': { toSharedSettings },
+    './command-utils': {
+      toSharedSettings: mode === 'base' ? baseArgs.toSharedSettings : toSharedSettings
+    },
     './download-metadata': {
       hydrateDownloadMetadata: (value) =>
         action('hydrate', value) ??
@@ -270,12 +274,7 @@ const fixture = (scenario, shape, mode) => {
     },
     './path-resolver': {
       applyAutoVideoDownloadPath:
-        scenario === 'borrowed-routing'
-          ? (value) => {
-              trace.push(['borrowed-path'])
-              return value
-            }
-          : applyAutoVideoDownloadPath
+        mode === 'base' ? basePaths.applyAutoVideoDownloadPath : applyAutoVideoDownloadPath
     },
     './DownloadsControl.driver': Control,
     './download-queue-events': QueueEvents,
@@ -305,51 +304,49 @@ const fixture = (scenario, shape, mode) => {
       }
     }
   }
-  if (scenario.startsWith('composed-hydration')) {
-    imports['./download-metadata'] = load(mode === 'base' ? baseHydrationCode : hydrationCode, {
-      'effect/Effect': Effect,
-      '../../compatibility/shared/utils/pending-download': pending,
-      '../../shared/utils/video-info-metadata': { buildVideoInfoDownloadMetadata },
-      '../utils/logger': {
-        scopedLoggers: {
-          download: {
-            warn: (message, error) => {
-              trace.push([
-                'hydration-warning',
-                message,
-                error.name,
-                error.message,
-                error === original
-              ])
-            }
-          }
-        }
-      },
-      './DesktopMetadata.layer': { hydrateMetadata },
-      './legacy/DownloadsCleanup.entry': entry,
-      './MediaFiles.driver': { tryHost },
-      './yt-dlp-info': {
-        fetchVideoInfo: (url, signal) => {
-          trace.push(['metadata-fetch', url, signal])
-          if (scenario === 'composed-hydration-throw') {
-            throw original
-          }
-          if (scenario === 'composed-hydration-reject') {
-            return Promise.reject(original)
-          }
-          return Promise.resolve({
-            title: 'Fetched title',
-            thumbnail: 'fetched cover',
-            uploader: 'Fetched uploader',
-            extractor_key: 'Youtube',
-            view_count: 3,
-            duration: 4,
-            formats: []
-          })
+  const metadataProviders = {
+    fetchVideoInfo: (url, signal) => {
+      trace.push(['metadata-fetch', url, signal])
+      if (scenario === 'composed-hydration-throw' || scenario === 'hydrate-throw') {
+        throw original
+      }
+      if (scenario === 'composed-hydration-reject' || scenario === 'hydrate-reject') {
+        return Promise.reject(original)
+      }
+      if (scenario.startsWith('hydrate-')) {
+        const result = action('hydrate', options)
+        if (result) {
+          return result
         }
       }
-    })
+      return Promise.resolve({
+        title: 'Fetched title',
+        thumbnail: 'fetched cover',
+        uploader: 'Fetched uploader',
+        extractor_key: 'Youtube',
+        view_count: 3,
+        duration: 4,
+        formats: []
+      })
+    }
   }
+  imports['./download-metadata'] = load(mode === 'base' ? baseHydrationCode : hydrationCode, {
+    'effect/Effect': Effect,
+    '../../compatibility/shared/utils/pending-download': pending,
+    '../../shared/utils/video-info-metadata':
+      mode === 'base' ? baseMetadata : { buildVideoInfoDownloadMetadata },
+    '../utils/logger': {
+      scopedLoggers: {
+        download: {
+          warn: (message, error) => trace.push(['warn', message, error === original])
+        }
+      }
+    },
+    './DesktopMetadata.layer': { hydrateMetadata },
+    './legacy/DownloadsCleanup.entry': entry,
+    './MediaFiles.driver': { tryHost },
+    './yt-dlp-info': metadataProviders
+  })
   for (const name of ['get', 'findDuplicateDownload']) {
     const method = queue[name]
     Object.defineProperty(queue, name, {
@@ -366,6 +363,8 @@ const fixture = (scenario, shape, mode) => {
     trace,
     options,
     imports,
+    pending,
+    metadataProvider: metadataProviders,
     release,
     begin: () => {
       observing = true
@@ -380,6 +379,7 @@ const run = async (mode, scenario, shape) => {
   const engine = load(mode === 'base' ? base : current, f.imports).downloadEngine
   f.setEngine(engine)
   let nativeService
+  let suppliedHost
   if (mode === 'native' || mode === 'curried') {
     const supplier = load(supplierCode, {
       'node:crypto': {},
@@ -390,6 +390,13 @@ const run = async (mode, scenario, shape) => {
       '@vidbee/downloader-core-legacy/social-media': {},
       '@vidbee/downloader-core-legacy/social-media-service': {},
       'effect/Layer': Layer,
+      'effect/Effect': Effect,
+      '../../../compatibility/shared/utils/pending-download': f.pending,
+      '../../../shared/utils/video-info-metadata': { buildVideoInfoDownloadMetadata },
+      '../DownloadsControl.driver.js': Control,
+      '../DesktopMetadata.layer.js': { hydrateMetadata },
+      '../MediaFiles.driver.js': { tryHost },
+      '../yt-dlp-info': f.metadataProvider,
       'effect/Schema': S,
       '../../../shared/Downloads.model.js': {},
       '../../settings.compatibility': f.imports['../settings.compatibility'],
@@ -404,6 +411,7 @@ const run = async (mode, scenario, shape) => {
       '../task-queue-host': f.imports['./task-queue-host'],
       './download-facade.js': { downloadEngine: engine }
     }).facadeHostLayer
+    suppliedHost = Effect.runSync(DownloadsFacadeHost.pipe(Effect.provide(supplier)))
     nativeService = Effect.runSync(
       Downloads.pipe(
         Effect.provide(
@@ -416,6 +424,13 @@ const run = async (mode, scenario, shape) => {
     )
   }
   if (mode === 'native' || mode === 'curried') {
+    const borrowed = engine.interactiveStartHost.bind(engine)
+    engine.interactiveStartHost = (...args) => ({
+      ...borrowed(...args),
+      build: () => {
+        throw new Error('Native Start invoked borrowed legacy build')
+      }
+    })
     engine.startDownload = () => {
       throw new Error('Native Start delegated to the compatibility operation')
     }
@@ -453,9 +468,7 @@ const run = async (mode, scenario, shape) => {
         ? Effect.sync(() =>
             Control.startInteractiveDownload(
               f.options,
-              engine.interactiveStartHost((id, options, pending) => {
-                void entry.continueStart(id, options, engine.nativeContinuationHost(id, pending))
-              })
+              suppliedHost.interactiveStartHost()
             )('client')
           )
         : nativeService.startDownload('client', f.options)

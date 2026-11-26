@@ -18,14 +18,7 @@ export type ResolveStartupDownloadPathOptions = {
   readonly previousPortableRoot: string;
 };
 
-const isAbsentCurrentPath = (value: ResolveStartupDownloadPathOptions["currentPath"]): boolean =>
-  value === undefined ||
-  value === null ||
-  value === false ||
-  value === 0 ||
-  (typeof value === "string" && Str.isEmpty(value));
-
-const isPathInsideOrEqual = Effect.fn("DownloadPathPolicy.isPathInsideOrEqual")(function* (
+const isPathInsideOrEqual = Effect.fnUntraced(function* (
   candidate: string,
   root: string
 ) {
@@ -63,20 +56,17 @@ const isPathInsideOrEqual = Effect.fn("DownloadPathPolicy.isPathInsideOrEqual")(
  * @category utilities
  * @since 0.0.0
  */
-export const resolveStartupDownloadPathEffect = Effect.fn("DownloadPathPolicy.resolveStartup")(function* (
+export const resolveStartupDownloadPathEffect = Effect.fnUntraced(function* (
   options: ResolveStartupDownloadPathOptions
 ) {
   const path = yield* Path.Path;
   const { currentPath, defaultPath, oldDefaultPath, portableMode, portableRoot, previousPortableRoot } =
     options;
-  if (isAbsentCurrentPath(currentPath) || currentPath === oldDefaultPath) {
+  if (!P.isTruthy(currentPath) || currentPath === oldDefaultPath) {
     return defaultPath;
   }
-  if (typeof currentPath !== "string") {
-    return defaultPath;
-  }
-  const retainedPath = currentPath;
-  if (!portableMode || previousPortableRoot === undefined || Str.isEmpty(previousPortableRoot)) {
+  const retainedPath = currentPath || "";
+  if (!portableMode || !P.isTruthy(previousPortableRoot)) {
     return retainedPath;
   }
   const priorRoot = previousPortableRoot;

@@ -11,14 +11,20 @@ import {
   downloadSocialMedia,
   previewSocialMedia
 } from '@vidbee/downloader-core-legacy/social-media-service'
+import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as S from 'effect/Schema'
+import { hasDisplayMetadata } from '../../../compatibility/shared/utils/pending-download'
 import { DownloadItem } from '../../../shared/Downloads.model.js'
+import { buildVideoInfoDownloadMetadata } from '../../../shared/utils/video-info-metadata'
 import { settingsManager } from '../../settings.compatibility'
 import { scopedLoggers } from '../../utils/logger'
 import { toSharedSettings } from '../command-utils'
+import { hydrateMetadata } from '../DesktopMetadata.layer.js'
+import { buildDownloadTaskInput } from '../DownloadsControl.driver.js'
 import { DownloadsFacadeHost } from '../DownloadsFacadeHost.service.js'
 import { galleryDlManager } from '../gallery-dl-manager'
+import { tryHost } from '../MediaFiles.driver.js'
 import { projectTaskForRenderer } from '../projection'
 import { getSocialProfileManager } from '../social-profile-manager'
 import { socialSessionManager } from '../social-session-manager'
@@ -32,15 +38,45 @@ import {
   sourceAdmission,
   startDesktopTaskQueue
 } from '../task-queue-host'
-import { continueStart } from './DownloadsCleanup.entry'
+import { fetchVideoInfo } from '../yt-dlp-info'
+import { continueStart, runHydration } from './DownloadsCleanup.entry'
 import { downloadEngine } from './download-facade.js'
 
 type FacadeHost = Parameters<typeof DownloadsFacadeHost.of>[0]
 
-const interactiveStartHost = () =>
-  downloadEngine.interactiveStartHost((id, options, pending) => {
-    void continueStart(id, options, downloadEngine.nativeContinuationHost(id, pending))
-  })
+const nativeContinuationHost = (
+  id: string,
+  pending: { cancelled: boolean; identity: string | null }
+) => ({
+  ...downloadEngine.nativeContinuationHost(id, pending),
+  hydrate: (options: Parameters<typeof buildDownloadTaskInput>[1]) =>
+    runHydration(
+      hydrateMetadata(options, {
+        signal: undefined,
+        complete: () => hasDisplayMetadata(options),
+        fetch: () =>
+          tryHost('DesktopMetadata.hydrateDownloadMetadata', () =>
+            fetchVideoInfo(options.url, undefined)
+          ),
+        metadata: buildVideoInfoDownloadMetadata,
+        warn: (original) =>
+          scopedLoggers.download.warn('Failed to hydrate download metadata', original),
+        afterFetch: Effect.void
+      })
+    )
+})
+
+const interactiveStartHost = () => ({
+  ...downloadEngine.interactiveStartHost((id, options, pending) => {
+    void continueStart(id, options, nativeContinuationHost(id, pending))
+  }),
+  build: (id: string, options: Parameters<typeof buildDownloadTaskInput>[1]) =>
+    buildDownloadTaskInput(
+      id,
+      options,
+      nativeContinuationHost(id, { cancelled: false, identity: null })
+    )
+})
 
 /**
  * Supplies the live download facade as the strict host port.
@@ -133,7 +169,7 @@ export const facadeHostLayer = Layer.succeed(
     },
     // The wire contract observes title, thumbnail, description, channel, uploader, viewCount,
     // duration and selectedFormat as unknown values; the unported engine declares them as
-    // strings and forwards them unchecked, exactly as before the port. This member is the
+    // narrower construction fields and forwards them unchecked, exactly as before the port. This member is the
     // single place where the two declarations meet (see OWNER-REVIEW, phase 9.1, D1).
     interactiveStartHost: () =>
       interactiveStartHost() as unknown as ReturnType<FacadeHost['interactiveStartHost']>,
