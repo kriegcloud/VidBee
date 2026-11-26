@@ -1,6 +1,12 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/main/lib/MigrationSource.driver.ts",
+    "src/main/lib/TaskQueueMigration.layer.ts",
+    "src/main/lib/MigrationTask.model.ts",
+
+    "src/main/ipc/HistoryRpc.layer.ts",
+
     "src/main/logging/DesktopConsoleFormat.ts",
     "src/main/logging/DesktopLogger.layer.ts",
     "src/main/logging/DesktopLogging.entry.ts",
@@ -259,7 +265,30 @@
     "src/renderer/src/store/transcript-map.atom.ts",
     "src/renderer/src/store/transcript-playback-cues.ts",
     "src/renderer/src/store/transcript-playback.ts",
-    "src/renderer/src/store/transcript-playlist.ts"
+    "src/renderer/src/store/transcript-playlist.ts",
+    "src/main/lib/task-queue-migrate-policy.ts",
+    "src/main/lib/IpcCoalescer.service.ts",
+    "src/main/lib/IpcCoalescer.layer.ts",
+    "src/main/lib/SourceSelection.model.ts",
+    "src/main/lib/SocialMediaSelection.model.ts",
+    "src/main/lib/SocialManifest.driver.ts",
+    "src/main/lib/SourceFiles.layer.ts",
+    "src/main/lib/IpcCoalescerTimers.driver.ts",
+    "src/main/lib/VideoLibraryGrouping.model.ts",
+    "src/main/lib/VideoLibraryGrouping.program.ts",
+    "src/main/lib/VideoLibraryPublication.model.ts",
+    "src/main/lib/VideoLibraryPublication.program.ts",
+    "src/main/lib/VideoLibrary.layer.ts",
+    "src/main/lib/DownloadProjection.program.ts",
+    "src/main/lib/DownloadProjection.layer.ts",
+    "src/main/lib/History.layer.ts",
+    "src/main/lib/HistorySql.program.ts",
+    "src/main/lib/LocalImport.layer.ts",
+    "src/main/lib/VideoLibraryBackfill.program.ts",
+    "src/main/lib/VideoLibraryChains.program.ts",
+    "src/main/lib/VideoLibrarySynchronization.program.ts",
+    "src/main/lib/VideoLibraryResults.program.ts",
+    "src/main/lib/VideoLibraryResults.model.ts"
   ],
   "include": [],
   "compilerOptions": {

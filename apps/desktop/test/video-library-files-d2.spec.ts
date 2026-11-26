@@ -11,7 +11,8 @@ import {
 } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { test } from 'node:test'
+import { it } from '@effect/vitest'
+import * as Effect from 'effect/Effect'
 import {
   groupVideoFiles,
   type VideoSkillDocument,
@@ -31,7 +32,7 @@ const document: VideoSkillDocument = {
   createdAt: 1_800_000_000_000
 }
 
-test('groups the media and its captions, keeping unrelated files and updating references', async () => {
+it('groups the media and its captions, keeping unrelated files and updating references', async () => {
   const { root, clean } = fixture()
   try {
     for (const name of [
@@ -60,7 +61,7 @@ test('groups the media and its captions, keeping unrelated files and updating re
   }
 })
 
-test('rolls back all links and reference updates when persistence rejects an active task', async () => {
+it('rolls back all links and reference updates when persistence rejects an active task', async () => {
   const { root, clean } = fixture()
   try {
     writeFileSync(path.join(root, 'Video.mp4'), 'media')
@@ -84,7 +85,7 @@ test('rolls back all links and reference updates when persistence rejects an act
   }
 })
 
-test('refuses collisions and symlink destinations without moving the source', async () => {
+it('refuses collisions and symlink destinations without moving the source', async () => {
   const { root, clean } = fixture()
   try {
     const media = path.join(root, 'Video.mp4')
@@ -108,63 +109,74 @@ test('refuses collisions and symlink destinations without moving the source', as
   }
 })
 
-test('writes successful Markdown atomically and keeps Mermaid, metadata and the latest result', () => {
-  const { root, clean } = fixture()
-  try {
-    const media = path.join(root, 'Video.mp4')
-    writeFileSync(media, 'media')
-    const first = writeVideoSkillDocument(media, document)
-    assert.equal(first, path.join(root, 'overview.md'))
-    assert.match(readFileSync(first, 'utf8'), /media: "\.\/Video.mp4"/)
-    const next = {
-      ...document,
-      text: '```mermaid\nmindmap\n  root((Video))\n```',
-      runId: 'run-2',
-      createdAt: document.createdAt + 1
-    }
-    assert.equal(writeVideoSkillDocument(media, next), first)
-    assert.match(readFileSync(first, 'utf8'), /```mermaid/)
-    assert.equal(writeVideoSkillDocument(media, document), null)
-    assert.equal(writeVideoSkillDocument(media, { ...next, text: ' ' }), null)
-    assert.ok(readdirSync(root).every((name) => !name.endsWith('.tmp')))
-  } finally {
-    clean()
-  }
-})
+it.effect(
+  'writes successful Markdown atomically and keeps Mermaid, metadata and the latest result',
+  () =>
+    Effect.sync(() => {
+      const { root, clean } = fixture()
+      try {
+        const media = path.join(root, 'Video.mp4')
+        writeFileSync(media, 'media')
+        const first = writeVideoSkillDocument(media, document)
+        assert.equal(first, path.join(root, 'overview.md'))
+        assert.ok(first)
+        assert.match(readFileSync(first, 'utf8'), /media: "\.\/Video.mp4"/)
+        const next = {
+          ...document,
+          text: '```mermaid\nmindmap\n  root((Video))\n```',
+          runId: 'run-2',
+          createdAt: document.createdAt + 1
+        }
+        assert.equal(writeVideoSkillDocument(media, next), first)
+        assert.match(readFileSync(first, 'utf8'), /```mermaid/)
+        assert.equal(writeVideoSkillDocument(media, document), null)
+        assert.equal(writeVideoSkillDocument(media, { ...next, text: ' ' }), null)
+        assert.ok(readdirSync(root).every((name) => !name.endsWith('.tmp')))
+      } finally {
+        clean()
+      }
+    })
+)
 
-test('preserves manually edited Markdown and writes an idempotent separate generated result', () => {
-  const { root, clean } = fixture()
-  try {
-    const media = path.join(root, 'Video.mp4')
-    writeFileSync(media, 'media')
-    const first = writeVideoSkillDocument(media, document)
-    assert.ok(first)
-    writeFileSync(first, 'My manual notes')
-    const next = {
-      ...document,
-      text: 'New result',
-      runId: 'run-2',
-      createdAt: document.createdAt + 1
-    }
-    const revision = writeVideoSkillDocument(media, next)
-    assert.equal(revision, path.join(root, 'overview.generated-run-2.md'))
-    assert.equal(readFileSync(first, 'utf8'), 'My manual notes')
-    assert.equal(writeVideoSkillDocument(media, next), revision)
-    assert.equal(readdirSync(root).filter((name) => name.endsWith('.md')).length, 2)
-  } finally {
-    clean()
-  }
-})
+it.effect(
+  'preserves manually edited Markdown and writes an idempotent separate generated result',
+  () =>
+    Effect.sync(() => {
+      const { root, clean } = fixture()
+      try {
+        const media = path.join(root, 'Video.mp4')
+        writeFileSync(media, 'media')
+        const first = writeVideoSkillDocument(media, document)
+        assert.ok(first)
+        writeFileSync(first, 'My manual notes')
+        const next = {
+          ...document,
+          text: 'New result',
+          runId: 'run-2',
+          createdAt: document.createdAt + 1
+        }
+        const revision = writeVideoSkillDocument(media, next)
+        assert.equal(revision, path.join(root, 'overview.generated-run-2.md'))
+        assert.equal(readFileSync(first, 'utf8'), 'My manual notes')
+        assert.equal(writeVideoSkillDocument(media, next), revision)
+        assert.equal(readdirSync(root).filter((name) => name.endsWith('.md')).length, 2)
+      } finally {
+        clean()
+      }
+    })
+)
 
-test('sanitizes custom skill paths and refuses result symlinks', () => {
-  const { root, clean } = fixture()
-  try {
-    const media = path.join(root, 'Video.mp4')
-    const file = writeVideoSkillDocument(media, { ...document, skill: '../../custom/skill' })
-    assert.equal(file, path.join(root, 'custom-skill.md'))
-    symlinkSync(file, path.join(root, 'overview.md'))
-    assert.throws(() => writeVideoSkillDocument(media, document), /regular file/)
-  } finally {
-    clean()
-  }
-})
+it.effect('sanitizes custom skill paths and refuses result symlinks', () =>
+  Effect.sync(() => {
+    const { root, clean } = fixture()
+    try {
+      const media = path.join(root, 'Video.mp4')
+      const file = writeVideoSkillDocument(media, { ...document, skill: '../../custom/skill' })
+      assert.equal(file, path.join(root, 'custom-skill.md'))
+      symlinkSync(file, path.join(root, 'overview.md'))
+      assert.throws(() => writeVideoSkillDocument(media, document), /regular file/)
+    } finally {
+      clean()
+    }
+  })
+)
