@@ -6,7 +6,7 @@ import { HostFailure } from '@vidbee/task-queue/TaskQueue.errors'
 import type BetterSqlite3 from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
-import { layer as powerLayer } from '../lib/DesktopPowerSave.layer.js'
+import { layerUntraced as powerLayer } from '../lib/DesktopPowerSave.layer.js'
 import { liveCaps } from '../lib/DesktopQueueHost.layer.js'
 import type { LegacyMergeResult } from '../lib/DesktopQueueHost.model.js'
 import {

@@ -20,7 +20,7 @@ const ActiveDownloadStatus = LiteralKit(["running", "processing"]).pipe(
 const isActiveDownloadStatus = S.is(ActiveDownloadStatus);
 const pageLimit = 200;
 
-const readActive = Effect.fn("DesktopPowerSave.readActive")(function* (
+const readActive = Effect.fnUntraced(function* (
   queue: TaskQueueShape
 ): Effect.fn.Return<ActiveDownloadIds, MainFailure> {
   let active = HashSet.empty<string>();
@@ -38,40 +38,51 @@ const readActive = Effect.fn("DesktopPowerSave.readActive")(function* (
   return active;
 });
 
-const startGuard = Effect.fn("DesktopPowerSave.startGuard")(function* (
-  queue: TaskQueueShape,
-  blocker: PowerSaveBlocker
-): Effect.fn.Return<() => void, MainFailure> {
-  const active = yield* readActive(queue);
-  const ids = MutableHashSet.fromIterable(active);
-  let blockerId: number | null = null;
-  const suspension = PreventAppSuspension.literals[0];
-  const syncBlocker = Effect.fn("DesktopPowerSave.syncBlocker")(function* (): Effect.fn.Return<void, MainFailure> {
-    const held = blockerId;
-    const blockerIsActive = held !== null && (yield* blocker.isStarted(held));
-    if (MutableHashSet.size(ids) > 0 && !blockerIsActive) {
-      blockerId = yield* blocker.start(suspension);
-      return;
-    }
-    if (MutableHashSet.size(ids) === 0 && blockerId !== null) {
-      if (blockerIsActive) {
-        yield* blocker.stop(blockerId);
+const makeStartGuard = (
+  scan: typeof readActive,
+  observe: (effect: Effect.Effect<void, MainFailure>) => Effect.Effect<void, MainFailure>
+) =>
+  Effect.fnUntraced(function* (
+    queue: TaskQueueShape,
+    blocker: PowerSaveBlocker
+  ): Effect.fn.Return<() => void, MainFailure> {
+    const active = yield* scan(queue);
+    const ids = MutableHashSet.fromIterable(active);
+    let blockerId: number | null = null;
+    const suspension = PreventAppSuspension.literals[0];
+    const syncBlockerCore = Effect.fnUntraced(function* (): Effect.fn.Return<void, MainFailure> {
+      const held = blockerId;
+      const blockerIsActive = held !== null && (yield* blocker.isStarted(held));
+      if (MutableHashSet.size(ids) > 0 && !blockerIsActive) {
+        blockerId = yield* blocker.start(suspension);
+        return;
       }
-      blockerId = null;
-    }
+      if (MutableHashSet.size(ids) === 0 && blockerId !== null) {
+        if (blockerIsActive) {
+          yield* blocker.stop(blockerId);
+        }
+        blockerId = null;
+      }
+    });
+    const syncBlocker = () => observe(syncBlockerCore());
+    const unsubscribe = yield* queue.on("transition", (event) => {
+      if (isActiveDownloadStatus(event.to)) MutableHashSet.add(ids, event.taskId);
+      else MutableHashSet.remove(ids, event.taskId);
+      runPowerSaveStep(syncBlocker());
+    });
+    yield* syncBlocker();
+    return () => {
+      unsubscribe();
+      MutableHashSet.clear(ids);
+      runPowerSaveStep(syncBlocker());
+    };
   });
-  const unsubscribe = yield* queue.on("transition", (event) => {
-    if (isActiveDownloadStatus(event.to)) MutableHashSet.add(ids, event.taskId);
-    else MutableHashSet.remove(ids, event.taskId);
-    runPowerSaveStep(syncBlocker());
-  });
-  yield* syncBlocker();
-  return () => {
-    unsubscribe();
-    MutableHashSet.clear(ids);
-    runPowerSaveStep(syncBlocker());
-  };
-});
+
+const untracedStartGuard = makeStartGuard(readActive, (effect) => effect);
+const nativeReadActive = Effect.fn("DesktopPowerSave.readActive")(readActive);
+const nativeStartGuard = Effect.fn("DesktopPowerSave.startGuard")(
+  makeStartGuard(nativeReadActive, Effect.withSpan("DesktopPowerSave.syncBlocker"))
+);
 
 /**
  * Power-save guard over an injected queue and blocker. Construction does not scan or subscribe.
@@ -89,7 +100,25 @@ const startGuard = Effect.fn("DesktopPowerSave.startGuard")(function* (
  */
 export const layer = Layer.sync(DesktopPowerSave, () =>
   DesktopPowerSave.of({
-    readActive,
-    startGuard,
+    readActive: nativeReadActive,
+    startGuard: nativeStartGuard,
   })
+);
+
+/**
+ * Compatibility power-save entry over the same untraced guard logic.
+ *
+ * **Example** (Select the compatibility layer)
+ *
+ * ```ts
+ * import { layerUntraced } from "./DesktopPowerSave.layer.js"
+ * import * as Layer from "effect/Layer"
+ * Layer.isLayer(layerUntraced) === true
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+export const layerUntraced = Layer.sync(DesktopPowerSave, () =>
+  DesktopPowerSave.of({ readActive, startGuard: untracedStartGuard })
 );

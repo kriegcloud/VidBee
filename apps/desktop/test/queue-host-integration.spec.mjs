@@ -151,7 +151,14 @@ const fixture = (overrides = {}) => {
     published = [],
     counts = []
   const sqlite = new Database(':memory:')
-  sqlite.function('strftime', { varargs: true }, () => '1')
+  const nativeClock = new Database(':memory:')
+  sqlite.function('strftime', { varargs: true }, (...args) => {
+    if (args.length === 2 && args[0] === '%s' && args[1] === 'now') {
+      return '1'
+    }
+    const placeholders = args.map(() => '?').join(', ')
+    return nativeClock.prepare(`SELECT strftime(${placeholders}) AS value`).get(...args).value
+  })
   const admission = new LegacyAdmission()
   const objects = {
     settings: {
@@ -248,6 +255,7 @@ const fixture = (overrides = {}) => {
       await owner.dispose()
       releaseHandle(sqlite)
       sqlite.close()
+      nativeClock.close()
     }
   }
 }
@@ -2301,4 +2309,271 @@ test('F3 low-level compatibility host retains all three absent profile awaits', 
     }
   }
   expect(await run(true)).toEqual(await run(false))
+})
+
+test('I1x failed power cleanup retains the guard for stop retry like base', async () => {
+  const Base = await base(),
+    capabilities = await frozenCapabilities(),
+    sentinel = { code: 'BLOCKER_STOP' }
+  const run = async (strict) => {
+    let held = false,
+      fail = true
+    const f = await fullHostPair(strict, capabilities, Base, (f, trace) => {
+      f.objects.blocker.start = (type) => {
+        held = true
+        trace.push(['blocker-start', type])
+        return 7
+      }
+      f.objects.blocker.isStarted = (id) => {
+        trace.push(['blocker-is-started', id])
+        return held
+      }
+      f.objects.blocker.stop = (id) => {
+        trace.push(['blocker-stop', id])
+        if (fail) {
+          fail = false
+          throw sentinel
+        }
+        held = false
+        return true
+      }
+    })
+    try {
+      await f.host.startDesktopTaskQueue()
+      const q = f.host.getDesktopTaskQueue()
+      await q.add({ id: 'held-blocker', input: { kind: 'video', url: 'https://x.com/a' } })
+      await settle()
+      expect(held).toBe(true)
+      const first = await f.host.stopDesktopTaskQueue().then(
+        () => ({ value: true }),
+        (error) => ({ error })
+      )
+      expect(first.error).toBe(sentinel)
+      await f.host.stopDesktopTaskQueue()
+      expect(held).toBe(false)
+      expect(f.trace.filter((event) => event[0] === 'blocker-stop')).toHaveLength(2)
+      return { held, trace: f.trace }
+    } finally {
+      await f.close()
+    }
+  }
+  const actual = await run(true),
+    expected = await run(false)
+  expect(actual).toEqual(expected)
+})
+
+test('I1x awaited restoration phases through final settlement match base', async () => {
+  const Base = await base(),
+    capabilities = await frozenCapabilities()
+  const run = async (strict) => {
+    const f = await fullHostPair(strict, capabilities, Base),
+      trace = []
+    let settled = false
+    const observations = []
+    const seed = (label, final = false) => {
+      observations.push(
+        new Promise((resolve) => {
+          let turn = 0
+          const mark = () => {
+            trace.push([label, turn++])
+            // The final phase continues until the host actually settles. Earlier
+            // phases get fresh markers, independent of time spent acquiring I/O.
+            if (turn < 30 || (final && !settled)) {
+              queueMicrotask(mark)
+            } else {
+              resolve()
+            }
+          }
+          queueMicrotask(mark)
+        })
+      )
+    }
+    try {
+      const q = f.host.getDesktopTaskQueue(),
+        set = q.setMaxPerGroup
+      q.setMaxPerGroup = function (group, n) {
+        seed(group, group === 'fansly-browser')
+        return set.call(this, group, n)
+      }
+      const p = f.host.startDesktopTaskQueue()
+      p.then(
+        () => {
+          settled = true
+          trace.push('settled')
+        },
+        (error) => {
+          settled = true
+          trace.push(['rejected', error])
+        }
+      )
+      await p
+      await Promise.all(observations)
+      expect(trace).toContain('settled')
+      expect(trace.some((event) => event[0] === 'fansly-browser')).toBe(true)
+      return trace
+    } finally {
+      await f.close()
+    }
+  }
+  expect(await run(true)).toEqual(await run(false))
+})
+
+test('I1x low-level optional profile stops preserve each base await and rejection identity', async () => {
+  const { MainFailure } = await import('../src/main/lib/MainFailure.errors.ts')
+  for (const mask of [0, 1, 2, 3, 4, 5, 6, 7]) {
+    const present = [mask % 2 === 1, Math.floor(mask / 2) % 2 === 1, mask >= 4]
+    for (const mode of ['sync', 'promise', 'thenable', 'reject', 'throw']) {
+      for (const failure of [0, 1, 2]) {
+        const sentinel = Object.create(null)
+        const run = async (strict) => {
+          const trace = []
+          const profiles = ['instagram', 'onlyfans', 'fansly'].map((name, index) => ({
+            stop() {
+              trace.push(['stop', name, this === profiles[index]])
+              if (mode === 'throw' && failure === index) {
+                throw sentinel
+              }
+              if (mode === 'sync') {
+                return undefined
+              }
+              if (mode === 'thenable') {
+                return Object.defineProperty({}, 'then', {
+                  value(resolve) {
+                    trace.push(['then', name])
+                    resolve()
+                  }
+                })
+              }
+              return mode === 'reject' && failure === index
+                ? Promise.reject(sentinel)
+                : Promise.resolve()
+            }
+          }))
+          const adapt = (index) => ({
+            stop: Effect.suspend(() => {
+              let result
+              try {
+                result = profiles[index].stop()
+              } catch (original) {
+                return Effect.fail(
+                  MainFailure.make({
+                    operation: 'profile.stop',
+                    original,
+                    legacyMessage: 'profile stop failed'
+                  })
+                )
+              }
+              return result === undefined
+                ? Effect.void
+                : Effect.tryPromise({
+                    try: () => Promise.resolve(result),
+                    catch: (original) =>
+                      MainFailure.make({
+                        operation: 'profile.stop',
+                        original,
+                        legacyMessage: 'profile stop failed'
+                      })
+                  })
+            })
+          })
+          const f = fixture({
+            profiles: {
+              instagram: Effect.sync(() => adapt(0)),
+              onlyFans: Effect.sync(() => adapt(1)),
+              fansly: Effect.sync(() => adapt(2))
+            }
+          })
+          const old = baseHost(f.objects, {
+            '@vidbee/browser-capture-legacy/onlyfans-profile': {
+              OnlyFansProfiles: constructorFor(() => profiles[1])
+            },
+            '@vidbee/browser-capture-legacy/fansly-profile': {
+              FanslyProfiles: constructorFor(() => profiles[2])
+            },
+            '@vidbee/downloader-core-legacy': {
+              InstagramProfileInspector: constructorFor(() => profiles[0])
+            }
+          })
+          const host = strict ? f.owner : old
+          try {
+            if (present[0]) {
+              host.getDesktopInstagramProfileInspector()
+            }
+            if (present[1]) {
+              host.getDesktopOnlyFansProfiles()
+            }
+            if (present[2]) {
+              host.getDesktopFanslyProfiles()
+            }
+            const result = await turns(() => host.stopDesktopInstagramProfileMappings(), trace)
+            const rejection = trace.find((entry) => Array.isArray(entry) && entry[0] === 'rejected')
+            if ((mode === 'throw' || mode === 'reject') && present[failure]) {
+              expect(rejection?.[1]).toBe(sentinel)
+            }
+            return result
+          } finally {
+            await f.close()
+          }
+        }
+        expect(await run(true), `mask=${mask}, mode=${mode}, failure=${failure}`).toEqual(
+          await run(false)
+        )
+      }
+    }
+  }
+}, 30_000)
+
+test('I1x compatibility power-save creates zero spans with positive control', async () => {
+  const Tracer = await import('effect/Tracer')
+  const spans = [],
+    nativeSpan = Tracer.nativeTracer.span
+  Tracer.nativeTracer.span = function (options) {
+    if (options.name.startsWith('DesktopPowerSave.')) {
+      spans.push(options.name)
+    }
+    return nativeSpan.call(this, options)
+  }
+  let f
+  try {
+    await Effect.runPromise(Effect.fn('DesktopPowerSave.positiveControl')(() => Effect.void)())
+    expect(spans).toEqual(['DesktopPowerSave.positiveControl'])
+    spans.length = 0
+    f = fixture()
+    await f.owner.startDesktopTaskQueue()
+    await f.owner
+      .getDesktopTaskQueue()
+      .add({ id: 'traced-active', input: { kind: 'video', url: 'https://x.com/a' } })
+    await settle()
+    expect(f.runs).toHaveLength(1)
+    await f.owner.stopDesktopTaskQueue()
+    await f.close()
+    f = undefined
+    expect(spans).toEqual([])
+  } finally {
+    if (f) {
+      await f.close()
+    }
+    Tracer.nativeTracer.span = nativeSpan
+  }
+})
+
+test('I1x SQLite clock replaces only the original two-argument seconds expression', async () => {
+  const f = fixture(),
+    native = new Database(':memory:')
+  try {
+    expect(f.sqlite.prepare("SELECT strftime('%s', 'now') AS value").get()).toEqual({ value: '1' })
+    for (const expression of [
+      "strftime('%Y', 'now')",
+      "strftime('%s', '2000-01-01')",
+      "strftime('%s', 'now', 'start of year')",
+      "strftime('%Y')"
+    ]) {
+      expect(f.sqlite.prepare(`SELECT ${expression} AS value`).get()).toEqual(
+        native.prepare(`SELECT ${expression} AS value`).get()
+      )
+    }
+  } finally {
+    native.close()
+    await f.close()
+  }
 })

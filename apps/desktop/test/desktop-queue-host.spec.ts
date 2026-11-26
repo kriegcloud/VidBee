@@ -51,7 +51,7 @@ interface BunSpawn {
   readonly spawnSync: (options: {
     readonly cmd: ReadonlyArray<string>;
     readonly cwd: string;
-    readonly env: { readonly [key: string]: string };
+    readonly env?: { readonly [key: string]: string };
     readonly stdout: "pipe";
     readonly stderr: "pipe";
   }) => SpawnResult;
@@ -129,20 +129,27 @@ const spawnEnvironment = Effect.fn("DesktopQueueHost.spawnEnvironment")(function
 
 const freshController = (): AbortController => new AbortController();
 
-const readLegacy = Effect.fn("DesktopQueueHost.readLegacy")(function* () {
-  const env = yield* spawnEnvironment();
-  const result = Bun.spawnSync({
-    cmd: ["node", "--import", "tsx", "apps/desktop/test/desktop-queue-host-legacy.mjs"],
-    cwd: process.cwd(),
-    env,
-    stdout: "pipe",
-    stderr: "pipe",
-  });
-  const stdout = new TextDecoder().decode(result.stdout);
-  if (result.exitCode !== 0) {
-    return yield* Effect.die(new TextDecoder().decode(result.stderr));
+// Acquire the git-loaded subprocess graph during collection. The decoded report
+// contains observations only; each test still builds its own fresh native host.
+const legacySource = Bun.spawnSync({
+  cmd: [
+    "env",
+    "TMPDIR=.cache/9.1-I1w/H-tmp",
+    "BUN_TMPDIR=.cache/9.1-I1w/H-tmp",
+    "node",
+    "--import",
+    "tsx",
+    "apps/desktop/test/desktop-queue-host-legacy.mjs",
+  ],
+  cwd: process.cwd(),
+  stdout: "pipe",
+  stderr: "pipe",
+});
+const readLegacy = Effect.fnUntraced(function* () {
+  if (legacySource.exitCode !== 0) {
+    return yield* Effect.die(new TextDecoder().decode(legacySource.stderr));
   }
-  return yield* decodeLegacy(stdout);
+  return yield* decodeLegacy(new TextDecoder().decode(legacySource.stdout));
 });
 
 const failure = (operation: string, original: unknown) =>

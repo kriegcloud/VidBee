@@ -29,6 +29,7 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
+import * as Fiber from "effect/Fiber";
 import * as HashMap from "effect/HashMap";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
@@ -406,8 +407,8 @@ const make = Effect.fnUntraced(function* () {
     if (disposed) return yield* disposedError;
     if (!started) return;
     const guard = stopGuard;
-    stopGuard = undefined;
     if (guard !== undefined) guard();
+    stopGuard = undefined;
     yield* lifecycle.stopAutoTranscription;
     stopPrepared = true;
   });
@@ -462,10 +463,24 @@ const make = Effect.fnUntraced(function* () {
   });
   const stopProfileMappings = Effect.fnUntraced(function* () {
     if (disposed) return yield* disposedError;
-    const awaitStop = (stop: Effect.Effect<void, MainFailure>) =>
-      Effect.flatMap(Effect.exit(stop), (exit) =>
-        Option.isSome(hostTiming) ? Effect.andThen(hostTiming.value.turn("host.awaitProfileStop"), exit) : exit
+    const awaitStop = Effect.fnUntraced(function* (stop: Effect.Effect<void, MainFailure>) {
+      if (Option.isNone(hostTiming)) return yield* stop;
+      // A synchronous successful optional call still has an await in base. A
+      // suspended adapter already represents it; a synchronous throw never does.
+      let immediateExit: Exit.Exit<void, MainFailure> | undefined;
+      const child = yield* Effect.forkChild(
+        Effect.tap(Effect.exit(stop), (exit) =>
+          Effect.sync(() => {
+            immediateExit = exit;
+          })
+        ),
+        { startImmediately: true }
       );
+      const needsTurn = immediateExit !== undefined && Exit.isSuccess(immediateExit);
+      const exit = yield* Fiber.join(child);
+      if (needsTurn) yield* hostTiming.value.turn("host.awaitProfileStop");
+      return yield* exit;
+    });
     yield* awaitStop(instagram === undefined ? Effect.void : instagram.stop);
     const onlyFans = HashMap.get(owners, "onlyfans");
     yield* awaitStop(Option.isSome(onlyFans) ? onlyFans.value.stop : Effect.void);
