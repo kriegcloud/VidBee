@@ -1,23 +1,41 @@
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
+import * as S from "effect/Schema";
+
+const SourceKind = LiteralKit(["asr", "captions"]);
+const Word = S.Struct({ endMs: S.Finite, startMs: S.Finite, text: S.String });
+const Segment = S.Struct({
+  confidence: S.NullOr(S.Finite),
+  endMs: S.Finite,
+  id: S.String,
+  sortIndex: S.Finite,
+  speakerId: S.NullOr(S.String),
+  startMs: S.Finite,
+  text: S.String,
+  words: Word.pipe(S.Array, S.optionalKey),
+});
+const Snapshot = S.Struct({
+  bodyStale: S.optionalKey(S.Boolean),
+  downloadTaskId: S.String,
+  record: S.NullOr(
+    S.Struct({
+      id: S.String,
+      language: S.String.pipe(S.NullOr, S.optionalKey),
+      segments: Segment.pipe(S.Array, S.optionalKey),
+      segmentsLoaded: S.optionalKey(S.Boolean),
+      sourceKind: S.optionalKey(SourceKind),
+      updatedAt: S.optionalKey(S.Finite),
+    })
+  ),
+  sourceKind: SourceKind.pipe(S.NullOr, S.optionalKey),
+});
+
 /**
  * Karaoke segment row used by the playback cue store.
  *
  * @category models
  * @since 0.0.0
  */
-export interface TranscriptSegmentView {
-  readonly confidence: number | null;
-  readonly endMs: number;
-  readonly id: string;
-  readonly sortIndex: number;
-  readonly speakerId: string | null;
-  readonly startMs: number;
-  readonly text: string;
-  readonly words?: ReadonlyArray<{
-    readonly endMs: number;
-    readonly startMs: number;
-    readonly text: string;
-  }>;
-}
+export type TranscriptSegmentView = typeof Segment.Type;
 
 /**
  * Minimal transcript detail snapshot consumed by playback cue sync.
@@ -25,16 +43,4 @@ export interface TranscriptSegmentView {
  * @category models
  * @since 0.0.0
  */
-export interface TranscriptPlaybackSnapshotView {
-  readonly bodyStale?: boolean;
-  readonly downloadTaskId: string;
-  readonly record: {
-    readonly id: string;
-    readonly language?: string | null;
-    readonly segments?: ReadonlyArray<TranscriptSegmentView>;
-    readonly segmentsLoaded?: boolean;
-    readonly sourceKind?: "asr" | "captions";
-    readonly updatedAt?: number;
-  } | null;
-  readonly sourceKind?: "asr" | "captions" | null;
-}
+export type TranscriptPlaybackSnapshotView = typeof Snapshot.Type;

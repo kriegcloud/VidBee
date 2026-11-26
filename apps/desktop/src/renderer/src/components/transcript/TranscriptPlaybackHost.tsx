@@ -9,10 +9,7 @@ import {
   setPlaybackParkingEl,
   setPlaybackPlayerWrapEl
 } from '@renderer/lib/transcript-playback'
-import {
-  planResumeSeek,
-  RESUME_STUCK_EPSILON_SECONDS
-} from '@renderer/lib/transcript-playback-position'
+import { planResumeSeek } from '@renderer/lib/transcript-playback-position'
 import {
   buildTranscriptPlaybackInput,
   findDownloadRecord,
@@ -231,7 +228,7 @@ export function TranscriptPlaybackHost(): ReactNode {
       }
       const forcedStartAt = pendingSeekRef.current
       const startAt = forcedStartAt ?? getStartAt()
-      const plan = planResumeSeek(startAt, nextTime, nextDuration, RESUME_STUCK_EPSILON_SECONDS)
+      const plan = planResumeSeek(startAt, nextTime, nextDuration)
       if (plan === 'wait') {
         return
       }

@@ -135,15 +135,31 @@ export type PlaybackPositions = Readonly<Record<string, PlaybackPositionEntry>>;
 export const PlaybackPositionAction = LiteralKit(["clear", "keep", "save"]);
 
 /**
+ * Payload-bearing decisions for storing a clock sample.
+ *
+ * **Example** (Save a sample)
+ *
+ * ```ts
+ * import { PlaybackPositionWriteSchema } from "./TranscriptPlaybackPosition.model.js"
+ * PlaybackPositionWriteSchema.make({ action: "save", seconds: 12 })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const PlaybackPositionWriteSchema = S.Union([
+  S.Struct({ action: S.Literal(PlaybackPositionAction.Enum.clear) }),
+  S.Struct({ action: S.Literal(PlaybackPositionAction.Enum.keep) }),
+  S.Struct({ action: S.Literal(PlaybackPositionAction.Enum.save), seconds: S.Finite }),
+]);
+
+/**
  * Outcome of evaluating one clock sample against resume policy.
  *
  * @category models
  * @since 0.0.0
  */
-export type PlaybackPositionWrite =
-  | { readonly action: "clear" }
-  | { readonly action: "keep" }
-  | { readonly action: "save"; readonly seconds: number };
+export type PlaybackPositionWrite = typeof PlaybackPositionWriteSchema.Type;
 
 /**
  * Resume seek plan while Video.js warms up.
@@ -394,7 +410,7 @@ export const upsertPlaybackPosition: {
     duration?: number
   ): PlaybackPositions;
 } = dual(
-  5,
+  (args) => typeof args[0] === "object",
   (
     positions: PlaybackPositions,
     downloadId: string,
