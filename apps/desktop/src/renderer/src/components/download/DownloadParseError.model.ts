@@ -1,4 +1,5 @@
 import { dual } from "effect/Function";
+import * as Record from "effect/Record";
 import type { getCookieSetupFailureKind } from "@vidbee/downloader-core/cookie-setup";
 
 type TranslateFn = (key: string) => string;
@@ -31,5 +32,5 @@ export const cookieFailureGuidanceCopy: {
     stale: "download.cookiesSetupStale",
     needed: "download.cookiesSetupNeeded",
   };
-  return t(keyByKind[kind] ?? "download.cookiesSetupNeeded");
+  return t(typeof kind === "string" && Record.has(keyByKind, kind) ? keyByKind[kind] : "download.cookiesSetupNeeded");
 });

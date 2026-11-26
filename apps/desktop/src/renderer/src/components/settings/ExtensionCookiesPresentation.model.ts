@@ -1,3 +1,4 @@
+import * as Arr from "effect/Array";
 import { dual } from "effect/Function";
 import type { ExtensionCookieConnection, ExtensionCookieSource } from "../../../../shared/extension-cookies.js";
 
@@ -25,7 +26,7 @@ export const moveExtensionCookieSource: {
   return copy;
 });
 
-const sameLegacy = (left?: boolean, right?: boolean): boolean => (left === true) === (right === true);
+const sameLegacy = (left?: boolean, right?: boolean): boolean => Boolean(left) === Boolean(right);
 
 /**
  * Whether another source shares browser/variant/legacy with this one.
@@ -77,11 +78,10 @@ export const nextExtensionSourceOrder: {
   (snapshot: ExtensionCookieConnection, index: number, destination: number): readonly string[] | null;
   (index: number, destination: number): (snapshot: ExtensionCookieConnection) => readonly string[] | null;
 } = dual(3, (snapshot: ExtensionCookieConnection, index: number, destination: number): readonly string[] | null => {
-  const ids: string[] = [];
-  if (snapshot.sources !== undefined) {
-    for (const item of snapshot.sources) {
-      ids.push(item.id);
-    }
-  }
-  return moveExtensionCookieSource(ids, index, destination);
+  const sources = [...(snapshot.sources ?? [])];
+  const [source] = sources.splice(index, 1);
+  const hasSource = Boolean(source);
+  if (source === undefined || !hasSource) return null;
+  sources.splice(destination, 0, source);
+  return Arr.map(sources, (item) => item.id);
 });

@@ -55,7 +55,7 @@ export const downloadTaskTreeShowsRecord: {
 export const downloadTaskTreeDepthPresentation = (
   depth: number
 ): { readonly className?: string; readonly style?: { readonly marginLeft: number } } => {
-  if (depth <= 0) return {};
+  if (!(depth > 0)) return {};
   return {
     className: "border-border/60 border-l",
     style: { marginLeft: depth * downloadTaskTreeDepthIndentPx },

@@ -99,4 +99,4 @@ export const playlistGroupActiveStatuses = PlaylistGroupActiveStatus.literals;
  * @since 0.0.0
  */
 export const playlistGroupRecordIsActive = (status: string | undefined): boolean =>
-  status !== undefined && (playlistGroupActiveStatuses as readonly string[]).includes(status);
+  status !== undefined && Arr.some(playlistGroupActiveStatuses, (active) => active === status);

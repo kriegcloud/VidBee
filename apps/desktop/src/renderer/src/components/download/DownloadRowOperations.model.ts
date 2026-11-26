@@ -1,11 +1,13 @@
 import { normalizeSavedFileName } from "@vidbee/downloader-core/download-file";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
+import * as S from "effect/Schema";
 import * as Str from "effect/String";
 
-/** JavaScript truthiness as a boolean, so zero and empty strings stay absent. */
-const present = (value: unknown): boolean => {
+/** JavaScript truthiness keeps zero and empty strings absent. */
+const present = <T>(value: T): value is NonNullable<T> => {
   if (value === null || value === undefined || value === false || value === "" || value === 0) return false;
   if (typeof value === "number" && (Number.isNaN(value) || Object.is(value, -0))) return false;
   return true;
@@ -38,8 +40,12 @@ export const tryFileOperationPaths: {
   (
     operation: (filePath: string) => Effect.Effect<boolean, never>
   ): (paths: readonly string[]) => Effect.Effect<boolean, never>;
-} = dual(2, (paths: readonly string[], operation: (filePath: string) => Effect.Effect<boolean, never>) =>
-  Effect.gen(function* () {
+} = dual(
+  2,
+  Effect.fnUntraced(function* (
+    paths: readonly string[],
+    operation: (filePath: string) => Effect.Effect<boolean, never>
+  ) {
     for (const filePath of paths) {
       const success = yield* operation(filePath);
       if (success) return true;
@@ -64,11 +70,11 @@ export const tryFileOperationPaths: {
 export const savedFileExtension = (fileName?: string): string | undefined => {
   const normalized = normalizeSavedFileName(fileName);
   if (!present(normalized)) return undefined;
-  const text = normalized as string;
+  const text = normalized;
   if (!Str.includes(".")(text)) return undefined;
   const segments = Str.split(".")(text);
   const ext = segments[segments.length - 1];
-  return present(ext) ? Str.toLowerCase(ext as string) : undefined;
+  return ext === undefined ? undefined : Str.toLowerCase(ext);
 };
 
 /**
@@ -86,9 +92,10 @@ export const savedFileExtension = (fileName?: string): string | undefined => {
  */
 export const resolveDownloadExtensionModel = (download: DownloadRecordShape): string => {
   const savedExt = savedFileExtension(download.savedFileName ?? undefined);
-  if (present(savedExt)) return savedExt as string;
-  const selectedExt = download.selectedFormat?.ext;
-  if (present(selectedExt)) return Str.toLowerCase(selectedExt as string);
+  if (present(savedExt)) return savedExt;
+  const selectedRaw = download.selectedFormat?.ext;
+  const selectedExt = selectedRaw === undefined || selectedRaw === null ? undefined : Str.toLowerCase(selectedRaw);
+  if (present(selectedExt)) return selectedExt;
   return download.type === "audio" ? "mp3" : "mp4";
 };
 
@@ -127,6 +134,8 @@ export const downloadHistorySourceFilterOptions = [
   ["subscription", "download.createdBySubscription"],
 ] as const;
 
+const sourceFilterKit = LiteralKit(["all", "manual", "agent", "subscription"]);
+
 /**
  * Filter key consumed by the unified history source filter.
  *
@@ -141,7 +150,7 @@ export const downloadHistorySourceFilterOptions = [
  * @category models
  * @since 0.0.0
  */
-export type DownloadHistorySourceFilter = (typeof downloadHistorySourceFilterOptions)[number][0];
+export type DownloadHistorySourceFilter = typeof sourceFilterKit.Type;
 
 /**
  * Confirm-dialog actions the history view may queue before destructive bulk work.
@@ -157,9 +166,17 @@ export type DownloadHistorySourceFilter = (typeof downloadHistorySourceFilterOpt
  * @category models
  * @since 0.0.0
  */
-export type DownloadHistoryConfirmAction =
-  | { readonly type: "delete-selected"; readonly ids: string[] }
-  | { readonly type: "delete-playlist"; readonly playlistId: string; readonly title: string; readonly ids: string[] };
+export type DownloadHistoryConfirmAction = typeof confirmActionSchema.Type;
+
+const confirmActionSchema = S.Union([
+  S.Struct({ type: S.Literal("delete-selected"), ids: S.String.pipe(S.Array, S.mutable) }),
+  S.Struct({
+    type: S.Literal("delete-playlist"),
+    playlistId: S.String,
+    title: S.String,
+    ids: S.String.pipe(S.Array, S.mutable),
+  }),
+]);
 
 /**
  * Stable ordering for unique string ids.

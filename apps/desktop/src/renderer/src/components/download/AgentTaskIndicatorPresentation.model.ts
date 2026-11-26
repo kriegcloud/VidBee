@@ -125,15 +125,17 @@ type AgentTaskNameInput = {
   readonly title: string;
 };
 
+const taskTitlePresent = (value: unknown): boolean => Boolean(value);
+
 const agentTaskFallbackTitleBody = (
   task: AgentTaskNameInput,
   chatPromptId: string,
   t: (key: string) => string
 ): string => {
   if (task.promptId === chatPromptId) {
-    return task.title.length > 0 ? task.title : t("transcript.promptHistoryChat");
+    return taskTitlePresent(task.title) ? task.title : t("transcript.promptHistoryChat");
   }
-  return task.title.length > 0 ? task.title : t("transcript.promptHistoryChat");
+  return taskTitlePresent(task.title) ? task.title : t("transcript.promptHistoryChat");
 };
 
 /**

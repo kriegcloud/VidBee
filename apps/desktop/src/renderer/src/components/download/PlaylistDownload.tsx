@@ -9,7 +9,7 @@ import { Loader2, Settings2 } from 'lucide-react'
 import type { Dispatch, ReactNode, SetStateAction } from 'react'
 import { useTranslation } from 'react-i18next'
 import { DownloadParseErrorBanner } from './DownloadParseErrorBanner'
-import { materializePlaylistSelection } from './PlaylistDownloadPresentation.model'
+import { playlistEntryChecked, playlistRangeChanged } from './PlaylistDownloadPresentation.model'
 
 interface PlaylistDownloadProps {
   playlistPreviewLoading: boolean
@@ -52,36 +52,30 @@ export function PlaylistDownload({
 }: PlaylistDownloadProps) {
   const { t } = useTranslation()
 
-  /**
-   * Record an explicit checked state for one playlist entry.
-   */
-  const setEntryChecked = (entryId: string, checked: boolean) => {
-    setSelectedEntryIds((previous) => {
-      const next = new Set(materializePlaylistSelection([...previous], playlistInfo?.entries))
-      if (checked) {
-        next.add(entryId)
-      } else {
-        next.delete(entryId)
+  const setEntryChecked = (entryId: string, checked: boolean) =>
+    playlistEntryChecked({
+      entryId,
+      checked,
+      entries: playlistInfo?.entries,
+      ports: {
+        updateSelection: (update) =>
+          setSelectedEntryIds((previous) => new Set(update([...previous]))),
+        setStart: setStartIndex,
+        setEnd: setEndIndex
       }
-      return next
     })
-    setStartIndex('1')
-    setEndIndex('')
-  }
 
-  /**
-   * Switch from explicit picks back to a numeric start/end range.
-   */
-  const handleRangeChange = (kind: 'start' | 'end', value: string) => {
-    if (kind === 'start') {
-      setStartIndex(value)
-    } else {
-      setEndIndex(value)
-    }
-    if (selectedEntryIds.size > 0) {
-      setSelectedEntryIds(new Set())
-    }
-  }
+  const handleRangeChange = (kind: 'start' | 'end', value: string) =>
+    playlistRangeChanged({
+      kind,
+      value,
+      selectedCount: selectedEntryIds.size,
+      ports: {
+        setStart: setStartIndex,
+        setEnd: setEndIndex,
+        clearSelection: () => setSelectedEntryIds(new Set())
+      }
+    })
 
   return (
     <>

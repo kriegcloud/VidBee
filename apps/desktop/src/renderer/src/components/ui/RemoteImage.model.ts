@@ -61,6 +61,6 @@ export const thumbnailCachePath: {
   ): Effect.Effect<string | undefined, never> =>
     client.getThumbnailPath(url).pipe(
       Effect.map((localPath) => (localPath === null ? undefined : localPath)),
-      Effect.catchCause(() => Effect.void.pipe(Effect.as(undefined as string | undefined)))
+      Effect.catchCause(() => Effect.void.pipe(Effect.as(undefined)))
     )
 );

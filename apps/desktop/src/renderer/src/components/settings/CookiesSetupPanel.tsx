@@ -32,11 +32,11 @@ import {
   COOKIES_GUIDE_URL,
   type CookieBrowserId,
   type CookieHealth,
-  isWindowsBlockedCookieBrowser,
   listSelectableCookieBrowsers,
   unconfiguredCookieHealth,
   VIDBEE_EXTENSION_CHROME_URL
 } from '@vidbee/downloader-core/cookie-setup'
+import * as Effect from 'effect/Effect'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { AlertTriangle } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useState } from 'react'
@@ -44,8 +44,20 @@ import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { foundationClients } from '../../lib/foundation'
 import {
-  cookiesSetupSelectedBrowserValue,
-  cookiesSetupShowProfileField
+  applyCookieBrowser,
+  CookieSetupFailure,
+  cookiePanelFacts,
+  cookieProfileWarningKey,
+  cookieSourceBadge,
+  detectCookieProfile,
+  loadCookiePlatform,
+  openCookieFilesSettings,
+  openCookieLink,
+  refreshCookieHealth,
+  saveCookieSetting,
+  selectCookieBrowser,
+  selectCookieFile,
+  validateCookieProfile
 } from './CookiesSetupPanelPresentation.model'
 import {
   cookieBrowserLabel,
@@ -55,6 +67,12 @@ import {
   cookiesSourceLabel
 } from './CookiesSetupPresentation.model'
 import { ExtensionCookieSources } from './ExtensionCookieSources'
+
+const adapt = <A,>(run: () => Promise<A> | A) =>
+  Effect.tryPromise({
+    try: async () => run(),
+    catch: (error) => CookieSetupFailure.make({ error })
+  })
 
 interface CookiesSetupPanelProps {
   onHealthChange?: (health: CookieHealth) => void
@@ -89,82 +107,81 @@ export function CookiesSetupPanel({
   const browserForCookiesValue = parsedBrowserCookies.browser
   const browserCookiesProfileValue = parsedBrowserCookies.profile
   const selectableBrowsers = useMemo(() => listSelectableCookieBrowsers(platform), [platform])
-  const currentBrowserUnsupported =
-    platform === 'win32' && isWindowsBlockedCookieBrowser(browserForCookiesValue)
-  const cookiesPathValue = settings.cookiesPath ?? ''
-  const hasBrowserProfileValue = browserCookiesProfileValue.trim().length > 0
-  const browserActive = health.source === 'browser'
-  const fileActive = health.source === 'file'
-  const selectedBrowserValue = cookiesSetupSelectedBrowserValue(
-    browserForCookiesValue,
-    selectableBrowsers
+  const {
+    currentBrowserUnsupported,
+    cookiesPathValue,
+    browserActive,
+    fileActive,
+    selectedBrowserValue,
+    showProfileField,
+    showBrowserProfileWarning,
+    extensionActive,
+    fileConfigured,
+    browserConfigured,
+    showStatusBadge
+  } = cookiePanelFacts({
+    platform,
+    browser: browserForCookiesValue,
+    profile: browserCookiesProfileValue,
+    cookiesPath: settings.cookiesPath,
+    selectable: selectableBrowsers,
+    health,
+    loading: healthLoading,
+    validation: profileValidation
+  })
+  const notices = useMemo(
+    () => ({
+      log: (message: string, ...details: unknown[]) => logger.error(message, ...details),
+      error: (key: string) => toast.error(t(key) || 'Failed to save setting'),
+      success: (key: string) => toast.success(t(key))
+    }),
+    [t]
   )
-  const showProfileField = cookiesSetupShowProfileField(selectedBrowserValue)
-  const showBrowserProfileWarning =
-    hasBrowserProfileValue && !profileValidation.valid && profileValidation.reason !== 'empty'
-
-  /**
-   * Persist a single setting and surface save failures.
-   *
-   * @param key Settings key.
-   * @param value Settings value.
-   */
   const handleSettingChange = useCallback(
-    async (key: 'browserForCookies' | 'cookiesPath', value: string): Promise<void> => {
-      try {
-        await saveSetting({ key, value })
-      } catch (error) {
-        logger.error('[CookiesSetup] Failed to change setting', { error, key, value })
-        toast.error(t('settings.saveError') || 'Failed to save setting')
-      }
-    },
-    [saveSetting, t]
+    (key: 'browserForCookies' | 'cookiesPath', value: string): Promise<void> =>
+      Effect.runPromise(
+        saveCookieSetting(key, value, {
+          save: (input) => adapt(() => saveSetting(input)),
+          ...notices
+        })
+      ),
+    [saveSetting, notices]
   )
-
-  /**
-   * Re-read cookie health from the current settings.
-   */
-  const refreshHealth = useCallback(async (): Promise<CookieHealth> => {
-    setHealthLoading(true)
-    try {
-      const next = await ipcServices.browserCookies.inspectCookieHealth({
-        browser: parsedBrowserCookies.browser,
-        cookiesPath: settings.cookiesPath ?? '',
-        profile: parsedBrowserCookies.profile
-      })
-      setHealth(next)
-      onHealthChange?.(next)
-      return next
-    } catch (error) {
-      logger.error('[CookiesSetup] Failed to inspect cookie health:', error)
-      const fallback = unconfiguredCookieHealth()
-      setHealth(fallback)
-      onHealthChange?.(fallback)
-      return fallback
-    } finally {
-      setHealthLoading(false)
-    }
-  }, [
-    onHealthChange,
-    parsedBrowserCookies.browser,
-    parsedBrowserCookies.profile,
-    settings.cookiesPath
-  ])
+  const refreshHealth = useCallback(
+    (): Promise<CookieHealth> =>
+      Effect.runPromise(
+        refreshCookieHealth(
+          {
+            browser: parsedBrowserCookies.browser,
+            cookiesPath: settings.cookiesPath ?? '',
+            profile: parsedBrowserCookies.profile
+          },
+          {
+            inspect: (input) => adapt(() => ipcServices.browserCookies.inspectCookieHealth(input)),
+            loading: setHealthLoading,
+            publish: setHealth,
+            notify: onHealthChange,
+            log: (message, error) => logger.error(message, error)
+          }
+        )
+      ),
+    [
+      onHealthChange,
+      parsedBrowserCookies.browser,
+      parsedBrowserCookies.profile,
+      settings.cookiesPath
+    ]
+  )
   const connection = useExtensionCookieConnection(refreshHealth)
 
   useEffect(() => {
-    if (platformProp) {
-      setPlatform(platformProp)
-      return
-    }
-    const fetchPlatform = async () => {
-      try {
-        setPlatform(await foundationClients.app.getPlatform())
-      } catch (error) {
-        logger.error('[CookiesSetup] Failed to get platform info:', error)
-      }
-    }
-    void fetchPlatform()
+    void Effect.runPromise(
+      loadCookiePlatform(platformProp, {
+        get: () => adapt(() => foundationClients.app.getPlatform()),
+        publish: setPlatform,
+        log: (message, error) => logger.error(message, error)
+      })
+    )
   }, [platformProp])
 
   useEffect(() => {
@@ -172,173 +189,68 @@ export function CookiesSetupPanel({
   }, [refreshHealth])
 
   useEffect(() => {
-    if (browserForCookiesValue === 'none' || browserCookiesProfileValue) {
-      return
-    }
-
-    const detectProfilePath = async () => {
-      try {
-        const detectedPath =
-          await ipcServices.browserCookies.getBrowserProfilePath(browserForCookiesValue)
-        if (detectedPath) {
-          await handleSettingChange(
-            'browserForCookies',
-            buildBrowserCookiesSetting(browserForCookiesValue, detectedPath)
-          )
-        }
-      } catch (error) {
-        logger.error('[CookiesSetup] Failed to detect browser profile path:', error)
-      }
-    }
-
-    void detectProfilePath()
+    void Effect.runPromise(
+      detectCookieProfile(browserForCookiesValue, browserCookiesProfileValue, {
+        detect: (browser) => adapt(() => ipcServices.browserCookies.getBrowserProfilePath(browser)),
+        setting: (key, value) => Effect.promise(() => handleSettingChange(key, value)),
+        log: (message, error) => logger.error(message, error)
+      })
+    )
   }, [browserCookiesProfileValue, browserForCookiesValue, handleSettingChange])
 
   useEffect(() => {
-    if (browserForCookiesValue === 'none' || !hasBrowserProfileValue) {
-      setProfileValidation({ valid: false, reason: 'empty' })
-      return
-    }
-
     let isActive = true
-    const validateProfilePath = async () => {
-      try {
-        const result = await ipcServices.browserCookies.validateBrowserProfilePath(
-          browserForCookiesValue,
-          browserCookiesProfileValue
-        )
-        if (isActive) {
-          setProfileValidation(result)
-        }
-      } catch (error) {
-        if (isActive) {
-          setProfileValidation({ valid: false, reason: 'pathNotFound' })
-        }
-        logger.error('[CookiesSetup] Failed to validate browser profile path:', error)
-      }
-    }
-    void validateProfilePath()
+    void Effect.runPromise(
+      validateCookieProfile(browserForCookiesValue, browserCookiesProfileValue, {
+        validate: (browser, profile) =>
+          adapt(() => ipcServices.browserCookies.validateBrowserProfilePath(browser, profile)),
+        active: () => isActive,
+        publish: setProfileValidation,
+        log: (message, error) => logger.error(message, error)
+      })
+    )
     return () => {
       isActive = false
     }
-  }, [browserCookiesProfileValue, browserForCookiesValue, hasBrowserProfileValue])
+  }, [browserCookiesProfileValue, browserForCookiesValue])
 
-  /**
-   * Apply the recommended browser as the cookie source.
-   *
-   * @param browser Browser to read cookies from.
-   */
-  const applyBrowser = async (browser: CookieBrowserId): Promise<void> => {
-    try {
-      const profile = await ipcServices.browserCookies.getBrowserProfilePath(browser)
-      await handleSettingChange('cookiesPath', '')
-      await handleSettingChange('browserForCookies', buildBrowserCookiesSetting(browser, profile))
-      toast.success(t('settings.cookiesSetup.applied'))
-    } catch (error) {
-      logger.error('[CookiesSetup] Failed to apply browser cookies:', error)
-      toast.error(t('settings.saveError') || 'Failed to save setting')
-    }
-  }
+  const applyBrowser = (browser: CookieBrowserId): Promise<void> =>
+    Effect.runPromise(
+      applyCookieBrowser(browser, {
+        profile: (value) => adapt(() => ipcServices.browserCookies.getBrowserProfilePath(value)),
+        setting: (key, value) => Effect.promise(() => handleSettingChange(key, value)),
+        ...notices
+      })
+    )
+  const handleSelectCookiesFile = (): Promise<void> =>
+    Effect.runPromise(
+      selectCookieFile({
+        select: () => adapt(() => ipcServices.fs.selectFile()),
+        validate: (path) => adapt(() => ipcServices.fs.validateCookiesFile(path)),
+        setting: (key, value) => Effect.promise(() => handleSettingChange(key, value)),
+        ...notices
+      })
+    )
 
-  /**
-   * Pick a Netscape cookies file and store its path.
-   */
-  const handleSelectCookiesFile = async (): Promise<void> => {
-    try {
-      const selectedPath = await ipcServices.fs.selectFile()
-      if (!selectedPath) {
-        return
-      }
-      const validation = await ipcServices.fs.validateCookiesFile(selectedPath)
-      if (!validation.valid) {
-        const messageKey =
-          validation.reason === 'sqlite'
-            ? 'settings.cookiesFileInvalidSqlite'
-            : validation.reason === 'not-found'
-              ? 'settings.cookiesFileInvalidNotFound'
-              : 'settings.cookiesFileInvalidFormat'
-        toast.error(t(messageKey))
-        return
-      }
-      await handleSettingChange('browserForCookies', 'none')
-      await handleSettingChange('cookiesPath', selectedPath)
-      toast.success(t('settings.cookiesSetup.applied'))
-    } catch (error) {
-      logger.error('[CookiesSetup] Failed to select cookies file:', error)
-      toast.error(t('settings.fileSelectError'))
-    }
-  }
-
-  /**
-   * Open the cookies guide or a cookies-export extension page.
-   *
-   * @param url Destination URL.
-   */
-  const handleOpenLink = async (url: string): Promise<void> => {
-    try {
-      await ipcServices.fs.openExternal(withDesktopUtm(url))
-    } catch (error) {
-      logger.error('[CookiesSetup] Failed to open link:', error)
-      toast.error(t('settings.openLinkError'))
-    }
-  }
-
-  /**
-   * Open macOS Privacy → Files & Folders for browser cookie access.
-   */
-  const handleOpenFilesSettings = async (): Promise<void> => {
-    try {
-      const opened = await ipcServices.fs.openMacFilesAndFoldersSettings()
-      if (!opened) {
-        toast.error(t('settings.openLinkError'))
-      }
-    } catch (error) {
-      logger.error('[CookiesSetup] Failed to open Files & Folders settings:', error)
-      toast.error(t('settings.openLinkError'))
-    }
-  }
-
-  /**
-   * Warning copy for an invalid profile path.
-   *
-   * @param reason Validation reason from the main process.
-   */
-  const getBrowserProfileWarningMessage = (reason?: string): string => {
-    switch (reason) {
-      case 'pathNotFound':
-        return t('settings.browserForCookiesProfileInvalidPath')
-      case 'profileNotFound':
-        return t('settings.browserForCookiesProfileInvalidProfile')
-      case 'browserUnsupported':
-        return t('settings.browserForCookiesProfileInvalidUnsupported')
-      case 'empty':
-        return t('settings.browserForCookiesProfileInvalidEmpty')
-      case 'cookiesFileNotFound':
-        return t('settings.cookiesSetup.profileMissingDb')
-      default:
-        return t('settings.browserForCookiesProfileInvalid')
-    }
-  }
-
-  const extensionActive = health.source === 'extension'
-  const fileConfigured = cookiesPathValue.trim().length > 0
-  const browserConfigured = selectedBrowserValue !== 'none' && !fileConfigured
-  const showStatusBadge = healthLoading || health.status !== 'unconfigured'
-
-  /**
-   * Badge for a cookie source row: in use, kept as a fallback, or nothing.
-   *
-   * @param active Whether this source feeds the next download.
-   * @param configured Whether this source has a saved value.
-   */
+  const handleOpenLink = (url: string): Promise<void> =>
+    Effect.runPromise(
+      openCookieLink(url, {
+        decorate: withDesktopUtm,
+        open: (value) => adapt(() => ipcServices.fs.openExternal(value)),
+        ...notices
+      })
+    )
+  const handleOpenFilesSettings = (): Promise<void> =>
+    Effect.runPromise(
+      openCookieFilesSettings({
+        open: () => adapt(() => ipcServices.fs.openMacFilesAndFoldersSettings()),
+        ...notices
+      })
+    )
+  const getBrowserProfileWarningMessage = (reason?: string) => t(cookieProfileWarningKey(reason))
   const sourceBadge = (active: boolean, configured: boolean) => {
-    if (active) {
-      return <Badge variant="secondary">{t('settings.cookiesSetup.sourceInUse')}</Badge>
-    }
-    if (configured && extensionActive) {
-      return <Badge variant="outline">{t('settings.cookiesSetup.sourceFallback')}</Badge>
-    }
-    return null
+    const badge = cookieSourceBadge({ active, configured, extensionActive })
+    return badge === null ? null : <Badge variant={badge.variant}>{t(badge.key)}</Badge>
   }
 
   return (
@@ -443,13 +355,17 @@ export function CookiesSetupPanel({
             </ItemContent>
             <ItemActions>
               <Select
-                onValueChange={(value) => {
-                  if (value === 'none') {
-                    void handleSettingChange('browserForCookies', 'none')
-                    return
-                  }
-                  void applyBrowser(value as CookieBrowserId)
-                }}
+                onValueChange={(value) =>
+                  void Effect.runPromise(
+                    selectCookieBrowser(value, {
+                      setting: (key, next) => Effect.promise(() => handleSettingChange(key, next)),
+                      apply: (value) =>
+                        Effect.sync(() => {
+                          void applyBrowser(value as CookieBrowserId)
+                        })
+                    })
+                  )
+                }
                 value={selectedBrowserValue}
               >
                 <SelectTrigger

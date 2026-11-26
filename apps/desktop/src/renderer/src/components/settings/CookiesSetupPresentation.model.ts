@@ -1,5 +1,6 @@
 import * as Arr from "effect/Array";
 import { dual } from "effect/Function";
+import * as Record from "effect/Record";
 import type { CookieHealth } from "@vidbee/downloader-core/cookie-setup";
 
 /**
@@ -18,7 +19,7 @@ import type { CookieHealth } from "@vidbee/downloader-core/cookie-setup";
  */
 export type CookiesTranslateFn = (key: string, options?: Record<string, string>) => string;
 
-const present = (value: string | undefined): value is string => value !== undefined && value !== "";
+const present = (value: string | undefined): value is string => Boolean(value);
 
 /**
  * Shared settings label for a cookie browser id.
@@ -65,7 +66,11 @@ export const cookieHealthBadgeLabel: {
     invalid: "settings.cookiesSetup.statusInvalid",
     unconfigured: "settings.cookiesSetup.statusNotConfigured",
   };
-  return t(labelByStatus[health.status] ?? "settings.cookiesSetup.statusNotConfigured");
+  return t(
+    typeof health.status === "string" && Record.has(labelByStatus, health.status)
+      ? labelByStatus[health.status]
+      : "settings.cookiesSetup.statusNotConfigured"
+  );
 });
 
 /**
@@ -164,7 +169,7 @@ const cookiesHealthDescriptionBody = (health: CookieHealth, t: CookiesTranslateF
   }
   if (health.source === "browser" && present(health.browser)) {
     return t("settings.cookiesSetup.healthOkBrowser", {
-      browser: cookieBrowserLabel(health.browser as string, t),
+      browser: cookieBrowserLabel(health.browser, t),
     });
   }
   if (health.sites.length > 0) {

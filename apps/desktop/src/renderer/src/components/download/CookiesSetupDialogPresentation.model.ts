@@ -1,4 +1,5 @@
 import { dual } from "effect/Function";
+import * as Record from "effect/Record";
 import type { CookieSetupFailureKind } from "@vidbee/downloader-core/cookie-setup";
 
 const cookiesSetupFailureKey: Record<CookieSetupFailureKind, string> = {
@@ -14,7 +15,12 @@ const cookiesSetupFailureKey: Record<CookieSetupFailureKind, string> = {
 const cookiesSetupFailureDescriptionBody = (
   kind: CookieSetupFailureKind,
   t: (key: string, options?: Record<string, string>) => string
-): string => t(cookiesSetupFailureKey[kind] ?? "download.cookiesSetupNeeded");
+): string =>
+  t(
+    typeof kind === "string" && Record.has(cookiesSetupFailureKey, kind)
+      ? cookiesSetupFailureKey[kind]
+      : "download.cookiesSetupNeeded"
+  );
 
 /**
  * Dialog description for a classified cookie-setup failure.

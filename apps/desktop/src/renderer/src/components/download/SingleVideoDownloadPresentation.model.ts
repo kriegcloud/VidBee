@@ -1,5 +1,7 @@
 import * as Str from "effect/String";
 
+const truthy = (value: unknown): boolean => Boolean(value);
+
 const pad2 = (value: number): string => Str.padStart(2, "0")(String(value));
 
 /**
@@ -16,7 +18,7 @@ const pad2 = (value: number): string => Str.padStart(2, "0")(String(value));
  * @since 0.0.0
  */
 export const singleVideoFormatDurationLabel = (seconds?: number): string => {
-  if (seconds === undefined || seconds === 0) {
+  if (seconds === undefined || !truthy(seconds)) {
     return "00:00";
   }
   const hours = Math.floor(seconds / 3600);
@@ -42,9 +44,9 @@ export const singleVideoFormatDurationLabel = (seconds?: number): string => {
  * @since 0.0.0
  */
 export const singleVideoCodecShortName = (codec?: string): string => {
-  if (codec === undefined || codec === "none" || codec === "") {
+  if (!truthy(codec) || codec === "none") {
     return "Unknown";
   }
-  const head = Str.split(".")(codec)[0];
+  const head = Str.split(".")(codec ?? "")[0];
   return head === undefined ? "Unknown" : Str.toUpperCase(head);
 };

@@ -52,11 +52,13 @@ type DownloadRecordShape = {
   readonly status?: string;
 };
 
+const remoteUrlPresent = (value: string | null | undefined): value is string => Boolean(value);
+
 const isRemoteDownloadUrlBody = (
   url: string | null | undefined,
   resolvePlatform: DownloadPlatformResolver,
   localPlatformKey: string
-): url is string => url !== undefined && url !== null && url !== "" && resolvePlatform(url).key !== localPlatformKey;
+): url is string => remoteUrlPresent(url) && resolvePlatform(url).key !== localPlatformKey;
 
 /**
  * Remote URL predicate derived from platform resolution.
@@ -153,10 +155,8 @@ export const selectionContextRemoteLinks: {
 export const selectionContextRetryableDownloads: {
   <T extends DownloadRecordShape>(records: readonly T[], isRemoteUrl: SelectionRemoteUrl): readonly T[];
   <T extends DownloadRecordShape>(isRemoteUrl: SelectionRemoteUrl): (records: readonly T[]) => readonly T[];
-} = dual(
-  2,
-  <T extends DownloadRecordShape>(records: readonly T[], isRemoteUrl: SelectionRemoteUrl): readonly T[] =>
-    Arr.filter(records, (record) => isRemoteUrl(record.url) && canRetryDownload(record.status ?? "")) as readonly T[]
+} = dual(2, <T extends DownloadRecordShape>(records: readonly T[], isRemoteUrl: SelectionRemoteUrl): readonly T[] =>
+  Arr.filter(records, (record) => isRemoteUrl(record.url) && canRetryDownload(record.status ?? ""))
 );
 
 /**
@@ -185,8 +185,7 @@ export const selectionContextRetryableTranscripts: {
   <T extends DownloadRecordShape>(
     records: readonly T[],
     transcriptStates: Readonly<Record<string, { readonly listState?: string } | undefined>>
-  ): readonly T[] =>
-    Arr.filter(records, (record) => transcriptStates[record.id]?.listState === "failed") as readonly T[]
+  ): readonly T[] => Arr.filter(records, (record) => transcriptStates[record.id]?.listState === "failed")
 );
 
 /**
@@ -279,7 +278,7 @@ export const runSelectionBulkRetry = Effect.fn("runSelectionBulkRetry")(function
         Effect.sync(() => {
           failed = true;
           input.logError(cause, { downloadId: record.id, kind: input.kind });
-        }).pipe(Effect.as(false as boolean))
+        }).pipe(Effect.as(false))
       )
     );
     if (!retried) {

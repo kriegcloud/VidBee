@@ -33,7 +33,7 @@ export const mergeDesktopRemarkPlugins: {
     extra: readonly RemarkPlugin[] | undefined,
     desktopLinkPlugin: RemarkPlugin
   ): RemarkPlugin[] => {
-    const seed = extra === undefined ? defaults : extra;
+    const seed = extra ?? defaults;
     const next: RemarkPlugin[] = [];
     for (const plugin of seed) {
       next.push(plugin);

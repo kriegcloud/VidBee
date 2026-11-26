@@ -5,7 +5,7 @@ import {
   RemoteImageProvider as SharedRemoteImageProvider
 } from '@vidbee/ui/components/ui/remote-image'
 import * as Effect from 'effect/Effect'
-import { type ReactNode, useMemo } from 'react'
+import { type ReactNode, useCallback, useMemo } from 'react'
 import { ipcServices } from '../../lib/ipc'
 import { buildDesktopLocalImagePrefixes, thumbnailCachePath } from './RemoteImage.model'
 
@@ -15,16 +15,19 @@ type RemoteImageProps = Omit<SharedRemoteImageProps, 'cacheResolver' | 'localUrl
  * Resolve a remote image URL to a CSP-safe local thumbnail path.
  */
 function useDesktopImageCache() {
-  return async (url: string): Promise<string | undefined> =>
-    Effect.runPromise(
-      thumbnailCachePath(url, {
-        getThumbnailPath: (input) =>
-          Effect.tryPromise({
-            try: () => ipcServices.thumbnail.getThumbnailPath(input),
-            catch: (error) => error
-          }).pipe(Effect.orDie)
-      })
-    )
+  return useCallback(
+    async (url: string): Promise<string | undefined> =>
+      Effect.runPromise(
+        thumbnailCachePath(url, {
+          getThumbnailPath: (input) =>
+            Effect.tryPromise({
+              try: () => ipcServices.thumbnail.getThumbnailPath(input),
+              catch: (error) => error
+            }).pipe(Effect.orDie)
+        })
+      ),
+    []
+  )
 }
 
 /**

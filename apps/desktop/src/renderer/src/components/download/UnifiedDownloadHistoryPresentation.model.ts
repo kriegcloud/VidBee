@@ -293,7 +293,8 @@ const downloadHistoryConfirmDialogCopyBody = (
   action: DownloadHistoryConfirmAction | null,
   t: (key: string, opts?: Record<string, unknown>) => string
 ): { readonly title: string; readonly description: string; readonly actionLabel: string } | null => {
-  if (action === null) return null;
+  const hasAction = Boolean(action);
+  if (action === null || !hasAction) return null;
   if (action.type === "delete-selected") {
     return {
       title: t("history.confirmDeleteSelectedTitle"),
@@ -354,7 +355,7 @@ const downloadHistoryPruneSelectedIdsBody = (
     }
   }
   if (!changed) return undefined;
-  return HashSet.reduce(working, [] as string[], (acc, value) => [...acc, value]);
+  return Arr.filter(Arr.fromIterable(prev), (value) => HashSet.has(working, value));
 };
 
 /**
@@ -508,7 +509,7 @@ export const runDownloadHistoryRetryGroupFailed = Effect.fn("runDownloadHistoryR
       Effect.catchCause((cause) =>
         Effect.sync(() => {
           input.logError(cause);
-        }).pipe(Effect.as(false as boolean))
+        }).pipe(Effect.as(false))
       )
     );
     if (!ok) continue;

@@ -1,37 +1,45 @@
 import { strict as assert } from "node:assert";
-import { readFileSync, writeFileSync } from "node:fs";
-import path from "node:path";
 import { it } from "@effect/vitest";
+import { act } from "react";
 import { defaultRecords, mountParityPair, normalizeMarkup } from "./renderer-download-tsx-parity.harness.js";
 import type { MountResult } from "./renderer-download-tsx-parity.harness.js";
 
-const root = process.cwd();
-
-const driveDefault = async (document: Document, trace: unknown[]) => {
-  await new Promise((resolve) => setTimeout(resolve, 10));
-  const button = document.querySelector("button");
-  if (button) {
-    button.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-    trace.push(["click", "button"]);
-  }
-  const input = document.querySelector('input[type="search"], input[type="text"], input');
-  if (input && "value" in input) {
-    (input as { value: string }).value = "fixture";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-    trace.push(["search", (input as { value: string }).value]);
-  }
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
-  trace.push(["keydown-escape"]);
-  document.dispatchEvent(new KeyboardEvent("keydown", { key: "a", ctrlKey: true, bubbles: true }));
-  trace.push(["keydown-select-all"]);
+const target = (document: Document, selector: string, text?: string): HTMLElement => {
+  const node = [...document.querySelectorAll<HTMLElement>(selector)].find(
+    (node) => text === undefined || node.textContent?.includes(text)
+  );
+  assert.ok(node, `missing target ${selector} ${text ?? ""}`);
+  assert.equal(node.hasAttribute("disabled"), false, `disabled target ${selector}`);
+  assert.notEqual(node.getAttribute("aria-disabled"), "true");
+  return node;
 };
-
+const step = async (document: Document, trace: unknown[], label: string, action: () => void) => {
+  await act(async () => {
+    action();
+    await new Promise((resolve) => setTimeout(resolve, 30));
+  });
+  trace.push(["after", label, normalizeMarkup(document.querySelector("#parity-root")?.innerHTML ?? "")]);
+};
+const record =
+  (name: string) =>
+  (...args: unknown[]) => {
+    const host = globalThis as { __downloadParity?: { trace: unknown[] } };
+    assert.ok(host.__downloadParity);
+    host.__downloadParity.trace.push([
+      "callback",
+      name,
+      ...args.map((arg) =>
+        typeof arg === "object" && arg !== null && "nativeEvent" in arg
+          ? { type: Reflect.get(arg, "type"), defaultPrevented: Reflect.get(arg, "defaultPrevented") }
+          : arg
+      ),
+    ]);
+  };
 const TSX_ROWS: Array<{
   entry: string;
   export: string;
   props?: Record<string, unknown>;
   interactive?: boolean;
-  compareTrace?: boolean;
 }> = [
   { entry: "apps/desktop/src/renderer/src/pages/Home.tsx", export: "Home", props: {} },
   {
@@ -66,13 +74,11 @@ const TSX_ROWS: Array<{
   {
     entry: "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
     export: "CookiesSetupPanel",
-    compareTrace: false,
   },
   {
     entry: "apps/desktop/src/renderer/src/components/download/CookiesSetupDialog.tsx",
     export: "CookiesSetupDialog",
     props: { open: true, onClose: () => undefined },
-    compareTrace: false,
   },
   {
     entry: "apps/desktop/src/renderer/src/components/download/AgentTaskIndicator.tsx",
@@ -82,14 +88,12 @@ const TSX_ROWS: Array<{
       aiSnapshot: { providers: [], prompts: [{ name: "prompt", label: "Prompt" }] },
     },
     interactive: true,
-    compareTrace: false,
   },
   {
     entry: "apps/desktop/src/renderer/src/components/download/DownloadTroubleshootButton.tsx",
     export: "DownloadTroubleshootButton",
     props: { taskId: "fixture" },
     interactive: true,
-    compareTrace: false,
   },
   {
     entry: "apps/desktop/src/renderer/src/components/download/DownloadParseErrorBanner.tsx",
@@ -247,7 +251,7 @@ const TSX_ROWS: Array<{
       connection: {
         sources: [{ id: "a", browser: "chromium", variant: "default", legacy: false, connected: false, sites: [] }],
       },
-      onOrderChange: () => undefined,
+      onOrderChange: record("order-change"),
     },
     interactive: false,
   },
@@ -263,43 +267,42 @@ const TSX_ROWS: Array<{
   },
 ];
 
-/** Only stack frames inside log-error traces differ between legacy and port bundles. */
-const paritySetupTrace = ["set", "atom"].join("-");
-
+/** Error stack paths identify generated bundles and are the only volatile trace field. */
 const normalizeTrace = (trace: unknown[]): unknown[] =>
-  trace
-    .filter((entry) => entry !== undefined)
-    .filter((entry) => !(Array.isArray(entry) && entry[0] === paritySetupTrace))
-    .map((entry) => {
-      if (!Array.isArray(entry)) {
-        return entry;
-      }
-      if (entry[0] === "log-error") {
-        const message = entry
-          .slice(1)
-          .map((part) => (part instanceof Error ? part.message : String(part)))
-          .join("|");
-        return ["log-error", message];
-      }
-      return entry;
-    });
+  trace.map((entry) =>
+    Array.isArray(entry) && entry[0] === "log-error"
+      ? entry.map((part) => (part instanceof Error ? { name: part.name, message: part.message } : part))
+      : entry
+  );
 
-const assertPair = (legacy: MountResult, port: MountResult, label: string, compareTrace = true) => {
+const assertPair = (legacy: MountResult, port: MountResult, label: string) => {
   assert.ok(legacy.markup.trim().length > 0, `${label}: legacy empty`);
   assert.ok(port.markup.trim().length > 0, `${label}: port empty`);
-  assert.equal(normalizeMarkup(port.markup), normalizeMarkup(legacy.markup), label);
-  if (compareTrace) {
-    assert.equal(
-      JSON.stringify(normalizeTrace(port.trace)),
-      JSON.stringify(normalizeTrace(legacy.trace)),
-      `${label}: traces`
+  const actual = normalizeMarkup(port.markup);
+  const expected = normalizeMarkup(legacy.markup);
+  if (actual !== expected) {
+    let index = 0;
+    while (actual[index] === expected[index] && index < actual.length) index++;
+    assert.fail(
+      label +
+        " markup at " +
+        index +
+        " actual=" +
+        actual.slice(index, index + 220) +
+        " expected=" +
+        expected.slice(index, index + 220)
     );
   }
+  assert.deepEqual(
+    structuredClone(normalizeTrace(port.trace)),
+    structuredClone(normalizeTrace(legacy.trace)),
+    `${label}: traces`
+  );
 };
 
 const interactionSeed = {
   records: defaultRecords,
-  settings: { browserForCookies: "chromium", cookiesPath: "/tmp/cookies", browserForCookiesProfile: "Default" },
+  settings: { browserForCookies: "chromium:Default", cookiesPath: "/tmp/cookies" },
 };
 
 it("interaction: cookies dialog cancel closes without retry", async () => {
@@ -307,18 +310,16 @@ it("interaction: cookies dialog cancel closes without retry", async () => {
     "apps/desktop/src/renderer/src/components/download/CookiesSetupDialog.tsx",
     "CookiesSetupDialog",
     {},
-    async (document) => {
-      const cancel = [...document.querySelectorAll("[data-ui-stub=Button]")].find((node) =>
-        node.textContent?.includes("cancel")
-      );
-      cancel?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    async (document, trace) => {
+      const cancel = target(document, "button", "download.cookiesSetupDone");
+      await step(document, trace, "done", () => cancel.click());
     },
     {
       ...interactionSeed,
       cookieSetupRequest: { downloadId: "h2", url: "https://example.test/b", reason: "cookies" },
     }
   );
-  assertPair(pair.legacy, pair.port, "cookies-cancel", false);
+  assertPair(pair.legacy, pair.port, "cookies-cancel");
   const sawRetry = (trace: unknown[]) => trace.some((entry) => Array.isArray(entry) && entry[0] === "ipc-retry");
   assert.equal(sawRetry(pair.legacy.trace), false);
   assert.equal(sawRetry(pair.port.trace), false);
@@ -329,20 +330,19 @@ it("interaction: cookies dialog accept retries download", async () => {
     "apps/desktop/src/renderer/src/components/download/CookiesSetupDialog.tsx",
     "CookiesSetupDialog",
     {},
-    async (document) => {
-      const retry = [...document.querySelectorAll("[data-ui-stub=Button]")].find((node) =>
-        /retry|confirm/i.test(node.textContent ?? "")
-      );
-      retry?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    async (document, trace) => {
+      const retry = target(document, "button", "download.cookiesSetupRetry");
+      await step(document, trace, "retry", () => retry.click());
     },
     {
       ...interactionSeed,
       cookieSetupRequest: { downloadId: "h2", url: "https://example.test/b", reason: "cookies" },
     }
   );
-  assertPair(pair.legacy, pair.port, "cookies-accept", false);
+  assertPair(pair.legacy, pair.port, "cookies-accept");
   const sawRetry = (trace: unknown[]) => trace.some((entry) => Array.isArray(entry) && entry[0] === "ipc-retry");
-  assert.equal(sawRetry(pair.legacy.trace), sawRetry(pair.port.trace));
+  assert.equal(sawRetry(pair.legacy.trace), true);
+  assert.equal(sawRetry(pair.port.trace), true);
 }, 180_000);
 
 it("interaction: unified history keyboard selection", async () => {
@@ -355,14 +355,18 @@ it("interaction: unified history keyboard selection", async () => {
       onOpenSupportedSites: () => undefined,
     },
     async (document, trace) => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }));
-      trace.push(["keydown-arrow-down"]);
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
-      trace.push(["keydown-space-toggle"]);
+      const row = target(document, "[data-download-id]");
+      await step(document, trace, "keyboard-space", () => {
+        row.focus();
+        row.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+      });
+      await step(document, trace, "keyboard-down", () =>
+        row.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true }))
+      );
     },
     interactionSeed
   );
-  assertPair(pair.legacy, pair.port, "history-keyboard", true);
+  assertPair(pair.legacy, pair.port, "history-keyboard");
 }, 180_000);
 
 it("interaction: unified history shift-range selection", async () => {
@@ -375,12 +379,40 @@ it("interaction: unified history shift-range selection", async () => {
       onOpenSupportedSites: () => undefined,
     },
     async (document, trace) => {
-      document.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, shiftKey: true }));
-      trace.push(["keydown-shift-down"]);
+      const row = target(document, "[data-download-id]");
+      await step(document, trace, "anchor", () => {
+        row.focus();
+        row.dispatchEvent(new KeyboardEvent("keydown", { key: " ", bubbles: true }));
+      });
+      const second = target(document, '[data-download-id="h2"]');
+      await step(document, trace, "shift-pointer", () => {
+        second.dispatchEvent(
+          new PointerEvent("pointerdown", {
+            pointerType: "mouse",
+            pointerId: 1,
+            button: 0,
+            shiftKey: true,
+            bubbles: true,
+          })
+        );
+        second.dispatchEvent(
+          new PointerEvent("pointerup", {
+            pointerType: "mouse",
+            pointerId: 1,
+            button: 0,
+            shiftKey: true,
+            bubbles: true,
+          })
+        );
+        second.dispatchEvent(new MouseEvent("click", { shiftKey: true, bubbles: true }));
+      });
+      await step(document, trace, "shift-down", () =>
+        row.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", shiftKey: true, bubbles: true }))
+      );
     },
     interactionSeed
   );
-  assertPair(pair.legacy, pair.port, "history-shift-range", true);
+  assertPair(pair.legacy, pair.port, "history-shift-range");
 }, 180_000);
 
 it("interaction: selection menu bulk retry", async () => {
@@ -402,23 +434,16 @@ it("interaction: selection menu bulk retry", async () => {
       onDelete: () => undefined,
     },
     async (document, trace) => {
-      const retry = [...document.querySelectorAll("[data-ui-stub=ContextMenuItem],[data-record-menu] *")].find((node) =>
-        /retry/i.test(node.textContent ?? "")
-      );
-      (retry as HTMLElement | undefined)?.click();
-      trace.push(["selection-bulk-retry"]);
+      const retry = target(document, "[data-ui-stub=ContextMenuItem]", "download.retry");
+      await step(document, trace, "bulk-retry", () => retry.click());
     },
-    interactionSeed
+    { ...interactionSeed, observePending: true }
   );
-  assertPair(pair.legacy, pair.port, "bulk-retry", false);
-  const bulkTrace = (trace: unknown[]) =>
-    trace.filter(
-      (entry) =>
-        Array.isArray(entry) &&
-        (entry[0] === "ipc-retry" || entry[0] === "toast-info" || entry[0] === "selection-bulk-retry")
-    );
-  assert.ok(bulkTrace(pair.legacy.trace).length > 0);
-  assert.equal(JSON.stringify(bulkTrace(pair.port.trace)), JSON.stringify(bulkTrace(pair.legacy.trace)));
+  assertPair(pair.legacy, pair.port, "bulk-retry");
+  assert.ok(
+    !pair.legacy.markup.includes("download.retry"),
+    "successful retry publishes the pending record to the rendered menu"
+  );
 }, 180_000);
 
 it("interaction: extension source reorder", async () => {
@@ -432,15 +457,19 @@ it("interaction: extension source reorder", async () => {
           { id: "b", browser: "firefox", variant: "default", legacy: false, connected: false, sites: [] },
         ],
       },
-      onOrderChange: () => undefined,
+      onOrderChange: record("order-change"),
     },
-    async (document) => {
-      const moveUp = document.querySelector('[data-lucide="ArrowUp"]')?.closest("[data-ui-stub]");
-      moveUp?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    async (document, trace) => {
+      const buttons = [...document.querySelectorAll<HTMLElement>('[data-lucide="ArrowUp"]')];
+      assert.equal(buttons.length, 2);
+      const up = buttons[1]?.closest<HTMLElement>("button");
+      assert.ok(up);
+      assert.equal(up.hasAttribute("disabled"), false);
+      await step(document, trace, "move-second-up", () => up.click());
     },
     interactionSeed
   );
-  assertPair(pair.legacy, pair.port, "extension-reorder", true);
+  assertPair(pair.legacy, pair.port, "extension-reorder");
 }, 180_000);
 
 it("interaction: troubleshoot button traces ai handshake", async () => {
@@ -449,25 +478,12 @@ it("interaction: troubleshoot button traces ai handshake", async () => {
     "DownloadTroubleshootButton",
     { taskId: "fixture" },
     async (document, trace) => {
-      const button = document.querySelector("button,[data-ui-stub=Button]") as HTMLButtonElement | null;
-      button?.click();
-      trace.push(["troubleshoot-click"]);
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      const button = target(document, "button");
+      await step(document, trace, "troubleshoot", () => button.click());
     },
     interactionSeed
   );
-  assertPair(pair.legacy, pair.port, "troubleshoot", false);
-  const aiTrace = (trace: unknown[]) =>
-    trace.filter(
-      (entry) =>
-        Array.isArray(entry) &&
-        (entry[0] === "create-thread" || entry[0] === "send-message" || entry[0] === "router-navigate")
-    );
-  assert.ok(aiTrace(pair.legacy.trace).length > 0);
-  assert.equal(
-    JSON.stringify(normalizeTrace(aiTrace(pair.port.trace))),
-    JSON.stringify(normalizeTrace(aiTrace(pair.legacy.trace)))
-  );
+  assertPair(pair.legacy, pair.port, "troubleshoot");
 }, 180_000);
 
 it("interaction: cookies panel browser profile change", async () => {
@@ -475,168 +491,193 @@ it("interaction: cookies panel browser profile change", async () => {
     "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
     "CookiesSetupPanel",
     {},
-    async (document) => {
-      const select = document.querySelector("[data-ui-stub=Select]");
-      select?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
-      const option = document.querySelector("[data-ui-stub=SelectItem]");
-      option?.dispatchEvent(new MouseEvent("click", { bubbles: true }));
+    async (document, trace) => {
+      await step(document, trace, "browser-firefox", () =>
+        target(document, '[data-ui-stub=SelectItem][data-value="firefox"]').click()
+      );
+      const input = target(document, "input");
+      assert.ok(input instanceof HTMLInputElement);
+      await step(document, trace, "profile-edit", () => {
+        input.value = "/profiles/new";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
     },
     interactionSeed
   );
-  assertPair(pair.legacy, pair.port, "cookies-profile", false);
+  assertPair(pair.legacy, pair.port, "cookies-profile");
 }, 180_000);
 
 for (const row of TSX_ROWS) {
   it(`tsx StrictMode ${row.export} matches f28d553c render`, async () => {
-    const pair = await mountParityPair(
-      row.entry,
-      row.export,
-      row.props ?? {},
-      row.interactive ? driveDefault : undefined,
-      { records: defaultRecords, settings: { browserForCookies: "chromium", cookiesPath: "/tmp/cookies" } }
-    );
-    assertPair(pair.legacy, pair.port, row.export, row.compareTrace !== false);
+    const pair = await mountParityPair(row.entry, row.export, row.props ?? {}, undefined, {
+      records: defaultRecords,
+      settings: { browserForCookies: "chromium:Default", cookiesPath: "/tmp/cookies" },
+    });
+    assertPair(pair.legacy, pair.port, row.export);
   }, 180_000);
 }
 
-it("harness proof: dropped troubleshoot onClick breaks trace parity", async () => {
-  const entry = "apps/desktop/src/renderer/src/components/download/DownloadTroubleshootButton.tsx";
-  const file = path.join(root, entry);
-  const original = readFileSync(file, "utf8");
-  const baseline = await mountParityPair(
-    entry,
-    "DownloadTroubleshootButton",
-  { taskId: "fixture" },
+it("interaction: Home settings shortcut forwards the callback", async () => {
+  const pair = await mountParityPair(
+    "apps/desktop/src/renderer/src/pages/Home.tsx",
+    "Home",
+    { onOpenSettings: record("settings") },
     async (document, trace) => {
-      (document.querySelector("button,[data-ui-stub=Button]") as HTMLButtonElement | null)?.click();
-      trace.push(["troubleshoot-click"]);
-      await new Promise((resolve) => setTimeout(resolve, 300));
+      await step(document, trace, "settings", () => target(document, "button", "history.cookiesTipCta").click());
     },
-    interactionSeed
+    { ...interactionSeed, settings: { browserForCookies: "none", cookiesPath: "" } }
   );
-  const mutated = original.replace("        void troubleshoot()", "        void 0");
-  writeFileSync(file, mutated);
-  try {
-    const broken = await mountParityPair(
-      entry,
-      "DownloadTroubleshootButton",
-      { taskId: "fixture" },
+  assertPair(pair.legacy, pair.port, "home-settings");
+  assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "callback" && e[1] === "settings"));
+}, 180_000);
+
+for (const modifier of ["ctrlKey", "metaKey"] as const) {
+  it(`interaction: history ${modifier} select all and delete accept cancel`, async () => {
+    for (const accept of [false, true]) {
+      const pair = await mountParityPair(
+        "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
+        "UnifiedDownloadHistory",
+        {},
+        async (document, trace) => {
+          const row = target(document, "[data-download-id]");
+          await step(document, trace, "select-all", () => {
+            row.focus();
+            row.dispatchEvent(new KeyboardEvent("keydown", { key: "a", [modifier]: true, bubbles: true }));
+          });
+          await step(document, trace, "open-delete", () =>
+            target(document, '[data-testid="download-selection-delete"]').click()
+          );
+          const footer = target(document, "[data-ui-stub=DialogFooter]");
+          const buttons = [...footer.querySelectorAll<HTMLButtonElement>("button")];
+          assert.equal(buttons.length, 2);
+          const button = buttons[accept ? 1 : 0];
+          assert.ok(button);
+          assert.equal(button.disabled, false);
+          await step(document, trace, accept ? "accept" : "cancel", () => button.click());
+        },
+        interactionSeed
+      );
+      assertPair(pair.legacy, pair.port, `history-delete-${modifier}-${accept}`);
+      assert.equal(
+        pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "ipc-remove"),
+        accept
+      );
+    }
+  }, 180_000);
+}
+
+for (const depth of [1, 2]) {
+  it(`interaction: nested task depth ${depth} selection forwards modifiers`, async () => {
+    const pair = await mountParityPair(
+      "apps/desktop/src/renderer/src/components/download/DownloadTaskTree.tsx",
+      "DownloadTaskTree",
+      {
+        download: defaultRecords[2],
+        matchingIds: new Set(["h2"]),
+        selectedIds: new Set(),
+        depth,
+        onToggleSelect: record("task-selection"),
+      },
       async (document, trace) => {
-        (document.querySelector("button,[data-ui-stub=Button]") as HTMLButtonElement | null)?.click();
-        trace.push(["troubleshoot-click"]);
-        await new Promise((resolve) => setTimeout(resolve, 300));
+        const row = target(document, "[data-download-id]");
+        await step(document, trace, "ctrl-click", () =>
+          row.dispatchEvent(new MouseEvent("click", { ctrlKey: true, bubbles: true }))
+        );
       },
       interactionSeed
     );
-    assert.throws(() => assertPair(baseline.legacy, broken.port, "dropped-troubleshoot"), assert.AssertionError);
-  } finally {
-    writeFileSync(file, original);
-  }
-}, 180_000);
+    assertPair(pair.legacy, pair.port, `task-depth-${depth}`);
+    assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "callback"));
+  }, 180_000);
+}
 
-it("harness proof: dropped bulk retry breaks trace parity", async () => {
-  const entry = "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx";
-  const file = path.join(root, entry);
-  const original = readFileSync(file, "utf8");
-  const drive = async (document: Document, trace: unknown[]) => {
-    const retry = [...document.querySelectorAll("[data-ui-stub=ContextMenuItem],[data-record-menu] *")].find((node) =>
-      /retry/i.test(node.textContent ?? "")
-    );
-    (retry as HTMLElement | undefined)?.click();
-    trace.push(["selection-bulk-retry"]);
-    await new Promise((resolve) => setTimeout(resolve, 50));
-  };
-  const baseline = await mountParityPair(
-    entry,
+it("interaction: selection menu delete forwards callback", async () => {
+  const pair = await mountParityPair(
+    "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx",
     "DownloadSelectionContextMenuItems",
     {
-      records: [
-        {
-          id: "h2",
-          entryType: "history",
-          url: "https://example.test/b",
-          status: "error",
-          title: "B",
-          origin: "manual",
-        },
-      ],
-      onAddToPlaylist: () => undefined,
-      onDelete: () => undefined,
+      records: [defaultRecords[2]],
+      onAddToPlaylist: record("playlist"),
+      onDelete: record("delete"),
     },
-    drive,
+    async (document, trace) => {
+      await step(document, trace, "delete", () =>
+        target(document, "[data-ui-stub=ContextMenuItem]", "history.delete").click()
+      );
+    },
     interactionSeed
   );
-  const mutated = original.replace(
-    "    await Effect.runPromise(\n      runSelectionBulkRetry({",
-    "    if (targets.length > 0) return\n    await Effect.runPromise(\n      runSelectionBulkRetry({"
-  );
-  writeFileSync(file, mutated);
-  try {
-    const broken = await mountParityPair(
-      entry,
-      "DownloadSelectionContextMenuItems",
-      {
-        records: [
-          {
-            id: "h2",
-            entryType: "history",
-            url: "https://example.test/b",
-            status: "error",
-            title: "B",
-            origin: "manual",
-          },
-        ],
-        onAddToPlaylist: () => undefined,
-        onDelete: () => undefined,
-      },
-      drive,
-      interactionSeed
-    );
-    const bulkRetryTrace = (trace: unknown[]) =>
-      trace.filter((entry) => Array.isArray(entry) && (entry[0] === "ipc-retry" || entry[0] === "toast-info"));
-    assert.ok(bulkRetryTrace(baseline.legacy.trace).length > 0);
-    assert.throws(
-      () => assert.deepEqual(bulkRetryTrace(broken.port.trace), bulkRetryTrace(baseline.legacy.trace)),
-      assert.AssertionError
-    );
-  } finally {
-    writeFileSync(file, original);
-  }
+  assertPair(pair.legacy, pair.port, "selection-delete");
+  assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "callback" && e[1] === "delete"));
 }, 180_000);
 
-it("harness proof: swapped Home prop fails parity", async () => {
-  const entry = "apps/desktop/src/renderer/src/pages/Home.tsx";
-  const baseline = await mountParityPair(entry, "Home", {});
-  const mutated = await mountParityPair(entry, "Home", {
-    onOpenSettings: () => undefined,
-    onOpenCookiesSettings: () => undefined,
-    onOpenSupportedSites: () => undefined,
-    dataParityPlant: "broken",
+it("interaction: playlist checkbox materializes range and resets bounds", async () => {
+  const row = TSX_ROWS.find((row) => row.export === "PlaylistDownload");
+  assert.ok(row);
+  const makeProps = () => ({
+    ...row.props,
+    playlistInfo: {
+      title: "fixture",
+      entryCount: 2,
+      entries: [
+        { id: "e1", index: 1, title: "one" },
+        { id: "e2", index: 2, title: "two" },
+      ],
+    },
+    selectedEntryIds: new Set(),
+    setSelectedEntryIds: (update: (previous: Set<string>) => Set<string>) =>
+      record("selection")([...update(new Set())]),
+    setStartIndex: record("start"),
+    setEndIndex: record("end"),
   });
-  assert.throws(() => assertPair(baseline.legacy, mutated.port, "home-plant"), assert.AssertionError);
-  assert.ok(baseline.legacy.markup.length > 0);
+  const pair = await mountParityPair(
+    row.entry,
+    row.export,
+    makeProps(),
+    async (document, trace) => {
+      await step(document, trace, "uncheck", () => target(document, "[data-ui-stub=Checkbox]").click());
+    },
+    { ...interactionSeed, controlledPlaylist: true }
+  );
+  assertPair(pair.legacy, pair.port, "playlist-checkbox");
+  assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "prop-write" && e[1] === "startIndex"));
 }, 180_000);
 
-it("harness proof: changed RemoteImage class fails parity", async () => {
-  const entry = "apps/desktop/src/renderer/src/components/ui/remote-image.tsx";
-  const file = path.join(root, entry);
-  const original = readFileSync(file, "utf8");
-  const baseline = await mountParityPair(entry, "RemoteImage", {
-    src: "https://example.test/thumb",
-    alt: "fixture",
-  });
-  const mutated = original.replace(
-    "<SharedRemoteImage\n      cacheResolver={cacheResolver}",
-    '<SharedRemoteImage\n      className="parity-plant-class"\n      cacheResolver={cacheResolver}'
+it("interaction: single video audio tab publishes state", async () => {
+  const row = TSX_ROWS.find((row) => row.export === "SingleVideoDownload");
+  assert.ok(row);
+  const pair = await mountParityPair(
+    row.entry,
+    row.export,
+    { ...row.props, onStateChange: record("video-state") },
+    async (document, trace) => {
+      await step(document, trace, "audio", () =>
+        target(document, '[data-ui-stub=TabItem][data-value="audio"]').click()
+      );
+    },
+    { ...interactionSeed, controlledVideo: true }
   );
-  writeFileSync(file, mutated);
-  try {
-    const broken = await mountParityPair(entry, "RemoteImage", {
-      src: "https://example.test/thumb",
-      alt: "fixture",
-    });
-    assert.throws(() => assertPair(baseline.legacy, broken.port, "class-plant"), assert.AssertionError);
-  } finally {
-    writeFileSync(file, original);
-  }
+  assertPair(pair.legacy, pair.port, "single-tab");
+  assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "callback" && e[1] === "video-state"));
+}, 180_000);
+
+it("interaction: thumbnail resolver survives rerender and pending completion", async () => {
+  const pair = await mountParityPair(
+    "apps/desktop/src/renderer/src/components/ui/remote-image.tsx",
+    "RemoteImage",
+    { src: "https://example.test/pending", alt: "pending" },
+    async (document, trace) => {
+      const host = globalThis as { __downloadParity?: { seed: Record<string, unknown> } };
+      assert.ok(host.__downloadParity);
+      const pending = host.__downloadParity.seed.pendingThumbnails;
+      assert.ok(Array.isArray(pending));
+      assert.equal(pending.length, 1);
+      await step(document, trace, "thumbnail-resolve", () => {
+        for (const resolve of pending) resolve("/cache/pending");
+      });
+    },
+    { ...interactionSeed, imageProbe: true, pendingThumbnails: [] }
+  );
+  assertPair(pair.legacy, pair.port, "thumbnail-rerender");
+  assert.ok(pair.legacy.trace.some((e) => Array.isArray(e) && e[0] === "image-result" && e[1] === true));
 }, 180_000);
