@@ -8,6 +8,11 @@
   "root": true,
   "files": {
     "includes": [
+      "apps/desktop/src/main/lib/VideoLibraryBackfill.program.ts",
+      "apps/desktop/src/main/lib/VideoLibraryChains.program.ts",
+      "apps/desktop/src/main/lib/VideoLibrarySynchronization.program.ts",
+      "apps/desktop/src/main/lib/VideoLibraryResults.program.ts",
+      "apps/desktop/src/main/lib/VideoLibraryResults.model.ts",
       "apps/desktop/src/main/lib/TaskQueueMigration.layer.ts",
       "apps/desktop/src/main/lib/MigrationTask.model.ts",
       "apps/desktop/test/migration-task-d2.spec.ts",

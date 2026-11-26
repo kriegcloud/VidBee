@@ -5316,6 +5316,66 @@
       "partition": "legacy",
       "capability": "9.1-D2",
       "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrarySynchronization.program.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryResults.program.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryResults.model.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/video-library-synchronization-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryChains.program.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/video-library-chains-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryBackfill.program.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryChains.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryHost.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/task-queue-migrate.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
     }
   ],
   "renames": [

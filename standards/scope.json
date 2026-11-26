@@ -36379,6 +36379,76 @@
       "classification": "pending-port",
       "reason": "Phase 9.1 D2 startup migration orchestration and executed immutable-base SQLite differential.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrarySynchronization.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 connected video synchronization and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryResults.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 root-answer selection and legacy prompt publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryResults.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 root-answer selection and legacy prompt publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/video-library-synchronization-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected video synchronization and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryChains.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1-D2 strict video library per-download chains.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/video-library-chains-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1-D2 executed immutable-base chain differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryBackfill.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1-D2 strict library startup backfill.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryChains.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1-D2 Promise chain boundary over the shared strict admission registry.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryHost.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1-D2 warmed library live-save Promise boundary over strict programs.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/task-queue-migrate.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1-D2 synchronous migration entry over the native startup owner.",
+      "executable": true
     }
   ]
 }

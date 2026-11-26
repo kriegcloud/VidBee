@@ -276,7 +276,12 @@
     "test/history-d2.spec.ts",
     "src/main/lib/LocalImport.layer.ts",
     "test/local-import-d2.spec.ts",
-    "test/LocalImportOracle.driver.ts"
+    "test/LocalImportOracle.driver.ts",
+    "src/main/lib/VideoLibraryBackfill.program.ts",
+    "src/main/lib/VideoLibraryChains.program.ts",
+    "src/main/lib/VideoLibrarySynchronization.program.ts",
+    "src/main/lib/VideoLibraryResults.program.ts",
+    "src/main/lib/VideoLibraryResults.model.ts"
   ],
   "include": [],
   "compilerOptions": {

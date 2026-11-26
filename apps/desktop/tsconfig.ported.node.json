@@ -244,7 +244,12 @@
     "src/main/lib/DownloadProjection.layer.ts",
     "src/main/lib/History.layer.ts",
     "src/main/lib/HistorySql.program.ts",
-    "src/main/lib/LocalImport.layer.ts"
+    "src/main/lib/LocalImport.layer.ts",
+    "src/main/lib/VideoLibraryBackfill.program.ts",
+    "src/main/lib/VideoLibraryChains.program.ts",
+    "src/main/lib/VideoLibrarySynchronization.program.ts",
+    "src/main/lib/VideoLibraryResults.program.ts",
+    "src/main/lib/VideoLibraryResults.model.ts"
   ],
   "include": [],
   "compilerOptions": {

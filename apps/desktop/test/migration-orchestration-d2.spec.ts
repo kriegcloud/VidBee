@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import path from 'node:path'
 import vm from 'node:vm'
 import * as NodeServices from '@effect/platform-node/NodeServices'
@@ -18,13 +18,14 @@ import * as ChildProcess from 'effect/process/ChildProcess'
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner'
 import * as S from 'effect/Schema'
 import { transformSync } from 'esbuild'
+import { makeTaskQueueMigrationEntry } from '../src/main/lib/legacy/task-queue-migrate'
 import { unwrapLegacy } from '../src/main/lib/MediaFiles.driver'
 import {
   MigrationHistoryRow,
   MigrationSession,
   MigrationSqlObservation
 } from '../src/main/lib/MigrationTask.model'
-import type { MigrationDatabase } from '../src/main/lib/TaskQueueMigration.layer'
+import type { MigrationDatabase, MigrationHost } from '../src/main/lib/TaskQueueMigration.layer'
 import { taskQueueMigrationLayer } from '../src/main/lib/TaskQueueMigration.layer'
 import type { MigrateResult } from '../src/main/lib/TaskQueueMigration.service'
 import { TaskQueueMigration } from '../src/main/lib/TaskQueueMigration.service'
@@ -125,7 +126,11 @@ const scenarios = [
   'success-log-error'
 ]
 
-const OracleSources = S.Struct({ source: S.String, policySource: S.String })
+const OracleSources = S.Struct({
+  source: S.String,
+  policySource: S.String,
+  standaloneTemplate: S.String
+})
 class ImmutableMigrationSources extends Context.Service<
   ImmutableMigrationSources,
   typeof OracleSources.Type
@@ -142,37 +147,58 @@ const immutableMigrationLayer = Layer.effect(ImmutableMigrationSources)(
         '1427e7aa:apps/desktop/src/main/lib/task-queue-migrate-policy.ts'
       ])
     )
-    return OracleSources.make({ source, policySource })
+    // Construct committed input once in the scoped fixture, before case timing.
+    // Each surface receives an independent byte copy, then executes real ATTACH,
+    // SQL, triggers and migration transactions against that copied source.
+    const directory = yield* Effect.acquireRelease(
+      Effect.sync(() => mkdtempSync('.cache/d2-migration-source-')),
+      (directory) => Effect.sync(() => rmSync(directory, { recursive: true, force: true }))
+    )
+    const standaloneTemplate = path.resolve(directory, 'task-queue.db')
+    const legacy = new Database(standaloneTemplate)
+    try {
+      // Seed the disposable source atomically. Migration still runs its
+      // original transactions against the committed attached file.
+      legacy.transaction(() => {
+        legacy.exec(TASK_QUEUE_DDL_V1)
+        const seed =
+          legacy.prepare(`INSERT INTO tasks (id,kind,status,entered_status_at,priority,group_key,max_attempts,created_at,updated_at,input_json)
+        VALUES (?,?,?,?,?,?,?,?,?,?)`)
+        seed.run(
+          'standalone',
+          'video',
+          'completed',
+          20,
+          0,
+          'old',
+          0,
+          20,
+          20,
+          '{"title":"standalone"}'
+        )
+        seed.run('duplicate', 'audio', 'failed', 21, 0, 'old', 0, 21, 21, '{"title":"old"}')
+        legacy
+          .prepare(`INSERT INTO attempts (id,task_id,attempt_number,started_at,raw_args_hash)
+        VALUES (?,?,?,?,?)`)
+          .run('attempt', 'standalone', 1, 22, 'hash')
+      })()
+    } finally {
+      legacy.close()
+    }
+    return OracleSources.make({ source, policySource, standaloneTemplate })
   })()
 ).pipe(Layer.provideMerge(NodeServices.layer))
 
 it.layer(immutableMigrationLayer)((it) => {
-  const batches: string[][] = []
-  let batch: string[] = []
+  // Each immutable-base comparison has the unchanged five-second budget.
+  // Separate cases prevent unrelated SQLite scenarios from sharing one budget.
   for (const scenario of scenarios) {
-    if (scenario.startsWith('standalone-real-')) {
-      if (batch.length > 0) {
-        batches.push(batch)
-        batch = []
-      }
-      batches.push([scenario])
-    } else {
-      batch.push(scenario)
-      if (batch.length === 12) {
-        batches.push(batch)
-        batch = []
-      }
-    }
-  }
-  if (batch.length > 0) {
-    batches.push(batch)
-  }
-  for (const [batch, cases] of batches.entries()) {
+    const cases = [scenario]
     it.effect(
-      `startup orchestration batch ${batch + 1} matches immutable base SQL, partial commits, markers and failure precedence`,
+      `startup orchestration ${scenario} matches immutable base SQL, partial commits, markers and failure precedence`,
       Effect.fnUntraced(function* () {
         const paths = yield* Path
-        const { source, policySource } = yield* ImmutableMigrationSources
+        const { source, policySource, standaloneTemplate } = yield* ImmutableMigrationSources
         const policy = { exports: {} }
         vm.runInNewContext(transformSync(policySource, { loader: 'ts', format: 'cjs' }).code, {
           module: policy,
@@ -183,7 +209,10 @@ it.layer(immutableMigrationLayer)((it) => {
           const secondary = Object.assign(new Error(`cleanup: ${scenario}`), { code: 'ECLEANUP' })
           const disk = scenario.startsWith('standalone-real-')
           const directory = disk ? mkdtempSync('.cache/d2-migration-') : undefined
-          const observe = Effect.fnUntraced(function* (native: boolean, interruptAt?: string) {
+          const observe = Effect.fnUntraced(function* (
+            surface: 'base' | 'native' | 'compatibility',
+            interruptAt?: string
+          ) {
             const trace: unknown[] = []
             const handle = new Database(':memory:')
             const base: { exports: BaseModule } = {
@@ -306,32 +335,7 @@ it.layer(immutableMigrationLayer)((it) => {
             }
             if (disk) {
               mkdirSync(paths.dirname(standalone), { recursive: true })
-              const legacy = new Database(standalone)
-              try {
-                legacy.exec(TASK_QUEUE_DDL_V1)
-                const seed =
-                  legacy.prepare(`INSERT INTO tasks (id,kind,status,entered_status_at,priority,group_key,max_attempts,created_at,updated_at,input_json)
-                VALUES (?,?,?,?,?,?,?,?,?,?)`)
-                seed.run(
-                  'standalone',
-                  'video',
-                  'completed',
-                  20,
-                  0,
-                  'old',
-                  0,
-                  20,
-                  20,
-                  '{"title":"standalone"}'
-                )
-                seed.run('duplicate', 'audio', 'failed', 21, 0, 'old', 0, 21, 21, '{"title":"old"}')
-                legacy
-                  .prepare(`INSERT INTO attempts (id,task_id,attempt_number,started_at,raw_args_hash)
-                VALUES (?,?,?,?,?)`)
-                  .run('attempt', 'standalone', 1, 22, 'hash')
-              } finally {
-                legacy.close()
-              }
+              copyFileSync(standaloneTemplate, standalone)
               if (scenario === 'standalone-real-stale') {
                 const marker = new Database(`${standalone}.migrated`)
                 marker.close()
@@ -685,7 +689,19 @@ it.layer(immutableMigrationLayer)((it) => {
             try {
               let result: MigrateResult | undefined
               let error: unknown
-              if (native) {
+              if (surface === 'base') {
+                const exit = yield* Effect.exit(
+                  Effect.try({
+                    try: base.exports.runDesktopTaskQueueMigration,
+                    catch: (failure) => failure
+                  })
+                )
+                if (Exit.isSuccess(exit)) {
+                  result = exit.value
+                } else {
+                  error = Cause.squash(exit.cause)
+                }
+              } else {
                 const database: MigrationDatabase = {
                   ...db,
                   prepare: (sql) => {
@@ -698,37 +714,42 @@ it.layer(immutableMigrationLayer)((it) => {
                     }
                   }
                 }
+                const host: MigrationHost = {
+                  userData: userPath,
+                  databasePath: queuePath,
+                  paths: {
+                    ...paths,
+                    host: (url) => (URL.canParse(url) ? new URL(url).host || 'unknown' : 'unknown')
+                  },
+                  exists: fs.existsSync,
+                  mkdir: (path) => fs.mkdirSync(path, { recursive: true }),
+                  rename: fs.renameSync,
+                  now,
+                  open: (path) => {
+                    open(path, { timeout: 5000 })
+                    return database
+                  },
+                  queueDdl: TASK_QUEUE_DDL_V1,
+                  transcriptDdl: TRANSCRIPT_DDL_V1,
+                  // This round isolates orchestration: the immutable file parser
+                  // remains the supplied source capability on BOTH sides. It is
+                  // executed, never stubbed or claimed as a ported source driver.
+                  readSession: base.exports.readSessionFile,
+                  stringify: base.exports.stringify,
+                  log: (level, message, failure) =>
+                    level === 'info' ? logger.info(message) : logger[level](message, failure)
+                }
+                const entry = makeTaskQueueMigrationEntry(host)
                 const migration = Effect.withFiber((fiber) => {
                   requestInterrupt = () => fiber.interruptUnsafe()
+                  if (surface === 'compatibility') {
+                    return Effect.try({
+                      try: entry.runDesktopTaskQueueMigration,
+                      catch: (failure) => failure
+                    })
+                  }
                   return TaskQueueMigration.use((service) => service.migrate).pipe(
-                    Effect.provide(
-                      taskQueueMigrationLayer({
-                        userData: userPath,
-                        databasePath: queuePath,
-                        paths: {
-                          ...paths,
-                          host: (url) =>
-                            URL.canParse(url) ? new URL(url).host || 'unknown' : 'unknown'
-                        },
-                        exists: fs.existsSync,
-                        mkdir: (path) => fs.mkdirSync(path, { recursive: true }),
-                        rename: fs.renameSync,
-                        now,
-                        open: (path) => {
-                          open(path, { timeout: 5000 })
-                          return database
-                        },
-                        queueDdl: TASK_QUEUE_DDL_V1,
-                        transcriptDdl: TRANSCRIPT_DDL_V1,
-                        // This round isolates orchestration: the immutable file parser
-                        // remains the supplied source capability on BOTH sides. It is
-                        // executed, never stubbed or claimed as a ported source driver.
-                        readSession: base.exports.readSessionFile,
-                        stringify: base.exports.stringify,
-                        log: (level, message, failure) =>
-                          level === 'info' ? logger.info(message) : logger[level](message, failure)
-                      })
-                    )
+                    Effect.provide(taskQueueMigrationLayer(host))
                   )
                 })
                 const child = yield* Effect.forkChild(
@@ -747,18 +768,6 @@ it.layer(immutableMigrationLayer)((it) => {
                   result = exit.value
                 } else if (interruptAt === undefined) {
                   error = unwrapLegacy(Cause.squash(exit.cause))
-                }
-              } else {
-                const exit = yield* Effect.exit(
-                  Effect.try({
-                    try: base.exports.runDesktopTaskQueueMigration,
-                    catch: (failure) => failure
-                  })
-                )
-                if (Exit.isSuccess(exit)) {
-                  result = exit.value
-                } else {
-                  error = Cause.squash(exit.cause)
                 }
               }
               return {
@@ -785,12 +794,15 @@ it.layer(immutableMigrationLayer)((it) => {
             }
           })
           try {
-            const expected = yield* observe(false)
-            const actual = yield* observe(true)
+            const expected = yield* observe('base')
+            const actual = yield* observe('native')
             expect(actual.error, scenario).toBe(expected.error)
             expect(actual, scenario).toEqual(expected)
+            const compatibility = yield* observe('compatibility')
+            expect(compatibility.error, scenario).toBe(expected.error)
+            expect(compatibility, scenario).toEqual(expected)
             if (scenario === 'success') {
-              const beforeEntry = yield* observe(true, 'before-entry')
+              const beforeEntry = yield* observe('native', 'before-entry')
               expect(beforeEntry.trace).toEqual([])
               expect(beforeEntry.closed).toBe(false)
               expect(beforeEntry.tasks).toEqual([])
@@ -817,7 +829,7 @@ it.layer(immutableMigrationLayer)((it) => {
                 'info',
                 'close'
               ]) {
-                const { result, ...state } = yield* observe(true, point)
+                const { result, ...state } = yield* observe('native', point)
                 expect(result, point).toBeUndefined()
                 expect(state, point).toEqual(expectedState)
               }

@@ -23,6 +23,8 @@ export interface VideoGroupingHost {
   readonly names: (directory: string) => ReadonlyArray<string>;
   readonly paths: Path;
   readonly refused: (message: string) => MainFailure;
+  /** Compatibility continuation for each awaited relocation callback. */
+  readonly relocated?: <A>(action: Effect.Effect<A, MainFailure>) => Effect.Effect<A, MainFailure>;
   readonly rmdir: (directory: string) => void;
   readonly unlink: (path: string) => void;
 }
@@ -54,6 +56,10 @@ export const groupLibraryVideo = Effect.fn("VideoLibrary.groupVideo")(function* 
   const observe = <A>(operation: string, read: () => A) =>
     Effect.try({ try: read, catch: (original) => carry(operation, original) });
   const paths = host.paths;
+  const relocation = (from: string, to: string) => {
+    const action = relocate(from, to);
+    return host.relocated === undefined ? action : host.relocated(action);
+  };
   if (!(yield* observe("library.source", () => host.isFile(source)))) {
     return yield* host.refused("Video must be a regular file");
   }
@@ -89,7 +95,7 @@ export const groupLibraryVideo = Effect.fn("VideoLibrary.groupVideo")(function* 
       linked.push(file);
     }
     for (const file of files) {
-      yield* relocate(file.from, file.to);
+      yield* relocation(file.from, file.to);
       relocated.push(file);
     }
     for (const file of files) {
@@ -103,7 +109,7 @@ export const groupLibraryVideo = Effect.fn("VideoLibrary.groupVideo")(function* 
       }
     }
     for (const file of A.reverse(relocated)) {
-      yield* relocate(file.to, file.from);
+      yield* relocation(file.to, file.from);
     }
     for (const file of linked) {
       yield* observe("library.restore.unlink", () => host.unlink(file.to));
