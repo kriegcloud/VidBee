@@ -577,6 +577,7 @@ it("cookies setup panel transitions match legacy guards", () => {
 
 const runControlMatrixCase = async (isHistory: boolean, result: boolean | "error"): Promise<unknown[]> => {
   const trace: unknown[] = [];
+  const sentinel = new Error("control sentinel");
   const settleCancel = async () => {
     const gate = await Effect.runPromise(Deferred.make<boolean, never>());
     const run = Effect.runPromise(
@@ -589,14 +590,17 @@ const runControlMatrixCase = async (isHistory: boolean, result: boolean | "error
             return yield* Deferred.await(gate);
           }),
         removeDownload: (id) => trace.push(["remove", id]),
-        logError: (message) => trace.push(["error", message, {}]),
+        logError: (message, error) => {
+          assert.equal(error, sentinel, "original control error identity");
+          trace.push(["error", message, error]);
+        },
       })
     );
     await Promise.resolve();
     trace.push(["returned", "handleCancel"]);
     if (!isHistory) {
       if (result === "error") {
-        await Effect.runPromise(Deferred.failCause(gate, Cause.die(new Error("control sentinel"))));
+        await Effect.runPromise(Deferred.failCause(gate, Cause.die(sentinel)));
       } else {
         await Effect.runPromise(Deferred.succeed(gate, result === true));
       }
@@ -616,7 +620,10 @@ const runControlMatrixCase = async (isHistory: boolean, result: boolean | "error
                 trace.push(["request", ipc, "fixture"]);
                 yield* Deferred.await(gate);
               }),
-            logError: (message) => trace.push(["error", message, {}]),
+            logError: (message, error) => {
+              assert.equal(error, sentinel, "original control error identity");
+              trace.push(["error", message, error]);
+            },
           })
         : downloadItemControls.handleResume({
             isHistory,
@@ -626,14 +633,17 @@ const runControlMatrixCase = async (isHistory: boolean, result: boolean | "error
                 trace.push(["request", ipc, "fixture"]);
                 yield* Deferred.await(gate);
               }),
-            logError: (message) => trace.push(["error", message, {}]),
+            logError: (message, error) => {
+              assert.equal(error, sentinel, "original control error identity");
+              trace.push(["error", message, error]);
+            },
           })
     );
     await Promise.resolve();
     trace.push(["returned", name]);
     if (!isHistory) {
       if (result === "error") {
-        await Effect.runPromise(Deferred.failCause(gate, Cause.die(new Error("control sentinel"))));
+        await Effect.runPromise(Deferred.failCause(gate, Cause.die(sentinel)));
       } else {
         await Effect.runPromise(Deferred.succeed(gate, undefined));
       }
@@ -650,7 +660,9 @@ const runControlMatrixCase = async (isHistory: boolean, result: boolean | "error
 const normalizeControlErrors = (trace: unknown[]) =>
   trace.map((entry) => {
     if (!Array.isArray(entry) || entry[0] !== "error") return entry;
-    return [entry[0], entry[1], {}];
+    const error = entry[2];
+    assert.ok(error instanceof Error, "control error payload is retained");
+    return [entry[0], entry[1], { ...error, name: error.name, message: error.message }];
   });
 
 it("download item controls match row-control history guard matrix", async () => {
@@ -1402,5 +1414,510 @@ it("git scalar matrix: retry gate, preview facts, confirm copy, default flags an
     const after = await Effect.runPromise(effect);
     assert.deepEqual(after, before, "thumbnail path");
     assert.deepEqual(newCalls, oldCalls, "thumbnail calls");
+  }
+});
+
+it("git bulk and group retry preserve mixed acknowledgments and publication failures", async () => {
+  const menu = gitShow("apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx");
+  const history = gitShow("apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx");
+  const handler = (source: string, start: string, end: string, name: string, scope: Record<string, unknown>) => {
+    const body = source.slice(source.indexOf(start), source.indexOf(end, source.indexOf(start)));
+    const code = compileSource(`${body};return ${name};`, { loader: "ts", format: "cjs" }).code;
+    return Reflect.apply(new Function(...Object.keys(scope), code), undefined, Object.values(scope));
+  };
+  const { runDownloadHistoryRetryGroupFailed } = await import(
+    "../src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model.js"
+  );
+  for (const outcomes of [
+    [true, false, "reject", true],
+    ["reject", true],
+    [true, true],
+    [false, false],
+  ] as const) {
+    for (const publicationThrows of [false, true]) {
+      for (const group of [false, true]) {
+        const error = new Error("request sentinel");
+        const publicationError = new Error("publication sentinel");
+        const records = outcomes.map((_, index) => ({
+          id: String(index),
+          status: "error",
+          url: `https://fixture/${index}`,
+        }));
+        const collect = async (legacy: boolean) => {
+          const trace: unknown[] = [];
+          const retry = (id: string) => {
+            trace.push(["retry", id]);
+            const result = outcomes[Number(id)];
+            if (result === "reject") throw error;
+            return result === true;
+          };
+          const addDownload = (record: object) => {
+            trace.push(["add", record]);
+            if (publicationThrows && Reflect.get(record, "id") === "0") throw publicationError;
+          };
+          const t = (key: string, options?: object) => (options ? `${key}:${JSON.stringify(options)}` : key);
+          const toast = {
+            info: (key: string) => trace.push(["info", key]),
+            success: (key: string) => trace.push(["success", key]),
+            error: (key: string) => trace.push(["error", key]),
+          };
+          const logger = { error: (...args: unknown[]) => trace.push(["log", ...args]) };
+          if (legacy) {
+            const scope = {
+              ipcServices: { download: { retryDownload: async (id: string) => retry(id) } },
+              addDownload,
+              t,
+              toast,
+              logger,
+              retryableDownloads: records,
+              retryableTranscripts: [],
+            };
+            const run = group
+              ? handler(
+                  history,
+                  "  const handleRetryGroupFailed =",
+                  "  const handleRequestDeletePlaylist =",
+                  "handleRetryGroupFailed",
+                  scope
+                )
+              : handler(menu, "  const handleRetry =", "  return (", "handleRetry", scope);
+            await run(group ? records : "download");
+          } else {
+            const input = {
+              records,
+              targets: records,
+              kind: "download" as const,
+              retryDownload: (id: string) => Effect.sync(() => retry(id)),
+              retryTranscript: () => Effect.void,
+              addDownload,
+              t,
+              toast,
+              logError: (caught: unknown, context?: object) =>
+                context
+                  ? logger.error("Failed to retry selected item:", { ...context, error: caught })
+                  : logger.error("Failed to retry download:", caught),
+            };
+            await assert.doesNotReject(
+              Effect.runPromise(group ? runDownloadHistoryRetryGroupFailed(input) : runSelectionBulkRetry(input)),
+              "per-record failures must recover and continue"
+            );
+          }
+          for (const entry of trace) {
+            if (!Array.isArray(entry) || entry[0] !== "log") continue;
+            const logged = group ? entry[2] : Reflect.get(entry[2], "error");
+            assert.ok(logged === error || logged === publicationError, "original error identity");
+          }
+          return trace;
+        };
+        assert.deepEqual(
+          await collect(false),
+          await collect(true),
+          `${group ? "group" : "bulk"} ${outcomes} setter=${publicationThrows}`
+        );
+      }
+    }
+  }
+});
+
+it("git single-video extracted algorithms retain sorting filters labels and cancellable timing", async () => {
+  const model = await import("../src/renderer/src/components/download/SingleVideoDownloadPresentation.model.js");
+  const source = gitShow("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx");
+  const evaluate = (body: string, scope: Record<string, unknown>) =>
+    Reflect.apply(
+      new Function(...Object.keys(scope), compileSource(body, { loader: "ts", format: "cjs" }).code),
+      undefined,
+      Object.values(scope)
+    );
+  const formats = [
+    {
+      format_id: "a",
+      ext: "mp4",
+      height: 1080,
+      fps: 30,
+      vcodec: "avc1",
+      acodec: "aac",
+      filesize: 0,
+      filesize_approx: 1500000,
+    },
+    { format_id: "b", ext: "webm", height: 720, fps: 60, vcodec: "vp9", acodec: "none", filesize: 2000000 },
+    { format_id: "c", ext: "mp4", height: 720, fps: 30, vcodec: "avc1", acodec: "aac", filesize: 3000000 },
+  ];
+  const quality = source.slice(
+    source.indexOf("const qualityPresetToVideoHeight:"),
+    source.indexOf("const formatDuration")
+  );
+  const sort = source.slice(source.indexOf("  const getFileSize ="), source.indexOf("  useEffect(() => {"));
+  const pick = evaluate(`${quality}\n${sort}\nreturn pickVideoFormatForPreset;`, { useCallback: (fn: unknown) => fn });
+  for (const preset of ["best", "good", "normal", "bad", "worst"] as const) {
+    for (const rows of [formats, [], [...formats].reverse()])
+      assert.deepEqual(model.singleVideoPickFormatForPreset({ presetFormats: rows, preset }), pick(rows, preset));
+  }
+  const labels = source.slice(source.indexOf("  const formatSize ="), source.indexOf("  const list ="));
+  const legacyLabels = evaluate(
+    `${labels}\nreturn {formatSize,formatVideoQuality,formatAudioQuality,formatVideoDetail,formatAudioDetail};`,
+    { t: (key: string) => key, getCodecShortName: model.singleVideoCodecShortName }
+  );
+  const strictLabels = model.singleVideoFormatLabels((key) => key);
+  for (const bytes of [undefined, 0, Number.NaN, 1, 99999, 100000, 1500000, 11000000])
+    assert.equal(strictLabels.formatSize(bytes), legacyLabels.formatSize(bytes));
+  for (const format of formats) {
+    assert.equal(strictLabels.formatVideoDetail(format), legacyLabels.formatVideoDetail(format));
+    assert.equal(strictLabels.formatAudioDetail(format), legacyLabels.formatAudioDetail(format));
+    assert.equal(strictLabels.formatVideoQuality(format), legacyLabels.formatVideoQuality(format));
+    assert.equal(strictLabels.formatAudioQuality(format), legacyLabels.formatAudioQuality(format));
+  }
+  const memo = (name: string, scope: Record<string, unknown>) => {
+    const start = source.indexOf(`  const ${name} = useMemo(() => {`);
+    const end = source.indexOf("\n  }, [", start);
+    return evaluate(`return (() => {${source.slice(start + `  const ${name} = useMemo(() => {`.length, end)}})();`, {
+      getCodecShortName: model.singleVideoCodecShortName,
+      ...scope,
+    });
+  };
+  for (const activeTab of ["video", "audio"] as const) {
+    const containers = memo("containers", { relevantFormats: formats });
+    assert.deepEqual(model.singleVideoContainers(formats), containers);
+    for (const selectedContainer of [undefined, "mp4", "missing"]) {
+      const byContainer = memo("formatsByContainer", { relevantFormats: formats, selectedContainer });
+      assert.deepEqual(
+        model.singleVideoFormatsByContainer({ relevantFormats: formats, selectedContainer }),
+        byContainer
+      );
+      assert.deepEqual(
+        model.singleVideoCodecs({ formatsByContainer: byContainer, activeTab }),
+        memo("codecs", { formatsByContainer: byContainer, activeTab })
+      );
+      for (const selectedCodec of [undefined, "auto", "AVC1", "missing"]) {
+        const byCodec = memo("formatsByCodec", { formatsByContainer: byContainer, selectedCodec, activeTab });
+        assert.deepEqual(
+          model.singleVideoFormatsByCodec({ formatsByContainer: byContainer, selectedCodec, activeTab }),
+          byCodec
+        );
+        assert.deepEqual(
+          model.singleVideoFramerates({ formatsByCodec: byCodec, activeTab }),
+          memo("framerates", { formatsByCodec: byCodec, activeTab })
+        );
+        for (const selectedFps of [undefined, "highest", "30", "60"])
+          assert.deepEqual(
+            model.singleVideoFilteredFormats({ formatsByCodec: byCodec, selectedFps, activeTab }),
+            memo("filteredFormats", { formatsByCodec: byCodec, selectedFps, activeTab })
+          );
+      }
+    }
+  }
+});
+
+it("git extension source update preserves busy failures publication refresh and finalization", async () => {
+  const { updateExtensionSources } = await import(
+    "../src/renderer/src/components/settings/ExtensionCookiesPresentation.model.js"
+  );
+  const source = gitShow("apps/desktop/src/renderer/src/components/settings/ExtensionCookieSources.tsx");
+  const start = source.indexOf("  const updateSources =");
+  const end = source.indexOf("  /** Move", start);
+  const body = compileSource(`${source.slice(start, end)};return updateSources;`, { loader: "ts", format: "cjs" }).code;
+  for (const saving of [false, true]) {
+    for (const failure of ["none", "request", "publication", "refresh"]) {
+      const sentinel = new Error(failure);
+      const collect = async (legacy: boolean) => {
+        const trace: unknown[] = [];
+        const snapshot = { connected: false, sites: [], sources: [] };
+        const setSaving = (value: boolean) => trace.push(["saving", value]);
+        const update = () => {
+          trace.push(["request"]);
+          if (failure === "request") throw sentinel;
+          return snapshot;
+        };
+        const publish = (value: object) => {
+          trace.push(["publish", value]);
+          if (failure === "publication") throw sentinel;
+        };
+        const refresh = () => {
+          trace.push(["refresh"]);
+          if (failure === "refresh") throw sentinel;
+        };
+        const log = (error: unknown) => {
+          assert.equal(error, sentinel, "original extension error identity");
+          trace.push(["log", error]);
+        };
+        const notify = () => trace.push(["notice", "settings.saveError"]);
+        if (legacy) {
+          const scope = {
+            saving,
+            setSaving,
+            setSnapshot: publish,
+            onOrderChange: refresh,
+            logger: { error: (_message: string, details: { error: unknown }) => log(details.error) },
+            toast: { error: notify },
+            t: (key: string) => key,
+          };
+          const run = Reflect.apply(new Function(...Object.keys(scope), body), undefined, Object.values(scope));
+          await run(async () => update());
+        } else
+          await Effect.runPromise(
+            updateExtensionSources({ saving, update: Effect.sync(update), setSaving, publish, refresh, log, notify })
+          );
+        return trace;
+      };
+      assert.deepEqual(await collect(false), await collect(true), `${saving}/${failure}`);
+    }
+  }
+});
+
+it("git history file deletion preserves eligibility paths serial order failures and rejection", async () => {
+  const { deleteDownloadHistoryFiles } = await import(
+    "../src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model.js"
+  );
+  const source = gitShow("apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx");
+  const start = source.indexOf("  const deleteHistoryFiles =");
+  const end = source.indexOf("  const handleConfirmAction =", start);
+  const body = compileSource(`${source.slice(start, end)};return deleteHistoryFiles;`, {
+    loader: "ts",
+    format: "cjs",
+  }).code;
+  const records = [
+    { id: "no-title", title: "", downloadPath: "/own" },
+    { id: "fallback", title: "Fallback", savedFileName: "saved.mkv", filePath: "/actual.mkv" },
+    { id: "own", title: "Own", downloadPath: "/own" },
+    { id: "failed", title: "Failed", downloadPath: "/failed" },
+  ];
+  for (const downloadPath of [undefined, "", "/fallback"]) {
+    for (const reject of [false, true]) {
+      const error = new Error("file sentinel");
+      const collect = async (legacy: boolean) => {
+        const trace: unknown[] = [];
+        const resolveDownloadExtension = (record: object) => {
+          trace.push(["extension", record]);
+          return "mp4";
+        };
+        const buildFilePathCandidates = (...args: unknown[]) => {
+          trace.push(["paths", ...args]);
+          return [`${args[0]}/${args[1]}.${args[2]}`];
+        };
+        const remove = async (paths: readonly string[]) => {
+          trace.push(["delete", paths]);
+          if (reject) throw error;
+          return !paths[0]?.includes("/failed/");
+        };
+        const warn = (ids: readonly string[]) => trace.push(["warn", ids]);
+        let result: unknown;
+        if (legacy) {
+          const scope = {
+            settings: { downloadPath },
+            resolveDownloadExtension,
+            buildFilePathCandidates,
+            tryFileOperation: remove,
+            ipcServices: { fs: { deleteFile: () => undefined } },
+            logger: { warn: (_message: string, ids: string[]) => warn(ids) },
+          };
+          const run = Reflect.apply(new Function(...Object.keys(scope), body), undefined, Object.values(scope));
+          result = await run(records).then(
+            () => undefined,
+            (caught: unknown) => caught
+          );
+        } else {
+          const exit = await Effect.runPromise(
+            Effect.exit(
+              deleteDownloadHistoryFiles({
+                records,
+                downloadPath,
+                paths: (record, path) =>
+                  buildFilePathCandidates(
+                    path,
+                    record.title,
+                    resolveDownloadExtension(record),
+                    record.savedFileName,
+                    record.filePath
+                  ),
+                remove: (paths) =>
+                  Effect.tryPromise({ try: () => remove(paths), catch: (caught) => caught }).pipe(Effect.orDie),
+                warn,
+              })
+            )
+          );
+          result = exit._tag === "Success" ? undefined : Cause.squash(exit.cause);
+        }
+        if (reject && trace.length > 0) assert.equal(result, error, "original deletion error identity");
+        return { trace, result };
+      };
+      assert.deepEqual(await collect(false), await collect(true), `${downloadPath}/${reject}`);
+    }
+  }
+});
+
+it("git single-video scheduled selection retains cancellation and stale timer behavior", async () => {
+  const { singleVideoScheduleContainer, singleVideoScheduleCodec } = await import(
+    "../src/renderer/src/components/download/SingleVideoDownloadPresentation.model.js"
+  );
+  const source = gitShow("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx");
+  for (const kind of ["container", "codec"] as const) {
+    const anchor = kind === "container" ? "  const containers =" : "  const codecs =";
+    const start = source.indexOf("  useEffect(() => {", source.indexOf(anchor));
+    const end = source.indexOf("\n  }, [", start);
+    const body = compileSource(`return (() => {${source.slice(start + "  useEffect(() => {".length, end)}})();`, {
+      loader: "ts",
+      format: "cjs",
+    }).code;
+    for (const activeTab of ["video", "audio"] as const) {
+      for (const selected of [undefined, "missing", "auto", "mp4", "AVC1"]) {
+        for (const empty of [false, true]) {
+          for (const cancel of [false, true]) {
+            const collect = (legacy: boolean) => {
+              const trace: unknown[] = [];
+              let callback: (() => void) | undefined;
+              let active = true;
+              const onStateChange = (patch: object) => trace.push(["patch", patch]);
+              const schedule = (fn: () => void) => {
+                callback = fn;
+                trace.push(["schedule", 0]);
+                return () => {
+                  active = false;
+                  trace.push(["cancel"]);
+                };
+              };
+              const containers = empty ? [] : ["webm", "mp4", "m4a"];
+              const codecs = empty ? [] : ["AVC1", "VP9"];
+              const scope = {
+                containers,
+                codecs,
+                selectedContainer: selected,
+                selectedCodec: selected,
+                activeTab,
+                onStateChange,
+                setTimeout: (fn: () => void, delay: number) => {
+                  assert.equal(delay, 0);
+                  schedule(fn);
+                  return 1;
+                },
+                clearTimeout: () => {
+                  active = false;
+                  trace.push(["cancel"]);
+                },
+              };
+              const cleanup = legacy
+                ? Reflect.apply(new Function(...Object.keys(scope), body), undefined, Object.values(scope))
+                : kind === "container"
+                  ? singleVideoScheduleContainer({
+                      containers,
+                      selectedContainer: selected,
+                      activeTab,
+                      onStateChange,
+                      schedule,
+                    })
+                  : singleVideoScheduleCodec({ codecs, selectedCodec: selected, onStateChange, schedule });
+              if (cancel && cleanup) cleanup();
+              if (active) callback?.();
+              return trace;
+            };
+            assert.deepEqual(collect(false), collect(true), `${kind}/${activeTab}/${selected}/${empty}/${cancel}`);
+          }
+        }
+      }
+    }
+  }
+});
+
+it("git codec receiver preserves native error messages in the same engine", () => {
+  const legacy = baseFunctions("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx", [
+    "getCodecShortName",
+  ]);
+  const observe = (fn: Function, value: unknown) => {
+    try {
+      return { value: Reflect.apply(fn, undefined, [value]) };
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      return { error: { name: error.name, message: error.message } };
+    }
+  };
+  const fn = legacy.getCodecShortName;
+  assert.ok(fn);
+  for (const value of [125, true, null, false, "avc1.42", undefined, "none"])
+    assert.deepEqual(observe(singleVideoCodecShortName, value), observe(fn, value));
+});
+
+it("git row cancellation recovers throwing publication with original identity", async () => {
+  const source = gitShow("apps/desktop/src/renderer/src/components/download/DownloadItem.tsx");
+  const body = source.slice(source.indexOf("  const handleCancel ="), source.indexOf("  const handlePause ="));
+  const code = compileSource(`${body};return handleCancel;`, { loader: "ts", format: "cjs" }).code;
+  const error = new Error("remove sentinel");
+  const collect = async (legacy: boolean) => {
+    const trace: unknown[] = [];
+    const removeDownload = (id: string) => {
+      trace.push(["remove", id]);
+      throw error;
+    };
+    const cancel = (id: string) => {
+      trace.push(["cancel", id]);
+      return true;
+    };
+    const logError = (message: string, caught: unknown) => {
+      assert.equal(caught, error);
+      trace.push(["log", message, caught]);
+    };
+    if (legacy) {
+      const scope = {
+        isHistory: false,
+        download: { id: "fixture" },
+        ipcServices: { download: { cancelDownload: async (id: string) => cancel(id) } },
+        removeDownload,
+        logger: { error: logError },
+      };
+      await Reflect.apply(new Function(...Object.keys(scope), code), undefined, Object.values(scope))();
+    } else
+      await Effect.runPromise(
+        downloadItemControls.handleCancel({
+          isHistory: false,
+          downloadId: "fixture",
+          cancelDownload: (id) => Effect.sync(() => cancel(id)),
+          removeDownload,
+          logError,
+        })
+      );
+    return trace;
+  };
+  assert.deepEqual(await collect(false), await collect(true));
+});
+
+it("git scalar receiver audit preserves detail and selected-extension diagnostics", async () => {
+  const { singleVideoFormatLabels } = await import(
+    "../src/renderer/src/components/download/SingleVideoDownloadPresentation.model.js"
+  );
+  const source = gitShow("apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx");
+  const labels = source.slice(source.indexOf("  const formatSize ="), source.indexOf("  const list ="));
+  const legacyLabels = Function(
+    "t",
+    "getCodecShortName",
+    compileSource(`${labels}; return {formatAudioDetail,formatVideoDetail};`, { loader: "ts", format: "cjs" }).code
+  )((key: string) => key, singleVideoCodecShortName);
+  const currentLabels = singleVideoFormatLabels((key) => key);
+  const observe = (fn: Function, value: unknown) => {
+    try {
+      return { value: Reflect.apply(fn, undefined, [value]) };
+    } catch (error) {
+      if (!(error instanceof Error)) throw error;
+      return { error: { name: error.name, message: error.message } };
+    }
+  };
+  for (const ext of [125, true, null, undefined, "webm", "mp4"]) {
+    const format = { ext, format_id: "fixture", vcodec: "none", acodec: "none" };
+    assert.deepEqual(observe(currentLabels.formatVideoDetail, format), observe(legacyLabels.formatVideoDetail, format));
+    assert.deepEqual(observe(currentLabels.formatAudioDetail, format), observe(legacyLabels.formatAudioDetail, format));
+  }
+  const history = gitShow("apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx");
+  const extract = (name: string) => {
+    const start = history.indexOf(`const ${name} =`);
+    const end = history.indexOf("\n}", start);
+    assert.ok(start >= 0 && end > start);
+    return history.slice(start, end + 2);
+  };
+  const legacyExtension = Function(
+    "normalizeSavedFileName",
+    compileSource(
+      `${extract("getSavedFileExtension")}\n${extract("resolveDownloadExtension")}\nreturn resolveDownloadExtension;`,
+      { loader: "ts", format: "cjs" }
+    ).code
+  )(normalizeSavedFileName);
+  for (const ext of [125, true, null, undefined, "WEBM", ""]) {
+    const download = { selectedFormat: { ext }, type: "video" };
+    assert.deepEqual(observe(resolveDownloadExtensionModel, download), observe(legacyExtension, download));
   }
 });

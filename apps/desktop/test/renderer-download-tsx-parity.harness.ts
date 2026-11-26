@@ -12,12 +12,13 @@ import type { Root } from "react-dom/client";
 
 const root = process.cwd();
 const base = "f28d553c";
+let currentClock = 1700000000000;
 class ParityDate extends Date {
   constructor(value?: string | number) {
-    super(value === undefined ? 1700000000000 : value);
+    super(value === undefined ? currentClock : value);
   }
   static override now(): number {
-    return 1700000000000;
+    return currentClock;
   }
 }
 
@@ -111,6 +112,10 @@ export const readSource = (relativePath: string, era: "legacy" | "port"): string
 };
 
 const uiStubNames = [
+  "Popover",
+  "PopoverTrigger",
+  "PopoverContent",
+  "PopoverAnchor",
   "Button",
   "Card",
   "CardContent",
@@ -119,6 +124,7 @@ const uiStubNames = [
   "CardHeader",
   "CardTitle",
   "Checkbox",
+  "DialogTrigger",
   "Dialog",
   "DialogContent",
   "DialogHeader",
@@ -207,13 +213,16 @@ const uiStubNames = [
 ];
 const stubUiProxy = `const React=require("react");
 const Choice=React.createContext(null);
+const DialogOpen=React.createContext(true);
 const pass=(tag)=>(props)=>{
  const {children,onClick,onValueChange,onCheckedChange,onToggle,onChange,value,checked,label,...rest}=props||{};
  const choice=React.useContext(Choice);
+ const dialogOpen=React.useContext(DialogOpen);
  if(tag==="Select"||tag==="Tabs"||tag==="RadioGroup")
    return React.createElement(Choice.Provider,{value:{value,onValueChange}},React.createElement("div",{"data-ui-stub":tag},children));
  if(tag==="ScrollArea"){const {viewportRef,viewportProps,...outer}=rest;return React.createElement("div",{"data-ui-stub":tag,...outer},React.createElement("div",{...viewportProps,ref:viewportRef,"data-radix-scroll-area-viewport":""},children));}
- if(tag==="Dialog" && props.open===false) return React.createElement("div",{"data-ui-stub":tag,"data-open":"false"});
+ if(tag==="Dialog") return React.createElement(DialogOpen.Provider,{value:props.open!==false},React.createElement("div",{"data-ui-stub":tag},children));
+ if(tag==="DialogContent" && !dialogOpen)return null;
  const attrs={"data-ui-stub":tag,...rest};
  if(tag==="Input"||tag==="Textarea") return React.createElement(tag==="Input"?"input":"textarea",{...attrs,value,onChange,onInput:onChange});
  if(tag==="Checkbox"||tag==="Switch") return React.createElement("button",{...attrs,type:"button",role:"checkbox","aria-checked":checked,onClick:(e)=>{onCheckedChange?.(!checked);onToggle?.();onClick?.(e);}},children);
@@ -236,6 +245,7 @@ const stubModules: Record<string, string> = {
   "@vidbee/ui/components/ui/remote-image": `const React=require("react");
 exports.RemoteImage=(props)=>{
  const probe=globalThis.__downloadParity.seed.imageProbe;
+ globalThis.__downloadParity.trace.push(["image-props",props.src,props.alt,props.localUrlPrefixes]);
  const prior=React.useRef(props.cacheResolver);
  if(probe) globalThis.__downloadParity.trace.push(["resolver-stable",prior.current===props.cacheResolver]);
  prior.current=props.cacheResolver;
@@ -246,9 +256,9 @@ exports.RemoteImage=(props)=>{
   props.cacheResolver(props.src).then(value=>{globalThis.__downloadParity.trace.push(["image-result",active,value]);if(active)setSrc(value);});
   return ()=>{active=false;};
  },[props.cacheResolver,props.src]);
- return React.createElement("img",{"data-remote-image":src||"",className:props.className||"",alt:props.alt||""});
+ return React.createElement("img",{"data-remote-image":src||"",className:props.className||"",alt:props.alt||"",onLoad:props.onLoad,onError:props.onError});
 };
-exports.RemoteImageProvider=({children})=>children;`,
+exports.RemoteImageProvider=({children,localUrlPrefixes})=>{globalThis.__downloadParity.trace.push(["image-provider",localUrlPrefixes]);return children;};`,
   "react-i18next": `const t=(key,opts)=>opts===undefined?key:\`\${key}:\${JSON.stringify(opts)}\`; exports.useTranslation=()=>({t,i18n:{language:"en"}});
 exports.Trans=({children})=>children;`,
   sonner: `exports.toast={success:(msg)=>{globalThis.__downloadParity.trace.push(["toast-success",msg]);},error:(msg)=>{globalThis.__downloadParity.trace.push(["toast-error",msg]);},info:(msg)=>{globalThis.__downloadParity.trace.push(["toast-info",msg]);}};`,
@@ -273,15 +283,15 @@ sendAgentMessage:(args)=>{globalThis.__downloadParity.trace.push(["send-message"
 filesystem:{openPath:(p)=>{globalThis.__downloadParity.trace.push(["open-path",p]); return Promise.resolve("");}},
 settings:{openCookiesPane:()=>{globalThis.__downloadParity.trace.push(["open-cookies"]); return Promise.resolve();}},
 browserCookies:{inspectCookieHealth:(input)=>{globalThis.__downloadParity.trace.push(["cookie-health",input]); return Promise.resolve({status:"ok",source:"file",sites:[]});},writeCookiesFile:()=>Promise.resolve(true),getExtensionConnection:()=>Promise.resolve({connected:false,sites:[],sources:[]}),setExtensionSourceOrder:(order)=>{globalThis.__downloadParity.trace.push(["extension-order",order]); return Promise.resolve({connected:false,sites:[],sources:[{id:"b",browser:"firefox",variant:"default",legacy:false,connected:false,sites:[]},{id:"a",browser:"chromium",variant:"default",legacy:false,connected:false,sites:[]}]});},removeExtensionSource:(id)=>{globalThis.__downloadParity.trace.push(["extension-remove",id]); return Promise.resolve({connected:false,sites:[],sources:[]});},getBrowserProfilePath:(browser)=>{globalThis.__downloadParity.trace.push(["profile-path",browser]);return Promise.resolve("/tmp/cookies");},getBrowserProfiles:()=>Promise.resolve([]),listInstalledBrowsers:()=>Promise.resolve(["chromium"]),validateBrowserProfilePath:()=>Promise.resolve({valid:true})},
-fs:{openMacFilesAndFoldersSettings:()=>{globalThis.__downloadParity.trace.push(["open-files-settings"]); return Promise.resolve(true);},openFile:()=>Promise.resolve(true),openPath:(p)=>{globalThis.__downloadParity.trace.push(["open-path",p]); return Promise.resolve("");}},
+fs:{deleteFile:()=>Promise.resolve(true),openExternal:()=>Promise.resolve(),openMacFilesAndFoldersSettings:()=>{globalThis.__downloadParity.trace.push(["open-files-settings"]); return Promise.resolve(true);},openFile:()=>Promise.resolve(true),openPath:(p)=>{globalThis.__downloadParity.trace.push(["open-path",p]); return Promise.resolve("");}},
 };
 for(const [service,methods] of Object.entries(exports.ipcServices)){
  for(const [method,invoke] of Object.entries(methods)){
-  methods[method]=(...args)=>{globalThis.__downloadParity.trace.push(["ipc-call",service,method,args]);return invoke(...args);};
+  methods[method]=(...args)=>{globalThis.__downloadParity.trace.push(["ipc-call",service,method,args]);if(globalThis.__downloadParity.seed.failures?.includes(service+"."+method))return Promise.reject(new Error(service+"."+method+" sentinel"));if(Object.hasOwn(globalThis.__downloadParity.seed.results??{},service+"."+method))return Promise.resolve(globalThis.__downloadParity.seed.results[service+"."+method]);return invoke(...args);};
  }
 }
 `,
-  "@renderer/lib/foundation": `exports.foundationClients={
+  "@renderer/lib/foundation": `exports.logger={error:(...args)=>globalThis.__downloadParity.trace.push(["log-error",...args]),warn:(...args)=>globalThis.__downloadParity.trace.push(["log-warn",...args]),info:()=>{},debug:()=>{}}; exports.foundationClients={
 app:{getPlatform:()=>Promise.resolve("linux"),getVersion:()=>Promise.resolve("0.0.0"),getOsVersion:()=>Promise.resolve(""),getDownloaderStatus:()=>Promise.resolve({ready:true}),getYtDlpKernelStatus:()=>Promise.resolve({ready:true}),retryYtDlpKernelPreparation:()=>Promise.resolve(),quit:()=>Promise.resolve(),showMessageBox:()=>Promise.resolve({response:0}),getSiteIcon:()=>Promise.resolve("")},
 window:{openUrl:(url)=>{globalThis.__downloadParity.trace.push(["open-url",url]);},minimize:()=>Promise.resolve(),maximize:()=>Promise.resolve(),close:()=>Promise.resolve(),isMaximized:()=>Promise.resolve(false),setAlwaysOnTop:()=>Promise.resolve()},
 settings:{getAll:()=>Promise.resolve({}),get:()=>Promise.resolve(""),set:()=>Promise.resolve(),setAll:()=>Promise.resolve(),reset:()=>Promise.resolve(),shouldPromptWhatsNew:()=>Promise.resolve(false),markWhatsNewSeen:()=>Promise.resolve()}};
@@ -295,7 +305,22 @@ exports.aiModelIconComponent=()=>make("model");
 exports.aiProviderIconComponent=()=>make("provider");
 exports.AiProviderIcon=make("provider");`,
   "next-themes": `exports.useTheme=()=>({theme:"light"});`,
-  streamdown: `exports.defaultRemarkPlugins=[];`,
+  streamdown: `const React=require("react");
+exports.defaultRemarkPlugins=[];
+exports.Streamdown=({children,components={},remarkPlugins=[],plugins={}})=>{
+ globalThis.__downloadParity.trace.push(["streamdown",children,remarkPlugins.map(p=>p.name),Object.keys(plugins)]);
+ const text=String(children??"");
+ const parts=[];let cursor=0;
+ const pattern=/(!?)\\[([^\\]]*)\\]\\(([^)]+)\\)/g;
+ for(const match of text.matchAll(pattern)){
+  parts.push(text.slice(cursor,match.index));
+  const image=match[1]==="!";
+  parts.push(React.createElement(image?(components.img??"img"):(components.a??"a"),image?{key:match.index,src:match[3],alt:match[2]}:{key:match.index,href:match[3]},image?undefined:match[2]));
+  cursor=match.index+match[0].length;
+ }
+ parts.push(text.slice(cursor));
+ return React.createElement("div",{"data-streamdown":"boundary"},...parts);
+};`,
   "@vidbee/ui/components/ui/sheet": stubUiProxy,
   "@vidbee/ui/proxy": stubUiProxy,
   "parity-downloads":
@@ -331,7 +356,10 @@ module.exports={
   "parity-transcripts":
     seededAtoms +
     `module.exports={transcriptMapAtom:seeded("transcriptMap",seed.transcripts),loadTranscriptMapAtom:action("loadTranscriptMap")};`,
-  "parity-live-patch": `${seededAtoms}module.exports={downloadLivePatchesAtom:seeded("downloadLivePatches",seed.livePatches)};`,
+  "parity-live-patch": `${seededAtoms}
+const patches=seeded("downloadLivePatches",seed.livePatches);
+globalThis.__downloadParity.setLivePatches=input=>globalThis.__downloadParity.store.set(patches,input);
+module.exports={downloadLivePatchesAtom:patches};`,
   "@vidbee/ui/components/ui/list-marquee-box": stubUiProxy,
   "parity-agent-tasks": `${seededAtoms}
 module.exports={
@@ -346,6 +374,8 @@ export type ParitySandbox = {
   readonly trace: unknown[];
   readonly seed: Record<string, unknown>;
   onAddDownload?: (record: unknown) => void;
+  store?: ReturnType<typeof createStore>;
+  setLivePatches?: (patches: ReadonlyMap<string, unknown>) => void;
 };
 
 export const createParitySandbox = (seed?: Record<string, unknown>): ParitySandbox => ({
@@ -382,7 +412,11 @@ export const defaultRecords = [
   { id: "h2", entryType: "history", origin: "agent", url: "https://example.test/b", status: "error", title: "B" },
 ];
 
-export const bundleDownloadTsx = async (entry: string, era: "legacy" | "port"): Promise<string> => {
+export const bundleDownloadTsx = async (
+  entry: string,
+  era: "legacy" | "port",
+  transform: (source: string, file: string) => string = (source) => source
+): Promise<string> => {
   const diskModule = (relative: string): string => {
     const stem = relative.replace(/\.(tsx|ts|js)$/, "");
     for (const candidate of [
@@ -406,6 +440,7 @@ export const bundleDownloadTsx = async (entry: string, era: "legacy" | "port"): 
     "next-themes": "next-themes",
     streamdown: "streamdown",
     "apps/desktop/src/renderer/src/lib/ipc": "@renderer/lib/ipc",
+    "apps/desktop/src/renderer/src/lib/logger": "@renderer/lib/foundation",
     "apps/desktop/src/renderer/src/lib/foundation": "@renderer/lib/foundation",
     "apps/desktop/src/renderer/src/i18n": "renderer-i18n",
     "apps/desktop/src/renderer/src/store/settings": "parity-store",
@@ -419,6 +454,7 @@ export const bundleDownloadTsx = async (entry: string, era: "legacy" | "port"): 
       "@renderer/components/settings/ai-provider-icon",
   };
   const primitives = [
+    "popover",
     "button",
     "card",
     "checkbox",
@@ -455,7 +491,7 @@ export const bundleDownloadTsx = async (entry: string, era: "legacy" | "port"): 
   const built = await esbuild.build({
     absWorkingDir: root,
     stdin: {
-      contents: stripImportMetaGlob(readSource(entry, era)),
+      contents: stripImportMetaGlob(transform(readSource(entry, era), entry)),
       resolveDir: path.join(root, path.dirname(entry)),
       sourcefile: entry,
       loader: "tsx",
@@ -504,7 +540,7 @@ export const bundleDownloadTsx = async (entry: string, era: "legacy" | "port"): 
           build.onLoad({ filter: /\.[cm]?[tj]sx?$/, namespace: "file" }, (args) => {
             if (args.path.includes("/node_modules/")) return undefined;
             return {
-              contents: stripImportMetaGlob(readFileSync(args.path, "utf8")),
+              contents: stripImportMetaGlob(transform(readFileSync(args.path, "utf8"), repoRelativePath(args.path))),
               loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
             };
           });
@@ -525,12 +561,12 @@ export const bundleDownloadTsx = async (entry: string, era: "legacy" | "port"): 
           build.onLoad({ filter: /\.[cm]?[tj]sx?$/, namespace: "file" }, (args) => {
             if (args.path.includes("/node_modules/")) return undefined;
             return {
-              contents: stripImportMetaGlob(readFileSync(args.path, "utf8")),
+              contents: stripImportMetaGlob(transform(readFileSync(args.path, "utf8"), repoRelativePath(args.path))),
               loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
             };
           });
           build.onLoad({ filter: /.*/, namespace: "git" }, (args) => ({
-            contents: stripImportMetaGlob(gitText(args.path)),
+            contents: stripImportMetaGlob(transform(gitText(args.path), args.path)),
             loader: args.path.endsWith(".json") ? "json" : args.path.endsWith(".tsx") ? "tsx" : "ts",
             resolveDir: path.dirname(path.join(root, args.path)),
           }));
@@ -543,15 +579,15 @@ export const bundleDownloadTsx = async (entry: string, era: "legacy" | "port"): 
   return output;
 };
 
-const vmDom = (): Window => {
+const vmDom = (width = 1200, height = 800): Window => {
   const dom = new Window({ url: "https://vidbee.local/" });
   Object.defineProperties(dom.HTMLElement.prototype, {
-    offsetHeight: { get: () => 800 },
-    offsetWidth: { get: () => 1200 },
-    clientHeight: { get: () => 800 },
-    clientWidth: { get: () => 1200 },
+    offsetHeight: { get: () => height },
+    offsetWidth: { get: () => width },
+    clientHeight: { get: () => height },
+    clientWidth: { get: () => width },
   });
-  dom.HTMLElement.prototype.getBoundingClientRect = () => new dom.DOMRect(0, 0, 1200, 800);
+  dom.HTMLElement.prototype.getBoundingClientRect = () => new dom.DOMRect(0, 0, width, height);
   Object.assign(dom.window, {
     IS_REACT_ACT_ENVIRONMENT: true,
     electron: { ipcRenderer: { invoke: async () => undefined, on: () => undefined, removeListener: () => undefined } },
@@ -654,14 +690,32 @@ export const mountBundledStrict = async (
   drive?: (document: Document, trace: unknown[]) => Promise<void> | void,
   entry?: string
 ): Promise<MountResult> => {
-  const dom = vmDom();
+  currentClock = typeof sandbox.seed.clock === "number" ? sandbox.seed.clock : 1700000000000;
+  const dom = vmDom(
+    typeof sandbox.seed.width === "number" ? sandbox.seed.width : 1200,
+    typeof sandbox.seed.height === "number" ? sandbox.seed.height : 800
+  );
+  Object.defineProperty(dom.navigator, "clipboard", {
+    value: {
+      writeText: async (text: string) => {
+        sandbox.trace.push(["clipboard", text]);
+        if (sandbox.seed.clipboardFailure) throw new Error("clipboard sentinel");
+      },
+    },
+  });
+  const fixtureStore = createStore();
+  sandbox.store = fixtureStore;
   const Component = loadBundledExport(code, exportName, sandbox, props, dom);
   return withDom(dom, async () => {
     Object.assign(globalThis, { __downloadParity: sandbox, __downloadParitySeed: sandbox.seed });
     const host = dom.document.createElement("div");
     host.id = "parity-root";
     dom.document.body.appendChild(host);
-    const root: Root = createRoot(host);
+    const renderErrors: unknown[] = [];
+    const root: Root = createRoot(host, {
+      onCaughtError: (error) => renderErrors.push(error),
+      onUncaughtError: (error) => renderErrors.push(error),
+    });
     const history = TanStackRouter.createMemoryHistory({ initialEntries: ["/"] });
     const Scenario = () => {
       const [version, setVersion] = React.useState(0);
@@ -727,7 +781,7 @@ export const mountBundledStrict = async (
     await router.load();
     const tree = React.createElement(
       Provider,
-      { store: createStore() },
+      { store: fixtureStore },
       React.createElement(React.StrictMode, null, React.createElement(TanStackRouter.RouterProvider, { router }))
     );
     try {
@@ -737,12 +791,15 @@ export const mountBundledStrict = async (
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 30));
       });
+      if (!host.innerHTML.trim()) throw new Error(`empty initial markup for ${exportName}`);
+      if (renderErrors.length > 0) throw renderErrors[0];
       if (drive) await drive(dom.document, sandbox.trace);
       await act(async () => {
         await new Promise((resolve) => setTimeout(resolve, 30));
       });
       const markup = host.innerHTML;
-      if (!markup.trim()) throw new Error(`empty markup for ${exportName} ${entry}`);
+      if (renderErrors.length > 0) throw renderErrors[0];
+      if (markup.includes("Something went wrong!")) throw new Error(`router render failed for ${exportName}`);
       await act(async () => root.unmount());
       return { markup, trace: [...sandbox.trace] };
     } finally {
@@ -778,18 +835,27 @@ export const mountParityPair = async (
   return { legacy, port };
 };
 export const normalizeMarkup = (markup: string): string => {
-  let normalized = markup.replace(/\s+/g, " ").replace(/<!--.*?-->/g, "");
+  let normalized = markup.replace(/<!--(?: |) ?-->/g, "");
   const idByValue = new Map<string, string>();
   let nextId = 1;
   const canonicalId = (value: string): string => {
-    const existing = idByValue.get(value);
-    if (existing !== undefined) return existing;
+    const generated = /^([_:]r[_:]?[a-zA-Z0-9]+[_:])(.*)$/.exec(value);
+    if (!generated) return value;
+    const prefix = generated[1];
+    const suffix = generated[2] ?? "";
+    if (prefix === undefined) return value;
+    const existing = idByValue.get(prefix);
+    if (existing !== undefined) return existing + suffix;
     const token = `:id${nextId}:`;
-    idByValue.set(value, token);
+    idByValue.set(prefix, token);
     nextId++;
-    return token;
+    return token + suffix;
   };
   normalized = normalized.replace(/\sid="([^"]*)"/g, (_match, value: string) => ` id="${canonicalId(value)}"`);
   normalized = normalized.replace(/\sfor="([^"]*)"/g, (_match, value: string) => ` for="${canonicalId(value)}"`);
+  normalized = normalized.replace(
+    /(aria-(?:describedby|labelledby|controls))="([^"]*)"/g,
+    (_match, attribute: string, value: string) => `${attribute}="${value.split(" ").map(canonicalId).join(" ")}"`
+  );
   return normalized.trim();
 };
