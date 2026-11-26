@@ -5862,6 +5862,102 @@
       "partition": "legacy",
       "capability": "9.1-downloads",
       "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CompletionRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/ThumbnailRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/BrowserCookiesRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/FilesRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CapabilityDelivery.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CapabilityDelivery.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/PlayerRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/ShareCaptureRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/BrowserCookiesSupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/CapabilityDelivery.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/CapabilitySuppliers.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/FilesSupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/PlayerSupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/ThumbnailSupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/HistorySupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
     }
   ],
   "renames": [

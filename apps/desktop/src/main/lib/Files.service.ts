@@ -1,7 +1,7 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-import type { ExportVideoSource, PathResult, SharePayload, Validation } from "../../shared/Downloads.model.js";
+import type { PathResult, SharePayload, Validation } from "../../shared/Downloads.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/Files.service");
@@ -15,9 +15,9 @@ const $I = $DesktopId.create("main/lib/Files.service");
 export interface SaveTextOptions {
   readonly content: string;
   readonly defaultFileName: string;
-  readonly source?: ExportVideoSource;
-  readonly thinkingLabel?: string;
-  readonly threadId?: string;
+  readonly source?: { readonly url: string; readonly label?: string | undefined } | undefined;
+  readonly thinkingLabel?: string | undefined;
+  readonly threadId?: string | undefined;
 }
 /**
  * Markdown PDF export request.
@@ -28,10 +28,10 @@ export interface SaveTextOptions {
 export interface SaveMarkdownOptions {
   readonly defaultFileName: string;
   readonly markdown: string;
-  readonly source?: ExportVideoSource;
-  readonly thinkingLabel?: string;
-  readonly threadId?: string;
-  readonly title?: string;
+  readonly source?: { readonly url: string; readonly label?: string | undefined } | undefined;
+  readonly thinkingLabel?: string | undefined;
+  readonly threadId?: string | undefined;
+  readonly title?: string | undefined;
 }
 /**
  * Native file, dialog, shell and notification operations. `allowMissing` defaults to false at the implementation boundary.
@@ -62,7 +62,7 @@ export class Files extends Context.Service<
     readonly saveSplitShareImage: (options: {
       readonly payload: SharePayload;
       readonly defaultFileName: string;
-      readonly imageCount?: number;
+      readonly imageCount?: number | undefined;
     }) => Effect.Effect<{ readonly path: string; readonly count: number } | null, MainFailure>;
     readonly shareFile: (options: {
       readonly data: Uint8Array;

@@ -2519,7 +2519,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/lib/app-icon-menu.ts",
-          "line": 120,
+          "line": 122,
           "kind": "send"
         }
       ],
@@ -3677,7 +3677,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/lib/share-capture-window.ts",
-          "line": 408,
+          "line": 440,
           "kind": "send"
         }
       ],
@@ -3716,7 +3716,7 @@
         },
         {
           "path": "apps/desktop/src/main/lib/share-capture-window.ts",
-          "line": 494,
+          "line": 529,
           "kind": "send"
         }
       ],
@@ -3750,7 +3750,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/lib/share-capture-window.ts",
-          "line": 233,
+          "line": 265,
           "kind": "send"
         }
       ],

@@ -310,7 +310,8 @@ export const listInstalledBrowsers = (files: BrowserCookieFiles): ReadonlyArray<
 };
 
 const browserProfilePathData = (files: BrowserCookieFiles, browser: string): string => {
-  if (browser.length === 0 || browser === "none") return "";
+  const hasBrowser = Boolean(browser);
+  if (!hasBrowser || browser === "none") return "";
   const candidates = getBrowserProfileCandidates(files.platform, files.home, browser);
   if (browser === "firefox") {
     const profilesDir = getBrowserProfileBaseDirs(files.platform, files.home, browser)[0];
@@ -343,7 +344,8 @@ const validateBrowserProfileData = (
   browser: string,
   profilePath: string
 ): { readonly reason?: string; readonly valid: boolean } => {
-  if (browser.length === 0 || browser === "none") return { reason: "browserUnsupported", valid: false };
+  const hasBrowser = Boolean(browser);
+  if (!hasBrowser || browser === "none") return { reason: "browserUnsupported", valid: false };
   const normalizedInput = normalizeProfileInput(profilePath);
   if (normalizedInput.length === 0) return { reason: "empty", valid: false };
   const resolvedInput = resolvePathWithHome(normalizedInput, hostOf(files));
@@ -406,7 +408,8 @@ const inspectCookiesFileHealthData = (files: BrowserCookieFiles, cookiesPath: st
   if (head.length >= 16 && magic === "SQLite format 3") return fileHealth(resolvedPath, "invalid-format");
   if (head.includes(0)) return fileHealth(resolvedPath, "invalid-format");
   const text = files.readText(resolvedPath);
-  if (text === undefined || !looksLikeNetscapeCookies(text)) return fileHealth(resolvedPath, "invalid-format");
+  if (text === undefined) return fileHealth(resolvedPath, "missing-file");
+  if (!looksLikeNetscapeCookies(text)) return fileHealth(resolvedPath, "invalid-format");
   return inspectNetscapeCookies(text, files.now(), resolvedPath);
 };
 

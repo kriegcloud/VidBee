@@ -131,3 +131,6 @@ class HistoryFacade {
  * @since 0.0.0
  */
 export const historyManager = new HistoryFacade() satisfies typeof OriginalHistoryManager
+
+/** Borrow this candidate facade's existing algorithm without constructing another owner. */
+export const historySupplierOwner = owner

@@ -76,15 +76,29 @@ const wireDownloadEvents = (
   registerRaw: RegisterRaw,
   publish: (event: DownloadEvent) => void,
   ownRelease: (release: () => void) => void,
-  progress: CoalescerHandle<DownloadProgress>,
-  log: CoalescerHandle<string>
+  makeProgress: () => CoalescerHandle<DownloadProgress>,
+  makeLog: () => CoalescerHandle<string>
 ): void => {
-  const unsubscribers: Array<() => void> = [];
+  // The foundation releases in reverse acquisition order. Give it one owned
+  // release per resource, draining this FIFO to retain the legacy teardown order.
+  const releases: Array<() => void> = [];
+  const own = (release: () => void): void => {
+    releases.push(release);
+    let assigned: (() => void) | undefined;
+    ownRelease(() => {
+      assigned ??= releases.shift();
+      assigned?.();
+    });
+  };
+  const progress = makeProgress();
+  own(() => progress.dispose());
+  const log = makeLog();
+  own(() => log.dispose());
   const register = <EventName extends RawDownloadEventName>(
     event: EventName,
     listener: RawDownloadListeners[EventName]
   ): void => {
-    unsubscribers.push(registerRaw(event, listener));
+    own(registerRaw(event, listener));
   };
   register("download-removed", (id) => {
     flushCoalescedIpc(id, progress, log);
@@ -121,13 +135,6 @@ const wireDownloadEvents = (
   register("download-cancelled", (id) => {
     flushCoalescedIpc(id, progress, log);
     publish({ _tag: "Cancelled", id });
-  });
-  ownRelease(() => {
-    progress.dispose();
-    log.dispose();
-    for (const off of unsubscribers) {
-      off();
-    }
   });
 };
 
@@ -189,7 +196,8 @@ export const makeDownloadsStreams = ({
   const streamProgram = Effect.fnUntraced(function* <A>(
     headers: Readonly<Record<string, string>>,
     install: (publish: (value: A) => void, ownRelease: (release: () => void) => void) => void,
-    snapshot: (value: A) => { readonly value: A; readonly bytes: number }
+    snapshot: (value: A) => { readonly value: A; readonly bytes: number },
+    family: string = DownloadsFamily
   ) {
     const lease = yield* server.requestLease(headers);
     const id = key(lease);
@@ -230,7 +238,7 @@ export const makeDownloadsStreams = ({
         }
       })
     );
-    const sub = yield* captured.owner.acquire<A>(DownloadsFamily, install, snapshot);
+    const sub = yield* captured.owner.acquire<A>(family, install, snapshot);
     yield* server.ownSubscription(headers, {
       registered: { _tag: "Registered", token: sub.token, epoch: sub.epoch },
       close: sub.close,
@@ -282,20 +290,22 @@ export const makeDownloadsStreams = ({
     );
     let publishRef: ((event: DownloadEvent) => void) | undefined;
     const progressInterval = 250;
-    const progress = coalesce<DownloadProgress>({
-      intervalMs: progressInterval,
-      merge: (_pending, next) => next,
-      emit: (taskId, progressValue) => {
-        publishRef?.({ _tag: "Progress", id: taskId, progress: progressValue });
-      },
-    });
-    const log = coalesce<string>({
-      intervalMs: 200,
-      merge: (pending, next) => `${pending ?? ""}${next}`,
-      emit: (taskId, chunk) => {
-        publishRef?.({ _tag: "Log", id: taskId, chunk });
-      },
-    });
+    const progress = () =>
+      coalesce<DownloadProgress>({
+        intervalMs: progressInterval,
+        merge: (_pending, next) => next,
+        emit: (taskId, progressValue) => {
+          publishRef?.({ _tag: "Progress", id: taskId, progress: progressValue });
+        },
+      });
+    const log = () =>
+      coalesce<string>({
+        intervalMs: 200,
+        merge: (pending, next) => `${pending ?? ""}${next}`,
+        emit: (taskId, chunk) => {
+          publishRef?.({ _tag: "Log", id: taskId, chunk });
+        },
+      });
     const sub = yield* captured.owner.acquire<DownloadEvent>(
       DownloadsFamily,
       (publish, ownRelease) => {
@@ -342,5 +352,20 @@ export const makeDownloadsStreams = ({
       ),
     };
   });
-  return { owner, watch, watchDeeplink, bindOptional };
+  const watchFamily = <A>(
+    headers: Readonly<Record<string, string>>,
+    family: string,
+    listen: (publish: (value: A) => void) => () => void
+  ) =>
+    Stream.unwrap(
+      streamProgram<A>(
+        headers,
+        (publish, ownRelease) => {
+          ownRelease(listen(publish));
+        },
+        (value) => ({ value, bytes: 0 }),
+        family
+      )
+    );
+  return { owner, watch, watchDeeplink, bindOptional, watchFamily };
 };

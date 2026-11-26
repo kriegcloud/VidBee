@@ -29,12 +29,20 @@ const adaptDownloadsFailure = (error: MainFailure): DownloadsFailure =>
  * @category layers
  * @since 0.0.0
  */
-export const makeDownloadsHandlers = ({ epoch, coalesce }: { readonly epoch: string; readonly coalesce: Coalesce }) => {
+export const makeDownloadsHandlers = ({
+  epoch,
+  coalesce,
+  streams: sharedStreams,
+}: {
+  readonly epoch: string;
+  readonly coalesce: Coalesce;
+  readonly streams?: ReturnType<typeof makeDownloadsStreams>;
+}) => {
   const handlers = Effect.fnUntraced(function* () {
     const server = yield* ElectronRpcServer;
     const downloads = yield* Downloads;
     const deeplinkHost = yield* DownloadsDeeplinkHost;
-    const streams = makeDownloadsStreams({ server, epoch, coalesce });
+    const streams = sharedStreams ?? makeDownloadsStreams({ server, epoch, coalesce });
     const complete = Effect.fn("Downloads.complete")(function* <A, E>(
       effect: Effect.Effect<A, E>,
       bound: {
