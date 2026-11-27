@@ -124,7 +124,7 @@ export const makeLocalImport = <HistoryItem>(dependencies: {
     } while (cursor !== null && cursor.length > 0);
     return undefined;
   });
-  const cursor = (paths: ReadonlyArray<string>) => {
+  const cursor = () => {
     const imported: Array<{
       path: string;
       downloadId: string;
@@ -134,57 +134,53 @@ export const makeLocalImport = <HistoryItem>(dependencies: {
     }> = [];
     const rejected: Array<LocalImportResult["rejected"][number]> = [];
     let seen = HashSet.empty<string>();
-    const iterator = paths[Symbol.iterator]();
     let current: { filePath: string; title: string; downloadId: string | undefined; created: boolean } | undefined;
-    const next = Effect.fnUntraced(function* () {
-      for (let step = iterator.next(); step.done !== true; step = iterator.next()) {
-        const filePath = host.resolve(step.value);
-        const key = normalize(filePath);
-        if (HashSet.has(seen, key)) continue;
-        seen = HashSet.add(seen, key);
-        const name = host.basename(filePath);
-        const dot = O.getOrElse(Str.lastIndexOf(".")(name), () => -1);
-        const extension = dot <= 0 || dot === name.length - 1 ? "" : Str.toLowerCase(Str.slice(dot + 1)(name));
-        const kind = S.is(LocalAudioExtension)(extension)
-          ? "audio"
-          : S.is(LocalVideoExtension)(extension)
-            ? "video"
-            : null;
-        if (kind === null) {
-          rejected.push({ path: filePath, reason: "not-media" });
-          continue;
-        }
-        if (!(yield* host.exists(filePath)) || (yield* host.size(filePath)) <= 0) {
-          rejected.push({ path: filePath, reason: "missing" });
-          continue;
-        }
-        const size = yield* host.size(filePath);
-        const title = host.basename(filePath);
-        const existing = yield* findExisting(filePath);
-        current = { filePath, title, downloadId: existing?.id, created: false };
-        let request: ImportCompletedRequest | undefined;
-        if (existing !== undefined && existing.status === "completed") {
-          current.downloadId = existing.id;
-        } else {
-          request = {
-            input: {
-              url: `file://${filePath}`,
-              kind,
-              title,
-              options: {
-                type: kind,
-                origin: "manual",
-                downloadPath: host.dirname(filePath),
-                savedFileName: title,
-                source: "local-import",
-              },
-            },
-            output: { filePath, size, durationMs: null, sha256: null },
-          };
-        }
-        return { request };
+    const next = Effect.fnUntraced(function* (rawPath: string) {
+      const filePath = host.resolve(rawPath);
+      const key = normalize(filePath);
+      if (HashSet.has(seen, key)) return undefined;
+      seen = HashSet.add(seen, key);
+      const name = host.basename(filePath);
+      const dot = O.getOrElse(Str.lastIndexOf(".")(name), () => -1);
+      const extension = dot <= 0 || dot === name.length - 1 ? "" : Str.toLowerCase(Str.slice(dot + 1)(name));
+      const kind = S.is(LocalAudioExtension)(extension)
+        ? "audio"
+        : S.is(LocalVideoExtension)(extension)
+          ? "video"
+          : null;
+      if (kind === null) {
+        rejected.push({ path: filePath, reason: "not-media" });
+        return undefined;
       }
-      return undefined;
+      if (!(yield* host.exists(filePath)) || (yield* host.size(filePath)) <= 0) {
+        rejected.push({ path: filePath, reason: "missing" });
+        return undefined;
+      }
+      const size = yield* host.size(filePath);
+      const title = host.basename(filePath);
+      const existing = yield* findExisting(filePath);
+      current = { filePath, title, downloadId: existing?.id, created: false };
+      let request: ImportCompletedRequest | undefined;
+      if (existing !== undefined && existing.status === "completed") {
+        current.downloadId = existing.id;
+      } else {
+        request = {
+          input: {
+            url: `file://${filePath}`,
+            kind,
+            title,
+            options: {
+              type: kind,
+              origin: "manual",
+              downloadPath: host.dirname(filePath),
+              savedFileName: title,
+              source: "local-import",
+            },
+          },
+          output: { filePath, size, durationMs: null, sha256: null },
+        };
+      }
+      return { request };
     });
     const reuse = () => {
       if (current === undefined) throw new Error("Local import cursor has no current item");
@@ -224,13 +220,15 @@ export const makeLocalImport = <HistoryItem>(dependencies: {
       }
       imported.push({ path: filePath, downloadId, created, reused: !created, historyItem });
     });
-    return { next: next(), accept, reuse, transcription, project: project(), finish: () => ({ imported, rejected }) };
+    return { next, accept, reuse, transcription, project: project(), finish: () => ({ imported, rejected }) };
   };
   return {
     cursor,
     importPaths: Effect.fnUntraced(function* (paths: ReadonlyArray<string>) {
-      const selected = cursor(paths);
-      for (let step = yield* selected.next; step !== undefined; step = yield* selected.next) {
+      const selected = cursor();
+      for (const path of paths) {
+        const step = yield* selected.next(path);
+        if (step === undefined) continue;
         let accepted: boolean;
         if (step.request === undefined) {
           accepted = selected.reuse();

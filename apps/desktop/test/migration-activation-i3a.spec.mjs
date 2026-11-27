@@ -350,15 +350,45 @@ it.layer(NodeServices.layer)((it2) => {
             const host = load(text('legacy/TaskQueueMigrationHost.entry.ts'), require2, clock)
             registry.installDownloadsBindings(
               () => ({
-                queue: { getDesktopTaskQueue: unavailable },
-                history: { detail: unavailable },
+                queue: {
+                  resolveDesktopDownloadDir: unavailable,
+                  getDesktopTaskQueue: unavailable,
+                  applyDesktopQueueConcurrency: unavailable,
+                  startDesktopTaskQueue: unavailable,
+                  isDesktopTaskQueuePersistent: unavailable,
+                  getDesktopTaskQueueDbPath: unavailable,
+                  retained: {
+                    started: unavailable,
+                    ready: unavailable,
+                    prepareStop: unavailable,
+                    stopPrepared: unavailable,
+                    finishStop: unavailable
+                  }
+                },
+                history: {
+                  getHistory: unavailable,
+                  getHistoryCount: unavailable,
+                  hasHistoryForUrl: unavailable,
+                  addHistoryItem: unavailable,
+                  detail: unavailable,
+                  finishDetail: unavailable,
+                  deleteLegacy: unavailable,
+                  unique: unavailable,
+                  terminalTasks: unavailable,
+                  terminal: unavailable
+                },
                 localImport: unavailable,
                 migrate: (...args) => {
                   selectedCalls += 1
                   expect(args).toEqual([])
                   return host.runDesktopTaskQueueMigration(...args)
                 },
-                library: { start: unavailable, startSlices: {} }
+                library: {
+                  start: unavailable,
+                  agent: unavailable,
+                  prompt: unavailable,
+                  startSlices: { queue: unavailable, store: unavailable, afterStore: unavailable }
+                }
               }),
               () => false,
               unavailable

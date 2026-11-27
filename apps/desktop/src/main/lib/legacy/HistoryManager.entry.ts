@@ -46,6 +46,7 @@ const queueView = (queue: ReturnType<typeof getDesktopTaskQueue>) => ({
 })
 const owner = makeHistory({
   host: {
+    trimId: (s) => s.trim(),
     queue: sync(() => queueView(getDesktopTaskQueue())),
     deleteLegacyRows: (ids) =>
       sync(() => {

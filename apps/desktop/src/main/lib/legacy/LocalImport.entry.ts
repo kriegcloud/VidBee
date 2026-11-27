@@ -74,11 +74,11 @@ export const importLocalMediaFiles = (
 
 /** Synchronous cursor slices; only the caller's original frame awaits host Promises. */
 export const localImportCursor = (input: ImportLocalMediaInput) => {
-  const cursor = makeOwner(input).cursor(input.paths)
+  const cursor = makeOwner(input).cursor()
   const execute = <A>(effect: Effect.Effect<A, import('../MainFailure.errors').MainFailure>) =>
     runLegacySync(runtime, effect, (cause) => unwrapLegacy(Cause.squash(cause)))
   return {
-    next: () => execute(cursor.next),
+    next: (path: string) => execute(cursor.next(path)),
     accept: cursor.accept,
     reuse: cursor.reuse,
     transcription: () => ({ queue: input.queue, store: input.store, ...cursor.transcription() }),

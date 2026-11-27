@@ -11,7 +11,6 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
-import * as P from 'effect/Predicate'
 import * as ChildProcess from 'effect/process/ChildProcess'
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner'
 import * as S from 'effect/Schema'
@@ -79,15 +78,45 @@ const load = (source, seed, require2) => {
   }
   registry.installDownloadsBindings(
     () => ({
-      queue: { getDesktopTaskQueue: unavailable },
-      history: { detail: unavailable },
+      queue: {
+        resolveDesktopDownloadDir: unavailable,
+        getDesktopTaskQueue: unavailable,
+        applyDesktopQueueConcurrency: unavailable,
+        startDesktopTaskQueue: unavailable,
+        isDesktopTaskQueuePersistent: unavailable,
+        getDesktopTaskQueueDbPath: unavailable,
+        retained: {
+          started: unavailable,
+          ready: unavailable,
+          prepareStop: unavailable,
+          stopPrepared: unavailable,
+          finishStop: unavailable
+        }
+      },
+      history: {
+        getHistory: unavailable,
+        getHistoryCount: unavailable,
+        hasHistoryForUrl: unavailable,
+        addHistoryItem: unavailable,
+        detail: unavailable,
+        finishDetail: unavailable,
+        deleteLegacy: unavailable,
+        unique: unavailable,
+        terminalTasks: unavailable,
+        terminal: unavailable
+      },
       localImport: (...args) => {
         selectedCalls += 1
         expect(args[0]).toBe(forwardedInput)
         return loaded.localImportCursor(...args)
       },
       migrate: unavailable,
-      library: { start: unavailable, startSlices: {} }
+      library: {
+        start: unavailable,
+        agent: unavailable,
+        prompt: unavailable,
+        startSlices: { queue: unavailable, store: unavailable, afterStore: unavailable }
+      }
     }),
     () => false,
     unavailable
@@ -105,17 +134,30 @@ const load = (source, seed, require2) => {
     return require2(id)
   })
 }
-const ordered = (value) => {
-  if (value instanceof Error) {
-    return value
+// Compare shape and alias topology in addition to the raw differential below.
+const assertShape = (actual, expected, pairs = new Map(), reverse = new Map()) => {
+  if (expected === null || typeof expected !== 'object') {
+    return
   }
-  if (Array.isArray(value)) {
-    return ['array', Array.from(value, ordered)]
+  if (pairs.has(expected)) {
+    expect(actual).toBe(pairs.get(expected))
+    return
   }
-  if (P.isObject(value)) {
-    return ['object', Object.entries(value).map(([key, item]) => [key, ordered(item)])]
+  expect(reverse.has(actual)).toBe(false)
+  pairs.set(expected, actual)
+  reverse.set(actual, expected)
+  expect(Object.getPrototypeOf(actual)).toBe(Object.getPrototypeOf(expected))
+  expect(Reflect.ownKeys(actual)).toEqual(Reflect.ownKeys(expected))
+  for (const key of Reflect.ownKeys(expected)) {
+    const left = Object.getOwnPropertyDescriptor(actual, key)
+    const right = Object.getOwnPropertyDescriptor(expected, key)
+    expect(left.enumerable).toBe(right.enumerable)
+    expect(left.configurable).toBe(right.configurable)
+    expect(left.writable).toBe(right.writable)
+    expect(left.get).toBe(right.get)
+    expect(left.set).toBe(right.set)
+    assertShape(left.value, right.value, pairs, reverse)
   }
-  return ['value', value]
 }
 const fixture = (request) => ({
   id: request.output.filePath,
@@ -444,7 +486,33 @@ it.layer(NodeServices.layer)((it2) => {
               input
             ])
           }
-          const pending = invoke(selected)
+          let inputPaths = selected
+          if (selected.iteratorMode) {
+            inputPaths = [...selected]
+            inputPaths[Symbol.iterator] = () => {
+              const iterator = Array.prototype[Symbol.iterator].call(selected)
+              return {
+                get next() {
+                  trace.push(['iterator-next-lookup'])
+                  return () => {
+                    trace.push(['iterator-next'])
+                    if (selected.iteratorMode === 'next-throw') {
+                      throw original
+                    }
+                    return iterator.next()
+                  }
+                },
+                return() {
+                  trace.push(['iterator-close'])
+                  if (selected.iteratorMode === 'return-throw') {
+                    throw Symbol('secondary close failure')
+                  }
+                  return { done: true }
+                }
+              }
+            }
+          }
+          const pending = invoke(inputPaths)
           trace.push(['returned'])
           let settled = false
           const caller = pending.then(
@@ -479,13 +547,16 @@ it.layer(NodeServices.layer)((it2) => {
           if (result instanceof Error) {
             expect(result).toBe(original)
           }
-          return { result, trace: [...trace], spans: [...spans] }
+          return { result, trace: [...trace], spans: [...spans], observedRows: rows }
         }
         for (const selected of [
           [],
           ['/fixture/no.txt', '/fixture/missing.mp4', '/fixture/empty.wav'],
           ['/fixture/a.mp4', '/fixture/b.wav', '/fixture/a.mp4'],
-          ['/fixture/reuse.mp4', '/fixture/a.mp4']
+          ['/fixture/reuse.mp4', '/fixture/a.mp4'],
+          ...['close', 'return-throw', 'next-throw', 'cached-next'].map((iteratorMode) =>
+            Object.assign(['/fixture/a.mp4', '/fixture/b.wav'], { iteratorMode })
+          )
         ]) {
           for (const fail of [
             '',
@@ -516,10 +587,34 @@ it.layer(NodeServices.layer)((it2) => {
                   exercise(connectedCaller, selected, connected)
                 )
                 expect(selectedCalls, 'selected local-import owner must execute').toBeGreaterThan(0)
+                if (Array.isArray(actual.result?.imported)) {
+                  assertShape(
+                    { result: actual.result, rows: actual.observedRows },
+                    { result: expected.result, rows: expected.observedRows }
+                  )
+                  expect(
+                    Object.getPrototypeOf(actual.result),
+                    'result prototype matches git base'
+                  ).toBe(Object.getPrototypeOf(expected.result))
+                  expect(Object.getOwnPropertyDescriptors(actual.result)).toStrictEqual(
+                    Object.getOwnPropertyDescriptors(expected.result)
+                  )
+                  expect(actual.trace.find((event) => event[0] === 'settled')[1]).toBe(
+                    actual.result
+                  )
+                  for (const key of ['imported', 'rejected']) {
+                    expect(Object.getPrototypeOf(actual.result[key])).toBe(
+                      Object.getPrototypeOf(expected.result[key])
+                    )
+                    expect(Object.getOwnPropertyDescriptors(actual.result[key])).toStrictEqual(
+                      Object.getOwnPropertyDescriptors(expected.result[key])
+                    )
+                  }
+                }
                 expect(
-                  ordered(actual),
+                  actual,
                   `${selected.join(',')}; failure=${fail}; held=${held}`
-                ).toStrictEqual(ordered(expected))
+                ).toStrictEqual(expected)
               }
             }
           }

@@ -499,10 +499,26 @@ const guarded = (f) => {
   registry.installDownloadsBindings(
     () => ({
       queue: selected,
-      history: { detail: unavailable },
+      history: {
+        getHistory: unavailable,
+        getHistoryCount: unavailable,
+        hasHistoryForUrl: unavailable,
+        addHistoryItem: unavailable,
+        detail: unavailable,
+        finishDetail: unavailable,
+        deleteLegacy: unavailable,
+        unique: unavailable,
+        terminalTasks: unavailable,
+        terminal: unavailable
+      },
       localImport: unavailable,
       migrate: unavailable,
-      library: { start: unavailable, startSlices: {} }
+      library: {
+        start: unavailable,
+        agent: unavailable,
+        prompt: unavailable,
+        startSlices: { queue: unavailable, store: unavailable, afterStore: unavailable }
+      }
     }),
     () => false,
     unavailable

@@ -14,7 +14,6 @@ import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
-import * as P from 'effect/Predicate'
 import * as ChildProcess from 'effect/process/ChildProcess'
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner'
 import * as S from 'effect/Schema'
@@ -81,7 +80,21 @@ const load = (source, seed, require2, output = console) => {
   })
   registry.installDownloadsBindings(
     () => ({
-      queue: { getDesktopTaskQueue: unavailable },
+      queue: {
+        resolveDesktopDownloadDir: unavailable,
+        getDesktopTaskQueue: unavailable,
+        applyDesktopQueueConcurrency: unavailable,
+        startDesktopTaskQueue: unavailable,
+        isDesktopTaskQueuePersistent: unavailable,
+        getDesktopTaskQueueDbPath: unavailable,
+        retained: {
+          started: unavailable,
+          ready: unavailable,
+          prepareStop: unavailable,
+          stopPrepared: unavailable,
+          finishStop: unavailable
+        }
+      },
       history: new Proxy(loaded.historyActivation, {
         get: (target, key, receiver) => {
           selectedCalls += 1
@@ -90,7 +103,12 @@ const load = (source, seed, require2, output = console) => {
       }),
       localImport: unavailable,
       migrate: unavailable,
-      library: { start: unavailable, startSlices: {} }
+      library: {
+        start: unavailable,
+        agent: unavailable,
+        prompt: unavailable,
+        startSlices: { queue: unavailable, store: unavailable, afterStore: unavailable }
+      }
     }),
     () => false,
     unavailable
@@ -105,17 +123,30 @@ const load = (source, seed, require2, output = console) => {
 const unavailable = () => {
   throw new Error('Missing history export')
 }
-const ordered = (value) => {
-  if (value instanceof Error) {
-    return value
+// Compare shape and alias topology in addition to the raw differential below.
+const assertShape = (actual, expected, pairs = new Map(), reverse = new Map()) => {
+  if (expected === null || typeof expected !== 'object') {
+    return
   }
-  if (Array.isArray(value)) {
-    return ['array', Array.from(value, ordered)]
+  if (pairs.has(expected)) {
+    expect(actual).toBe(pairs.get(expected))
+    return
   }
-  if (P.isObject(value)) {
-    return ['object', Object.entries(value).map(([key, item]) => [key, ordered(item)])]
+  expect(reverse.has(actual)).toBe(false)
+  pairs.set(expected, actual)
+  reverse.set(actual, expected)
+  expect(Object.getPrototypeOf(actual)).toBe(Object.getPrototypeOf(expected))
+  expect(Reflect.ownKeys(actual)).toEqual(Reflect.ownKeys(expected))
+  for (const key of Reflect.ownKeys(expected)) {
+    const left = Object.getOwnPropertyDescriptor(actual, key)
+    const right = Object.getOwnPropertyDescriptor(expected, key)
+    expect(left.enumerable).toBe(right.enumerable)
+    expect(left.configurable).toBe(right.configurable)
+    expect(left.writable).toBe(right.writable)
+    expect(left.get).toBe(right.get)
+    expect(left.set).toBe(right.set)
+    assertShape(left.value, right.value, pairs, reverse)
   }
-  return ['value', value]
 }
 const fixture = (id, overrides = {}) => ({
   id,
@@ -156,6 +187,13 @@ const methods = [
     (api) =>
       api.removeHistoryItems([' completed ', '', 'completed', 'failed', 'missing', 'subtitle'])
   ],
+  [
+    'sparse',
+    (api) =>
+      api.removeHistoryItems(Object.assign(new Array(3), { 1: ' completed ', 2: 'completed' }))
+  ],
+  ['invalid-undefined', (api) => api.removeHistoryItems(['completed', undefined])],
+  ['invalid-number', (api) => api.removeHistoryItems(['completed', 42])],
   ['empty', (api) => api.removeHistoryItems([])],
   ['playlist', (api) => api.removeHistoryByPlaylistId(' playlist ')],
   ['empty-playlist', (api) => api.removeHistoryByPlaylistId(' ')],
@@ -192,6 +230,10 @@ it.layer(NodeServices.layer)((it2) => {
                   : Symbol('history host failure')
           for (const failure of [
             '',
+            'null-get',
+            'false-get',
+            'zero-get',
+            'empty-get',
             'queue',
             'get',
             'list',
@@ -282,6 +324,18 @@ it.layer(NodeServices.layer)((it2) => {
                       get(id) {
                         expect(this).toBe(queue)
                         io('get', id)
+                        if (failure === 'null-get') {
+                          return null
+                        }
+                        if (failure === 'false-get') {
+                          return false
+                        }
+                        if (failure === 'zero-get') {
+                          return 0
+                        }
+                        if (failure === 'empty-get') {
+                          return ''
+                        }
                         return rows.find((row) => row.id === id)
                       },
                       list(query) {
@@ -518,18 +572,23 @@ it.layer(NodeServices.layer)((it2) => {
                       )
                     }
                     if (error !== void 0) {
-                      expect(error).toBe(original)
+                      if (method.startsWith('invalid-')) {
+                        expect(error).toBeInstanceOf(TypeError)
+                      } else {
+                        expect(error).toBe(original)
+                      }
                     }
                     const remaining = handle
                       .prepare('SELECT id FROM download_history ORDER BY rowid')
                       .all()
                     return {
-                      trace: ordered(trace),
-                      result: ordered(result),
+                      trace,
+                      result,
                       error,
                       syncFailure,
                       shape,
                       remaining,
+                      observedRows: rows,
                       spans: [...spans]
                     }
                   } finally {
@@ -539,6 +598,20 @@ it.layer(NodeServices.layer)((it2) => {
                 }
                 const expected = yield* observeBaseHistory(() => observe(false))
                 const actual = yield* observeBaseHistory(() => observe(true))
+                if (actual.error === undefined) {
+                  assertShape(
+                    { result: actual.result, rows: actual.observedRows },
+                    { result: expected.result, rows: expected.observedRows }
+                  )
+                }
+                if (actual.result !== null && typeof actual.result === 'object') {
+                  expect(Object.getPrototypeOf(actual.result)).toBe(
+                    Object.getPrototypeOf(expected.result)
+                  )
+                  expect(Object.getOwnPropertyDescriptors(actual.result)).toStrictEqual(
+                    Object.getOwnPropertyDescriptors(expected.result)
+                  )
+                }
                 expect(actual, `${method}/${failure}/${holdStage}/${providerKind}`).toStrictEqual(
                   expected
                 )

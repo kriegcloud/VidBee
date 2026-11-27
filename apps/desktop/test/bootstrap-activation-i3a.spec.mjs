@@ -1095,6 +1095,7 @@ test('activated extension source publication and cloud provenance use the same q
       expect(f.ref.getDesktopTaskQueueRef()).toBe(q)
       return {
         observations,
+        trace: f.trace,
         events,
         video: f.extensionEvents.extensionChatVideo(id),
         evidence: f.cloudEvidence.buildCloudSubtitleEvidence(id, 'captions')
@@ -1205,6 +1206,13 @@ for (const outcome of ['success', 'rejected', 'throw']) {
         providers.transcription.enqueueTranscription = (input) => {
           expect(input.queue).toBe(q)
           expect(input.store).toBe(store)
+          expect(input).toMatchObject({
+            trigger: 'manual',
+            language: 'en',
+            asrTier: 'tiny',
+            provider: 'local',
+            cloudModelId: 'fixture-model'
+          })
           calls.push(['transcribe', input.downloadTaskId, input.sourceFilePath])
           if (outcome === 'throw') {
             throw original
@@ -1221,6 +1229,25 @@ for (const outcome of ['success', 'rejected', 'throw']) {
             output: { filePath: `/fixture/${id}.mp4`, size: 1 }
           })
         }
+        const importCompleted = q.importCompleted.bind(q)
+        q.importCompleted = (request) => {
+          expect(request).toStrictEqual({
+            input: {
+              url: 'file:///fixture/new.mp4',
+              kind: 'video',
+              title: 'new.mp4',
+              options: {
+                type: 'video',
+                origin: 'manual',
+                downloadPath: '/fixture',
+                savedFileName: 'new.mp4',
+                source: 'local-import'
+              }
+            },
+            output: { filePath: '/fixture/new.mp4', size: 1, durationMs: null, sha256: null }
+          })
+          return importCompleted({ ...request, id: 'new' })
+        }
         const get = q.get.bind(q)
         q.get = (id) => {
           calls.push(['get', id])
@@ -1229,7 +1256,11 @@ for (const outcome of ['success', 'rejected', 'throw']) {
         const pending = f.localImport.importLocalMediaFiles({
           queue: q,
           store,
-          paths: ['/fixture/first.mp4', '/fixture/second.mp4']
+          paths: ['/fixture/first.mp4', '/fixture/new.mp4'],
+          language: 'en',
+          asrTier: 'tiny',
+          provider: 'local',
+          cloudModelId: 'fixture-model'
         })
         const result = pending.then(
           (value) => ({ value }),
@@ -1239,15 +1270,17 @@ for (const outcome of ['success', 'rejected', 'throw']) {
         release()
         const settled = await result
         if (outcome === 'success') {
-          expect(settled.value.imported.map((item) => [item.downloadId, item.reused])).toEqual([
-            ['first', true],
-            ['second', true]
+          expect(
+            settled.value.imported.map((item) => [item.path, item.created, item.reused])
+          ).toEqual([
+            ['/fixture/first.mp4', false, true],
+            ['/fixture/new.mp4', true, false]
           ])
           expect(calls).toEqual([
             ['transcribe', 'first', '/fixture/first.mp4'],
             ['get', 'first'],
-            ['transcribe', 'second', '/fixture/second.mp4'],
-            ['get', 'second']
+            ['transcribe', settled.value.imported[1].downloadId, '/fixture/new.mp4'],
+            ['get', settled.value.imported[1].downloadId]
           ])
         } else {
           expect(settled.error).toBe(original)
@@ -4607,7 +4640,14 @@ test('activated default foundation and Downloads protocol shares the installed q
                   )
                 )
                 expect(refused._tag, fail).toBe('Failure')
-                expect(JSON.stringify(refused), fail).toContain('AcquisitionFailed')
+                expect(refused.cause.reasons, fail).toContainEqual(
+                  expect.objectContaining({
+                    error: expect.objectContaining({
+                      _tag: 'DeliveryError',
+                      reason: 'AcquisitionFailed'
+                    })
+                  })
+                )
                 expect(failedEvents, fail).toEqual([])
                 const edges = ['progress', 'log', ...eventNames]
                 expect(allocation.attempts, fail).toEqual(edges.slice(0, edges.indexOf(fail) + 1))

@@ -162,11 +162,11 @@ export const importLocalMediaFiles = async (
 ): Promise<ImportLocalMediaResult> => {
   if (downloadsActivation) {
     const selectedCursor = downloadsActivation.localImport(input)
-    for (
-      let selectedStep = selectedCursor.next();
-      selectedStep;
-      selectedStep = selectedCursor.next()
-    ) {
+    for (const selectedPath of input.paths) {
+      const selectedStep = selectedCursor.next(selectedPath)
+      if (selectedStep === undefined) {
+        continue
+      }
       const selectedAccepted = selectedStep.request
         ? selectedCursor.accept(await input.queue.importCompleted(selectedStep.request))
         : selectedCursor.reuse()

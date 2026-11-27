@@ -479,8 +479,33 @@ it.layer(NodeServices.layer)((it2) => {
               const owner = supplier.makeVideoLibraryActivation()
               registry.installDownloadsBindings(
                 () => ({
-                  queue: { getDesktopTaskQueue: unavailable },
-                  history: { detail: unavailable },
+                  queue: {
+                    resolveDesktopDownloadDir: unavailable,
+                    getDesktopTaskQueue: unavailable,
+                    applyDesktopQueueConcurrency: unavailable,
+                    startDesktopTaskQueue: unavailable,
+                    isDesktopTaskQueuePersistent: unavailable,
+                    getDesktopTaskQueueDbPath: unavailable,
+                    retained: {
+                      started: unavailable,
+                      ready: unavailable,
+                      prepareStop: unavailable,
+                      stopPrepared: unavailable,
+                      finishStop: unavailable
+                    }
+                  },
+                  history: {
+                    getHistory: unavailable,
+                    getHistoryCount: unavailable,
+                    hasHistoryForUrl: unavailable,
+                    addHistoryItem: unavailable,
+                    detail: unavailable,
+                    finishDetail: unavailable,
+                    deleteLegacy: unavailable,
+                    unique: unavailable,
+                    terminalTasks: unavailable,
+                    terminal: unavailable
+                  },
                   localImport: unavailable,
                   migrate: unavailable,
                   library: new Proxy(owner, {

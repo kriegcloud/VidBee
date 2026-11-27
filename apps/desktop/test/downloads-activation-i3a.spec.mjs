@@ -12,28 +12,44 @@ const loadRegistry = () => {
   )
   return module.exports
 }
+const unavailable = () => {
+  throw new Error('Unexpected acquisition')
+}
 const proposal = () => ({
   queue: {
-    getDesktopTaskQueue: () => {
-      throw new Error('Unexpected acquisition')
+    resolveDesktopDownloadDir: unavailable,
+    getDesktopTaskQueue: unavailable,
+    applyDesktopQueueConcurrency: unavailable,
+    startDesktopTaskQueue: unavailable,
+    isDesktopTaskQueuePersistent: unavailable,
+    getDesktopTaskQueueDbPath: unavailable,
+    retained: {
+      started: unavailable,
+      ready: unavailable,
+      prepareStop: unavailable,
+      stopPrepared: unavailable,
+      finishStop: unavailable
     }
   },
   history: {
-    detail: () => {
-      throw new Error('Unexpected history work')
-    }
+    getHistory: unavailable,
+    getHistoryCount: unavailable,
+    hasHistoryForUrl: unavailable,
+    addHistoryItem: unavailable,
+    detail: unavailable,
+    finishDetail: unavailable,
+    deleteLegacy: unavailable,
+    unique: unavailable,
+    terminalTasks: unavailable,
+    terminal: unavailable
   },
-  localImport: () => {
-    throw new Error('Unexpected import work')
-  },
-  migrate: () => {
-    throw new Error('Unexpected migration work')
-  },
+  localImport: unavailable,
+  migrate: unavailable,
   library: {
-    start: () => {
-      throw new Error('Unexpected library work')
-    },
-    startSlices: {}
+    start: unavailable,
+    agent: unavailable,
+    prompt: unavailable,
+    startSlices: { queue: unavailable, store: unavailable, afterStore: unavailable }
   }
 })
 
@@ -177,3 +193,73 @@ test('a duplicated registry is a distinct identity and cannot impersonate the re
   expect(duplicate.downloadsActivation).toBeUndefined()
   expect(retained.downloadsActivation).toBe(first)
 })
+
+const surfaces = [
+  ['queue'],
+  ['history'],
+  ['library'],
+  ['queue', 'resolveDesktopDownloadDir'],
+  ['queue', 'getDesktopTaskQueue'],
+  ['queue', 'applyDesktopQueueConcurrency'],
+  ['queue', 'startDesktopTaskQueue'],
+  ['queue', 'isDesktopTaskQueuePersistent'],
+  ['queue', 'getDesktopTaskQueueDbPath'],
+  ['queue', 'retained', 'started'],
+  ['queue', 'retained', 'ready'],
+  ['queue', 'retained', 'prepareStop'],
+  ['queue', 'retained', 'stopPrepared'],
+  ['queue', 'retained', 'finishStop'],
+  ['history', 'getHistory'],
+  ['history', 'getHistoryCount'],
+  ['history', 'hasHistoryForUrl'],
+  ['history', 'addHistoryItem'],
+  ['history', 'detail'],
+  ['history', 'finishDetail'],
+  ['history', 'deleteLegacy'],
+  ['history', 'unique'],
+  ['history', 'terminalTasks'],
+  ['history', 'terminal'],
+  ['library', 'start'],
+  ['library', 'agent'],
+  ['library', 'prompt'],
+  ['library', 'startSlices', 'queue'],
+  ['library', 'startSlices', 'store'],
+  ['library', 'startSlices', 'afterStore'],
+  ['localImport'],
+  ['migrate'],
+  ['queue', 'retained'],
+  ['library', 'startSlices']
+]
+for (const surface of surfaces) {
+  for (const invalid of [null, undefined]) {
+    test(`rejects partial ${surface.join('.')}=${invalid} atomically and permits retry`, () => {
+      const registry = loadRegistry()
+      const partial = proposal()
+      const parent = surface.slice(0, -1).reduce((value, key) => value[key], partial)
+      parent[surface.at(-1)] = invalid
+      expect(() =>
+        registry.installDownloadsBindings(
+          () => partial,
+          () => false,
+          unavailable
+        )
+      ).toThrow('Incomplete downloads activation')
+      expect(registry.downloadsActivation).toBeUndefined()
+      const complete = proposal()
+      expect(
+        registry.installDownloadsBindings(
+          () => complete,
+          () => false,
+          unavailable
+        )
+      ).toBe(complete)
+      expect(
+        registry.installDownloadsBindings(
+          () => partial,
+          () => false,
+          () => {}
+        )
+      ).toBe(complete)
+    })
+  }
+}

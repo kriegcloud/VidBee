@@ -50,12 +50,35 @@ export const installDownloadsBindings = (
   try {
     const proposed = prepare()
     if (
-      typeof proposed.queue?.getDesktopTaskQueue !== 'function' ||
-      typeof proposed.history?.detail !== 'function' ||
-      typeof proposed.localImport !== 'function' ||
-      typeof proposed.migrate !== 'function' ||
-      typeof proposed.library?.start !== 'function' ||
-      typeof proposed.library?.startSlices !== 'object'
+      typeof proposed?.queue?.resolveDesktopDownloadDir !== 'function' ||
+      typeof proposed?.queue?.getDesktopTaskQueue !== 'function' ||
+      typeof proposed?.queue?.applyDesktopQueueConcurrency !== 'function' ||
+      typeof proposed?.queue?.startDesktopTaskQueue !== 'function' ||
+      typeof proposed?.queue?.isDesktopTaskQueuePersistent !== 'function' ||
+      typeof proposed?.queue?.getDesktopTaskQueueDbPath !== 'function' ||
+      typeof proposed?.queue?.retained?.started !== 'function' ||
+      typeof proposed?.queue?.retained?.ready !== 'function' ||
+      typeof proposed?.queue?.retained?.prepareStop !== 'function' ||
+      typeof proposed?.queue?.retained?.stopPrepared !== 'function' ||
+      typeof proposed?.queue?.retained?.finishStop !== 'function' ||
+      typeof proposed?.history?.getHistory !== 'function' ||
+      typeof proposed?.history?.getHistoryCount !== 'function' ||
+      typeof proposed?.history?.hasHistoryForUrl !== 'function' ||
+      typeof proposed?.history?.addHistoryItem !== 'function' ||
+      typeof proposed?.history?.detail !== 'function' ||
+      typeof proposed?.history?.finishDetail !== 'function' ||
+      typeof proposed?.history?.deleteLegacy !== 'function' ||
+      typeof proposed?.history?.unique !== 'function' ||
+      typeof proposed?.history?.terminalTasks !== 'function' ||
+      typeof proposed?.history?.terminal !== 'function' ||
+      typeof proposed?.localImport !== 'function' ||
+      typeof proposed?.migrate !== 'function' ||
+      typeof proposed?.library?.start !== 'function' ||
+      typeof proposed?.library?.agent !== 'function' ||
+      typeof proposed?.library?.prompt !== 'function' ||
+      typeof proposed?.library?.startSlices?.queue !== 'function' ||
+      typeof proposed?.library?.startSlices?.store !== 'function' ||
+      typeof proposed?.library?.startSlices?.afterStore !== 'function'
     ) {
       throw new Error('Incomplete downloads activation')
     }

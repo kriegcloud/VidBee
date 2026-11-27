@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
 import * as Order from "effect/Order";
+import * as P from "effect/Predicate";
 import * as Str from "effect/String";
 import { DownloadProjection } from "./DownloadProjection.service.js";
 import { History } from "./History.service.js";
@@ -39,6 +40,7 @@ export interface HistoryHost {
   readonly deleteLegacyRows: (ids: ReadonlyArray<string>) => Effect.Effect<void, MainFailure>;
   readonly deleteTranscripts: (id: string) => Effect.Effect<void, MainFailure>;
   readonly queue: Effect.Effect<HistoryQueue, MainFailure>;
+  readonly trimId?: (id: string) => string;
   readonly warn: (message: string, metadata: unknown) => Effect.Effect<void, MainFailure>;
 }
 
@@ -98,7 +100,8 @@ export const makeHistory = <
         );
   const removable = Effect.fnUntraced(function* (queue: HistoryQueue, id: string) {
     const row = yield* queue.get(id);
-    return row !== undefined && HashSet.has(terminal, row.status);
+    const present = Boolean(row);
+    return P.isNotNullish(row) && present && HashSet.has(terminal, row.status);
   });
   const cleanup = (id: string) =>
     host
@@ -110,14 +113,18 @@ export const makeHistory = <
       );
   const detail = Effect.fnUntraced(function* (queue: HistoryQueue, id: string) {
     const row = yield* queue.get(id);
-    if (row === undefined || !HashSet.has(terminal, row.status)) return undefined;
+    const present = Boolean(row);
+    if (!P.isNotNullish(row) || !present || !HashSet.has(terminal, row.status)) return undefined;
     return (yield* projection.projectHistory(row)) ?? undefined;
   });
   const unique = (ids: ReadonlyArray<string>) => {
     let seen = HashSet.empty<string>();
     const values: string[] = [];
-    for (const raw of ids) {
-      const id = Str.trim(raw);
+    const length = ids.length;
+    for (let index = 0; index < length; index += 1) {
+      if (!(index in ids)) continue;
+      const raw = A.getUnsafe(ids, index);
+      const id = host.trimId === undefined ? Str.trim(raw) : host.trimId(raw);
       if (id.length > 0 && !HashSet.has(seen, id)) {
         seen = HashSet.add(seen, id);
         values.push(id);
