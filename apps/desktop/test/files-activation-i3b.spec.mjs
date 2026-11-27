@@ -697,7 +697,9 @@ it('Files native clipboard encoders match git-base bytes, including high charact
             "/fixture/apost'rophe.mp4",
             '/fixture/double"quote.mp4',
             '/fixture/back\\slash.mp4',
-            '/fixture/all\'"\\combined.mp4'
+            '/fixture/all\'"\\combined.mp4',
+            // Repeated characters guard the global (not first-only) replacement of every escape.
+            '/fixture/re\'pe\'at""ed\\\\x.mp4'
           ]
     for (const target of paths) {
       const originalTrace = []
