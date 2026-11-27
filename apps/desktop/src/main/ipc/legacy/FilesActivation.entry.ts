@@ -32,7 +32,9 @@ import {
   sanitizePath,
   saveDialogOptions,
   saveWasCanceled,
+  selectDownloadDirectory,
   selectedPaths,
+  textSaveFilters,
   usesXdgDownloads,
   utf8,
   utf16le,
@@ -193,10 +195,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       const fileName = path.basename(namedOr(options.defaultFileName, 'transcript.txt'))
       const defaultPath = path.join(this.getDefaultDownloadPath(_context), fileName)
       const extension = fileExtension(path.extname(fileName))
-      const filterName = extension === 'md' ? 'Markdown' : 'Text'
-      const saveOptions = saveDialogOptions(defaultPath, [
-        { extensions: [extension], name: filterName }
-      ])
+      const saveOptions = saveDialogOptions(defaultPath, textSaveFilters(extension))
       const window = BrowserWindow.getFocusedWindow()
       const result = window
         ? await dialog.showSaveDialog(window, saveOptions)
@@ -373,30 +372,28 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
     }
 
     getDefaultDownloadPath(_context: IpcContext): string {
-      if (hosts.isPortableMode) {
-        return getPortableDownloadsPath()
-      }
-
-      const fallbackPath = fallbackDownloadPath(
-        () => os.homedir(),
-        (left, right) => path.join(left, right)
-      )
-
-      if (usesXdgDownloads(process.platform)) {
-        try {
-          const xdgPath = execSync('xdg-user-dir DOWNLOAD', { encoding: 'utf8' }).trim()
-          if (xdgPath) {
-            return xdgPath
+      return selectDownloadDirectory(
+        () => Boolean(hosts.isPortableMode),
+        () => getPortableDownloadsPath(),
+        () =>
+          fallbackDownloadPath(
+            () => os.homedir(),
+            (left, right) => path.join(left, right)
+          ),
+        () => {
+          if (usesXdgDownloads(process.platform)) {
+            try {
+              return execSync('xdg-user-dir DOWNLOAD', { encoding: 'utf8' }).trim()
+            } catch (error) {
+              scopedLoggers.system.warn(
+                'Unable to resolve XDG download directory, falling back to default:',
+                error
+              )
+            }
           }
-        } catch (error) {
-          scopedLoggers.system.warn(
-            'Unable to resolve XDG download directory, falling back to default:',
-            error
-          )
+          return ''
         }
-      }
-
-      return fallbackPath
+      )
     }
 
     async openFileLocation(_context: IpcContext, filePath: string): Promise<boolean> {

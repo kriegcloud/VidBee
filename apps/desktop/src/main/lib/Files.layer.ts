@@ -28,7 +28,9 @@ import {
   sanitizePath,
   saveDialogOptions,
   saveWasCanceled,
+  selectDownloadDirectory,
   selectedPaths,
+  textSaveFilters,
   usesXdgDownloads,
   utf8,
   utf16le,
@@ -203,21 +205,26 @@ const downloadDirectory = (
   paths: Path.Path
 ): string => {
   const portable = hosts.portableDir;
-  if (portable !== null) return portable;
-  const fallback = fallbackDownloadPath(
-    () => hosts.homedir(),
-    (left, right) => paths.join(left, right)
-  );
-  if (usesXdgDownloads(hosts.platform)) {
-    hosts.trace("xdg");
-    try {
-      const xdg = Str.trim(hosts.xdgDownload());
-      if (Str.isNonEmpty(xdg)) return xdg;
-    } catch {
-      return fallback;
+  return selectDownloadDirectory(
+    () => portable !== null,
+    () => (portable === null ? "" : portable),
+    () =>
+      fallbackDownloadPath(
+        () => hosts.homedir(),
+        (left, right) => paths.join(left, right)
+      ),
+    () => {
+      if (usesXdgDownloads(hosts.platform)) {
+        hosts.trace("xdg");
+        try {
+          return Str.trim(hosts.xdgDownload());
+        } catch {
+          return "";
+        }
+      }
+      return "";
     }
-  }
-  return fallback;
+  );
 };
 
 const saveDialog = (
@@ -291,12 +298,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   ): Effect.fn.Return<PathResult | null, MainFailure> {
     const fileName = paths.basename(namedOr(options.defaultFileName, "transcript.txt"));
     const extension = extensionName(fileName, paths);
-    const saved = yield* saveDialog(
-      hosts,
-      fileName,
-      [{ extensions: [extension], name: extension === "md" ? "Markdown" : "Text" }],
-      paths
-    );
+    const saved = yield* saveDialog(hosts, fileName, textSaveFilters(extension), paths);
     const normalized = yield* chosenSave(saved, paths);
     if (normalized === null) return null;
     let content = yield* tryHost("export", () => hosts.embedMarkdown(options.content, options.threadId));

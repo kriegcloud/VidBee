@@ -515,3 +515,53 @@ export const fallbackDownloadPath: {
  * @since 0.0.0
  */
 export const usesXdgDownloads = (platform: string): boolean => platform === "linux" || platform === "freebsd";
+
+/**
+ * Choose and construct the text-save filter without reading a host.
+ *
+ * **Example** (Markdown filter)
+ * ```ts
+ * import { textSaveFilters } from "./FilesPolicy.model.js";
+ * textSaveFilters("md");
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const textSaveFilters = (extension: string): Array<{ extensions: Array<string>; name: string }> => [
+  { extensions: [extension], name: extension === "md" ? "Markdown" : "Text" },
+];
+
+/**
+ * Select portable, nonempty XDG or fallback paths with lazy ordered host reads.
+ * The caller retains the platform read and XDG warning/throw boundary.
+ *
+ * **Example** (Portable path skips all fallback reads)
+ * ```ts
+ * import { selectDownloadDirectory } from "./FilesPolicy.model.js";
+ * selectDownloadDirectory(() => true, () => "/portable", () => "/home/Downloads", () => "");
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const selectDownloadDirectory: {
+  (isPortable: () => boolean, portablePath: () => string, fallbackPath: () => string, xdgPath: () => string): string;
+  (
+    portablePath: () => string,
+    fallbackPath: () => string,
+    xdgPath: () => string
+  ): (isPortable: () => boolean) => string;
+} = dual(
+  4,
+  (
+    isPortable: () => boolean,
+    portablePath: () => string,
+    fallbackPath: () => string,
+    xdgPath: () => string
+  ): string => {
+    if (isPortable()) return portablePath();
+    const fallback = fallbackPath();
+    const xdg = xdgPath();
+    const hasXdg = Boolean(xdg);
+    return hasXdg ? xdg : fallback;
+  }
+);

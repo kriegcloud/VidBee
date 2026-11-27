@@ -569,6 +569,18 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
           const admission = makeAdmission()
           admission.connectNow('window/1', 'window')
           const operations = yield* makeOperations(admission.operationAccount)
+          const acceptedCohorts = []
+          if (extra === 'native') {
+            const accept = operations.accept
+            operations.accept = (options) =>
+              Effect.suspend(() => {
+                acceptedCohorts.push(options.cohort)
+                expect(options.cohort, 'accepted server work uses transport cohort').toBe(
+                  'transport'
+                )
+                return accept(options)
+              })
+          }
           const failed = Effect.fail(
             nativeRequire('../src/main/lib/MediaFiles.driver.ts').carry(
               'fixture',
@@ -710,6 +722,11 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
             )
           )
           yield* Deferred.await(ready)
+          if (extra === 'native') {
+            // Close foundation operation admission while the actual server keeps listening.
+            // Completion and History requests below retain all serialized-wire assertions.
+            yield* operations.closeAdmission
+          }
           const ledger = makeRetentionLedger()
           ledger.connect('window/1', 'window')
           const renderer = yield* isolatedClientProtocol().pipe(
@@ -1145,6 +1162,10 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
           }
           if (extra === false) {
             expect(replies).toEqual(baselineReplies)
+          }
+          if (extra === 'native') {
+            expect(acceptedCohorts.length).toBeGreaterThan(0)
+            expect(acceptedCohorts).toEqual(acceptedCohorts.map(() => 'transport'))
           }
           expect(listeners).toBe(1)
           expect(worker.pollUnsafe()).toBeUndefined()

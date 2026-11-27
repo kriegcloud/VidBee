@@ -25,6 +25,7 @@ import {
   saveDialogOptions,
   saveWasCanceled,
   selectedPaths,
+  textSaveFilters,
   utf8,
   utf16le,
   validateCookieSample,
@@ -187,10 +188,10 @@ class FileSystemService extends IpcService {
         selectedFileName
       )
       const selectedExtension = fileExtension(selectedFrame.path.extname(selectedFileName))
-      const selectedFilterName = selectedExtension === 'md' ? 'Markdown' : 'Text'
-      const selectedSaveOptions = saveDialogOptions(selectedDefaultPath, [
-        { extensions: [selectedExtension], name: selectedFilterName }
-      ])
+      const selectedSaveOptions = saveDialogOptions(
+        selectedDefaultPath,
+        textSaveFilters(selectedExtension)
+      )
       const selectedWindow = selectedFrame.BrowserWindow.getFocusedWindow()
       const selectedResult = selectedWindow
         ? await selectedFrame.dialog.showSaveDialog(selectedWindow, selectedSaveOptions)
