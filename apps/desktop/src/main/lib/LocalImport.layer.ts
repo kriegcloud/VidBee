@@ -124,19 +124,21 @@ export const makeLocalImport = <HistoryItem>(dependencies: {
     } while (cursor !== null && cursor.length > 0);
     return undefined;
   });
-  return {
-    importPaths: Effect.fnUntraced(function* (paths: ReadonlyArray<string>) {
-      const imported: Array<{
-        path: string;
-        downloadId: string;
-        created: boolean;
-        reused: boolean;
-        historyItem: HistoryItem;
-      }> = [];
-      const rejected: Array<LocalImportResult["rejected"][number]> = [];
-      let seen = HashSet.empty<string>();
-      for (const rawPath of paths) {
-        const filePath = host.resolve(rawPath);
+  const cursor = (paths: ReadonlyArray<string>) => {
+    const imported: Array<{
+      path: string;
+      downloadId: string;
+      created: boolean;
+      reused: boolean;
+      historyItem: HistoryItem;
+    }> = [];
+    const rejected: Array<LocalImportResult["rejected"][number]> = [];
+    let seen = HashSet.empty<string>();
+    const iterator = paths[Symbol.iterator]();
+    let current: { filePath: string; title: string; downloadId: string | undefined; created: boolean } | undefined;
+    const next = Effect.fnUntraced(function* () {
+      for (let step = iterator.next(); step.done !== true; step = iterator.next()) {
+        const filePath = host.resolve(step.value);
         const key = normalize(filePath);
         if (HashSet.has(seen, key)) continue;
         seen = HashSet.add(seen, key);
@@ -159,12 +161,12 @@ export const makeLocalImport = <HistoryItem>(dependencies: {
         const size = yield* host.size(filePath);
         const title = host.basename(filePath);
         const existing = yield* findExisting(filePath);
-        let downloadId = existing?.id;
-        let created = false;
+        current = { filePath, title, downloadId: existing?.id, created: false };
+        let request: ImportCompletedRequest | undefined;
         if (existing !== undefined && existing.status === "completed") {
-          downloadId = existing.id;
+          current.downloadId = existing.id;
         } else {
-          const added = yield* host.importCompleted({
+          request = {
             input: {
               url: `file://${filePath}`,
               kind,
@@ -178,33 +180,69 @@ export const makeLocalImport = <HistoryItem>(dependencies: {
               },
             },
             output: { filePath, size, durationMs: null, sha256: null },
-          });
-          downloadId = added.id;
-          created = added.created;
+          };
         }
-        if (downloadId === undefined || downloadId.length === 0) {
-          rejected.push({ path: filePath, reason: "missing" });
-          continue;
-        }
-        yield* transcript.enqueueImported({
-          downloadTaskId: downloadId,
-          sourceFilePath: filePath,
-          title,
-          trigger: "manual",
-          language: options.language,
-          asrTier: options.asrTier,
-          provider: options.provider,
-          cloudModelId: options.cloudModelId,
-        });
-        const task = yield* host.get(downloadId);
-        const historyItem = task !== undefined ? yield* projection.projectHistory(task) : null;
-        if (historyItem === null) {
-          rejected.push({ path: filePath, reason: "missing" });
-          continue;
-        }
-        imported.push({ path: filePath, downloadId, created, reused: !created, historyItem });
+        return { request };
       }
-      return { imported, rejected };
+      return undefined;
+    });
+    const reuse = () => {
+      if (current === undefined) throw new Error("Local import cursor has no current item");
+      const valid = Boolean(current.downloadId);
+      if (!valid) rejected.push({ path: current.filePath, reason: "missing" });
+      return valid;
+    };
+    const accept = (added: { readonly id: string; readonly created: boolean }) => {
+      if (current === undefined) throw new Error("Local import cursor has no current item");
+      current.downloadId = added.id;
+      current.created = added.created;
+      return reuse();
+    };
+    const transcription = (): ImportedTranscriptRequest => {
+      if (current === undefined || current.downloadId === undefined)
+        throw new Error("Local import cursor has no accepted item");
+      return {
+        downloadTaskId: current.downloadId,
+        sourceFilePath: current.filePath,
+        title: current.title,
+        trigger: "manual",
+        language: options.language,
+        asrTier: options.asrTier,
+        provider: options.provider,
+        cloudModelId: options.cloudModelId,
+      };
+    };
+    const project = Effect.fnUntraced(function* () {
+      if (current === undefined || current.downloadId === undefined)
+        throw new Error("Local import cursor has no accepted item");
+      const { filePath, downloadId, created } = current;
+      const task = yield* host.get(downloadId);
+      const historyItem = task === undefined ? null : yield* projection.projectHistory(task);
+      if (historyItem === null) {
+        rejected.push({ path: filePath, reason: "missing" });
+        return;
+      }
+      imported.push({ path: filePath, downloadId, created, reused: !created, historyItem });
+    });
+    return { next: next(), accept, reuse, transcription, project: project(), finish: () => ({ imported, rejected }) };
+  };
+  return {
+    cursor,
+    importPaths: Effect.fnUntraced(function* (paths: ReadonlyArray<string>) {
+      const selected = cursor(paths);
+      for (let step = yield* selected.next; step !== undefined; step = yield* selected.next) {
+        let accepted: boolean;
+        if (step.request === undefined) {
+          accepted = selected.reuse();
+        } else {
+          const added = yield* host.importCompleted(step.request);
+          accepted = selected.accept(added);
+        }
+        if (!accepted) continue;
+        yield* transcript.enqueueImported(selected.transcription());
+        yield* selected.project;
+      }
+      return selected.finish();
     }),
   };
 };

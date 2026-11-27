@@ -28,6 +28,7 @@ import {
 import { app } from 'electron'
 import { scopedLoggers } from '../utils/logger'
 import { getDatabaseFilePath } from './database-path'
+import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 import { HISTORY_MIGRATED_META_KEY, shouldImportLegacyHistory } from './task-queue-migrate-policy'
 
 const LEGACY_TASK_QUEUE_DB_NAME = 'task-queue.db'
@@ -375,6 +376,9 @@ interface MigrateResult {
 }
 
 export const runDesktopTaskQueueMigration = (): MigrateResult => {
+  if (downloadsActivation) {
+    return downloadsActivation.migrate()
+  }
   const result: MigrateResult = {
     sessionImported: 0,
     historyImported: 0,

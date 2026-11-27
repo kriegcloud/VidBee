@@ -107,11 +107,37 @@ export const videoBackfillEventId: {
  * @since 0.0.0
  */
 export const startVideoBackfill = Effect.fnUntraced(function* (host: VideoBackfillHost) {
-  const observe = <A>(read: () => A) =>
-    Effect.try({ try: read, catch: (original) => carry("library.backfill", original) });
-  const queue = yield* observe(host.queue);
+  const queue = yield* observeBackfill(host.queue);
   if (queue === undefined) return;
   const store = yield* host.store;
+  const selected = yield* prepareVideoBackfill(host, queue, store);
+  const tasks = yield* observeBackfill(selected.tasks);
+  for (const task of tasks) {
+    if (task.kind === "video" && task.status === "completed")
+      yield* selected.backfill(task.id).pipe(Effect.onExit(() => host.backfilled ?? Effect.void));
+  }
+});
+
+const observeBackfill = <A>(read: () => A) =>
+  Effect.try({ try: read, catch: (original) => carry("library.backfill", original) });
+
+/**
+ * Shared post-store startup slices. Subscription precedes the initial snapshot.
+ *
+ * **Example** (Borrow the preparation program)
+ * ```ts
+ * import { prepareVideoBackfill } from "./VideoLibraryBackfill.program.js"
+ * void prepareVideoBackfill
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const prepareVideoBackfill = Effect.fnUntraced(function* (
+  host: VideoBackfillHost,
+  queue: VideoBackfillQueue,
+  store: VideoBackfillStore
+) {
+  const observe = observeBackfill;
   const database = yield* observe(host.database);
   const backfill = Effect.fnUntraced(function* (downloadId: string) {
     yield* host.schedule(downloadId, host.synchronize(downloadId));
@@ -137,11 +163,10 @@ export const startVideoBackfill = Effect.fnUntraced(function* (host: VideoBackfi
     yield* backfill(id).pipe(Effect.catch((failure) => host.rejected.pipe(Effect.andThen(host.warn(failure)))));
   });
   yield* observe(() => (host.subscribe === undefined ? queue.subscribe(event) : host.subscribe(queue, backfill)));
-  const page = yield* observe(() => queue.list({ limit: Number.MAX_SAFE_INTEGER }));
-  for (const task of page.tasks) {
-    if (task.kind === "video" && task.status === "completed")
-      yield* backfill(task.id).pipe(Effect.onExit(() => host.backfilled ?? Effect.void));
-  }
+  return {
+    backfill,
+    tasks: () => queue.list({ limit: Number.MAX_SAFE_INTEGER }).tasks,
+  };
 });
 
 /**

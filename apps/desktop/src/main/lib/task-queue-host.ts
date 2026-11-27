@@ -1,3 +1,4 @@
+import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 /**
  * Desktop host for @vidbee/task-queue-legacy (NEX-131, A1 artifact).
  *
@@ -78,6 +79,9 @@ import { ytdlpManager } from './ytdlp-manager'
 const LEGACY_TASK_QUEUE_DB_NAME = 'task-queue.db'
 
 export const resolveDesktopDownloadDir = (): string => {
+  if (downloadsActivation) {
+    return downloadsActivation.queue.resolveDesktopDownloadDir()
+  }
   const fromSettings = settingsManager.get('downloadPath') as string | undefined
   if (fromSettings && typeof fromSettings === 'string' && fromSettings.trim().length > 0) {
     return fromSettings
@@ -277,6 +281,9 @@ const buildTranscriptionExecutor = (): TranscriptionExecutor => {
 }
 
 export const getDesktopTaskQueue = (): TaskQueueAPI => {
+  if (downloadsActivation) {
+    return downloadsActivation.queue.getDesktopTaskQueue()
+  }
   if (taskQueueInstance) {
     return taskQueueInstance
   }
@@ -308,6 +315,10 @@ export const getDesktopTaskQueue = (): TaskQueueAPI => {
  * Push the current download and transcription concurrency settings into the scheduler.
  */
 export const applyDesktopQueueConcurrency = (): void => {
+  if (downloadsActivation) {
+    downloadsActivation.queue.applyDesktopQueueConcurrency()
+    return
+  }
   void getDesktopTaskQueue().setMaxPerGroup('conversion', 1)
   void getDesktopTaskQueue().setMaxPerGroup('model-download', 1)
   applyTranscriptionConcurrency({
@@ -319,6 +330,13 @@ export const applyDesktopQueueConcurrency = (): void => {
 
 /** Await the normal application startup without dispatching work before kernel preparation. */
 export async function waitForDesktopTaskQueueReady(signal: AbortSignal): Promise<void> {
+  if (downloadsActivation) {
+    signal.throwIfAborted() // Preserve pre-abort before selected readiness.
+    if (!downloadsActivation.queue.retained.started()) {
+      await downloadsActivation.queue.retained.ready(signal)
+    }
+    return
+  }
   signal.throwIfAborted()
   if (!started) {
     await once(queueLifecycle, 'ready', { signal })
@@ -327,6 +345,9 @@ export async function waitForDesktopTaskQueueReady(signal: AbortSignal): Promise
 
 /** Share initialization so concurrent callers cannot observe a partially recovered task index. */
 export const startDesktopTaskQueue = (): Promise<void> => {
+  if (downloadsActivation) {
+    return downloadsActivation.queue.startDesktopTaskQueue()
+  }
   if (started) {
     return Promise.resolve()
   }
@@ -366,6 +387,14 @@ async function initializeDesktopTaskQueue(): Promise<void> {
 }
 
 export const stopDesktopTaskQueue = async (): Promise<void> => {
+  if (downloadsActivation) {
+    if (!downloadsActivation.queue.retained.prepareStop()) {
+      return
+    }
+    await downloadsActivation.queue.retained.stopPrepared()
+    downloadsActivation.queue.retained.finishStop()
+    return
+  }
   if (!started) {
     return
   }
@@ -376,5 +405,44 @@ export const stopDesktopTaskQueue = async (): Promise<void> => {
   started = false
 }
 
-export const isDesktopTaskQueuePersistent = (): boolean => persistent
-export const getDesktopTaskQueueDbPath = (): string | null => dbPath
+export const isDesktopTaskQueuePersistent = (): boolean =>
+  downloadsActivation ? downloadsActivation.queue.isDesktopTaskQueuePersistent() : persistent
+export const getDesktopTaskQueueDbPath = (): string | null =>
+  downloadsActivation ? downloadsActivation.queue.getDesktopTaskQueueDbPath() : dbPath
+
+/** Lend existing raw suppliers without constructing a second legacy queue/router. */
+export const desktopQueueActivationSuppliers = () => ({
+  oldQueueAcquired: () => taskQueueInstance !== null,
+  objects: {
+    settings: settingsManager,
+    paths: app,
+    database: getDatabaseConnection,
+    merge: (sqlite: import('better-sqlite3').Database) => {
+      const LegacyDatabase: typeof import('better-sqlite3') = require('better-sqlite3')
+      return mergeLegacyTaskQueueDb({
+        target: sqlite, // Borrow the original shipping supplier.
+        legacyPath: resolveLegacyTaskQueueDbPath(), // Borrow the original shipping supplier.
+        openLegacy: (file) => new LegacyDatabase(file, { timeout: 5000, fileMustExist: true })
+      })
+    },
+    logger: scopedLoggers.engine,
+    stopAutoTranscription,
+    blocker: powerSaveBlocker
+  },
+  admission: sourceAdmission /* lend the original admission */,
+  onlyFans: getDesktopOnlyFansProfiles,
+  fansly: getDesktopFanslyProfiles,
+  instagram: getDesktopInstagramProfileInspector,
+  instagramService: (raw: InstagramProfileInspector) => raw.nativeService(),
+  executor: () =>
+    new ExecutorRouter({
+      defaultExecutor: buildDownloadExecutor() /* same executor suppliers */,
+      byKind: {
+        transcription: buildTranscriptionExecutor(), // Borrow the original shipping supplier.
+        conversion: new MediaTransformExecutor(), // Borrow the original shipping supplier.
+        subtitles: new SubtitleDownloadExecutor(), // Borrow the original shipping supplier.
+        'model-download': new AsrModelExecutor() // Borrow the original shipping supplier.
+      }
+    }),
+  publish: setDesktopTaskQueueRef
+})

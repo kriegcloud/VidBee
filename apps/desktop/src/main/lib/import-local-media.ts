@@ -5,6 +5,7 @@ import type { AsrTierId } from '@vidbee/transcription'
 import type { TranscriptionProvider } from '@vidbee/transcription/cloud'
 import { enqueueTranscription, type TranscriptStore } from '@vidbee/transcription-legacy'
 import type { DownloadHistoryItem } from '../../shared/types'
+import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 import { projectTaskForRendererHistory } from './projection'
 
 export const LOCAL_AUDIO_EXTENSIONS = [
@@ -159,6 +160,24 @@ const findExistingDownload = (queue: TaskQueueAPI, filePath: string): Task | und
 export const importLocalMediaFiles = async (
   input: ImportLocalMediaInput
 ): Promise<ImportLocalMediaResult> => {
+  if (downloadsActivation) {
+    const selectedCursor = downloadsActivation.localImport(input)
+    for (
+      let selectedStep = selectedCursor.next();
+      selectedStep;
+      selectedStep = selectedCursor.next()
+    ) {
+      const selectedAccepted = selectedStep.request
+        ? selectedCursor.accept(await input.queue.importCompleted(selectedStep.request))
+        : selectedCursor.reuse()
+      if (!selectedAccepted) {
+        continue
+      }
+      await enqueueTranscription(selectedCursor.transcription())
+      selectedCursor.project()
+    }
+    return selectedCursor.finish()
+  }
   const imported: ImportLocalMediaItem[] = []
   const rejected: ImportLocalMediaRejected[] = []
   const seen = new Set<string>()
