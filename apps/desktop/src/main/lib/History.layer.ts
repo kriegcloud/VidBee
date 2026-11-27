@@ -120,11 +120,14 @@ export const makeHistory = <
   const unique = (ids: ReadonlyArray<string>) => {
     let seen = HashSet.empty<string>();
     const values: string[] = [];
-    const length = ids.length;
-    for (let index = 0; index < length; index += 1) {
-      if (!(index in ids)) continue;
-      const raw = A.getUnsafe(ids, index);
+    // Array.map delegates to the native traversal, which fixes the length once and skips holes as base did.
+    const trimmed: string[] = [];
+    A.map(ids, (raw) => {
       const id = host.trimId === undefined ? Str.trim(raw) : host.trimId(raw);
+      trimmed.push(id);
+      return id;
+    });
+    for (const id of trimmed) {
       if (id.length > 0 && !HashSet.has(seen, id)) {
         seen = HashSet.add(seen, id);
         values.push(id);

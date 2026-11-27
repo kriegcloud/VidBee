@@ -192,6 +192,24 @@ const methods = [
     (api) =>
       api.removeHistoryItems(Object.assign(new Array(3), { 1: ' completed ', 2: 'completed' }))
   ],
+  [
+    'shrinking-inherited',
+    (api) => {
+      // Base's ids.map captures the length once and reads inherited indexes after a shrink.
+      const ids = ['completed', 'failed']
+      const proto = Object.create(Array.prototype)
+      proto[1] = 'failed'
+      Object.setPrototypeOf(ids, proto)
+      Object.defineProperty(ids, '0', {
+        configurable: true,
+        get() {
+          ids.length = 1
+          return 'completed'
+        }
+      })
+      return api.removeHistoryItems(ids)
+    }
+  ],
   ['invalid-undefined', (api) => api.removeHistoryItems(['completed', undefined])],
   ['invalid-number', (api) => api.removeHistoryItems(['completed', 42])],
   ['empty', (api) => api.removeHistoryItems([])],
