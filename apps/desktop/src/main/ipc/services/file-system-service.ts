@@ -17,6 +17,8 @@ import {
   cookieValidationFailure,
   deletionMissingResult,
   directoryDialogProperties,
+  escapeAppleScriptPath,
+  escapePowerShellPath,
   fileDialogProperties,
   fileErrorCode,
   fileExtension,
@@ -34,7 +36,6 @@ import {
   namedOr,
   openDialogOptions,
   pathValue,
-  replaceAll,
   saveDialogOptions,
   saveWasCanceled,
   selectedPaths,
@@ -1074,7 +1075,7 @@ class FileSystemService extends IpcService {
       const selectedFrame = mediaActivation.files.frameHosts()
       const selectedResolvedPath = resolvedPath
 
-      const selectedEscaped = replaceAll(selectedResolvedPath, "'", "''")
+      const selectedEscaped = escapePowerShellPath(selectedResolvedPath)
       try {
         const selectedBareExecFileAsync = selectedFrame.execFileAsync
         await selectedBareExecFileAsync('powershell.exe', windowsClipboardCommand(selectedEscaped))
@@ -1152,7 +1153,7 @@ class FileSystemService extends IpcService {
       const selectedFrame = mediaActivation.files.frameHosts()
       const selectedResolvedPath = resolvedPath
 
-      const selectedEscaped = replaceAll(replaceAll(selectedResolvedPath, '\\', '\\\\'), '"', '\\"')
+      const selectedEscaped = escapeAppleScriptPath(selectedResolvedPath)
       try {
         const selectedBareExecFileAsync = selectedFrame.execFileAsync
         await selectedBareExecFileAsync('osascript', macClipboardCommand(selectedEscaped))

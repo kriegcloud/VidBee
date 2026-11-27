@@ -917,3 +917,29 @@ export const cookieSampleLimit = (): number => 1024;
  */
 export const deletionMissingResult = (allowMissing: boolean | undefined): boolean =>
   allowMissing === undefined ? false : allowMissing;
+
+/**
+ * Double apostrophes for a single-quoted PowerShell path.
+ *
+ * **Example** (Escape a clipboard path)
+ * ```ts
+ * import { escapePowerShellPath } from "./FilesPolicy.model.js";
+ * escapePowerShellPath("/fixture/clip.mp4");
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const escapePowerShellPath = (value: string): string => replaceAll(value, "'", "''");
+
+/**
+ * Escape backslashes before double quotes for an AppleScript path.
+ *
+ * **Example** (Escape a clipboard path)
+ * ```ts
+ * import { escapeAppleScriptPath } from "./FilesPolicy.model.js";
+ * escapeAppleScriptPath("/fixture/clip.mp4");
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const escapeAppleScriptPath = (value: string): string => replaceAll(replaceAll(value, "\\", "\\\\"), '"', '\\"');

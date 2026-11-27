@@ -24,7 +24,9 @@ import {
   cookieValidationFailure,
   deletionMissingResult,
   directoryDialogProperties,
+  escapeAppleScriptPath,
   escapePlist,
+  escapePowerShellPath,
   fallbackDownloadPath,
   fileDialogProperties,
   fileErrorCode,
@@ -45,7 +47,6 @@ import {
   notificationOptions,
   openDialogOptions,
   pathValue,
-  replaceAll,
   sanitizePath,
   saveDialogOptions,
   saveWasCanceled,
@@ -613,7 +614,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
     }
 
     private async copyFileToClipboardWindows(resolvedPath: string): Promise<void> {
-      const escaped = replaceAll(resolvedPath, "'", "''")
+      const escaped = escapePowerShellPath(resolvedPath)
       try {
         await execFileAsync('powershell.exe', windowsClipboardCommand(escaped))
         return
@@ -647,7 +648,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
     }
 
     private async copyFileToClipboardMac(resolvedPath: string): Promise<void> {
-      const escaped = replaceAll(replaceAll(resolvedPath, '\\', '\\\\'), '"', '\\"')
+      const escaped = escapeAppleScriptPath(resolvedPath)
       try {
         await execFileAsync('osascript', macClipboardCommand(escaped))
         return

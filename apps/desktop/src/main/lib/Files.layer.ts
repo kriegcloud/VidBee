@@ -19,7 +19,9 @@ import {
   cookieSampleLimit,
   deletionMissingResult,
   directoryDialogProperties,
+  escapeAppleScriptPath,
   escapePlist,
+  escapePowerShellPath,
   fallbackDownloadPath,
   fileDialogProperties,
   fileErrorCode,
@@ -39,7 +41,6 @@ import {
   namedOr,
   openDialogOptions,
   pathValue,
-  replaceAll,
   sanitizePath,
   saveDialogOptions,
   saveWasCanceled,
@@ -481,7 +482,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
       catch: (original) => carry("clipboard", original),
     });
   const copyWindows = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
-    const escaped = replaceAll(resolved, "'", "''");
+    const escaped = escapePowerShellPath(resolved);
     const copied = yield* Effect.exit(
       tryHost("clipboard", () => hosts.execFile("powershell.exe", windowsClipboardCommand(escaped)))
     );
@@ -505,7 +506,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     yield* writeClipboard("FileName", ascii(terminatedName(base)));
   });
   const copyDarwin = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
-    const escaped = replaceAll(replaceAll(resolved, "\\", "\\\\"), '"', '\\"');
+    const escaped = escapeAppleScriptPath(resolved);
     const copied = yield* Effect.exit(
       tryHost("clipboard", () => hosts.execFile("osascript", macClipboardCommand(escaped)))
     );

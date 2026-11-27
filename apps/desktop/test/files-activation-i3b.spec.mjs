@@ -689,52 +689,64 @@ for (const method of methods) {
 
 it('Files native clipboard encoders match git-base bytes, including high characters, after command failure', async () => {
   for (const platform of ['linux', 'darwin', 'win32']) {
-    const originalTrace = []
-    const sentinel = new Error('command failed')
-    const { service } = setup(
-      true,
-      '',
-      'execFileAsync-reject',
-      platform,
-      originalTrace,
-      sentinel,
-      {}
-    )
-    await service.copyFileToClipboard(context, '/fixture/café 名 & clip.mp4')
-    const nativeTrace = []
-    const hosts = {
-      platform,
-      stat: (target) => {
-        nativeTrace.push(['stat', target])
-        return Promise.resolve({
-          isFile() {
-            nativeTrace.push(['isFile'])
-            return true
-          }
-        })
-      },
-      execFile: (...args) => {
-        nativeTrace.push(['execFileAsync', ...args])
-        return Promise.reject(sentinel)
-      },
-      writeClipboard: (format, bytes) => {
-        nativeTrace.push(['clipboard.writeBuffer', format, Buffer.from(bytes)])
-      },
-      toFileUrl: (target) => {
-        nativeTrace.push(['pathToFileURL', target])
-        return urls.pathToFileURL(target).toString()
-      },
-      logError: (...args) => nativeTrace.push(['error', ...args]),
-      trace() {}
+    const paths =
+      platform === 'linux'
+        ? ['/fixture/café 名 & clip.mp4']
+        : [
+            '/fixture/café 名 & clip.mp4',
+            "/fixture/apost'rophe.mp4",
+            '/fixture/double"quote.mp4',
+            '/fixture/back\\slash.mp4',
+            '/fixture/all\'"\\combined.mp4'
+          ]
+    for (const target of paths) {
+      const originalTrace = []
+      const sentinel = new Error('command failed')
+      const { service } = setup(
+        true,
+        '',
+        'execFileAsync-reject',
+        platform,
+        originalTrace,
+        sentinel,
+        {}
+      )
+      await service.copyFileToClipboard(context, target)
+      const nativeTrace = []
+      const hosts = {
+        platform,
+        stat: (target) => {
+          nativeTrace.push(['stat', target])
+          return Promise.resolve({
+            isFile() {
+              nativeTrace.push(['isFile'])
+              return true
+            }
+          })
+        },
+        execFile: (...args) => {
+          nativeTrace.push(['execFileAsync', ...args])
+          return Promise.reject(sentinel)
+        },
+        writeClipboard: (format, bytes) => {
+          nativeTrace.push(['clipboard.writeBuffer', format, Buffer.from(bytes)])
+        },
+        toFileUrl: (target) => {
+          nativeTrace.push(['pathToFileURL', target])
+          return urls.pathToFileURL(target).toString()
+        },
+        logError: (...args) => nativeTrace.push(['error', ...args]),
+        trace() {}
+      }
+      const result = await Effect.runPromise(
+        Effect.gen(function* () {
+          const files = yield* Files
+          return yield* files.copyFileToClipboard(target)
+        }).pipe(Effect.provide(filesLayer(hosts)))
+      )
+      assert.equal(result, true)
+      assert.deepEqual(nativeTrace, originalTrace, `${platform}/${target}`)
     }
-    const result = await Effect.runPromise(
-      Effect.gen(function* () {
-        const files = yield* Files
-        return yield* files.copyFileToClipboard('/fixture/café 名 & clip.mp4')
-      }).pipe(Effect.provide(filesLayer(hosts)))
-    )
-    assert.equal(result, true)
-    assert.deepEqual(nativeTrace, originalTrace)
   }
 })
 
