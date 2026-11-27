@@ -12,6 +12,15 @@ import { BrowserWindow, clipboard, dialog, Notification, ShareMenu, shell } from
 import { ShareCardPayload } from '../../../shared/types/share-card'
 import type { FilesHosts } from '../../lib/Files.layer'
 import { layer as filesLayer } from '../../lib/Files.layer'
+import {
+  cookieSampleLimit,
+  hasValue,
+  notificationOptions,
+  shareMenuOptions,
+  sharePartsOptions,
+  sharePopupOptions,
+  shareTempName
+} from '../../lib/FilesPolicy.model'
 import { unwrapLegacy } from '../../lib/MediaFiles.driver'
 import { markdownWithEmbeddedImages, writeMarkdownPdf } from '../../lib/markdown-export'
 import { withVidBeeExportAttribution, withVideoSourceLink } from '../../lib/markdown-pdf'
@@ -22,14 +31,14 @@ import { scopedLoggers } from '../../utils/logger'
 
 const execute = promisify(execFile)
 const shareWithData = async (fileName: string, readData: () => Uint8Array): Promise<boolean> => {
-  const tempPath = path.join(os.tmpdir(), `vidbee-share-${process.pid}-${Date.now()}-${fileName}`)
+  const tempPath = path.join(os.tmpdir(), shareTempName(process.pid, Date.now(), fileName))
   try {
     await fs.writeFile(tempPath, Buffer.from(readData()))
     const window = BrowserWindow.getFocusedWindow()
     return await new Promise<boolean>((resolve) => {
       try {
-        const menu = new ShareMenu({ filePaths: [tempPath] })
-        menu.popup({ ...(window ? { window } : {}), callback: () => resolve(true) })
+        const menu = new ShareMenu(shareMenuOptions(tempPath))
+        menu.popup(sharePopupOptions(window, () => resolve(true)))
       } catch (error) {
         scopedLoggers.system.error('Failed to open share sheet:', error)
         resolve(false)
@@ -62,7 +71,7 @@ export const filesSupplierHosts: FilesHosts<Buffer[]> = {
     }
   },
   clipboardRead: (format) => clipboard.read(format),
-  fileUrlToPath: fileURLToPath,
+  fileUrlToPath: (url) => fileURLToPath(url),
   focused: () => true,
   showOpen: (input) => {
     const properties: NonNullable<OpenDialogOptions['properties']> = []
@@ -85,7 +94,9 @@ export const filesSupplierHosts: FilesHosts<Buffer[]> = {
       properties
     }
     const parent = input.parented ? BrowserWindow.getFocusedWindow() : null
-    return parent ? dialog.showOpenDialog(parent, options) : dialog.showOpenDialog(options)
+    return hasValue(parent)
+      ? dialog.showOpenDialog(parent, options)
+      : dialog.showOpenDialog(options)
   },
   showSave: (input) => {
     const options = {
@@ -93,7 +104,9 @@ export const filesSupplierHosts: FilesHosts<Buffer[]> = {
       filters: [...input.filters]
     }
     const parent = input.parented ? BrowserWindow.getFocusedWindow() : null
-    return parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options)
+    return hasValue(parent)
+      ? dialog.showSaveDialog(parent, options)
+      : dialog.showSaveDialog(options)
   },
   stat: (target) => fs.stat(target),
   writeText: (target, text) => fs.writeFile(target, text, 'utf8'),
@@ -102,7 +115,7 @@ export const filesSupplierHosts: FilesHosts<Buffer[]> = {
     const handle = await fs.open(target, 'r')
     return {
       readSample: async () => {
-        const buffer = Buffer.alloc(1024)
+        const buffer = Buffer.alloc(cookieSampleLimit())
         const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
         return buffer.subarray(0, bytesRead)
       },
@@ -112,7 +125,7 @@ export const filesSupplierHosts: FilesHosts<Buffer[]> = {
   readSample: async (target) => {
     const handle = await fs.open(target, 'r')
     try {
-      const buffer = Buffer.alloc(1024)
+      const buffer = Buffer.alloc(cookieSampleLimit())
       const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
       return buffer.subarray(0, bytesRead)
     } finally {
@@ -137,7 +150,7 @@ export const filesSupplierHosts: FilesHosts<Buffer[]> = {
   shareWithData,
   notify: (title, body) => {
     const supported = Notification.isSupported()
-    const notification = supported ? new Notification({ title, body, silent: false }) : undefined
+    const notification = supported ? new Notification(notificationOptions(title, body)) : undefined
     return {
       supported,
       onClick: (handle) => {
@@ -159,10 +172,7 @@ export const filesSupplierHosts: FilesHosts<Buffer[]> = {
       ? captureShareCardPages(payload, imageCount)
       : Promise.reject(new Error('Invalid share capture payload')),
   saveShareParts: (directory, images, defaultFileName) =>
-    saveSplitShareImageFiles(directory, {
-      images,
-      defaultFileName
-    })
+    saveSplitShareImageFiles(directory, sharePartsOptions(images, defaultFileName))
 }
 /** File supplier only; imported by no production root. */
 export const filesSupplierLayer = filesLayer(filesSupplierHosts)

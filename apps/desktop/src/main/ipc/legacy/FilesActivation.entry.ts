@@ -16,8 +16,13 @@ import type { ShareCardPayload } from '../../../shared/types/share-card'
 import {
   ascii,
   clipboardCopyFailure,
+  clipboardHasText,
+  clipboardLines,
+  clipboardPlatform,
   clipboardPlist,
+  cookieSampleLimit,
   cookieValidationFailure,
+  deletionMissingResult,
   directoryDialogProperties,
   escapePlist,
   fallbackDownloadPath,
@@ -26,20 +31,41 @@ import {
   fileExtension,
   fileSaveFilters,
   firstSelectedPath,
+  gnomeClipboard,
+  hasValue,
+  isDarwin,
+  isEmptySelection,
+  isFileUrl,
+  isMarkdown,
+  isMissingCode,
+  macClipboardCommand,
   macFilesSettingsUrls,
   mediaDialogOptions,
   namedOr,
+  notificationOptions,
+  openDialogOptions,
+  pathValue,
+  replaceAll,
   sanitizePath,
   saveDialogOptions,
   saveWasCanceled,
   selectDownloadDirectory,
   selectedPaths,
+  shareBasename,
+  shareMenuOptions,
+  sharePartsOptions,
+  sharePopupOptions,
+  shareTempName,
+  terminatedName,
   textSaveFilters,
+  uriList,
   usesXdgDownloads,
   utf8,
   utf16le,
   validateCookieSample,
   windowsClipboardCommand,
+  windowsDropLayout,
+  windowsFileList,
   withSuffix
 } from '../../lib/FilesPolicy.model'
 import type { FilesActivationChannels } from '../../lib/legacy/MediaActivationRegistry'
@@ -124,25 +150,21 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
      */
     readClipboardFilePaths(_context: IpcContext): string[] {
       try {
-        if (process.platform === 'darwin') {
+        if (isDarwin(process.platform)) {
           const raw = clipboard.read('public.file-url')
-          if (!raw.trim()) {
+          if (!clipboardHasText(raw)) {
             return []
           }
-          return raw
-            .split(/\r?\n/)
-            .map((line) => line.trim())
-            .filter(Boolean)
-            .map((line) => {
-              if (!line.toLowerCase().startsWith('file:')) {
-                return line
-              }
-              try {
-                return fileURLToPath(line)
-              } catch {
-                return line
-              }
-            })
+          return clipboardLines(raw).map((line) => {
+            if (!isFileUrl(line)) {
+              return line
+            }
+            try {
+              return fileURLToPath(line)
+            } catch {
+              return line
+            }
+          })
         }
       } catch {
         return []
@@ -151,17 +173,13 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
     }
 
     async selectDirectory(_context: IpcContext): Promise<string | null> {
-      const result = await dialog.showOpenDialog({
-        properties: directoryDialogProperties()
-      })
+      const result = await dialog.showOpenDialog(openDialogOptions(directoryDialogProperties()))
 
       return firstSelectedPath(result)
     }
 
     async selectFile(_context: IpcContext): Promise<string | null> {
-      const result = await dialog.showOpenDialog({
-        properties: fileDialogProperties()
-      })
+      const result = await dialog.showOpenDialog(openDialogOptions(fileDialogProperties()))
 
       return firstSelectedPath(result)
     }
@@ -172,7 +190,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
     async selectMediaFiles(_context: IpcContext): Promise<string[]> {
       const options = mediaDialogOptions()
       const window = BrowserWindow.getFocusedWindow()
-      const result = window
+      const result = hasValue(window)
         ? await dialog.showOpenDialog(window, options)
         : await dialog.showOpenDialog(options)
 
@@ -197,7 +215,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       const extension = fileExtension(path.extname(fileName))
       const saveOptions = saveDialogOptions(defaultPath, textSaveFilters(extension))
       const window = BrowserWindow.getFocusedWindow()
-      const result = window
+      const result = hasValue(window)
         ? await dialog.showSaveDialog(window, saveOptions)
         : await dialog.showSaveDialog(saveOptions)
 
@@ -207,14 +225,14 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
       const normalizedPath = path.normalize(this.sanitizePath(result.filePath))
       let content = await markdownWithEmbeddedImages(options.content, options.threadId)
-      if (options.threadId) {
+      if (hasValue(options.threadId)) {
         content = withVidBeeExportAttribution(content, options.thinkingLabel)
       }
-      if (extension === 'md') {
+      if (isMarkdown(extension)) {
         content = withVideoSourceLink(content, options.source)
       }
       await fs.writeFile(normalizedPath, content, 'utf8')
-      return { path: normalizedPath }
+      return pathValue(normalizedPath)
     }
 
     /**
@@ -260,7 +278,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       const defaultPath = path.join(this.getDefaultDownloadPath(_context), fileName)
       const saveOptions = saveDialogOptions(defaultPath, fileSaveFilters('png'))
       const window = BrowserWindow.getFocusedWindow()
-      const result = window
+      const result = hasValue(window)
         ? await dialog.showSaveDialog(window, saveOptions)
         : await dialog.showSaveDialog(saveOptions)
 
@@ -270,7 +288,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
       const normalizedPath = path.normalize(this.sanitizePath(result.filePath))
       await fs.writeFile(normalizedPath, Buffer.from(new Uint8Array(options.data)))
-      return { path: normalizedPath }
+      return pathValue(normalizedPath)
     }
 
     /** Choose one destination and save all numbered share-image parts in a new folder. */
@@ -279,14 +297,14 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       options: { payload: ShareCardPayload; defaultFileName: string; imageCount?: number }
     ): Promise<{ path: string; count: number } | null> {
       const directory = await this.selectDirectory(_context)
-      if (!directory) {
+      if (!hasValue(directory)) {
         return null
       }
       const images = await captureShareCardPages(options.payload, options.imageCount)
-      return await saveSplitShareImageFiles(directory, {
-        images,
-        defaultFileName: options.defaultFileName
-      })
+      return await saveSplitShareImageFiles(
+        directory,
+        sharePartsOptions(images, options.defaultFileName)
+      )
     }
 
     /**
@@ -299,16 +317,14 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       _context: IpcContext,
       options: { data: ArrayBuffer; fileName: string }
     ): Promise<boolean> {
-      if (process.platform !== 'darwin') {
+      if (!isDarwin(process.platform)) {
         return false
       }
 
-      const fileName = path
-        .basename(options.fileName || 'VidBeep.png')
-        .replace(/[<>:"/\\|?*]+/g, '_')
+      const fileName = shareBasename(path.basename(namedOr(options.fileName, 'VidBeep.png')))
       const tempPath = path.join(
         os.tmpdir(),
-        `vidbee-share-${process.pid}-${hosts.clock.now()}-${fileName}`
+        shareTempName(process.pid, hosts.clock.now(), fileName)
       )
 
       try {
@@ -316,11 +332,8 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         const window = BrowserWindow.getFocusedWindow()
         return await new Promise<boolean>((resolve) => {
           try {
-            const shareMenu = new ShareMenu({ filePaths: [tempPath] })
-            shareMenu.popup({
-              ...(window ? { window } : {}),
-              callback: () => resolve(true)
-            })
+            const shareMenu = new ShareMenu(shareMenuOptions(tempPath))
+            shareMenu.popup(sharePopupOptions(window, () => resolve(true)))
           } catch (error) {
             scopedLoggers.system.error('Failed to open share sheet:', error)
             resolve(false)
@@ -344,7 +357,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       _context: IpcContext,
       filePath: string
     ): Promise<{ valid: boolean; reason?: 'not-found' | 'sqlite' | 'binary' | 'not-netscape' }> {
-      if (!filePath) {
+      if (!hasValue(filePath)) {
         return cookieValidationFailure('not-found')
       }
 
@@ -354,14 +367,14 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       let handle: FileSystem.FileHandle | null = null
       try {
         handle = await fs.open(normalizedPath, 'r')
-        const buffer = Buffer.alloc(1024)
+        const buffer = Buffer.alloc(cookieSampleLimit())
         const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
         const sample = buffer.subarray(0, bytesRead)
 
         return validateCookieSample(sample)
       } catch (error) {
         const code = fileErrorCode(error)
-        if (code === 'ENOENT') {
+        if (isMissingCode(code)) {
           return cookieValidationFailure('not-found')
         }
         scopedLoggers.system.error('Failed to validate cookies file:', error)
@@ -398,7 +411,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
     async openFileLocation(_context: IpcContext, filePath: string): Promise<boolean> {
       try {
-        if (!filePath) {
+        if (!hasValue(filePath)) {
           return false
         }
 
@@ -413,7 +426,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
         if (stats?.isDirectory()) {
           const result = await shell.openPath(normalizedPath)
-          if (result) {
+          if (hasValue(result)) {
             scopedLoggers.system.error('Failed to open directory:', result)
             return false
           }
@@ -426,7 +439,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
         if (parentStats?.isDirectory()) {
           const result = await shell.openPath(parentDirectory)
-          if (result) {
+          if (hasValue(result)) {
             scopedLoggers.system.error('Failed to open parent directory:', result)
             return false
           }
@@ -443,7 +456,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
     async openFile(_context: IpcContext, filePath: string): Promise<boolean> {
       try {
-        if (!filePath) {
+        if (!hasValue(filePath)) {
           return false
         }
 
@@ -457,7 +470,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         }
 
         const result = await shell.openPath(normalizedPath)
-        if (result) {
+        if (hasValue(result)) {
           scopedLoggers.system.error('Failed to open file:', result)
           return false
         }
@@ -471,7 +484,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
     async copyFileToClipboard(_context: IpcContext, filePath: string): Promise<boolean> {
       try {
-        if (!filePath) {
+        if (!hasValue(filePath)) {
           return false
         }
 
@@ -498,7 +511,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
     }
 
     private async copyFileToClipboardByPlatform(resolvedPath: string): Promise<void> {
-      switch (process.platform) {
+      switch (clipboardPlatform(process.platform)) {
         case 'win32':
           await this.copyFileToClipboardWindows(resolvedPath)
           return
@@ -529,7 +542,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
      * Open macOS System Settings to Privacy → Files & Folders.
      */
     async openMacFilesAndFoldersSettings(_context: IpcContext): Promise<boolean> {
-      if (process.platform !== 'darwin') {
+      if (!isDarwin(process.platform)) {
         return false
       }
       const urls = macFilesSettingsUrls()
@@ -557,11 +570,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         return false
       }
 
-      const notification = new Notification({
-        title,
-        body,
-        silent: false
-      })
+      const notification = new Notification(notificationOptions(title, body))
 
       notification.on('click', () => {
         void this.openNotificationTarget(filePaths, downloadPath)
@@ -585,26 +594,26 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         }
 
         const result = await shell.openPath(normalizedPath)
-        if (!result) {
+        if (!hasValue(result)) {
           return
         }
 
         scopedLoggers.system.error('Failed to open notification file target:', result)
       }
 
-      if (!downloadPath) {
+      if (!hasValue(downloadPath)) {
         return
       }
 
       const normalizedDownloadPath = path.normalize(this.sanitizePath(downloadPath))
       const result = await shell.openPath(normalizedDownloadPath)
-      if (result) {
+      if (hasValue(result)) {
         scopedLoggers.system.error('Failed to open notification download path:', result)
       }
     }
 
     private async copyFileToClipboardWindows(resolvedPath: string): Promise<void> {
-      const escaped = resolvedPath.replace(/'/g, "''")
+      const escaped = replaceAll(resolvedPath, "'", "''")
       try {
         await execFileAsync('powershell.exe', windowsClipboardCommand(escaped))
         return
@@ -612,12 +621,12 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         scopedLoggers.system.error(clipboardCopyFailure('win32'), error)
       }
 
-      const winPath = resolvedPath.replace(/\//g, '\\')
-      const fileList = `${winPath}\u0000\u0000`
+      const fileList = windowsFileList(resolvedPath)
       const encodedList = Buffer.from(utf16le(fileList))
 
-      const dropFilesStructSize = 20
-      const buffer = Buffer.alloc(dropFilesStructSize + encodedList.length)
+      const layout = windowsDropLayout(encodedList.length)
+      const dropFilesStructSize = layout.headerSize
+      const buffer = Buffer.alloc(layout.byteLength)
       buffer.writeUInt32LE(dropFilesStructSize, 0)
       buffer.writeInt32LE(0, 4)
       buffer.writeInt32LE(0, 8)
@@ -626,18 +635,21 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       encodedList.copy(buffer, dropFilesStructSize)
 
       clipboard.writeBuffer('CF_HDROP', buffer)
-      clipboard.writeBuffer('Preferred DropEffect', Buffer.from([1, 0, 0, 0]))
+      clipboard.writeBuffer('Preferred DropEffect', Buffer.from(layout.dropEffect))
       clipboard.writeBuffer(
         'FileNameW',
-        Buffer.from(utf16le(`${path.basename(resolvedPath)}\u0000`))
+        Buffer.from(utf16le(terminatedName(path.basename(resolvedPath))))
       )
-      clipboard.writeBuffer('FileName', Buffer.from(ascii(`${path.basename(resolvedPath)}\u0000`)))
+      clipboard.writeBuffer(
+        'FileName',
+        Buffer.from(ascii(terminatedName(path.basename(resolvedPath))))
+      )
     }
 
     private async copyFileToClipboardMac(resolvedPath: string): Promise<void> {
-      const escaped = resolvedPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+      const escaped = replaceAll(replaceAll(resolvedPath, '\\', '\\\\'), '"', '\\"')
       try {
-        await execFileAsync('osascript', ['-e', `set the clipboard to (POSIX file "${escaped}")`])
+        await execFileAsync('osascript', macClipboardCommand(escaped))
         return
       } catch (error) {
         scopedLoggers.system.error(clipboardCopyFailure('darwin'), error)
@@ -647,14 +659,14 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       clipboard.writeBuffer('NSFilenamesPboardType', plist)
 
       const fileUrl = pathToFileURL(resolvedPath).toString()
-      clipboard.writeBuffer('public.file-url', Buffer.from(utf8(`${fileUrl}\n`)))
+      clipboard.writeBuffer('public.file-url', Buffer.from(utf8(uriList(fileUrl))))
     }
 
     private async copyFileToClipboardLinux(resolvedPath: string): Promise<void> {
       const fileUrl = pathToFileURL(resolvedPath).toString()
-      const content = `copy\n${fileUrl}`
+      const content = gnomeClipboard(fileUrl)
       clipboard.writeBuffer('x-special/gnome-copied-files', Buffer.from(utf8(content)))
-      clipboard.writeBuffer('text/uri-list', Buffer.from(utf8(`${fileUrl}\n`)))
+      clipboard.writeBuffer('text/uri-list', Buffer.from(utf8(uriList(fileUrl))))
     }
 
     escapeForPlist(value: string): string {
@@ -663,7 +675,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
     async fileExists(_context: IpcContext, filePath: string): Promise<boolean> {
       try {
-        if (!filePath) {
+        if (!hasValue(filePath)) {
           return false
         }
 
@@ -683,10 +695,10 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
     async deleteFile(
       _context: IpcContext,
       filePath: string,
-      allowMissing = false
+      allowMissing = deletionMissingResult(undefined)
     ): Promise<boolean> {
       try {
-        if (!filePath) {
+        if (!hasValue(filePath)) {
           return false
         }
 
@@ -695,20 +707,20 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
         const stats = await fs.stat(normalizedPath).catch((error) => {
           const code = fileErrorCode(error)
-          if (code === 'ENOENT') {
+          if (isMissingCode(code)) {
             return null
           }
           throw error
         })
 
-        if (!stats) {
-          return allowMissing
+        if (!hasValue(stats)) {
+          return deletionMissingResult(allowMissing)
         }
 
         if (stats.isFile()) {
           await fs.unlink(normalizedPath).catch((error) => {
             const code = fileErrorCode(error)
-            if (code !== 'ENOENT') {
+            if (!isMissingCode(code)) {
               throw error
             }
           })
@@ -717,10 +729,10 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
 
         if (stats.isDirectory()) {
           const entries = await fs.readdir(normalizedPath)
-          if (entries.length === 0) {
+          if (isEmptySelection(entries)) {
             await fs.rmdir(normalizedPath).catch((error) => {
               const code = fileErrorCode(error)
-              if (code !== 'ENOENT') {
+              if (!isMissingCode(code)) {
                 throw error
               }
             })

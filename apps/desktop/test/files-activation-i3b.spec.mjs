@@ -941,6 +941,9 @@ const nativeFiles = (hosts, effectApi = Effect) =>
       if (id.endsWith('types/share-card')) {
         return ShareCardTypes
       }
+      if (id.endsWith('FilesPolicy.model')) {
+        return FilesPolicy
+      }
       if (id.endsWith('Files.layer')) {
         return { layer: filesLayer }
       }
@@ -965,10 +968,11 @@ const nativeFiles = (hosts, effectApi = Effect) =>
 
 const runNativeFile = (hosts, method, args) =>
   Effect.runPromise(
-    Effect.flatMap(Files, (service) => service[method](...args)).pipe(
-      Effect.provide(nativeFiles(hosts)),
-      Effect.mapError(MediaFiles.unwrapLegacy)
-    )
+    Effect.flatMap(Files, (service) =>
+      method === 'readClipboardFilePaths'
+        ? service.readClipboardFilePaths
+        : service[method](...args)
+    ).pipe(Effect.provide(nativeFiles(hosts)), Effect.mapError(MediaFiles.unwrapLegacy))
   ).catch((thrown) => {
     assert.deepEqual(
       { rejected: true, thrown },
@@ -1857,3 +1861,68 @@ for (const heldAt of ['open', 'read']) {
     assert.deepEqual(traces[1], traces[0])
   })
 }
+
+it('Files native clipboard paths match git-base parsing and URL recovery', async () => {
+  for (const platform of ['linux', 'darwin', 'win32']) {
+    for (const raw of ['', '  \r\n ', ' FILE:///tmp/a \r\n plain \n\nfile:///tmp/b ', 'file:bad']) {
+      for (const mode of ['success', 'clipboard.read-throw', 'fileURLToPath-throw']) {
+        const traces = [[], []]
+        const results = []
+        const sentinel = new Error('clipboard provider failure')
+        for (const side of [0, 1]) {
+          const env = setup(
+            true,
+            'readClipboardFilePaths',
+            mode,
+            platform,
+            traces[side],
+            sentinel,
+            {}
+          )
+          env.hosts.clipboard.read = (format) => {
+            traces[side].push(['clipboard.read', format])
+            if (mode === 'clipboard.read-throw') {
+              throw sentinel
+            }
+            return raw
+          }
+          results.push(
+            side === 0
+              ? env.service.readClipboardFilePaths(context)
+              : await runNativeFile(env.hosts, 'readClipboardFilePaths', [])
+          )
+        }
+        assert.deepEqual(results[1], results[0], `${platform}/${raw}/${mode}`)
+        assert.deepEqual(traces[1], traces[0], `${platform}/${raw}/${mode}`)
+      }
+    }
+  }
+})
+
+it('Files deletion missing result retains omitted, undefined and explicit flags against git base', async () => {
+  for (const flagArgs of [[], [undefined], [false], [true], [null], [0], ['']]) {
+    const traces = [[], [], []]
+    const results = []
+    const sentinel = Object.assign(new Error('missing'), { code: 'ENOENT' })
+    for (const side of [0, 1, 2]) {
+      const env = setup(
+        side === 1 ? 'guarded' : true,
+        'deleteFile',
+        'stat-reject',
+        'linux',
+        traces[side],
+        sentinel,
+        {}
+      )
+      results.push(
+        side === 2
+          ? await runNativeFile(env.hosts, 'deleteFile', ['/fixture/file', ...flagArgs])
+          : await env.service.deleteFile(context, '/fixture/file', ...flagArgs)
+      )
+    }
+    assert.deepEqual(results[1], results[0])
+    assert.deepEqual(results[2], results[0])
+    assert.deepEqual(traces[1], traces[0])
+    assert.deepEqual(traces[2], traces[0])
+  }
+})

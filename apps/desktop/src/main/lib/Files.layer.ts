@@ -12,7 +12,12 @@ import { Files } from "./Files.service.js";
 import {
   ascii,
   clipboardCopyFailure,
+  clipboardHasText,
+  clipboardLines,
+  clipboardPlatform,
   clipboardPlist,
+  cookieSampleLimit,
+  deletionMissingResult,
   directoryDialogProperties,
   escapePlist,
   fallbackDownloadPath,
@@ -21,21 +26,36 @@ import {
   fileExtension,
   fileSaveFilters,
   firstSelectedPath,
+  gnomeClipboard,
+  hasValue,
+  isDarwin,
+  isEmptySelection,
+  isFileUrl,
+  isMarkdown,
+  isMissingCode,
+  macClipboardCommand,
   macFilesSettingsUrls,
   mediaDialogProperties,
   namedOr,
+  openDialogOptions,
+  pathValue,
   replaceAll,
   sanitizePath,
   saveDialogOptions,
   saveWasCanceled,
   selectDownloadDirectory,
   selectedPaths,
+  shareBasename,
+  terminatedName,
   textSaveFilters,
+  uriList,
   usesXdgDownloads,
   utf8,
   utf16le,
   validateCookieSample,
   windowsClipboardCommand,
+  windowsDropLayout,
+  windowsFileList,
   withSuffix,
 } from "./FilesPolicy.model.js";
 import { mediaFileDialogFilters } from "./LocalMediaDialog.model.js";
@@ -175,7 +195,7 @@ const hostCode = (failure: MainFailure): string | undefined => {
 };
 
 const decodePath = (filePath: string): Effect.Effect<PathResult, MainFailure> => {
-  const decoded = S.decodeResult(PathResult)({ path: filePath });
+  const decoded = S.decodeResult(PathResult)(pathValue(filePath));
   return Result.isSuccess(decoded) ? Effect.succeed(decoded.success) : Effect.fail(carry("path", decoded.failure));
 };
 
@@ -195,7 +215,7 @@ const openSelection = (
   tryHost("dialog", () =>
     hosts.showOpen({
       ...(filters === undefined ? {} : { filters }),
-      properties,
+      ...openDialogOptions(properties),
       parented,
     })
   );
@@ -302,11 +322,11 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     const normalized = yield* chosenSave(saved, paths);
     if (normalized === null) return null;
     let content = yield* tryHost("export", () => hosts.embedMarkdown(options.content, options.threadId));
-    const hasThread = Boolean(options.threadId);
+    const hasThread = hasValue(options.threadId);
     if (hasThread) {
       content = hosts.attributeMarkdown(content, options.thinkingLabel);
     }
-    if (extension === "md") content = hosts.sourceMarkdown(content, options.source);
+    if (isMarkdown(extension)) content = hosts.sourceMarkdown(content, options.source);
     hosts.trace("write");
     yield* tryHost("write", () => hosts.writeText(normalized, content));
     return yield* decodePath(normalized);
@@ -341,10 +361,9 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   }): Effect.fn.Return<{ readonly path: string; readonly count: number } | null, MainFailure> {
     hosts.trace("dialog");
     const selected = yield* openSelection(hosts, directoryDialogProperties(), false);
-    if (selected.canceled || selected.filePaths.length === 0) return null;
-    const directory = selected.filePaths[0];
-    const hasDirectory = Boolean(directory);
-    if (directory === undefined || !hasDirectory) return null;
+    const directory = firstSelectedPath(selected);
+    const hasDirectory = hasValue(directory);
+    if (directory === null || !hasDirectory) return null;
     const images = yield* tryHost("capture", () => hosts.captureShare(options.payload, options.imageCount));
     return yield* tryHost("share", () => hosts.saveShareParts(directory, images, options.defaultFileName));
   });
@@ -352,9 +371,9 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     readonly data: Uint8Array;
     readonly fileName: string;
   }): Effect.fn.Return<boolean, MainFailure> {
-    if (hosts.platform !== "darwin") return false;
+    if (!isDarwin(hosts.platform)) return false;
     const base = paths.basename(namedOr(options.fileName, "VidBeep.png"));
-    const fileName = Str.replace(/[<>:"/\\|?*]+/g, "_")(base);
+    const fileName = shareBasename(base);
     const shareWithData = hosts.shareWithData;
     if (shareWithData !== undefined) return yield* tryHost("share", () => shareWithData(fileName, () => options.data));
     const shared = yield* Effect.exit(tryHost("share", () => hosts.share(fileName, options.data)));
@@ -363,16 +382,16 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   const validateCookiesFile = Effect.fnUntraced(function* (
     filePath: string
   ): Effect.fn.Return<Validation, MainFailure> {
-    const hasPath = Boolean(filePath);
+    const hasPath = hasValue(filePath);
     if (!hasPath) return yield* decodeValidation(false, "not-found");
     const normalized = paths.normalize(sanitizePath(filePath));
     const recover = (failure: unknown): Effect.Effect<Validation, MainFailure> => {
       const code = S.is(MainFailure)(failure) ? hostCode(failure) : fileErrorCode(failure);
-      if (code !== "ENOENT") hosts.logError("Failed to validate cookies file:", thrownOf(failure));
-      return decodeValidation(false, code === "ENOENT" ? "not-found" : "binary");
+      if (!isMissingCode(code)) hosts.logError("Failed to validate cookies file:", thrownOf(failure));
+      return decodeValidation(false, isMissingCode(code) ? "not-found" : "binary");
     };
     const inspect = (bytes: Uint8Array): Effect.Effect<Validation, MainFailure> => {
-      const validation = validateCookieSample(bytes.subarray(0, 1024));
+      const validation = validateCookieSample(bytes.subarray(0, cookieSampleLimit()));
       return decodeValidation(validation.valid, validation.reason);
     };
     const openCookieFile = hosts.openCookieFile;
@@ -403,7 +422,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   });
   const openPath = Effect.fnUntraced(function* (target: string, message: string) {
     const opened = yield* tryHost("open", () => hosts.openPath(target));
-    const hasOpenError = Boolean(opened);
+    const hasOpenError = hasValue(opened);
     if (hasOpenError) {
       hosts.logError(message, opened);
       return false;
@@ -411,7 +430,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     return true;
   });
   const openLocation = Effect.fnUntraced(function* (filePath: string) {
-    const hasPath = Boolean(filePath);
+    const hasPath = hasValue(filePath);
     if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* nullableStat(normalized);
@@ -437,7 +456,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
       })
     );
   const openFileBody = Effect.fnUntraced(function* (filePath: string) {
-    const hasPath = Boolean(filePath);
+    const hasPath = hasValue(filePath);
     if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* nullableStat(normalized);
@@ -468,9 +487,10 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     );
     if (Exit.isSuccess(copied)) return;
     hosts.logError(clipboardCopyFailure("win32"), thrownOf(copied.cause.pipe(Cause.squash)));
-    const encoded = utf16le(`${replaceAll(resolved, "/", "\\")}\u0000\u0000`);
-    const dropFilesStructSize = 20;
-    const buffer = new Uint8Array(dropFilesStructSize + encoded.length);
+    const encoded = utf16le(windowsFileList(resolved));
+    const layout = windowsDropLayout(encoded.length);
+    const dropFilesStructSize = layout.headerSize;
+    const buffer = new Uint8Array(layout.byteLength);
     const view = new DataView(buffer.buffer);
     view.setUint32(0, dropFilesStructSize, true);
     view.setInt32(4, 0, true);
@@ -480,28 +500,28 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     buffer.set(encoded, dropFilesStructSize);
     const base = paths.basename(resolved);
     yield* writeClipboard("CF_HDROP", buffer);
-    yield* writeClipboard("Preferred DropEffect", Uint8Array.from([1, 0, 0, 0]));
-    yield* writeClipboard("FileNameW", utf16le(`${base}\u0000`));
-    yield* writeClipboard("FileName", ascii(`${base}\u0000`));
+    yield* writeClipboard("Preferred DropEffect", Uint8Array.from(layout.dropEffect));
+    yield* writeClipboard("FileNameW", utf16le(terminatedName(base)));
+    yield* writeClipboard("FileName", ascii(terminatedName(base)));
   });
   const copyDarwin = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
     const escaped = replaceAll(replaceAll(resolved, "\\", "\\\\"), '"', '\\"');
     const copied = yield* Effect.exit(
-      tryHost("clipboard", () => hosts.execFile("osascript", ["-e", `set the clipboard to (POSIX file "${escaped}")`]))
+      tryHost("clipboard", () => hosts.execFile("osascript", macClipboardCommand(escaped)))
     );
     if (Exit.isSuccess(copied)) return;
     hosts.logError(clipboardCopyFailure("darwin"), thrownOf(copied.cause.pipe(Cause.squash)));
     const plist = utf8(clipboardPlist(escapePlist(resolved)));
     yield* writeClipboard("NSFilenamesPboardType", plist);
-    yield* writeClipboard("public.file-url", utf8(`${hosts.toFileUrl(resolved)}\n`));
+    yield* writeClipboard("public.file-url", utf8(uriList(hosts.toFileUrl(resolved))));
   });
   const copyLinux = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
     const fileUrl = hosts.toFileUrl(resolved);
-    yield* writeClipboard("x-special/gnome-copied-files", utf8(`copy\n${fileUrl}`));
-    yield* writeClipboard("text/uri-list", utf8(`${fileUrl}\n`));
+    yield* writeClipboard("x-special/gnome-copied-files", utf8(gnomeClipboard(fileUrl)));
+    yield* writeClipboard("text/uri-list", utf8(uriList(fileUrl)));
   });
   const copyClipboardBody = Effect.fnUntraced(function* (filePath: string): Effect.fn.Return<boolean, MainFailure> {
-    const hasPath = Boolean(filePath);
+    const hasPath = hasValue(filePath);
     if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const observed = yield* Effect.exit(tryHost("stat", () => hosts.stat(normalized)));
@@ -513,9 +533,9 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     hosts.trace("clipboard-write");
     const resolved = paths.resolve(normalized);
     const copied = yield* Effect.exit(
-      hosts.platform === "win32"
+      clipboardPlatform(hosts.platform) === "win32"
         ? copyWindows(resolved)
-        : hosts.platform === "darwin"
+        : clipboardPlatform(hosts.platform) === "darwin"
           ? copyDarwin(resolved)
           : copyLinux(resolved)
     );
@@ -545,7 +565,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     return true;
   });
   const openMacFilesAndFoldersSettings = Effect.fnUntraced(function* (): Effect.fn.Return<boolean, MainFailure> {
-    if (hosts.platform !== "darwin") return false;
+    if (!isDarwin(hosts.platform)) return false;
     const urls = macFilesSettingsUrls();
     for (const url of urls) {
       const opened = yield* Effect.exit(tryHost("open", () => hosts.openExternal(url)));
@@ -555,7 +575,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     return false;
   });
   const existsBody = Effect.fnUntraced(function* (filePath: string): Effect.fn.Return<boolean, MainFailure> {
-    const hasPath = Boolean(filePath);
+    const hasPath = hasValue(filePath);
     if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* nullableStat(normalized);
@@ -572,37 +592,37 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     filePath: string,
     allowMissing: boolean
   ): Effect.fn.Return<boolean, MainFailure> {
-    const hasPath = Boolean(filePath);
+    const hasPath = hasValue(filePath);
     if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
     const stats = yield* tryHostRecover(
       "stat",
       () => hosts.stat(normalized),
       (error) => {
-        if (fileErrorCode(error) === "ENOENT") return null;
+        if (isMissingCode(fileErrorCode(error))) return null;
         throw error;
       }
     );
-    const hasStats = Boolean(stats);
-    if (stats === null || !hasStats) return allowMissing;
+    const hasStats = hasValue(stats);
+    if (stats === null || !hasStats) return deletionMissingResult(allowMissing);
     if (yield* attempt("stat", () => Boolean(stats.isFile()))) {
       yield* tryHostRecover(
         "unlink",
         () => hosts.unlink(normalized),
         (error) => {
-          if (fileErrorCode(error) !== "ENOENT") throw error;
+          if (!isMissingCode(fileErrorCode(error))) throw error;
         }
       );
       return true;
     }
     if (yield* attempt("stat", () => Boolean(stats.isDirectory()))) {
       const entries = yield* tryHost("readdir", () => hosts.readdir(normalized));
-      if (entries.length === 0) {
+      if (isEmptySelection(entries)) {
         yield* tryHostRecover(
           "rmdir",
           () => hosts.rmdir(normalized),
           (error) => {
-            if (fileErrorCode(error) !== "ENOENT") throw error;
+            if (!isMissingCode(fileErrorCode(error))) throw error;
           }
         );
         return true;
@@ -612,7 +632,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   });
   const deleteFile = Effect.fnUntraced(function* (
     filePath: string,
-    allowMissing = false
+    allowMissing = deletionMissingResult(undefined)
   ): Effect.fn.Return<boolean, MainFailure> {
     const exit = yield* Effect.exit(deleteBody(filePath, allowMissing));
     if (Exit.isFailure(exit)) {
@@ -624,18 +644,16 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   return Files.of({
     readClipboardFilePaths: Effect.sync(() => {
       hosts.trace("clipboard");
-      if (hosts.platform !== "darwin") return [];
+      if (!isDarwin(hosts.platform)) return [];
       try {
         const raw = hosts.clipboardRead("public.file-url");
-        if (Str.isEmpty(Str.trim(raw))) return [];
-        return A.filterMap(Str.split(/\r?\n/)(raw), (line) => {
-          const trimmed = Str.trim(line);
-          if (Str.isEmpty(trimmed)) return Result.failVoid;
-          if (!Str.startsWith("file:")(Str.toLowerCase(trimmed))) return Result.succeed(trimmed);
+        if (!clipboardHasText(raw)) return [];
+        return A.map(clipboardLines(raw), (trimmed) => {
+          if (!isFileUrl(trimmed)) return trimmed;
           try {
-            return Result.succeed(hosts.fileUrlToPath(trimmed));
+            return hosts.fileUrlToPath(trimmed);
           } catch {
-            return Result.succeed(trimmed);
+            return trimmed;
           }
         });
       } catch {
@@ -675,7 +693,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
           const stats = yield* nullableStat(normalized);
           if (!(yield* attempt("stat", () => Boolean(stats?.isFile())))) return false;
           const opened = yield* tryHost("open", () => hosts.openPath(normalized));
-          const hasFileOpenError = Boolean(opened);
+          const hasFileOpenError = hasValue(opened);
           if (!hasFileOpenError) return true;
           hosts.logError("Failed to open notification file target:", opened);
           return false;
@@ -694,11 +712,11 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
             return;
           }
         }
-        const hasDownloadPath = Boolean(input.downloadPath);
+        const hasDownloadPath = hasValue(input.downloadPath);
         if (!hasDownloadPath) return;
         const directory = paths.normalize(sanitizePath(input.downloadPath));
         const opened = yield* tryHost("open", () => hosts.openPath(directory));
-        const hasDirectoryOpenError = Boolean(opened);
+        const hasDirectoryOpenError = hasValue(opened);
         if (hasDirectoryOpenError) hosts.logError("Failed to open notification download path:", opened);
       });
       yield* Effect.try({

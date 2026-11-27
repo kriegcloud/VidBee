@@ -565,3 +565,355 @@ export const selectDownloadDirectory: {
     return hasXdg ? xdg : fallback;
   }
 );
+
+/**
+ * Preserve legacy truthiness for inputs and host results.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { hasValue } from "./FilesPolicy.model.js";
+ * void hasValue;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const hasValue = <A>(value: A): value is NonNullable<A> => Boolean(value);
+
+/**
+ * Choose video-source attribution only for Markdown exports.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { isMarkdown } from "./FilesPolicy.model.js";
+ * void isMarkdown;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const isMarkdown = (extension: string): boolean => extension === "md";
+
+/**
+ * Replace each run of forbidden share basename characters.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { shareBasename } from "./FilesPolicy.model.js";
+ * void shareBasename;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const shareBasename = (base: string): string => Str.replace(/[<>:"/\\|?*]+/g, "_")(base);
+
+/**
+ * Select macOS-only Files operations.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { isDarwin } from "./FilesPolicy.model.js";
+ * void isDarwin;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const isDarwin = (platform: string): boolean => platform === "darwin";
+
+/**
+ * Select the Windows, macOS or fallback clipboard frame.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { clipboardPlatform } from "./FilesPolicy.model.js";
+ * void clipboardPlatform;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const clipboardPlatform = (platform: string): "win32" | "darwin" | "other" =>
+  platform === "win32" ? "win32" : isDarwin(platform) ? "darwin" : "other";
+
+/**
+ * Test clipboard text before splitting its lines.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { clipboardHasText } from "./FilesPolicy.model.js";
+ * void clipboardHasText;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const clipboardHasText = (raw: string): boolean => !Str.isEmpty(Str.trim(raw));
+
+/**
+ * Split, trim and discard empty clipboard lines.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { clipboardLines } from "./FilesPolicy.model.js";
+ * void clipboardLines;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const clipboardLines = (raw: string): Array<string> =>
+  A.filter(A.map(Str.split(/\r?\n/)(raw), Str.trim), hasValue);
+
+/**
+ * Recognize case-insensitive file URL lines.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { isFileUrl } from "./FilesPolicy.model.js";
+ * void isFileUrl;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const isFileUrl = (line: string): boolean => Str.startsWith("file:")(Str.toLowerCase(line));
+
+/**
+ * Interpret a previously acquired filesystem error code.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { isMissingCode } from "./FilesPolicy.model.js";
+ * void isMissingCode;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const isMissingCode = (code: unknown): boolean => code === "ENOENT";
+
+/**
+ * Interpret an empty path or directory-entry list.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { isEmptySelection } from "./FilesPolicy.model.js";
+ * void isEmptySelection;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const isEmptySelection = (values: ReadonlyArray<unknown>): boolean => values.length === 0;
+
+/**
+ * Format a Windows clipboard path list with two NUL terminators.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { windowsFileList } from "./FilesPolicy.model.js";
+ * void windowsFileList;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const windowsFileList = (resolved: string): string => `${replaceAll(resolved, "/", "\\")}\u0000\u0000`;
+
+/**
+ * Terminate a clipboard basename with one NUL.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { terminatedName } from "./FilesPolicy.model.js";
+ * void terminatedName;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const terminatedName = (base: string): string => `${base}\u0000`;
+
+/**
+ * Terminate the clipboard file URL with a newline.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { uriList } from "./FilesPolicy.model.js";
+ * void uriList;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const uriList = (url: string): string => `${url}\n`;
+
+/**
+ * Format the GNOME copied-files clipboard payload.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { gnomeClipboard } from "./FilesPolicy.model.js";
+ * void gnomeClipboard;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const gnomeClipboard = (url: string): string => `copy\n${url}`;
+
+/**
+ * Build the AppleScript clipboard command after escaping.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { macClipboardCommand } from "./FilesPolicy.model.js";
+ * void macClipboardCommand;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const macClipboardCommand = (escaped: string): Array<string> => [
+  "-e",
+  `set the clipboard to (POSIX file "${escaped}")`,
+];
+
+/**
+ * Build the share menu file list.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { shareMenuOptions } from "./FilesPolicy.model.js";
+ * void shareMenuOptions;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const shareMenuOptions = (target: string): { filePaths: Array<string> } => ({ filePaths: [target] });
+
+/**
+ * Build the temp leaf after the caller acquires PID and time in their original order.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { shareTempName } from "./FilesPolicy.model.js";
+ * shareTempName(1, 2, "clip.png");
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const shareTempName: {
+  (pid: number, time: number, name: string): string;
+  (time: number, name: string): (pid: number) => string;
+} = dual(3, (pid: number, time: number, name: string): string => `vidbee-share-${pid}-${time}-${name}`);
+
+/**
+ * Preserve the optional share popup parent and callback record.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { sharePopupOptions } from "./FilesPolicy.model.js";
+ * sharePopupOptions(null, () => {});
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const sharePopupOptions: {
+  <Window>(window: Window, callback: () => void): { window?: NonNullable<Window>; callback: () => void };
+  (callback: () => void): <Window>(window: Window) => { window?: NonNullable<Window>; callback: () => void };
+} = dual(2, <Window>(window: Window, callback: () => void) => ({
+  ...(window !== null && window !== undefined && hasValue(window) ? { window } : {}),
+  callback,
+}));
+
+/**
+ * Construct the notification options after support has been checked by the caller.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { notificationOptions } from "./FilesPolicy.model.js";
+ * notificationOptions("Complete", "Saved");
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const notificationOptions: {
+  (title: string, body: string): { title: string; body: string; silent: boolean };
+  (body: string): (title: string) => { title: string; body: string; silent: boolean };
+} = dual(2, (title: string, body: string) => ({ title, body, silent: false }));
+
+/**
+ * Construct the path result without changing the native validation boundary.
+ *
+ * **Example** (Use the shared Files decision)
+ * ```ts
+ * import { pathValue } from "./FilesPolicy.model.js";
+ * pathValue("clip.png");
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const pathValue = (path: string): { path: string } => ({ path });
+
+/**
+ * Wrap dialog properties without moving the host dialog acquisition.
+ *
+ * **Example** (Build open options)
+ * ```ts
+ * import { openDialogOptions } from "./FilesPolicy.model.js";
+ * openDialogOptions(["openFile"]);
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const openDialogOptions = <Properties>(properties: Properties): { properties: Properties } => ({ properties });
+
+/**
+ * Forward captured images and the chosen split-export name in their original record.
+ *
+ * **Example** (Build split options)
+ * ```ts
+ * import { sharePartsOptions } from "./FilesPolicy.model.js";
+ * sharePartsOptions([], "clip.png");
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const sharePartsOptions: {
+  <Images>(images: Images, defaultFileName: string): { images: Images; defaultFileName: string };
+  (defaultFileName: string): <Images>(images: Images) => { images: Images; defaultFileName: string };
+} = dual(2, <Images>(images: Images, defaultFileName: string) => ({ images, defaultFileName }));
+
+/**
+ * Keep the Windows DROPFILES allocation and copy-effect defaults together.
+ *
+ * **Example** (Allocate the clipboard payload)
+ * ```ts
+ * import { windowsDropLayout } from "./FilesPolicy.model.js";
+ * windowsDropLayout(12).byteLength === 32;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const windowsDropLayout = (
+  encodedLength: number
+): { headerSize: number; byteLength: number; dropEffect: Array<number> } => ({
+  headerSize: 20,
+  byteLength: 20 + encodedLength,
+  dropEffect: [1, 0, 0, 0],
+});
+
+/**
+ * Bound the original cookie-file sniff to its first kilobyte.
+ *
+ * **Example** (Read the cookie prefix size)
+ * ```ts
+ * import { cookieSampleLimit } from "./FilesPolicy.model.js";
+ * cookieSampleLimit() === 1024;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const cookieSampleLimit = (): number => 1024;
+
+/**
+ * Choose the existing missing-file deletion result, including the omitted false default.
+ *
+ * **Example** (Do not accept missing files by default)
+ * ```ts
+ * import { deletionMissingResult } from "./FilesPolicy.model.js";
+ * deletionMissingResult(undefined) === false;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const deletionMissingResult = (allowMissing: boolean | undefined): boolean =>
+  allowMissing === undefined ? false : allowMissing;
