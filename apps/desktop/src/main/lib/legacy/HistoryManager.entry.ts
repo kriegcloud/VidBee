@@ -33,22 +33,21 @@ const runtime = ManagedRuntime.make(Layer.empty)
 runtime.runSync(Effect.void)
 const sync = <Value>(run: () => Value) =>
   Effect.try({ try: run, catch: (error) => carry('history.compatibility', error) })
+const queueView = (queue: ReturnType<typeof getDesktopTaskQueue>) => ({
+  get: (id: string) => sync(() => queue.get(id)),
+  list: (query: { limit: number; cursor: string | null; status?: 'completed' }) =>
+    sync(() => queue.list(query)),
+  getTaskLog: (id: string) =>
+    tryHost('history.getTaskLog', () => queue.getTaskLog(id)).pipe(
+      Effect.map((log) => log ?? undefined)
+    ),
+  removeFromHistory: (id: string) =>
+    tryHost('history.removeFromHistory', () => queue.removeFromHistory(id))
+})
 const owner = makeHistory({
   host: {
-    queue: sync(() => {
-      const queue = getDesktopTaskQueue()
-      return {
-        get: (id: string) => sync(() => queue.get(id)),
-        list: (query: { limit: number; cursor: string | null; status?: 'completed' }) =>
-          sync(() => queue.list(query)),
-        getTaskLog: (id: string) =>
-          tryHost('history.getTaskLog', () => queue.getTaskLog(id)).pipe(
-            Effect.map((log) => log ?? undefined)
-          ),
-        removeFromHistory: (id: string) =>
-          tryHost('history.removeFromHistory', () => queue.removeFromHistory(id))
-      }
-    }),
+    trimId: (s) => s.trim(),
+    queue: sync(() => queueView(getDesktopTaskQueue())),
     deleteLegacyRows: (ids) =>
       sync(() => {
         const { sqlite } = getDatabaseConnection()
@@ -56,7 +55,12 @@ const owner = makeHistory({
         return sql
       }).pipe(
         Effect.flatMap((sql) =>
-          deleteLegacyHistoryRows(ids).pipe(Effect.provideService(SqlClient.SqlClient, sql))
+          deleteLegacyHistoryRows(ids).pipe(
+            // This compatibility-only SQL operation was synchronous and untraced.
+            // Keep the shared native adapter; leave all surrounding policy traced.
+            Effect.withTracerEnabled(false),
+            Effect.provideService(SqlClient.SqlClient, sql)
+          )
         )
       ),
     deleteTranscripts: (id) => sync(() => deleteTranscriptsForDownload(id)),
@@ -134,3 +138,38 @@ export const historyManager = new HistoryFacade() satisfies typeof OriginalHisto
 
 /** Borrow this candidate facade's existing algorithm without constructing another owner. */
 export const historySupplierOwner = owner
+
+/** Synchronous policy slices used by retained legacy frames on this same owner. */
+export const historyActivation = {
+  owner,
+  getHistory: () => runLegacySync(runtime, owner.getHistory, failure),
+  getHistoryCount: () => runLegacySync(runtime, owner.getHistoryCount, failure),
+  hasHistoryForUrl: (url: string) => runLegacySync(runtime, owner.hasHistoryForUrl(url), failure),
+  addHistoryItem: (item: DownloadHistoryItem) =>
+    runLegacySync(runtime, owner.addHistoryItem(item), failure),
+  detail: (id: string) => {
+    const queue = getDesktopTaskQueue()
+    return {
+      queue,
+      item: runLegacySync(runtime, owner.slices.detail(queueView(queue), id), failure)
+    }
+  },
+  finishDetail: (item: DownloadHistoryItem, log: string | null | undefined) => {
+    if (log) {
+      item.ytDlpLog = log
+    }
+    return item
+  },
+  deleteLegacy: (ids: string[]) => runLegacySync(runtime, owner.slices.deleteLegacy(ids), failure),
+  unique: owner.slices.unique,
+  terminalTasks: () => runLegacySync(runtime, owner.slices.terminalTasks, failure),
+  terminal: async (id: string): Promise<boolean> => {
+    const queue = getDesktopTaskQueue()
+    if (!runLegacySync(runtime, owner.slices.removable(queueView(queue), id), failure)) {
+      return false
+    }
+    await queue.removeFromHistory(id)
+    runLegacySync(runtime, owner.slices.cleanup(id), failure)
+    return true
+  }
+}

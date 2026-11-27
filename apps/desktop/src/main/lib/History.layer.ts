@@ -4,6 +4,7 @@ import * as Effect from "effect/Effect";
 import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
 import * as Order from "effect/Order";
+import * as P from "effect/Predicate";
 import * as Str from "effect/String";
 import { DownloadProjection } from "./DownloadProjection.service.js";
 import { History } from "./History.service.js";
@@ -39,6 +40,7 @@ export interface HistoryHost {
   readonly deleteLegacyRows: (ids: ReadonlyArray<string>) => Effect.Effect<void, MainFailure>;
   readonly deleteTranscripts: (id: string) => Effect.Effect<void, MainFailure>;
   readonly queue: Effect.Effect<HistoryQueue, MainFailure>;
+  readonly trimId?: (id: string) => string;
   readonly warn: (message: string, metadata: unknown) => Effect.Effect<void, MainFailure>;
 }
 
@@ -96,18 +98,48 @@ export const makeHistory = <
             })
           )
         );
-  const removeTerminalBody = Effect.fnUntraced(function* (id: string) {
-    const queue = yield* host.queue;
+  const removable = Effect.fnUntraced(function* (queue: HistoryQueue, id: string) {
     const row = yield* queue.get(id);
-    if (row === undefined || !HashSet.has(terminal, row.status)) return false;
-    yield* queue.removeFromHistory(id);
-    yield* host
+    const present = Boolean(row);
+    return P.isNotNullish(row) && present && HashSet.has(terminal, row.status);
+  });
+  const cleanup = (id: string) =>
+    host
       .deleteTranscripts(id)
       .pipe(
         Effect.catch((error) =>
           host.warn("history-manager: failed to delete transcripts", { id, error: error.original })
         )
       );
+  const detail = Effect.fnUntraced(function* (queue: HistoryQueue, id: string) {
+    const row = yield* queue.get(id);
+    const present = Boolean(row);
+    if (!P.isNotNullish(row) || !present || !HashSet.has(terminal, row.status)) return undefined;
+    return (yield* projection.projectHistory(row)) ?? undefined;
+  });
+  const unique = (ids: ReadonlyArray<string>) => {
+    let seen = HashSet.empty<string>();
+    const values: string[] = [];
+    // Array.map delegates to the native traversal, which fixes the length once and skips holes as base did.
+    const trimmed: string[] = [];
+    A.map(ids, (raw) => {
+      const id = host.trimId === undefined ? Str.trim(raw) : host.trimId(raw);
+      trimmed.push(id);
+      return id;
+    });
+    for (const id of trimmed) {
+      if (id.length > 0 && !HashSet.has(seen, id)) {
+        seen = HashSet.add(seen, id);
+        values.push(id);
+      }
+    }
+    return values;
+  };
+  const removeTerminalBody = Effect.fnUntraced(function* (id: string) {
+    const queue = yield* host.queue;
+    if (!(yield* removable(queue, id))) return false;
+    yield* queue.removeFromHistory(id);
+    yield* cleanup(id);
     return true;
   });
   const removeTerminal = (id: string, adoption = false) => {
@@ -145,12 +177,11 @@ export const makeHistory = <
     return counts;
   });
   return {
+    slices: { detail, removable, cleanup, unique, deleteLegacy, terminalTasks: allTerminal() },
     getHistory: getHistory(),
     getHistoryById: Effect.fnUntraced(function* (id: string) {
       const queue = yield* host.queue;
-      const row = yield* queue.get(id);
-      if (row === undefined || !HashSet.has(terminal, row.status)) return undefined;
-      const item = (yield* projection.projectHistory(row)) ?? undefined;
+      const item = yield* detail(queue, id);
       if (item !== undefined) {
         const log = yield* queue.getTaskLog(id);
         const hasLog = Boolean(log);
@@ -169,18 +200,10 @@ export const makeHistory = <
       return yield* removeTerminal(id, true);
     }),
     removeHistoryItems: Effect.fnUntraced(function* (ids: ReadonlyArray<string>) {
-      let seen = HashSet.empty<string>();
-      const unique: string[] = [];
-      for (const raw of ids) {
-        const id = Str.trim(raw);
-        if (id.length > 0 && !HashSet.has(seen, id)) {
-          seen = HashSet.add(seen, id);
-          unique.push(id);
-        }
-      }
-      yield* deleteLegacy(unique);
+      const selected = unique(ids);
+      yield* deleteLegacy(selected);
       let removed = 0;
-      for (const id of unique) if (yield* removeTerminal(id)) removed += 1;
+      for (const id of selected) if (yield* removeTerminal(id)) removed += 1;
       return removed;
     }),
     removeHistoryByPlaylistId: Effect.fnUntraced(function* (playlistId: string) {

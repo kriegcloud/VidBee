@@ -17,6 +17,7 @@ import '../legacy/window-service'
 import { type IpcMainInvokeEvent, ipcMain } from 'electron'
 import { createServices, type MergeIpcService } from 'electron-ipc-decorator'
 import { AppService } from '../legacy/app-service'
+import { installDownloadsActivation } from '../legacy/DownloadsActivation.entry'
 import { SettingsService } from '../legacy/settings-service'
 import { WindowService } from '../legacy/window-service'
 import { AccountService } from './services/account-service'
@@ -43,6 +44,8 @@ ipcMain.handle = ((
   ipcMain.removeHandler(channel)
   return registerIpcHandle(channel, listener)
 }) as typeof ipcMain.handle
+
+installDownloadsActivation()
 
 // Create services with automatic type inference
 const beforeApp = createServices([AccountService, AiService])

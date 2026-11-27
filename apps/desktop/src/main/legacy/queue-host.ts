@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { EventEmitter, once } from 'node:events'
 import { existsSync, statSync } from 'node:fs'
 import { runtimeForHandle } from '@vidbee/db/legacy'
 import {
@@ -96,6 +97,7 @@ export const makeQueueHost = <E>(
   clock: () => number = Date.now
 ) => {
   let started = false
+  const lifecycle = new EventEmitter()
   let starting: Promise<void> | undefined
   let disposed = false
   let attached: TaskQueueAPI | undefined
@@ -196,7 +198,7 @@ export const makeQueueHost = <E>(
               }
               const awaitCall = (action: () => Promise<void>) =>
                 Effect.tryPromise({
-                  try: action,
+                  try: () => Promise.resolve(action()),
                   catch: (original) =>
                     MainFailure.make({
                       operation: 'caps.restore',
@@ -278,6 +280,21 @@ export const makeQueueHost = <E>(
     })
   return {
     runSync: sync,
+    retained: {
+      started: () => started,
+      ready: (signal: AbortSignal) => once(lifecycle, 'ready', { signal }),
+      prepareStop: () => {
+        if (!started) {
+          return false
+        }
+        sync(DesktopQueueHost.use((host) => host.prepareStop))
+        return true
+      },
+      stopPrepared: () => promise(DesktopQueueHost.use((host) => host.stop)),
+      finishStop: () => {
+        started = false
+      }
+    },
     getDesktopTaskQueue: (): TaskQueueAPI => {
       sync(DesktopQueueHost.use((host) => host.queue))
       if (attached === undefined) {
@@ -300,6 +317,7 @@ export const makeQueueHost = <E>(
           Effect.tap(() =>
             Effect.sync(() => {
               started = true
+              lifecycle.emit('ready')
             })
           )
         )

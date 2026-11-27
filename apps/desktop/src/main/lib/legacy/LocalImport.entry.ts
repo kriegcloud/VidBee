@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs'
 import { basename, dirname, resolve } from 'node:path'
-import { runLegacyPromise } from '@vidbee/task-queue-legacy/runtime'
+import { runLegacyPromise, runLegacySync } from '@vidbee/task-queue-legacy/runtime'
 import { enqueueTranscription } from '@vidbee/transcription-legacy'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
@@ -32,9 +32,7 @@ const sync = <A>(run: () => A) =>
  * Retained Promise entry over the native serial import owner. The caller lends
  * its queue and transcript store; the module retains one warmed runtime.
  */
-export const importLocalMediaFiles = (
-  input: ImportLocalMediaInput
-): Promise<ImportLocalMediaResult> => {
+const makeOwner = (input: ImportLocalMediaInput) => {
   const owner = makeLocalImport({
     host: {
       resolve,
@@ -63,7 +61,28 @@ export const importLocalMediaFiles = (
         ).pipe(Effect.asVoid)
     }
   })
-  return runLegacyPromise(runtime, owner.importPaths(input.paths), (cause) =>
+  return owner
+}
+
+/** Retained complete program for existing native-entry callers. */
+export const importLocalMediaFiles = (
+  input: ImportLocalMediaInput
+): Promise<ImportLocalMediaResult> =>
+  runLegacyPromise(runtime, makeOwner(input).importPaths(input.paths), (cause) =>
     unwrapLegacy(Cause.squash(cause))
   )
+
+/** Synchronous cursor slices; only the caller's original frame awaits host Promises. */
+export const localImportCursor = (input: ImportLocalMediaInput) => {
+  const cursor = makeOwner(input).cursor()
+  const execute = <A>(effect: Effect.Effect<A, import('../MainFailure.errors').MainFailure>) =>
+    runLegacySync(runtime, effect, (cause) => unwrapLegacy(Cause.squash(cause)))
+  return {
+    next: (path: string) => execute(cursor.next(path)),
+    accept: cursor.accept,
+    reuse: cursor.reuse,
+    transcription: () => ({ queue: input.queue, store: input.store, ...cursor.transcription() }),
+    project: () => execute(cursor.project),
+    finish: cursor.finish
+  }
 }
