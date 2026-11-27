@@ -2,7 +2,8 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type { CookieHealth, InstalledCookieBrowser } from "@vidbee/downloader-core/Cookie.model";
 import type * as Effect from "effect/Effect";
-import type { ExtensionConnection, Validation } from "../../shared/Downloads.model.js";
+import type { Validation } from "../../shared/Downloads.model.js";
+import type { ExtensionConnectionObservation } from "./ExtensionCookies.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/BrowserCookies.service");
@@ -24,11 +25,11 @@ export class BrowserCookies extends Context.Service<
   BrowserCookies,
   {
     readonly listInstalledBrowsers: Effect.Effect<ReadonlyArray<InstalledCookieBrowser>, MainFailure>;
-    readonly getExtensionConnection: Effect.Effect<ExtensionConnection, MainFailure>;
+    readonly getExtensionConnection: Effect.Effect<ExtensionConnectionObservation, MainFailure>;
     readonly setExtensionSourceOrder: (
       sourceIds: ReadonlyArray<string>
-    ) => Effect.Effect<ExtensionConnection, MainFailure>;
-    readonly removeExtensionSource: (sourceId: string) => Effect.Effect<ExtensionConnection, MainFailure>;
+    ) => Effect.Effect<ExtensionConnectionObservation, MainFailure>;
+    readonly removeExtensionSource: (sourceId: string) => Effect.Effect<ExtensionConnectionObservation, MainFailure>;
     readonly inspectCookieHealth: (input: {
       readonly browser?: string | null | undefined;
       readonly profile?: string | null | undefined;

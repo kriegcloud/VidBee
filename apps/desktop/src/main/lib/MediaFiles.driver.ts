@@ -17,8 +17,13 @@ import type * as Exit from "effect/Exit";
  * @category utilities
  * @since 0.0.0
  */
-export const messageOf = (original: unknown): string =>
-  original instanceof Error ? original.message : String(original);
+export const messageOf = (original: unknown): string => {
+  try {
+    return original instanceof Error ? original.message : String(original);
+  } catch {
+    return "Unprintable host failure";
+  }
+};
 
 const carryBody = (operation: string, original: unknown): MainFailure =>
   MainFailure.make({ operation, legacyMessage: messageOf(original), original });
@@ -65,10 +70,11 @@ export const carryMapped: {
 } = Object.defineProperty(dual(2, carryMappedBody), "name", { value: "carryMapped" });
 
 const tryHostBody = <A>(operation: string, run: () => Promise<A>): Effect.Effect<A, MainFailure> =>
-  Effect.tryPromise({ try: run, catch: (original) => carry(operation, original) });
+  Effect.tryPromise({ try: () => Promise.resolve(run()), catch: (original) => carry(operation, original) });
 
 /**
- * Runs one host promise and stores its rejection as the same value.
+ * Adopts one host result with native Promise resolution and stores its rejection as the same value.
+ * Promise resolution preserves scalar successes and the first settlement of foreign thenables.
  *
  * **Example** (Name the driver helper)
  *
@@ -84,6 +90,37 @@ export const tryHost: {
   <A>(run: () => Promise<A>): (operation: string) => Effect.Effect<A, MainFailure>;
   <A>(operation: string, run: () => Promise<A>): Effect.Effect<A, MainFailure>;
 } = Object.defineProperty(dual(2, tryHostBody), "name", { value: "tryHost" });
+
+const tryHostRecoverBody = <A, B>(
+  operation: string,
+  run: () => Promise<A>,
+  recover: (error: unknown) => B | PromiseLike<B>
+): Effect.Effect<A | B, MainFailure> => tryHost(operation, () => run().catch(recover));
+
+/**
+ * Retains a host Promise's rejection handler without recovering synchronous acquisition throws.
+ *
+ * **Example** (Read the driver boundary)
+ *
+ * ```ts
+ * import { tryHostRecover } from "./MediaFiles.driver.js"
+ * tryHostRecover.name === "tryHostRecover"
+ * ```
+ *
+ * @category drivers
+ * @since 0.0.0
+ */
+export const tryHostRecover: {
+  <A, B>(
+    run: () => Promise<A>,
+    recover: (error: unknown) => B | PromiseLike<B>
+  ): (operation: string) => Effect.Effect<A | B, MainFailure>;
+  <A, B>(
+    operation: string,
+    run: () => Promise<A>,
+    recover: (error: unknown) => B | PromiseLike<B>
+  ): Effect.Effect<A | B, MainFailure>;
+} = Object.defineProperty(dual(3, tryHostRecoverBody), "name", { value: "tryHostRecover" });
 
 /**
  * Legacy facade value. A carried failure exposes the thrown object; anything else stays itself.

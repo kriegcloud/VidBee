@@ -1,5 +1,6 @@
 // Preserve the original native module evaluation order while strict implementations live behind compatibility facades.
 import './services/account-service'
+import '../legacy/IpcCoalescerActivation.entry'
 import './services/ai-service'
 import '../legacy/app-service'
 import './services/browser-cookies-service'
@@ -18,6 +19,7 @@ import { type IpcMainInvokeEvent, ipcMain } from 'electron'
 import { createServices, type MergeIpcService } from 'electron-ipc-decorator'
 import { AppService } from '../legacy/app-service'
 import { installDownloadsActivation } from '../legacy/DownloadsActivation.entry'
+import { installMediaActivation } from '../legacy/MediaActivation.entry'
 import { SettingsService } from '../legacy/settings-service'
 import { WindowService } from '../legacy/window-service'
 import { AccountService } from './services/account-service'
@@ -46,6 +48,7 @@ ipcMain.handle = ((
 }) as typeof ipcMain.handle
 
 installDownloadsActivation()
+installMediaActivation()
 
 // Create services with automatic type inference
 const beforeApp = createServices([AccountService, AiService])

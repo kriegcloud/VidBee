@@ -8,6 +8,9 @@
   "root": true,
   "files": {
     "includes": [
+      "apps/desktop/src/main/lib/ThumbnailPolicy.model.ts",
+      "apps/desktop/src/main/lib/CookieSample.model.ts",
+      "apps/desktop/src/main/lib/FilesPolicy.model.ts",
       "apps/desktop/src/main/lib/MigrationSource.driver.ts",
       "apps/desktop/src/main/lib/VideoLibraryBackfill.program.ts",
       "apps/desktop/src/main/lib/VideoLibraryChains.program.ts",
@@ -173,6 +176,7 @@
       "apps/desktop/src/main/FoundationHandlers.layer.ts",
       "apps/desktop/src/main/FoundationStreams.service.ts",
       "apps/desktop/src/shared/Desktop.rpc.ts",
+      "apps/desktop/src/shared/Foundation.rpc.ts",
       "apps/desktop/src/main/FoundationEvents.service.ts",
       "apps/desktop/src/shared/RecordFunction.ts",
       "apps/desktop/src/shared/AgentAttachment.model.ts",
@@ -235,6 +239,7 @@
       "apps/desktop/src/main/lib/SynchronousHost.service.ts",
       "apps/desktop/src/main/runtime/ApplicationOperations.layer.ts",
       "apps/desktop/src/main/runtime/ApplicationOperations.service.ts",
+      "apps/desktop/src/main/runtime/ApplicationOperations.model.ts",
       "apps/desktop/src/main/runtime/SynchronousHost.entry.ts",
       "apps/desktop/src/preload/DesktopRpcBridge.driver.ts",
       "apps/desktop/src/renderer/src/runtime/RendererInvocation.entry.ts",

@@ -5,6 +5,7 @@ import { measureValue } from "../../renderer/src/transport/ElectronRpc.model.js"
 import { DownloadsFailure } from "../../shared/Downloads.model.js";
 import { HistoryRpcs } from "../../shared/History.rpc.js";
 import { History } from "../lib/History.service.js";
+import { OperationCohortSelection } from "../runtime/ApplicationOperations.service.js";
 import { DownloadsFamily, TranscriptFamily } from "./RegistrationPolicy.model.js";
 import type { Cut } from "../../renderer/src/transport/DocumentDelivery.model.js";
 import type { MainFailure } from "../lib/MainFailure.errors.js";
@@ -33,6 +34,7 @@ export const makeHistoryRpcHandlers = Effect.fn("HistoryRpc.make")(function* (ow
   readonly originAccount: string;
 }) {
   const history = yield* History;
+  const cohort = yield* OperationCohortSelection;
   const complete = Effect.fn("HistoryRpc.complete")(function* <Value>(
     action: Effect.Effect<Value, MainFailure>,
     mutation: boolean
@@ -65,6 +67,7 @@ export const makeHistoryRpcHandlers = Effect.fn("HistoryRpc.make")(function* (ow
       Effect.Success<ReturnType<typeof execute>>,
       Effect.Error<ReturnType<typeof execute>>
     >({
+      cohort,
       originAccount: owner.originAccount,
       reserveBytes: 4096,
       run: Effect.fn("HistoryRpc.run")(function* (handle) {

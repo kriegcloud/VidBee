@@ -4,7 +4,7 @@ import * as Str from "effect/String";
 import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import { measureValue } from "../../renderer/src/transport/ElectronRpc.model.js";
 import { DownloadsFailure } from "../../shared/Downloads.model.js";
-import { ApplicationOperations } from "../runtime/ApplicationOperations.service.js";
+import { ApplicationOperations, OperationCohortSelection } from "../runtime/ApplicationOperations.service.js";
 import { ElectronRpcServer } from "./ElectronRpcServer.layer.js";
 import type { DeliveryError } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import type { FailureKind } from "../../shared/Downloads.model.js";
@@ -26,6 +26,7 @@ import type { MainFailure } from "../lib/MainFailure.errors.js";
 export const makeCompletionRpc = Effect.fnUntraced(function* () {
   const server = yield* ElectronRpcServer;
   const operations = yield* ApplicationOperations;
+  const cohort = yield* OperationCohortSelection;
   return Effect.fnUntraced(function* <A>(
     headers: Readonly<Record<string, string>>,
     body: () => Effect.Effect<A, MainFailure>,
@@ -49,6 +50,7 @@ export const makeCompletionRpc = Effect.fnUntraced(function* () {
       };
     });
     const operation = yield* operations.accept<Effect.Success<ReturnType<typeof execute>>, DeliveryError>({
+      cohort,
       originAccount: Str.split(lease.request.session, "/")[0] ?? "",
       reserveBytes: 4096,
       run: Effect.fnUntraced(function* (handle) {

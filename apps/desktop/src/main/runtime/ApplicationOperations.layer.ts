@@ -7,6 +7,7 @@ import * as HashSet from "effect/HashSet";
 import * as Scope from "effect/Scope";
 import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import type { DeliveryError } from "../../renderer/src/transport/DocumentDelivery.errors.js";
+import type { OperationCohort } from "./ApplicationOperations.model.js";
 import type { OperationHandle, OperationOwner } from "./ApplicationOperations.service.js";
 
 /**
@@ -44,20 +45,25 @@ export const makeOperations = Effect.fn("ApplicationOperations.make")(function* 
   maxWork = 1024
 ) {
   const scope = yield* Scope.Scope;
+  const transportScope = Scope.makeUnsafe("sequential");
   let accepting = true;
+  let transportActive = HashSet.empty<Effect.Effect<void, DeliveryError>>();
   let active = HashSet.empty<Effect.Effect<void, DeliveryError>>();
   let failedCleanupTasks = HashMap.empty<Effect.Effect<void, DeliveryError>, ReadonlyArray<Effect.Effect<void>>>();
   const accept: OperationOwner["accept"] = Effect.fn("ApplicationOperations.accept")(function* <A, E>(options: {
+    readonly cohort?: typeof OperationCohort.Type;
     readonly originAccount: string;
     readonly reserveBytes: number;
     readonly run: (handle: OperationHandle<A, E>) => Effect.Effect<void>;
   }) {
+    const transport = options.cohort === "transport";
+    const operationScope = transport ? transportScope : scope;
     const releaseNative = account.begin?.(options.originAccount);
     if (
       (account.begin !== undefined && releaseNative === undefined) ||
-      !accepting ||
-      scope.state._tag === "Closed" ||
-      HashSet.size(active) >= maxWork ||
+      (!transport && !accepting) ||
+      operationScope.state._tag === "Closed" ||
+      HashSet.size(transport ? transportActive : active) >= maxWork ||
       !Number.isSafeInteger(options.reserveBytes) ||
       options.reserveBytes < 0 ||
       !account.reserve(options.originAccount, options.reserveBytes)
@@ -98,7 +104,8 @@ export const makeOperations = Effect.fn("ApplicationOperations.make")(function* 
           return Effect.void;
         }),
     };
-    active = HashSet.add(active, handle.released);
+    if (transport) transportActive = HashSet.add(transportActive, handle.released);
+    else active = HashSet.add(active, handle.released);
     let settled = false;
     const settle = Effect.fn("ApplicationOperations.settle")(function* (exit: Exit.Exit<void>) {
       if (settled) return;
@@ -116,19 +123,20 @@ export const makeOperations = Effect.fn("ApplicationOperations.make")(function* 
         );
       const exits = yield* Effect.forEach(cleanups, Effect.exit, { concurrency: 1 });
       if (A.some(exits, Exit.isFailure)) {
-        failedCleanupTasks = HashMap.set(failedCleanupTasks, handle.released, cleanups);
+        if (!transport) failedCleanupTasks = HashMap.set(failedCleanupTasks, handle.released, cleanups);
         Deferred.doneUnsafe(released, Exit.fail(failure("CleanupFailed")));
         return;
       }
       account.release(options.originAccount, bytes);
       releaseNative?.();
       bytes = 0;
-      active = HashSet.remove(active, handle.released);
+      if (transport) transportActive = HashSet.remove(transportActive, handle.released);
+      else active = HashSet.remove(active, handle.released);
       Deferred.doneUnsafe(released, Exit.void);
     });
     // One sequential child owns termination before fallback settlement, regardless of the parent strategy.
     // Install the fallback first so the later worker finalizer runs before it (LIFO).
-    const settlementScope = yield* Scope.fork(scope, "sequential");
+    const settlementScope = yield* Scope.fork(operationScope, "sequential");
     yield* Scope.addFinalizer(settlementScope, settle(Exit.interrupt()));
     const work = Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {

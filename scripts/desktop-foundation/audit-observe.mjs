@@ -148,9 +148,10 @@ export async function registrarObservations() {
   const serviceStub={}
   const stub=new Proxy(class {},{get:()=>undefined})
   // This registrar-only fixture stubs service construction; the real activation graph has its own suite.
-  let installations=0
-  sourceLoader({'../legacy/DownloadsActivation.entry':{installDownloadsActivation:()=>{installations++}},electron:{ipcMain},'electron-ipc-decorator':{createServices:()=>{assert.equal(installations,1,'downloads installed before service creation');return {fs:{saveMarkdownPdf(){}}}}},$require:id=>id.startsWith('./services/')?new Proxy(serviceStub,{get:()=>stub}):undefined})('apps/desktop/src/main/ipc/index.ts')
+  let installations=0,mediaInstallations=0
+  sourceLoader({'../legacy/MediaActivation.entry':{installMediaActivation:()=>{mediaInstallations++}},'../legacy/DownloadsActivation.entry':{installDownloadsActivation:()=>{installations++}},electron:{ipcMain},'electron-ipc-decorator':{createServices:()=>{assert.equal(installations,1,'downloads installed before service creation');assert.equal(mediaInstallations,1,'media installed before service creation');return {fs:{saveMarkdownPdf(){}}}}},$require:id=>id.startsWith('./services/')?new Proxy(serviceStub,{get:()=>stub}):undefined})('apps/desktop/src/main/ipc/index.ts')
   assert.equal(installations,1,'bootstrap installs downloads before constructing services')
+  assert.equal(mediaInstallations,1,'bootstrap installs media before constructing services')
   ipcMain.handle('replacement',()=>{});ipcMain.handle('replacement',()=>{})
   return plain({out,trace,logs})
 }

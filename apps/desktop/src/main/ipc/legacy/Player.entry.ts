@@ -1,6 +1,7 @@
 import type { AppIconMenuState } from '@shared/app-icon-menu'
 import type { IpcContext } from 'electron-ipc-decorator'
 import { registerLegacy } from '../../legacy/registrar.js'
+import { mediaActivation } from '../../lib/legacy/MediaActivationRegistry'
 
 /** Channels registered for the historical player service. */
 export interface PlayerChannels {
@@ -43,7 +44,8 @@ const once = <A extends unknown[], R>(
  * @category registration
  * @since 0.0.0
  */
-export const bindPlayer = (service: PlayerChannels): void => {
+export const bindPlayer = (original: PlayerChannels): void => {
+  const service = mediaActivation?.player ?? original
   once('player.attach', (context: IpcContext, input: { readonly filePath: string }) =>
     service.attach(context, input)
   )

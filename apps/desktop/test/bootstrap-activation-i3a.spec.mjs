@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { execFileSync } from 'node:child_process'
 import { EventEmitter } from 'node:events'
 import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
@@ -391,7 +392,13 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
         revision
           ? ''
           : `export * as registry from './lib/legacy/DownloadsActivationRegistry';
-      export * as installer from './legacy/DownloadsActivation.entry';`
+      export * as installer from './legacy/DownloadsActivation.entry';
+      ${
+        bootstrap
+          ? `export * as mediaRegistry from './lib/legacy/MediaActivationRegistry';
+      export * as mediaInstaller from './legacy/MediaActivation.entry';`
+          : ''
+      }`
       }`,
       resolveDir: root
     },
@@ -478,7 +485,14 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
               loader: 'ts'
             }
           })
-          if (revision || providers.resolveModuleMeta) {
+          if (
+            revision ||
+            providers.resolveModuleMeta ||
+            providers.observeMediaInstallation ||
+            providers.observeCoalescer ||
+            providers.observeFoundationServer ||
+            providers.observeLifecycleSource
+          ) {
             builder.onLoad({ filter: /\/apps\/desktop\/src\/.*\.ts$/ }, (args) => {
               let source = revision
                 ? execFileSync(
@@ -487,6 +501,39 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
                     { encoding: 'utf8' }
                   )
                 : readFileSync(args.path, 'utf8')
+              if (
+                !revision &&
+                providers.observeMediaInstallation &&
+                args.path === resolve(root, 'ipc/index.ts')
+              ) {
+                source = source.replace(
+                  'installMediaActivation()',
+                  'require("fixture").observeMediaInstallation(installMediaActivation())'
+                )
+              }
+              if (
+                !revision &&
+                providers.observeCoalescer &&
+                args.path === resolve(root, 'lib/legacy/IpcCoalescer.entry.ts')
+              ) {
+                source = source.replace(
+                  '  const owner = run(',
+                  '  require("fixture").observeCoalescer(options)\n  const owner = run('
+                )
+              }
+              if (
+                !revision &&
+                providers.observeFoundationServer &&
+                args.path === resolve(root, 'FoundationServer.entry.ts')
+              ) {
+                source = source.replace(
+                  '      const foundationHandlers =',
+                  '      require("fixture").observeFoundationServer(server, yield* Effect.context(), options);\n      const foundationHandlers ='
+                )
+              }
+              if (providers.observeLifecycleSource) {
+                source = providers.observeLifecycleSource(args.path, source)
+              }
               // A CJS fixture has no import.meta. Resolve actual source locations equally
               // for both revisions; worker existence still crosses the filesystem provider.
               if (providers.resolveModuleMeta) {
@@ -3818,20 +3865,34 @@ for (const outcome of ['success', 'missing', 'failure', 'cancelled']) {
   })
 }
 
-for (const outcome of ['success', 'empty', 'failure', 'cancelled']) {
+for (const outcome of ['success', 'empty', 'failure', 'cancelled', 'error-close']) {
   test(`activated router transform executor preserves process progress and atomic publication on ${outcome}`, async () => {
     const run = async (revision) => {
       const calls = []
+      const selected = []
+      const timers = new Map()
+      let timerId = 0
       let child
       let spawned
       let cleaned
-      const cleanup = new Promise((resolve) => {
+      let cleanup = new Promise((resolve) => {
         cleaned = resolve
       })
-      const phase = new Promise((resolve) => {
+      let phase = new Promise((resolve) => {
         spawned = resolve
       })
       const f = await graph(revision, true, (providers) => {
+        providers.observeCoalescer = (options) => selected.push(options)
+        providers.setTimeout = (callback, interval) => {
+          const id = ++timerId
+          calls.push(['timer', id, interval])
+          timers.set(id, { callback, interval })
+          return id
+        }
+        providers.clearTimeout = (id) => {
+          calls.push(['clear-timer', id])
+          timers.delete(id)
+        }
         providers.extraEntries = [['transformExecutor', './lib/media-transform-executor']]
         providers.extraFiles = { 'lib/media-transform-executor': null, 'lib/media-probe': 'probe' }
         providers.extraModules = {
@@ -3869,6 +3930,9 @@ for (const outcome of ['success', 'empty', 'failure', 'cancelled']) {
           }
         }
         providers.childProcess = {
+          execFile: () => {
+            throw new Error('Unexpected media process in transform fixture')
+          },
           spawn: (binary, args, options) => {
             calls.push(['spawn', binary, args, options])
             child = new EventEmitter()
@@ -3888,68 +3952,106 @@ for (const outcome of ['success', 'empty', 'failure', 'cancelled']) {
       try {
         expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
         expect(calls).toEqual([])
+        expect(selected).toHaveLength(0)
         const q = f.queue.getDesktopTaskQueue()
         const executor = f.routerInputs[0].byKind.conversion
         expect(executor).toBeInstanceOf(f.transformExecutor.MediaTransformExecutor)
         expect(f.routerInputs).toHaveLength(1)
-        let finish
-        const finished = new Promise((resolve) => {
-          finish = resolve
-        })
-        const execution = executor.run(
-          {
-            taskId: 'conversion',
-            attemptId: 'attempt',
-            input: {
-              kind: 'conversion',
-              options: {
-                sourceFilePath: '/fixture/movie.mp4',
-                outputDirectory: '/fixture/output',
-                transform: { parentId: 'movie', format: 'mp3', durationSeconds: 12 }
+        for (let attempt = 1; attempt <= 2; attempt++) {
+          if (attempt === 2) {
+            cleanup = new Promise((resolve) => {
+              cleaned = resolve
+            })
+            phase = new Promise((resolve) => {
+              spawned = resolve
+            })
+          }
+          expect(selected).toHaveLength(revision ? 0 : attempt - 1)
+          let finish
+          const finished = new Promise((resolve) => {
+            finish = resolve
+          })
+          const execution = executor.run(
+            {
+              taskId: 'conversion',
+              attemptId: 'attempt',
+              input: {
+                kind: 'conversion',
+                options: {
+                  sourceFilePath: '/fixture/movie.mp4',
+                  outputDirectory: '/fixture/output',
+                  transform: { parentId: 'movie', format: 'mp3', durationSeconds: 12 }
+                }
+              }
+            },
+            {
+              onSpawn: (event) => calls.push(['spawn-event', event.kind]),
+              onStd: (event) => calls.push(['std', event.stream, event.line]),
+              onProgress: (event) =>
+                calls.push(['progress', event.enteredProcessing, event.progress.percent]),
+              onFinish: (event) => {
+                calls.push(['finish', event.result, event.stdoutTail, event.stderrTail])
+                finish(event)
               }
             }
-          },
-          {
-            onSpawn: (event) => calls.push(['spawn-event', event.kind]),
-            onStd: (event) => calls.push(['std', event.stream, event.line]),
-            onProgress: (event) =>
-              calls.push(['progress', event.enteredProcessing, event.progress.percent]),
-            onFinish: (event) => {
-              calls.push(['finish', event.result, event.stdoutTail, event.stderrTail])
-              finish(event)
+          )
+          await phase
+          child.emit('spawn')
+          expect(selected).toHaveLength(revision ? 0 : attempt)
+          expect(timers.size).toBe(1)
+          child.stdout.emit('data', Buffer.from('out_time_us=1000000\n'))
+          child.stdout.emit('data', Buffer.from('out_time_us=3000000\n'))
+          expect(timers.size).toBe(2)
+          const pending = [...timers].find(([, timer]) => timer.interval === 250)
+          expect(pending).toBeDefined()
+          timers.delete(pending[0])
+          pending[1].callback()
+          expect(timers.size).toBe(1)
+          child.stdout.emit('data', Buffer.from('out_time_us=6000000\n'))
+          expect(timers.size).toBe(2)
+          child.stderr.emit('data', Buffer.from('fixture progress'))
+          let cancellation
+          if (outcome === 'cancelled') {
+            cancellation = execution.cancel()
+          } else {
+            if (outcome === 'error-close') {
+              child.emit('error', new Error('fixture process error'))
+              expect(timers.size).toBe(0)
             }
+            child.emit('close', outcome === 'failure' ? 1 : 0, null)
           }
-        )
-        await phase
-        child.emit('spawn')
-        child.stdout.emit('data', Buffer.from('out_time_us=6000000\n'))
-        child.stderr.emit('data', Buffer.from('fixture progress'))
-        let cancellation
-        if (outcome === 'cancelled') {
-          cancellation = execution.cancel()
-        } else {
-          child.emit('close', outcome === 'failure' ? 1 : 0, null)
+          const terminal = await finished
+          await cancellation
+          await cleanup
+          expect(terminal.result.type).toBe(
+            outcome === 'success' ? 'success' : outcome === 'cancelled' ? 'cancelled' : 'error'
+          )
+          expect(calls.filter((entry) => entry[0] === 'rm')).toHaveLength(attempt)
+          expect(calls.filter((entry) => entry[0] === 'link')).toHaveLength(
+            outcome === 'success' ? attempt : 0
+          )
+          expect(calls.filter((entry) => entry[0] === 'progress')).toEqual(
+            Array.from({ length: attempt }, () =>
+              outcome === 'error-close'
+                ? [['progress', true, 0.25]]
+                : [
+                    ['progress', true, 0.25],
+                    ['progress', true, 0.5]
+                  ]
+            ).flat()
+          )
+          expect(timers.size).toBe(0)
+          expect(selected).toHaveLength(revision ? 0 : attempt)
+          if (outcome === 'success') {
+            expect(terminal.result.output).toEqual({
+              filePath: '/fixture/output/conversion.mp3',
+              size: 42,
+              durationMs: 12_000,
+              sha256: null
+            })
+          }
+          expect(f.ref.getDesktopTaskQueueRef()).toBe(q)
         }
-        const terminal = await finished
-        await cancellation
-        await cleanup
-        expect(terminal.result.type).toBe(
-          outcome === 'success' ? 'success' : outcome === 'cancelled' ? 'cancelled' : 'error'
-        )
-        expect(calls.filter((entry) => entry[0] === 'rm')).toHaveLength(1)
-        expect(calls.filter((entry) => entry[0] === 'link')).toHaveLength(
-          outcome === 'success' ? 1 : 0
-        )
-        expect(calls.filter((entry) => entry[0] === 'progress')).toEqual([['progress', true, 0.5]])
-        if (outcome === 'success') {
-          expect(terminal.result.output).toEqual({
-            filePath: '/fixture/output/conversion.mp3',
-            size: 42,
-            durationMs: 12_000,
-            sha256: null
-          })
-        }
-        expect(f.ref.getDesktopTaskQueueRef()).toBe(q)
         return calls
       } finally {
         await f.close()
@@ -4166,7 +4268,7 @@ test('activated default foundation and Downloads protocol shares the installed q
   const { DesktopWindow } = await import('../src/main/Window.service.ts')
   const { DesktopMetadata } = await import('../src/main/lib/DesktopMetadata.service.ts')
   const { makeFoundationEvents } = await import('../src/main/FoundationEvents.service.ts')
-  const { DesktopRpcs } = await import('../src/shared/Desktop.rpc.ts')
+  const { FoundationRpcs } = await import('../src/shared/Foundation.rpc.ts')
   const { DownloadsRpcs } = await import('../src/shared/Downloads.rpc.ts')
   const { carry } = await import('../src/main/lib/MediaFiles.driver.ts')
   const { makeRetentionLedger } = await import('../src/renderer/src/transport/ElectronRpc.model.ts')
@@ -4586,7 +4688,7 @@ test('activated default foundation and Downloads protocol shares the installed q
                   })
               })
             )
-            const client = yield* renderer.makeClient(DesktopRpcs.merge(DownloadsRpcs))
+            const client = yield* renderer.makeClient(FoundationRpcs.merge(DownloadsRpcs))
             // Fail each actual Watch acquisition edge before publication. Intercept only
             // provider allocation; keep the real subscription owner, transport and facade.
             const eventNames = [
@@ -4633,7 +4735,9 @@ test('activated default foundation and Downloads protocol shares the installed q
                   released: []
                 }
                 const failedEvents = []
-                const refusedClient = yield* renderer.makeClient(DesktopRpcs.merge(DownloadsRpcs))
+                const refusedClient = yield* renderer.makeClient(
+                  FoundationRpcs.merge(DownloadsRpcs)
+                )
                 const refused = yield* Effect.exit(
                   refusedClient['Downloads.Watch']().pipe(
                     Stream.runForEach((event) => Effect.sync(() => failedEvents.push(event)))
@@ -5223,7 +5327,9 @@ test('activated default foundation and Downloads protocol shares the installed q
               ]
               expect(payloadCases.size).toBeGreaterThan(20)
               for (const [tag, valid, payload] of malformed) {
-                const refusedClient = yield* renderer.makeClient(DesktopRpcs.merge(DownloadsRpcs))
+                const refusedClient = yield* renderer.makeClient(
+                  FoundationRpcs.merge(DownloadsRpcs)
+                )
                 invalidPayload = { tag, payload }
                 const rejected = yield* Effect.exit(refusedClient[tag](valid))
                 expect(invalidPayload).toBeUndefined()
@@ -5296,453 +5402,471 @@ for (const [migrated, settingsMode, emittedChunks] of [
   [false, 'fresh', true],
   [true, 'portable-moved', true]
 ]) {
-  test(`activated cold AI and skill import preserves ${migrated ? 'conditional database migration' : 'empty library'} and watcher lifetime with ${settingsMode ?? 'provided'} settings${emittedChunks ? ' in emitted Vite chunks' : ''}`, async () => {
-    const sdkModules = await Promise.all(
-      [
-        '@earendil-works/chord',
-        '@earendil-works/pi-agent-core',
-        '@earendil-works/chord/context',
-        '@earendil-works/pi-ai',
-        '@earendil-works/pi-ai/compat',
-        '@earendil-works/pi-ai/models',
-        '@earendil-works/pi-durable',
-        '@earendil-works/pi-durable/env/node',
-        '@earendil-works/pi-durable/storage/jsonl/node',
-        '@earendil-works/pi-durable/tool-search',
-        '@earendil-works/pi-durable/tools',
-        '@earendil-works/pi-coding-agent',
-        '@earendil-works/pi-tui'
-      ].map(async (name) => [name, await import(name)])
-    )
-    const run = async (revision) => {
-      const calls = []
-      const portable = settingsMode === 'portable-moved'
-      const documents = new Map(
-        portable ? [['/fixture/portable/Data/.portable-root', '/fixture/old']] : []
+  test(
+    `activated cold AI and skill import preserves ${migrated ? 'conditional database migration' : 'empty library'} and watcher lifetime with ${settingsMode ?? 'provided'} settings${emittedChunks ? ' in emitted Vite chunks' : ''}`,
+    async () => {
+      const sdkModules = await Promise.all(
+        [
+          '@earendil-works/chord',
+          '@earendil-works/pi-agent-core',
+          '@earendil-works/chord/context',
+          '@earendil-works/pi-ai',
+          '@earendil-works/pi-ai/compat',
+          '@earendil-works/pi-ai/models',
+          '@earendil-works/pi-durable',
+          '@earendil-works/pi-durable/env/node',
+          '@earendil-works/pi-durable/storage/jsonl/node',
+          '@earendil-works/pi-durable/tool-search',
+          '@earendil-works/pi-durable/tools',
+          '@earendil-works/pi-coding-agent',
+          '@earendil-works/pi-tui'
+        ].map(async (name) => [name, await import(name)])
       )
-      const app = new EventEmitter()
-      const partialTimers = new Map()
-      let storeOptions
-      let modelOptions
-      let fileChanged
-      let storeChanged
-      let notified
-      const notification = new Promise((resolve) => {
-        notified = resolve
-      })
-      const f = await graph(revision, true, (providers, trace, sqlite) => {
-        for (const name of ['system', 'window', 'cloud', 'player']) {
-          providers.logger.scopedLoggers[name] = providers.logger.scopedLoggers.ai
-        }
-        sqlite.exec('CREATE TABLE agent_threads (prompt_id TEXT, data TEXT)')
-        if (migrated) {
-          sqlite
-            .prepare('INSERT INTO agent_threads VALUES (?, ?)')
-            .run(
-              '12345678-1234-1234-1234-123456789abc',
-              JSON.stringify({ promptId: '12345678-1234-1234-1234-123456789abc' })
-            )
-        }
-        if (emittedChunks) {
-          const logIpc = new EventEmitter()
-          providers.electron.ipcMain.on = logIpc.on.bind(logIpc)
-          providers.electron.ipcMain.removeListener = logIpc.removeListener.bind(logIpc)
-          providers.emittedChunks = (chunks) => {
-            expect(chunks.some((chunk) => chunk.fileName === 'queue.js')).toBe(true)
+      const run = async (revision) => {
+        const calls = []
+        const portable = settingsMode === 'portable-moved'
+        const documents = new Map(
+          portable ? [['/fixture/portable/Data/.portable-root', '/fixture/old']] : []
+        )
+        const app = new EventEmitter()
+        const partialTimers = new Map()
+        let storeOptions
+        let modelOptions
+        let fileChanged
+        let storeChanged
+        let notified
+        const notification = new Promise((resolve) => {
+          notified = resolve
+        })
+        const f = await graph(revision, true, (providers, trace, sqlite) => {
+          for (const name of ['system', 'window', 'cloud', 'player']) {
+            providers.logger.scopedLoggers[name] = providers.logger.scopedLoggers.ai
           }
-        }
-        providers.resolveModuleMeta = true
-        providers.transcription.TranscriptStore = class extends Transcription.TranscriptStore {
-          constructor(options) {
-            calls.push(['transcript-store'])
-            storeOptions = options
-            super(options)
+          sqlite.exec('CREATE TABLE agent_threads (prompt_id TEXT, data TEXT)')
+          if (migrated) {
+            sqlite
+              .prepare('INSERT INTO agent_threads VALUES (?, ?)')
+              .run(
+                '12345678-1234-1234-1234-123456789abc',
+                JSON.stringify({ promptId: '12345678-1234-1234-1234-123456789abc' })
+              )
           }
-        }
-        providers.transcription.ModelManager = class {
-          constructor(options) {
-            calls.push(['model-manager', options.modelsDir])
-            modelOptions = options
-            this.modelsDir = options.modelsDir
-          }
-        }
-        providers.setTimeout = (callback, interval, ...args) => {
-          if (interval !== 250) {
-            return setTimeout(callback, interval, ...args)
-          }
-          const token = {}
-          partialTimers.set(token, callback)
-          calls.push(['partial-timer', interval])
-          return token
-        }
-        providers.clearTimeout = (token) => {
-          if (!partialTimers.delete(token)) {
-            clearTimeout(token)
-          }
-        }
-        providers.realServices = [
-          'ipc/services/transcript-service',
-          'ipc/services/ai-service',
-          'ipc/services/account-service',
-          'ipc/services/browser-cookies-service',
-          'ipc/services/player-service',
-          'ipc/services/thumbnail-service'
-        ]
-        providers.extraEntries = [
-          ['realTranscript', './lib/transcript-host'],
-          ['realAi', './lib/ai-store'],
-          ['chatRunner', './lib/agent-chat-runner']
-        ]
-        providers.extraFiles = {
-          'lib/ai-store': null,
-          'lib/transcript-host': null,
-          index: 'mainEntry'
-        }
-        if (settingsMode) {
-          providers.extraFiles['settings.compatibility'] = null
-          providers.extraFiles['legacy/foundation-runtime'] = null
-          providers.extraEntries.push(
-            ['realSettings', './settings.compatibility'],
-            ['foundation', './legacy/foundation-runtime']
-          )
-          providers.process = {
-            ...process,
-            resourcesPath: '/fixture/resources',
-            env: {
-              PORTABLE_EXECUTABLE_DIR: '',
-              VIDBEE_PORTABLE_DIR: portable ? '/fixture/portable' : ''
+          if (emittedChunks) {
+            const logIpc = new EventEmitter()
+            providers.electron.ipcMain.on = logIpc.on.bind(logIpc)
+            providers.electron.ipcMain.removeListener = logIpc.removeListener.bind(logIpc)
+            providers.emittedChunks = (chunks) => {
+              expect(chunks.some((chunk) => chunk.fileName === 'queue.js')).toBe(true)
             }
           }
-          providers.os = { ...nativeRequire('node:os'), homedir: () => '/fixture/home' }
-          providers.logger.logger = providers.logger
-          providers.electron.app.isPackaged = true
-          providers.electron.app.setPath = (key, value) => calls.push(['app-path', key, value])
-          providers.electron.app.getPreferredSystemLanguages = () => ['en-US']
-          providers.electron.app.getLocale = () => 'en-US'
-          providers.electron.app.getLocaleCountryCode = () => 'US'
-        }
-        providers.mainEntry = {
-          createWindow: () => {
-            throw new Error('No cold window creation')
+          providers.resolveModuleMeta = true
+          providers.transcription.TranscriptStore = class extends Transcription.TranscriptStore {
+            constructor(options) {
+              calls.push(['transcript-store'])
+              storeOptions = options
+              super(options)
+            }
           }
-        }
-        providers.store.getAgentChatStore = () => ({
-          create: (downloadId, promptId) => {
-            calls.push(['chat-create', downloadId, promptId])
-            throw new Error('Fixture conversation creation reached')
+          providers.transcription.ModelManager = class {
+            constructor(options) {
+              calls.push(['model-manager', options.modelsDir])
+              modelOptions = options
+              this.modelsDir = options.modelsDir
+            }
           }
-        })
-        providers.extraModules = {
-          '@better-auth/electron/client': 'authPlugin',
-          '@better-auth/electron/storage': 'authStorage',
-          'better-auth/client': 'authFactory',
-          'electron-store': 'electronStore',
-          'node:crypto': 'entropy',
-          ...(settingsMode ? { 'node:os': 'os' } : {}),
-          ...Object.fromEntries(sdkModules.map(([name], index) => [name, `sdk${index}`]))
-        }
-        providers.authPlugin = {
-          electronClient: () => {
-            calls.push(['auth-plugin'])
-            return {}
+          providers.setTimeout = (callback, interval, ...args) => {
+            if (interval !== 250) {
+              return setTimeout(callback, interval, ...args)
+            }
+            const token = {}
+            partialTimers.set(token, callback)
+            calls.push(['partial-timer', interval])
+            return token
           }
-        }
-        providers.authStorage = {
-          storage: () => {
-            calls.push(['auth-storage'])
-            return {}
+          providers.clearTimeout = (token) => {
+            if (!partialTimers.delete(token)) {
+              clearTimeout(token)
+            }
           }
-        }
-        providers.authFactory = {
-          createAuthClient: () => {
-            calls.push(['auth-client'])
-            return {}
+          providers.realServices = [
+            'ipc/services/transcript-service',
+            'ipc/services/ai-service',
+            'ipc/services/account-service',
+            'ipc/services/browser-cookies-service',
+            'ipc/services/file-system-service',
+            'ipc/services/player-service',
+            'ipc/services/thumbnail-service'
+          ]
+          providers.extraEntries = [
+            ['realTranscript', './lib/transcript-host'],
+            ['realAi', './lib/ai-store'],
+            ['chatRunner', './lib/agent-chat-runner']
+          ]
+          providers.extraFiles = {
+            'lib/ai-store': null,
+            'lib/transcript-host': null,
+            index: 'mainEntry'
           }
-        }
-        // Preserve the real ESM SDK declarations in the CJS source fixture.
-        for (const [index, [, module]] of sdkModules.entries()) {
-          providers[`sdk${index}`] = module
-        }
-        providers.entropy = { ...nativeRequire('node:crypto'), randomUUID: () => 'fixture-uuid' }
-        providers.clock = class extends Date {
-          static now() {
-            return 1000
+          if (settingsMode) {
+            providers.extraFiles['settings.compatibility'] = null
+            providers.extraFiles['legacy/foundation-runtime'] = null
+            providers.extraEntries.push(
+              ['realSettings', './settings.compatibility'],
+              ['foundation', './legacy/foundation-runtime']
+            )
+            providers.process = {
+              ...process,
+              resourcesPath: '/fixture/resources',
+              env: {
+                PORTABLE_EXECUTABLE_DIR: '',
+                VIDBEE_PORTABLE_DIR: portable ? '/fixture/portable' : ''
+              }
+            }
+            providers.os = { ...nativeRequire('node:os'), homedir: () => '/fixture/home' }
+            providers.logger.logger = providers.logger
+            providers.electron.app.isPackaged = true
+            providers.electron.app.setPath = (key, value) => calls.push(['app-path', key, value])
+            providers.electron.app.getPreferredSystemLanguages = () => ['en-US']
+            providers.electron.app.getLocale = () => 'en-US'
+            providers.electron.app.getLocaleCountryCode = () => 'US'
           }
-        }
-        Object.assign(app, providers.electron.app)
-        providers.electron.app = app
-        providers.electron.BrowserWindow.getAllWindows = () => [
-          {
-            isDestroyed: () => false,
-            webContents: {
-              send: (channel, value) => {
-                calls.push(
-                  channel === 'transcript:partial' ? ['send', channel, value] : ['send', channel]
-                )
-                if (channel === 'ai:settings-changed') {
-                  notified()
+          providers.mainEntry = {
+            createWindow: () => {
+              throw new Error('No cold window creation')
+            }
+          }
+          providers.store.getAgentChatStore = () => ({
+            create: (downloadId, promptId) => {
+              calls.push(['chat-create', downloadId, promptId])
+              throw new Error('Fixture conversation creation reached')
+            }
+          })
+          providers.extraModules = {
+            '@better-auth/electron/client': 'authPlugin',
+            '@better-auth/electron/storage': 'authStorage',
+            'better-auth/client': 'authFactory',
+            'electron-store': 'electronStore',
+            'node:crypto': 'entropy',
+            ...(settingsMode ? { 'node:os': 'os' } : {}),
+            ...Object.fromEntries(sdkModules.map(([name], index) => [name, `sdk${index}`]))
+          }
+          providers.authPlugin = {
+            electronClient: () => {
+              calls.push(['auth-plugin'])
+              return {}
+            }
+          }
+          providers.authStorage = {
+            storage: () => {
+              calls.push(['auth-storage'])
+              return {}
+            }
+          }
+          providers.authFactory = {
+            createAuthClient: () => {
+              calls.push(['auth-client'])
+              return {}
+            }
+          }
+          // Preserve the real ESM SDK declarations in the CJS source fixture.
+          for (const [index, [, module]] of sdkModules.entries()) {
+            providers[`sdk${index}`] = module
+          }
+          providers.entropy = { ...nativeRequire('node:crypto'), randomUUID: () => 'fixture-uuid' }
+          providers.clock = class extends Date {
+            static now() {
+              return 1000
+            }
+          }
+          Object.assign(app, providers.electron.app)
+          providers.electron.app = app
+          providers.electron.BrowserWindow.getAllWindows = () => [
+            {
+              isDestroyed: () => false,
+              webContents: {
+                send: (channel, value) => {
+                  calls.push(
+                    channel === 'transcript:partial' ? ['send', channel, value] : ['send', channel]
+                  )
+                  if (channel === 'ai:settings-changed') {
+                    notified()
+                  }
                 }
               }
             }
-          }
-        ]
-        providers.electronStore = class {
-          constructor(options) {
-            calls.push(['store-open', options.name])
-            trace.push(['cold-store-open', options.name ?? 'config'])
-            this.store = {
-              ...options.defaults,
-              ...(!options.name && settingsMode !== 'fresh'
-                ? {
-                    downloadPath: portable ? '/fixture/old/media' : '/fixture/home/Downloads',
-                    launchAtLogin: true
-                  }
-                : {}),
-              prompts: migrated
-                ? [
-                    {
-                      id: '12345678-1234-1234-1234-123456789abc',
-                      title: 'Private notes',
-                      content: 'Fixture notes',
-                      isPreset: false,
-                      autoRun: false,
-                      sortOrder: 0,
-                      createdAt: 1,
-                      updatedAt: 1
+          ]
+          providers.electronStore = class {
+            constructor(options) {
+              calls.push(['store-open', options.name])
+              trace.push(['cold-store-open', options.name ?? 'config'])
+              this.store = {
+                ...options.defaults,
+                ...(!options.name && settingsMode !== 'fresh'
+                  ? {
+                      downloadPath: portable ? '/fixture/old/media' : '/fixture/home/Downloads',
+                      launchAtLogin: true
                     }
-                  ]
-                : []
+                  : {}),
+                prompts: migrated
+                  ? [
+                      {
+                        id: '12345678-1234-1234-1234-123456789abc',
+                        title: 'Private notes',
+                        content: 'Fixture notes',
+                        isPreset: false,
+                        autoRun: false,
+                        sortOrder: 0,
+                        createdAt: 1,
+                        updatedAt: 1
+                      }
+                    ]
+                  : []
+              }
+            }
+            get(key) {
+              calls.push(['store-get', key])
+              return this.store[key]
+            }
+            set(key, value) {
+              calls.push([
+                'store-set',
+                key,
+                key === 'prompts' ? value.map((row) => row.name) : value
+              ])
+              if (typeof key === 'string') {
+                this.store[key] = value
+              } else {
+                this.store = key
+              }
+            }
+            clear() {
+              calls.push(['store-clear'])
+              this.store = {}
+            }
+            onDidAnyChange(callback) {
+              calls.push(['store-watch'])
+              storeChanged = callback
             }
           }
-          get(key) {
-            calls.push(['store-get', key])
-            return this.store[key]
+          const dirs = new Set()
+          providers.fs.existsSync = (file) =>
+            file.endsWith('/transcription-worker.js') ||
+            documents.has(file) ||
+            dirs.has(file) ||
+            (Boolean(settingsMode) && settingsMode !== 'fresh' && file.endsWith('config.json'))
+          providers.fs.mkdirSync = (file) => {
+            calls.push(['mkdir', file])
+            dirs.add(file)
           }
-          set(key, value) {
-            calls.push(['store-set', key, key === 'prompts' ? value.map((row) => row.name) : value])
-            if (typeof key === 'string') {
-              this.store[key] = value
-            } else {
-              this.store = key
-            }
-          }
-          clear() {
-            calls.push(['store-clear'])
-            this.store = {}
-          }
-          onDidAnyChange(callback) {
-            calls.push(['store-watch'])
-            storeChanged = callback
-          }
-        }
-        const dirs = new Set()
-        providers.fs.existsSync = (file) =>
-          file.endsWith('/transcription-worker.js') ||
-          documents.has(file) ||
-          dirs.has(file) ||
-          (Boolean(settingsMode) && settingsMode !== 'fresh' && file.endsWith('config.json'))
-        providers.fs.mkdirSync = (file) => {
-          calls.push(['mkdir', file])
-          dirs.add(file)
-        }
-        providers.fs.lstatSync = (file) => ({
-          isSymbolicLink: () => false,
-          isFile: () => documents.has(file),
-          isDirectory: () => dirs.has(file),
-          size: Buffer.byteLength(documents.get(file) ?? '')
-        })
-        providers.fs.statSync = providers.fs.lstatSync
-        providers.fs.writeFileSync = (file, value) => {
-          calls.push(['write', file])
-          documents.set(file, value)
-        }
-        providers.fs.renameSync = (from, to) => {
-          calls.push(['rename', from, to])
-          documents.set(to, documents.get(from))
-          documents.delete(from)
-        }
-        providers.fs.readdirSync = () => []
-        providers.fs.readFileSync = (file) => {
-          if (documents.has(file)) {
-            return documents.get(file)
-          }
-          const relative = `skills/${file.split('/').slice(-2).join('/')}`
-          return revision
-            ? execFileSync('git', ['show', `${revision}:${relative}`], { encoding: 'utf8' })
-            : readFileSync(relative, 'utf8')
-        }
-        providers.fs.watch = (file, options, callback) => {
-          calls.push(['watch', file, options])
-          fileChanged = callback
-          const watcher = new EventEmitter()
-          watcher.close = () => calls.push(['watch-close'])
-          // A change arrives during import evaluation, before the installer.
-          callback()
-          return watcher
-        }
-      })
-      try {
-        if (settingsMode) {
-          const opens = f.trace.filter(([kind]) => kind === 'cold-store-open')
-          expect(opens).toEqual([
-            ['cold-store-open', 'config'],
-            ['cold-store-open', 'ai']
-          ])
-          expect(f.trace.indexOf(opens[0])).toBeLessThan(f.trace.indexOf(opens[1]))
-          expect(f.trace.indexOf(opens[1])).toBeLessThan(
-            f.trace.findIndex(
-              ([kind, channel]) => kind === 'handle' && channel !== '__ELECTRON_LOG__'
-            )
-          )
-          expect(f.realSettings.settingsManager.get('downloadPath')).toBe(
-            portable ? '/fixture/portable/media' : '/fixture/home/Downloads/VidBee'
-          )
-        }
-        expect(
-          calls.filter(([kind]) => kind === 'transcript-store' || kind === 'model-manager')
-        ).toEqual([])
-        expect(() => f.realTranscript.subscribeTranscriptBroadcasts()).toThrow(
-          'desktop task queue is not initialized'
-        )
-        const partialBurst = () => {
-          f.realTranscript.broadcastTranscriptPartials('chat-video', [{ text: 'first' }])
-          f.realTranscript.broadcastTranscriptPartials('chat-video', [{ text: 'latest' }])
-          expect(partialTimers.size).toBe(1)
-          const [token, fire] = [...partialTimers][0]
-          partialTimers.delete(token)
-          fire()
-          expect(calls.at(-1)).toEqual([
-            'send',
-            'transcript:partial',
-            {
-              downloadTaskId: 'chat-video',
-              taskId: '',
-              segments: [{ text: 'latest' }]
-            }
-          ])
-        }
-        partialBurst()
-        expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
-        expect(await f.channels.get('ai.getAgentUiTasks')({ sender: {} }, ['chat-video'])).toEqual(
-          []
-        )
-        expect(() => f.chatRunner.createAgentThread('chat-video')).toThrow('Video no longer exists')
-        await f.chatRunner.stopAllAgentRuns()
-        expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
-        expect(f.counts().routers).toBe(0)
-        expect(f.counts().databaseReads).toBe(migrated ? 1 : 0)
-        expect(calls.filter((entry) => entry[0] === 'watch')).toEqual([
-          ['watch', '/fixture/userData/skills', { recursive: true, persistent: false }]
-        ])
-        expect(f.sqlite.prepare('SELECT prompt_id, data FROM agent_threads').all()).toEqual(
-          migrated
-            ? [{ prompt_id: 'private-notes', data: JSON.stringify({ promptId: 'private-notes' }) }]
-            : []
-        )
-        const before = calls.slice()
-        await notification
-        expect(calls.at(-1)).toEqual(['send', 'ai:settings-changed'])
-        expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
-        let observed = 0
-        const unsubscribe = f.realAi.aiStore.subscribe(() => {
-          observed++
-        })
-        storeChanged()
-        expect(observed).toBe(1)
-        const changed = new Promise((resolve) => {
-          notified = resolve
-        })
-        fileChanged()
-        await changed
-        expect(observed).toBe(2)
-        unsubscribe()
-        const queue = f.queue.getDesktopTaskQueue()
-        expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
-        if (settingsMode) {
-          expect(f.queue.resolveDesktopDownloadDir()).toBe(
-            f.realSettings.settingsManager.get('downloadPath')
-          )
-          expect(f.trace.filter(([kind]) => kind === 'cold-store-open')).toHaveLength(2)
-          const caps = []
-          const setMaxPerGroup = queue.setMaxPerGroup.bind(queue)
-          queue.setMaxPerGroup = (group, limit) => {
-            caps.push([group, limit])
-            expect(f.realSettings.settingsManager.get('maxConcurrentDownloads')).toBe(3)
-            return setMaxPerGroup(group, limit)
-          }
-          f.settingsHost.updateDesktopSettings({
-            maxConcurrentDownloads: 3,
-            maxConcurrentTranscriptions: 1
+          providers.fs.lstatSync = (file) => ({
+            isSymbolicLink: () => false,
+            isFile: () => documents.has(file),
+            isDirectory: () => dirs.has(file),
+            size: Buffer.byteLength(documents.get(file) ?? '')
           })
-          expect(caps.slice(0, 2)).toEqual([
-            ['conversion', 1],
-            ['model-download', 1]
-          ])
-          expect(f.realSettings.settingsManager.get('maxConcurrentTranscriptions')).toBe(1)
-          caps.length = 0
-          f.foundation.nativeSettingsEffects([['maxConcurrentDownloads', 3]]).queue()
-          expect(caps.slice(0, 2)).toEqual([
-            ['conversion', 1],
-            ['model-download', 1]
-          ])
-          expect(f.queue.getDesktopTaskQueue()).toBe(queue)
-          expect(f.counts().routers).toBe(1)
-        }
-        expect(f.counts().databaseReads).toBe(migrated ? 3 : 2)
-        const transcriptStore = f.realTranscript.getTranscriptStore()
-        expect(f.realTranscript.getTranscriptStore()).toBe(transcriptStore)
-        expect(storeOptions.db).toBe(f.sqlite)
-        expect(f.realTranscript.getModelManager()).toBe(f.realTranscript.getModelManager())
-        expect(modelOptions.modelsDir).toBe('/fixture/userData/models/transcription')
-        expect(calls.filter(([kind]) => kind === 'transcript-store')).toHaveLength(1)
-        expect(calls.filter(([kind]) => kind === 'model-manager')).toHaveLength(1)
-        partialBurst()
-        const queueSubscribe = queue.subscribe.bind(queue)
-        let transcriptListener
-        queue.subscribe = (listener) => {
-          transcriptListener = listener
-          calls.push(['transcript-subscribe'])
-          return queueSubscribe(listener)
-        }
-        f.realTranscript.subscribeTranscriptBroadcasts()
-        expect(typeof transcriptListener).toBe('function')
-        transcriptListener({ type: 'unrelated-event' })
-        transcriptListener({ type: 'transition', taskId: 'missing' })
-        await queue.importCompleted({
-          id: 'chat-video',
-          input: { kind: 'video', url: 'file:///fixture/chat.mp4' },
-          output: { filePath: '/fixture/chat.mp4' }
+          providers.fs.statSync = providers.fs.lstatSync
+          providers.fs.writeFileSync = (file, value) => {
+            calls.push(['write', file])
+            documents.set(file, value)
+          }
+          providers.fs.renameSync = (from, to) => {
+            calls.push(['rename', from, to])
+            documents.set(to, documents.get(from))
+            documents.delete(from)
+          }
+          providers.fs.readdirSync = () => []
+          providers.fs.readFileSync = (file) => {
+            if (documents.has(file)) {
+              return documents.get(file)
+            }
+            const relative = `skills/${file.split('/').slice(-2).join('/')}`
+            return revision
+              ? execFileSync('git', ['show', `${revision}:${relative}`], { encoding: 'utf8' })
+              : readFileSync(relative, 'utf8')
+          }
+          providers.fs.watch = (file, options, callback) => {
+            calls.push(['watch', file, options])
+            fileChanged = callback
+            const watcher = new EventEmitter()
+            watcher.close = () => calls.push(['watch-close'])
+            // A change arrives during import evaluation, before the installer.
+            callback()
+            return watcher
+          }
         })
-        expect(() => f.chatRunner.createAgentThread('chat-video')).toThrow(
-          'Fixture conversation creation reached'
-        )
-        expect(calls.at(-1)).toEqual(['chat-create', 'chat-video', 'chat'])
-        expect(
-          (await f.channels.get('ai.getAgentUiTasks')({ sender: {} }, ['chat-video'])).map(
-            ({ id, status }) => [id, status]
+        try {
+          if (settingsMode) {
+            const opens = f.trace.filter(([kind]) => kind === 'cold-store-open')
+            expect(opens).toEqual([
+              ['cold-store-open', 'config'],
+              ['cold-store-open', 'ai']
+            ])
+            expect(f.trace.indexOf(opens[0])).toBeLessThan(f.trace.indexOf(opens[1]))
+            expect(f.trace.indexOf(opens[1])).toBeLessThan(
+              f.trace.findIndex(
+                ([kind, channel]) => kind === 'handle' && channel !== '__ELECTRON_LOG__'
+              )
+            )
+            expect(f.realSettings.settingsManager.get('downloadPath')).toBe(
+              portable ? '/fixture/portable/media' : '/fixture/home/Downloads/VidBee'
+            )
+          }
+          expect(
+            calls.filter(([kind]) => kind === 'transcript-store' || kind === 'model-manager')
+          ).toEqual([])
+          expect(() => f.realTranscript.subscribeTranscriptBroadcasts()).toThrow(
+            'desktop task queue is not initialized'
           )
-        ).toEqual([['chat-video', 'completed']])
-        expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
-        if (!revision) {
-          expect(f.registry.downloadsActivation.queue.getDesktopTaskQueue()).toBe(queue)
-          expect(f.counts().legacyQueues).toBe(0)
+          const partialBurst = () => {
+            f.realTranscript.broadcastTranscriptPartials('chat-video', [{ text: 'first' }])
+            f.realTranscript.broadcastTranscriptPartials('chat-video', [{ text: 'latest' }])
+            expect(partialTimers.size).toBe(1)
+            const [token, fire] = [...partialTimers][0]
+            partialTimers.delete(token)
+            fire()
+            expect(calls.at(-1)).toEqual([
+              'send',
+              'transcript:partial',
+              {
+                downloadTaskId: 'chat-video',
+                taskId: '',
+                segments: [{ text: 'latest' }]
+              }
+            ])
+          }
+          partialBurst()
+          expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
+          expect(
+            await f.channels.get('ai.getAgentUiTasks')({ sender: {} }, ['chat-video'])
+          ).toEqual([])
+          expect(() => f.chatRunner.createAgentThread('chat-video')).toThrow(
+            'Video no longer exists'
+          )
+          await f.chatRunner.stopAllAgentRuns()
+          expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
+          expect(f.counts().routers).toBe(0)
+          expect(f.counts().databaseReads).toBe(migrated ? 1 : 0)
+          expect(calls.filter((entry) => entry[0] === 'watch')).toEqual([
+            ['watch', '/fixture/userData/skills', { recursive: true, persistent: false }]
+          ])
+          expect(f.sqlite.prepare('SELECT prompt_id, data FROM agent_threads').all()).toEqual(
+            migrated
+              ? [
+                  {
+                    prompt_id: 'private-notes',
+                    data: JSON.stringify({ promptId: 'private-notes' })
+                  }
+                ]
+              : []
+          )
+          const before = calls.slice()
+          await notification
+          expect(calls.at(-1)).toEqual(['send', 'ai:settings-changed'])
+          expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
+          let observed = 0
+          const unsubscribe = f.realAi.aiStore.subscribe(() => {
+            observed++
+          })
+          storeChanged()
+          expect(observed).toBe(1)
+          const changed = new Promise((resolve) => {
+            notified = resolve
+          })
+          fileChanged()
+          await changed
+          expect(observed).toBe(2)
+          unsubscribe()
+          const queue = f.queue.getDesktopTaskQueue()
+          expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
+          if (settingsMode) {
+            expect(f.queue.resolveDesktopDownloadDir()).toBe(
+              f.realSettings.settingsManager.get('downloadPath')
+            )
+            expect(f.trace.filter(([kind]) => kind === 'cold-store-open')).toHaveLength(2)
+            const caps = []
+            const setMaxPerGroup = queue.setMaxPerGroup.bind(queue)
+            queue.setMaxPerGroup = (group, limit) => {
+              caps.push([group, limit])
+              expect(f.realSettings.settingsManager.get('maxConcurrentDownloads')).toBe(3)
+              return setMaxPerGroup(group, limit)
+            }
+            f.settingsHost.updateDesktopSettings({
+              maxConcurrentDownloads: 3,
+              maxConcurrentTranscriptions: 1
+            })
+            expect(caps.slice(0, 2)).toEqual([
+              ['conversion', 1],
+              ['model-download', 1]
+            ])
+            expect(f.realSettings.settingsManager.get('maxConcurrentTranscriptions')).toBe(1)
+            caps.length = 0
+            f.foundation.nativeSettingsEffects([['maxConcurrentDownloads', 3]]).queue()
+            expect(caps.slice(0, 2)).toEqual([
+              ['conversion', 1],
+              ['model-download', 1]
+            ])
+            expect(f.queue.getDesktopTaskQueue()).toBe(queue)
+            expect(f.counts().routers).toBe(1)
+          }
+          expect(f.counts().databaseReads).toBe(migrated ? 3 : 2)
+          const transcriptStore = f.realTranscript.getTranscriptStore()
+          expect(f.realTranscript.getTranscriptStore()).toBe(transcriptStore)
+          expect(storeOptions.db).toBe(f.sqlite)
+          expect(f.realTranscript.getModelManager()).toBe(f.realTranscript.getModelManager())
+          expect(modelOptions.modelsDir).toBe('/fixture/userData/models/transcription')
+          expect(calls.filter(([kind]) => kind === 'transcript-store')).toHaveLength(1)
+          expect(calls.filter(([kind]) => kind === 'model-manager')).toHaveLength(1)
+          partialBurst()
+          const queueSubscribe = queue.subscribe.bind(queue)
+          let transcriptListener
+          queue.subscribe = (listener) => {
+            transcriptListener = listener
+            calls.push(['transcript-subscribe'])
+            return queueSubscribe(listener)
+          }
+          f.realTranscript.subscribeTranscriptBroadcasts()
+          expect(typeof transcriptListener).toBe('function')
+          transcriptListener({ type: 'unrelated-event' })
+          transcriptListener({ type: 'transition', taskId: 'missing' })
+          await queue.importCompleted({
+            id: 'chat-video',
+            input: { kind: 'video', url: 'file:///fixture/chat.mp4' },
+            output: { filePath: '/fixture/chat.mp4' }
+          })
+          expect(() => f.chatRunner.createAgentThread('chat-video')).toThrow(
+            'Fixture conversation creation reached'
+          )
+          expect(calls.at(-1)).toEqual(['chat-create', 'chat-video', 'chat'])
+          expect(
+            (await f.channels.get('ai.getAgentUiTasks')({ sender: {} }, ['chat-video'])).map(
+              ({ id, status }) => [id, status]
+            )
+          ).toEqual([['chat-video', 'completed']])
+          expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
+          if (!revision) {
+            expect(f.registry.downloadsActivation.queue.getDesktopTaskQueue()).toBe(queue)
+            expect(f.counts().legacyQueues).toBe(0)
+          }
+          app.emit('will-quit')
+          expect(calls.at(-1)).toEqual(['watch-close'])
+          await f.queue.stopDesktopTaskQueue()
+          transcriptListener({ type: 'transition', taskId: 'missing' })
+          expect(f.realTranscript.getTranscriptStore()).toBe(transcriptStore)
+          expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
+          expect(partialTimers.size).toBe(0)
+          return { before, calls, documents: [...documents] }
+        } finally {
+          app.emit('will-quit')
+          await f.close()
+          await f.foundation?.foundationRuntime.dispose()
         }
-        app.emit('will-quit')
-        expect(calls.at(-1)).toEqual(['watch-close'])
-        await f.queue.stopDesktopTaskQueue()
-        transcriptListener({ type: 'transition', taskId: 'missing' })
-        expect(f.realTranscript.getTranscriptStore()).toBe(transcriptStore)
-        expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
-        expect(partialTimers.size).toBe(0)
-        return { before, calls, documents: [...documents] }
-      } finally {
-        app.emit('will-quit')
-        await f.close()
-        await f.foundation?.foundationRuntime.dispose()
       }
-    }
-    expect(await run()).toEqual(await run('7d3ca56e'))
-  })
+      expect(await run()).toEqual(await run('7d3ca56e'))
+      // Five alternating runs on 69cee14b/current measured fresh 2.62–4.45s
+      // and portable 2.18–3.22s (fix-round timing-before-final/timing.json); 10s allows load margin.
+    },
+    emittedChunks ? 10_000 : undefined
+  )
 }
 
 for (const mode of ['fresh', 'existing', 'portable-moved']) {
@@ -5862,12 +5986,14 @@ for (const mode of ['fresh', 'existing', 'portable-moved']) {
 test('activated cold transcript cycle keeps store and model lazy and one partial coalescer before and after publication', async () => {
   const run = async (revision) => {
     const calls = []
+    const selected = []
     const timers = new Map()
     let timerId = 0
     let storeOptions
     let modelOptions
     const f = await graph(revision, true, (providers) => {
       providers.resolveModuleMeta = true
+      providers.observeCoalescer = (options) => selected.push(options)
       providers.fs.existsSync = (file) => file.endsWith('/transcription-worker.js')
       providers.extraEntries = [['realTranscript', './lib/transcript-host']]
       providers.extraFiles = {
@@ -5916,6 +6042,7 @@ test('activated cold transcript cycle keeps store and model lazy and one partial
     })
     try {
       expect(calls).toEqual([])
+      expect(selected).toHaveLength(revision ? 0 : 1)
       expect(f.counts()).toEqual({ databaseReads: 0, routers: 0, legacyQueues: 0 })
       expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
       expect(() => f.realTranscript.subscribeTranscriptBroadcasts()).toThrow(
@@ -5969,6 +6096,7 @@ test('activated cold transcript cycle keeps store and model lazy and one partial
         ['timer', 250]
       ])
       expect(f.counts().routers).toBe(1)
+      expect(selected).toHaveLength(revision ? 0 : 1)
       return calls
     } finally {
       await f.close()
@@ -6309,6 +6437,7 @@ test('activated cold media and cookie graph retains lazy player, capture, cache 
     const f = await graph(revision, true, (providers) => {
       providers.realServices = [
         'ipc/services/browser-cookies-service',
+        'ipc/services/file-system-service',
         'ipc/services/player-service',
         'ipc/services/thumbnail-service'
       ]
@@ -6356,7 +6485,7 @@ test('activated cold media and cookie graph retains lazy player, capture, cache 
       expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
       expect(f.counts()).toEqual({ databaseReads: 0, routers: 0, legacyQueues: 0 })
       const eager = calls.slice()
-      expect(eager).toEqual([])
+      expect(eager).toEqual([['path', 'appData']])
       expect(await f.channels.get('thumbnail.getThumbnailPath')({ sender: {} }, null)).toBeNull()
       expect(await f.channels.get('thumbnail.getLocalPoster')({ sender: {} }, null)).toBeNull()
       const connection = await f.channels.get('browserCookies.getExtensionConnection')({
@@ -6430,6 +6559,8 @@ test('compiled ipc reevaluation retains every installed owner and replaces regis
     try {
       const owners = f.registry?.downloadsActivation
       const registryIdentity = f.registry?.downloadsRegistryIdentity
+      const mediaOwners = f.mediaRegistry?.mediaActivation
+      const mediaIdentity = f.mediaRegistry?.mediaRegistryIdentity
       const families = owners && Object.values(owners)
       const names = [...f.channels.keys()]
       const previous = new Map(f.channels)
@@ -6464,6 +6595,18 @@ test('compiled ipc reevaluation retains every installed owner and replaces regis
       }
       expect(f.counts()).toEqual({ databaseReads: 1, routers: 1, legacyQueues: revision ? 1 : 0 })
       if (!revision) {
+        expect(f.mediaRegistry.mediaRegistryIdentity).toBe(mediaIdentity)
+        expect(f.mediaRegistry.mediaActivation).toBe(mediaOwners)
+        expect(
+          f.trace.filter(
+            ([kind, message]) => kind === 'warn' && String(message).startsWith('Media ')
+          )
+        ).toEqual(
+          ['files', 'thumbnail', 'player', 'cookies'].map((family) => [
+            'warn',
+            `Media ${family} activation already installed; retaining the first owner`
+          ])
+        )
         expect(f.registry.downloadsRegistryIdentity).toBe(registryIdentity)
         expect(f.registry.downloadsActivation).toBe(owners)
         expect(Object.values(owners)).toEqual(families)
@@ -6472,7 +6615,9 @@ test('compiled ipc reevaluation retains every installed owner and replaces regis
         }
         const warnings = f.trace.filter(
           ([kind, message]) =>
-            kind === 'warn' && String(message).includes('activation already installed')
+            kind === 'warn' &&
+            String(message).startsWith('Downloads ') &&
+            String(message).includes('activation already installed')
         )
         expect(warnings).toHaveLength(5)
       }
@@ -6763,3 +6908,2755 @@ test('activated HistorySupplier RPC reads nonzero legacy-channel state through t
   }
   expect(await run()).toEqual(await run('7d3ca56e'))
 })
+
+// Exercise the complete b installer below the actual IPC bootstrap. Only raw
+// providers are replaced; the decorated services, binders and PDF override run.
+for (const mode of ['success', 'cancel', 'throw', 'reject', 'thenable', 'deferred']) {
+  test(`activated combined media bootstrap preserves raw calls and PDF override on ${mode}`, async () => {
+    const failure = { operation: 'media-host-failure' }
+    const pdfOptions = { markdown: '# Media', defaultFileName: 'media.pdf', title: 'Media' }
+    const source = { filePath: '/fixture/movie.mp4' }
+    const event = { sender: {} }
+    const input = { event, sender: event.sender }
+    const run = async (revision) => {
+      const calls = []
+      const witnesses = { files: 0, thumbnail: 0, player: 0, cookies: 0 }
+      const providerResult = { url: 'fixture://movie', path: '/fixture/movie.mp4' }
+      const outcome = (stage, value) => {
+        calls.push(['provider', stage])
+        if (mode === 'throw') {
+          throw failure
+        }
+        if (mode === 'reject') {
+          return Promise.reject(failure)
+        }
+        if (mode === 'thenable') {
+          return Object.defineProperty(
+            {
+              catch() {
+                calls.push(['catch', stage])
+                return this
+              }
+            },
+            'then',
+            {
+              value: (resolve) => {
+                calls.push(['then', stage])
+                resolve(value)
+              }
+            }
+          )
+        }
+        if (mode === 'deferred') {
+          return new Promise((resolve) =>
+            queueMicrotask(() => {
+              calls.push(['release', stage])
+              resolve(value)
+            })
+          )
+        }
+        return Promise.resolve(value)
+      }
+      const f = await graph(revision, true, (providers) => {
+        providers.observeMediaInstallation = (record) => {
+          for (const family of Object.keys(witnesses)) {
+            const selected = record[family]
+            record[family] = new Proxy(selected, {
+              get(target, key, receiver) {
+                const value = Reflect.get(target, key, receiver)
+                if (typeof value !== 'function') {
+                  return value
+                }
+                return function (...args) {
+                  witnesses[family]++
+                  return Reflect.apply(value, this, args)
+                }
+              }
+            })
+          }
+        }
+        providers.logger.scopedLoggers.system = providers.logger.scopedLoggers.engine
+        providers.realServices = [
+          'ipc/services/file-system-service',
+          'ipc/services/browser-cookies-service',
+          'ipc/services/player-service',
+          'ipc/services/thumbnail-service'
+        ]
+        providers.extraFiles = {
+          'lib/thumbnail-cache': 'thumbnailCache',
+          'lib/local-poster': 'posterCache',
+          'lib/player-host': 'playerHost',
+          'lib/share-capture-window': 'shareCapture',
+          'lib/share-image-split': 'splitImages',
+          portable: 'portable'
+        }
+        providers.extraModules = { 'node:fs/promises': 'asyncFiles', 'node:os': 'os' }
+        providers.os = { ...nativeRequire('node:os'), homedir: () => '/fixture/home' }
+        providers.portable = { isPortableMode: false, getPortableDownloadsPath: () => '' }
+        providers.asyncFiles = {
+          stat(...args) {
+            calls.push(['stat', this === providers.asyncFiles, ...args])
+            return outcome('stat', { isFile: () => true })
+          },
+          writeFile(...args) {
+            calls.push(['write', this === providers.asyncFiles, ...args])
+            return outcome('write', undefined)
+          },
+          access(...args) {
+            calls.push(['access', this === providers.asyncFiles, ...args])
+            return outcome('access', undefined)
+          }
+        }
+        providers.thumbnailCache = {
+          thumbnailCache: {
+            getThumbnailUrl(...args) {
+              calls.push(['thumbnail', this === providers.thumbnailCache.thumbnailCache, ...args])
+              return outcome('thumbnail', 'fixture://thumbnail')
+            }
+          }
+        }
+        providers.posterCache = {
+          localPosterCache: {
+            getPosterUrl(...args) {
+              calls.push(['poster', this === providers.posterCache.localPosterCache, ...args])
+              return outcome('poster', 'fixture://poster')
+            }
+          }
+        }
+        const player = {
+          attach(...args) {
+            calls.push(['attach', this === player, ...args])
+            return outcome('attach', providerResult)
+          },
+          detach(...args) {
+            calls.push(['detach', this === player, ...args])
+            return outcome('detach', undefined)
+          }
+        }
+        providers.playerHost = {
+          getPlayerHost: () => {
+            calls.push(['player'])
+            return player
+          }
+        }
+        providers.icon.setAppIconMenuState = (...args) => calls.push(['menu', ...args])
+        providers.shareCapture = {
+          captureShareCardPages: () => {
+            throw failure
+          }
+        }
+        providers.splitImages = {
+          saveSplitShareImageFiles: () => {
+            throw failure
+          }
+        }
+        providers.electron.BrowserWindow.getFocusedWindow = () => {
+          calls.push(['focused'])
+          return null
+        }
+        providers.electron.dialog = {
+          showSaveDialog(...args) {
+            calls.push(['dialog', this === providers.electron.dialog, ...args])
+            return outcome(
+              'dialog',
+              mode === 'cancel'
+                ? { canceled: true }
+                : { canceled: false, filePath: '/fixture/media.pdf' }
+            )
+          }
+        }
+        providers.markdown.writeMarkdownPdf = function (...args) {
+          calls.push(['pdf-receiver-undefined', this === undefined])
+          calls.push(['pdf', ...args])
+          expect(args[1]).toBe(pdfOptions)
+          return outcome('pdf', undefined)
+        }
+        providers.cookies.getExtensionCookieConnection = () => {
+          calls.push(['connection'])
+          return providerResult
+        }
+        providers.cookies.setExtensionCookieSourceOrder = (...args) => {
+          calls.push(['order', ...args])
+          return providerResult
+        }
+        providers.cookies.removeExtensionCookieSource = (...args) => {
+          calls.push(['remove-source', ...args])
+          return providerResult
+        }
+        providers.cookies.extensionCookieHealth = () => {
+          calls.push(['health'])
+          return null
+        }
+      })
+      const observe = async (name, invoke) => {
+        calls.push(['invoke', name])
+        let settled = false
+        const tick = () => {
+          if (!settled) {
+            calls.push(['turn'])
+            queueMicrotask(tick)
+          }
+        }
+        queueMicrotask(tick)
+        try {
+          const returned = invoke()
+          calls.push(['returned', returned instanceof Promise])
+          const value = await returned
+          calls.push(['fulfilled', value])
+          return value
+        } catch (error) {
+          expect(error).toBe(failure)
+          calls.push(['rejected', error])
+        } finally {
+          settled = true
+        }
+      }
+      try {
+        if (!revision) {
+          const record = f.mediaRegistry.mediaActivation
+          expect(record).toBeDefined()
+          expect(f.mediaInstaller.installMediaActivation()).toBe(record)
+        }
+        expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
+        calls.length = 0
+        const metadata = []
+        for (const [family, method] of [
+          ['fs', 'saveMarkdownPdf'],
+          ['browserCookies', 'getExtensionConnection'],
+          ['player', 'attach'],
+          ['thumbnail', 'getThumbnailPath']
+        ]) {
+          const descriptor = Object.getOwnPropertyDescriptor(
+            Object.getPrototypeOf(f.ipc.services[family]),
+            method
+          )
+          metadata.push([
+            family,
+            method,
+            descriptor.value.name,
+            descriptor.value.length,
+            descriptor.enumerable,
+            descriptor.configurable,
+            descriptor.writable
+          ])
+        }
+        await observe('direct-pdf', () => f.ipc.services.fs.saveMarkdownPdf(input, pdfOptions))
+        await observe('registered-pdf', () =>
+          f.channels.get('fs.saveMarkdownPdf')(event, pdfOptions)
+        )
+        await observe('registered-file', () =>
+          f.channels.get('fs.fileExists')(event, '/fixture/movie.mp4')
+        )
+        await observe('thumbnail', () =>
+          f.channels.get('thumbnail.getThumbnailPath')(event, 'cover')
+        )
+        await observe('poster', () => f.channels.get('thumbnail.getLocalPoster')(event, source))
+        const attached = await observe('attach', () =>
+          f.channels.get('player.attach')(event, source)
+        )
+        if (attached !== undefined) {
+          expect(attached).toBe(providerResult)
+        }
+        await observe('detach', () => f.channels.get('player.detach')(event))
+        await observe('menu', () => f.channels.get('player.syncIconMenu')(event, source))
+        const directConnection = await observe('direct-connection', () =>
+          f.ipc.services.browserCookies.getExtensionConnection(input)
+        )
+        expect(directConnection).toBe(providerResult)
+        const connection = await observe('connection', () =>
+          f.channels.get('browserCookies.getExtensionConnection')(event)
+        )
+        expect(connection).toBe(providerResult)
+        await observe('order', () =>
+          f.channels.get('browserCookies.setExtensionSourceOrder')(event, ['one'])
+        )
+        await observe('remove', () =>
+          f.channels.get('browserCookies.removeExtensionSource')(event, 'one')
+        )
+        if (!revision) {
+          for (const family of Object.keys(witnesses)) {
+            expect(witnesses[family], family).toBeGreaterThan(0)
+          }
+        }
+        expect(f.counts()).toEqual({ databaseReads: 0, routers: 0, legacyQueues: 0 })
+        return { calls, metadata }
+      } finally {
+        await f.close()
+      }
+    }
+    const traced = async (revision, action = () => run(revision)) => {
+      const names = []
+      const execution = new AsyncLocalStorage()
+      const originalSpan = Tracer.nativeTracer.span
+      Tracer.nativeTracer.span = function (options) {
+        if (execution.getStore() === names) {
+          names.push(options.name)
+        }
+        return originalSpan.call(this, options)
+      }
+      try {
+        return await execution.run(names, async () => ({ result: await action(), names }))
+      } finally {
+        Tracer.nativeTracer.span = originalSpan
+      }
+    }
+    const actual = await traced()
+    expect(actual.result).toEqual((await traced('f28d553c')).result)
+    const integration = await traced('69cee14b')
+    for (const name of actual.names) {
+      expect(integration.names).toContain(name)
+    }
+    if (mode === 'success') {
+      const control = await traced(undefined, () =>
+        Effect.runPromise(Effect.void.pipe(Effect.withSpan('I3b.media.control')))
+      )
+      expect(control.names).toEqual(['I3b.media.control'])
+      expect(integration.names).not.toContain(control.names[0])
+    }
+  })
+}
+
+test('activated full main entry owns two process coalescers across window replacement and recipient failure', async () => {
+  const sendError = new Error('fixture send failure')
+  const run = async (revision) => {
+    const calls = []
+    const selected = []
+    const windows = []
+    const engine = new EventEmitter()
+    const timers = new Map()
+    let timerId = 0
+    let healthy = true
+    let sendFailure = false
+    let ready
+    const f = await graph(revision, true, (providers) => {
+      providers.resolveModuleMeta = true
+      providers.observeCoalescer = (options) => selected.push(options)
+      providers.extraEntries = [['mainApplication', './index']]
+      providers.extraModules = {
+        '@shared/constants': 'constants',
+        '@electron-toolkit/utils': 'toolkit',
+        '../../build/icon.png?asset': 'asset'
+      }
+      providers.constants = { APP_PROTOCOL: 'vidbee', APP_PROTOCOL_SCHEME: 'vidbee://' }
+      providers.toolkit = {}
+      providers.asset = 'fixture-icon'
+      providers.extraFiles = {
+        'config/logger-config': 'loggerConfig',
+        'legacy/foundation-boot': 'mainFoundation',
+        'legacy/foundation-windows': 'mainWindows',
+        'lib/agent-artifacts': 'artifacts',
+        'lib/app-quit': 'quit',
+        'lib/auth-client': 'auth',
+        'lib/DesktopDeepLinkFanout': 'deepLink',
+        'lib/download-facade': 'engine',
+        'lib/player-host': 'mainPlayer',
+        'lib/privileged-schemes': 'schemes',
+        'lib/quit-confirmation-host': 'confirmation',
+        'lib/renderer-console-log': 'consoleGate',
+        'lib/share-capture-window': 'captureWindow',
+        'lib/startup-dependencies': 'startup',
+        'lib/window-state': 'windowState',
+        'local-api': 'localApi',
+        'logging/ElectronLog.driver': 'mainLog',
+        settings: 'emptySettings',
+        tray: 'mainTray'
+      }
+      providers.loggerConfig = { configureLogger: () => calls.push(['configure-logger']) }
+      providers.mainFoundation = {}
+      providers.mainWindows = {
+        registerFoundationWindow: (_contents, role) => calls.push(['window-role', role])
+      }
+      providers.artifacts = {}
+      providers.quit = { isAppQuitting: () => false }
+      providers.auth = { setupDesktopAuth: () => calls.push(['auth']) }
+      providers.deepLink = {}
+      providers.engine = { downloadEngine: engine }
+      providers.mainPlayer = {}
+      providers.schemes = {
+        TRUSTWORTHY_CUSTOM_ORIGINS: [],
+        installPrivilegedSchemeCollector: () => () => calls.push(['flush-schemes'])
+      }
+      providers.confirmation = {}
+      providers.consoleGate = { createRendererConsoleLogGate: () => ({ flush() {}, handle() {} }) }
+      providers.captureWindow = { destroyShareCaptureWindow: () => calls.push(['destroy-capture']) }
+      providers.startup = {}
+      providers.windowState = {
+        getMainWindowState: () => ({ width: 800, height: 600 }),
+        rememberMainWindowState() {}
+      }
+      providers.localApi = {}
+      providers.emptySettings = {}
+      providers.mainTray = {}
+      providers.mainLog = {
+        electronLog: {
+          initialize: () => calls.push(['log-initialize']),
+          warn: (...args) => calls.push(['warn', ...args])
+        }
+      }
+      providers.subscriptions.getDesktopSubscriptions = () => new EventEmitter()
+      providers.process = {
+        argv: [],
+        platform: 'linux',
+        env: {},
+        on: (event) => calls.push(['process-listener', event])
+      }
+      providers.electron.app = {
+        ...providers.electron.app,
+        setPath: (...args) => calls.push(['set-path', ...args]),
+        setName: (...args) => calls.push(['set-name', ...args]),
+        isPackaged: true,
+        commandLine: { appendSwitch: (...args) => calls.push(['switch', ...args]) },
+        requestSingleInstanceLock: () => true,
+        on: (event) => calls.push(['app-listener', event]),
+        whenReady: () => {
+          ready = true
+          return new Promise(() => {})
+        }
+      }
+      providers.electron.ipcMain.on = (event) => calls.push(['ipc-listener', event])
+      providers.electron.protocol = {
+        registerSchemesAsPrivileged: (schemes) => calls.push(['schemes', schemes])
+      }
+      providers.electron.BrowserWindow = class extends EventEmitter {
+        constructor(options) {
+          super()
+          calls.push(['window', options])
+          windows.push(this)
+          this.webContents = new EventEmitter()
+          this.webContents.isDestroyed = () => !healthy
+          this.webContents.isCrashed = () => false
+          this.webContents.setWindowOpenHandler = () => {}
+          this.webContents.send = (...args) => {
+            calls.push(['send', windows.indexOf(this), ...args])
+            if (sendFailure) {
+              throw sendError
+            }
+          }
+        }
+        isDestroyed() {
+          return false
+        }
+        loadURL(url) {
+          calls.push(['load', url])
+          return Promise.resolve()
+        }
+      }
+      providers.setTimeout = (callback, interval) => {
+        const id = ++timerId
+        calls.push(['timer', id, interval])
+        timers.set(id, { callback, interval })
+        return id
+      }
+      providers.clearTimeout = (id) => {
+        calls.push(['clear-timer', id])
+        timers.delete(id)
+      }
+    })
+    try {
+      expect(ready).toBe(true)
+      expect(selected).toHaveLength(revision ? 0 : 2)
+      expect(timers.size).toBe(0)
+      f.mainApplication.createWindow()
+      const burst = () => {
+        engine.emit('download-progress', 'movie', { percent: 0.1 })
+        engine.emit('download-log', 'movie', 'first')
+        engine.emit('download-progress', 'movie', { percent: 0.2 })
+        engine.emit('download-log', 'movie', 'second')
+      }
+      burst()
+      expect(timers.size).toBe(2)
+      engine.emit('download-completed', 'movie')
+      expect(timers.size).toBe(0)
+      burst()
+      engine.emit('download-queued', { id: 'movie' })
+      expect(timers.size).toBe(0)
+      healthy = false
+      burst()
+      for (const [id, timer] of timers) {
+        timers.delete(id)
+        timer.callback()
+      }
+      expect(timers.size).toBe(0)
+      healthy = true
+      sendFailure = true
+      burst()
+      engine.emit('download-cancelled', 'movie')
+      expect(timers.size).toBe(0)
+      sendFailure = false
+      // Preserve base's repeated listener behavior while retaining the two module owners.
+      f.mainApplication.createWindow()
+      expect(windows).toHaveLength(2)
+      expect(selected).toHaveLength(revision ? 0 : 2)
+      expect(engine.listenerCount('download-progress')).toBe(2)
+      burst()
+      expect(timers.size).toBe(2)
+      for (const [id, timer] of timers) {
+        timers.delete(id)
+        timer.callback()
+      }
+      engine.emit('download-error', 'movie', new Error('fixture failure'))
+      expect(timers.size).toBe(0)
+      return calls
+    } finally {
+      await f.close()
+    }
+  }
+  expect(await run()).toEqual(await run('f28d553c'))
+})
+
+// Observe the same executable lifecycle boundaries in the git-loaded and current
+// graphs. The observers retain every original body and invoke no replacement owner.
+const configureInstalledLifecycle = (input, state) => {
+  if (state.revision === 'f28d553c') {
+    input.extraEntries = input.extraEntries.filter(
+      ([name]) => !['deeplink', 'streamEngine'].includes(name)
+    )
+  }
+  input.extraEntries.push(['telemetry', './lib/telemetry-disposal'])
+  // This unchanged error module is shared so nominal tagged Error prototypes
+  // remain comparable across independently bundled application graphs.
+  input.extraFiles['../renderer/src/transport/DocumentDelivery.errors'] = 'deliveryErrors'
+  input.deliveryErrors = nativeRequire('../src/renderer/src/transport/DocumentDelivery.errors.ts')
+  input.observeLifecycleSource = (file, source) => {
+    if (file === resolve(root, 'legacy/foundation-runtime.ts')) {
+      return source.replace(
+        '  legacyNativeOpen = false',
+        '  require("fixture").lifecycleStage("close-native");\n  legacyNativeOpen = false'
+      )
+    }
+    return source
+  }
+  input.lifecycleStage = state.stage
+  const stop = (name) => () => {
+    state.stage(name)
+    if (state.scenario === `${name}-throw`) {
+      throw state.original
+    }
+    return state.scenario === `${name}-reject` ? Promise.reject(state.original) : Promise.resolve()
+  }
+  input.agentStop.stopAllAgentRuns = stop('agents')
+  input.promptStop.stopAllPromptRuns = stop('prompts')
+  input.quitAllow.allowAppQuit = () => state.stage('allow')
+  input.logger.warn = (...args) => state.trace.push(['warn', ...args])
+  const ipc = input.electron.ipcMain
+  const register = ipc.handle
+  const remove = ipc.removeHandler
+  let connected = false
+  ipc.handle = (channel, callback) => {
+    register(channel, callback)
+    if (channel === 'vidbee:rpc:connect:v1') {
+      connected = true
+    }
+  }
+  ipc.removeHandler = (channel) => {
+    remove(channel)
+    if (channel === 'vidbee:rpc:connect:v1' && connected) {
+      connected = false
+      state.stage('interrupt')
+      if (state.scenario === 'interrupt-cleanup-throw') {
+        throw state.original
+      }
+    }
+  }
+  input.setTimeout = (callback, ms, ...args) => {
+    if (ms !== 2000) {
+      return setTimeout(callback, ms, ...args)
+    }
+    state.trace.push(['timer', ms])
+    state.deadline = callback
+    return 'joined-telemetry-timer'
+  }
+  input.clearTimeout = (id) => {
+    if (id === 'joined-telemetry-timer') {
+      state.trace.push(['clear-timer', id])
+    } else {
+      clearTimeout(id)
+    }
+  }
+}
+
+const observeInstalledLifecycle = async (f, state, api) => {
+  const {
+    Deferred,
+    Exit,
+    Fiber,
+    channels,
+    DesktopRpcs,
+    DesktopRpcConnection,
+    makeRetentionLedger,
+    receivers,
+    events,
+    windows,
+    appHost,
+    operations
+  } = api
+  const { scenario, original, trace, stage } = state
+  const runtime = f.foundation.foundationRuntime
+  state.quit = f.quit
+  const settle = (promise) =>
+    promise.then(
+      (value) => ({ value }),
+      (error) => ({ error })
+    )
+  const snapshot = (name) =>
+    trace.push([
+      name,
+      f.quit.isAppQuitting(),
+      f.quit.isAppQuitPrepared(),
+      f.foundation.foundationAdmission.stats()
+    ])
+  const dispose = runtime.dispose.bind(runtime)
+  runtime.dispose = () => {
+    stage('dispose')
+    if (scenario === 'dispose-throw') {
+      throw original
+    }
+    if (scenario === 'dispose-reject') {
+      return Promise.reject(original)
+    }
+    return dispose()
+  }
+  const closeAdmission = operations.closeAdmission
+  operations.closeAdmission = Effect.sync(() => {
+    stage('close-admission')
+    if (scenario === 'close-admission-throw') {
+      throw original
+    }
+  }).pipe(Effect.andThen(closeAdmission))
+  const drain = operations.drain
+  operations.drain = Effect.sync(() => {
+    stage('drain')
+    if (scenario === 'drain-throw') {
+      throw original
+    }
+  }).pipe(Effect.andThen(drain))
+  f.queue.getDesktopInstagramProfileInspector().stop = () => {
+    stage('profiles')
+    if (scenario === 'profiles-throw') {
+      throw original
+    }
+    return scenario === 'profiles-reject' ? Promise.reject(original) : Promise.resolve()
+  }
+  const work = Deferred.makeUnsafe()
+  const native = Deferred.makeUnsafe()
+  const boxStarted = Deferred.makeUnsafe()
+  const box = Promise.withResolvers()
+  let handle
+  let nativeCall
+  let inner
+  let preparation
+  let nativeResult
+  let wireFiber
+  let started = false
+  const begin = () => {
+    f.boot.startFoundationTransport()
+    f.boot.startFoundationTransport()
+    started = true
+  }
+  if (scenario === 'failed-start' || scenario === 'failed-start-no-retry') {
+    const ipc = api.joinedProviders.electron.ipcMain
+    const register = ipc.handle
+    let fail = true
+    ipc.handle = (channel, callback) => {
+      if (channel === channels.connect && fail) {
+        fail = false
+        stage('startup-failure')
+        throw original
+      }
+      return register(channel, callback)
+    }
+    expect(() => f.boot.startFoundationTransport()).toThrow(
+      'Foundation transport failed to initialize'
+    )
+    expect(f.channels.has(channels.connect)).toBe(false)
+    if (scenario === 'failed-start') {
+      stage('startup-retry')
+      begin()
+    }
+  } else if (scenario !== 'no-server') {
+    begin()
+  }
+  try {
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.fnUntraced(function* () {
+          if (started) {
+            const sender = windows[0].webContents
+            const event = { sender, senderFrame: sender.mainFrame }
+            const { session } = f.channels.get(channels.connect)(event)
+            const ledger = makeRetentionLedger()
+            ledger.connect(session, String(sender.id))
+            const protocol = yield* protocolClient().pipe(
+              Effect.provideService(DesktopRpcConnection, {
+                session,
+                retention: ledger.document(session),
+                listen: (receive) => Effect.sync(() => receivers.set(sender.id, receive)),
+                send: (packet) => Effect.sync(() => events.emit(channels.message, event, packet))
+              })
+            )
+            const client = yield* protocol.makeClient(DesktopRpcs)
+            const version = yield* client['App.GetVersion']()
+            expect(version.exit).toEqual({ _tag: 'Success', value: '1.0.0' })
+            trace.push(['serialized-version', version.exit])
+            appHost.messageBox = () => {
+              stage('serialized-native-start')
+              Deferred.doneUnsafe(boxStarted, Exit.void)
+              return box.promise
+            }
+            wireFiber = yield* Effect.forkChild(
+              client['App.ShowMessageBox']({ options: { message: 'pending quit' } })
+            )
+            yield* Deferred.await(boxStarted)
+          } else {
+            f.foundation.foundationAdmission.connectNow('81', '81')
+          }
+          handle = yield* Effect.promise(() =>
+            runtime.runPromise(
+              operations.accept({
+                originAccount: '81',
+                reserveBytes: 32,
+                run: (accepted) =>
+                  Effect.fnUntraced(function* () {
+                    yield* accepted.registerCleanup(
+                      Effect.sync(() => {
+                        stage('operation-cleanup')
+                        if (scenario === 'operation-cleanup-throw') {
+                          throw original
+                        }
+                      })
+                    )
+                    stage('operation-start')
+                    yield* Deferred.await(work)
+                    yield* accepted.complete(Exit.succeed('completed'))
+                    stage('operation-complete')
+                  })()
+              })
+            )
+          )
+          nativeResult = settle(
+            f.foundation.runFoundationPromise((call) => {
+              nativeCall = call
+              call.cleanup(() => {
+                stage('native-cleanup')
+                if (scenario === 'native-cleanup-throw') {
+                  throw original
+                }
+              })
+              return Effect.sync(() => stage('native-start')).pipe(
+                Effect.andThen(Deferred.await(native)),
+                Effect.as('native-result')
+              )
+            })
+          )
+          f.telemetry.registerTelemetryDisposal(() => {
+            stage('telemetry')
+            if (scenario === 'telemetry-throw') {
+              throw original
+            }
+            if (scenario === 'telemetry-reject') {
+              return Promise.reject(original)
+            }
+            if (scenario === 'telemetry-deadline') {
+              queueMicrotask(() => state.deadline())
+              return new Promise(() => {})
+            }
+            return Promise.resolve()
+          })
+          snapshot('before')
+          let syncError
+          try {
+            preparation = f.quit.prepareAppQuit()
+            expect(f.quit.prepareAppQuit()).toBe(preparation)
+            inner = settle(preparation)
+          } catch (error) {
+            expect(error).toBe(original)
+            syncError = error
+          }
+          snapshot('prefix')
+          f.foundation.foundationAdmission.disconnectNow('81')
+          snapshot('departed')
+          yield* Effect.promise(() => new Promise((done) => setImmediate(done)))
+          snapshot('pending')
+          if (scenario === 'success' && !state.reenter) {
+            expect(f.quit.isAppQuitPrepared()).toBe(false)
+          }
+          Deferred.doneUnsafe(work, Exit.void)
+          const released = yield* Effect.promise(() => settle(runtime.runPromise(handle.released)))
+          trace.push(['operation-released', released])
+          if (!state.holdTransport) {
+            box.resolve({ response: 0, checkboxChecked: false })
+          }
+          // Native completion remains owned even after transport interruption/departure.
+          if (wireFiber) {
+            yield* Fiber.interrupt(wireFiber)
+          }
+          yield* Effect.promise(() => new Promise((done) => setImmediate(done)))
+          Deferred.doneUnsafe(native, Exit.void)
+          const completed = yield* Effect.promise(() => nativeResult)
+          if (scenario === 'native-cleanup-throw') {
+            expect(completed.error).toBe(original)
+          } else {
+            expect(completed).toEqual({ value: 'native-result' })
+          }
+          trace.push(['native-result', completed])
+          yield* Effect.promise(() => new Promise((done) => setImmediate(done)))
+          snapshot('legacy-released-transport-held')
+          box.resolve({ response: 0, checkboxChecked: false })
+          expect(() =>
+            nativeCall.use(() => {
+              throw new Error('revoked callback ran')
+            })
+          ).toThrow()
+          const outcome = inner ? yield* Effect.promise(() => inner) : { error: syncError }
+          if (state.inner) {
+            yield* Effect.promise(() => settle(state.inner))
+          }
+          snapshot('settled')
+          if (preparation) {
+            expect(f.quit.prepareAppQuit()).toBe(preparation)
+          }
+          if (!syncError) {
+            const stopping = f.boot.stopFoundationTransport()
+            const stopped = yield* Effect.promise(() => settle(stopping))
+            expect(f.boot.stopFoundationTransport()).toBe(stopping)
+            trace.push(['later-stop', stopped])
+            try {
+              f.boot.startFoundationTransport()
+              trace.push(['later-start', f.channels.has(channels.connect)])
+            } catch (error) {
+              trace.push(['later-start-threw', error])
+            }
+          }
+          trace.push([
+            'later-native',
+            yield* Effect.promise(() =>
+              settle(f.foundation.runFoundationPromise(() => Effect.succeed('later')))
+            )
+          ])
+          trace.push(['outcome', outcome, state.inner === preparation])
+          if (scenario === 'success' && !state.reenter) {
+            expect(outcome).toEqual({ value: undefined })
+            expect(f.quit.isAppQuitPrepared()).toBe(true)
+            expect(f.channels.has(channels.connect)).toBe(false)
+          }
+        })()
+      )
+    )
+    if (state.reenter) {
+      expect(state.trace).toContainEqual(expect.arrayContaining(['reentry', state.reenter]))
+    }
+    return trace
+  } finally {
+    Deferred.doneUnsafe(work, Exit.void)
+    Deferred.doneUnsafe(native, Exit.void)
+    box.resolve({ response: 0, checkboxChecked: false })
+    runtime.dispose = dispose
+    await dispose()
+  }
+}
+
+const lifecycleState = (revision, scenario, reenter, original) => {
+  const state = { revision, scenario, reenter, original, trace: [] }
+  let entered = false
+  state.stage = (name) => {
+    state.trace.push(name)
+    if (name === 'allow' && state.scenario === 'allow-throw') {
+      throw state.original
+    }
+    if (name === reenter && !entered) {
+      entered = true
+      state.trace.push([
+        'reentry',
+        name,
+        state.quit.isAppQuitting(),
+        state.quit.isAppQuitPrepared()
+      ])
+      state.inner = state.quit.prepareAppQuit()
+      state.inner.catch(() => {})
+    }
+  }
+  return state
+}
+for (const scenario of [
+  'success',
+  'no-server',
+  'failed-start',
+  'failed-start-no-retry',
+  'allow-throw',
+  'interrupt-cleanup-throw',
+  'operation-cleanup-throw',
+  'native-cleanup-throw',
+  'close-admission-throw',
+  'drain-throw',
+  'dispose-throw',
+  'dispose-reject',
+  'prompts-throw',
+  'prompts-reject',
+  'agents-throw',
+  'agents-reject',
+  'profiles-throw',
+  'profiles-reject',
+  'telemetry-throw',
+  'telemetry-reject',
+  'telemetry-deadline'
+]) {
+  test(`installed serialized lifecycle failure matrix (${scenario})`, async () => {
+    const original = Object.assign(Object.create(null), { scenario })
+    nativeRequire('node:assert/strict').deepEqual(
+      await joinedInstalled(lifecycleState(undefined, scenario, undefined, original)),
+      await joinedInstalled(
+        lifecycleState(
+          scenario === 'no-server' ? 'f28d553c' : '69cee14b',
+          scenario,
+          undefined,
+          original
+        )
+      )
+    )
+  })
+}
+for (const stage of [
+  'allow',
+  'prompts',
+  'agents',
+  'profiles',
+  'close-native',
+  'close-admission',
+  'drain',
+  'interrupt',
+  'operation-cleanup',
+  'native-cleanup',
+  'dispose',
+  'telemetry'
+]) {
+  test(`installed serialized lifecycle reentry matrix (${stage})`, async () => {
+    const original = Object.create(null)
+    expect(await joinedInstalled(lifecycleState(undefined, 'success', stage, original))).toEqual(
+      await joinedInstalled(lifecycleState('69cee14b', 'success', stage, original))
+    )
+  })
+}
+
+// This fixture crosses the shipping IPC installer and boot in one module graph.
+// Only filesystem, Electron and cache/process providers are replaced; all native
+// suppliers, handler layers, admission, operations and serialization remain real.
+const joinedInstalled = async (lifecycle) => {
+  const Context = await import('effect/Context')
+  const Deferred = await import('effect/Deferred')
+  const Exit = await import('effect/Exit')
+  const Fiber = await import('effect/Fiber')
+  const Stream = await import('effect/Stream')
+  const { ApplicationOperations } = await import(
+    '../src/main/runtime/ApplicationOperations.service.ts'
+  )
+  const { DesktopRpcs } = await import('../src/shared/Desktop.rpc.ts')
+  const { channels, makeRetentionLedger } = await import(
+    '../src/renderer/src/transport/ElectronRpc.model.ts'
+  )
+  const { DesktopRpcConnection } = await import(
+    '../src/renderer/src/transport/ElectronRpcClient.layer.ts'
+  )
+  const receivers = new Map()
+  const events = new EventEmitter()
+  const nativeCalls = []
+  let profileMode = 'failure'
+  let playlistEntries = []
+  let metadataMode = 'success'
+  let nativeMode = 'success'
+  let nativeTarget
+  let reenter = () => {}
+  const nativeFailure = new Error('joined native provider failed')
+  const observeNative = (name, args, result) => {
+    nativeCalls.push([name, ...args])
+    if (name !== nativeTarget) {
+      return result
+    }
+    if (nativeMode === 'throw') {
+      throw nativeFailure
+    }
+    if (nativeMode === 'reject') {
+      return Promise.reject(nativeFailure)
+    }
+    if (nativeMode === 'thenable') {
+      return Object.defineProperty({}, 'then', {
+        value: (resolve, reject) => Promise.resolve(result).then(resolve, reject)
+      })
+    }
+    if (nativeMode === 'reentry') {
+      reenter()
+    }
+    return result
+  }
+  const captureReleased = Deferred.makeUnsafe()
+  const releaseCapture = (kind, callback) => {
+    events.off(kind, callback)
+    if (events.listenerCount('card') === 0 && events.listenerCount('mermaid') === 0) {
+      Deferred.doneUnsafe(captureReleased, Exit.void)
+    }
+  }
+  const windows = [81, 82, 83].map((id) => {
+    const contents = new EventEmitter()
+    Object.assign(contents, {
+      id,
+      isDestroyed: () => false,
+      send: (...args) => nativeCalls.push(['window-send', id, ...args]),
+      mainFrame: {
+        url: 'vidbee://renderer/index.html',
+        send: (channel, packet) => {
+          expect(channel).toBe(channels.message)
+          receivers.get(id)(packet)
+        }
+      }
+    })
+    return { webContents: contents }
+  })
+  const servers = []
+  const rpcServers = []
+  const joinedProviders = []
+  let configureJoined = (input) => {
+    joinedProviders.push(input)
+    input.clock = class extends Date {
+      constructor(value = 1000) {
+        super(value)
+      }
+      static now() {
+        return 1000
+      }
+    }
+    input.realServices = [
+      'ipc/services/file-system-service',
+      'ipc/services/browser-cookies-service',
+      'ipc/services/player-service',
+      'ipc/services/thumbnail-service',
+      'legacy/app-service',
+      'legacy/window-service',
+      'legacy/settings-service'
+    ]
+    input.extraEntries = [
+      ['foundation', './legacy/foundation-runtime'],
+      ['boot', './legacy/foundation-boot'],
+      ['roles', './legacy/foundation-windows'],
+      ['quit', './lib/app-quit'],
+      ['deeplink', './lib/legacy/DownloadsDeeplink.entry'],
+      ['streamEngine', './lib/legacy/download-facade']
+    ]
+    input.extraFiles = {
+      'legacy/foundation-runtime': null,
+      'settings.compatibility': null,
+      'lib/yt-dlp-info': null,
+      'lib/thumbnail-cache': 'thumbnailCache',
+      'lib/local-poster': 'posterCache',
+      'lib/share-capture-window': 'shareCapture',
+      'lib/share-image-split': 'splitImages',
+      'lib/playable-media': 'playable',
+      portable: 'portable',
+      'lib/agent-chat-runner': 'agentStop',
+      'lib/ai-prompt-runner': 'promptStop',
+      'lib/quit-confirmation-host': 'quitAllow'
+    }
+    input.extraModules = {
+      'node:fs/promises': 'asyncFiles',
+      'node:os': 'os',
+      'node:crypto': 'entropy',
+      'effect/rpc/RpcServer': 'rpcServer',
+      'node:child_process': 'childProcess',
+      'electron-store': 'settingsStore',
+      '@vidbee/downloader-core-legacy/social-profile-manager': 'joinedSocial'
+    }
+    input.observeFoundationServer = (server, context, options) =>
+      servers.push({ server, context, options })
+    let entropy = 0
+    input.resetEntropy = () => {
+      entropy = 0
+    }
+    input.entropy = {
+      ...nativeRequire('node:crypto'),
+      randomUUID: () => `joined-uuid-${++entropy}`
+    }
+    const RpcServer = nativeRequire('effect/rpc/RpcServer')
+    input.rpcServer = {
+      ...RpcServer,
+      make: (group, options) =>
+        Effect.fnUntraced(function* () {
+          const context = yield* Effect.context()
+          rpcServers.push({ group, context, protocol: Context.get(context, RpcServer.Protocol) })
+          return yield* RpcServer.make(group, options)
+        })()
+    }
+    input.settingsStore = class {
+      constructor(options) {
+        this.defaults = structuredClone(options.defaults)
+        this.store = structuredClone(this.defaults)
+      }
+      get(key) {
+        return observeNative('settings-get', [key], this.store[key])
+      }
+      set(key, value) {
+        observeNative('settings-set', [key, value], undefined)
+        if (typeof key === 'string') {
+          this.store[key] = value
+        } else {
+          Object.assign(this.store, key)
+        }
+      }
+      clear() {
+        nativeCalls.push(['settings-clear'])
+        this.store = structuredClone(this.defaults)
+      }
+    }
+    input.electron.app.getLocale = () => 'en-US'
+    input.electron.app.getPreferredSystemLanguages = () => ['en-US']
+    input.electron.app.getSystemLocale = () => 'en-US'
+    const privateProfile = (family) => ({
+      username: 'fixture',
+      profileUrl: `https://${family}.com/fixture`,
+      state: 'complete',
+      updatedAt: 1000,
+      pages: 1,
+      items: []
+    })
+    const mappedProfile = {
+      profileUrl: 'https://x.com/fixture',
+      platform: 'x',
+      owner: 'fixture',
+      categories: {
+        tweets: {
+          state: 'complete',
+          items: [
+            {
+              id: '123',
+              url: 'https://x.com/fixture/status/123',
+              author: 'fixture',
+              images: 1,
+              videos: 0
+            }
+          ]
+        }
+      },
+      updatedAt: 1000
+    }
+    const inspection = {
+      inspectionId: 'fixture',
+      expiresAt: 2000,
+      complete: true,
+      profile: { username: 'fixture', profileUrl: 'https://instagram.com/fixture' },
+      categories: [{ category: 'posts', state: 'empty', sourceCount: 0, assetCount: 0 }],
+      totalSourceCount: 0,
+      totalAssetCount: 0
+    }
+    const profileCall = (name, args, result) => {
+      nativeCalls.push([name, ...args])
+      if (profileMode === 'failure') {
+        throw nativeFailure
+      }
+      return result
+    }
+    for (const [key, exportName, family] of [
+      ['onlyFans', 'OnlyFansProfiles', 'onlyfans'],
+      ['fansly', 'FanslyProfiles', 'fansly'],
+      ['downloader', 'InstagramProfileInspector', 'instagram']
+    ]) {
+      const Original = input[key][exportName]
+      input[key][exportName] = class extends Original {
+        command(...args) {
+          return profileCall(`${family}.command`, args, privateProfile(family))
+        }
+        list(...args) {
+          return profileCall(
+            `${family}.list`,
+            args,
+            family === 'instagram' ? [] : [privateProfile(family)]
+          )
+        }
+        enqueue(queue, request) {
+          expect(queue).toBe(input.joinedQueue())
+          return profileCall(`${family}.enqueue`, [request], { count: request.itemIds.length })
+        }
+        cancel(...args) {
+          return profileCall(`${family}.cancel`, args, true)
+        }
+        inspect(...args) {
+          return profileCall(`${family}.inspect`, args, inspection)
+        }
+      }
+    }
+    input.joinedSocial = {
+      SocialProfileManager: class {
+        constructor(options) {
+          expect(options.runtime.admission).toBe(input.joinedAdmission())
+          expect(options.resolveYtDlpPath()).toBe('/fixture/ytdlp')
+          expect(options.runtime.resolveBinaryPath()).toBe('/fixture/gallery')
+        }
+        get(...args) {
+          return profileCall('social.get', args, mappedProfile)
+        }
+        list(...args) {
+          return profileCall('social.list', args, [mappedProfile])
+        }
+        map(...args) {
+          return profileCall('social.map', args, mappedProfile)
+        }
+        stop(...args) {
+          return profileCall('social.stop', args, mappedProfile)
+        }
+      }
+    }
+    input.managers.galleryDlManager.getRuntimeArgs = (settings, url) => {
+      nativeCalls.push(['gallery-args', settings, url])
+      return ['--fixture-gallery']
+    }
+    input.social.previewSocialMedia = (url, runtime, settings) => {
+      expect(Reflect.ownKeys(runtime)).toStrictEqual([
+        'admission',
+        'resolveBinaryPath',
+        'resolveExtraArgs'
+      ])
+      expect(runtime.admission).toBe(input.joinedAdmission())
+      nativeCalls.push([
+        'preview-callbacks',
+        runtime.resolveBinaryPath(),
+        runtime.resolveExtraArgs(settings, url)
+      ])
+      return profileCall('social.preview', [url, settings], {
+        source: nativeRequire('@vidbee/downloader-core-legacy/social-media').resolveSocialSource(
+          url
+        ),
+        preview: { posts: 1, images: 2, videos: 0, limited: false }
+      })
+    }
+    input.social.downloadSocialMedia = (queue, request, batch) => {
+      expect(queue).toBe(input.joinedQueue())
+      return profileCall('social.download', [request, batch], {
+        groupId: 'fixture-social',
+        ids: ['fixture-social-task']
+      })
+    }
+    input.downloader.enqueueInstagramProfileDownload = ({
+      queue,
+      inspector,
+      input: request,
+      defaultDownloadDir
+    }) => {
+      expect(queue).toBe(input.joinedQueue())
+      expect(inspector).toBe(input.joinedInspector())
+      return profileCall('instagram.download', [request, defaultDownloadDir], {
+        groupId: 'fixture',
+        username: 'fixture',
+        totalSourceCount: 0,
+        totalAssetCount: 0,
+        tasks: []
+      })
+    }
+    input.managers.ytdlpManager.getJsRuntimeArgs = () => []
+    input.downloader.retryTransientYtDlpNetworkError = nativeRequire(
+      '@vidbee/downloader-core-legacy'
+    ).retryTransientYtDlpNetworkError
+    input.downloader.expandTikTokShortLink = async (url) => url
+    input.os = { ...nativeRequire('node:os'), homedir: () => '/fixture/home' }
+    input.portable = {
+      isPortableMode: false,
+      portableRoot: '',
+      previousPortableRoot: '',
+      rememberPortableRoot() {},
+      getPortableDownloadsPath: () => ''
+    }
+    input.logger.logger = input.logger
+    for (const name of ['system', 'window', 'player', 'thumbnail']) {
+      input.logger.scopedLoggers[name] = input.logger.scopedLoggers.engine
+    }
+    input.electron.ipcMain.on = (name, callback) => events.on(name, callback)
+    input.electron.ipcMain.removeListener = (name, callback) => events.off(name, callback)
+    input.electron.BrowserWindow.getAllWindows = () => windows
+    const focusedWindow = {
+      minimize: () => nativeCalls.push(['minimize']),
+      maximize: () => nativeCalls.push(['maximize']),
+      unmaximize: () => nativeCalls.push(['unmaximize']),
+      close: () => nativeCalls.push(['close-window']),
+      isMaximized: () => false
+    }
+    input.electron.BrowserWindow.getFocusedWindow = () => focusedWindow
+    input.electron.dialog = {
+      showOpenDialog: async () => ({ canceled: false, filePaths: ['/fixture/movie.mp4'] }),
+      showSaveDialog: async () => ({ canceled: true })
+    }
+    input.electron.shell = {
+      openPath: async () => '',
+      openExternal: (url) => observeNative('external', [url], Promise.resolve()),
+      showItemInFolder() {}
+    }
+    input.childProcess = {
+      spawn: (executable, args, options) => {
+        nativeCalls.push(['metadata-spawn', executable, args, options])
+        const child = new EventEmitter()
+        child.stdout = new EventEmitter()
+        child.stderr = new EventEmitter()
+        child.exitCode = null
+        child.signalCode = null
+        queueMicrotask(() => {
+          if (metadataMode === 'failure') {
+            child.stderr.emit('data', Buffer.from('fixture metadata denied'))
+            child.exitCode = 1
+          } else {
+            child.stdout.emit(
+              'data',
+              Buffer.from(
+                JSON.stringify({
+                  id: 'fixture-video',
+                  title: 'Fixture video',
+                  formats: [],
+                  entries: playlistEntries
+                })
+              )
+            )
+            child.exitCode = 0
+          }
+          child.emit('close', child.exitCode)
+        })
+        return child
+      },
+      execSync: () => '/fixture/downloads\n',
+      execFile: (_command, _args, callback) => callback(null, '', '')
+    }
+    input.electron.clipboard = { read: () => '', availableFormats: () => [] }
+    input.electron.Notification = { isSupported: () => false }
+    input.asyncFiles = {
+      unlink: async () => {},
+      stat: async (file) => {
+        nativeCalls.push(['stat', file])
+        return { isFile: () => true, isDirectory: () => false }
+      }
+    }
+    input.fs.existsSync = (file) => file === '/fixture/movie.mp4'
+    input.thumbnailCache = {
+      thumbnailCache: {
+        getThumbnailUrl: async (url) => {
+          return observeNative('thumbnail', [url], 'fixture://thumbnail')
+        }
+      }
+    }
+    input.posterCache = {
+      localPosterCache: {
+        getPosterUrl: async (request) => {
+          nativeCalls.push(['poster', request.filePath])
+          return 'fixture://poster'
+        }
+      }
+    }
+    input.playable = {
+      preparePlayableMedia: (_ffmpeg, file) =>
+        observeNative('prepare', [file], Promise.resolve({ playablePath: file, mode: 'original' }))
+    }
+    input.managers.ffmpegManager.ensureInitialized = async () => {}
+    input.icon.listenPlayerRpcCommands = (callback) => {
+      events.on('player-command', callback)
+      return () => events.off('player-command', callback)
+    }
+    input.icon.setAppIconMenuState = (...args) => nativeCalls.push(['menu', ...args])
+    input.shareCapture = {
+      captureShareCardPng: async (payload) => {
+        nativeCalls.push(['capture-png', payload])
+        return Uint8Array.from([137, 80, 78, 71])
+      },
+      writeShareImagePng: (data) => nativeCalls.push(['write-image', data]),
+      captureShareCardPages: async () => [],
+      shareCaptureRpcDelivery: {
+        card: (callback) => {
+          events.on('card', callback)
+          return () => releaseCapture('card', callback)
+        },
+        mermaid: (callback) => {
+          events.on('mermaid', callback)
+          return () => releaseCapture('mermaid', callback)
+        },
+        ready: (sender, message) => nativeCalls.push(['ready', sender, message])
+      }
+    }
+    input.splitImages = {
+      saveSplitShareImageFiles: async () => ({ path: '/fixture/images', count: 0 })
+    }
+    input.cookies.getExtensionCookieConnection = () =>
+      observeNative('connection', [], { connected: false, sites: [], sources: [] })
+    input.cookies.setExtensionCookieSourceOrder = input.cookies.getExtensionCookieConnection
+    input.cookies.removeExtensionCookieSource = input.cookies.getExtensionCookieConnection
+    input.cookies.extensionCookieHealth = () => null
+    input.agentStop = { stopAllAgentRuns: async () => nativeCalls.push(['stop-agents']) }
+    input.promptStop = { stopAllPromptRuns: async () => nativeCalls.push(['stop-prompts']) }
+    input.quitAllow = { allowAppQuit: () => nativeCalls.push(['allow-quit']) }
+  }
+  if (lifecycle) {
+    const configureMedia = configureJoined
+    configureJoined = (input) => {
+      configureMedia(input)
+      configureInstalledLifecycle(input, lifecycle)
+    }
+  }
+  const f = await graph(lifecycle?.revision, true, configureJoined)
+  const legacy = lifecycle
+    ? undefined
+    : await graph('f28d553c', true, (input) => {
+        configureJoined(input)
+        input.extraEntries = [['foundation', './legacy/foundation-runtime']]
+        input.observeLifecycleSource = undefined
+      })
+  joinedProviders[0].joinedQueue = () => f.queue.getDesktopTaskQueue()
+  if (legacy) {
+    joinedProviders[1].joinedQueue = () => legacy.queue.getDesktopTaskQueue()
+  }
+  joinedProviders[0].joinedAdmission = () => f.queue.sourceAdmission
+  if (legacy) {
+    joinedProviders[1].joinedAdmission = () => legacy.queue.sourceAdmission
+  }
+  joinedProviders[0].joinedInspector = () => f.queue.getDesktopInstagramProfileInspector()
+  if (legacy) {
+    joinedProviders[1].joinedInspector = () => legacy.queue.getDesktopInstagramProfileInspector()
+  }
+  let stopped = false
+  const originalNow = Date.now
+  try {
+    Date.now = () => 1000
+    const runtime = f.foundation.foundationRuntime
+    const warmed = runtime.runSync(runtime.contextEffect)
+    const operations = Context.get(warmed, ApplicationOperations)
+    const kernelStatus = {
+      ready: false,
+      state: 'unavailable',
+      source: null,
+      ytDlpVersion: null,
+      nodeVersion: null,
+      progress: null,
+      preparationStep: null,
+      error: null
+    }
+    const appHost = {
+      platform: () => 'linux',
+      version: () => observeNative('version', [], '1.0.0'),
+      systemVersion: () => 'fixture-system',
+      ffmpegReady: () => Promise.resolve(true),
+      ytdlpReady: () => false,
+      kernelStatus: () => kernelStatus,
+      kernel: () => ({ prepare: async () => {}, getStatus: () => kernelStatus }),
+      quit: () => nativeCalls.push(['quit']),
+      messageBox: (options) =>
+        observeNative(
+          'messageBox',
+          [options],
+          Promise.resolve({ response: 0, checkboxChecked: false })
+        ),
+      fetch: async (url) => {
+        nativeCalls.push(['fetch-icon', url])
+        return { ok: false }
+      },
+      base64: () => {
+        throw new Error('No bytes for failed icon responses')
+      }
+    }
+    for (const owner of [f, legacy].filter(Boolean)) {
+      owner.foundation.foundationHosts.app.install(appHost)
+    }
+    windows.forEach((window, index) => {
+      f.roles.registerFoundationWindow(window.webContents, index === 0 ? 'visible' : 'capture')
+    })
+    const q = f.queue.getDesktopTaskQueue()
+    await q.importCompleted({
+      id: 'joined',
+      input: { kind: 'video', url: 'https://example.com/movie', title: 'Joined' },
+      output: { filePath: '/fixture/movie.mp4', size: 1 }
+    })
+    await legacy?.queue.getDesktopTaskQueue().importCompleted({
+      id: 'joined',
+      input: { kind: 'video', url: 'https://example.com/movie', title: 'Joined' },
+      output: { filePath: '/fixture/movie.mp4', size: 1 }
+    })
+    const sql = f.databaseRuntimeReads[0]
+    if (lifecycle) {
+      return await observeInstalledLifecycle(f, lifecycle, {
+        Context,
+        Deferred,
+        Exit,
+        Fiber,
+        ApplicationOperations,
+        DesktopRpcs,
+        channels,
+        makeRetentionLedger,
+        DesktopRpcConnection,
+        receivers,
+        events,
+        windows,
+        appHost,
+        operations,
+        joinedProviders: joinedProviders[0]
+      })
+    }
+    f.boot.startFoundationTransport()
+    f.boot.startFoundationTransport()
+    expect(runtime.runSync(runtime.contextEffect)).toBe(warmed)
+    expect(runtime.runSync(ApplicationOperations)).toBe(operations)
+    expect(f.channels.has(channels.connect)).toBe(true)
+    expect(servers).toHaveLength(1)
+    expect(rpcServers).toHaveLength(1)
+    expect(rpcServers[0].protocol).toBe(servers[0].server.protocol)
+    expect([...rpcServers[0].group.requests.keys()]).toEqual([...DesktopRpcs.requests.keys()])
+    expect(Context.get(servers[0].context, ApplicationOperations)).toBe(operations)
+    expect(servers[0].options.admission).toBe(f.foundation.foundationAdmission)
+    expect(servers[0].options.handlers.events).toBe(f.foundation.foundationEvents)
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.fnUntraced(function* () {
+          const connect = Effect.fnUntraced(function* (window) {
+            const sender = window.webContents
+            const event = { sender, senderFrame: sender.mainFrame }
+            const { session } = f.channels.get(channels.connect)(event)
+            const ledger = makeRetentionLedger()
+            ledger.connect(session, String(sender.id))
+            const protocol = yield* protocolClient().pipe(
+              Effect.provideService(DesktopRpcConnection, {
+                session,
+                retention: ledger.document(session),
+                listen: (receive) => Effect.sync(() => receivers.set(sender.id, receive)),
+                send: (packet) => Effect.sync(() => events.emit(channels.message, event, packet))
+              })
+            )
+            return { client: yield* protocol.makeClient(DesktopRpcs), event, session }
+          })
+          const visible = yield* connect(windows[0])
+          const first = yield* connect(windows[1])
+          const second = yield* connect(windows[2])
+          const value = Effect.fnUntraced(function* (owner, tag, payload) {
+            const completion = yield* owner.client[tag](payload)
+            expect(completion.exit._tag, tag).toBe('Success')
+            return completion.exit.value
+          })
+          expect(yield* value(first, 'App.GetVersion')).toBe('1.0.0')
+          expect(yield* value(visible, 'App.GetPlatform')).toBe('linux')
+          expect(yield* value(visible, 'History.GetHistoryCount')).toMatchObject({
+            completed: 1,
+            total: 1
+          })
+          expect(yield* value(visible, 'Downloads.GetQueueStatus')).toEqual(
+            yield* Effect.promise(() => f.channels.get('download.getQueueStatus')(visible.event))
+          )
+          expect(
+            yield* value(visible, 'Files.FileExists', { filePath: '/fixture/movie.mp4' })
+          ).toBe(true)
+          expect(
+            yield* Effect.promise(() =>
+              f.channels.get('fs.fileExists')(visible.event, '/fixture/movie.mp4')
+            )
+          ).toBe(true)
+          expect(yield* value(visible, 'Thumbnail.GetThumbnailPath', { url: 'cover' })).toBe(
+            'fixture://thumbnail'
+          )
+          expect(
+            yield* value(visible, 'Player.Attach', { input: { filePath: '/fixture/movie.mp4' } })
+          ).toEqual({ playablePath: '/fixture/movie.mp4' })
+          yield* value(visible, 'Player.Detach')
+          expect(yield* value(visible, 'BrowserCookies.GetExtensionConnection')).toEqual({
+            connected: false,
+            sites: [],
+            sources: []
+          })
+          const connection = { connected: false, sites: [], sources: [] }
+          const cases = [
+            ['Files.ReadClipboardFilePaths', undefined, 'fs.readClipboardFilePaths', []],
+            ['Files.SelectDirectory', undefined, 'fs.selectDirectory', []],
+            ['Files.SelectFile', undefined, 'fs.selectFile', []],
+            ['Files.SelectMediaFiles', undefined, 'fs.selectMediaFiles', []],
+            ['Files.GetDefaultDownloadPath', undefined, 'fs.getDefaultDownloadPath', []],
+            [
+              'Files.OpenMacFilesAndFoldersSettings',
+              undefined,
+              'fs.openMacFilesAndFoldersSettings',
+              []
+            ],
+            [
+              'Files.OpenFileLocation',
+              { filePath: '/fixture/movie.mp4' },
+              'fs.openFileLocation',
+              ['/fixture/movie.mp4']
+            ],
+            [
+              'Files.OpenFile',
+              { filePath: '/fixture/movie.mp4' },
+              'fs.openFile',
+              ['/fixture/movie.mp4']
+            ],
+            ['Files.CopyFileToClipboard', { filePath: '' }, 'fs.copyFileToClipboard', ['']],
+            [
+              'Files.FileExists',
+              { filePath: '/fixture/movie.mp4' },
+              'fs.fileExists',
+              ['/fixture/movie.mp4']
+            ],
+            [
+              'Files.DeleteFile',
+              { filePath: '/fixture/movie.mp4' },
+              'fs.deleteFile',
+              ['/fixture/movie.mp4', undefined]
+            ],
+            [
+              'Files.OpenExternal',
+              { url: 'https://example.com/movie' },
+              'fs.openExternal',
+              ['https://example.com/movie']
+            ],
+            ['Files.ValidateCookiesFile', { filePath: '' }, 'fs.validateCookiesFile', ['']],
+            [
+              'Thumbnail.GetThumbnailPath',
+              { url: 'cover' },
+              'thumbnail.getThumbnailPath',
+              ['cover']
+            ],
+            [
+              'Thumbnail.GetLocalPoster',
+              { request: { filePath: '/fixture/movie.mp4' } },
+              'thumbnail.getLocalPoster',
+              [{ filePath: '/fixture/movie.mp4' }]
+            ],
+            [
+              'Player.Attach',
+              { input: { filePath: '/fixture/movie.mp4' } },
+              'player.attach',
+              [{ filePath: '/fixture/movie.mp4' }]
+            ],
+            ['Player.Detach', undefined, 'player.detach', []],
+            [
+              'BrowserCookies.ListInstalledBrowsers',
+              undefined,
+              'browserCookies.listInstalledBrowsers',
+              []
+            ],
+            [
+              'BrowserCookies.GetExtensionConnection',
+              undefined,
+              'browserCookies.getExtensionConnection',
+              []
+            ],
+            [
+              'BrowserCookies.SetExtensionSourceOrder',
+              { sourceIds: ['one'] },
+              'browserCookies.setExtensionSourceOrder',
+              [['one']]
+            ],
+            [
+              'BrowserCookies.RemoveExtensionSource',
+              { sourceId: 'one' },
+              'browserCookies.removeExtensionSource',
+              ['one']
+            ],
+            [
+              'BrowserCookies.GetBrowserProfilePath',
+              { browser: 'none' },
+              'browserCookies.getBrowserProfilePath',
+              ['none']
+            ],
+            [
+              'BrowserCookies.ValidateBrowserProfilePath',
+              { browser: 'none', profilePath: '' },
+              'browserCookies.validateBrowserProfilePath',
+              ['none', '']
+            ],
+            [
+              'BrowserCookies.InspectCookieHealth',
+              { input: { browser: 'none', profile: '', cookiesPath: '' } },
+              'browserCookies.inspectCookieHealth',
+              [{ browser: 'none', profile: '', cookiesPath: '' }]
+            ]
+          ]
+          for (const [tag, options] of [
+            ['Files.SaveTextFile', { content: 'text', defaultFileName: 'text.txt' }],
+            ['Files.SaveMarkdownPdf', { markdown: '# Title', defaultFileName: 'title.pdf' }],
+            [
+              'Files.SaveBinaryFile',
+              { data: new Uint8Array([1, 2]), defaultFileName: 'image.png' }
+            ],
+            [
+              'Files.SaveSplitShareImage',
+              {
+                payload: { kind: 'prompt', markdown: 'text', promptTitle: 'title', tagline: 'tag' },
+                defaultFileName: 'image.png'
+              }
+            ],
+            ['Files.ShareFile', { data: new Uint8Array([1, 2]), fileName: 'image.png' }]
+          ]) {
+            const method = tag.slice('Files.'.length)
+            const raw = { ...options, ...(options.data ? { data: options.data.buffer } : {}) }
+            cases.push([tag, { options }, `fs.${method[0].toLowerCase()}${method.slice(1)}`, [raw]])
+          }
+          const menuState = { canNext: true, canPrevious: false, canToggle: true, playing: false }
+          cases.push([
+            'Player.SyncIconMenu',
+            { state: menuState },
+            'player.syncIconMenu',
+            [menuState]
+          ])
+          const notification = {
+            title: 'title',
+            body: 'body',
+            filePaths: ['/fixture/movie.mp4'],
+            downloadPath: '/fixture/downloads'
+          }
+          cases.push([
+            'Files.ShowDownloadCompletedNotification',
+            notification,
+            'fs.showDownloadCompletedNotification',
+            [
+              notification.title,
+              notification.body,
+              notification.filePaths,
+              notification.downloadPath
+            ]
+          ])
+          const mediaExecuted = []
+          for (const [tag, payload, channel, args] of cases) {
+            nativeCalls.length = 0
+            const expected = yield* Effect.promise(() =>
+              legacy.channels.get(channel)(visible.event, ...args)
+            )
+            const expectedCalls = nativeCalls.slice()
+            nativeCalls.length = 0
+            expect(yield* value(visible, tag, payload), tag).toStrictEqual(expected)
+            expect(nativeCalls, `${tag} provider observations`).toStrictEqual(expectedCalls)
+            mediaExecuted.push(tag)
+          }
+          // Keep the installed native supplier graph and wire alive while each host changes
+          // outcome. The old registered handler supplies the result, raw rejection and trace.
+          // Reentry reads the same selected queue through its real registered channel.
+          for (const [tag, payload, channel, args, target] of [
+            [
+              'Thumbnail.GetThumbnailPath',
+              { url: 'cover' },
+              'thumbnail.getThumbnailPath',
+              ['cover'],
+              'thumbnail'
+            ],
+            [
+              'Player.Attach',
+              { input: { filePath: '/fixture/movie.mp4' } },
+              'player.attach',
+              [{ filePath: '/fixture/movie.mp4' }],
+              'prepare'
+            ],
+            [
+              'Files.OpenExternal',
+              { url: 'https://example.com/movie' },
+              'fs.openExternal',
+              ['https://example.com/movie'],
+              'external'
+            ],
+            [
+              'BrowserCookies.GetExtensionConnection',
+              undefined,
+              'browserCookies.getExtensionConnection',
+              [],
+              'connection'
+            ]
+          ]) {
+            nativeTarget = target
+            // Connection getters are synchronous in the old owner; Promise outcomes are
+            // outside that contract and are covered by the existing weak-value matrix.
+            const modes =
+              target === 'connection'
+                ? ['throw', 'reentry']
+                : ['throw', 'reject', 'thenable', 'reentry']
+            for (const mode of modes) {
+              nativeMode = mode
+              reenter = () =>
+                nativeCalls.push([
+                  'reentry',
+                  legacy.channels.get('download.getQueueStatus')(visible.event)
+                ])
+              nativeCalls.length = 0
+              const expected = yield* Effect.promise(async () => {
+                try {
+                  return {
+                    ok: true,
+                    value: await legacy.channels.get(channel)(visible.event, ...args)
+                  }
+                } catch (error) {
+                  expect(error).toBe(nativeFailure)
+                  return { ok: false, error }
+                }
+              })
+              const expectedCalls = nativeCalls.slice()
+              reenter = () =>
+                nativeCalls.push([
+                  'reentry',
+                  f.channels.get('download.getQueueStatus')(visible.event)
+                ])
+              nativeCalls.length = 0
+              const actual = yield* visible.client[tag](payload)
+              expect(actual.exit._tag, `${tag} ${mode}`).toBe(expected.ok ? 'Success' : 'Failure')
+              if (expected.ok) {
+                expect(actual.exit.value, `${tag} ${mode}`).toStrictEqual(expected.value)
+              } else {
+                expect(actual.exit.error).toMatchObject({
+                  _tag: 'DownloadsFailure',
+                  message: expected.error.message
+                })
+              }
+              expect(nativeCalls, `${tag} ${mode} provider observations`).toStrictEqual(
+                expectedCalls
+              )
+            }
+            nativeMode = 'success'
+            nativeTarget = undefined
+            expect(yield* value(visible, tag, payload), `${tag} recovery`).toStrictEqual(
+              yield* Effect.promise(() => legacy.channels.get(channel)(visible.event, ...args))
+            )
+          }
+          expect(yield* value(visible, 'BrowserCookies.GetExtensionConnection')).toEqual(connection)
+          const watch = Effect.fnUntraced(function* (owner, tag) {
+            const ready = yield* Deferred.make()
+            const observed = []
+            const observation = yield* Deferred.make()
+            const fiber = yield* Effect.forkScoped(
+              owner.client[tag]().pipe(
+                Stream.runForEach((event) =>
+                  Effect.sync(() => {
+                    observed.push(event)
+                    if (event._tag === 'Registered') {
+                      Deferred.doneUnsafe(ready, Exit.succeed(event.token))
+                    } else {
+                      Deferred.doneUnsafe(observation, Exit.succeed(event))
+                    }
+                  })
+                ),
+                Effect.onError((cause) =>
+                  Effect.sync(() => Deferred.doneUnsafe(ready, Exit.failCause(cause)))
+                )
+              )
+            )
+            return { fiber, observed, observation, token: yield* Deferred.await(ready) }
+          })
+          const card = yield* watch(first, 'ShareCapture.Watch')
+          const mermaid = yield* watch(first, 'ShareCapture.WatchMermaid')
+          const foreign = yield* watch(second, 'ShareCapture.WatchMermaid')
+          const message = { requestId: 1, width: 12, height: 20 }
+          expect(
+            Exit.isFailure(
+              yield* Effect.exit(
+                first.client['ShareCapture.Ready']({ message, tokens: [card.token, foreign.token] })
+              )
+            )
+          ).toBe(true)
+          yield* value(first, 'ShareCapture.Ready', {
+            message,
+            tokens: [card.token, mermaid.token]
+          })
+          expect(nativeCalls.at(-1)).toEqual(['ready', windows[1].webContents, message])
+          const menu = yield* watch(visible, 'Player.WatchIconMenu')
+          mediaExecuted.push('Player.WatchIconMenu')
+          for (const tag of DesktopRpcs.requests.keys()) {
+            if (
+              ['Files.', 'Thumbnail.', 'Player.', 'BrowserCookies.'].some((prefix) =>
+                tag.startsWith(prefix)
+              )
+            ) {
+              expect(mediaExecuted, tag).toContain(tag)
+            }
+          }
+          const foundationWatches = []
+          for (const tag of [
+            'Settings.WatchChanged',
+            'App.WatchYtDlpKernelStatus',
+            'App.WatchShowHome',
+            'Downloads.WatchDeeplink'
+          ]) {
+            foundationWatches.push([tag, yield* watch(visible, tag)])
+          }
+          const settingsToken = foundationWatches.find(
+            ([tag]) => tag === 'Settings.WatchChanged'
+          )[1].token
+          const settingsExecuted = []
+          for (const [tag, payload, channel, args] of [
+            ['Settings.Get', { key: 'theme', settings: settingsToken }, 'settings.get', ['theme']],
+            ['Settings.GetAll', { settings: settingsToken }, 'settings.getAll', []],
+            ['Settings.Set', { key: 'theme', value: 'dark' }, 'settings.set', ['theme', 'dark']],
+            [
+              'Settings.SetAll',
+              { settings: [{ key: 'theme', value: 'light' }] },
+              'settings.setAll',
+              [{ theme: 'light' }]
+            ],
+            ['Settings.ShouldPromptWhatsNew', undefined, 'settings.shouldPromptWhatsNew', []],
+            ['Settings.MarkWhatsNewSeen', undefined, 'settings.markWhatsNewSeen', []],
+            ['Settings.Reset', undefined, 'settings.reset', []],
+            ['Settings.GetAll', { settings: settingsToken }, 'settings.getAll', []]
+          ]) {
+            nativeCalls.length = 0
+            const expected = yield* Effect.promise(() =>
+              legacy.channels.get(channel)(visible.event, ...args)
+            )
+            const expectedCalls = nativeCalls.slice()
+            nativeCalls.length = 0
+            expect(yield* value(visible, tag, payload), tag).toStrictEqual(expected)
+            expect(nativeCalls, `${tag} provider observations`).toStrictEqual(expectedCalls)
+            settingsExecuted.push(tag)
+          }
+          for (const rpc of DesktopRpcs.requests.values()) {
+            if (
+              rpc._tag.startsWith('Settings.') &&
+              !nativeRequire('effect/rpc/RpcSchema').isStreamSchema(rpc.successSchema)
+            ) {
+              expect(settingsExecuted, rpc._tag).toContain(rpc._tag)
+            }
+          }
+          for (const [tag, payload, channel, args, target] of [
+            [
+              'Settings.Get',
+              { key: 'theme', settings: settingsToken },
+              'settings.get',
+              ['theme'],
+              'settings-get'
+            ],
+            [
+              'Settings.Set',
+              { key: 'theme', value: 'dark' },
+              'settings.set',
+              ['theme', 'dark'],
+              'settings-set'
+            ]
+          ]) {
+            nativeTarget = target
+            for (const mode of ['throw', 'reentry', 'success']) {
+              nativeMode = mode
+              reenter = () =>
+                nativeCalls.push([
+                  'settings-reentry',
+                  legacy.channels.get('settings.get')(visible.event, 'theme')
+                ])
+              // Reenter a different primitive so the synchronous read cannot recurse.
+              if (target === 'settings-get') {
+                reenter = () =>
+                  nativeCalls.push([
+                    'settings-reentry',
+                    legacy.channels.get('download.getQueueStatus')(visible.event)
+                  ])
+              }
+              nativeCalls.length = 0
+              const expected = yield* Effect.promise(async () => {
+                try {
+                  return {
+                    ok: true,
+                    value: await legacy.channels.get(channel)(visible.event, ...args)
+                  }
+                } catch (error) {
+                  expect(error).toBe(nativeFailure)
+                  return { ok: false, error }
+                }
+              })
+              const expectedCalls = nativeCalls.slice()
+              reenter =
+                target === 'settings-get'
+                  ? () =>
+                      nativeCalls.push([
+                        'settings-reentry',
+                        f.channels.get('download.getQueueStatus')(visible.event)
+                      ])
+                  : () =>
+                      nativeCalls.push([
+                        'settings-reentry',
+                        f.channels.get('settings.get')(visible.event, 'theme')
+                      ])
+              nativeCalls.length = 0
+              const actual = yield* visible.client[tag](payload)
+              expect(actual.exit._tag, `${tag} ${mode}`).toBe(expected.ok ? 'Success' : 'Failure')
+              if (expected.ok) {
+                expect(actual.exit.value).toStrictEqual(expected.value)
+              } else {
+                expect(actual.exit.error).toMatchObject({ message: nativeFailure.message })
+              }
+              expect(nativeCalls, `${tag} ${mode} providers`).toStrictEqual(expectedCalls)
+            }
+            nativeMode = 'success'
+            nativeTarget = undefined
+          }
+          const foundationExecuted = []
+          // The application facade is git-loaded too; both RPC and old channels borrow
+          // the same primitive host contract through independent warmed runtimes.
+          const kernelToken = foundationWatches.find(
+            ([tag]) => tag === 'App.WatchYtDlpKernelStatus'
+          )[1].token
+          for (const [tag, payload, channel, args] of [
+            ['App.GetVersion', undefined, 'app.getVersion', []],
+            ['App.GetPlatform', undefined, 'app.getPlatform', []],
+            ['App.GetOsVersion', undefined, 'app.getOsVersion', []],
+            ['App.GetDownloaderStatus', undefined, 'app.getDownloaderStatus', []],
+            ['App.GetYtDlpKernelStatus', { kernel: kernelToken }, 'app.getYtDlpKernelStatus', []],
+            [
+              'App.RetryYtDlpKernelPreparation',
+              { kernel: kernelToken },
+              'app.retryYtDlpKernelPreparation',
+              []
+            ],
+            ['App.Quit', undefined, 'app.quit', []],
+            [
+              'App.ShowMessageBox',
+              { options: { message: 'fixture message' } },
+              'app.showMessageBox',
+              [{ message: 'fixture message' }]
+            ],
+            ['App.GetSiteIcon', { domain: 'example.com' }, 'app.getSiteIcon', ['example.com']],
+            ['Window.Minimize', undefined, 'window.minimize', []],
+            ['Window.Maximize', undefined, 'window.maximize', []],
+            ['Window.Close', undefined, 'window.close', []],
+            ['Window.IsMaximized', undefined, 'window.isMaximized', []]
+          ]) {
+            nativeCalls.length = 0
+            const expected = yield* Effect.promise(() =>
+              legacy.channels.get(channel)(visible.event, ...args)
+            )
+            const expectedCalls = nativeCalls.slice()
+            nativeCalls.length = 0
+            expect(yield* value(visible, tag, payload), tag).toStrictEqual(expected)
+            expect(nativeCalls, `${tag} provider observations`).toStrictEqual(expectedCalls)
+            foundationExecuted.push(tag)
+          }
+          const cardPayload = {
+            kind: 'prompt',
+            markdown: 'text',
+            promptTitle: 'title',
+            tagline: 'tag'
+          }
+          nativeCalls.length = 0
+          const expectedPng = yield* Effect.promise(() =>
+            legacy.channels.get('window.captureShareCard')(visible.event, cardPayload)
+          )
+          const captureCalls = nativeCalls.slice()
+          nativeCalls.length = 0
+          expect(
+            yield* value(visible, 'Window.CaptureShareCard', { payload: cardPayload })
+          ).toStrictEqual(new Uint8Array(expectedPng))
+          expect(nativeCalls).toStrictEqual(captureCalls)
+          nativeCalls.length = 0
+          yield* Effect.promise(() =>
+            legacy.channels.get('window.writeShareImage')(visible.event, expectedPng)
+          )
+          const clipboardCalls = nativeCalls.slice()
+          nativeCalls.length = 0
+          expect(
+            yield* value(visible, 'Window.WriteShareImage', { data: new Uint8Array(expectedPng) })
+          ).toBeUndefined()
+          expect(nativeCalls).toStrictEqual(clipboardCalls)
+          foundationExecuted.push('Window.CaptureShareCard', 'Window.WriteShareImage')
+          for (const rpc of DesktopRpcs.requests.values()) {
+            if (
+              (rpc._tag.startsWith('App.') || rpc._tag.startsWith('Window.')) &&
+              !nativeRequire('effect/rpc/RpcSchema').isStreamSchema(rpc.successSchema)
+            ) {
+              expect(foundationExecuted, rpc._tag).toContain(rpc._tag)
+            }
+          }
+          for (const [tag, payload, channel, args, target, modes] of [
+            ['App.GetVersion', undefined, 'app.getVersion', [], 'version', ['throw', 'reentry']],
+            [
+              'App.ShowMessageBox',
+              { options: { message: 'fixture message' } },
+              'app.showMessageBox',
+              [{ message: 'fixture message' }],
+              'messageBox',
+              ['throw', 'reject', 'thenable', 'reentry']
+            ]
+          ]) {
+            nativeTarget = target
+            for (const mode of modes) {
+              nativeMode = mode
+              reenter = () =>
+                nativeCalls.push([
+                  'reentry',
+                  legacy.channels.get('download.getQueueStatus')(visible.event)
+                ])
+              nativeCalls.length = 0
+              const expected = yield* Effect.promise(async () => {
+                try {
+                  return {
+                    ok: true,
+                    value: await legacy.channels.get(channel)(visible.event, ...args)
+                  }
+                } catch (error) {
+                  expect(error).toBe(nativeFailure)
+                  return { ok: false, error }
+                }
+              })
+              const expectedCalls = nativeCalls.slice()
+              nativeCalls.length = 0
+              reenter = () =>
+                nativeCalls.push([
+                  'reentry',
+                  f.channels.get('download.getQueueStatus')(visible.event)
+                ])
+              const actual = yield* visible.client[tag](payload)
+              expect(actual.exit._tag, `${tag} ${mode}`).toBe(expected.ok ? 'Success' : 'Failure')
+              if (expected.ok) {
+                expect(actual.exit.value).toStrictEqual(expected.value)
+              } else {
+                expect(actual.exit.error).toMatchObject({
+                  _tag: 'DesktopOperationError',
+                  message: expected.error.message
+                })
+              }
+              expect(nativeCalls, `${tag} ${mode} provider observations`).toStrictEqual(
+                expectedCalls
+              )
+            }
+            nativeMode = 'success'
+            nativeTarget = undefined
+            expect(yield* value(visible, tag, payload), `${tag} recovery`).toStrictEqual(
+              yield* Effect.promise(() => legacy.channels.get(channel)(visible.event, ...args))
+            )
+          }
+          const downloads = yield* watch(visible, 'Downloads.Watch')
+          expect(
+            yield* value(visible, 'History.GetHistory', { token: downloads.token })
+          ).toStrictEqual(
+            yield* Effect.promise(() => legacy.channels.get('history.getHistory')(visible.event))
+          )
+
+          for (const [tag, payload, channel, args] of [
+            [
+              'Downloads.StartDownload',
+              { id: 'joined', options: { url: 'https://example.com/movie', type: 'video' } },
+              'download.startDownload',
+              ['joined', { url: 'https://example.com/movie', type: 'video' }]
+            ],
+            ['Downloads.GetQueueStatus', undefined, 'download.getQueueStatus', []],
+            [
+              'Downloads.GetActiveDownloads',
+              { token: downloads.token },
+              'download.getActiveDownloads',
+              []
+            ],
+            ['Downloads.CancelDownload', { id: 'missing' }, 'download.cancelDownload', ['missing']],
+            ['Downloads.PauseDownload', { id: 'missing' }, 'download.pauseDownload', ['missing']],
+            ['Downloads.ResumeDownload', { id: 'missing' }, 'download.resumeDownload', ['missing']],
+            ['Downloads.RetryDownload', { id: 'missing' }, 'download.retryDownload', ['missing']],
+            ['Downloads.CancelAllDownloads', undefined, 'download.cancelAllDownloads', []],
+            [
+              'Downloads.UpdateDownloadInfo',
+              { id: 'missing', updates: { title: 'Ignored' } },
+              'download.updateDownloadInfo',
+              ['missing', { title: 'Ignored' }]
+            ],
+            [
+              'Downloads.ResolveUrl',
+              { url: 'https://example.com/movie' },
+              'download.resolveUrl',
+              ['https://example.com/movie']
+            ]
+          ]) {
+            expect(yield* value(visible, tag, payload), tag).toStrictEqual(
+              yield* Effect.promise(() => legacy.channels.get(channel)(visible.event, ...args))
+            )
+          }
+
+          for (const mode of ['success', 'failure', 'success']) {
+            metadataMode = mode
+            for (const [tag, channel] of [
+              ['Downloads.GetVideoInfo', 'download.getVideoInfo'],
+              ['Downloads.GetVideoInfoWithCommand', 'download.getVideoInfoWithCommand'],
+              ['Downloads.GetPlaylistInfo', 'download.getPlaylistInfo']
+            ]) {
+              nativeCalls.length = 0
+              const expected = yield* Effect.promise(async () => {
+                try {
+                  return {
+                    ok: true,
+                    value: await legacy.channels.get(channel)(
+                      visible.event,
+                      'https://example.com/movie'
+                    )
+                  }
+                } catch (error) {
+                  return { ok: false, error }
+                }
+              })
+              const expectedCalls = nativeCalls.slice()
+              nativeCalls.length = 0
+              expect(expected.ok, `${tag} ${mode}: ${expected.error?.message}`).toBe(
+                mode === 'success' || tag === 'Downloads.GetVideoInfoWithCommand'
+              )
+              const actual = yield* visible.client[tag]({ url: 'https://example.com/movie' })
+              expect(actual.exit._tag, `${tag} ${mode}`).toBe(expected.ok ? 'Success' : 'Failure')
+              if (expected.ok) {
+                expect(actual.exit.value, `${tag} ${mode}`).toStrictEqual(expected.value)
+              } else {
+                expect(actual.exit.error).toMatchObject({
+                  _tag: 'DownloadsFailure',
+                  message: expected.error.message
+                })
+              }
+              expect(nativeCalls, `${tag} ${mode} providers`).toStrictEqual(expectedCalls)
+            }
+          }
+
+          const random = Math.random
+          Math.random = () => 0.5
+          try {
+            for (const mode of ['success', 'failure', 'success']) {
+              metadataMode = mode
+              const options = { url: 'https://example.com/playlist', type: 'video' }
+              nativeCalls.length = 0
+              const expected = yield* Effect.promise(async () => {
+                try {
+                  return {
+                    ok: true,
+                    value: await legacy.channels.get('download.startPlaylistDownload')(
+                      visible.event,
+                      options
+                    )
+                  }
+                } catch (error) {
+                  return { ok: false, error }
+                }
+              })
+              expect(expected.ok, `playlist ${mode} control`).toBe(mode === 'success')
+              const expectedCalls = nativeCalls.slice()
+              nativeCalls.length = 0
+              const actual = yield* visible.client['Downloads.StartPlaylistDownload']({ options })
+              expect(actual.exit._tag, `playlist ${mode}`).toBe(expected.ok ? 'Success' : 'Failure')
+              if (expected.ok) {
+                expect(expected.value.totalCount).toBe(0)
+                expect(actual.exit.value).toStrictEqual(expected.value)
+              } else {
+                expect(actual.exit.error).toMatchObject({
+                  _tag: 'DownloadsFailure',
+                  message: expected.error.message
+                })
+              }
+              expect(nativeCalls, `playlist ${mode} providers`).toStrictEqual(expectedCalls)
+            }
+            playlistEntries = [
+              { id: 'first', title: 'First', url: 'https://example.com/first', duration: 12 }
+            ]
+            const adds = []
+            for (const owner of [legacy, f]) {
+              const queue = owner.queue.getDesktopTaskQueue()
+              const originalAdd = queue.add
+              adds.push([queue, originalAdd])
+              queue.add = function (request) {
+                expect(this).toBe(queue)
+                nativeCalls.push(['playlist-add', request])
+                return originalAdd.call(this, { ...request, id: 'joined-playlist-first' })
+              }
+            }
+            try {
+              const options = {
+                url: 'https://example.com/playlist',
+                type: 'video',
+                entryIds: ['first']
+              }
+              nativeCalls.length = 0
+              const expected = yield* Effect.promise(() =>
+                legacy.channels.get('download.startPlaylistDownload')(visible.event, options)
+              )
+              expect(expected.totalCount).toBe(1)
+              expect(expected.entries).toHaveLength(1)
+              const expectedCalls = nativeCalls.slice()
+              nativeCalls.length = 0
+              const actual = yield* value(visible, 'Downloads.StartPlaylistDownload', { options })
+              expect(actual).toStrictEqual(expected)
+              expect(nativeCalls, 'playlist nonempty providers and admission').toStrictEqual(
+                expectedCalls
+              )
+              for (const owner of [legacy, f]) {
+                expect(
+                  owner.queue.getDesktopTaskQueue().get('joined-playlist-first').input.url
+                ).toBe('https://example.com/first')
+                expect(
+                  owner.sqlite
+                    .prepare('SELECT COUNT(*) AS n FROM tasks WHERE id = ?')
+                    .get('joined-playlist-first').n
+                ).toBe(1)
+              }
+            } finally {
+              for (const [queue, add] of adds) {
+                queue.add = add
+              }
+              playlistEntries = []
+            }
+          } finally {
+            Math.random = random
+          }
+
+          const singleOptions = {
+            url: 'https://example.com/single',
+            type: 'video',
+            singleVideo: true,
+            title: 'Single',
+            thumbnail: 'fixture://single'
+          }
+          const singleCalls = []
+          for (const owner of [legacy, f]) {
+            const queue = owner.queue.getDesktopTaskQueue()
+            const originalAdd = queue.add
+            let admitted
+            const admission = new Promise((resolve) => {
+              admitted = resolve
+            })
+            queue.add = async function (request) {
+              expect(this).toBe(queue)
+              nativeCalls.push(['single-add', request])
+              try {
+                return await originalAdd.call(this, request)
+              } finally {
+                admitted()
+              }
+            }
+            nativeCalls.length = 0
+            try {
+              const accepted =
+                owner === legacy
+                  ? yield* Effect.promise(() =>
+                      Promise.resolve(
+                        legacy.channels.get('download.startDownload')(
+                          visible.event,
+                          'joined-single',
+                          singleOptions
+                        )
+                      )
+                    )
+                  : yield* value(visible, 'Downloads.StartDownload', {
+                      id: 'joined-single',
+                      options: singleOptions
+                    })
+              expect(accepted).toBe(true)
+              yield* Effect.promise(() => admission)
+              yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)))
+              singleCalls.push(nativeCalls.slice())
+              expect(queue.get('joined-single').input.url).toBe(singleOptions.url)
+              expect(
+                owner.sqlite
+                  .prepare('SELECT COUNT(*) AS n FROM tasks WHERE id = ?')
+                  .get('joined-single').n
+              ).toBe(1)
+            } finally {
+              queue.add = originalAdd
+            }
+          }
+          expect(singleCalls[1], 'single admission providers').toStrictEqual(singleCalls[0])
+          expect(f.queue.getDesktopTaskQueue().get('joined-single').input).toStrictEqual(
+            legacy.queue.getDesktopTaskQueue().get('joined-single').input
+          )
+
+          const profileUrl = 'https://x.com/fixture'
+          const privateInput = { url: 'https://onlyfans.com/fixture', itemIds: ['123'] }
+          const profileCases = [
+            [
+              'Downloads.InspectSocialMedia',
+              { url: profileUrl },
+              'download.inspectSocialMedia',
+              [profileUrl]
+            ],
+            [
+              'Downloads.DownloadSocialMedia',
+              { request: { url: profileUrl } },
+              'download.downloadSocialMedia',
+              [{ url: profileUrl }]
+            ],
+            [
+              'Downloads.FanslyProfileCommand',
+              { input: { url: 'https://fansly.com/fixture', action: 'get' } },
+              'download.fanslyProfileCommand',
+              [{ url: 'https://fansly.com/fixture', action: 'get' }]
+            ],
+            ['Downloads.ListFanslyProfiles', undefined, 'download.listFanslyProfiles', []],
+            [
+              'Downloads.DownloadFanslyProfile',
+              { input: privateInput },
+              'download.downloadFanslyProfile',
+              [privateInput]
+            ],
+            [
+              'Downloads.OnlyFansProfileCommand',
+              { input: { url: privateInput.url, action: 'get' } },
+              'download.onlyFansProfileCommand',
+              [{ url: privateInput.url, action: 'get' }]
+            ],
+            ['Downloads.ListOnlyFansProfiles', undefined, 'download.listOnlyFansProfiles', []],
+            [
+              'Downloads.DownloadOnlyFansProfile',
+              { input: privateInput },
+              'download.downloadOnlyFansProfile',
+              [privateInput]
+            ],
+            [
+              'Downloads.OpenSocialProfileLogin',
+              { url: 'https://example.com/unsupported' },
+              'download.openSocialProfileLogin',
+              ['https://example.com/unsupported']
+            ],
+            [
+              'Downloads.GetSocialProfile',
+              { url: profileUrl },
+              'download.getSocialProfile',
+              [profileUrl]
+            ],
+            [
+              'Downloads.StopSocialProfile',
+              { url: profileUrl },
+              'download.stopSocialProfile',
+              [profileUrl]
+            ],
+            ['Downloads.ListSocialProfiles', undefined, 'download.listSocialProfiles', []],
+            [
+              'Downloads.MapSocialProfile',
+              { url: profileUrl, category: 'tweets' },
+              'download.mapSocialProfile',
+              [profileUrl, 'tweets']
+            ],
+            [
+              'Downloads.DownloadSocialProfileItems',
+              { url: profileUrl, category: 'tweets', ids: ['123'] },
+              'download.downloadSocialProfileItems',
+              [profileUrl, 'tweets', ['123'], undefined]
+            ],
+            ['Downloads.ListInstagramProfiles', undefined, 'download.listInstagramProfiles', []],
+            [
+              'Downloads.CancelInstagramProfileMapping',
+              { url: profileUrl },
+              'download.cancelInstagramProfileMapping',
+              [profileUrl]
+            ],
+            [
+              'Downloads.InspectInstagramProfile',
+              { url: profileUrl, categories: ['posts'] },
+              'download.inspectInstagramProfile',
+              [profileUrl, ['posts']]
+            ],
+            [
+              'Downloads.StartInstagramProfileDownload',
+              { input: { inspectionId: 'fixture', categories: ['posts'] } },
+              'download.startInstagramProfileDownload',
+              [{ inspectionId: 'fixture', categories: ['posts'] }]
+            ]
+          ]
+          for (const mode of ['failure', 'success', 'failure', 'success']) {
+            profileMode = mode
+            for (const [tag, payload, channel, args] of profileCases) {
+              joinedProviders[1].resetEntropy()
+              nativeCalls.length = 0
+              const expected = yield* Effect.promise(async () => {
+                try {
+                  return {
+                    ok: true,
+                    value: await legacy.channels.get(channel)(visible.event, ...args)
+                  }
+                } catch (error) {
+                  return { ok: false, error }
+                }
+              })
+              const success = mode === 'success' && tag !== 'Downloads.OpenSocialProfileLogin'
+              expect(expected.ok, `${tag} ${mode} legacy control: ${expected.error?.message}`).toBe(
+                success
+              )
+              if (mode === 'failure' && tag !== 'Downloads.OpenSocialProfileLogin') {
+                expect(expected.error, `${tag} raw provider failure`).toBe(nativeFailure)
+              }
+              const expectedCalls = nativeCalls.slice()
+              nativeCalls.length = 0
+              joinedProviders[0].resetEntropy()
+              const actual = yield* visible.client[tag](payload)
+              expect(actual.exit._tag, `${tag} ${mode}`).toBe(success ? 'Success' : 'Failure')
+              if (success) {
+                expect(actual.exit.value, tag).toStrictEqual(expected.value)
+              } else {
+                expect(actual.exit.error).toMatchObject({
+                  _tag: 'DownloadsFailure',
+                  message: expected.error.message
+                })
+              }
+              expect(nativeCalls, `${tag} ${mode} provider observations`).toStrictEqual(
+                expectedCalls
+              )
+            }
+          }
+
+          const declaredStreams = [...DesktopRpcs.requests.values()]
+            .filter((rpc) =>
+              nativeRequire('effect/rpc/RpcSchema').isStreamSchema(rpc.successSchema)
+            )
+            .map((rpc) => rpc._tag)
+          expect(declaredStreams).toHaveLength(8)
+          expect([
+            ...foundationWatches.map(([tag]) => tag),
+            'Downloads.Watch',
+            'Player.WatchIconMenu',
+            'ShareCapture.Watch',
+            'ShareCapture.WatchMermaid'
+          ]).toEqual(expect.arrayContaining(declaredStreams))
+          expect(events.listenerCount('card')).toBe(1)
+          expect(events.listenerCount('mermaid')).toBe(2)
+          for (const [, watcher] of foundationWatches) {
+            yield* Fiber.interrupt(watcher.fiber)
+          }
+          yield* Fiber.interrupt(downloads.fiber)
+          yield* Fiber.interrupt(menu.fiber)
+          yield* Fiber.interrupt(card.fiber)
+          yield* Fiber.interrupt(mermaid.fiber)
+          yield* Fiber.interrupt(foreign.fiber)
+          yield* Deferred.await(captureReleased)
+          expect(events.listenerCount('card')).toBe(0)
+          expect(events.listenerCount('mermaid')).toBe(0)
+          expect(
+            Exit.isFailure(
+              yield* Effect.exit(
+                first.client['Files.FileExists']({ filePath: '/fixture/movie.mp4' })
+              )
+            )
+          ).toBe(true)
+        })()
+      )
+    )
+    expect(
+      await f.channels.get('history.getHistoryCount')({ sender: windows[0].webContents })
+    ).toMatchObject({ completed: 1, total: 3 })
+    expect(f.ref.getDesktopTaskQueueRef()).toBe(q)
+    for (const read of f.databaseRuntimeReads) {
+      expect(read.handle).toBe(f.sqlite)
+      expect(read.runtime).toBe(sql.runtime)
+      expect(read.sql).toBe(sql.sql)
+    }
+    const preparation = f.quit.prepareAppQuit()
+    expect(f.quit.prepareAppQuit()).toBe(preparation)
+    await preparation
+    expect(f.quit.isAppQuitPrepared()).toBe(true)
+    const stopping = f.boot.stopFoundationTransport()
+    expect(f.boot.stopFoundationTransport()).toBe(stopping)
+    await stopping
+    stopped = true
+    expect(f.channels.has(channels.connect)).toBe(false)
+    expect(events.listenerCount(channels.message)).toBe(0)
+    expect(f.ref.getDesktopTaskQueueRef()).toBe(q)
+    expect(f.counts().routers).toBe(1)
+    expect(f.counts().legacyQueues).toBe(0)
+  } finally {
+    if (!(stopped || lifecycle)) {
+      await f.boot.stopFoundationTransport()
+    }
+    await f.close()
+    await legacy?.close()
+    Date.now = originalNow
+  }
+}
+
+test('joined installed IPC and foundation boot share queue, History, media, authority and shutdown owners', () =>
+  joinedInstalled())
+
+// Run the actual capture owner and its old Ready listener beside the authenticated
+// RPC delivery adapter. The fake Electron window renders no page or compositor.
+test('joined real capture owner accepts legacy and RPC Ready on the same booted transport', async () => {
+  const Cause = await import('effect/Cause')
+  const Deferred = await import('effect/Deferred')
+  const Exit = await import('effect/Exit')
+  const Fiber = await import('effect/Fiber')
+  const Stream = await import('effect/Stream')
+  const { DesktopRpcs } = await import('../src/shared/Desktop.rpc.ts')
+  const { SHARE_CAPTURE_READY_CHANNEL } = await import('../src/shared/types/share-card.ts')
+  const { MERMAID_EXPORT_CHANNEL } = await import('../src/shared/types/mermaid-export.ts')
+  const { channels, makeRetentionLedger } = await import(
+    '../src/renderer/src/transport/ElectronRpc.model.ts'
+  )
+  const { DesktopRpcConnection } = await import(
+    '../src/renderer/src/transport/ElectronRpcClient.layer.ts'
+  )
+  const events = new EventEmitter()
+  const windows = []
+  const receivers = new Map()
+  let created
+  let command
+  let id = 90
+  let replyChecked = 0
+  class CaptureWindow extends EventEmitter {
+    constructor() {
+      super()
+      const contents = new EventEmitter()
+      this.dead = false
+      this.webContents = Object.assign(contents, {
+        id: ++id,
+        isDestroyed: () => this.dead,
+        setBackgroundThrottling() {},
+        send: (channel, message) => {
+          expect(channel).toBe(MERMAID_EXPORT_CHANNEL)
+          command.resolve(message)
+        },
+        mainFrame: {
+          url: 'vidbee://renderer/index.html',
+          send: (channel, packet) => {
+            expect(channel).toBe(channels.message)
+            receivers.get(contents.id)(packet)
+          }
+        }
+      })
+      windows.push(this)
+    }
+    static getAllWindows() {
+      return windows
+    }
+    static getFocusedWindow() {
+      return null
+    }
+    isDestroyed() {
+      return this.dead
+    }
+    setContentSize() {}
+    loadURL(url) {
+      this.webContents.mainFrame.url = url
+      created.resolve(this)
+      return Promise.resolve()
+    }
+    destroy() {
+      this.dead = true
+      this.webContents.emit('destroyed')
+      this.emit('closed')
+    }
+  }
+  const f = await graph(undefined, true, (input) => {
+    input.resolveModuleMeta = true
+    input.extraEntries = [
+      ['foundation', './legacy/foundation-runtime'],
+      ['boot', './legacy/foundation-boot'],
+      ['capture', './lib/share-capture-window'],
+      ['roles', './legacy/foundation-windows']
+    ]
+    input.extraFiles = { 'legacy/foundation-runtime': null }
+    input.logger.logger = input.logger
+    for (const name of ['system', 'window', 'player', 'thumbnail']) {
+      input.logger.scopedLoggers[name] = input.logger.scopedLoggers.engine
+    }
+    input.electron.BrowserWindow = CaptureWindow
+    input.electron.ipcMain.on = (channel, listener) => events.on(channel, listener)
+    input.electron.ipcMain.removeListener = (channel, listener) => events.off(channel, listener)
+    input.electron.clipboard = { writeImage() {} }
+    input.electron.nativeImage = {
+      createFromBuffer() {
+        throw new Error('No compositor or clipboard image in Ready proof')
+      }
+    }
+    input.icon.listenPlayerRpcCommands = () => () => {}
+  })
+  try {
+    f.foundation.foundationHosts.app.install({ platform: () => 'linux', version: () => '1.0.0' })
+    f.boot.startFoundationTransport()
+    for (const readyRoute of ['legacy-then-rpc', 'rpc-then-legacy']) {
+      created = Promise.withResolvers()
+      command = Promise.withResolvers()
+      const payload = { source: 'graph TD; A-->B', format: 'svg', theme: 'light' }
+      const pending = f.capture.exportMermaidDiagram(payload, new AbortController().signal)
+      const window = await created.promise
+      expect(f.roles.foundationWindowRole(window.webContents)).toBe('capture')
+      await Effect.runPromise(
+        Effect.scoped(
+          Effect.fnUntraced(function* () {
+            const event = { sender: window.webContents, senderFrame: window.webContents.mainFrame }
+            const { session } = f.channels.get(channels.connect)(event)
+            const ledger = makeRetentionLedger()
+            ledger.connect(session, String(window.webContents.id))
+            const protocol = yield* protocolClient().pipe(
+              Effect.provideService(DesktopRpcConnection, {
+                session,
+                retention: ledger.document(session),
+                listen: (receive) =>
+                  Effect.sync(() => receivers.set(window.webContents.id, receive)),
+                send: (packet) => Effect.sync(() => events.emit(channels.message, event, packet))
+              })
+            )
+            const client = yield* protocol.makeClient(DesktopRpcs)
+            expect((yield* client['App.GetVersion']()).exit.value).toBe('1.0.0')
+            const watching = []
+            const tokens = []
+            const observedCommand = yield* Deferred.make()
+            for (const tag of ['ShareCapture.Watch', 'ShareCapture.WatchMermaid']) {
+              const registered = yield* Deferred.make()
+              watching.push(
+                yield* Effect.forkScoped(
+                  client[tag]().pipe(
+                    Stream.runForEach((value) =>
+                      Effect.sync(() => {
+                        if (value._tag === 'Registered') {
+                          Deferred.doneUnsafe(registered, Exit.succeed(value.token))
+                        } else {
+                          Deferred.doneUnsafe(observedCommand, Exit.succeed(value.value))
+                        }
+                      })
+                    ),
+                    Effect.onError((cause) =>
+                      Effect.sync(() => Deferred.doneUnsafe(registered, Exit.failCause(cause)))
+                    )
+                  )
+                )
+              )
+              tokens.push(yield* Deferred.await(registered))
+            }
+            const sendRpc = Effect.fnUntraced(function* (message) {
+              const reply = yield* client['ShareCapture.Ready']({ message, tokens })
+              expect(reply.exit._tag).toBe('Success')
+            })
+            const initialized = { requestId: 0, width: 12, height: 20 }
+            expect(events.listenerCount(SHARE_CAPTURE_READY_CHANNEL)).toBe(1)
+            if (readyRoute === 'legacy-then-rpc') {
+              events.emit(SHARE_CAPTURE_READY_CHANNEL, event, initialized)
+            } else {
+              yield* sendRpc(initialized)
+            }
+            const sent = yield* Effect.promise(() => command.promise)
+            expect(sent.payload).toStrictEqual(payload)
+            expect(yield* Deferred.await(observedCommand)).toStrictEqual(sent)
+            const result = { data: new Uint8Array([0, 2, 255, 4]), width: 12, height: 20 }
+            const message = { requestId: sent.requestId, width: 12, height: 20, diagram: result }
+            if (readyRoute === 'legacy-then-rpc') {
+              // The operation's accepted native completion may outlive this document.
+              // Observe it independently of whether closing the renderer cuts its reply.
+              const reply = yield* Effect.forkScoped(Effect.exit(sendRpc(message)))
+              expect(yield* Effect.promise(() => pending)).toStrictEqual(result)
+              yield* Fiber.interrupt(reply)
+              const replyExit = yield* Fiber.await(reply)
+              if (Exit.isFailure(replyExit)) {
+                expect(Cause.hasInterruptsOnly(replyExit.cause)).toBe(true)
+              } else if (Exit.isFailure(replyExit.value)) {
+                expect(Cause.hasDies(replyExit.value.cause)).toBe(false)
+              }
+              replyChecked++
+            } else {
+              events.emit(SHARE_CAPTURE_READY_CHANNEL, event, message)
+              expect(yield* Effect.promise(() => pending)).toBe(result)
+            }
+            expect(window.isDestroyed()).toBe(true)
+            expect(f.roles.foundationWindowRole(window.webContents)).toBeUndefined()
+            for (const fiber of watching) {
+              yield* Fiber.interrupt(fiber)
+            }
+          })()
+        )
+      )
+    }
+    expect(replyChecked).toBe(1)
+    expect(windows).toHaveLength(2)
+    expect(events.listenerCount(SHARE_CAPTURE_READY_CHANNEL)).toBe(1)
+  } finally {
+    f.capture.destroyShareCaptureWindow()
+    await f.boot.stopFoundationTransport()
+    await f.close()
+  }
+})
+
+for (const holdTransport of [false, true]) {
+  for (const [scenario, reenter] of [
+    ['success', undefined],
+    ['close-admission-throw', undefined],
+    ['drain-throw', undefined],
+    ['dispose-throw', undefined],
+    ['dispose-reject', undefined],
+    ['success', 'drain'],
+    ['success', 'dispose']
+  ]) {
+    test(`cohort quit differential held=${holdTransport} ${scenario} ${reenter}`, async () => {
+      const original = Object.create(null)
+      const state = (revision) =>
+        Object.assign(lifecycleState(revision, scenario, reenter, original), { holdTransport })
+      nativeRequire('node:assert/strict').deepEqual(
+        await joinedInstalled(state(undefined)),
+        await joinedInstalled(state('69cee14b'))
+      )
+    })
+  }
+}

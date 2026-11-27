@@ -951,6 +951,43 @@ const owners = [
   ["ShareCapture", ShareCaptureRpcs],
 ] as const;
 
+// The frozen fixture retains pre-activation source coordinates. Guard-only
+// additions preserve every original cookie line but move these declarations.
+// Keep exact old/new coordinates here: every other census field and anchor
+// remains an exact fixture comparison, and later source drift still fails.
+const cookieActivationProducerMoves = [
+  { procedure: "BrowserCookies.ListInstalledBrowsers", from: 110, to: 113 },
+  { procedure: "BrowserCookies.GetExtensionConnection", from: 133, to: 139 },
+  { procedure: "BrowserCookies.SetExtensionSourceOrder", from: 139, to: 148 },
+  { procedure: "BrowserCookies.RemoveExtensionSource", from: 145, to: 157 },
+  { procedure: "BrowserCookies.InspectCookieHealth", from: 156, to: 171 },
+  { procedure: "BrowserCookies.GetBrowserProfilePath", from: 184, to: 215 },
+  { procedure: "BrowserCookies.ValidateBrowserProfilePath", from: 210, to: 244 },
+];
+
+// Exact producer-only moves caused by the retained Files guards; no fixture key or codec changes.
+const filesActivationProducerMoves = [
+  { procedure: "Files.ReadClipboardFilePaths", from: 32, to: 80 },
+  { procedure: "Files.SelectDirectory", from: 61, to: 112 },
+  { procedure: "Files.SelectFile", from: 74, to: 134 },
+  { procedure: "Files.SelectMediaFiles", from: 90, to: 159 },
+  { procedure: "Files.GetDefaultDownloadPath", from: 340, to: 614 },
+  { procedure: "Files.OpenMacFilesAndFoldersSettings", from: 501, to: 926 },
+  { procedure: "Files.OpenFileLocation", from: 365, to: 642 },
+  { procedure: "Files.OpenFile", from: 411, to: 742 },
+  { procedure: "Files.CopyFileToClipboard", from: 440, to: 801 },
+  { procedure: "Files.FileExists", from: 661, to: 1246 },
+  { procedure: "Files.DeleteFile", from: 681, to: 1286 },
+  { procedure: "Files.OpenExternal", from: 482, to: 889 },
+  { procedure: "Files.ValidateCookiesFile", from: 290, to: 534 },
+  { procedure: "Files.SaveTextFile", from: 111, to: 191 },
+  { procedure: "Files.SaveMarkdownPdf", from: 157, to: 285 },
+  { procedure: "Files.SaveBinaryFile", from: 198, to: 352 },
+  { procedure: "Files.SaveSplitShareImage", from: 227, to: 413 },
+  { procedure: "Files.ShareFile", from: 249, to: 455 },
+  { procedure: "Files.ShowDownloadCompletedNotification", from: 523, to: 964 },
+];
+
 const runtime = NodeFileSystem.layer;
 
 declare global {
@@ -1060,7 +1097,24 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
         assert.equal(derived.length, fixture.rows.length);
         for (const row of derived) {
           const expected = A.findFirst(fixture.rows, (candidate) => candidate.procedure === row.procedure);
-          assert.deepEqual(row, Option.isSome(expected) ? expected.value : undefined, row.procedure);
+          let expectedRow = Option.getOrUndefined(expected);
+          const move = A.findFirst(cookieActivationProducerMoves, (item) => item.procedure === row.procedure);
+          if (Option.isSome(move)) {
+            assert.notEqual(expectedRow, undefined, row.procedure);
+            if (expectedRow === undefined) throw new Error(`Missing frozen row ${row.procedure}`);
+            const path = "apps/desktop/src/main/ipc/services/browser-cookies-service.ts";
+            assert.deepEqual(expectedRow.producer, [anchor(path, move.value.from, "ipc-method")]);
+            expectedRow = { ...expectedRow, producer: [anchor(path, move.value.to, "ipc-method")] };
+          }
+          const fileMove = A.findFirst(filesActivationProducerMoves, (item) => item.procedure === row.procedure);
+          if (Option.isSome(fileMove)) {
+            assert.notEqual(expectedRow, undefined, row.procedure);
+            if (expectedRow === undefined) throw new Error(`Missing frozen row ${row.procedure}`);
+            const path = "apps/desktop/src/main/ipc/services/file-system-service.ts";
+            assert.deepEqual(expectedRow.producer, [anchor(path, fileMove.value.from, "ipc-method")]);
+            expectedRow = { ...expectedRow, producer: [anchor(path, fileMove.value.to, "ipc-method")] };
+          }
+          assert.deepEqual(row, expectedRow, row.procedure);
         }
         const decodedLedger = yield* S.decodeEffect(S.Array(ProcedureDependency))([...procedureDependencies]);
         const decodedStreams = yield* S.decodeEffect(S.Array(StreamDependency))([...streamDependencies]);

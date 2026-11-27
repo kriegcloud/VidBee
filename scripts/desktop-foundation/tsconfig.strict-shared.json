@@ -96,6 +96,7 @@
     "../../apps/desktop/src/shared/App.rpc.ts",
     "../../apps/desktop/src/shared/Window.rpc.ts",
     "../../apps/desktop/src/shared/Desktop.rpc.ts",
+    "../../apps/desktop/src/shared/Foundation.rpc.ts",
     "../../apps/desktop/src/shared/BrowserCookies.model.ts",
     "../../apps/desktop/src/shared/BrowserCookies.rpc.ts",
     "../../apps/desktop/src/shared/Downloads.errors.ts",
