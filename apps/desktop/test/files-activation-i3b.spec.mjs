@@ -334,7 +334,8 @@ const setup = (
       trace.push(['embed', ...args])
       return outcome('embed', 'embedded')
     },
-    writeMarkdownPdf: (...args) => {
+    writeMarkdownPdf(...args) {
+      trace.push(['pdf-receiver-undefined', this === undefined])
       trace.push(['pdf', ...args])
       assert.equal(args[1], suppliedOptions)
       return outcome('pdf')
@@ -352,7 +353,31 @@ const setup = (
       return outcome('saveParts', shared.parts)
     }
   }
-  const current = base === 'guarded' || base === 'registered-current'
+  for (const name of _method === ''
+    ? []
+    : [
+        'fileURLToPath',
+        'pathToFileURL',
+        'execSync',
+        'execFileAsync',
+        'isBrowserOpenableUrl',
+        'getPortableDownloadsPath',
+        'markdownWithEmbeddedImages',
+        'withVidBeeExportAttribution',
+        'withVideoSourceLink',
+        'captureShareCardPages',
+        'saveSplitShareImageFiles'
+      ]) {
+    const provider = hosts[name]
+    hosts[name] = function (...args) {
+      trace.push(['bare-provider', name, this === undefined])
+      return provider(...args)
+    }
+  }
+  const current =
+    base === 'guarded' ||
+    base === 'registered-current' ||
+    (base === false && _method === 'saveMarkdownPdf')
   const throughRegistration = typeof base === 'string' && base.startsWith('registered-')
   const retainedSource = current
     ? readFileSync('apps/desktop/src/main/ipc/services/file-system-service.ts', 'utf8')
@@ -419,7 +444,7 @@ const setup = (
     hosts.clock,
     output
   )
-  if (base) {
+  if (base || current) {
     const { FileSystemService } = load(
       retainedSource,
       (id) => {

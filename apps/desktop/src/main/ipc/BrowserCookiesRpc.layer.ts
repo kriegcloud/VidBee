@@ -12,6 +12,13 @@ const connectionReply = <R>(operation: string, effect: Effect.Effect<ExtensionCo
   effect.pipe(
     Effect.flatMap((value) =>
       S.decodeUnknownEffect(S.toType(ExtensionConnection))(value).pipe(
+        // The view decode establishes its opaque nested types. Carry that proof
+        // to this exact observation without reading its properties a second time.
+        Effect.flatMap(() =>
+          S.decodeUnknownEffect(S.declare((observed: unknown): observed is ExtensionConnection => observed === value))(
+            value
+          )
+        ),
         Effect.mapError((original) => carry(operation, original))
       )
     )

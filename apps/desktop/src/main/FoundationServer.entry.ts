@@ -16,6 +16,7 @@ import { makeFoundationHandlers } from "./FoundationHandlers.layer.js";
 import { makeDownloadsHandlers } from "./ipc/DownloadsDelivery.layer.js";
 import { ElectronRpcAdmission } from "./ipc/ElectronRpcAdmission.service.js";
 import { ElectronRpcServer, ElectronRpcWire, makeServerProtocol } from "./ipc/ElectronRpcServer.layer.js";
+import { OperationCohortSelection } from "./runtime/ApplicationOperations.service.js";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { Coalesce } from "./DownloadsStreams.service.js";
 import type { CapabilityRpcs } from "./ipc/CapabilityRpc.layer.js";
@@ -130,6 +131,7 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
     })
   );
   return yield* scoped.pipe(
+    Effect.provideService(OperationCohortSelection, "transport"),
     Effect.provideService(ElectronRpcWire, options.wire),
     Effect.provideService(ElectronRpcAdmission, options.admission)
   );

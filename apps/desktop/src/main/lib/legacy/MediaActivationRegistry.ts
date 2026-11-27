@@ -36,7 +36,7 @@ export interface FilesActivationChannels extends FilesChannels {
       thinkingLabel?: string
       source?: ExportVideoSource
     }
-  ): Promise<{ path: string } | null>
+  ): { defaultPath: string; filters: Array<{ extensions: string[]; name: string }> }
   saveSplitShareImage(
     context: IpcContext,
     options: { payload: ShareCardPayload; defaultFileName: string; imageCount?: number }

@@ -358,3 +358,160 @@ export const fileErrorCode = (error: unknown): unknown => {
   if (error === null || error === undefined) return undefined;
   return Reflect.get(Object(error), "code", error);
 };
+
+const nonemptySelection = <A>(values: ReadonlyArray<A>): values is readonly [A, ...Array<A>] => values.length !== 0;
+
+/**
+ * Shared Files decision used by native programs and retained JavaScript frames.
+ *
+ * **Example** (Read the shared decision)
+ * ```ts
+ * import { withSuffix } from "./FilesPolicy.model.js";
+ * void withSuffix;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const withSuffix: {
+  (fileName: string, suffix: string): string;
+  (suffix: string): (fileName: string) => string;
+} = dual(2, (fileName: string, suffix: string): string =>
+  Str.endsWith(suffix)(Str.toLowerCase(fileName)) ? fileName : `${fileName}${suffix}`
+);
+
+/**
+ * Shared Files decision used by native programs and retained JavaScript frames.
+ *
+ * **Example** (Read the shared decision)
+ * ```ts
+ * import { namedOr } from "./FilesPolicy.model.js";
+ * void namedOr;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const namedOr: {
+  (fileName: string, fallback: string): string;
+  (fallback: string): (fileName: string) => string;
+} = dual(2, (fileName: string, fallback: string): string => {
+  const hasName = Boolean(fileName);
+  return hasName ? fileName : fallback;
+});
+
+/**
+ * Shared Files decision used by native programs and retained JavaScript frames.
+ *
+ * **Example** (Read the shared decision)
+ * ```ts
+ * import { fileExtension } from "./FilesPolicy.model.js";
+ * void fileExtension;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const fileExtension = (extension: string): string => {
+  const selected = Str.replace(".", "")(extension);
+  return Str.isEmpty(selected) ? "txt" : selected;
+};
+
+/**
+ * Shared Files decision used by native programs and retained JavaScript frames.
+ *
+ * **Example** (Read the shared decision)
+ * ```ts
+ * import { saveDialogOptions } from "./FilesPolicy.model.js";
+ * void saveDialogOptions;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const saveDialogOptions: {
+  <Filters>(defaultPath: string, filters: Filters): { defaultPath: string; filters: Filters };
+  <Filters>(filters: Filters): (defaultPath: string) => { defaultPath: string; filters: Filters };
+} = dual(2, <Filters>(defaultPath: string, filters: Filters) => ({ defaultPath, filters }));
+
+/**
+ * Shared Files decision used by native programs and retained JavaScript frames.
+ *
+ * **Example** (Read the shared decision)
+ * ```ts
+ * import { saveWasCanceled } from "./FilesPolicy.model.js";
+ * void saveWasCanceled;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const saveWasCanceled = (result: { readonly canceled: boolean; readonly filePath?: string }): boolean => {
+  if (result.canceled) return true;
+  const hasPath = Boolean(result.filePath);
+  return !hasPath;
+};
+
+/**
+ * Shared Files decision used by native programs and retained JavaScript frames.
+ *
+ * **Example** (Read the shared decision)
+ * ```ts
+ * import { firstSelectedPath } from "./FilesPolicy.model.js";
+ * void firstSelectedPath;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const firstSelectedPath = (result: {
+  readonly canceled: boolean;
+  readonly filePaths: ReadonlyArray<string>;
+}): string | null => {
+  if (result.canceled || !nonemptySelection(result.filePaths)) return null;
+  return result.filePaths[0];
+};
+
+/**
+ * Shared Files decision used by native programs and retained JavaScript frames.
+ *
+ * **Example** (Read the shared decision)
+ * ```ts
+ * import { selectedPaths } from "./FilesPolicy.model.js";
+ * void selectedPaths;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const selectedPaths = <Paths extends ReadonlyArray<string>>(result: {
+  readonly canceled: boolean;
+  readonly filePaths: Paths;
+}): Paths | [] => {
+  if (result.canceled || result.filePaths.length === 0) return [];
+  return result.filePaths;
+};
+
+/**
+ * Shared Files decision used by native programs and retained JavaScript frames.
+ *
+ * **Example** (Read the shared decision)
+ * ```ts
+ * import { fallbackDownloadPath } from "./FilesPolicy.model.js";
+ * void fallbackDownloadPath;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const fallbackDownloadPath: {
+  (homedir: () => string, join: (left: string, right: string) => string): string;
+  (join: (left: string, right: string) => string): (homedir: () => string) => string;
+} = dual(2, (homedir: () => string, join: (left: string, right: string) => string): string =>
+  join(homedir(), "Downloads")
+);
+
+/**
+ * Shared Files decision used by native programs and retained JavaScript frames.
+ *
+ * **Example** (Read the shared decision)
+ * ```ts
+ * import { usesXdgDownloads } from "./FilesPolicy.model.js";
+ * void usesXdgDownloads;
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const usesXdgDownloads = (platform: string): boolean => platform === "linux" || platform === "freebsd";

@@ -20,16 +20,25 @@ import {
   cookieValidationFailure,
   directoryDialogProperties,
   escapePlist,
+  fallbackDownloadPath,
   fileDialogProperties,
   fileErrorCode,
+  fileExtension,
   fileSaveFilters,
+  firstSelectedPath,
   macFilesSettingsUrls,
   mediaDialogOptions,
+  namedOr,
   sanitizePath,
+  saveDialogOptions,
+  saveWasCanceled,
+  selectedPaths,
+  usesXdgDownloads,
   utf8,
   utf16le,
   validateCookieSample,
-  windowsClipboardCommand
+  windowsClipboardCommand,
+  withSuffix
 } from '../../lib/FilesPolicy.model'
 import type { FilesActivationChannels } from '../../lib/legacy/MediaActivationRegistry'
 import type * as MarkdownPdf from '../../lib/markdown-pdf'
@@ -99,7 +108,6 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
     getPortableDownloadsPath,
     scopedLoggers,
     markdownWithEmbeddedImages,
-    writeMarkdownPdf,
     withVidBeeExportAttribution,
     withVideoSourceLink,
     captureShareCardPages,
@@ -145,11 +153,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         properties: directoryDialogProperties()
       })
 
-      if (result.canceled || result.filePaths.length === 0) {
-        return null
-      }
-
-      return result.filePaths[0]
+      return firstSelectedPath(result)
     }
 
     async selectFile(_context: IpcContext): Promise<string | null> {
@@ -157,11 +161,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         properties: fileDialogProperties()
       })
 
-      if (result.canceled || result.filePaths.length === 0) {
-        return null
-      }
-
-      return result.filePaths[0]
+      return firstSelectedPath(result)
     }
 
     /**
@@ -174,11 +174,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         ? await dialog.showOpenDialog(window, options)
         : await dialog.showOpenDialog(options)
 
-      if (result.canceled || result.filePaths.length === 0) {
-        return []
-      }
-
-      return result.filePaths
+      return selectedPaths(result)
     }
 
     /**
@@ -194,20 +190,19 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         source?: ExportVideoSource
       }
     ): Promise<{ path: string } | null> {
-      const fileName = path.basename(options.defaultFileName || 'transcript.txt')
+      const fileName = path.basename(namedOr(options.defaultFileName, 'transcript.txt'))
       const defaultPath = path.join(this.getDefaultDownloadPath(_context), fileName)
-      const extension = path.extname(fileName).replace('.', '') || 'txt'
+      const extension = fileExtension(path.extname(fileName))
       const filterName = extension === 'md' ? 'Markdown' : 'Text'
-      const saveOptions = {
-        defaultPath,
-        filters: [{ extensions: [extension], name: filterName }]
-      }
+      const saveOptions = saveDialogOptions(defaultPath, [
+        { extensions: [extension], name: filterName }
+      ])
       const window = BrowserWindow.getFocusedWindow()
       const result = window
         ? await dialog.showSaveDialog(window, saveOptions)
         : await dialog.showSaveDialog(saveOptions)
 
-      if (result.canceled || !result.filePath) {
+      if (saveWasCanceled(result)) {
         return null
       }
 
@@ -229,7 +224,7 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
      * @param _context IPC call context.
      * @param options Markdown body and the suggested download name.
      */
-    async saveMarkdownPdf(
+    saveMarkdownPdf(
       _context: IpcContext,
       options: {
         markdown: string
@@ -239,28 +234,14 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         thinkingLabel?: string
         source?: ExportVideoSource
       }
-    ): Promise<{ path: string } | null> {
-      let fileName = path.basename(options.defaultFileName || 'VidBeep.pdf')
-      if (!fileName.toLowerCase().endsWith('.pdf')) {
-        fileName = `${fileName}.pdf`
-      }
+    ): { defaultPath: string; filters: Array<{ extensions: string[]; name: string }> } {
+      const fileName = withSuffix(
+        path.basename(namedOr(options.defaultFileName, 'VidBeep.pdf')),
+        '.pdf'
+      )
       const defaultPath = path.join(this.getDefaultDownloadPath(_context), fileName)
-      const saveOptions = {
-        defaultPath,
-        filters: fileSaveFilters('pdf')
-      }
-      const window = BrowserWindow.getFocusedWindow()
-      const result = window
-        ? await dialog.showSaveDialog(window, saveOptions)
-        : await dialog.showSaveDialog(saveOptions)
-
-      if (result.canceled || !result.filePath) {
-        return null
-      }
-
-      const normalizedPath = path.normalize(this.sanitizePath(result.filePath))
-      await writeMarkdownPdf(normalizedPath, options)
-      return { path: normalizedPath }
+      const saveOptions = saveDialogOptions(defaultPath, fileSaveFilters('pdf'))
+      return saveOptions
     }
 
     /**
@@ -273,21 +254,18 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       _context: IpcContext,
       options: { data: ArrayBuffer; defaultFileName: string }
     ): Promise<{ path: string } | null> {
-      let fileName = path.basename(options.defaultFileName || 'VidBeep.png')
-      if (!fileName.toLowerCase().endsWith('.png')) {
-        fileName = `${fileName}.png`
-      }
+      const fileName = withSuffix(
+        path.basename(namedOr(options.defaultFileName, 'VidBeep.png')),
+        '.png'
+      )
       const defaultPath = path.join(this.getDefaultDownloadPath(_context), fileName)
-      const saveOptions = {
-        defaultPath,
-        filters: fileSaveFilters('png')
-      }
+      const saveOptions = saveDialogOptions(defaultPath, fileSaveFilters('png'))
       const window = BrowserWindow.getFocusedWindow()
       const result = window
         ? await dialog.showSaveDialog(window, saveOptions)
         : await dialog.showSaveDialog(saveOptions)
 
-      if (result.canceled || !result.filePath) {
+      if (saveWasCanceled(result)) {
         return null
       }
 
@@ -399,9 +377,12 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
         return getPortableDownloadsPath()
       }
 
-      const fallbackPath = path.join(os.homedir(), 'Downloads')
+      const fallbackPath = fallbackDownloadPath(
+        () => os.homedir(),
+        (left, right) => path.join(left, right)
+      )
 
-      if (process.platform === 'linux' || process.platform === 'freebsd') {
+      if (usesXdgDownloads(process.platform)) {
         try {
           const xdgPath = execSync('xdg-user-dir DOWNLOAD', { encoding: 'utf8' }).trim()
           if (xdgPath) {

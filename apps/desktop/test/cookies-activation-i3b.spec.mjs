@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import * as paths from 'node:path'
 import { it } from '@effect/vitest'
 import * as CookieSetting from '@vidbee/downloader-core/browser-cookies-setting'
@@ -22,6 +23,7 @@ import * as MediaFiles from '../src/main/lib/MediaFiles.driver.ts'
 import { resolvePathWithHome } from '../src/main/utils/HomePath.service.ts'
 import { ExtensionConnection } from '../src/shared/Downloads.model.ts'
 
+const nativeRequire = createRequire(import.meta.url)
 const root = 'apps/desktop/src/main/'
 const source = (file, base) =>
   base
@@ -250,7 +252,6 @@ const setup = (
       return paths.isAbsolute(target)
     }
   }
-  const resolve = (raw) => resolvePathWithHome(raw, { home: os.homedir, join: path.join })
   const extensionReply = () => {
     if (mode === 'extension-throw') {
       throw original
@@ -339,7 +340,18 @@ const setup = (
       return decorator
     }
     if (id.endsWith('path-helpers')) {
-      return { resolvePathWithHome: resolve }
+      return load(source('utils/path-helpers.ts', true), (dependency) => {
+        if (dependency === 'node:os') {
+          return os
+        }
+        if (dependency === 'node:path') {
+          return path
+        }
+        if (dependency.endsWith('HomePath.service')) {
+          return load(source('utils/HomePath.service.ts', true), nativeRequire)
+        }
+        return nativeRequire(dependency)
+      })
     }
     if (id.endsWith('extension-cookies')) {
       return extension

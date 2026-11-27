@@ -5402,454 +5402,471 @@ for (const [migrated, settingsMode, emittedChunks] of [
   [false, 'fresh', true],
   [true, 'portable-moved', true]
 ]) {
-  test(`activated cold AI and skill import preserves ${migrated ? 'conditional database migration' : 'empty library'} and watcher lifetime with ${settingsMode ?? 'provided'} settings${emittedChunks ? ' in emitted Vite chunks' : ''}`, async () => {
-    const sdkModules = await Promise.all(
-      [
-        '@earendil-works/chord',
-        '@earendil-works/pi-agent-core',
-        '@earendil-works/chord/context',
-        '@earendil-works/pi-ai',
-        '@earendil-works/pi-ai/compat',
-        '@earendil-works/pi-ai/models',
-        '@earendil-works/pi-durable',
-        '@earendil-works/pi-durable/env/node',
-        '@earendil-works/pi-durable/storage/jsonl/node',
-        '@earendil-works/pi-durable/tool-search',
-        '@earendil-works/pi-durable/tools',
-        '@earendil-works/pi-coding-agent',
-        '@earendil-works/pi-tui'
-      ].map(async (name) => [name, await import(name)])
-    )
-    const run = async (revision) => {
-      const calls = []
-      const portable = settingsMode === 'portable-moved'
-      const documents = new Map(
-        portable ? [['/fixture/portable/Data/.portable-root', '/fixture/old']] : []
+  test(
+    `activated cold AI and skill import preserves ${migrated ? 'conditional database migration' : 'empty library'} and watcher lifetime with ${settingsMode ?? 'provided'} settings${emittedChunks ? ' in emitted Vite chunks' : ''}`,
+    async () => {
+      const sdkModules = await Promise.all(
+        [
+          '@earendil-works/chord',
+          '@earendil-works/pi-agent-core',
+          '@earendil-works/chord/context',
+          '@earendil-works/pi-ai',
+          '@earendil-works/pi-ai/compat',
+          '@earendil-works/pi-ai/models',
+          '@earendil-works/pi-durable',
+          '@earendil-works/pi-durable/env/node',
+          '@earendil-works/pi-durable/storage/jsonl/node',
+          '@earendil-works/pi-durable/tool-search',
+          '@earendil-works/pi-durable/tools',
+          '@earendil-works/pi-coding-agent',
+          '@earendil-works/pi-tui'
+        ].map(async (name) => [name, await import(name)])
       )
-      const app = new EventEmitter()
-      const partialTimers = new Map()
-      let storeOptions
-      let modelOptions
-      let fileChanged
-      let storeChanged
-      let notified
-      const notification = new Promise((resolve) => {
-        notified = resolve
-      })
-      const f = await graph(revision, true, (providers, trace, sqlite) => {
-        for (const name of ['system', 'window', 'cloud', 'player']) {
-          providers.logger.scopedLoggers[name] = providers.logger.scopedLoggers.ai
-        }
-        sqlite.exec('CREATE TABLE agent_threads (prompt_id TEXT, data TEXT)')
-        if (migrated) {
-          sqlite
-            .prepare('INSERT INTO agent_threads VALUES (?, ?)')
-            .run(
-              '12345678-1234-1234-1234-123456789abc',
-              JSON.stringify({ promptId: '12345678-1234-1234-1234-123456789abc' })
-            )
-        }
-        if (emittedChunks) {
-          const logIpc = new EventEmitter()
-          providers.electron.ipcMain.on = logIpc.on.bind(logIpc)
-          providers.electron.ipcMain.removeListener = logIpc.removeListener.bind(logIpc)
-          providers.emittedChunks = (chunks) => {
-            expect(chunks.some((chunk) => chunk.fileName === 'queue.js')).toBe(true)
+      const run = async (revision) => {
+        const calls = []
+        const portable = settingsMode === 'portable-moved'
+        const documents = new Map(
+          portable ? [['/fixture/portable/Data/.portable-root', '/fixture/old']] : []
+        )
+        const app = new EventEmitter()
+        const partialTimers = new Map()
+        let storeOptions
+        let modelOptions
+        let fileChanged
+        let storeChanged
+        let notified
+        const notification = new Promise((resolve) => {
+          notified = resolve
+        })
+        const f = await graph(revision, true, (providers, trace, sqlite) => {
+          for (const name of ['system', 'window', 'cloud', 'player']) {
+            providers.logger.scopedLoggers[name] = providers.logger.scopedLoggers.ai
           }
-        }
-        providers.resolveModuleMeta = true
-        providers.transcription.TranscriptStore = class extends Transcription.TranscriptStore {
-          constructor(options) {
-            calls.push(['transcript-store'])
-            storeOptions = options
-            super(options)
+          sqlite.exec('CREATE TABLE agent_threads (prompt_id TEXT, data TEXT)')
+          if (migrated) {
+            sqlite
+              .prepare('INSERT INTO agent_threads VALUES (?, ?)')
+              .run(
+                '12345678-1234-1234-1234-123456789abc',
+                JSON.stringify({ promptId: '12345678-1234-1234-1234-123456789abc' })
+              )
           }
-        }
-        providers.transcription.ModelManager = class {
-          constructor(options) {
-            calls.push(['model-manager', options.modelsDir])
-            modelOptions = options
-            this.modelsDir = options.modelsDir
-          }
-        }
-        providers.setTimeout = (callback, interval, ...args) => {
-          if (interval !== 250) {
-            return setTimeout(callback, interval, ...args)
-          }
-          const token = {}
-          partialTimers.set(token, callback)
-          calls.push(['partial-timer', interval])
-          return token
-        }
-        providers.clearTimeout = (token) => {
-          if (!partialTimers.delete(token)) {
-            clearTimeout(token)
-          }
-        }
-        providers.realServices = [
-          'ipc/services/transcript-service',
-          'ipc/services/ai-service',
-          'ipc/services/account-service',
-          'ipc/services/browser-cookies-service',
-          'ipc/services/file-system-service',
-          'ipc/services/player-service',
-          'ipc/services/thumbnail-service'
-        ]
-        providers.extraEntries = [
-          ['realTranscript', './lib/transcript-host'],
-          ['realAi', './lib/ai-store'],
-          ['chatRunner', './lib/agent-chat-runner']
-        ]
-        providers.extraFiles = {
-          'lib/ai-store': null,
-          'lib/transcript-host': null,
-          index: 'mainEntry'
-        }
-        if (settingsMode) {
-          providers.extraFiles['settings.compatibility'] = null
-          providers.extraFiles['legacy/foundation-runtime'] = null
-          providers.extraEntries.push(
-            ['realSettings', './settings.compatibility'],
-            ['foundation', './legacy/foundation-runtime']
-          )
-          providers.process = {
-            ...process,
-            resourcesPath: '/fixture/resources',
-            env: {
-              PORTABLE_EXECUTABLE_DIR: '',
-              VIDBEE_PORTABLE_DIR: portable ? '/fixture/portable' : ''
+          if (emittedChunks) {
+            const logIpc = new EventEmitter()
+            providers.electron.ipcMain.on = logIpc.on.bind(logIpc)
+            providers.electron.ipcMain.removeListener = logIpc.removeListener.bind(logIpc)
+            providers.emittedChunks = (chunks) => {
+              expect(chunks.some((chunk) => chunk.fileName === 'queue.js')).toBe(true)
             }
           }
-          providers.os = { ...nativeRequire('node:os'), homedir: () => '/fixture/home' }
-          providers.logger.logger = providers.logger
-          providers.electron.app.isPackaged = true
-          providers.electron.app.setPath = (key, value) => calls.push(['app-path', key, value])
-          providers.electron.app.getPreferredSystemLanguages = () => ['en-US']
-          providers.electron.app.getLocale = () => 'en-US'
-          providers.electron.app.getLocaleCountryCode = () => 'US'
-        }
-        providers.mainEntry = {
-          createWindow: () => {
-            throw new Error('No cold window creation')
+          providers.resolveModuleMeta = true
+          providers.transcription.TranscriptStore = class extends Transcription.TranscriptStore {
+            constructor(options) {
+              calls.push(['transcript-store'])
+              storeOptions = options
+              super(options)
+            }
           }
-        }
-        providers.store.getAgentChatStore = () => ({
-          create: (downloadId, promptId) => {
-            calls.push(['chat-create', downloadId, promptId])
-            throw new Error('Fixture conversation creation reached')
+          providers.transcription.ModelManager = class {
+            constructor(options) {
+              calls.push(['model-manager', options.modelsDir])
+              modelOptions = options
+              this.modelsDir = options.modelsDir
+            }
           }
-        })
-        providers.extraModules = {
-          '@better-auth/electron/client': 'authPlugin',
-          '@better-auth/electron/storage': 'authStorage',
-          'better-auth/client': 'authFactory',
-          'electron-store': 'electronStore',
-          'node:crypto': 'entropy',
-          ...(settingsMode ? { 'node:os': 'os' } : {}),
-          ...Object.fromEntries(sdkModules.map(([name], index) => [name, `sdk${index}`]))
-        }
-        providers.authPlugin = {
-          electronClient: () => {
-            calls.push(['auth-plugin'])
-            return {}
+          providers.setTimeout = (callback, interval, ...args) => {
+            if (interval !== 250) {
+              return setTimeout(callback, interval, ...args)
+            }
+            const token = {}
+            partialTimers.set(token, callback)
+            calls.push(['partial-timer', interval])
+            return token
           }
-        }
-        providers.authStorage = {
-          storage: () => {
-            calls.push(['auth-storage'])
-            return {}
+          providers.clearTimeout = (token) => {
+            if (!partialTimers.delete(token)) {
+              clearTimeout(token)
+            }
           }
-        }
-        providers.authFactory = {
-          createAuthClient: () => {
-            calls.push(['auth-client'])
-            return {}
+          providers.realServices = [
+            'ipc/services/transcript-service',
+            'ipc/services/ai-service',
+            'ipc/services/account-service',
+            'ipc/services/browser-cookies-service',
+            'ipc/services/file-system-service',
+            'ipc/services/player-service',
+            'ipc/services/thumbnail-service'
+          ]
+          providers.extraEntries = [
+            ['realTranscript', './lib/transcript-host'],
+            ['realAi', './lib/ai-store'],
+            ['chatRunner', './lib/agent-chat-runner']
+          ]
+          providers.extraFiles = {
+            'lib/ai-store': null,
+            'lib/transcript-host': null,
+            index: 'mainEntry'
           }
-        }
-        // Preserve the real ESM SDK declarations in the CJS source fixture.
-        for (const [index, [, module]] of sdkModules.entries()) {
-          providers[`sdk${index}`] = module
-        }
-        providers.entropy = { ...nativeRequire('node:crypto'), randomUUID: () => 'fixture-uuid' }
-        providers.clock = class extends Date {
-          static now() {
-            return 1000
+          if (settingsMode) {
+            providers.extraFiles['settings.compatibility'] = null
+            providers.extraFiles['legacy/foundation-runtime'] = null
+            providers.extraEntries.push(
+              ['realSettings', './settings.compatibility'],
+              ['foundation', './legacy/foundation-runtime']
+            )
+            providers.process = {
+              ...process,
+              resourcesPath: '/fixture/resources',
+              env: {
+                PORTABLE_EXECUTABLE_DIR: '',
+                VIDBEE_PORTABLE_DIR: portable ? '/fixture/portable' : ''
+              }
+            }
+            providers.os = { ...nativeRequire('node:os'), homedir: () => '/fixture/home' }
+            providers.logger.logger = providers.logger
+            providers.electron.app.isPackaged = true
+            providers.electron.app.setPath = (key, value) => calls.push(['app-path', key, value])
+            providers.electron.app.getPreferredSystemLanguages = () => ['en-US']
+            providers.electron.app.getLocale = () => 'en-US'
+            providers.electron.app.getLocaleCountryCode = () => 'US'
           }
-        }
-        Object.assign(app, providers.electron.app)
-        providers.electron.app = app
-        providers.electron.BrowserWindow.getAllWindows = () => [
-          {
-            isDestroyed: () => false,
-            webContents: {
-              send: (channel, value) => {
-                calls.push(
-                  channel === 'transcript:partial' ? ['send', channel, value] : ['send', channel]
-                )
-                if (channel === 'ai:settings-changed') {
-                  notified()
+          providers.mainEntry = {
+            createWindow: () => {
+              throw new Error('No cold window creation')
+            }
+          }
+          providers.store.getAgentChatStore = () => ({
+            create: (downloadId, promptId) => {
+              calls.push(['chat-create', downloadId, promptId])
+              throw new Error('Fixture conversation creation reached')
+            }
+          })
+          providers.extraModules = {
+            '@better-auth/electron/client': 'authPlugin',
+            '@better-auth/electron/storage': 'authStorage',
+            'better-auth/client': 'authFactory',
+            'electron-store': 'electronStore',
+            'node:crypto': 'entropy',
+            ...(settingsMode ? { 'node:os': 'os' } : {}),
+            ...Object.fromEntries(sdkModules.map(([name], index) => [name, `sdk${index}`]))
+          }
+          providers.authPlugin = {
+            electronClient: () => {
+              calls.push(['auth-plugin'])
+              return {}
+            }
+          }
+          providers.authStorage = {
+            storage: () => {
+              calls.push(['auth-storage'])
+              return {}
+            }
+          }
+          providers.authFactory = {
+            createAuthClient: () => {
+              calls.push(['auth-client'])
+              return {}
+            }
+          }
+          // Preserve the real ESM SDK declarations in the CJS source fixture.
+          for (const [index, [, module]] of sdkModules.entries()) {
+            providers[`sdk${index}`] = module
+          }
+          providers.entropy = { ...nativeRequire('node:crypto'), randomUUID: () => 'fixture-uuid' }
+          providers.clock = class extends Date {
+            static now() {
+              return 1000
+            }
+          }
+          Object.assign(app, providers.electron.app)
+          providers.electron.app = app
+          providers.electron.BrowserWindow.getAllWindows = () => [
+            {
+              isDestroyed: () => false,
+              webContents: {
+                send: (channel, value) => {
+                  calls.push(
+                    channel === 'transcript:partial' ? ['send', channel, value] : ['send', channel]
+                  )
+                  if (channel === 'ai:settings-changed') {
+                    notified()
+                  }
                 }
               }
             }
-          }
-        ]
-        providers.electronStore = class {
-          constructor(options) {
-            calls.push(['store-open', options.name])
-            trace.push(['cold-store-open', options.name ?? 'config'])
-            this.store = {
-              ...options.defaults,
-              ...(!options.name && settingsMode !== 'fresh'
-                ? {
-                    downloadPath: portable ? '/fixture/old/media' : '/fixture/home/Downloads',
-                    launchAtLogin: true
-                  }
-                : {}),
-              prompts: migrated
-                ? [
-                    {
-                      id: '12345678-1234-1234-1234-123456789abc',
-                      title: 'Private notes',
-                      content: 'Fixture notes',
-                      isPreset: false,
-                      autoRun: false,
-                      sortOrder: 0,
-                      createdAt: 1,
-                      updatedAt: 1
+          ]
+          providers.electronStore = class {
+            constructor(options) {
+              calls.push(['store-open', options.name])
+              trace.push(['cold-store-open', options.name ?? 'config'])
+              this.store = {
+                ...options.defaults,
+                ...(!options.name && settingsMode !== 'fresh'
+                  ? {
+                      downloadPath: portable ? '/fixture/old/media' : '/fixture/home/Downloads',
+                      launchAtLogin: true
                     }
-                  ]
-                : []
+                  : {}),
+                prompts: migrated
+                  ? [
+                      {
+                        id: '12345678-1234-1234-1234-123456789abc',
+                        title: 'Private notes',
+                        content: 'Fixture notes',
+                        isPreset: false,
+                        autoRun: false,
+                        sortOrder: 0,
+                        createdAt: 1,
+                        updatedAt: 1
+                      }
+                    ]
+                  : []
+              }
+            }
+            get(key) {
+              calls.push(['store-get', key])
+              return this.store[key]
+            }
+            set(key, value) {
+              calls.push([
+                'store-set',
+                key,
+                key === 'prompts' ? value.map((row) => row.name) : value
+              ])
+              if (typeof key === 'string') {
+                this.store[key] = value
+              } else {
+                this.store = key
+              }
+            }
+            clear() {
+              calls.push(['store-clear'])
+              this.store = {}
+            }
+            onDidAnyChange(callback) {
+              calls.push(['store-watch'])
+              storeChanged = callback
             }
           }
-          get(key) {
-            calls.push(['store-get', key])
-            return this.store[key]
+          const dirs = new Set()
+          providers.fs.existsSync = (file) =>
+            file.endsWith('/transcription-worker.js') ||
+            documents.has(file) ||
+            dirs.has(file) ||
+            (Boolean(settingsMode) && settingsMode !== 'fresh' && file.endsWith('config.json'))
+          providers.fs.mkdirSync = (file) => {
+            calls.push(['mkdir', file])
+            dirs.add(file)
           }
-          set(key, value) {
-            calls.push(['store-set', key, key === 'prompts' ? value.map((row) => row.name) : value])
-            if (typeof key === 'string') {
-              this.store[key] = value
-            } else {
-              this.store = key
-            }
-          }
-          clear() {
-            calls.push(['store-clear'])
-            this.store = {}
-          }
-          onDidAnyChange(callback) {
-            calls.push(['store-watch'])
-            storeChanged = callback
-          }
-        }
-        const dirs = new Set()
-        providers.fs.existsSync = (file) =>
-          file.endsWith('/transcription-worker.js') ||
-          documents.has(file) ||
-          dirs.has(file) ||
-          (Boolean(settingsMode) && settingsMode !== 'fresh' && file.endsWith('config.json'))
-        providers.fs.mkdirSync = (file) => {
-          calls.push(['mkdir', file])
-          dirs.add(file)
-        }
-        providers.fs.lstatSync = (file) => ({
-          isSymbolicLink: () => false,
-          isFile: () => documents.has(file),
-          isDirectory: () => dirs.has(file),
-          size: Buffer.byteLength(documents.get(file) ?? '')
-        })
-        providers.fs.statSync = providers.fs.lstatSync
-        providers.fs.writeFileSync = (file, value) => {
-          calls.push(['write', file])
-          documents.set(file, value)
-        }
-        providers.fs.renameSync = (from, to) => {
-          calls.push(['rename', from, to])
-          documents.set(to, documents.get(from))
-          documents.delete(from)
-        }
-        providers.fs.readdirSync = () => []
-        providers.fs.readFileSync = (file) => {
-          if (documents.has(file)) {
-            return documents.get(file)
-          }
-          const relative = `skills/${file.split('/').slice(-2).join('/')}`
-          return revision
-            ? execFileSync('git', ['show', `${revision}:${relative}`], { encoding: 'utf8' })
-            : readFileSync(relative, 'utf8')
-        }
-        providers.fs.watch = (file, options, callback) => {
-          calls.push(['watch', file, options])
-          fileChanged = callback
-          const watcher = new EventEmitter()
-          watcher.close = () => calls.push(['watch-close'])
-          // A change arrives during import evaluation, before the installer.
-          callback()
-          return watcher
-        }
-      })
-      try {
-        if (settingsMode) {
-          const opens = f.trace.filter(([kind]) => kind === 'cold-store-open')
-          expect(opens).toEqual([
-            ['cold-store-open', 'config'],
-            ['cold-store-open', 'ai']
-          ])
-          expect(f.trace.indexOf(opens[0])).toBeLessThan(f.trace.indexOf(opens[1]))
-          expect(f.trace.indexOf(opens[1])).toBeLessThan(
-            f.trace.findIndex(
-              ([kind, channel]) => kind === 'handle' && channel !== '__ELECTRON_LOG__'
-            )
-          )
-          expect(f.realSettings.settingsManager.get('downloadPath')).toBe(
-            portable ? '/fixture/portable/media' : '/fixture/home/Downloads/VidBee'
-          )
-        }
-        expect(
-          calls.filter(([kind]) => kind === 'transcript-store' || kind === 'model-manager')
-        ).toEqual([])
-        expect(() => f.realTranscript.subscribeTranscriptBroadcasts()).toThrow(
-          'desktop task queue is not initialized'
-        )
-        const partialBurst = () => {
-          f.realTranscript.broadcastTranscriptPartials('chat-video', [{ text: 'first' }])
-          f.realTranscript.broadcastTranscriptPartials('chat-video', [{ text: 'latest' }])
-          expect(partialTimers.size).toBe(1)
-          const [token, fire] = [...partialTimers][0]
-          partialTimers.delete(token)
-          fire()
-          expect(calls.at(-1)).toEqual([
-            'send',
-            'transcript:partial',
-            {
-              downloadTaskId: 'chat-video',
-              taskId: '',
-              segments: [{ text: 'latest' }]
-            }
-          ])
-        }
-        partialBurst()
-        expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
-        expect(await f.channels.get('ai.getAgentUiTasks')({ sender: {} }, ['chat-video'])).toEqual(
-          []
-        )
-        expect(() => f.chatRunner.createAgentThread('chat-video')).toThrow('Video no longer exists')
-        await f.chatRunner.stopAllAgentRuns()
-        expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
-        expect(f.counts().routers).toBe(0)
-        expect(f.counts().databaseReads).toBe(migrated ? 1 : 0)
-        expect(calls.filter((entry) => entry[0] === 'watch')).toEqual([
-          ['watch', '/fixture/userData/skills', { recursive: true, persistent: false }]
-        ])
-        expect(f.sqlite.prepare('SELECT prompt_id, data FROM agent_threads').all()).toEqual(
-          migrated
-            ? [{ prompt_id: 'private-notes', data: JSON.stringify({ promptId: 'private-notes' }) }]
-            : []
-        )
-        const before = calls.slice()
-        await notification
-        expect(calls.at(-1)).toEqual(['send', 'ai:settings-changed'])
-        expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
-        let observed = 0
-        const unsubscribe = f.realAi.aiStore.subscribe(() => {
-          observed++
-        })
-        storeChanged()
-        expect(observed).toBe(1)
-        const changed = new Promise((resolve) => {
-          notified = resolve
-        })
-        fileChanged()
-        await changed
-        expect(observed).toBe(2)
-        unsubscribe()
-        const queue = f.queue.getDesktopTaskQueue()
-        expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
-        if (settingsMode) {
-          expect(f.queue.resolveDesktopDownloadDir()).toBe(
-            f.realSettings.settingsManager.get('downloadPath')
-          )
-          expect(f.trace.filter(([kind]) => kind === 'cold-store-open')).toHaveLength(2)
-          const caps = []
-          const setMaxPerGroup = queue.setMaxPerGroup.bind(queue)
-          queue.setMaxPerGroup = (group, limit) => {
-            caps.push([group, limit])
-            expect(f.realSettings.settingsManager.get('maxConcurrentDownloads')).toBe(3)
-            return setMaxPerGroup(group, limit)
-          }
-          f.settingsHost.updateDesktopSettings({
-            maxConcurrentDownloads: 3,
-            maxConcurrentTranscriptions: 1
+          providers.fs.lstatSync = (file) => ({
+            isSymbolicLink: () => false,
+            isFile: () => documents.has(file),
+            isDirectory: () => dirs.has(file),
+            size: Buffer.byteLength(documents.get(file) ?? '')
           })
-          expect(caps.slice(0, 2)).toEqual([
-            ['conversion', 1],
-            ['model-download', 1]
-          ])
-          expect(f.realSettings.settingsManager.get('maxConcurrentTranscriptions')).toBe(1)
-          caps.length = 0
-          f.foundation.nativeSettingsEffects([['maxConcurrentDownloads', 3]]).queue()
-          expect(caps.slice(0, 2)).toEqual([
-            ['conversion', 1],
-            ['model-download', 1]
-          ])
-          expect(f.queue.getDesktopTaskQueue()).toBe(queue)
-          expect(f.counts().routers).toBe(1)
-        }
-        expect(f.counts().databaseReads).toBe(migrated ? 3 : 2)
-        const transcriptStore = f.realTranscript.getTranscriptStore()
-        expect(f.realTranscript.getTranscriptStore()).toBe(transcriptStore)
-        expect(storeOptions.db).toBe(f.sqlite)
-        expect(f.realTranscript.getModelManager()).toBe(f.realTranscript.getModelManager())
-        expect(modelOptions.modelsDir).toBe('/fixture/userData/models/transcription')
-        expect(calls.filter(([kind]) => kind === 'transcript-store')).toHaveLength(1)
-        expect(calls.filter(([kind]) => kind === 'model-manager')).toHaveLength(1)
-        partialBurst()
-        const queueSubscribe = queue.subscribe.bind(queue)
-        let transcriptListener
-        queue.subscribe = (listener) => {
-          transcriptListener = listener
-          calls.push(['transcript-subscribe'])
-          return queueSubscribe(listener)
-        }
-        f.realTranscript.subscribeTranscriptBroadcasts()
-        expect(typeof transcriptListener).toBe('function')
-        transcriptListener({ type: 'unrelated-event' })
-        transcriptListener({ type: 'transition', taskId: 'missing' })
-        await queue.importCompleted({
-          id: 'chat-video',
-          input: { kind: 'video', url: 'file:///fixture/chat.mp4' },
-          output: { filePath: '/fixture/chat.mp4' }
+          providers.fs.statSync = providers.fs.lstatSync
+          providers.fs.writeFileSync = (file, value) => {
+            calls.push(['write', file])
+            documents.set(file, value)
+          }
+          providers.fs.renameSync = (from, to) => {
+            calls.push(['rename', from, to])
+            documents.set(to, documents.get(from))
+            documents.delete(from)
+          }
+          providers.fs.readdirSync = () => []
+          providers.fs.readFileSync = (file) => {
+            if (documents.has(file)) {
+              return documents.get(file)
+            }
+            const relative = `skills/${file.split('/').slice(-2).join('/')}`
+            return revision
+              ? execFileSync('git', ['show', `${revision}:${relative}`], { encoding: 'utf8' })
+              : readFileSync(relative, 'utf8')
+          }
+          providers.fs.watch = (file, options, callback) => {
+            calls.push(['watch', file, options])
+            fileChanged = callback
+            const watcher = new EventEmitter()
+            watcher.close = () => calls.push(['watch-close'])
+            // A change arrives during import evaluation, before the installer.
+            callback()
+            return watcher
+          }
         })
-        expect(() => f.chatRunner.createAgentThread('chat-video')).toThrow(
-          'Fixture conversation creation reached'
-        )
-        expect(calls.at(-1)).toEqual(['chat-create', 'chat-video', 'chat'])
-        expect(
-          (await f.channels.get('ai.getAgentUiTasks')({ sender: {} }, ['chat-video'])).map(
-            ({ id, status }) => [id, status]
+        try {
+          if (settingsMode) {
+            const opens = f.trace.filter(([kind]) => kind === 'cold-store-open')
+            expect(opens).toEqual([
+              ['cold-store-open', 'config'],
+              ['cold-store-open', 'ai']
+            ])
+            expect(f.trace.indexOf(opens[0])).toBeLessThan(f.trace.indexOf(opens[1]))
+            expect(f.trace.indexOf(opens[1])).toBeLessThan(
+              f.trace.findIndex(
+                ([kind, channel]) => kind === 'handle' && channel !== '__ELECTRON_LOG__'
+              )
+            )
+            expect(f.realSettings.settingsManager.get('downloadPath')).toBe(
+              portable ? '/fixture/portable/media' : '/fixture/home/Downloads/VidBee'
+            )
+          }
+          expect(
+            calls.filter(([kind]) => kind === 'transcript-store' || kind === 'model-manager')
+          ).toEqual([])
+          expect(() => f.realTranscript.subscribeTranscriptBroadcasts()).toThrow(
+            'desktop task queue is not initialized'
           )
-        ).toEqual([['chat-video', 'completed']])
-        expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
-        if (!revision) {
-          expect(f.registry.downloadsActivation.queue.getDesktopTaskQueue()).toBe(queue)
-          expect(f.counts().legacyQueues).toBe(0)
+          const partialBurst = () => {
+            f.realTranscript.broadcastTranscriptPartials('chat-video', [{ text: 'first' }])
+            f.realTranscript.broadcastTranscriptPartials('chat-video', [{ text: 'latest' }])
+            expect(partialTimers.size).toBe(1)
+            const [token, fire] = [...partialTimers][0]
+            partialTimers.delete(token)
+            fire()
+            expect(calls.at(-1)).toEqual([
+              'send',
+              'transcript:partial',
+              {
+                downloadTaskId: 'chat-video',
+                taskId: '',
+                segments: [{ text: 'latest' }]
+              }
+            ])
+          }
+          partialBurst()
+          expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
+          expect(
+            await f.channels.get('ai.getAgentUiTasks')({ sender: {} }, ['chat-video'])
+          ).toEqual([])
+          expect(() => f.chatRunner.createAgentThread('chat-video')).toThrow(
+            'Video no longer exists'
+          )
+          await f.chatRunner.stopAllAgentRuns()
+          expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
+          expect(f.counts().routers).toBe(0)
+          expect(f.counts().databaseReads).toBe(migrated ? 1 : 0)
+          expect(calls.filter((entry) => entry[0] === 'watch')).toEqual([
+            ['watch', '/fixture/userData/skills', { recursive: true, persistent: false }]
+          ])
+          expect(f.sqlite.prepare('SELECT prompt_id, data FROM agent_threads').all()).toEqual(
+            migrated
+              ? [
+                  {
+                    prompt_id: 'private-notes',
+                    data: JSON.stringify({ promptId: 'private-notes' })
+                  }
+                ]
+              : []
+          )
+          const before = calls.slice()
+          await notification
+          expect(calls.at(-1)).toEqual(['send', 'ai:settings-changed'])
+          expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
+          let observed = 0
+          const unsubscribe = f.realAi.aiStore.subscribe(() => {
+            observed++
+          })
+          storeChanged()
+          expect(observed).toBe(1)
+          const changed = new Promise((resolve) => {
+            notified = resolve
+          })
+          fileChanged()
+          await changed
+          expect(observed).toBe(2)
+          unsubscribe()
+          const queue = f.queue.getDesktopTaskQueue()
+          expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
+          if (settingsMode) {
+            expect(f.queue.resolveDesktopDownloadDir()).toBe(
+              f.realSettings.settingsManager.get('downloadPath')
+            )
+            expect(f.trace.filter(([kind]) => kind === 'cold-store-open')).toHaveLength(2)
+            const caps = []
+            const setMaxPerGroup = queue.setMaxPerGroup.bind(queue)
+            queue.setMaxPerGroup = (group, limit) => {
+              caps.push([group, limit])
+              expect(f.realSettings.settingsManager.get('maxConcurrentDownloads')).toBe(3)
+              return setMaxPerGroup(group, limit)
+            }
+            f.settingsHost.updateDesktopSettings({
+              maxConcurrentDownloads: 3,
+              maxConcurrentTranscriptions: 1
+            })
+            expect(caps.slice(0, 2)).toEqual([
+              ['conversion', 1],
+              ['model-download', 1]
+            ])
+            expect(f.realSettings.settingsManager.get('maxConcurrentTranscriptions')).toBe(1)
+            caps.length = 0
+            f.foundation.nativeSettingsEffects([['maxConcurrentDownloads', 3]]).queue()
+            expect(caps.slice(0, 2)).toEqual([
+              ['conversion', 1],
+              ['model-download', 1]
+            ])
+            expect(f.queue.getDesktopTaskQueue()).toBe(queue)
+            expect(f.counts().routers).toBe(1)
+          }
+          expect(f.counts().databaseReads).toBe(migrated ? 3 : 2)
+          const transcriptStore = f.realTranscript.getTranscriptStore()
+          expect(f.realTranscript.getTranscriptStore()).toBe(transcriptStore)
+          expect(storeOptions.db).toBe(f.sqlite)
+          expect(f.realTranscript.getModelManager()).toBe(f.realTranscript.getModelManager())
+          expect(modelOptions.modelsDir).toBe('/fixture/userData/models/transcription')
+          expect(calls.filter(([kind]) => kind === 'transcript-store')).toHaveLength(1)
+          expect(calls.filter(([kind]) => kind === 'model-manager')).toHaveLength(1)
+          partialBurst()
+          const queueSubscribe = queue.subscribe.bind(queue)
+          let transcriptListener
+          queue.subscribe = (listener) => {
+            transcriptListener = listener
+            calls.push(['transcript-subscribe'])
+            return queueSubscribe(listener)
+          }
+          f.realTranscript.subscribeTranscriptBroadcasts()
+          expect(typeof transcriptListener).toBe('function')
+          transcriptListener({ type: 'unrelated-event' })
+          transcriptListener({ type: 'transition', taskId: 'missing' })
+          await queue.importCompleted({
+            id: 'chat-video',
+            input: { kind: 'video', url: 'file:///fixture/chat.mp4' },
+            output: { filePath: '/fixture/chat.mp4' }
+          })
+          expect(() => f.chatRunner.createAgentThread('chat-video')).toThrow(
+            'Fixture conversation creation reached'
+          )
+          expect(calls.at(-1)).toEqual(['chat-create', 'chat-video', 'chat'])
+          expect(
+            (await f.channels.get('ai.getAgentUiTasks')({ sender: {} }, ['chat-video'])).map(
+              ({ id, status }) => [id, status]
+            )
+          ).toEqual([['chat-video', 'completed']])
+          expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
+          if (!revision) {
+            expect(f.registry.downloadsActivation.queue.getDesktopTaskQueue()).toBe(queue)
+            expect(f.counts().legacyQueues).toBe(0)
+          }
+          app.emit('will-quit')
+          expect(calls.at(-1)).toEqual(['watch-close'])
+          await f.queue.stopDesktopTaskQueue()
+          transcriptListener({ type: 'transition', taskId: 'missing' })
+          expect(f.realTranscript.getTranscriptStore()).toBe(transcriptStore)
+          expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
+          expect(partialTimers.size).toBe(0)
+          return { before, calls, documents: [...documents] }
+        } finally {
+          app.emit('will-quit')
+          await f.close()
+          await f.foundation?.foundationRuntime.dispose()
         }
-        app.emit('will-quit')
-        expect(calls.at(-1)).toEqual(['watch-close'])
-        await f.queue.stopDesktopTaskQueue()
-        transcriptListener({ type: 'transition', taskId: 'missing' })
-        expect(f.realTranscript.getTranscriptStore()).toBe(transcriptStore)
-        expect(f.ref.getDesktopTaskQueueRef()).toBe(queue)
-        expect(partialTimers.size).toBe(0)
-        return { before, calls, documents: [...documents] }
-      } finally {
-        app.emit('will-quit')
-        await f.close()
-        await f.foundation?.foundationRuntime.dispose()
       }
-    }
-    expect(await run()).toEqual(await run('7d3ca56e'))
-  })
+      expect(await run()).toEqual(await run('7d3ca56e'))
+      // Five alternating runs on 69cee14b/current measured fresh 2.62–4.45s
+      // and portable 2.18–3.22s (fix-round timing-before-final/timing.json); 10s allows load margin.
+    },
+    emittedChunks ? 10_000 : undefined
+  )
 }
 
 for (const mode of ['fresh', 'existing', 'portable-moved']) {
@@ -7048,7 +7065,8 @@ for (const mode of ['success', 'cancel', 'throw', 'reject', 'thenable', 'deferre
             )
           }
         }
-        providers.markdown.writeMarkdownPdf = (...args) => {
+        providers.markdown.writeMarkdownPdf = function (...args) {
+          calls.push(['pdf-receiver-undefined', this === undefined])
           calls.push(['pdf', ...args])
           expect(args[1]).toBe(pdfOptions)
           return outcome('pdf', undefined)
@@ -7665,7 +7683,9 @@ const observeInstalledLifecycle = async (f, state, api) => {
           Deferred.doneUnsafe(work, Exit.void)
           const released = yield* Effect.promise(() => settle(runtime.runPromise(handle.released)))
           trace.push(['operation-released', released])
-          box.resolve({ response: 0, checkboxChecked: false })
+          if (!state.holdTransport) {
+            box.resolve({ response: 0, checkboxChecked: false })
+          }
           // Native completion remains owned even after transport interruption/departure.
           if (wireFiber) {
             yield* Fiber.interrupt(wireFiber)
@@ -7679,6 +7699,9 @@ const observeInstalledLifecycle = async (f, state, api) => {
             expect(completed).toEqual({ value: 'native-result' })
           }
           trace.push(['native-result', completed])
+          yield* Effect.promise(() => new Promise((done) => setImmediate(done)))
+          snapshot('legacy-released-transport-held')
+          box.resolve({ response: 0, checkboxChecked: false })
           expect(() =>
             nativeCall.use(() => {
               throw new Error('revoked callback ran')
@@ -9615,3 +9638,25 @@ test('joined real capture owner accepts legacy and RPC Ready on the same booted 
     await f.close()
   }
 })
+
+for (const holdTransport of [false, true]) {
+  for (const [scenario, reenter] of [
+    ['success', undefined],
+    ['close-admission-throw', undefined],
+    ['drain-throw', undefined],
+    ['dispose-throw', undefined],
+    ['dispose-reject', undefined],
+    ['success', 'drain'],
+    ['success', 'dispose']
+  ]) {
+    test(`cohort quit differential held=${holdTransport} ${scenario} ${reenter}`, async () => {
+      const original = Object.create(null)
+      const state = (revision) =>
+        Object.assign(lifecycleState(revision, scenario, reenter, original), { holdTransport })
+      nativeRequire('node:assert/strict').deepEqual(
+        await joinedInstalled(state(undefined)),
+        await joinedInstalled(state('69cee14b'))
+      )
+    })
+  }
+}

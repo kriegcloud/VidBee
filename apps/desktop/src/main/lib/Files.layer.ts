@@ -15,17 +15,26 @@ import {
   clipboardPlist,
   directoryDialogProperties,
   escapePlist,
+  fallbackDownloadPath,
   fileDialogProperties,
   fileErrorCode,
+  fileExtension,
   fileSaveFilters,
+  firstSelectedPath,
   macFilesSettingsUrls,
   mediaDialogProperties,
+  namedOr,
   replaceAll,
   sanitizePath,
+  saveDialogOptions,
+  saveWasCanceled,
+  selectedPaths,
+  usesXdgDownloads,
   utf8,
   utf16le,
   validateCookieSample,
   windowsClipboardCommand,
+  withSuffix,
 } from "./FilesPolicy.model.js";
 import { mediaFileDialogFilters } from "./LocalMediaDialog.model.js";
 import { MainFailure } from "./MainFailure.errors.js";
@@ -156,9 +165,6 @@ const posixJoin = (paths: Path.Path, left: string, right: string): string => pat
  */
 export { sanitizePath } from "./FilesPolicy.model.js";
 
-// Keep the original zero-length test; a later property read may return another owner.
-const hasSelection = <A>(values: ReadonlyArray<A>): values is A.NonEmptyReadonlyArray<A> => values.length !== 0;
-
 const thrownOf = (failure: unknown): unknown => (S.is(MainFailure)(failure) ? failure.original : failure);
 
 const hostCode = (failure: MainFailure): string | undefined => {
@@ -198,8 +204,11 @@ const downloadDirectory = (
 ): string => {
   const portable = hosts.portableDir;
   if (portable !== null) return portable;
-  const fallback = posixJoin(paths, hosts.homedir(), "Downloads");
-  if (hosts.platform === "linux" || hosts.platform === "freebsd") {
+  const fallback = fallbackDownloadPath(
+    () => hosts.homedir(),
+    (left, right) => paths.join(left, right)
+  );
+  if (usesXdgDownloads(hosts.platform)) {
     hosts.trace("xdg");
     try {
       const xdg = Str.trim(hosts.xdgDownload());
@@ -220,8 +229,7 @@ const saveDialog = (
   hosts.trace("download-dir");
   return tryHost("dialog", () =>
     hosts.showSave({
-      defaultPath: posixJoin(paths, downloadDirectory(hosts, paths), defaultFileName),
-      filters,
+      ...saveDialogOptions(posixJoin(paths, downloadDirectory(hosts, paths), defaultFileName), filters),
       parented: hosts.focused(),
     })
   );
@@ -234,26 +242,13 @@ const chosenSave = (
   },
   paths: Path.Path
 ): Effect.Effect<string | null, MainFailure> => {
-  if (result.canceled) return Effect.succeed(null);
-  const hasPath = Boolean(result.filePath);
-  if (!hasPath) return Effect.succeed(null);
+  if (saveWasCanceled(result)) return Effect.succeed(null);
   const selectedPath = result.filePath;
   if (selectedPath === undefined) return Effect.fail(carry("dialog", new Error("Missing selected save path")));
   return Effect.succeed(paths.normalize(sanitizePath(selectedPath)));
 };
 
-const namedOr = (fileName: string, fallback: string): string => {
-  const hasName = Boolean(fileName);
-  return hasName ? fileName : fallback;
-};
-
-const withSuffix = (fileName: string, suffix: string): string =>
-  Str.endsWith(suffix)(Str.toLowerCase(fileName)) ? fileName : `${fileName}${suffix}`;
-
-const extensionName = (fileName: string, paths: Path.Path): string => {
-  const extension = Str.replace(".", "")(paths.extname(fileName));
-  return Str.isEmpty(extension) ? "txt" : extension;
-};
+const extensionName = (fileName: string, paths: Path.Path): string => fileExtension(paths.extname(fileName));
 
 /**
  * Native file service. A thrown write stays the same object inside `MainFailure`.
@@ -279,20 +274,17 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   const selectDirectory = Effect.fnUntraced(function* (): Effect.fn.Return<string | null, MainFailure> {
     hosts.trace("dialog");
     const result = yield* openSelection(hosts, directoryDialogProperties(), false);
-    if (result.canceled || !hasSelection(result.filePaths)) return null;
-    return result.filePaths[0];
+    return firstSelectedPath(result);
   });
   const selectFile = Effect.fnUntraced(function* (): Effect.fn.Return<string | null, MainFailure> {
     hosts.trace("dialog");
     const result = yield* openSelection(hosts, fileDialogProperties(), false);
-    if (result.canceled || !hasSelection(result.filePaths)) return null;
-    return result.filePaths[0];
+    return firstSelectedPath(result);
   });
   const selectMediaFiles = Effect.fnUntraced(function* (): Effect.fn.Return<ReadonlyArray<string>, MainFailure> {
     hosts.trace("dialog");
     const result = yield* openSelection(hosts, mediaDialogProperties(), hosts.focused(), mediaFileDialogFilters());
-    if (result.canceled || result.filePaths.length === 0) return [];
-    return result.filePaths;
+    return selectedPaths(result);
   });
   const saveTextFile = Effect.fnUntraced(function* (
     options: SaveTextOptions

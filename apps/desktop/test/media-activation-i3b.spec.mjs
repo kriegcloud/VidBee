@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import * as paths from 'node:path'
 import { it } from '@effect/vitest'
 import * as CookiePaths from '@vidbee/downloader-core/cookie-browser-paths'
@@ -24,8 +25,8 @@ import { Player } from '../src/main/lib/Player.service.ts'
 import { layer as thumbnailLayer } from '../src/main/lib/Thumbnail.layer.ts'
 import { Thumbnail } from '../src/main/lib/Thumbnail.service.ts'
 import { ThumbnailCache } from '../src/main/lib/ThumbnailCache.service.ts'
-import { resolvePathWithHome } from '../src/main/utils/HomePath.service.ts'
 
+const nativeRequire = createRequire(import.meta.url)
 const root = 'apps/desktop/src/main/'
 const source = (file, base) =>
   base
@@ -534,7 +535,6 @@ for (const platform of ['linux', 'darwin', 'win32']) {
             return paths.isAbsolute(target)
           }
           const pathHost = { ...paths, join, isAbsolute }
-          const resolve = (raw) => resolvePathWithHome(raw, { home: os.homedir, join })
           const decorator = load(
             readFileSync('node_modules/electron-ipc-decorator/dist/index.js', 'utf8'),
             (id) => {
@@ -571,7 +571,18 @@ for (const platform of ['linux', 'darwin', 'win32']) {
               return {}
             }
             if (id.endsWith('path-helpers')) {
-              return { resolvePathWithHome: resolve }
+              return load(source('utils/path-helpers.ts', true), (dependency) => {
+                if (dependency === 'node:os') {
+                  return os
+                }
+                if (dependency === 'node:path') {
+                  return pathHost
+                }
+                if (dependency.endsWith('HomePath.service')) {
+                  return load(source('utils/HomePath.service.ts', true), nativeRequire)
+                }
+                return nativeRequire(dependency)
+              })
             }
             throw new Error(`Unexpected cookie dependency ${id}`)
           })

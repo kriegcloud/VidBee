@@ -13,7 +13,7 @@ import { DesktopApp } from "./App.service.js";
 import { makeFoundationStreams } from "./FoundationStreams.service.js";
 import { ElectronRpcAdmission } from "./ipc/ElectronRpcAdmission.service.js";
 import { ElectronRpcServer } from "./ipc/ElectronRpcServer.layer.js";
-import { ApplicationOperations } from "./runtime/ApplicationOperations.service.js";
+import { ApplicationOperations, OperationCohortSelection } from "./runtime/ApplicationOperations.service.js";
 import { DesktopSettings } from "./Settings.service.js";
 import { makeSettingsApplication } from "./SettingsApplication.service.js";
 import { DesktopWindow } from "./Window.service.js";
@@ -51,6 +51,7 @@ export const makeFoundationHandlers = ({
       const app = yield* DesktopApp;
       const window = yield* DesktopWindow;
       const operations = yield* ApplicationOperations;
+      const cohort = yield* OperationCohortSelection;
       const streams = makeFoundationStreams({ server, events, epoch });
       const callEffect = <A, E>(body: (call: SynchronousCall) => Effect.Effect<A, E>) =>
         Effect.suspend(() => {
@@ -141,6 +142,7 @@ export const makeFoundationHandlers = ({
           },
         };
         const handle = yield* operations.accept<Result.Result<A, E>, DeliveryError>({
+          cohort,
           originAccount,
           reserveBytes,
           run: Effect.fn("Foundation.native.run")(function* (handle) {

@@ -134,13 +134,59 @@ import { makeRetentionLedger } from '../src/renderer/src/transport/ElectronRpc.m
 import { DesktopRpcConnection } from '../src/renderer/src/transport/ElectronRpcClient.layer.ts'
 
 const nativeRequire = createRequire(import.meta.url)
-const baselineServer = () => {
+const observedServerGroups = []
+// The legacy connection methods exist before native capability RPC serving.
+// Load that expected path and all relative helpers from the behavioral base;
+// only its extension owner and decorator I/O boundary are supplied by the fixture.
+const legacyCookieConnectionService = (connection) => {
   const modules = new Map()
   const load = (file) => {
     if (modules.has(file)) {
       return modules.get(file).exports
     }
-    const text = execFileSync('git', ['show', `055ec782:${file}`], { encoding: 'utf8' })
+    const source = execFileSync('git', ['show', `f28d553c:${file}`], { encoding: 'utf8' })
+    const module = { exports: {} }
+    modules.set(file, module)
+    const code = transformSync(source, {
+      loader: 'ts',
+      format: 'cjs',
+      tsconfigRaw: { compilerOptions: { experimentalDecorators: true } }
+    }).code
+    new Function('module', 'exports', 'require', code)(module, module.exports, (id) => {
+      if (id === 'electron-ipc-decorator') {
+        return { IpcService: class {}, IpcMethod: () => (_target, _key, descriptor) => descriptor }
+      }
+      if (id.endsWith('/extension-cookies')) {
+        return {
+          getExtensionCookieConnection: () => connection,
+          setExtensionCookieSourceOrder: () => connection,
+          removeExtensionCookieSource: () => connection
+        }
+      }
+      if (id.startsWith('.')) {
+        return load(
+          `${path.posix.normalize(path.posix.join(path.posix.dirname(file), id.replace(/\.js$/, '')))}.ts`
+        )
+      }
+      return nativeRequire(id)
+    })
+    return module.exports
+  }
+  const { BrowserCookiesService } = load(
+    'apps/desktop/src/main/ipc/services/browser-cookies-service.ts'
+  )
+  return new BrowserCookiesService()
+}
+
+const baselineServer = (revision = '055ec782', groupOnly = false) => {
+  const modules = new Map()
+  const load = (file) => {
+    if (modules.has(file)) {
+      return modules.get(file).exports
+    }
+    const text = revision
+      ? execFileSync('git', ['show', `${revision}:${file}`], { encoding: 'utf8' })
+      : readFileSync(file, 'utf8')
     const code = transformSync(text, { loader: 'ts', format: 'cjs' }).code
     const module = { exports: {} }
     modules.set(file, module)
@@ -149,11 +195,21 @@ const baselineServer = () => {
         ? load(
             `${path.posix.normalize(path.posix.join(path.posix.dirname(file), id.replace(/\.js$/, '')))}.ts`
           )
-        : nativeRequire(id)
+        : id === 'effect/rpc/RpcServer'
+          ? {
+              ...nativeRequire(id),
+              make: (group, options) => {
+                observedServerGroups.push(group)
+                return nativeRequire(id).make(group, options)
+              }
+            }
+          : nativeRequire(id)
     )
     return module.exports
   }
-  return load('apps/desktop/src/main/FoundationServer.entry.ts').runFoundationServer
+  return groupOnly
+    ? load('apps/desktop/src/shared/Desktop.rpc.ts').DesktopRpcs
+    : load('apps/desktop/src/main/FoundationServer.entry.ts').runFoundationServer
 }
 const isolatedClientProtocol = () => {
   const clientFile = nativeRequire.resolve('effect/rpc/RpcClient')
@@ -250,7 +306,15 @@ const nativeMediaSuppliers = () => {
       return result
     }
   const logger = { info: record('info'), warn: record('warn'), error: record('error') }
-  const connection = { connected: true, sites: [], sources: [] }
+  const connection = {
+    activeSourceId: undefined,
+    browser: undefined,
+    connected: true,
+    lastSeenAt: undefined,
+    sites: [],
+    sources: [],
+    retainedExtra: { ownUndefined: undefined, value: 7 }
+  }
   const fs = {
     stat: record(
       'stat',
@@ -467,9 +531,10 @@ const bootedServer =
     )
 
 let baselineReplies
-for (const extra of ['baseline', false, true, 'booted', 'native']) {
+for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'native']) {
   it(`real server composition shares its wire, codec, classifier and context (extra=${extra})`, async () => {
     const native = extra === 'native' ? nativeMediaSuppliers() : undefined
+    const legacyCookies = native ? legacyCookieConnectionService(native.connection) : undefined
     const booted = extra === 'booted' || extra === 'native'
     const coalescers = booted ? installedCoalescers() : undefined
     const rawListeners = new Map()
@@ -493,7 +558,13 @@ for (const extra of ['baseline', false, true, 'booted', 'native']) {
           let listeners = 0
           const classified = []
           const replies = []
-          const runServer = extra === 'baseline' ? baselineServer() : runFoundationServer
+          observedServerGroups.length = 0
+          const runServer =
+            extra === 'baseline'
+              ? baselineServer()
+              : extra === 'foundation-only'
+                ? baselineServer(null)
+                : runFoundationServer
           const ready = yield* Deferred.make()
           const admission = makeAdmission()
           admission.connectNow('window/1', 'window')
@@ -604,7 +675,7 @@ for (const extra of ['baseline', false, true, 'booted', 'native']) {
                       makeCapabilityHandlers(streams).pipe(Layer.provide(services))
                   }
                 : {}),
-              mountDownloads: true,
+              mountDownloads: extra !== 'foundation-only',
               coalesce:
                 coalescers?.factory ??
                 (() => ({ dispose() {}, clear() {}, flush() {}, push() {} })),
@@ -658,6 +729,13 @@ for (const extra of ['baseline', false, true, 'booted', 'native']) {
           const foundationReply = yield* client['App.GetPlatform']()
           replies.push(foundationReply)
           expect(foundationReply).toEqual({ exit: { _tag: 'Success', value: 'fixture' }, cuts: [] })
+          if (extra === 'foundation-only') {
+            expect(observedServerGroups).toHaveLength(1)
+            expect([...observedServerGroups[0].requests.keys()]).toEqual([
+              ...baselineServer('69cee14b', true).requests.keys()
+            ])
+            return
+          }
           if (extra === true || booted) {
             for (const [tag, payload, expected] of [
               ['Downloads.GetQueueStatus', undefined, { active: 1, pending: 2 }],
@@ -814,13 +892,21 @@ for (const extra of ['baseline', false, true, 'booted', 'native']) {
                   undefined
                 ],
                 ['BrowserCookies.ListInstalledBrowsers', undefined, []],
-                ['BrowserCookies.GetExtensionConnection', undefined, native.connection],
+                [
+                  'BrowserCookies.GetExtensionConnection',
+                  undefined,
+                  legacyCookies.getExtensionConnection({ sender: {} })
+                ],
                 [
                   'BrowserCookies.SetExtensionSourceOrder',
                   { sourceIds: ['one', 'two'] },
-                  native.connection
+                  legacyCookies.setExtensionSourceOrder({ sender: {} }, ['one', 'two'])
                 ],
-                ['BrowserCookies.RemoveExtensionSource', { sourceId: 'one' }, native.connection],
+                [
+                  'BrowserCookies.RemoveExtensionSource',
+                  { sourceId: 'one' },
+                  legacyCookies.removeExtensionSource({ sender: {} }, 'one')
+                ],
                 [
                   'BrowserCookies.InspectCookieHealth',
                   { input: { browser: 'none', profile: '', cookiesPath: '' } },
@@ -835,6 +921,9 @@ for (const extra of ['baseline', false, true, 'booted', 'native']) {
               for (const [tag, payload, expected] of calls) {
                 const reply = yield* client[tag](payload)
                 expect(reply, tag).toEqual({ exit: { _tag: 'Success', value: expected }, cuts: [] })
+                if (expected === native.connection) {
+                  expect(Reflect.ownKeys(reply.exit.value)).toEqual(Reflect.ownKeys(expected))
+                }
               }
               // Native observations stay raw until the RPC completion boundary;
               // malformed provider results still fail before wire publication.
@@ -1775,5 +1864,110 @@ it('unchanged App icon driver preserves git-base MIME, exact bytes, retention ch
     if (['array-buffer', 'stream', 'cancel-failure'].includes(mode)) {
       expect(results[1].value, mode).toBe('data:image/png;base64,AH//AQI=')
     }
+  }
+})
+
+it('connection validation preserves borrowed identity and the git-base malformed failure', async () => {
+  const { ExtensionConnection } = await import('../src/shared/Downloads.model.ts')
+  const media = await import('../src/main/lib/MediaFiles.driver.ts')
+  const evaluate = (revision) => {
+    const file = 'apps/desktop/src/main/ipc/BrowserCookiesRpc.layer.ts'
+    const source = revision
+      ? execFileSync('git', ['show', `${revision}:${file}`], { encoding: 'utf8' })
+      : readFileSync(file, 'utf8')
+    const module = { exports: {} }
+    new Function(
+      'module',
+      'exports',
+      'require',
+      transformSync(source, { loader: 'ts', format: 'cjs' }).code
+    )(module, module.exports, (id) => {
+      if (id === 'effect/Effect') {
+        return Effect
+      }
+      if (id === 'effect/Schema') {
+        return nativeRequire(id)
+      }
+      if (id.endsWith('BrowserCookies.rpc.js')) {
+        return { BrowserCookiesRpcs: { toLayer: (program) => program, of: (handlers) => handlers } }
+      }
+      if (id.endsWith('Downloads.model.js')) {
+        return { ExtensionConnection }
+      }
+      if (id.endsWith('BrowserCookies.service.js')) {
+        return { BrowserCookies }
+      }
+      if (id.endsWith('MediaFiles.driver.js')) {
+        return media
+      }
+      if (id.endsWith('CompletionRpc.layer.js')) {
+        return { makeCompletionRpc: () => Effect.succeed((_headers, body) => body()) }
+      }
+      throw new Error(`Unexpected validation dependency ${id}`)
+    })
+    return module.exports.makeBrowserCookiesHandlers
+  }
+  for (const malformed of [false, true]) {
+    const traces = [[], []]
+    const results = []
+    for (const [index, revision] of ['5796fdcb', undefined].entries()) {
+      const nested = {
+        id: 'source',
+        browser: 'chrome',
+        connected: true,
+        sites: [],
+        extra: undefined
+      }
+      const value = {
+        activeSourceId: undefined,
+        browser: undefined,
+        connected: !malformed,
+        lastSeenAt: undefined,
+        sites: [],
+        sources: [nested],
+        retainedExtra: { value: 7 }
+      }
+      Object.defineProperty(value, 'connected', {
+        enumerable: true,
+        configurable: true,
+        get() {
+          traces[index].push('connected')
+          return malformed ? 'weak' : true
+        }
+      })
+      const effect = Effect.succeed(value)
+      const handlers = await Effect.runPromise(
+        evaluate(revision).pipe(
+          Effect.provideService(BrowserCookies, {
+            getExtensionConnection: effect,
+            setExtensionSourceOrder: () => effect,
+            removeExtensionSource: () => effect
+          })
+        )
+      )
+      const failures = []
+      for (const [tag, payload] of [
+        ['BrowserCookies.GetExtensionConnection', undefined],
+        ['BrowserCookies.SetExtensionSourceOrder', { sourceIds: ['source'] }],
+        ['BrowserCookies.RemoveExtensionSource', { sourceId: 'source' }]
+      ]) {
+        const exit = await Effect.runPromiseExit(handlers[tag](payload, { headers: {} }))
+        if (malformed) {
+          expect(Exit.isFailure(exit)).toBe(true)
+          failures.push(Cause.squash(exit.cause).legacyMessage)
+        } else {
+          expect(Exit.isSuccess(exit)).toBe(true)
+          if (!revision) {
+            expect(exit.value).toBe(value)
+            expect(exit.value.sources[0]).toBe(nested)
+            expect(Reflect.ownKeys(exit.value)).toEqual(Reflect.ownKeys(value))
+            expect(Object.hasOwn(exit.value, 'activeSourceId')).toBe(true)
+          }
+        }
+      }
+      results.push(failures)
+    }
+    expect(traces[1]).toEqual(traces[0])
+    expect(results[1]).toEqual(results[0])
   }
 })

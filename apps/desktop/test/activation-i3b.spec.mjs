@@ -1300,3 +1300,56 @@ for (const mode of ['xdg', 'xdg-failure', 'portable', 'portable-empty']) {
     assert.deepEqual(await observe(false), await observe(true))
   })
 }
+
+it('operation cohorts retain transport admission, cleanup and completion after foundation disposal', async () => {
+  const Deferred = await import('effect/Deferred')
+  const Exit = await import('effect/Exit')
+  const Scope = await import('effect/Scope')
+  const { makeOperations } = await import('../src/main/runtime/ApplicationOperations.layer.ts')
+  const scope = Scope.makeUnsafe('sequential')
+  const trace = []
+  const operations = await Effect.runPromise(
+    makeOperations({
+      reserve: () => true,
+      release: (_origin, bytes) => trace.push(['release', bytes])
+    }).pipe(Effect.provideService(Scope.Scope, scope))
+  )
+  const gate = Deferred.makeUnsafe()
+  const transport = await Effect.runPromise(
+    operations.accept({
+      cohort: 'transport',
+      originAccount: 'transport',
+      reserveBytes: 11,
+      run: Effect.fnUntraced(function* (handle) {
+        yield* handle.registerCleanup(Effect.sync(() => trace.push('transport-cleanup')))
+        yield* Deferred.await(gate)
+        yield* handle.complete(Exit.succeed('transport-result'))
+      })
+    })
+  )
+  await Effect.runPromise(operations.closeAdmission)
+  const refused = await Effect.runPromiseExit(
+    operations.accept({ originAccount: 'foundation', reserveBytes: 1, run: () => Effect.void })
+  )
+  assert.equal(Exit.isFailure(refused), true)
+  const laterExit = await Effect.runPromiseExit(
+    operations.accept({
+      cohort: 'transport',
+      originAccount: 'later',
+      reserveBytes: 3,
+      run: (handle) => handle.complete(Exit.succeed('later')).pipe(Effect.orDie)
+    })
+  )
+  assert.equal(Exit.isSuccess(laterExit), true)
+  const later = laterExit.value
+  assert.equal(await Effect.runPromise(Effect.flatten(later.logical)), 'later')
+  await Effect.runPromise(operations.drain)
+  await Effect.runPromise(Scope.close(scope, Exit.void))
+  assert.equal(trace.includes('transport-cleanup'), false)
+  Deferred.doneUnsafe(gate, Exit.void)
+  const finalExit = await Effect.runPromiseExit(Effect.flatten(transport.logical))
+  assert.equal(Exit.isSuccess(finalExit), true)
+  assert.equal(finalExit.value, 'transport-result')
+  await Effect.runPromise(transport.released)
+  assert.deepEqual(trace, [['release', 3], 'transport-cleanup', ['release', 267]])
+})

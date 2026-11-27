@@ -239,6 +239,7 @@
       "apps/desktop/src/main/lib/SynchronousHost.service.ts",
       "apps/desktop/src/main/runtime/ApplicationOperations.layer.ts",
       "apps/desktop/src/main/runtime/ApplicationOperations.service.ts",
+      "apps/desktop/src/main/runtime/ApplicationOperations.model.ts",
       "apps/desktop/src/main/runtime/SynchronousHost.entry.ts",
       "apps/desktop/src/preload/DesktopRpcBridge.driver.ts",
       "apps/desktop/src/renderer/src/runtime/RendererInvocation.entry.ts",

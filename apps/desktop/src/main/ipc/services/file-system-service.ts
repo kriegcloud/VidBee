@@ -16,13 +16,20 @@ import {
   directoryDialogProperties,
   fileDialogProperties,
   fileErrorCode,
+  fileExtension,
   fileSaveFilters,
+  firstSelectedPath,
   macFilesSettingsUrls,
   mediaDialogOptions,
+  namedOr,
+  saveDialogOptions,
+  saveWasCanceled,
+  selectedPaths,
   utf8,
   utf16le,
   validateCookieSample,
-  windowsClipboardCommand
+  windowsClipboardCommand,
+  withSuffix
 } from '../../lib/FilesPolicy.model'
 import { mediaFileDialogFilters } from '../../lib/LocalMediaDialog.model'
 import { mediaActivation } from '../../lib/legacy/MediaActivationRegistry'
@@ -86,11 +93,7 @@ class FileSystemService extends IpcService {
         properties: directoryDialogProperties()
       })
 
-      if (selectedResult.canceled || selectedResult.filePaths.length === 0) {
-        return null
-      }
-
-      return selectedResult.filePaths[0]
+      return firstSelectedPath(selectedResult)
     }
     const result = await dialog.showOpenDialog({
       properties: ['openDirectory', 'createDirectory']
@@ -112,11 +115,7 @@ class FileSystemService extends IpcService {
         properties: fileDialogProperties()
       })
 
-      if (selectedResult.canceled || selectedResult.filePaths.length === 0) {
-        return null
-      }
-
-      return selectedResult.filePaths[0]
+      return firstSelectedPath(selectedResult)
     }
     const result = await dialog.showOpenDialog({
       properties: ['openFile']
@@ -143,11 +142,7 @@ class FileSystemService extends IpcService {
         ? await selectedFrame.dialog.showOpenDialog(selectedWindow, selectedOptions)
         : await selectedFrame.dialog.showOpenDialog(selectedOptions)
 
-      if (selectedResult.canceled || selectedResult.filePaths.length === 0) {
-        return []
-      }
-
-      return selectedResult.filePaths
+      return selectedPaths(selectedResult)
     }
     const options = {
       filters: [...mediaFileDialogFilters()],
@@ -185,43 +180,44 @@ class FileSystemService extends IpcService {
       const selectedOptions = options
 
       const selectedFileName = selectedFrame.path.basename(
-        selectedOptions.defaultFileName || 'transcript.txt'
+        namedOr(selectedOptions.defaultFileName, 'transcript.txt')
       )
       const selectedDefaultPath = selectedFrame.path.join(
         this.getDefaultDownloadPath(selected_context),
         selectedFileName
       )
-      const selectedExtension =
-        selectedFrame.path.extname(selectedFileName).replace('.', '') || 'txt'
+      const selectedExtension = fileExtension(selectedFrame.path.extname(selectedFileName))
       const selectedFilterName = selectedExtension === 'md' ? 'Markdown' : 'Text'
-      const selectedSaveOptions = {
-        defaultPath: selectedDefaultPath,
-        filters: [{ extensions: [selectedExtension], name: selectedFilterName }]
-      }
+      const selectedSaveOptions = saveDialogOptions(selectedDefaultPath, [
+        { extensions: [selectedExtension], name: selectedFilterName }
+      ])
       const selectedWindow = selectedFrame.BrowserWindow.getFocusedWindow()
       const selectedResult = selectedWindow
         ? await selectedFrame.dialog.showSaveDialog(selectedWindow, selectedSaveOptions)
         : await selectedFrame.dialog.showSaveDialog(selectedSaveOptions)
 
-      if (selectedResult.canceled || !selectedResult.filePath) {
+      if (saveWasCanceled(selectedResult)) {
         return null
       }
 
       const selectedNormalizedPath = selectedFrame.path.normalize(
         this.sanitizePath(selectedResult.filePath)
       )
-      let selectedContent = await selectedFrame.markdownWithEmbeddedImages(
+      const selectedBareMarkdownWithEmbeddedImages = selectedFrame.markdownWithEmbeddedImages
+      let selectedContent = await selectedBareMarkdownWithEmbeddedImages(
         selectedOptions.content,
         selectedOptions.threadId
       )
       if (selectedOptions.threadId) {
-        selectedContent = selectedFrame.withVidBeeExportAttribution(
+        const selectedBareWithVidBeeExportAttribution = selectedFrame.withVidBeeExportAttribution
+        selectedContent = selectedBareWithVidBeeExportAttribution(
           selectedContent,
           selectedOptions.thinkingLabel
         )
       }
       if (selectedExtension === 'md') {
-        selectedContent = selectedFrame.withVideoSourceLink(selectedContent, selectedOptions.source)
+        const selectedBareWithVideoSourceLink = selectedFrame.withVideoSourceLink
+        selectedContent = selectedBareWithVideoSourceLink(selectedContent, selectedOptions.source)
       }
       await selectedFrame.fs.writeFile(selectedNormalizedPath, selectedContent, 'utf8')
       return { path: selectedNormalizedPath }
@@ -278,33 +274,25 @@ class FileSystemService extends IpcService {
       const selected_context = _context
       const selectedOptions = options
 
-      let selectedFileName = selectedFrame.path.basename(
-        selectedOptions.defaultFileName || 'VidBeep.pdf'
+      const selectedSaveOptions = mediaActivation.files.saveMarkdownPdf.call(
+        this,
+        selected_context,
+        selectedOptions
       )
-      if (!selectedFileName.toLowerCase().endsWith('.pdf')) {
-        selectedFileName = `${selectedFileName}.pdf`
-      }
-      const selectedDefaultPath = selectedFrame.path.join(
-        this.getDefaultDownloadPath(selected_context),
-        selectedFileName
-      )
-      const selectedSaveOptions = {
-        defaultPath: selectedDefaultPath,
-        filters: fileSaveFilters('pdf')
-      }
       const selectedWindow = selectedFrame.BrowserWindow.getFocusedWindow()
       const selectedResult = selectedWindow
         ? await selectedFrame.dialog.showSaveDialog(selectedWindow, selectedSaveOptions)
         : await selectedFrame.dialog.showSaveDialog(selectedSaveOptions)
 
-      if (selectedResult.canceled || !selectedResult.filePath) {
+      if (saveWasCanceled(selectedResult)) {
         return null
       }
 
       const selectedNormalizedPath = selectedFrame.path.normalize(
         this.sanitizePath(selectedResult.filePath)
       )
-      await selectedFrame.writeMarkdownPdf(selectedNormalizedPath, selectedOptions)
+      const selectedBareWriteMarkdownPdf = selectedFrame.writeMarkdownPdf
+      await selectedBareWriteMarkdownPdf(selectedNormalizedPath, selectedOptions)
       return { path: selectedNormalizedPath }
     }
     let fileName = path.basename(options.defaultFileName || 'VidBeep.pdf')
@@ -346,26 +334,21 @@ class FileSystemService extends IpcService {
       const selected_context = _context
       const selectedOptions = options
 
-      let selectedFileName = selectedFrame.path.basename(
-        selectedOptions.defaultFileName || 'VidBeep.png'
+      const selectedFileName = withSuffix(
+        selectedFrame.path.basename(namedOr(selectedOptions.defaultFileName, 'VidBeep.png')),
+        '.png'
       )
-      if (!selectedFileName.toLowerCase().endsWith('.png')) {
-        selectedFileName = `${selectedFileName}.png`
-      }
       const selectedDefaultPath = selectedFrame.path.join(
         this.getDefaultDownloadPath(selected_context),
         selectedFileName
       )
-      const selectedSaveOptions = {
-        defaultPath: selectedDefaultPath,
-        filters: fileSaveFilters('png')
-      }
+      const selectedSaveOptions = saveDialogOptions(selectedDefaultPath, fileSaveFilters('png'))
       const selectedWindow = selectedFrame.BrowserWindow.getFocusedWindow()
       const selectedResult = selectedWindow
         ? await selectedFrame.dialog.showSaveDialog(selectedWindow, selectedSaveOptions)
         : await selectedFrame.dialog.showSaveDialog(selectedSaveOptions)
 
-      if (selectedResult.canceled || !selectedResult.filePath) {
+      if (saveWasCanceled(selectedResult)) {
         return null
       }
 
@@ -416,11 +399,13 @@ class FileSystemService extends IpcService {
       if (!selectedDirectory) {
         return null
       }
-      const selectedImages = await selectedFrame.captureShareCardPages(
+      const selectedBareCaptureShareCardPages = selectedFrame.captureShareCardPages
+      const selectedImages = await selectedBareCaptureShareCardPages(
         selectedOptions.payload,
         selectedOptions.imageCount
       )
-      return await selectedFrame.saveSplitShareImageFiles(selectedDirectory, {
+      const selectedBareSaveSplitShareImageFiles = selectedFrame.saveSplitShareImageFiles
+      return await selectedBareSaveSplitShareImageFiles(selectedDirectory, {
         images: selectedImages,
         defaultFileName: selectedOptions.defaultFileName
       })
@@ -883,7 +868,9 @@ class FileSystemService extends IpcService {
       const selectedFrame = mediaActivation.files.frameHosts()
       const selectedUrl = url
 
-      if (!selectedFrame.isBrowserOpenableUrl(selectedUrl)) {
+      const selectedBareIsBrowserOpenableUrl = selectedFrame.isBrowserOpenableUrl
+
+      if (!selectedBareIsBrowserOpenableUrl(selectedUrl)) {
         selectedFrame.scopedLoggers.system.warn('Refused to open a non-web URL externally')
         return false
       }
@@ -1067,10 +1054,8 @@ class FileSystemService extends IpcService {
 
       const selectedEscaped = selectedResolvedPath.replace(/'/g, "''")
       try {
-        await selectedFrame.execFileAsync(
-          'powershell.exe',
-          windowsClipboardCommand(selectedEscaped)
-        )
+        const selectedBareExecFileAsync = selectedFrame.execFileAsync
+        await selectedBareExecFileAsync('powershell.exe', windowsClipboardCommand(selectedEscaped))
         return
       } catch (selectedError) {
         selectedFrame.scopedLoggers.system.error(clipboardCopyFailure('win32'), selectedError)
@@ -1144,7 +1129,8 @@ class FileSystemService extends IpcService {
 
       const selectedEscaped = selectedResolvedPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
       try {
-        await selectedFrame.execFileAsync('osascript', [
+        const selectedBareExecFileAsync = selectedFrame.execFileAsync
+        await selectedBareExecFileAsync('osascript', [
           '-e',
           `set the clipboard to (POSIX file "${selectedEscaped}")`
         ])
@@ -1158,7 +1144,9 @@ class FileSystemService extends IpcService {
       )
       selectedFrame.clipboard.writeBuffer('NSFilenamesPboardType', selectedPlist)
 
-      const selectedFileUrl = selectedFrame.pathToFileURL(selectedResolvedPath).toString()
+      const selectedBarePathToFileURL = selectedFrame.pathToFileURL
+
+      const selectedFileUrl = selectedBarePathToFileURL(selectedResolvedPath).toString()
       selectedFrame.clipboard.writeBuffer(
         'public.file-url',
         Buffer.from(utf8(`${selectedFileUrl}\n`))
@@ -1198,7 +1186,9 @@ class FileSystemService extends IpcService {
       const selectedFrame = mediaActivation.files.frameHosts()
       const selectedResolvedPath = resolvedPath
 
-      const selectedFileUrl = selectedFrame.pathToFileURL(selectedResolvedPath).toString()
+      const selectedBarePathToFileURL = selectedFrame.pathToFileURL
+
+      const selectedFileUrl = selectedBarePathToFileURL(selectedResolvedPath).toString()
       const selectedContent = `copy\n${selectedFileUrl}`
       selectedFrame.clipboard.writeBuffer(
         'x-special/gnome-copied-files',
