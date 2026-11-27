@@ -11,10 +11,7 @@ import { scopedLoggers } from '../../utils/logger'
 
 /** Bind native player preparation to the existing ffmpeg, preview and menu owners. */
 export const playerSupplierLayer = playerLayer({
-  generation: {
-    advance: () => getPlayerHost().borrowRpcGeneration().advance(),
-    current: () => getPlayerHost().borrowRpcGeneration().current()
-  },
+  generationOwner: () => getPlayerHost().borrowRpcGeneration(),
   cacheDir: () => path.join(app.getPath('userData'), 'html5-preview'),
   exists: existsSync,
   initialize: () => ffmpegManager.ensureInitialized(),

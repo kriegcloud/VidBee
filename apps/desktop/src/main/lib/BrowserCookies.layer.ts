@@ -12,17 +12,12 @@ import {
 } from "./BrowserCookieFiles.driver.js";
 import { BrowserCookies } from "./BrowserCookies.service.js";
 import { ExtensionCookies } from "./ExtensionCookies.service.js";
-import { MainFailure } from "./MainFailure.errors.js";
+import { carry } from "./MediaFiles.driver.js";
 import type { CookieHealth } from "@vidbee/downloader-core/Cookie.model";
 import type { ExtensionConnection } from "../../shared/Downloads.model.js";
 import type { BrowserCookieFiles } from "./BrowserCookieFiles.driver.js";
+import type { MainFailure } from "./MainFailure.errors.js";
 
-const carry = (operation: string, original: unknown): MainFailure =>
-  MainFailure.make({
-    operation,
-    legacyMessage: original instanceof Error ? original.message : String(original),
-    original,
-  });
 const attempt =
   (operation: string) =>
   <A>(run: () => A): Effect.Effect<A, MainFailure> =>
@@ -46,7 +41,8 @@ const fromOwners = <R>(
       readonly profile?: string | null | undefined;
     }) {
       const extensionHealth = yield* extension.health;
-      if (extensionHealth !== null) return extensionHealth;
+      const hasExtension = Boolean(extensionHealth);
+      if (hasExtension && extensionHealth !== null) return extensionHealth;
       const cookiesPath = Str.trim(input.cookiesPath ?? "");
       if (cookiesPath.length > 0)
         return yield* attempt("inspectCookieHealth")(() => inspectCookiesFileHealth(files, cookiesPath));

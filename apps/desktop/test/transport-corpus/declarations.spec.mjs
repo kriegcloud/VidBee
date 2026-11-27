@@ -55,3 +55,28 @@ it('frozen five-capability exact declaration census: 181 procedures, 166 unary a
     assert.equal(actual.filter((entry) => entry.capability === name).length, count, name)
   }
 })
+
+it('Desktop aggregate preserves the seven capability groups and the separately served foundation group', async () => {
+  const { DesktopRpcs } = await import('../../src/shared/Desktop.rpc.js')
+  const { FoundationRpcs } = await import('../../src/shared/Foundation.rpc.js')
+  const groups = [
+    FoundationRpcs,
+    (await import('../../src/shared/Downloads.rpc.js')).DownloadsRpcs,
+    (await import('../../src/shared/History.rpc.js')).HistoryRpcs,
+    (await import('../../src/shared/Files.rpc.js')).FilesRpcs,
+    (await import('../../src/shared/Player.rpc.js')).PlayerRpcs,
+    (await import('../../src/shared/Thumbnail.rpc.js')).ThumbnailRpcs,
+    (await import('../../src/shared/BrowserCookies.rpc.js')).BrowserCookiesRpcs,
+    (await import('../../src/shared/ShareCapture.rpc.js')).ShareCaptureRpcs
+  ]
+  assert.equal(
+    DesktopRpcs.requests.size,
+    groups.reduce((total, group) => total + group.requests.size, 0)
+  )
+  for (const group of groups) {
+    for (const [tag, rpc] of group.requests) {
+      assert.equal(DesktopRpcs.requests.get(tag), rpc, tag)
+      assert.equal(FoundationRpcs.requests.has(tag), group === FoundationRpcs, tag)
+    }
+  }
+})

@@ -1,0 +1,360 @@
+import { $DesktopId } from "@vidbee/identity/packages";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
+import * as A from "effect/Array";
+import { dual } from "effect/Function";
+import * as Option from "effect/Option";
+import * as S from "effect/Schema";
+import * as Str from "effect/String";
+import { cookieSampleKind } from "./CookieSample.model.js";
+import { mediaFileDialogFilters } from "./LocalMediaDialog.model.js";
+
+const $I = $DesktopId.create("main/lib/FilesPolicy.model");
+
+/**
+ * Original positional validation reasons; RPC encoding remains in the native service.
+ *
+ * **Example** (Recognize a missing file)
+ * ```ts
+ * import { FileCookieValidationReason } from "./FilesPolicy.model.js";
+ * import * as S from "effect/Schema";
+ * S.is(FileCookieValidationReason)("not-found");
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const FileCookieValidationReason = LiteralKit(["not-found", "sqlite", "binary", "not-netscape"]).pipe(
+  $I.annoteSchema("FileCookieValidationReason", { description: "The original Files cookie validation reasons." })
+);
+
+/**
+ * Exact positional cookie-validation result before the existing RPC adapter encodes it.
+ *
+ * **Example** (Recognize success)
+ * ```ts
+ * import { FileCookieValidation } from "./FilesPolicy.model.js";
+ * import * as S from "effect/Schema";
+ * S.is(FileCookieValidation)({ valid: true });
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const FileCookieValidation = S.Struct({ valid: S.Boolean, reason: S.optional(FileCookieValidationReason) }).pipe(
+  $I.annoteSchema("FileCookieValidation", { description: "The original undecorated Files cookie validation result." })
+);
+
+/**
+ * Shared synchronous Files policy; retained frames and native programs use the same operation.
+ *
+ * **Example** (Policy export)
+ *
+ * ```ts
+ * import { replaceAll } from "./FilesPolicy.model.js"
+ * typeof replaceAll === "function"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const replaceAll: {
+  (value: string, from: string, to: string): string;
+  (from: string, to: string): (value: string) => string;
+} = dual(3, (value: string, from: string, to: string): string => {
+  const parts = Str.split(from)(value);
+  return A.join(parts, to);
+});
+
+/**
+ * Shared synchronous Files policy; retained frames and native programs use the same operation.
+ *
+ * **Example** (Policy export)
+ *
+ * ```ts
+ * import { utf8 } from "./FilesPolicy.model.js"
+ * typeof utf8 === "function"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const utf8 = (value: string): Uint8Array => new TextEncoder().encode(value);
+
+/**
+ * Shared synchronous Files policy; retained frames and native programs use the same operation.
+ *
+ * **Example** (Policy export)
+ *
+ * ```ts
+ * import { utf16le } from "./FilesPolicy.model.js"
+ * typeof utf16le === "function"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const utf16le = (value: string): Uint8Array => {
+  const bytes = new Uint8Array(value.length * 2);
+  for (let index = 0; index < value.length; index += 1) {
+    const code = Str.charCodeAt(index)(value).pipe(Option.getOrElse(() => 0));
+    bytes[index * 2] = code & 0xff;
+    bytes[index * 2 + 1] = code >> 8;
+  }
+  return bytes;
+};
+
+/**
+ * Shared synchronous Files policy; retained frames and native programs use the same operation.
+ *
+ * **Example** (Policy export)
+ *
+ * ```ts
+ * import { ascii } from "./FilesPolicy.model.js"
+ * typeof ascii === "function"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const ascii = (value: string): Uint8Array => {
+  const bytes = new Uint8Array(value.length);
+  for (let index = 0; index < value.length; index += 1) {
+    bytes[index] = Str.charCodeAt(index)(value).pipe(Option.getOrElse(() => 0)) & 0xff;
+  }
+  return bytes;
+};
+
+/**
+ * Shared synchronous Files policy; retained frames and native programs use the same operation.
+ *
+ * **Example** (Policy export)
+ *
+ * ```ts
+ * import { escapePlist } from "./FilesPolicy.model.js"
+ * typeof escapePlist === "function"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const escapePlist = (value: string): string =>
+  replaceAll(
+    replaceAll(replaceAll(replaceAll(replaceAll(value, "&", "&amp;"), "<", "&lt;"), ">", "&gt;"), '"', "&quot;"),
+    "'",
+    "&apos;"
+  );
+
+/**
+ * Shared synchronous Files policy; retained frames and native programs use the same operation.
+ *
+ * **Example** (Policy export)
+ *
+ * ```ts
+ * import { sanitizePath } from "./FilesPolicy.model.js"
+ * typeof sanitizePath === "function"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const sanitizePath = (target: string): string => Str.replace(/^['"]|['"]$/g, "")(Str.trim(target));
+
+/**
+ * Shared synchronous Files policy; retained frames and native programs use the same operation.
+ *
+ * **Example** (Policy export)
+ *
+ * ```ts
+ * import { validateCookieSample } from "./FilesPolicy.model.js"
+ * typeof validateCookieSample === "function"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const validateCookieSample = (sample: Uint8Array): typeof FileCookieValidation.Type => {
+  const kind = cookieSampleKind(sample);
+  if (kind !== "text") return { valid: false, reason: kind };
+  const text = new TextDecoder("utf-8", { ignoreBOM: true }).decode(sample);
+  const looksNetscape =
+    Str.includes("# Netscape HTTP Cookie File")(text) ||
+    Str.includes("# HTTP Cookie File")(text) ||
+    /^[#\s]/.test(text) ||
+    /\t(TRUE|FALSE)\t/i.test(text);
+  return looksNetscape ? { valid: true } : { valid: false, reason: "not-netscape" };
+};
+
+/**
+ * Shared Files platform policy, preserving the original order and contents.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { macFilesSettingsUrls } from "./FilesPolicy.model.js";
+ * typeof macFilesSettingsUrls === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const macFilesSettingsUrls = (): ReadonlyArray<string> => [
+  "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders",
+  "x-apple.systempreferences:com.apple.settings.PrivacySecurity.extension?Privacy_FilesAndFolders",
+];
+
+/**
+ * Shared Files platform policy, preserving the original order and contents.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { clipboardPlist } from "./FilesPolicy.model.js";
+ * typeof clipboardPlist === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const clipboardPlist = (escapedPath: string): string =>
+  A.join(
+    [
+      '<?xml version="1.0" encoding="UTF-8"?>',
+      '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">',
+      '<plist version="1.0">',
+      "<array>",
+      `  <string>${escapedPath}</string>`,
+      "</array>",
+      "</plist>",
+    ],
+    "\n"
+  );
+
+/**
+ * Shared clipboard command policy for the retained platform frame.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { windowsClipboardCommand } from "./FilesPolicy.model.js";
+ * typeof windowsClipboardCommand === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const windowsClipboardCommand = (escaped: string): string[] => [
+  "-NoLogo",
+  "-NoProfile",
+  "-Command",
+  `Set-Clipboard -Path '${escaped}'`,
+];
+
+/**
+ * Shared clipboard command policy for the retained platform frame.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { clipboardCopyFailure } from "./FilesPolicy.model.js";
+ * typeof clipboardCopyFailure === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const clipboardCopyFailure = (platform: string): string =>
+  platform === "win32"
+    ? "PowerShell clipboard copy failed, falling back to manual buffer:"
+    : "osascript clipboard copy failed, falling back to manual buffer:";
+
+/**
+ * Shared synchronous Files dialog or validation projection.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { directoryDialogProperties } from "./FilesPolicy.model.js";
+ * typeof directoryDialogProperties === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const directoryDialogProperties = (): Array<"openDirectory" | "createDirectory"> => [
+  "openDirectory",
+  "createDirectory",
+];
+
+/**
+ * Shared synchronous Files dialog or validation projection.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { fileDialogProperties } from "./FilesPolicy.model.js";
+ * typeof fileDialogProperties === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const fileDialogProperties = (): Array<"openFile"> => ["openFile"];
+
+/**
+ * Shared synchronous Files dialog or validation projection.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { mediaDialogOptions } from "./FilesPolicy.model.js";
+ * typeof mediaDialogOptions === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const mediaDialogOptions = () => ({
+  filters: [...mediaFileDialogFilters()],
+  properties: mediaDialogProperties(),
+});
+
+/**
+ * Shared synchronous Files dialog or validation projection.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { mediaDialogProperties } from "./FilesPolicy.model.js";
+ * typeof mediaDialogProperties === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const mediaDialogProperties = (): Array<"openFile" | "multiSelections"> => ["openFile", "multiSelections"];
+
+/**
+ * Shared synchronous Files dialog or validation projection.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { fileSaveFilters } from "./FilesPolicy.model.js";
+ * typeof fileSaveFilters === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const fileSaveFilters = (format: string) => [{ extensions: [format], name: format === "pdf" ? "PDF" : "PNG" }];
+
+/**
+ * Shared synchronous Files dialog or validation projection.
+ *
+ * **Example** (Policy export)
+ * ```ts
+ * import { cookieValidationFailure } from "./FilesPolicy.model.js";
+ * typeof cookieValidationFailure === "function";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const cookieValidationFailure = (
+  reason: "binary" | "not-found"
+): { valid: false; reason: "binary" | "not-found" } => ({ valid: false, reason });
+
+/**
+ * Read the legacy optional error code without narrowing away function or primitive providers.
+ *
+ * **Example** (Read a missing-file code)
+ * ```ts
+ * import { fileErrorCode } from "./FilesPolicy.model.js";
+ * fileErrorCode({ code: "ENOENT" }) === "ENOENT";
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const fileErrorCode = (error: unknown): unknown => {
+  if (error === null || error === undefined) return undefined;
+  return Reflect.get(Object(error), "code", error);
+};

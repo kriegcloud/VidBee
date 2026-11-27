@@ -1,5 +1,6 @@
 import type { IpcContext } from 'electron-ipc-decorator'
 import { registerLegacy } from '../../legacy/registrar.js'
+import { mediaActivation } from '../../lib/legacy/MediaActivationRegistry'
 import { posterSourceKey } from '../../lib/local-poster-args'
 
 /** Channels registered for the historical thumbnail service. */
@@ -42,7 +43,8 @@ const once = <A extends unknown[], R>(
  * @category registration
  * @since 0.0.0
  */
-export const bindThumbnail = (service: ThumbnailChannels): void => {
+export const bindThumbnail = (original: ThumbnailChannels): void => {
+  const service = mediaActivation?.thumbnail ?? original
   once('thumbnail.getThumbnailPath', (context: IpcContext, url: string | null | undefined) =>
     service.getThumbnailPath(context, url)
   )

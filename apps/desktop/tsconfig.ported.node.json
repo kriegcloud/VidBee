@@ -1,6 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/main/lib/ThumbnailPolicy.model.ts",
+    "src/main/lib/CookieSample.model.ts",
+    "src/main/lib/FilesPolicy.model.ts",
+    "src/shared/Foundation.rpc.ts",
     "src/main/lib/MigrationSource.driver.ts",
     "src/main/lib/TaskQueueMigration.layer.ts",
     "src/main/lib/MigrationTask.model.ts",

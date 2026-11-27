@@ -48,6 +48,7 @@ import { dual } from "effect/Function";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
 import { resolvePathWithHome } from "../utils/HomePath.service.js";
+import { cookieSampleKind } from "./CookieSample.model.js";
 import type { CookieHealth, InstalledCookieBrowser } from "@vidbee/downloader-core/cookie-setup";
 
 /**
@@ -140,21 +141,28 @@ export const probeCookieDatabasePaths: {
 );
 
 const resolveBrowserProfileDirectoryData = (files: BrowserCookieFiles, browser: string, profile: string): string => {
+  const platform = files.platform;
+  const home = files.home;
   const normalizedInput = normalizeProfileInput(profile);
   const resolvedInput = resolvePathWithHome(normalizedInput, hostOf(files));
   if (present(resolvedInput) && files.isDirectory(resolvedInput)) return resolvedInput;
   if (browser === "firefox") {
-    const profilesDir = getBrowserProfileBaseDirs(files.platform, files.home, browser)[0];
-    const firefoxProfile = present(profilesDir) ? findFirefoxProfilePath(files, profilesDir) : "";
+    const profilesDir = getBrowserProfileBaseDirs(platform, home, browser)[0];
+    let firefoxProfile = "";
+    try {
+      firefoxProfile = present(profilesDir) ? findFirefoxProfilePath(files, profilesDir) : "";
+    } catch {
+      // The access probe catches Firefox enumeration failures; profile discovery does not.
+    }
     if (present(firefoxProfile)) return firefoxProfile;
   }
   if (present(normalizedInput)) {
-    for (const baseDir of getBrowserProfileBaseDirs(files.platform, files.home, browser)) {
+    for (const baseDir of getBrowserProfileBaseDirs(platform, home, browser)) {
       const candidate = files.join(baseDir, normalizedInput);
       if (files.isDirectory(candidate)) return candidate;
     }
   }
-  return pickFirstDirectory(files, getBrowserProfileCandidates(files.platform, files.home, browser));
+  return pickFirstDirectory(files, getBrowserProfileCandidates(platform, home, browser));
 };
 
 /**
@@ -203,18 +211,17 @@ const browserHealth = (
   status: "invalid" | "ok"
 ): CookieHealth =>
   reason === undefined
-    ? { browser, sites: [], source: "browser", status }
-    : { browser, reason, sites: [], source: "browser", status };
+    ? { browser, source: "browser", status, sites: [] }
+    : { browser, reason, source: "browser", status, sites: [] };
 
 const inspectBrowserCookieAccessData = (files: BrowserCookieFiles, browser: string, profile: string): CookieHealth => {
-  if (!isBrowserCookieReadSupported(files.platform, browser))
-    return browserHealth(browser, "unsupported-browser", "invalid");
+  const platform = files.platform;
+  if (!isBrowserCookieReadSupported(platform, browser)) return browserHealth(browser, "unsupported-browser", "invalid");
   const resolvedProfile = resolveBrowserProfileDirectory(files, browser, profile);
   if (!present(resolvedProfile)) return browserHealth(browser, "missing-profile", "invalid");
   const probe = probeCookieDatabasePaths(files, browserCookieDatabasePaths(files, browser, resolvedProfile));
   if (probe === "ok") return browserHealth(browser, undefined, "ok");
-  if (probe === "denied" && files.platform === "darwin")
-    return browserHealth(browser, "macos-files-permission", "invalid");
+  if (probe === "denied" && platform === "darwin") return browserHealth(browser, "macos-files-permission", "invalid");
   return browserHealth(browser, "missing-cookie-db", "invalid");
 };
 
@@ -299,12 +306,14 @@ export const probeConfiguredBrowserCookieAccess: {
  * @category utilities
  * @since 0.0.0
  */
-export const listInstalledBrowsers = (files: BrowserCookieFiles): ReadonlyArray<InstalledCookieBrowser> => {
+export const listInstalledBrowsers = (files: BrowserCookieFiles): Array<InstalledCookieBrowser> => {
+  const platform = files.platform;
+  const home = files.home;
   const installed: Array<InstalledCookieBrowser> = [];
   for (const browser of COOKIE_BROWSER_IDS) {
-    const baseDirs = getBrowserProfileBaseDirs(files.platform, files.home, browser);
+    const baseDirs = getBrowserProfileBaseDirs(platform, home, browser);
     if (!Arr.some(baseDirs, (dir) => files.isDirectory(dir))) continue;
-    installed.push({ id: browser, supported: isBrowserCookieReadSupported(files.platform, browser) });
+    installed.push({ id: browser, supported: isBrowserCookieReadSupported(platform, browser) });
   }
   return installed;
 };
@@ -312,9 +321,11 @@ export const listInstalledBrowsers = (files: BrowserCookieFiles): ReadonlyArray<
 const browserProfilePathData = (files: BrowserCookieFiles, browser: string): string => {
   const hasBrowser = Boolean(browser);
   if (!hasBrowser || browser === "none") return "";
-  const candidates = getBrowserProfileCandidates(files.platform, files.home, browser);
+  const home = files.home;
+  const platform = files.platform;
+  const candidates = getBrowserProfileCandidates(platform, home, browser);
   if (browser === "firefox") {
-    const profilesDir = getBrowserProfileBaseDirs(files.platform, files.home, browser)[0];
+    const profilesDir = getBrowserProfileBaseDirs(platform, home, browser)[0];
     const profilePath = present(profilesDir) ? findFirefoxProfilePath(files, profilesDir) : "";
     return present(profilePath) ? profilePath : pickFirstDirectory(files, candidates);
   }
@@ -345,25 +356,25 @@ const validateBrowserProfileData = (
   profilePath: string
 ): { readonly reason?: string; readonly valid: boolean } => {
   const hasBrowser = Boolean(browser);
-  if (!hasBrowser || browser === "none") return { reason: "browserUnsupported", valid: false };
+  if (!hasBrowser || browser === "none") return { valid: false, reason: "browserUnsupported" };
   const normalizedInput = normalizeProfileInput(profilePath);
-  if (normalizedInput.length === 0) return { reason: "empty", valid: false };
+  if (normalizedInput.length === 0) return { valid: false, reason: "empty" };
   const resolvedInput = resolvePathWithHome(normalizedInput, hostOf(files));
   if (present(resolvedInput) && files.isDirectory(resolvedInput)) {
     const cookieDb = files.join(resolvedInput, getBrowserCookieDatabaseName(browser));
-    if (browser === "firefox" && !files.exists(cookieDb)) return { reason: "cookiesFileNotFound", valid: false };
+    if (browser === "firefox" && !files.exists(cookieDb)) return { valid: false, reason: "cookiesFileNotFound" };
     return { valid: true };
   }
   const looksLikePath =
     resolvedInput !== undefined && (files.isAbsolute(resolvedInput) || files.includesSeparator(resolvedInput));
-  if (looksLikePath) return { reason: "pathNotFound", valid: false };
+  if (looksLikePath) return { valid: false, reason: "pathNotFound" };
   const baseDirs = getBrowserProfileBaseDirs(files.platform, files.home, browser);
-  if (baseDirs.length === 0) return { reason: "browserUnsupported", valid: false };
+  if (baseDirs.length === 0) return { valid: false, reason: "browserUnsupported" };
   for (const baseDir of baseDirs) {
     if (baseDir.length === 0) continue;
     if (files.isDirectory(files.join(baseDir, normalizedInput))) return { valid: true };
   }
-  return { reason: "profileNotFound", valid: false };
+  return { valid: false, reason: "profileNotFound" };
 };
 
 /**
@@ -391,25 +402,54 @@ export const validateBrowserProfile: {
   ): (files: BrowserCookieFiles) => { readonly reason?: string; readonly valid: boolean };
 } = dual(3, validateBrowserProfileData);
 
-const fileHealth = (
-  cookiesPath: string,
-  reason: "invalid-format" | "missing-file",
-  status: "invalid" = "invalid"
-): CookieHealth => ({ cookiesPath, reason, sites: [], source: "file", status });
+/**
+ * Preserve the retained cookie-file failure payload, including its property order.
+ *
+ * **Example** (Report a missing cookie file)
+ * ```ts
+ * import { cookieFileFailure } from "./BrowserCookieFiles.driver.js";
+ * cookieFileFailure("cookies.txt", "missing-file");
+ * ```
+ * @category utilities
+ * @since 0.0.0
+ */
+export const cookieFileFailure: {
+  (cookiesPath: string, reason: "invalid-format" | "missing-file"): CookieHealth;
+  (reason: "invalid-format" | "missing-file"): (cookiesPath: string) => CookieHealth;
+} = dual(
+  2,
+  (cookiesPath: string, reason: "invalid-format" | "missing-file"): CookieHealth => ({
+    cookiesPath,
+    reason,
+    source: "file",
+    status: "invalid",
+    sites: [],
+  })
+);
+
+/**
+ * Classify the original bounded cookie-file sample before a full text read.
+ *
+ * **Example** (Reject a binary sample)
+ * ```ts
+ * import { invalidCookieSample } from "./BrowserCookieFiles.driver.js";
+ * invalidCookieSample(new Uint8Array([0]));
+ * ```
+ * @category predicates
+ * @since 0.0.0
+ */
+export const invalidCookieSample = (head: Uint8Array): boolean => cookieSampleKind(head) !== "text";
 
 const inspectCookiesFileHealthData = (files: BrowserCookieFiles, cookiesPath: string): CookieHealth => {
   const expanded = resolvePathWithHome(cookiesPath, hostOf(files));
   const resolvedPath = present(expanded) ? expanded : cookiesPath;
   const sample = files.readSample(resolvedPath);
-  if (sample === undefined) return fileHealth(resolvedPath, "missing-file");
-  if (sample.size > getMaxCookiesFileBytes()) return fileHealth(resolvedPath, "invalid-format");
-  const head = sample.head;
-  const magic = new TextDecoder().decode(head.subarray(0, Math.min(15, head.length)));
-  if (head.length >= 16 && magic === "SQLite format 3") return fileHealth(resolvedPath, "invalid-format");
-  if (head.includes(0)) return fileHealth(resolvedPath, "invalid-format");
+  if (sample === undefined) return cookieFileFailure(resolvedPath, "missing-file");
+  if (sample.size > getMaxCookiesFileBytes()) return cookieFileFailure(resolvedPath, "invalid-format");
+  if (invalidCookieSample(sample.head)) return cookieFileFailure(resolvedPath, "invalid-format");
   const text = files.readText(resolvedPath);
-  if (text === undefined) return fileHealth(resolvedPath, "missing-file");
-  if (!looksLikeNetscapeCookies(text)) return fileHealth(resolvedPath, "invalid-format");
+  if (text === undefined) return cookieFileFailure(resolvedPath, "missing-file");
+  if (!looksLikeNetscapeCookies(text)) return cookieFileFailure(resolvedPath, "invalid-format");
   return inspectNetscapeCookies(text, files.now(), resolvedPath);
 };
 

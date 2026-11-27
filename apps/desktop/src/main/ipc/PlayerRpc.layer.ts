@@ -1,6 +1,9 @@
 import * as Effect from "effect/Effect";
+import * as S from "effect/Schema";
 import * as Stream from "effect/Stream";
+import { PlayerAttachResult } from "../../shared/Downloads.model.js";
 import { PlayerRpcs } from "../../shared/Player.rpc.js";
+import { carry } from "../lib/MediaFiles.driver.js";
 import { Player } from "../lib/Player.service.js";
 import { PlayerDelivery } from "./CapabilityDelivery.service.js";
 import { makeCompletionRpc } from "./CompletionRpc.layer.js";
@@ -26,7 +29,21 @@ export const makePlayerHandlers = (streams: ReturnType<typeof makeDownloadsStrea
       const server = yield* ElectronRpcServer;
       const complete = yield* makeCompletionRpc();
       return PlayerRpcs.of({
-        "Player.Attach": ({ input }, invocation) => complete(invocation.headers, () => service.attach(input), "file"),
+        "Player.Attach": ({ input }, invocation) =>
+          complete(
+            invocation.headers,
+            () =>
+              service
+                .attach(input)
+                .pipe(
+                  Effect.flatMap((value) =>
+                    S.decodeUnknownEffect(PlayerAttachResult)(value).pipe(
+                      Effect.mapError((error) => carry("attach", error))
+                    )
+                  )
+                ),
+            "file"
+          ),
         "Player.Detach": (_payload, invocation) => complete(invocation.headers, () => service.detach, "file"),
         "Player.SyncIconMenu": ({ state }, invocation) =>
           complete(invocation.headers, () => service.syncIconMenu(state), "file"),

@@ -25,7 +25,10 @@ import {
   removeExtensionCookieSource,
   setExtensionCookieSourceOrder
 } from '../../lib/extension-cookies'
+import { mediaActivation } from '../../lib/legacy/MediaActivationRegistry'
 import { resolvePathWithHome } from '../../utils/path-helpers'
+
+const emptyCookieHealth = unconfiguredCookieHealth
 
 class BrowserCookiesService extends IpcService {
   static readonly groupName = 'browserCookies'
@@ -108,6 +111,9 @@ class BrowserCookiesService extends IpcService {
    */
   @IpcMethod()
   listInstalledBrowsers(_context: IpcContext): InstalledCookieBrowser[] {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.cookies.listInstalledBrowsers(_context)
+    }
     const platform = os.platform()
     const homeDir = os.homedir()
     const installed: InstalledCookieBrowser[] = []
@@ -131,18 +137,27 @@ class BrowserCookiesService extends IpcService {
    */
   @IpcMethod()
   getExtensionConnection(_context: IpcContext): ExtensionCookieConnection {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.cookies.getExtensionConnection(_context)
+    }
     return getExtensionCookieConnection()
   }
 
   /** Save browser-extension cookie priority without changing any chat session. */
   @IpcMethod()
   setExtensionSourceOrder(_context: IpcContext, sourceIds: string[]): ExtensionCookieConnection {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.cookies.setExtensionSourceOrder(_context, sourceIds)
+    }
     return setExtensionCookieSourceOrder(sourceIds)
   }
 
   /** Remove one remembered offline source without affecting other extension sessions. */
   @IpcMethod()
   removeExtensionSource(_context: IpcContext, sourceId: string): ExtensionCookieConnection {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.cookies.removeExtensionSource(_context, sourceId)
+    }
     return removeExtensionCookieSource(sourceId)
   }
 
@@ -157,6 +172,22 @@ class BrowserCookiesService extends IpcService {
     _context: IpcContext,
     input: { browser: string; profile: string; cookiesPath: string }
   ): Promise<CookieHealth> {
+    if (mediaActivation !== undefined) {
+      const cookieSlices = mediaActivation.cookies
+      const liveHealth = cookieSlices.extensionHealth()
+      if (liveHealth) {
+        return liveHealth
+      }
+      const cookieFile = input.cookiesPath?.trim()
+      if (cookieFile) {
+        return await cookieSlices.fileHealth(cookieFile)
+      }
+      const cookieBrowser = input.browser?.trim()
+      if (!cookieBrowser || cookieBrowser === 'none') {
+        return emptyCookieHealth()
+      }
+      return cookieSlices.browserHealth(cookieBrowser, input.profile ?? '')
+    }
     const extension = extensionCookieHealth()
     if (extension) {
       return extension
@@ -182,6 +213,9 @@ class BrowserCookiesService extends IpcService {
    */
   @IpcMethod()
   getBrowserProfilePath(_context: IpcContext, browser: string): string {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.cookies.getBrowserProfilePath(_context, browser)
+    }
     if (!browser || browser === 'none') {
       return ''
     }
@@ -212,6 +246,9 @@ class BrowserCookiesService extends IpcService {
     browser: string,
     profilePath: string
   ): { valid: boolean; reason?: string } {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.cookies.validateBrowserProfilePath(_context, browser, profilePath)
+    }
     return this.validateProfile(browser, profilePath)
   }
 

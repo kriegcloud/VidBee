@@ -21,10 +21,34 @@ import { getPortableDownloadsPath, isPortableMode } from '../../portable'
 import { scopedLoggers } from '../../utils/logger'
 
 const execute = promisify(execFile)
+const shareWithData = async (fileName: string, readData: () => Uint8Array): Promise<boolean> => {
+  const tempPath = path.join(os.tmpdir(), `vidbee-share-${process.pid}-${Date.now()}-${fileName}`)
+  try {
+    await fs.writeFile(tempPath, Buffer.from(readData()))
+    const window = BrowserWindow.getFocusedWindow()
+    return await new Promise<boolean>((resolve) => {
+      try {
+        const menu = new ShareMenu({ filePaths: [tempPath] })
+        menu.popup({ ...(window ? { window } : {}), callback: () => resolve(true) })
+      } catch (error) {
+        scopedLoggers.system.error('Failed to open share sheet:', error)
+        resolve(false)
+      }
+    })
+  } catch (error) {
+    scopedLoggers.system.error('Failed to prepare share file:', error)
+    return false
+  }
+}
+
 /** Bind file host ports to Electron and the existing export/capture owners. Nothing is installed until this Layer is selected. */
-export const filesSupplierHosts: FilesHosts = {
-  platform: process.platform,
-  portableDir: isPortableMode ? getPortableDownloadsPath() : null,
+export const filesSupplierHosts: FilesHosts<Buffer[]> = {
+  get platform() {
+    return process.platform
+  },
+  get portableDir() {
+    return isPortableMode ? getPortableDownloadsPath() : null
+  },
   homedir: () => os.homedir(),
   xdgDownload: () => {
     try {
@@ -55,10 +79,7 @@ export const filesSupplierHosts: FilesHosts = {
     const options = {
       ...(input.filters
         ? {
-            filters: input.filters.map((filter) => ({
-              extensions: [...filter.extensions],
-              name: filter.name
-            }))
+            filters: [...input.filters]
           }
         : {}),
       properties
@@ -69,10 +90,7 @@ export const filesSupplierHosts: FilesHosts = {
   showSave: (input) => {
     const options = {
       defaultPath: input.defaultPath,
-      filters: input.filters.map((filter) => ({
-        extensions: [...filter.extensions],
-        name: filter.name
-      }))
+      filters: [...input.filters]
     }
     const parent = input.parented ? BrowserWindow.getFocusedWindow() : null
     return parent ? dialog.showSaveDialog(parent, options) : dialog.showSaveDialog(options)
@@ -80,6 +98,17 @@ export const filesSupplierHosts: FilesHosts = {
   stat: (target) => fs.stat(target),
   writeText: (target, text) => fs.writeFile(target, text, 'utf8'),
   writeBytes: (target, bytes) => fs.writeFile(target, Buffer.from(bytes)),
+  openCookieFile: async (target) => {
+    const handle = await fs.open(target, 'r')
+    return {
+      readSample: async () => {
+        const buffer = Buffer.alloc(1024)
+        const { bytesRead } = await handle.read(buffer, 0, buffer.length, 0)
+        return buffer.subarray(0, bytesRead)
+      },
+      close: () => handle.close()
+    }
+  },
   readSample: async (target) => {
     const handle = await fs.open(target, 'r')
     try {
@@ -104,25 +133,8 @@ export const filesSupplierHosts: FilesHosts = {
   logError: (...args) => scopedLoggers.system.error(...args),
   toFileUrl: (target) => pathToFileURL(target).toString(),
   writeClipboard: (format, bytes) => clipboard.writeBuffer(format, Buffer.from(bytes)),
-  share: async (fileName, bytes) => {
-    const tempPath = path.join(os.tmpdir(), `vidbee-share-${process.pid}-${Date.now()}-${fileName}`)
-    try {
-      await fs.writeFile(tempPath, Buffer.from(bytes))
-      const window = BrowserWindow.getFocusedWindow()
-      return await new Promise<boolean>((resolve) => {
-        try {
-          const menu = new ShareMenu({ filePaths: [tempPath] })
-          menu.popup({ ...(window ? { window } : {}), callback: () => resolve(true) })
-        } catch (error) {
-          scopedLoggers.system.error('Failed to open share sheet:', error)
-          resolve(false)
-        }
-      })
-    } catch (error) {
-      scopedLoggers.system.error('Failed to prepare share file:', error)
-      return false
-    }
-  },
+  share: (fileName, bytes) => shareWithData(fileName, () => bytes),
+  shareWithData,
   notify: (title, body) => {
     const supported = Notification.isSupported()
     const notification = supported ? new Notification({ title, body, silent: false }) : undefined
@@ -148,7 +160,7 @@ export const filesSupplierHosts: FilesHosts = {
       : Promise.reject(new Error('Invalid share capture payload')),
   saveShareParts: (directory, images, defaultFileName) =>
     saveSplitShareImageFiles(directory, {
-      images: images.map((image) => Buffer.from(image)),
+      images,
       defaultFileName
     })
 }

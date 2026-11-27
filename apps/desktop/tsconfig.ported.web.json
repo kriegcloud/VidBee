@@ -1,6 +1,7 @@
 {
   "extends": "../../tsconfig.base.json",
   "files": [
+    "src/shared/Foundation.rpc.ts",
     "src/renderer/src/logging/RendererLogger.entry.ts",
     "src/shared/logging/DesktopLog.model.ts",
     "src/shared/logging/DesktopLog.service.ts",

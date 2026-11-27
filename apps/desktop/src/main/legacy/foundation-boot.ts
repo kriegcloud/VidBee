@@ -8,6 +8,8 @@ import { ipcMain } from 'electron'
 import { APP_PROTOCOL_SCHEME } from '../../shared/constants'
 import { runFoundationServer } from '../FoundationServer.entry'
 import { makeElectronWire } from '../ipc/ElectronRpcServer.driver'
+import { capabilitySuppliers } from '../ipc/legacy/CapabilitySuppliers.entry'
+import { allowsCaptureProcedure } from '../ipc/RegistrationPolicy.model'
 import { layer as downloadsLayer } from '../lib/Downloads.layer'
 import { registerFoundationDisposal } from '../lib/foundation-disposal'
 import { createKeyedCoalescer } from '../lib/ipc-coalescer'
@@ -21,7 +23,6 @@ import {
   foundationAdmission,
   foundationEvents,
   foundationRuntime,
-  foundationServicesLayer,
   nativeSettingsEffects
 } from './foundation-runtime'
 import { foundationWindowRole } from './foundation-windows'
@@ -31,10 +32,19 @@ const downloadsHosts = downloadsLayer.pipe(
   Layer.provide(metadataLayer),
   Layer.provide(deeplinkHostLayer)
 )
-const foundationTransportRuntime = ManagedRuntime.make(
-  Layer.mergeAll(foundationServicesLayer, facadeHostLayer, deeplinkHostLayer, downloadsHosts)
-)
-let server: ReturnType<typeof foundationTransportRuntime.runFork> | undefined
+const makeTransportRuntime = () => {
+  const sharedContext = foundationRuntime.runSync(foundationRuntime.contextEffect)
+  return ManagedRuntime.make(
+    Layer.mergeAll(
+      Layer.succeedContext(sharedContext),
+      facadeHostLayer,
+      deeplinkHostLayer,
+      downloadsHosts
+    )
+  )
+}
+let foundationTransportRuntime: ReturnType<typeof makeTransportRuntime> | undefined
+let server: ReturnType<ReturnType<typeof makeTransportRuntime>['runFork']> | undefined
 let stopping: Promise<void> | undefined
 export const startFoundationTransport = (): void => {
   if (server) {
@@ -48,16 +58,15 @@ export const startFoundationTransport = (): void => {
         ? { developmentRendererUrl: process.env.PORTLESS_URL || process.env.ELECTRON_RENDERER_URL }
         : {}),
       registeredRole: foundationWindowRole,
-      allowsProcedure: (role, tag) =>
-        role === 'visible' ||
-        tag === 'App.GetPlatform' ||
-        tag === 'App.GetVersion' ||
-        tag === 'Settings.WatchChanged' ||
-        tag === 'Settings.Get' ||
-        tag === 'Settings.GetAll'
+      allowsProcedure: allowsCaptureProcedure
     }
   })
   let ready = false
+  try {
+    foundationTransportRuntime ??= makeTransportRuntime()
+  } catch {
+    throw new Error('Foundation transport failed to initialize')
+  }
   const running = foundationTransportRuntime.runFork(
     runFoundationServer({
       wire,
@@ -68,6 +77,7 @@ export const startFoundationTransport = (): void => {
         epoch: randomUUID()
       },
       mountDownloads: true,
+      capabilities: capabilitySuppliers,
       coalesce: createKeyedCoalescer,
       ready: () => {
         ready = true

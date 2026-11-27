@@ -6,8 +6,8 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { DeliveryError, failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
 import { measureValue } from "../renderer/src/transport/ElectronRpc.model.js";
-import { DesktopRpcs } from "../shared/Desktop.rpc.js";
 import { DesktopOperationError } from "../shared/DesktopOperation.errors.js";
+import { FoundationRpcs } from "../shared/Foundation.rpc.js";
 import { SettingsDecodeError, SettingsReadError, SettingsWriteError } from "../shared/Settings.errors.js";
 import { DesktopApp } from "./App.service.js";
 import { makeFoundationStreams } from "./FoundationStreams.service.js";
@@ -43,7 +43,7 @@ export const makeFoundationHandlers = ({
   readonly epoch: string;
   readonly settingsNative: (entries: ReadonlyArray<readonly [string, unknown]>) => SettingsApplicationPrimitives;
 }) =>
-  DesktopRpcs.toLayer(
+  FoundationRpcs.toLayer(
     Effect.gen(function* () {
       const server = yield* ElectronRpcServer;
       const admission = yield* ElectronRpcAdmission;
@@ -186,7 +186,7 @@ export const makeFoundationHandlers = ({
         const lease = yield* server.requestLease(headers);
         return yield* streams.bind(lease, token, family);
       });
-      return DesktopRpcs.of({
+      return FoundationRpcs.of({
         "Settings.Get": Effect.fn("Settings.Get")(function* ({ key, settings: token }, options) {
           const bound = yield* dependent(options.headers, token, "settings");
           return yield* complete(

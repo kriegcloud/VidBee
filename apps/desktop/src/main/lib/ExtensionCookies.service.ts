@@ -3,10 +3,18 @@ import * as Context from "effect/Context";
 import type { CookieHealth } from "@vidbee/downloader-core/Cookie.model";
 import type { DownloadRuntimeSettings } from "@vidbee/downloader-core/Download.model";
 import type * as Effect from "effect/Effect";
-import type { ExtensionConnection } from "../../shared/Downloads.model.js";
+import type { ExtensionCookieConnection } from "../../shared/extension-cookies.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/ExtensionCookies.service");
+
+/**
+ * Internal extension observation before transport validation. Keep the borrowed
+ * provider object and defer its field reads to the consumer's original boundary.
+ * @category type-level
+ * @since 0.0.0
+ */
+export type ExtensionConnectionObservation = ExtensionCookieConnection;
 
 /**
  * Cookie bridge beyond the browser RPC: settings overlay, connect, wait, fulfil and clear. HTTP envelopes stay in the legacy adapter.
@@ -24,9 +32,9 @@ const $I = $DesktopId.create("main/lib/ExtensionCookies.service");
 export class ExtensionCookies extends Context.Service<
   ExtensionCookies,
   {
-    readonly connection: Effect.Effect<ExtensionConnection, MainFailure>;
-    readonly setOrder: (sourceIds: ReadonlyArray<string>) => Effect.Effect<ExtensionConnection, MainFailure>;
-    readonly remove: (sourceId: string) => Effect.Effect<ExtensionConnection, MainFailure>;
+    readonly connection: Effect.Effect<ExtensionConnectionObservation, MainFailure>;
+    readonly setOrder: (sourceIds: ReadonlyArray<string>) => Effect.Effect<ExtensionConnectionObservation, MainFailure>;
+    readonly remove: (sourceId: string) => Effect.Effect<ExtensionConnectionObservation, MainFailure>;
     readonly health: Effect.Effect<CookieHealth | null, MainFailure>;
     readonly applySettings: (
       url: string,

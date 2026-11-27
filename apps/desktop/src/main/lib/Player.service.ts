@@ -7,6 +7,13 @@ import type { MainFailure } from "./MainFailure.errors.js";
 const $I = $DesktopId.create("main/lib/Player.service");
 
 /**
+ * Internal attachment projection, using the existing schema constructor shape before wire validation.
+ * @category type-level
+ * @since 0.0.0
+ */
+export type PlayerPreparedResult = (typeof PlayerAttachResult)["~type.make.in"];
+
+/**
  * Native player attachment. Disposal is separate from detach, and neither cancels an in-flight prepare by itself.
  *
  * **Example** (Read the player contract)
@@ -22,7 +29,7 @@ const $I = $DesktopId.create("main/lib/Player.service");
 export class Player extends Context.Service<
   Player,
   {
-    readonly attach: (input: PlayerAttachInput) => Effect.Effect<PlayerAttachResult, MainFailure>;
+    readonly attach: (input: PlayerAttachInput) => Effect.Effect<PlayerPreparedResult, MainFailure>;
     readonly detach: Effect.Effect<void, MainFailure>;
     readonly dispose: Effect.Effect<void, MainFailure>;
     readonly syncIconMenu: (state: AppIconMenuState) => Effect.Effect<void, MainFailure>;

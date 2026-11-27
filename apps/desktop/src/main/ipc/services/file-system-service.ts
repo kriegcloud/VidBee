@@ -8,7 +8,24 @@ import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
 import { BrowserWindow, clipboard, dialog, Notification, ShareMenu, shell } from 'electron'
 import { type IpcContext, IpcService } from 'electron-ipc-decorator'
 import type { ShareCardPayload } from '../../../compatibility/shared/types/share-card'
+import {
+  ascii,
+  clipboardCopyFailure,
+  clipboardPlist,
+  cookieValidationFailure,
+  directoryDialogProperties,
+  fileDialogProperties,
+  fileErrorCode,
+  fileSaveFilters,
+  macFilesSettingsUrls,
+  mediaDialogOptions,
+  utf8,
+  utf16le,
+  validateCookieSample,
+  windowsClipboardCommand
+} from '../../lib/FilesPolicy.model'
 import { mediaFileDialogFilters } from '../../lib/LocalMediaDialog.model'
+import { mediaActivation } from '../../lib/legacy/MediaActivationRegistry'
 import { markdownWithEmbeddedImages, writeMarkdownPdf } from '../../lib/markdown-export'
 import {
   type ExportVideoSource,
@@ -30,6 +47,9 @@ class FileSystemService extends IpcService {
    */
   @IpcMethod()
   readClipboardFilePaths(_context: IpcContext): string[] {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.files.readClipboardFilePaths.call(this, _context)
+    }
     try {
       if (process.platform === 'darwin') {
         const raw = clipboard.read('public.file-url')
@@ -59,6 +79,19 @@ class FileSystemService extends IpcService {
 
   @IpcMethod()
   async selectDirectory(_context: IpcContext): Promise<string | null> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+
+      const selectedResult = await selectedFrame.dialog.showOpenDialog({
+        properties: directoryDialogProperties()
+      })
+
+      if (selectedResult.canceled || selectedResult.filePaths.length === 0) {
+        return null
+      }
+
+      return selectedResult.filePaths[0]
+    }
     const result = await dialog.showOpenDialog({
       properties: ['openDirectory', 'createDirectory']
     })
@@ -72,6 +105,19 @@ class FileSystemService extends IpcService {
 
   @IpcMethod()
   async selectFile(_context: IpcContext): Promise<string | null> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+
+      const selectedResult = await selectedFrame.dialog.showOpenDialog({
+        properties: fileDialogProperties()
+      })
+
+      if (selectedResult.canceled || selectedResult.filePaths.length === 0) {
+        return null
+      }
+
+      return selectedResult.filePaths[0]
+    }
     const result = await dialog.showOpenDialog({
       properties: ['openFile']
     })
@@ -88,6 +134,21 @@ class FileSystemService extends IpcService {
    */
   @IpcMethod()
   async selectMediaFiles(_context: IpcContext): Promise<string[]> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+
+      const selectedOptions = mediaDialogOptions()
+      const selectedWindow = selectedFrame.BrowserWindow.getFocusedWindow()
+      const selectedResult = selectedWindow
+        ? await selectedFrame.dialog.showOpenDialog(selectedWindow, selectedOptions)
+        : await selectedFrame.dialog.showOpenDialog(selectedOptions)
+
+      if (selectedResult.canceled || selectedResult.filePaths.length === 0) {
+        return []
+      }
+
+      return selectedResult.filePaths
+    }
     const options = {
       filters: [...mediaFileDialogFilters()],
       properties: ['openFile', 'multiSelections'] as Array<'openFile' | 'multiSelections'>
@@ -118,6 +179,53 @@ class FileSystemService extends IpcService {
       source?: ExportVideoSource
     }
   ): Promise<{ path: string } | null> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selected_context = _context
+      const selectedOptions = options
+
+      const selectedFileName = selectedFrame.path.basename(
+        selectedOptions.defaultFileName || 'transcript.txt'
+      )
+      const selectedDefaultPath = selectedFrame.path.join(
+        this.getDefaultDownloadPath(selected_context),
+        selectedFileName
+      )
+      const selectedExtension =
+        selectedFrame.path.extname(selectedFileName).replace('.', '') || 'txt'
+      const selectedFilterName = selectedExtension === 'md' ? 'Markdown' : 'Text'
+      const selectedSaveOptions = {
+        defaultPath: selectedDefaultPath,
+        filters: [{ extensions: [selectedExtension], name: selectedFilterName }]
+      }
+      const selectedWindow = selectedFrame.BrowserWindow.getFocusedWindow()
+      const selectedResult = selectedWindow
+        ? await selectedFrame.dialog.showSaveDialog(selectedWindow, selectedSaveOptions)
+        : await selectedFrame.dialog.showSaveDialog(selectedSaveOptions)
+
+      if (selectedResult.canceled || !selectedResult.filePath) {
+        return null
+      }
+
+      const selectedNormalizedPath = selectedFrame.path.normalize(
+        this.sanitizePath(selectedResult.filePath)
+      )
+      let selectedContent = await selectedFrame.markdownWithEmbeddedImages(
+        selectedOptions.content,
+        selectedOptions.threadId
+      )
+      if (selectedOptions.threadId) {
+        selectedContent = selectedFrame.withVidBeeExportAttribution(
+          selectedContent,
+          selectedOptions.thinkingLabel
+        )
+      }
+      if (selectedExtension === 'md') {
+        selectedContent = selectedFrame.withVideoSourceLink(selectedContent, selectedOptions.source)
+      }
+      await selectedFrame.fs.writeFile(selectedNormalizedPath, selectedContent, 'utf8')
+      return { path: selectedNormalizedPath }
+    }
     const fileName = path.basename(options.defaultFileName || 'transcript.txt')
     const defaultPath = path.join(this.getDefaultDownloadPath(_context), fileName)
     const extension = path.extname(fileName).replace('.', '') || 'txt'
@@ -165,6 +273,40 @@ class FileSystemService extends IpcService {
       source?: ExportVideoSource
     }
   ): Promise<{ path: string } | null> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selected_context = _context
+      const selectedOptions = options
+
+      let selectedFileName = selectedFrame.path.basename(
+        selectedOptions.defaultFileName || 'VidBeep.pdf'
+      )
+      if (!selectedFileName.toLowerCase().endsWith('.pdf')) {
+        selectedFileName = `${selectedFileName}.pdf`
+      }
+      const selectedDefaultPath = selectedFrame.path.join(
+        this.getDefaultDownloadPath(selected_context),
+        selectedFileName
+      )
+      const selectedSaveOptions = {
+        defaultPath: selectedDefaultPath,
+        filters: fileSaveFilters('pdf')
+      }
+      const selectedWindow = selectedFrame.BrowserWindow.getFocusedWindow()
+      const selectedResult = selectedWindow
+        ? await selectedFrame.dialog.showSaveDialog(selectedWindow, selectedSaveOptions)
+        : await selectedFrame.dialog.showSaveDialog(selectedSaveOptions)
+
+      if (selectedResult.canceled || !selectedResult.filePath) {
+        return null
+      }
+
+      const selectedNormalizedPath = selectedFrame.path.normalize(
+        this.sanitizePath(selectedResult.filePath)
+      )
+      await selectedFrame.writeMarkdownPdf(selectedNormalizedPath, selectedOptions)
+      return { path: selectedNormalizedPath }
+    }
     let fileName = path.basename(options.defaultFileName || 'VidBeep.pdf')
     if (!fileName.toLowerCase().endsWith('.pdf')) {
       fileName = `${fileName}.pdf`
@@ -199,6 +341,43 @@ class FileSystemService extends IpcService {
     _context: IpcContext,
     options: { data: ArrayBuffer; defaultFileName: string }
   ): Promise<{ path: string } | null> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selected_context = _context
+      const selectedOptions = options
+
+      let selectedFileName = selectedFrame.path.basename(
+        selectedOptions.defaultFileName || 'VidBeep.png'
+      )
+      if (!selectedFileName.toLowerCase().endsWith('.png')) {
+        selectedFileName = `${selectedFileName}.png`
+      }
+      const selectedDefaultPath = selectedFrame.path.join(
+        this.getDefaultDownloadPath(selected_context),
+        selectedFileName
+      )
+      const selectedSaveOptions = {
+        defaultPath: selectedDefaultPath,
+        filters: fileSaveFilters('png')
+      }
+      const selectedWindow = selectedFrame.BrowserWindow.getFocusedWindow()
+      const selectedResult = selectedWindow
+        ? await selectedFrame.dialog.showSaveDialog(selectedWindow, selectedSaveOptions)
+        : await selectedFrame.dialog.showSaveDialog(selectedSaveOptions)
+
+      if (selectedResult.canceled || !selectedResult.filePath) {
+        return null
+      }
+
+      const selectedNormalizedPath = selectedFrame.path.normalize(
+        this.sanitizePath(selectedResult.filePath)
+      )
+      await selectedFrame.fs.writeFile(
+        selectedNormalizedPath,
+        Buffer.from(new Uint8Array(selectedOptions.data))
+      )
+      return { path: selectedNormalizedPath }
+    }
     let fileName = path.basename(options.defaultFileName || 'VidBeep.png')
     if (!fileName.toLowerCase().endsWith('.png')) {
       fileName = `${fileName}.png`
@@ -228,6 +407,24 @@ class FileSystemService extends IpcService {
     _context: IpcContext,
     options: { payload: ShareCardPayload; defaultFileName: string; imageCount?: number }
   ): Promise<{ path: string; count: number } | null> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selected_context = _context
+      const selectedOptions = options
+
+      const selectedDirectory = await this.selectDirectory(selected_context)
+      if (!selectedDirectory) {
+        return null
+      }
+      const selectedImages = await selectedFrame.captureShareCardPages(
+        selectedOptions.payload,
+        selectedOptions.imageCount
+      )
+      return await selectedFrame.saveSplitShareImageFiles(selectedDirectory, {
+        images: selectedImages,
+        defaultFileName: selectedOptions.defaultFileName
+      })
+    }
     const directory = await this.selectDirectory(_context)
     if (!directory) {
       return null
@@ -250,6 +447,45 @@ class FileSystemService extends IpcService {
     _context: IpcContext,
     options: { data: ArrayBuffer; fileName: string }
   ): Promise<boolean> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedOptions = options
+
+      if (selectedFrame.process.platform !== 'darwin') {
+        return false
+      }
+
+      const selectedFileName = selectedFrame.path
+        .basename(selectedOptions.fileName || 'VidBeep.png')
+        .replace(/[<>:"/\\|?*]+/g, '_')
+      const selectedTempPath = selectedFrame.path.join(
+        selectedFrame.os.tmpdir(),
+        `vidbee-share-${selectedFrame.process.pid}-${selectedFrame.clock.now()}-${selectedFileName}`
+      )
+
+      try {
+        await selectedFrame.fs.writeFile(
+          selectedTempPath,
+          Buffer.from(new Uint8Array(selectedOptions.data))
+        )
+        const selectedWindow = selectedFrame.BrowserWindow.getFocusedWindow()
+        return await new Promise<boolean>((selectedResolve) => {
+          try {
+            const selectedShareMenu = new selectedFrame.ShareMenu({ filePaths: [selectedTempPath] })
+            selectedShareMenu.popup({
+              ...(selectedWindow ? { window: selectedWindow } : {}),
+              callback: () => selectedResolve(true)
+            })
+          } catch (selectedError) {
+            selectedFrame.scopedLoggers.system.error('Failed to open share sheet:', selectedError)
+            selectedResolve(false)
+          }
+        })
+      } catch (selectedError) {
+        selectedFrame.scopedLoggers.system.error('Failed to prepare share file:', selectedError)
+        return false
+      }
+    }
     if (process.platform !== 'darwin') {
       return false
     }
@@ -291,6 +527,36 @@ class FileSystemService extends IpcService {
     _context: IpcContext,
     filePath: string
   ): Promise<{ valid: boolean; reason?: 'not-found' | 'sqlite' | 'binary' | 'not-netscape' }> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedFilePath = filePath
+
+      if (!selectedFilePath) {
+        return cookieValidationFailure('not-found')
+      }
+
+      const selectedSanitizedPath = this.sanitizePath(selectedFilePath)
+      const selectedNormalizedPath = selectedFrame.path.normalize(selectedSanitizedPath)
+
+      let selectedHandle: fs.FileHandle | null = null
+      try {
+        selectedHandle = await selectedFrame.fs.open(selectedNormalizedPath, 'r')
+        const selectedBuffer = Buffer.alloc(1024)
+        const { bytesRead } = await selectedHandle.read(selectedBuffer, 0, selectedBuffer.length, 0)
+        const selectedSample = selectedBuffer.subarray(0, bytesRead)
+
+        return validateCookieSample(selectedSample)
+      } catch (selectedError) {
+        const selectedCode = fileErrorCode(selectedError)
+        if (selectedCode === 'ENOENT') {
+          return cookieValidationFailure('not-found')
+        }
+        selectedFrame.scopedLoggers.system.error('Failed to validate cookies file:', selectedError)
+        return cookieValidationFailure('binary')
+      } finally {
+        await selectedHandle?.close().catch(() => {})
+      }
+    }
     if (!filePath) {
       return { valid: false, reason: 'not-found' }
     }
@@ -338,6 +604,9 @@ class FileSystemService extends IpcService {
 
   @IpcMethod()
   getDefaultDownloadPath(_context: IpcContext): string {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.files.getDefaultDownloadPath.call(this, _context)
+    }
     if (isPortableMode) {
       return getPortableDownloadsPath()
     }
@@ -363,6 +632,60 @@ class FileSystemService extends IpcService {
 
   @IpcMethod()
   async openFileLocation(_context: IpcContext, filePath: string): Promise<boolean> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedFilePath = filePath
+
+      try {
+        if (!selectedFilePath) {
+          return false
+        }
+
+        const selectedSanitizedPath = this.sanitizePath(selectedFilePath)
+        const selectedNormalizedPath = selectedFrame.path.normalize(selectedSanitizedPath)
+        const selectedStats = await selectedFrame.fs.stat(selectedNormalizedPath).catch(() => null)
+
+        if (selectedStats?.isFile()) {
+          selectedFrame.shell.showItemInFolder(selectedNormalizedPath)
+          return true
+        }
+
+        if (selectedStats?.isDirectory()) {
+          const selectedResult = await selectedFrame.shell.openPath(selectedNormalizedPath)
+          if (selectedResult) {
+            selectedFrame.scopedLoggers.system.error('Failed to open directory:', selectedResult)
+            return false
+          }
+          return true
+        }
+
+        const selectedParentDirectory = selectedFrame.path.dirname(selectedNormalizedPath)
+        const selectedParentStats = await selectedFrame.fs
+          .stat(selectedParentDirectory)
+          .catch(() => null)
+
+        if (selectedParentStats?.isDirectory()) {
+          const selectedResult = await selectedFrame.shell.openPath(selectedParentDirectory)
+          if (selectedResult) {
+            selectedFrame.scopedLoggers.system.error(
+              'Failed to open parent directory:',
+              selectedResult
+            )
+            return false
+          }
+          return true
+        }
+
+        selectedFrame.scopedLoggers.system.error(
+          'File or directory does not exist:',
+          selectedNormalizedPath
+        )
+        return false
+      } catch (selectedError) {
+        selectedFrame.scopedLoggers.system.error('Failed to open file location:', selectedError)
+        return false
+      }
+    }
     try {
       if (!filePath) {
         return false
@@ -409,6 +732,36 @@ class FileSystemService extends IpcService {
 
   @IpcMethod()
   async openFile(_context: IpcContext, filePath: string): Promise<boolean> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedFilePath = filePath
+
+      try {
+        if (!selectedFilePath) {
+          return false
+        }
+
+        const selectedSanitizedPath = this.sanitizePath(selectedFilePath)
+        const selectedNormalizedPath = selectedFrame.path.normalize(selectedSanitizedPath)
+        const selectedStats = await selectedFrame.fs.stat(selectedNormalizedPath).catch(() => null)
+
+        if (!(selectedStats && (selectedStats.isFile() || selectedStats.isDirectory()))) {
+          selectedFrame.scopedLoggers.system.error('File does not exist:', selectedNormalizedPath)
+          return false
+        }
+
+        const selectedResult = await selectedFrame.shell.openPath(selectedNormalizedPath)
+        if (selectedResult) {
+          selectedFrame.scopedLoggers.system.error('Failed to open file:', selectedResult)
+          return false
+        }
+
+        return true
+      } catch (selectedError) {
+        selectedFrame.scopedLoggers.system.error('Failed to open file:', selectedError)
+        return false
+      }
+    }
     try {
       if (!filePath) {
         return false
@@ -438,6 +791,32 @@ class FileSystemService extends IpcService {
 
   @IpcMethod()
   async copyFileToClipboard(_context: IpcContext, filePath: string): Promise<boolean> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedFilePath = filePath
+
+      try {
+        if (!selectedFilePath) {
+          return false
+        }
+
+        const selectedSanitizedPath = this.sanitizePath(selectedFilePath)
+        const selectedNormalizedPath = selectedFrame.path.normalize(selectedSanitizedPath)
+        const selectedStats = await selectedFrame.fs.stat(selectedNormalizedPath)
+        if (!selectedStats.isFile()) {
+          return false
+        }
+
+        const selectedResolvedPath = selectedFrame.path.resolve(selectedNormalizedPath)
+
+        await this.copyFileToClipboardByPlatform(selectedResolvedPath)
+
+        return true
+      } catch (selectedError) {
+        selectedFrame.scopedLoggers.system.error('Failed to copy file to clipboard:', selectedError)
+        return false
+      }
+    }
     try {
       if (!filePath) {
         return false
@@ -462,10 +841,30 @@ class FileSystemService extends IpcService {
   }
 
   private sanitizePath(target: string): string {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.files.sanitizePath.call(this, target)
+    }
     return target.trim().replace(/^['"]|['"]$/g, '')
   }
 
   private async copyFileToClipboardByPlatform(resolvedPath: string): Promise<void> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedResolvedPath = resolvedPath
+
+      const selectedPlatform = selectedFrame.process.platform
+      if (selectedPlatform === 'win32') {
+        await this.copyFileToClipboardWindows(selectedResolvedPath)
+        return
+      }
+      if (selectedPlatform === 'darwin') {
+        await this.copyFileToClipboardMac(selectedResolvedPath)
+        return
+      }
+      await this.copyFileToClipboardLinux(selectedResolvedPath)
+
+      return
+    }
     switch (process.platform) {
       case 'win32':
         await this.copyFileToClipboardWindows(resolvedPath)
@@ -480,6 +879,22 @@ class FileSystemService extends IpcService {
 
   @IpcMethod()
   async openExternal(_context: IpcContext, url: string): Promise<boolean> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedUrl = url
+
+      if (!selectedFrame.isBrowserOpenableUrl(selectedUrl)) {
+        selectedFrame.scopedLoggers.system.warn('Refused to open a non-web URL externally')
+        return false
+      }
+      try {
+        await selectedFrame.shell.openExternal(selectedUrl)
+        return true
+      } catch (selectedError) {
+        selectedFrame.scopedLoggers.system.error('Failed to open external URL:', selectedError)
+        return false
+      }
+    }
     // The renderer is not trusted to have checked: only web URLs go to the OS.
     if (!isBrowserOpenableUrl(url)) {
       scopedLoggers.system.warn('Refused to open a non-web URL externally')
@@ -499,6 +914,22 @@ class FileSystemService extends IpcService {
    */
   @IpcMethod()
   async openMacFilesAndFoldersSettings(_context: IpcContext): Promise<boolean> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+
+      if (selectedFrame.process.platform !== 'darwin') {
+        return false
+      }
+      const selectedUrls = macFilesSettingsUrls()
+      for (const selectedUrl of selectedUrls) {
+        try {
+          await selectedFrame.shell.openExternal(selectedUrl)
+          return true
+        } catch {}
+      }
+      selectedFrame.scopedLoggers.system.error('Failed to open Files & Folders settings')
+      return false
+    }
     if (process.platform !== 'darwin') {
       return false
     }
@@ -527,6 +958,16 @@ class FileSystemService extends IpcService {
     filePaths: string[],
     downloadPath: string
   ): boolean {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.files.showDownloadCompletedNotification.call(
+        this,
+        _context,
+        title,
+        body,
+        filePaths,
+        downloadPath
+      )
+    }
     if (!Notification.isSupported()) {
       return false
     }
@@ -549,6 +990,48 @@ class FileSystemService extends IpcService {
    * Open the saved file when it exists, otherwise open the download directory.
    */
   private async openNotificationTarget(filePaths: string[], downloadPath: string): Promise<void> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedFilePaths = filePaths
+      const selectedDownloadPath = downloadPath
+
+      for (const selectedFilePath of selectedFilePaths) {
+        const selectedSanitizedPath = this.sanitizePath(selectedFilePath)
+        const selectedNormalizedPath = selectedFrame.path.normalize(selectedSanitizedPath)
+        const selectedStats = await selectedFrame.fs.stat(selectedNormalizedPath).catch(() => null)
+
+        if (!selectedStats?.isFile()) {
+          continue
+        }
+
+        const selectedResult = await selectedFrame.shell.openPath(selectedNormalizedPath)
+        if (!selectedResult) {
+          return
+        }
+
+        selectedFrame.scopedLoggers.system.error(
+          'Failed to open notification file target:',
+          selectedResult
+        )
+      }
+
+      if (!selectedDownloadPath) {
+        return
+      }
+
+      const selectedNormalizedDownloadPath = selectedFrame.path.normalize(
+        this.sanitizePath(selectedDownloadPath)
+      )
+      const selectedResult = await selectedFrame.shell.openPath(selectedNormalizedDownloadPath)
+      if (selectedResult) {
+        selectedFrame.scopedLoggers.system.error(
+          'Failed to open notification download path:',
+          selectedResult
+        )
+      }
+
+      return
+    }
     for (const filePath of filePaths) {
       const sanitizedPath = this.sanitizePath(filePath)
       const normalizedPath = path.normalize(sanitizedPath)
@@ -578,6 +1061,47 @@ class FileSystemService extends IpcService {
   }
 
   private async copyFileToClipboardWindows(resolvedPath: string): Promise<void> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedResolvedPath = resolvedPath
+
+      const selectedEscaped = selectedResolvedPath.replace(/'/g, "''")
+      try {
+        await selectedFrame.execFileAsync(
+          'powershell.exe',
+          windowsClipboardCommand(selectedEscaped)
+        )
+        return
+      } catch (selectedError) {
+        selectedFrame.scopedLoggers.system.error(clipboardCopyFailure('win32'), selectedError)
+      }
+
+      const selectedWinPath = selectedResolvedPath.replace(/\//g, '\\')
+      const selectedFileList = `${selectedWinPath}\u0000\u0000`
+      const selectedEncodedList = Buffer.from(utf16le(selectedFileList))
+
+      const selectedDropFilesStructSize = 20
+      const selectedBuffer = Buffer.alloc(selectedDropFilesStructSize + selectedEncodedList.length)
+      selectedBuffer.writeUInt32LE(selectedDropFilesStructSize, 0)
+      selectedBuffer.writeInt32LE(0, 4)
+      selectedBuffer.writeInt32LE(0, 8)
+      selectedBuffer.writeUInt32LE(0, 12)
+      selectedBuffer.writeUInt32LE(1, 16)
+      selectedEncodedList.copy(selectedBuffer, selectedDropFilesStructSize)
+
+      selectedFrame.clipboard.writeBuffer('CF_HDROP', selectedBuffer)
+      selectedFrame.clipboard.writeBuffer('Preferred DropEffect', Buffer.from([1, 0, 0, 0]))
+      selectedFrame.clipboard.writeBuffer(
+        'FileNameW',
+        Buffer.from(utf16le(`${selectedFrame.path.basename(selectedResolvedPath)}\u0000`))
+      )
+      selectedFrame.clipboard.writeBuffer(
+        'FileName',
+        Buffer.from(ascii(`${selectedFrame.path.basename(selectedResolvedPath)}\u0000`))
+      )
+
+      return
+    }
     const escaped = resolvedPath.replace(/'/g, "''")
     try {
       await execFileAsync('powershell.exe', [
@@ -614,6 +1138,34 @@ class FileSystemService extends IpcService {
   }
 
   private async copyFileToClipboardMac(resolvedPath: string): Promise<void> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedResolvedPath = resolvedPath
+
+      const selectedEscaped = selectedResolvedPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
+      try {
+        await selectedFrame.execFileAsync('osascript', [
+          '-e',
+          `set the clipboard to (POSIX file "${selectedEscaped}")`
+        ])
+        return
+      } catch (selectedError) {
+        selectedFrame.scopedLoggers.system.error(clipboardCopyFailure('darwin'), selectedError)
+      }
+
+      const selectedPlist = Buffer.from(
+        utf8(clipboardPlist(this.escapeForPlist(selectedResolvedPath)))
+      )
+      selectedFrame.clipboard.writeBuffer('NSFilenamesPboardType', selectedPlist)
+
+      const selectedFileUrl = selectedFrame.pathToFileURL(selectedResolvedPath).toString()
+      selectedFrame.clipboard.writeBuffer(
+        'public.file-url',
+        Buffer.from(utf8(`${selectedFileUrl}\n`))
+      )
+
+      return
+    }
     const escaped = resolvedPath.replace(/\\/g, '\\\\').replace(/"/g, '\\"')
     try {
       await execFileAsync('osascript', ['-e', `set the clipboard to (POSIX file "${escaped}")`])
@@ -642,6 +1194,23 @@ class FileSystemService extends IpcService {
   }
 
   private async copyFileToClipboardLinux(resolvedPath: string): Promise<void> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedResolvedPath = resolvedPath
+
+      const selectedFileUrl = selectedFrame.pathToFileURL(selectedResolvedPath).toString()
+      const selectedContent = `copy\n${selectedFileUrl}`
+      selectedFrame.clipboard.writeBuffer(
+        'x-special/gnome-copied-files',
+        Buffer.from(utf8(selectedContent))
+      )
+      selectedFrame.clipboard.writeBuffer(
+        'text/uri-list',
+        Buffer.from(utf8(`${selectedFileUrl}\n`))
+      )
+
+      return
+    }
     const fileUrl = pathToFileURL(resolvedPath).toString()
     const content = `copy\n${fileUrl}`
     clipboard.writeBuffer('x-special/gnome-copied-files', Buffer.from(content, 'utf8'))
@@ -649,6 +1218,9 @@ class FileSystemService extends IpcService {
   }
 
   private escapeForPlist(value: string): string {
+    if (mediaActivation !== undefined) {
+      return mediaActivation.files.escapeForPlist.call(this, value)
+    }
     return value
       .replace(/&/g, '&amp;')
       .replace(/</g, '&lt;')
@@ -659,6 +1231,26 @@ class FileSystemService extends IpcService {
 
   @IpcMethod()
   async fileExists(_context: IpcContext, filePath: string): Promise<boolean> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedFilePath = filePath
+
+      try {
+        if (!selectedFilePath) {
+          return false
+        }
+
+        const selectedSanitizedPath = this.sanitizePath(selectedFilePath)
+        const selectedNormalizedPath = selectedFrame.path.normalize(selectedSanitizedPath)
+
+        const selectedStats = await selectedFrame.fs.stat(selectedNormalizedPath).catch(() => null)
+
+        return selectedStats?.isFile() ?? false
+      } catch (selectedError) {
+        selectedFrame.scopedLoggers.system.error('Failed to check file existence:', selectedError)
+        return false
+      }
+    }
     try {
       if (!filePath) {
         return false
@@ -679,6 +1271,62 @@ class FileSystemService extends IpcService {
   /** Delete a resolved path; optionally treat an already removed file as successful cleanup. */
   @IpcMethod()
   async deleteFile(_context: IpcContext, filePath: string, allowMissing = false): Promise<boolean> {
+    if (mediaActivation !== undefined) {
+      const selectedFrame = mediaActivation.files.frameHosts()
+      const selectedFilePath = filePath
+      const selectedAllowMissing = allowMissing
+
+      try {
+        if (!selectedFilePath) {
+          return false
+        }
+
+        const selectedSanitizedPath = this.sanitizePath(selectedFilePath)
+        const selectedNormalizedPath = selectedFrame.path.normalize(selectedSanitizedPath)
+
+        const selectedStats = await selectedFrame.fs
+          .stat(selectedNormalizedPath)
+          .catch((selectedError) => {
+            const selectedCode = fileErrorCode(selectedError)
+            if (selectedCode === 'ENOENT') {
+              return null
+            }
+            throw selectedError
+          })
+
+        if (!selectedStats) {
+          return selectedAllowMissing
+        }
+
+        if (selectedStats.isFile()) {
+          await selectedFrame.fs.unlink(selectedNormalizedPath).catch((selectedError) => {
+            const selectedCode = fileErrorCode(selectedError)
+            if (selectedCode !== 'ENOENT') {
+              throw selectedError
+            }
+          })
+          return true
+        }
+
+        if (selectedStats.isDirectory()) {
+          const selectedEntries = await selectedFrame.fs.readdir(selectedNormalizedPath)
+          if (selectedEntries.length === 0) {
+            await selectedFrame.fs.rmdir(selectedNormalizedPath).catch((selectedError) => {
+              const selectedCode = fileErrorCode(selectedError)
+              if (selectedCode !== 'ENOENT') {
+                throw selectedError
+              }
+            })
+            return true
+          }
+        }
+
+        return false
+      } catch (selectedError) {
+        selectedFrame.scopedLoggers.system.error('Failed to delete file:', selectedError)
+        return false
+      }
+    }
     try {
       if (!filePath) {
         return false

@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { fileURLToPath } from 'node:url'
 
-test('ipc-coalescer.ts matches f28d553c (oracle needle; shared synchronous delivery capability)', () => {
+test('ipc-coalescer.ts preserves every base byte plus the exact authorized activation guard', () => {
   const path = fileURLToPath(new URL('../src/main/lib/ipc-coalescer.ts', import.meta.url))
   const onDisk = readFileSync(path, 'utf8')
   const base = execFileSync(
@@ -14,5 +14,15 @@ test('ipc-coalescer.ts matches f28d553c (oracle needle; shared synchronous deliv
       encoding: 'utf8'
     }
   )
-  assert.equal(onDisk, base)
+  const pending = '  const pending = new Map<string, T>()'
+  assert.equal(base.split(pending).length, 2, 'one baseline insertion anchor')
+  const guard = [
+    '  if (ipcCoalescerFactory !== undefined) {',
+    '    return ipcCoalescerFactory(options)',
+    '  }'
+  ].join('\n')
+  const expected =
+    "import { ipcCoalescerFactory } from './legacy/IpcCoalescerActivationRegistry'\n\n" +
+    base.replace(pending, `${guard}\n${pending}`)
+  assert.equal(onDisk, expected)
 })

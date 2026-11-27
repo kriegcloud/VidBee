@@ -20,7 +20,7 @@ import { DesktopApp } from '../../apps/desktop/src/main/App.service.ts'
 import { DesktopSettings } from '../../apps/desktop/src/main/Settings.service.ts'
 import { DesktopWindow } from '../../apps/desktop/src/main/Window.service.ts'
 import { ApplicationOperations } from '../../apps/desktop/src/main/runtime/ApplicationOperations.service.ts'
-import { DesktopRpcs } from '../../apps/desktop/src/shared/Desktop.rpc.ts'
+import { FoundationRpcs } from '../../apps/desktop/src/shared/Foundation.rpc.ts'
 import { DownloadsRpcs } from '../../apps/desktop/src/shared/Downloads.rpc.ts'
 import { DesktopRpcConnection, makeClientProtocol } from '../../apps/desktop/src/renderer/src/transport/ElectronRpcClient.layer.ts'
 import { makeRetentionLedger } from '../../apps/desktop/src/renderer/src/transport/ElectronRpc.model.ts'
@@ -85,7 +85,7 @@ for (const mountDownloads of [false, true]) {
         listen: (receive) => Effect.sync(() => { receiveRenderer = receive }),
         send: (frame) => Effect.sync(() => receiveMain(frame, 'document', 'window'))
       }))
-      const client = yield* renderer.makeClient(DesktopRpcs.merge(DownloadsRpcs))
+      const client = yield* renderer.makeClient(FoundationRpcs.merge(DownloadsRpcs))
       const foundation = yield* client['App.GetPlatform']()
       assert.deepEqual(foundation.exit, { _tag: 'Success', value: 'test-platform' })
       if (mountDownloads) {
