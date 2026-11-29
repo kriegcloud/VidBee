@@ -1,0 +1,31 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "format": "md",
+              "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>.md",
+              "bytes": 222
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "format": "md",
+        "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>.md",
+        "bytes": 222
+      }
+    }
+  },
+  "evidence": [
+    {
+      "text": "Made with [VidBeep](https://vidbee.org)\n\nThe recording describes a clear river and a planned sunset visit.\n\n---\n\nSource URL: [https://example.invalid/media/golden-completed](https://example.invalid/media/golden-completed)\n"
+    }
+  ]
+}

@@ -10,6 +10,7 @@ import { capture } from './capture.mjs'
 import { MCP_READ_TOOLS, runCases } from './cases.mjs'
 import { runCliCases } from './cli.mjs'
 import { createClient } from './client.mjs'
+import { runDownloadsCases } from './downloads-cases.mjs'
 import { runExtensionBrowser } from './extension-browser.mjs'
 import { extensionBrowserFixture } from './extension-browser-fixture.mjs'
 import { compareBrowserRecordings } from './extension-browser-recordings.mjs'
@@ -176,6 +177,14 @@ const record = async (name, value) => {
     failures++
     process.stdout.write(`FAIL ${name}\n${changes.slice(0, 30).join('\n')}\n`)
   }
+}
+if (args.includes('--downloads-only')) {
+  await runDownloadsCases({ client, runDir, build, record, roots, command: capture })
+  process.stdout.write(
+    `${args.includes('--update') ? 'Recorded' : 'Compared'} ${count} downloads cases; ${failures} failures\n`
+  )
+  await new Promise((resolve) => process.stdout.write('', resolve))
+  process.exit(count > 0 && failures === 0 ? 0 : 1)
 }
 if (!(args.includes('--loopback-only') || args.includes('--subscriptions-only'))) {
   const listing = await client.rpc('tools/list')

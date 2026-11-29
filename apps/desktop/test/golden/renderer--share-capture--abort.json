@@ -1,0 +1,13 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "ERR_FAILED (-2) loading 'vidbee://renderer/index.html#/share-capture'"
+      }
+    ],
+    "isError": true
+  },
+  "hiddenWindowClosed": true
+}

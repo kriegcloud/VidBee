@@ -1,0 +1,122 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "updated": [
+                "downloadPath",
+                "maxConcurrentDownloads",
+                "downloadWithoutChannelSubfolders",
+                "browserForCookies",
+                "cookiesPath",
+                "oneClickDownload",
+                "downloadSubtitles",
+                "embedThumbnail",
+                "embedMetadata",
+                "embedChapters",
+                "filenameViaVidBee",
+                "sequentialFilenames",
+                "autoTranscribeAfterDownload"
+              ],
+              "settings": {
+                "downloadPath": "<run>/files",
+                "maxConcurrentDownloads": 5,
+                "downloadWithoutChannelSubfolders": true,
+                "browserForCookies": "none",
+                "cookiesPath": "",
+                "oneClickDownload": false,
+                "downloadSubtitles": false,
+                "embedThumbnail": false,
+                "embedMetadata": false,
+                "embedChapters": false,
+                "filenameViaVidBee": false,
+                "sequentialFilenames": false,
+                "autoTranscribeAfterDownload": false
+              }
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "updated": [
+          "downloadPath",
+          "maxConcurrentDownloads",
+          "downloadWithoutChannelSubfolders",
+          "browserForCookies",
+          "cookiesPath",
+          "oneClickDownload",
+          "downloadSubtitles",
+          "embedThumbnail",
+          "embedMetadata",
+          "embedChapters",
+          "filenameViaVidBee",
+          "sequentialFilenames",
+          "autoTranscribeAfterDownload"
+        ],
+        "settings": {
+          "downloadPath": "<run>/files",
+          "maxConcurrentDownloads": 5,
+          "downloadWithoutChannelSubfolders": true,
+          "browserForCookies": "none",
+          "cookiesPath": "",
+          "oneClickDownload": false,
+          "downloadSubtitles": false,
+          "embedThumbnail": false,
+          "embedMetadata": false,
+          "embedChapters": false,
+          "filenameViaVidBee": false,
+          "sequentialFilenames": false,
+          "autoTranscribeAfterDownload": false
+        }
+      }
+    }
+  },
+  "readback": {
+    "settings": {
+      "downloadPath": "<run>/files",
+      "maxConcurrentDownloads": 5,
+      "downloadWithoutChannelSubfolders": true,
+      "browserForCookies": "none",
+      "cookiesPath": "",
+      "proxy": "",
+      "configPath": "",
+      "language": "en",
+      "theme": "light",
+      "oneClickDownload": false,
+      "oneClickDownloadType": "video",
+      "oneClickQuality": "best",
+      "oneClickContainer": "auto",
+      "closeToTray": true,
+      "hideDockIcon": true,
+      "launchAtLogin": false,
+      "subscriptionOnlyLatestDefault": true,
+      "enableDownloadNotifications": true,
+      "rememberLastAudioLanguage": true,
+      "preferredAudioLanguage": "",
+      "downloadSubtitles": false,
+      "subtitleLanguages": ["interface"],
+      "embedSubs": true,
+      "writeAutoSubs": true,
+      "embedThumbnail": false,
+      "embedMetadata": false,
+      "embedChapters": false,
+      "filenameStyle": "pretty",
+      "filenameViaVidBee": false,
+      "shareWatermark": false,
+      "sequentialFilenames": false,
+      "autoTranscribeAfterDownload": false,
+      "maxConcurrentTranscriptions": 1,
+      "asrTier": "minimal",
+      "ttsModelId": "kokoro-multi-lang-v1_0",
+      "transcriptionProvider": "local",
+      "cloudTranscriptionModelId": "qwen/qwen3-asr-1.7b",
+      "downloadMirror": "auto"
+    }
+  }
+}

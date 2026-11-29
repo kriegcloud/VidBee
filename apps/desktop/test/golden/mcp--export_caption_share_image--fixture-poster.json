@@ -1,0 +1,50 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "format": "png",
+              "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>.png",
+              "count": 1,
+              "files": [
+                {
+                  "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>.png",
+                  "bytes": 61549,
+                  "width": 1080,
+                  "height": 855
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "format": "png",
+        "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>.png",
+        "count": 1,
+        "files": [
+          {
+            "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>.png",
+            "bytes": 61549,
+            "width": 1080,
+            "height": 855
+          }
+        ]
+      }
+    }
+  },
+  "evidence": [
+    {
+      "bytes": 61549,
+      "sha256": "7447aa16ab50e17e05e3442d9d757b6054643b22435c790c13901eeee330efd6",
+      "width": 1080,
+      "height": 855
+    }
+  ]
+}

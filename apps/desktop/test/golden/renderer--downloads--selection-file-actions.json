@@ -1,0 +1,6 @@
+{
+  "selected": "1 selected",
+  "dialog": "Remove selected items?\n\nRemove 1 items from your history. Files stay on disk.\n\nAlso delete files\nCancel\nRemove\nClose",
+  "rowRemoved": true,
+  "fileDeleted": true
+}

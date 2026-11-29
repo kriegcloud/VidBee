@@ -1,0 +1,144 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "results": [
+                {
+                  "url": "http://127.0.0.1:<port>/slow-raw-batch.mp4",
+                  "created": true,
+                  "task": {
+                    "id": "<id:1>",
+                    "kind": "video",
+                    "parentId": null,
+                    "groupKey": "127.0.0.1:<port>",
+                    "url": "http://127.0.0.1:<port>/slow-raw-batch.mp4",
+                    "title": "slow-raw-batch",
+                    "status": "running",
+                    "progress": {
+                      "percent": null,
+                      "bytesDownloaded": null,
+                      "bytesTotal": null,
+                      "speedBps": null,
+                      "etaMs": null,
+                      "ticks": 0
+                    },
+                    "attempt": 1,
+                    "maxAttempts": 5,
+                    "nextRetryAt": null,
+                    "createdAt": "<timestamp>",
+                    "updatedAt": "<timestamp>",
+                    "output": null,
+                    "error": null
+                  }
+                },
+                {
+                  "url": "http://127.0.0.1:<port>/slow-raw-batch.mp4",
+                  "created": false,
+                  "task": {
+                    "id": "<id:1>",
+                    "kind": "video",
+                    "parentId": null,
+                    "groupKey": "127.0.0.1:<port>",
+                    "url": "http://127.0.0.1:<port>/slow-raw-batch.mp4",
+                    "title": "slow-raw-batch",
+                    "status": "running",
+                    "progress": {
+                      "percent": null,
+                      "bytesDownloaded": null,
+                      "bytesTotal": null,
+                      "speedBps": null,
+                      "etaMs": null,
+                      "ticks": 0
+                    },
+                    "attempt": 1,
+                    "maxAttempts": 5,
+                    "nextRetryAt": null,
+                    "createdAt": "<timestamp>",
+                    "updatedAt": "<timestamp>",
+                    "output": null,
+                    "error": null
+                  }
+                },
+                {
+                  "url": "http://127.0.0.1:<port>/batch-admission-error.mp4",
+                  "error": "Synthetic batch admission refused"
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "results": [
+          {
+            "url": "http://127.0.0.1:<port>/slow-raw-batch.mp4",
+            "created": true,
+            "task": {
+              "id": "<id:1>",
+              "kind": "video",
+              "parentId": null,
+              "groupKey": "127.0.0.1:<port>",
+              "url": "http://127.0.0.1:<port>/slow-raw-batch.mp4",
+              "title": "slow-raw-batch",
+              "status": "running",
+              "progress": {
+                "percent": null,
+                "bytesDownloaded": null,
+                "bytesTotal": null,
+                "speedBps": null,
+                "etaMs": null,
+                "ticks": 0
+              },
+              "attempt": 1,
+              "maxAttempts": 5,
+              "nextRetryAt": null,
+              "createdAt": "<timestamp>",
+              "updatedAt": "<timestamp>",
+              "output": null,
+              "error": null
+            }
+          },
+          {
+            "url": "http://127.0.0.1:<port>/slow-raw-batch.mp4",
+            "created": false,
+            "task": {
+              "id": "<id:1>",
+              "kind": "video",
+              "parentId": null,
+              "groupKey": "127.0.0.1:<port>",
+              "url": "http://127.0.0.1:<port>/slow-raw-batch.mp4",
+              "title": "slow-raw-batch",
+              "status": "running",
+              "progress": {
+                "percent": null,
+                "bytesDownloaded": null,
+                "bytesTotal": null,
+                "speedBps": null,
+                "etaMs": null,
+                "ticks": 0
+              },
+              "attempt": 1,
+              "maxAttempts": 5,
+              "nextRetryAt": null,
+              "createdAt": "<timestamp>",
+              "updatedAt": "<timestamp>",
+              "output": null,
+              "error": null
+            }
+          },
+          {
+            "url": "http://127.0.0.1:<port>/batch-admission-error.mp4",
+            "error": "Synthetic batch admission refused"
+          }
+        ]
+      }
+    }
+  }
+}

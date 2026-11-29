@@ -1,0 +1,23 @@
+{
+  "status": 200,
+  "body": {
+    "id": "<id:1>"
+  },
+  "get": {
+    "task": {
+      "id": "<id:1>",
+      "parentId": null,
+      "kind": "video",
+      "status": "running",
+      "statusReason": null,
+      "attempt": 1,
+      "output": null
+    },
+    "projection": {
+      "id": "<id:1>",
+      "status": "downloading",
+      "internalStatus": "running",
+      "statusReason": null
+    }
+  }
+}

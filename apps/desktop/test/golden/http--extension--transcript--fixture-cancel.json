@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "body": {
+    "author": "",
+    "duration": 0,
+    "error": "Cancelled",
+    "errorCode": "network",
+    "segments": [],
+    "selectedTrackId": "",
+    "status": "error",
+    "title": "",
+    "tracks": [],
+    "updatedAt": "<timestamp>"
+  }
+}

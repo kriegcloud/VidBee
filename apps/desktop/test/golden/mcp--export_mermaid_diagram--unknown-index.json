@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "diagramIndex 2 is out of range; this reply contains 2 Mermaid diagrams (zero-based)"
+      }
+    ],
+    "isError": true
+  }
+}

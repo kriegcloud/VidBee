@@ -5,7 +5,10 @@ import { phase8Routes } from './phase8-loopback.mjs'
 import { subscriptionsRoutes } from './subscriptions-core-loopback.mjs'
 
 /** Serve only generated fixtures in the worker's offline network namespace. */
-export async function startLoopback(runDir, { subscriptions = false, phase8 = false } = {}) {
+export async function startLoopback(
+  runDir,
+  { subscriptions = false, phase8 = false, downloads = false } = {}
+) {
   const subscriptionRoutes = subscriptions ? await subscriptionsRoutes(runDir) : undefined
   const phase8Route = phase8 ? await phase8Routes(runDir) : undefined
   const fixtures = path.join(runDir, 'userdata/loopback-fixtures')
@@ -50,6 +53,27 @@ export async function startLoopback(runDir, { subscriptions = false, phase8 = fa
       return
     }
     if (phase8Route?.(request, response, url)) {
+      return
+    }
+    if (downloads && url.pathname === '/downloads-playlist.html') {
+      response
+        .writeHead(200, { 'Content-Type': 'text/html' })
+        .end(
+          '<title>Fixture playlist</title><video src="/playlist-first.mp4"></video><video src="/playlist-second.mp4"></video>'
+        )
+      return
+    }
+    if (downloads && url.pathname === '/renderer-clip.m3u8') {
+      response
+        .writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' })
+        .end('#EXTM3U\n#EXT-X-STREAM-INF:BANDWIDTH=72000,CODECS="mp4a.40.2"\naudio-playlist.m3u8\n')
+      return
+    }
+    if (downloads && /^\/audio-playlist(?:\.m3u8|[0-9]+\.ts)$/.test(url.pathname)) {
+      readFile(path.join(fixtures, path.basename(url.pathname))).then(
+        (bytes) => response.end(bytes),
+        () => response.writeHead(404).end()
+      )
       return
     }
     const key = url.pathname.endsWith('.wav')
@@ -118,6 +142,9 @@ export async function startLoopback(runDir, { subscriptions = false, phase8 = fa
     subscriptions: subscriptionRoutes,
     recover: () => {
       recover = true
+    },
+    resetRecovery: () => {
+      recover = false
     },
     close: async () => {
       for (const timer of timers) {

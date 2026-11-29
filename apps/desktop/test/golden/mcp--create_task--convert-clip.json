@@ -1,0 +1,77 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "created": true,
+              "task": {
+                "id": "<id:1>",
+                "kind": "conversion",
+                "parentId": "golden-completed",
+                "title": "Golden completed field notes (mp3)",
+                "url": "https://example.invalid/media/golden-completed",
+                "status": "running",
+                "progress": null,
+                "attempt": 1,
+                "maxAttempts": 5,
+                "nextRetryAt": null,
+                "error": null,
+                "filename": null
+              }
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "created": true,
+        "task": {
+          "id": "<id:1>",
+          "kind": "conversion",
+          "parentId": "golden-completed",
+          "title": "Golden completed field notes (mp3)",
+          "url": "https://example.invalid/media/golden-completed",
+          "status": "running",
+          "progress": null,
+          "attempt": 1,
+          "maxAttempts": 5,
+          "nextRetryAt": null,
+          "error": null,
+          "filename": null
+        }
+      }
+    }
+  },
+  "state": {
+    "id": "<id:1>",
+    "parentId": "golden-completed",
+    "kind": "conversion",
+    "status": "completed",
+    "attempt": 1,
+    "output": {
+      "filePath": "<run>/files/Conversions/<id:1>.mp3",
+      "size": 3465,
+      "durationMs": 1033,
+      "sha256": null
+    }
+  },
+  "probe": {
+    "streams": [
+      {
+        "codec_name": "mp3",
+        "codec_type": "audio",
+        "sample_rate": "16000",
+        "channels": 1
+      }
+    ],
+    "format": {
+      "format_name": "mp3",
+      "duration": "1.033063"
+    }
+  }
+}
