@@ -13,6 +13,10 @@ import * as Str from "effect/String";
 import { SourcePosition, SourceRange } from "../src/Standards.model.js";
 import { CoverageProbeReport, ProbeReport } from "./Probe.model.js";
 
+// The probe spawns Node and type-checks fixture projects with the TypeScript compiler, which can
+// take longer than Vitest's 5 s default on a two-core runner.
+const COMPILER_PROBE_TIMEOUT_MS = 60_000;
+
 it.layer(NodeServices.layer)("Node compiler runtime", (it) => {
   it.effect("checks real wrapped semantics, closure, failure cleanup and reacquisition", () =>
     Effect.gen(function* () {
@@ -41,7 +45,8 @@ it.layer(NodeServices.layer)("Node compiler runtime", (it) => {
         reacquired: true,
         interrupted: true,
       });
-    })
+    }),
+    { timeout: COMPILER_PROBE_TIMEOUT_MS }
   );
 });
 describe("source coordinates", () => {
@@ -97,6 +102,7 @@ it.layer(NodeServices.layer)("compiler coverage", (it) => {
         cleaned: true,
         unchanged: true,
       });
-    })
+    }),
+    { timeout: COMPILER_PROBE_TIMEOUT_MS }
   );
 });
