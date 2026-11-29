@@ -3,10 +3,12 @@ import { execFileSync } from "node:child_process";
 import { it } from "@effect/vitest";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as S from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Tracer from "effect/Tracer";
 import { setup } from "../../../../packages/subscriptions-core-legacy/test/fixtures/store-scenario.ts";
@@ -307,6 +309,55 @@ it("keeps the native settings wait ahead of resolve and the positional wait afte
   }
 });
 
+it("starts exactly one typed Create refresh after Add commits, and none after Add fails", async () => {
+  const { desktopSubscriptionsLayer } = kernelLoader()(`${main}lib/DesktopSubscriptions.layer.ts`);
+  const source = rule({ id: "committed", items: [] });
+  const failure = new RangeError("fixture Add rejected");
+  for (const rejects of [false, true]) {
+    const events = [];
+    const native = {
+      resolve: () => Effect.succeed(source),
+      add: () =>
+        Effect.suspend(() => {
+          events.push(rejects ? ["add rejected"] : ["committed", source.id]);
+          return rejects ? Effect.fail(failure) : Effect.succeed(source);
+        }),
+      refresh: ({ id }) => Effect.sync(() => events.push(["refresh", id])),
+    };
+    const runtime = ManagedRuntime.make(
+      desktopSubscriptionsLayer({ native, dispose: Effect.void }).pipe(
+        Layer.provideMerge(
+          Layer.mergeAll(
+            operations,
+            Layer.succeed(SubscriptionSettings, { snapshot: Effect.succeed({ downloadPath: "/fixture" }) }),
+            Layer.succeed(SubscriptionTaskAccess, {})
+          )
+        )
+      )
+    );
+    try {
+      const outcome = await runtime.runPromise(
+        DesktopSubscriptions.use((desktop) => desktop.create({ url: source.sourceUrl })).pipe(Effect.result)
+      );
+      await runtime.runPromise(ApplicationOperations.use((owner) => owner.drain));
+      if (rejects) {
+        assert.equal(outcome._tag, "Failure");
+        assert.equal(outcome.failure.original, failure);
+        assert.deepEqual(events, [["add rejected"]]);
+      } else {
+        assert.equal(outcome._tag, "Success");
+        assert.equal(outcome.success.id, source.id);
+        assert.deepEqual(events, [
+          ["committed", source.id],
+          ["refresh", source.id],
+        ]);
+      }
+    } finally {
+      await runtime.dispose();
+    }
+  }
+});
+
 it("preserves the standalone delivery options and service contract from git", async () => {
   const registrationsFile = `${main}ipc/DocumentSubscriptions.service.ts`;
   const deliveryFile = `${main}ipc/SubscriptionDelivery.layer.ts`;
@@ -337,6 +388,7 @@ it("preserves the standalone delivery options and service contract from git", as
       .subscriptionDeliveryLayer(delivery)
       .pipe(Layer.provide(Layer.succeed(DesktopSubscriptions, desktop)));
     const rt = ManagedRuntime.make(layer);
+    const queueScope = Scope.makeUnsafe();
     const method = (name, input) =>
       Effect.flatMap(SubscriptionRpcs.accessHandler(`Subscriptions.${name}`), (handler) =>
         handler(input, { headers: {}, client: {}, requestId: "r" })
@@ -367,6 +419,9 @@ it("preserves the standalone delivery options and service contract from git", as
       try {
         out.valid = await tryValue(() => rt.runPromise(method("List", { token })));
         out.spans = [...spans];
+        spans.length = 0;
+        out.resolve = await tryValue(() => rt.runPromise(method("Resolve", { url: "fixture" })));
+        out.resolveSpans = [...spans];
       } finally {
         Tracer.nativeTracer.span = originalSpan;
       }
@@ -376,9 +431,30 @@ it("preserves the standalone delivery options and service contract from git", as
         rt.runPromise(method("Create", { delivery: { subscriptions: token }, input: { url: "fixture" } }))
       );
       out.wrong = await tryValue(() => rt.runPromise(method("List", { token: { ...token, family: "x" } })));
-      out.resolve = await tryValue(() => rt.runPromise(method("Resolve", { url: "fixture" })));
+      const acquireDownloads = () =>
+        run(
+          docs
+            .acquire(
+              "downloads",
+              () => {},
+              (value) => ({ value, bytes: 0 })
+            )
+            .pipe(Scope.provide(queueScope))
+        );
+      const captureQueue = (downloads) =>
+        rt.runPromise(
+          service.use((delivery) =>
+            delivery.requireQueue({ subscriptions: token, downloads }).pipe(Effect.flatMap((bound) => bound.capture))
+          )
+        );
+      const downloads = (await acquireDownloads()).token;
+      out.validQueue = await tryValue(() => captureQueue(downloads));
+      const replacement = (await acquireDownloads()).token;
+      out.staleQueue = await tryValue(() => captureQueue(downloads));
+      out.wrongFamilyQueue = await tryValue(() => captureQueue({ ...replacement, family: "subscriptions" }));
       out.listCalls = counter;
     } finally {
+      await run(Scope.close(queueScope, Exit.void));
       await run(Fiber.interrupt(watch));
       await rt.dispose();
     }
@@ -393,6 +469,10 @@ it("preserves the standalone delivery options and service contract from git", as
     "missingQueueToken",
     "wrong",
     "resolve",
+    "resolveSpans",
+    "validQueue",
+    "staleQueue",
+    "wrongFamilyQueue",
     "listCalls",
   ]) {
     assert.equal(shape(results[1][field]), shape(results[0][field]), field);

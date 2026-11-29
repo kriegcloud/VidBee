@@ -78,6 +78,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
     let cancelResult = () => Promise.resolve();
     let holdAdd;
     let profileAdmissionFails = true;
+    let feedAdmissionFails = false;
     let duplicateTask = false;
     const queueFailure = new RangeError("fixture queue admission rejected");
     const queueError = () =>
@@ -136,10 +137,10 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
               holdAdd.record();
               return yield* holdAdd.effect;
             })()
-          : Effect.sync(() => {
+          : Effect.suspend(() => {
               note("feed-add");
               trace.push(["add"]);
-              return added;
+              return feedAdmissionFails ? Effect.fail(queueError()) : Effect.succeed(added);
             }),
       setMaxPerGroup: () => Effect.sync(() => note("group-cap")),
       get: (id) =>
@@ -177,6 +178,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
           return holdAdd.promise;
         }
         note("feed-add");
+        if (feedAdmissionFails) throw queueFailure;
         return added;
       },
       setMaxPerGroup: async () => {
@@ -199,6 +201,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
     let binding;
     let legacy;
     let feedFailure;
+    let fetches = 0;
     const load = kernelLoader(undefined, {
       $Date: class extends Date {
         static now() {
@@ -229,6 +232,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
       },
       "fixture-feed": {
         globalFixtureFeed: async () => {
+          fetches++;
           note("fetch");
           if (feedFailure) throw feedFailure;
           return { title: "Feed title", items: [] };
@@ -524,6 +528,13 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
         await db.store.markItemQueued(timingRow.id, "item", "task");
       };
       const invalidResolve = () => call("resolve", null);
+      const unlinkedFeedItem = async () => {
+        await db.store.replaceItems(timingRow.id, [
+          { id: "item", title: "Item", url: "https://fixture.invalid/item", publishedAt: 1 },
+        ]);
+        await db.store.clearQueueLinks({ items: [{ subscriptionId: timingRow.id, itemId: "item" }] });
+      };
+      let enabledRefreshRow;
       const timingCases = [
         ["list/success", () => call("list")],
         ["list/SQL failure", () => withSqlFailure("select", () => call("list"))],
@@ -575,19 +586,31 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
             profileAdmissionFails = false;
           },
         ]),
+        ["queueItem/feed admitted", () => call("queueItem", timingRow.id, "item"), unlinkedFeedItem],
         [
-          "queueItem/feed admitted",
+          "queueItem/feed admission failure",
           () => call("queueItem", timingRow.id, "item"),
           async () => {
-            await db.store.replaceItems(timingRow.id, [
-              { id: "item", title: "Item", url: "https://fixture.invalid/item", publishedAt: 1 },
-            ]);
-            await db.store.clearQueueLinks({ items: [{ subscriptionId: timingRow.id, itemId: "item" }] });
+            await unlinkedFeedItem();
+            feedAdmissionFails = true;
           },
         ],
         ["remove/SQL failure", () => withSqlFailure("delete", () => call("remove", timingRow.id))],
         ["remove/linked success", () => call("remove", timingRow.id), linkedForRemove],
         ["remove/missing success", () => call("remove", "missing")],
+        [
+          "refresh/empty array ID",
+          () => call("refresh", []),
+          async () => {
+            enabledRefreshRow = await db.store.add({
+              sourceUrl: "https://fixture.invalid/enabled",
+              feedUrl: "https://fixture.invalid/enabled",
+              platform: "custom",
+              enabled: true,
+            });
+          },
+        ],
+        ["refresh/object with zero length", () => call("refresh", { length: 0 })],
       ];
       lookupResult = true;
       await db.store.markItemQueued(timingRow.id, "item", "task");
@@ -595,6 +618,7 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
       for (const [name, invoke, prepare] of timingCases) {
         await prepare?.();
         chronology.length = 0;
+        fetches = 0;
         marker = 0;
         const outcome = invoke().then(
           () => {
@@ -620,10 +644,15 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
         timing.push([name, settlement[0], chronology.slice(), result]);
         queryFailure = undefined;
         profileAdmissionFails = true;
+        feedAdmissionFails = false;
         duplicateTask = false;
         marker = undefined;
         await observeTurn();
+        if (name === "refresh/empty array ID" || name === "refresh/object with zero length") {
+          timing.at(-1).push(fetches);
+        }
       }
+      await db.store.remove(enabledRefreshRow.id);
       const cancellationTarget = await db.store.add({
         sourceUrl: "https://fixture.invalid/held-cancellation",
         feedUrl: "https://fixture.invalid/held-cancellation",
@@ -650,7 +679,10 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
         return result;
       });
       try {
-        await entered;
+        await Promise.race([
+          entered,
+          removing.then(() => assert.fail("Remove acknowledged before entering legacy cancellation")),
+        ]);
         assert.equal(await db.store.get(cancellationTarget.id), null);
         assert.equal(acknowledged, false);
       } finally {

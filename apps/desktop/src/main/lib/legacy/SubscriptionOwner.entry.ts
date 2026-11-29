@@ -73,6 +73,7 @@ import { downloadsActivation } from './DownloadsActivationRegistry'
 import { bindDesktopSubscriptions } from './desktop-subscriptions'
 
 const logger = scopedLoggers.engine
+const mapQueueError = (error: unknown) => queueLegacyError(Cause.fail(error))
 const defaultDirectory = () => join(settingsManager.getAll().downloadPath, 'Subscriptions')
 const tasks = Effect.sync(() => {
   const activation = downloadsActivation
@@ -152,7 +153,7 @@ const profileEnqueue = Effect.fnUntraced(function* <A, E>(
       queue,
       identity: getDesktopTaskQueue(),
       timing: positional?.timing,
-      original: (error) => queueLegacyError(Cause.fail(error))
+      original: mapQueueError
     })
   )
   if (positional === undefined) {
@@ -371,6 +372,7 @@ export const makeDesktopSubscriptionBinding = (
   }
   const positionalContext = {
     timing,
+    mapQueueError,
     cancel: (id: string) => promise(() => getDesktopTaskQueue().cancel(id)).pipe(Effect.ignore)
   }
   const positional = {

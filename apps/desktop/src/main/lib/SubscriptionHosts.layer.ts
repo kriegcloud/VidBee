@@ -324,7 +324,9 @@ export const makeSubscriptionHosts = Effect.fn("SubscriptionHosts.make")(functio
     yield* directories.ensure(built.downloadDirectory);
     const add = tasks
       .add({ input: built.task, priority: SUBSCRIPTION_PRIORITY, groupKey: context.subscription.id })
-      .pipe(Effect.mapError(hostFailure));
+      .pipe(
+        Effect.mapError((error) => hostFailure(positional === undefined ? error : positional.mapQueueError(error)))
+      );
     const added = yield* timing === undefined
       ? add
       : add.pipe(

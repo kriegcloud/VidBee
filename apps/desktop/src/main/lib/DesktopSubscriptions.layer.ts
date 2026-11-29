@@ -31,6 +31,7 @@ import type { SubscriptionMutationResult } from "@vidbee/subscriptions-core/Feed
 import type { SubscriptionCreateInput } from "@vidbee/subscriptions-core/Subscription.model";
 import type { Subscriptions } from "@vidbee/subscriptions-core/Subscriptions.service";
 import type { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
+import type { QueueError } from "@vidbee/task-queue/TaskQueue.service";
 import type { TaskPage } from "@vidbee/task-queue/TaskStore.service";
 import type {
   CreateSubscription,
@@ -80,6 +81,7 @@ export const PositionalSubscriptions = Context.Reference<
   | {
       readonly timing: LegacyTiming["Service"];
       readonly cancel: (id: string) => Effect.Effect<void>;
+      readonly mapQueueError: (error: QueueError) => unknown;
     }
   | undefined
 >("vidbee/main/lib/DesktopSubscriptions.layer/PositionalSubscriptions", {
@@ -705,7 +707,7 @@ export const makeDesktopSubscriptions = Effect.fnUntraced(function* (handle: Des
     refresh: Effect.fn("DesktopSubscriptions.refresh")(function* (id?: string) {
       const positional = yield* PositionalSubscriptions;
       const detachRefresh = positional === undefined ? detach : detachCompatibility;
-      if (id === undefined || id.length === 0) {
+      if (id === undefined || (positional === undefined && id.length === 0)) {
         yield* detachRefresh(
           native.refreshAll({ force: true }).pipe(Effect.mapError((error) => fail("refresh", error)))
         );
