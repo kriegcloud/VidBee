@@ -235,3 +235,10 @@ export const ModelFilesLive = Layer.effect(
     });
   })
 );
+
+/** Select where Node can retain sub-millisecond model and source timestamps. */
+export const makeFractionalTranscriptionFilesLayer = (stat: typeof TranscriptionFiles.Service.stat) =>
+  Layer.effect(
+    TranscriptionFiles,
+    Effect.map(TranscriptionFiles, (files) => ({ ...files, stat }))
+  );

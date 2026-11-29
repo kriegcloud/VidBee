@@ -8,6 +8,7 @@ import type {MemoryTranscriptStore} from './memory-store'
 import type {TranscriptStore} from './transcript-store'
 import type {PipelineSeed} from './speaker-assign'
 import type {PipelineResult,PipelineSegment,TranscriptionStage} from './types'
+import {emitLegacyEvent} from './attachments'
 import {makeExecutorRuntime,executorCause,removeScratch} from './bridge/executor-runtime'
 export const removeTranscriptionWorkDir=(workDir:string):Promise<void>=>removeScratch(workDir)
 export type TranscriptionBackend = 'sherpa' | 'fake'
@@ -62,14 +63,8 @@ export class TranscriptionExecutor implements Executor {
  private readonly runtime:ReturnType<typeof makeExecutorRuntime>
  constructor(options:TranscriptionExecutorOptions){this.runtime=makeExecutorRuntime(options)}
  run(ctx:ExecutorContext,events:ExecutorEvents):ExecutorRun {
-  const handle=runLegacySync(this.runtime,Effect.flatMap(TaskExecutor,service=>service.run(ctx,{emit:event=>Effect.sync(()=>{
-   const {type,...payload}=event
-   if(type==='spawn')events.onSpawn(payload as Parameters<ExecutorEvents['onSpawn']>[0])
-   else if(type==='progress')events.onProgress(payload as Parameters<ExecutorEvents['onProgress']>[0])
-   else if(type==='processing')events.onProcessing?.(payload)
-   else if(type==='std')events.onStd(payload as Parameters<ExecutorEvents['onStd']>[0])
-   else events.onFinish(payload as Parameters<ExecutorEvents['onFinish']>[0])
-  })})),executorCause)
+  const handle = runLegacySync(this.runtime, Effect.flatMap(TaskExecutor, service =>
+    service.run(ctx, { emit: event => Effect.sync(() => emitLegacyEvent(events, event)) })), executorCause)
   return {cancel:()=>runLegacyPromise(this.runtime,handle.cancel(),executorCause),pause:()=>runLegacyPromise(this.runtime,handle.pause,executorCause)}
  }
 }

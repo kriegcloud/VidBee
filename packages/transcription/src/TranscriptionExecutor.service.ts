@@ -3,7 +3,12 @@ import type * as Effect from "effect/Effect";
 import type { GpuKind, TranscriptionStage } from "./Literal.model.js";
 import type { PipelineSegment } from "./Pipeline.model.js";
 import type { HostFailure } from "./Transcription.errors.js";
-import type { InlineExecutionInput, InlineExecutionResult, StageNotification } from "./TranscriptionExecutor.model.js";
+import type {
+  CloudExecutionResult,
+  InlineExecutionInput,
+  InlineExecutionResult,
+  StageNotification,
+} from "./TranscriptionExecutor.model.js";
 
 export { TaskExecutor as TranscriptionExecutor } from "@vidbee/task-queue/TaskExecutor.service";
 export interface InlineExecutionSink {
@@ -13,16 +18,18 @@ export interface InlineExecutionSink {
 export interface ExecutionResult extends InlineExecutionResult {
   readonly cleanup?: Effect.Effect<void, HostFailure> | undefined;
 }
+export type ObservedExecutionResult = Omit<CloudExecutionResult, "_tag"> & Pick<ExecutionResult, "cleanup">;
+type CloudHookInput = Pick<InlineExecutionInput, "taskId" | "sourceFilePath" | "modelId" | "signal">;
 export class ExecutorHooks extends Context.Service<
   ExecutorHooks,
   {
     readonly ffmpegPath: Effect.Effect<string, HostFailure>;
     readonly gpuKinds: Effect.Effect<readonly GpuKind[], HostFailure>;
     readonly cloud:
-      | ((
-          input: Pick<InlineExecutionInput, "taskId" | "sourceFilePath" | "modelId" | "signal">,
-          sink: InlineExecutionSink
-        ) => Effect.Effect<ExecutionResult, HostFailure>)
+      | ((input: CloudHookInput, sink: InlineExecutionSink) => Effect.Effect<ExecutionResult, HostFailure>)
+      | undefined;
+    readonly cloudObserved?:
+      | ((input: CloudHookInput, sink: InlineExecutionSink) => Effect.Effect<ObservedExecutionResult, HostFailure>)
       | undefined;
     readonly inProcess:
       | ((input: InlineExecutionInput, sink: InlineExecutionSink) => Effect.Effect<ExecutionResult, HostFailure>)
@@ -39,5 +46,5 @@ export class ExecutorHooks extends Context.Service<
 
 export class ExecutorCommit extends Context.Service<
   ExecutorCommit,
-  Pick<typeof import("./TranscriptStore.service.js").TranscriptStore.Service, "commit">
+  Pick<typeof import("./TranscriptStore.service.js").TranscriptStore.Service, "commit" | "commitCloudObserved">
 >()("@vidbee/transcription/TranscriptionExecutor.service/ExecutorCommit") {}

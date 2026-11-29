@@ -15,6 +15,7 @@ import {TranscriptionIdsLegacy} from './host/ids'
 import {BinaryWaveReaderLegacy} from './host/wave-reader'
 import {transcriptionCause} from './bridge/errors'
 import {extractMonoWav} from './audio'
+import {attachCloudRunner} from './attachments'
 import type {CloudTranscriptionResult} from './cloud'
 import type {PipelineResult,PipelineSegment,TranscriptionStage} from './types'
 export interface CloudTranscriptionRunInput {accountId:string;taskId:string;sourceFilePath:string;modelId:string;ffmpegPath:string;workRoot:string;signal:AbortSignal;transcribe:(audio:Uint8Array,requestId:string,signal:AbortSignal)=>Promise<CloudTranscriptionResult>;onProgress:(stage:TranscriptionStage,percent:number|null)=>void;onPartial:(segment:PipelineSegment)=>void}
@@ -22,14 +23,12 @@ const failure=(cause:unknown)=>HostFailure.make({operation:'cloud-host',legacyMe
 const audio=Layer.succeed(Audio,{extract:input=>Effect.tryPromise({try:()=>extractMonoWav(input),catch:failure}),readPcm:()=>Effect.die('Cloud does not use the general PCM reader')})
 const services=layer.pipe(Layer.provide(CloudFileIOLegacy),Layer.provide(TranscriptionFilesLegacyAsync),Layer.provide(TranscriptionIdsLegacy),Layer.provide(BinaryWaveReaderLegacy),Layer.provide(audio),Layer.provide(NodePath.layer))
 const runtime=ManagedRuntime.make(Layer.merge(services,Layer.succeed(Scheduler.PreventSchedulerYield,true)))
-runLegacySync(runtime,CloudTranscription,transcriptionCause)
 export function cloudClipWav(pcm:Uint8Array):Uint8Array<ArrayBuffer>{return Core.cloudClipWav(pcm)}
-export function runCloudTranscription(input:CloudTranscriptionRunInput):Promise<{result:PipelineResult;durationMs:number;cleanup:()=>Promise<void>}>{
- return runLegacyPromise(runtime,Effect.flatMap(CloudTranscription,service=>service.run(input,{
-  checkAbort:Effect.try({try:()=>input.signal.throwIfAborted(),catch:failure}),
-  transcribe:(bytes,id,signal)=>Effect.tryPromise({try:()=>input.transcribe(bytes,id,signal),catch:failure}),
-  progress:(stage,percent)=>Effect.try({try:()=>input.onProgress(stage,percent),catch:failure}),
-  partial:segment=>Effect.try({try:()=>input.onPartial(segment),catch:failure}),
-  failureInfo:error=>Effect.try({try:()=>{const details=error as {code?:string;status?:number};return {failedReservation:details.code==='AI_TRANSCRIPTION_FAILED',conflict:details.status===409}},catch:failure}),
- })).pipe(Effect.map(result=>({...result,cleanup:()=>runLegacyPromise(runtime,result.cleanup,transcriptionCause)}))),transcriptionCause)
+export function runCloudTranscription(input: CloudTranscriptionRunInput): Promise<{result:PipelineResult;durationMs:number;cleanup:()=>Promise<void>}> {
+  return legacyRun(input)
 }
+
+const legacyRun = attachCloudRunner(
+  runLegacySync(runtime, CloudTranscription, transcriptionCause),
+  effect => runLegacyPromise(runtime, effect, transcriptionCause),
+)

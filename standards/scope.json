@@ -37157,6 +37157,34 @@
     { "file": "apps/desktop/src/main/lib/DesktopTranscript.errors.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
     { "file": "apps/desktop/src/main/lib/DesktopTranscript.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
     { "file": "apps/desktop/src/main/lib/DesktopTranscript.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
-    { "file": "apps/desktop/test/transcription/Transcript.model.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true }
+    { "file": "apps/desktop/test/transcription/Transcript.model.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    {
+      "file": "packages/transcription-legacy/src/attachments.ts",
+      "package": "@vidbee/transcription-legacy",
+      "classification": "pending-port",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    },
+    {
+      "file": "packages/transcription-legacy/test/desktop-attachments.effect.test.ts",
+      "package": "@vidbee/transcription-legacy",
+      "classification": "pending-port",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    },
+    {
+      "file": "packages/transcription/test/fixtures/executor-layers.ts",
+      "package": "@vidbee/transcription",
+      "classification": "active",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    },
+    {
+      "file": "packages/transcription/test/native/cloud-observed-commit.effect.test.ts",
+      "package": "@vidbee/transcription",
+      "classification": "active",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    }
   ]
 }

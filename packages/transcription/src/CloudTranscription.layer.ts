@@ -12,9 +12,9 @@ import { AudioFailure, BoundaryDecodeError, HostFailure } from "./Transcription.
 import { TranscriptionFiles } from "./TranscriptionFiles.service.js";
 import { TranscriptionIds } from "./TranscriptionIds.service.js";
 import { BinaryWaveReader } from "./WaveReader.service.js";
-import type { CloudTranscriptionResult } from "./Cloud.model.js";
-import type { CloudPcmFile } from "./CloudTranscription.service.js";
-import type { PipelineResult, PipelineSegment } from "./Pipeline.model.js";
+import type { CloudObservedPipeline } from "./CloudRun.model.js";
+import type { CloudPcmFile, CloudRunResult, CloudRunSink } from "./CloudTranscription.service.js";
+import type { PipelineSegment } from "./Pipeline.model.js";
 
 const SAMPLE_RATE = 16000;
 const CLIP_SAMPLES = 320000;
@@ -105,7 +105,7 @@ export const layer = Layer.effect(
         return yield* withModelCleanup(
           Effect.gen(function* () {
             const segments: PipelineSegment[] = [];
-            let language: string | null | undefined = null;
+            let language: unknown = null;
             const payload = yield* pcmPayload(file);
             let start = 0;
             let index = 0;
@@ -128,7 +128,7 @@ export const layer = Layer.effect(
                 yield* saved.save;
               }
               yield* sink.progress("recognizing", start / payload.samples);
-              let fresh: CloudTranscriptionResult | undefined;
+              let fresh: Effect.Success<ReturnType<CloudRunSink["transcribe"]>> | undefined;
               if (Boolean(clip.result) === false) {
                 for (let restart = 0; restart < 2; restart++) {
                   const outcome = yield* Effect.gen(function* () {
@@ -176,23 +176,21 @@ export const layer = Layer.effect(
               index++;
             }
             yield* sink.progress("committing", 1);
-            const result: PipelineResult = {
+            const result: CloudObservedPipeline = {
               resultKind: segments.length > 0 ? "transcript" : "no-speech",
-              language: language ?? null,
+              language,
               modelVersion: `cloud:${input.modelId}`,
               asrTier: `cloud:${input.modelId}`,
               sourceKind: "asr",
               speakers: [],
               segments,
             };
-            // The old public type omits undefined, but a typed host can return
-            // an absent language. Preserve that value without rejecting a paid clip.
-            Object.assign(result, { language });
-            return {
+            const output: CloudRunResult = {
               cleanup: files.remove(directory, true, true).pipe(Effect.ignore),
               durationMs: Math.round((payload.samples / SAMPLE_RATE) * 1000),
               result,
             };
+            return output;
           }),
           file.close
         );
