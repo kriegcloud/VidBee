@@ -55,6 +55,7 @@ const make = Effect.fnUntraced(function* () {
     interface Generation {
       ended: boolean;
       readonly registration: Deferred.Deferred<Token, CapabilityCallError>;
+      readonly retirement: Deferred.Deferred<never, CapabilityCallError>;
       readonly scope: Scope.Closeable;
     }
     let current: Generation | undefined;
@@ -64,6 +65,7 @@ const make = Effect.fnUntraced(function* () {
       current = undefined;
       next = gate();
       return Deferred.fail(generation.registration, error).pipe(
+        Effect.andThen(Deferred.fail(generation.retirement, error)),
         Effect.andThen(Scope.close(generation.scope, Exit.fail(error)))
       );
     };
@@ -72,12 +74,14 @@ const make = Effect.fnUntraced(function* () {
       if (existing !== undefined) {
         return {
           registered: existing.ended ? Effect.fail(replaced) : Deferred.await(existing.registration),
+          retired: Deferred.await(existing.retirement),
           rollback: Effect.void,
         };
       }
       const generation: Generation = {
         scope: Scope.forkUnsafe(documentScope),
         registration: next,
+        retirement: Deferred.makeUnsafe<never, CapabilityCallError>(),
         ended: false,
       };
       current = generation;
@@ -99,18 +103,23 @@ const make = Effect.fnUntraced(function* () {
           })
         )
         .pipe(
-          Effect.andThen(Deferred.fail(generation.registration, missing)),
-          Effect.catchCause((cause) => Deferred.failCause(generation.registration, cause)),
+          Effect.andThen(Effect.fail(missing)),
           Effect.ensuring(
             Effect.sync(() => {
               generation.ended = true;
             })
+          ),
+          Effect.catchCause((cause) =>
+            Deferred.failCause(generation.registration, cause).pipe(
+              Effect.andThen(Deferred.failCause(generation.retirement, cause))
+            )
           ),
           Effect.interruptible
         );
       yield* Effect.forkIn(observe, generation.scope);
       return {
         registered: Deferred.await(generation.registration),
+        retired: Deferred.await(generation.retirement),
         rollback: Effect.suspend(() => detach(generation, replaced)),
       };
     });
@@ -171,11 +180,17 @@ const make = Effect.fnUntraced(function* () {
         const downloads = yield* watch.start;
         const deeplinks = yield* links.start;
         const iconMenu = yield* menus.start;
+        // A retirement already observed at startup takes precedence over cached registrations.
         yield* restore(
-          Effect.all([downloads.registered, deeplinks.registered, iconMenu.registered], {
-            concurrency: "unbounded",
-            discard: true,
-          })
+          Effect.raceAllFirst([
+            downloads.retired,
+            deeplinks.retired,
+            iconMenu.retired,
+            Effect.all([downloads.registered, deeplinks.registered, iconMenu.registered], {
+              concurrency: "unbounded",
+              discard: true,
+            }),
+          ])
         ).pipe(
           Effect.onError(() =>
             Effect.all([downloads.rollback, deeplinks.rollback, iconMenu.rollback], { discard: true, concurrency: 1 })
@@ -191,12 +206,16 @@ const make = Effect.fnUntraced(function* () {
         const card = yield* cards.start;
         const mermaid = yield* mermaids.start;
         return yield* restore(
-          Effect.all(
-            { card: card.registered, mermaid: mermaid.registered },
-            {
-              concurrency: "unbounded",
-            }
-          )
+          Effect.raceAllFirst([
+            card.retired,
+            mermaid.retired,
+            Effect.all(
+              { card: card.registered, mermaid: mermaid.registered },
+              {
+                concurrency: "unbounded",
+              }
+            ),
+          ])
         ).pipe(
           Effect.filterOrFail(S.is(CaptureTokens), () =>
             BindingFailure.make({

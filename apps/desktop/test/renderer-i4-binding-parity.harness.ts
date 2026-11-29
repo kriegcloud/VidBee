@@ -146,7 +146,7 @@ const Provenance = S.Struct({ side: LiteralKit(["base", "candidate"]), revision:
  * ```ts
  * import * as Effect from "effect/Effect"
  * import { makeRendererFixture } from "./renderer-i4-binding-parity.harness.js"
- * const fixture = makeRendererFixture("base").pipe(
+ * export const fixture = makeRendererFixture("base").pipe(
  *   Effect.flatMap(({ run }) => run("app")),
  *   Effect.scoped
  * )

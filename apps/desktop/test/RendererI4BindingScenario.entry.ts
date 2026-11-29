@@ -666,6 +666,18 @@ const getStream = (tag: string) => {
 const notify = (stream: Stream, sequence: number, value: unknown) =>
   chunk(stream, { _tag: 'Observation', token: stream.token, epoch: stream.epoch, sequence, value })
 const count = (tag: string) => requests.filter(({ message }) => message.tag === tag).length
+const assertEnded = async (
+  document: ReturnType<typeof import('../src/renderer/src/legacy/document.js').getDesktopDocument>,
+  stream: Stream,
+  through: number
+) => {
+  await assert.rejects(
+    document.runtime.runPromise(
+      document.owner.delivery.awaitCuts([{ token: stream.token, epoch: stream.epoch, through }])
+    ),
+    /DeliveryLost/
+  )
+}
 
 const bindings = import.meta.glob<
   typeof import('../src/renderer/src/legacy/RendererBinding.entry.js')
@@ -764,7 +776,7 @@ const runCaptureBinding = async (caseName: string) => {
         outcomes: ['rejected', 'rejected'],
         rejected: true,
         siblingInterrupted: true,
-        delivery: { tokens: 0, pending: 0 }
+        delivery: { tokens: 1, pending: 0 }
       },
       'An ended Registered family aborts acquisition while the other registration is still pending'
     )
@@ -775,10 +787,11 @@ const runCaptureBinding = async (caseName: string) => {
     )
     assert(target.querySelector('[data-readiness=rejected]'))
     assert(retiredStreams.has(second), 'Failed acquisition interrupts the other capture watch')
+    await assertEnded(owner, first, 1)
     assert.deepEqual(
       owner.owner.delivery.stats(),
-      { tokens: 0, pending: 0 },
-      'Failed acquisition releases both delivery tokens before document disposal'
+      { tokens: 1, pending: 0 },
+      'Only the ended watermark remains after the late registration'
     )
     snapshot('registered-family-ended')
   } else if (caseName === 'capture-card-first' || caseName === 'capture-mermaid-first') {
@@ -789,12 +802,7 @@ const runCaptureBinding = async (caseName: string) => {
       'Partial startup rejects both live Ready waiters'
     )
     assert.equal(count('ShareCapture.Ready'), 0, 'Failed capture registration sends no Ready')
-    await assert.rejects(
-      owner.runtime.runPromise(
-        owner.owner.delivery.awaitCuts([{ token: first.token, epoch: first.epoch, through: 1 }])
-      ),
-      /DeliveryLost/
-    )
+    await assertEnded(owner, first, 1)
     assert.equal(owner.owner.delivery.stats().pending, 0)
     assert(target.querySelector('[data-readiness=rejected]'))
     snapshot('partial-acquisition-failed')
@@ -841,11 +849,23 @@ const runCaptureBinding = async (caseName: string) => {
     await flush(() => notify(card, 1, completeCard))
     assert.equal(target.textContent, 'Binding caption')
     snapshot('card-prefix')
+    await flush(() => exitFrame(card.request, Exit.void))
+    assert.deepEqual(
+      readyOutcomes,
+      ['fulfilled', 'fulfilled'],
+      'Retirement preserves earlier completed Ready calls'
+    )
+    assert.equal(count('ShareCapture.Ready'), 2, 'Retirement never replays completed Ready calls')
+    assert(target.querySelector('[data-readiness=ready]'))
+    await assertEnded(owner, card, 2)
+    assert.equal(owner.owner.delivery.stats().pending, 0)
+    snapshot('completed-ready-after-retirement')
   }
   await flush(() => root.unmount())
   assert.deepEqual(captureSetup, ['setup', 'cleanup', 'setup', 'cleanup'])
   await owner.close()
   assert.equal(native.listenerCount(channels.message), 0)
+  assert.deepEqual(owner.owner.delivery.stats(), { tokens: 0, pending: 0 })
   const retained = owner.retentionStats()
   assert.equal(retained.leases, 0, 'All document leases released')
   assert.equal(retained.documents, 0, 'Document budget released')
@@ -953,6 +973,30 @@ const runVisibleBinding = async (caseName: string) => {
     finish(pending, [])
     await read
     snapshot('visible-partial-failure')
+  } else if (caseName.startsWith('visible-ended-')) {
+    const ended = caseName === 'visible-ended-menu' ? menu : links
+    const waiting = ended === menu ? links : menu
+    await flush(() => register(ended))
+    assert.deepEqual(ready, [], 'Visible startup still awaits its third registration')
+    await flush(() => exitFrame(ended.request, Exit.void))
+    assert.deepEqual(
+      ready,
+      ['first:failed'],
+      'Registered visible observer retirement aborts startup'
+    )
+    assert(retiredStreams.has(waiting), 'Visible rollback interrupts the unregistered observer')
+    assert(
+      retiredStreams.has(downloads),
+      'Visible rollback interrupts the Registered Downloads watch'
+    )
+    await flush(() => register(waiting))
+    assert.deepEqual(ready, ['first:failed'], 'Late registration cannot reopen the visible join')
+    await assertEnded(owner, ended, 1)
+    await assertEnded(owner, downloads, 1)
+    assert.deepEqual(owner.owner.delivery.stats(), { tokens: 2, pending: 0 })
+    finish(pending, [])
+    assert.deepEqual(await read, [], 'Accepted active read survives visible startup rollback')
+    snapshot('visible-registered-observer-ended')
   } else {
     await flush(() => {
       register(links)

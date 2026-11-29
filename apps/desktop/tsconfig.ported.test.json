@@ -389,6 +389,9 @@
     "test/renderer-i4-tracing-parity.spec.ts",
     "test/RendererI4TracingOracle.driver.ts",
     "test/RendererI4TracingTest.entry.ts",
+    "test/RendererI4BindingOutput.model.ts",
+    "test/renderer-i4-binding-parity.harness.ts",
+    "test/renderer-i4-binding-parity.spec.ts",
     "src/main/lib/CommandUtils.layer.ts"
   ],
   "include": [],

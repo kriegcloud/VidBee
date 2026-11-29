@@ -6,10 +6,9 @@ import * as S from "effect/Schema";
  *
  * **Example** (Decode a child receipt)
  * ```ts
- * import * as A from "effect/Array";
-import * as S from "effect/Schema"
+ * import * as S from "effect/Schema"
  * import { ScenarioOutput } from "./RendererI4BindingOutput.model.js"
- * const decode = S.decodeUnknownSync(ScenarioOutput)
+ * export const receipt = S.decodeEffect(ScenarioOutput)("[]")
  * ```
  * @category schemas
  * @since 0.0.0

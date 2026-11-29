@@ -446,7 +446,10 @@
       "apps/desktop/test/renderer-i4-merged-transport.spec.ts",
       "apps/desktop/test/renderer-i4-tracing-parity.spec.ts",
       "apps/desktop/test/RendererI4TracingOracle.driver.ts",
-      "apps/desktop/test/RendererI4TracingTest.entry.ts"
+      "apps/desktop/test/RendererI4TracingTest.entry.ts",
+      "apps/desktop/test/RendererI4BindingOutput.model.ts",
+      "apps/desktop/test/renderer-i4-binding-parity.harness.ts",
+      "apps/desktop/test/renderer-i4-binding-parity.spec.ts"
     ]
   },
   "css": {

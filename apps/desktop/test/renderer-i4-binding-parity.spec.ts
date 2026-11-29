@@ -92,6 +92,18 @@ it.layer(NodeServices.layer)((it) => {
   }
 
   it.effect(
+    "rolls back visible startup when a Registered auxiliary watch ends before the third registration",
+    Effect.fnUntraced(function* () {
+      const candidate = yield* makeRendererFixture("candidate");
+      for (const scenario of ["visible-ended-menu", "visible-ended-deeplink"]) {
+        const output = yield* candidate.run(scenario);
+        expect(output.length).toBeGreaterThan(1);
+      }
+    }),
+    120_000
+  );
+
+  it.effect(
     "publishes a Registered bound history reply after remount and keeps transcript import on legacy IPC",
     Effect.fnUntraced(function* () {
       const candidate = yield* makeRendererFixture("candidate");
