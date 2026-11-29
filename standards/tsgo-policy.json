@@ -1,10 +1,10 @@
 {
   "version": 1,
   "source": "tsconfig.base.json",
-  "referenceRevision": "71d246dc5a49d3f41222308b866d42c220cf1ee4",
+  "referenceRevision": "99ed52ff8e6b389ba6413cd5a61fdb68c382a6b4",
   "typescript": "7.0.2",
-  "tsrs": "0.25.0-ts7.1.0-beta",
-  "effectTsgo": "0.70.0",
+  "tsrs": "7.1.0-beta.tsrs5",
+  "effectTsgo": "0.74.1",
   "compilerOptions": {
     "outDir": "${configDir}/dist",
     "rootDir": "${configDir}/src",
@@ -151,6 +151,7 @@
           "flatMapConditionalToFilterOrFail": "error",
           "flatMapIdentityToFlatten": "error",
           "flatMapIgnoredParamToAndThen": "error",
+          "flatMapMapToZipWith": "error",
           "flatMapProvideServiceToProvideServiceEffect": "error",
           "flatMapToMap": "error",
           "flatMapToTap": "error",
@@ -220,7 +221,9 @@
           "preferUnsafeConstructor": "error",
           "processEnv": "error",
           "processEnvInEffect": "error",
+          "promiseAllInEffect": "error",
           "promiseInEffectSuccess": "error",
+          "promiseRaceInEffect": "error",
           "provideLayerSucceedToProvideService": "error",
           "provideMergeAllToArray": "error",
           "raceFirstWithSleepToTimeout": "error",
@@ -242,6 +245,7 @@
           "schemaUnionOfLiterals": "error",
           "scopeInLayerEffect": "error",
           "serviceNotAsClass": "error",
+          "sqlTaggedRowTypeToSqlSchema": "error",
           "strictBooleanExpressions": "error",
           "strictEffectProvide": "error",
           "suspendFailToFailSync": "error",
@@ -263,5 +267,5 @@
       }
     ]
   },
-  "sourceDigest": "8374f7f60f9a60da09cc7c81a104c928a167291c12c52fab5ff10b60949c1100"
+  "sourceDigest": "ffd2d04aa5ff5a925e2bdbbba10cb2ca7ddf89dca4bcfbaddf937621b2fd97b0"
 }
