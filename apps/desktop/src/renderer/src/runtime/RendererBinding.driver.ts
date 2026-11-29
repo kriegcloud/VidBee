@@ -119,3 +119,42 @@ export const makeRendererListeners = <Args extends ReadonlyArray<unknown>>(onRem
     },
   };
 };
+
+/**
+ * Connects the hook ports to the cached positional facade and an explicit legacy import.
+ *
+ * **Example** (Build document hook suppliers)
+ * ```ts
+ * import { makeHookSuppliers } from "./RendererBinding.driver.js";
+ * export const bindHooks = makeHookSuppliers;
+ * ```
+ * @category drivers
+ * @since 0.0.0
+ */
+export const makeHookSuppliers = <
+  HistoryRow,
+  Paths extends readonly string[],
+  ThumbnailPath,
+  LocalPoster,
+  SelectFiles,
+>({
+  facade,
+  loadHistory,
+  importLocal,
+}: {
+  readonly facade: {
+    readonly thumbnail: {
+      readonly getThumbnailPath: ThumbnailPath;
+      readonly getLocalPoster: LocalPoster;
+    };
+    readonly fs: { readonly selectMediaFiles: SelectFiles };
+  };
+  readonly loadHistory: () => Promise<HistoryRow[]>;
+  readonly importLocal: (paths: Paths) => Promise<unknown>;
+}) => ({
+  loadHistory,
+  thumbnailPath: facade.thumbnail.getThumbnailPath,
+  localPoster: facade.thumbnail.getLocalPoster,
+  selectMediaFiles: facade.fs.selectMediaFiles,
+  importLocal,
+});
