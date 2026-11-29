@@ -154,10 +154,17 @@ export const makeProcessFixture = (acquisition?: "spawn" | "priority" | "stdout"
   const stdout = listen("stdout");
   const stderr = listen("stderr");
   const events = listen("child");
-  const child = {
+  const child: {
+    pid: number;
+    exitCode: number | null;
+    signalCode: string | null;
+    stdout: typeof stdout;
+    stderr: typeof stderr;
+    once: typeof events.once;
+  } = {
     pid: 17,
-    exitCode: null as number | null,
-    signalCode: null as string | null,
+    exitCode: null,
+    signalCode: null,
     stdout,
     stderr,
     once: events.once.bind(events),

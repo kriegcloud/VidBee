@@ -5,6 +5,7 @@ import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as S from "effect/Schema";
+import * as Str from "effect/String";
 import { expect } from "vitest";
 import { loadTracingFixture } from "./RendererI4TracingOracle.driver.js";
 
@@ -40,6 +41,41 @@ const expectHistoricalOwnerOutcomes = (report: unknown, tags: ReadonlyArray<stri
   }
 };
 
+const downloadsTags = [
+  "Downloads.RetryDownload",
+  "Downloads.ResolveUrl",
+  "Downloads.FanslyProfileCommand",
+  "Downloads.OnlyFansProfileCommand",
+  "Downloads.DownloadFanslyProfile",
+  "Downloads.DownloadOnlyFansProfile",
+  "Downloads.GetPlaylistInfo",
+  "Downloads.StartPlaylistDownload",
+  "Downloads.StartDownload",
+  "Downloads.InspectInstagramProfile",
+  "Downloads.CancelInstagramProfileMapping",
+  "Downloads.StartInstagramProfileDownload",
+  "Downloads.ListInstagramProfiles",
+  "Downloads.ListFanslyProfiles",
+  "Downloads.ListOnlyFansProfiles",
+  "Downloads.ListSocialProfiles",
+  "Downloads.DownloadSocialMedia",
+  "Downloads.InspectSocialMedia",
+  "Downloads.DownloadSocialProfileItems",
+  "Downloads.GetSocialProfile",
+  "Downloads.MapSocialProfile",
+  "Downloads.OpenSocialProfileLogin",
+  "Downloads.StopSocialProfile",
+  "Downloads.CancelDownload",
+  "Downloads.PauseDownload",
+  "Downloads.ResumeDownload",
+  "Downloads.CancelAllDownloads",
+  "Downloads.GetActiveDownloads",
+  "Downloads.GetQueueStatus",
+  "Downloads.UpdateDownloadInfo",
+  "Downloads.GetVideoInfo",
+  "Downloads.GetVideoInfoWithCommand",
+];
+
 type TracingFixture = Effect.Success<ReturnType<typeof loadTracingFixture>>;
 
 class TracingFixtures extends Context.Service<
@@ -48,6 +84,7 @@ class TracingFixtures extends Context.Service<
     readonly base: TracingFixture;
     readonly candidate: TracingFixture;
     readonly instrumented: TracingFixture;
+    readonly downloadsCandidate: ReturnType<TracingFixture>;
   }
 >()("vidbee/test/renderer-i4-tracing-parity.spec/TracingFixtures") {}
 
@@ -57,12 +94,14 @@ const tracingFixtures = Layer.effect(
     const base = yield* loadTracingFixture("base");
     const candidate = yield* loadTracingFixture("candidate");
     const instrumented = yield* loadTracingFixture("candidate", true);
-    return { base, candidate, instrumented };
+    const downloadsCandidate = yield* Effect.cached(candidate("transport", "LegacyCapability", "selected-downloads"));
+    return { base, candidate, instrumented, downloadsCandidate };
   })
 );
 
-// Reuse the three compiled bundles. Each fixture call starts a fresh process
-// with its own tracer, transport scope and deterministic identifiers.
+// Reuse the compiled bundles. The Downloads differential and instrumentation
+// check share the uninstrumented receipt. Every fixture execution has its own
+// process, tracer, transport scope and deterministic identifiers.
 it.layer(tracingFixtures.pipe(Layer.provide(NodeServices.layer)))("construction-fixed tracing", (it) => {
   it.effect("executes the same renderer helpers and Foundation wrapper tree from git and the candidate", () =>
     Effect.gen(function* () {
@@ -198,52 +237,53 @@ it.layer(tracingFixtures.pipe(Layer.provide(NodeServices.layer)))("construction-
     })
   );
 
-  it.effect("keeps ordered traces for all 29 selected Downloads calls and their owner rejections", () =>
+  it.effect(
+    "keeps ordered traces for all Downloads unary calls and their owner rejections against the historical engine",
+    () =>
+      Effect.gen(function* () {
+        const { base, downloadsCandidate } = yield* TracingFixtures;
+        const expected = yield* base("transport", "Foundation", "selected-downloads");
+        const actual = yield* downloadsCandidate;
+        expectHistoricalOwnerOutcomes(expected.value, downloadsTags);
+        expect(expected.value).toMatchObject({
+          entered: A.flatMap(downloadsTags, (tag) => {
+            const method = Str.uncapitalize(Str.slice("Downloads.".length)(tag));
+            return [{ method }, { method }];
+          }),
+        });
+        expect(actual.value).toEqual(expected.value);
+        expect(actual.records).toEqual(expected.records);
+      })
+  );
+
+  it.effect("observes every Downloads dispatch without changing its recorded outcomes or spans", () =>
     Effect.gen(function* () {
-      const { base, candidate, instrumented } = yield* TracingFixtures;
-      const expected = yield* base("transport", "Foundation", "selected-downloads");
+      const { downloadsCandidate, instrumented } = yield* TracingFixtures;
+      const uninstrumented = yield* downloadsCandidate;
       const actual = yield* instrumented("transport", "LegacyCapability", "selected-downloads");
-      const uninstrumented = yield* candidate("transport", "LegacyCapability", "selected-downloads");
       expect(uninstrumented).toEqual({
         sites: [],
         value: actual.value,
         records: actual.records,
       });
-      const tags = [
-        "Downloads.RetryDownload",
-        "Downloads.ResolveUrl",
-        "Downloads.FanslyProfileCommand",
-        "Downloads.OnlyFansProfileCommand",
-        "Downloads.DownloadFanslyProfile",
-        "Downloads.DownloadOnlyFansProfile",
-        "Downloads.GetPlaylistInfo",
-        "Downloads.StartPlaylistDownload",
-        "Downloads.StartDownload",
-        "Downloads.InspectInstagramProfile",
-        "Downloads.CancelInstagramProfileMapping",
-        "Downloads.StartInstagramProfileDownload",
-        "Downloads.ListInstagramProfiles",
-        "Downloads.ListFanslyProfiles",
-        "Downloads.ListOnlyFansProfiles",
-        "Downloads.ListSocialProfiles",
-        "Downloads.DownloadSocialMedia",
-        "Downloads.InspectSocialMedia",
-        "Downloads.DownloadSocialProfileItems",
-        "Downloads.GetSocialProfile",
-        "Downloads.MapSocialProfile",
-        "Downloads.OpenSocialProfileLogin",
-        "Downloads.StopSocialProfile",
-        "Downloads.CancelDownload",
-        "Downloads.PauseDownload",
-        "Downloads.ResumeDownload",
-        "Downloads.CancelAllDownloads",
-        "Downloads.GetActiveDownloads",
-        "Downloads.GetVideoInfoWithCommand",
-      ];
-      expectHistoricalOwnerOutcomes(expected.value, tags);
-      expect(actual.value).toEqual(expected.value);
-      expect(actual.records).toEqual(expected.records);
-      expect(dispatchedRequests(actual)).toEqual(["Downloads.Watch", ...A.flatMap(tags, (tag) => [tag, tag])]);
+      expect(dispatchedRequests(actual)).toEqual(["Downloads.Watch", ...A.flatMap(downloadsTags, (tag) => [tag, tag])]);
+    })
+  );
+
+  it.effect("keeps the concrete Downloads cancellation span on the Foundation path", () =>
+    Effect.gen(function* () {
+      const { candidate } = yield* TracingFixtures;
+      const actual = yield* candidate("transport", "Foundation", "downloads-foundation-control");
+      expect(actual.value).toMatchObject({ exit: { _tag: "Success", value: true } });
+      expect(actual.records).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            name: "Downloads.cancelDownload",
+            kind: "internal",
+            status: expect.objectContaining({ _tag: "Ended", exit: "Success" }),
+          }),
+        ])
+      );
     })
   );
 

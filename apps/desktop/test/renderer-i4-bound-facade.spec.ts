@@ -12,9 +12,12 @@ import * as Rpc from 'effect/rpc/Rpc'
 import * as RpcSerialization from 'effect/rpc/RpcSerialization'
 import * as S from 'effect/Schema'
 import { createStore } from 'jotai/vanilla'
+import { projectActive, projectHistory } from '../src/main/lib/DownloadProjection.program.js'
+import { makeBoundRendererDownloadClients } from '../src/renderer/src/hooks/renderer-download-clients.js'
 import { makeVisibleRendererBinding } from '../src/renderer/src/legacy/RendererBinding.entry.js'
 import { makeDesktopDocument } from '../src/renderer/src/runtime/DesktopAtomRuntime.entry.js'
 import { makeCapabilityFacade } from '../src/renderer/src/runtime/RendererCapabilities.entry.js'
+import { makeDownloadLedger } from '../src/renderer/src/store/DownloadLedger.model.js'
 import { recordsRevisionAtom } from '../src/renderer/src/store/download-ledger-bridge.js'
 import { Registered } from '../src/renderer/src/transport/DocumentDelivery.model.js'
 import { Input, Output } from '../src/renderer/src/transport/ElectronRpc.model.js'
@@ -193,6 +196,33 @@ const withBoundDocument = Effect.fnUntraced(function* (
     legacyTrace,
     connections: () => connections,
     releaseRegistration: Deferred.await(pendingRegistration),
+    observeReadIdentity: (onDecoded: (value: unknown) => void) => {
+      const { client } = binding.capabilities
+      const observed = <Reply extends { readonly exit: { readonly _tag: string } }>(
+        reply: Reply
+      ) => {
+        if (reply.exit._tag === 'Success' && 'value' in reply.exit) {
+          onDecoded(reply.exit.value)
+        }
+        return reply
+      }
+      return makeCapabilityFacade({
+        document: document.owner,
+        services: {
+          ...binding.capabilities,
+          client: {
+            ...client,
+            'Downloads.GetActiveDownloads': (payload) =>
+              client['Downloads.GetActiveDownloads'](payload).pipe(Effect.map(observed)),
+            'History.GetHistory': (payload) =>
+              client['History.GetHistory'](payload).pipe(Effect.map(observed)),
+            'History.GetHistoryById': (payload) =>
+              client['History.GetHistoryById'](payload).pipe(Effect.map(observed))
+          }
+        },
+        legacy
+      })
+    },
     capture: makeCapabilityFacade({
       document: document.owner,
       services: binding.capabilities,
@@ -438,6 +468,302 @@ it.layer(NodeServices.layer)((suite) => {
         })
     )
   }
+})
+
+const reviewVectors = [
+  { label: 'ordinary control', active: true },
+  { label: 'omitted url', key: 'url', omit: true },
+  { label: 'own undefined url', key: 'url', value: undefined },
+  { label: 'numeric url', key: 'url', value: 17, title: 'normal' },
+  { label: 'false url', key: 'url', value: false, title: 'normal' },
+  { label: 'object url', key: 'url', value: { href: 'link', v: [false, 17] }, title: 'normal' },
+  { label: 'NaN url', key: 'url', value: Number.NaN, title: 'normal' },
+  { label: 'unknown kind', key: 'taskKind', value: 'unknown' },
+  { label: 'numeric kind', key: 'taskKind', value: 17 },
+  { label: 'array kind', key: 'taskKind', value: ['video', { nested: false }] },
+  ...['title', 'thumbnail', 'playlistId', 'playlistIndex', 'subscriptionId'].map((key) => ({
+    label: `false ${key}`,
+    key,
+    value: false,
+    active: true
+  }))
+]
+const absenceVectors = [
+  'title',
+  'thumbnail',
+  'playlistId',
+  'playlistIndex',
+  'subscriptionId',
+  'url',
+  'taskKind'
+].flatMap((key) => {
+  const active = key !== 'url'
+  return [
+    { label: `omitted input ${key}`, key, omit: true, active },
+    { label: `own undefined input ${key}`, key, value: undefined, active },
+    { label: `null input ${key}`, key, value: null, active: active && key !== 'taskKind' }
+  ]
+})
+
+interface ReadVector {
+  readonly label: string
+  readonly key?: string
+  readonly value?: unknown
+  readonly omit?: boolean
+  readonly title?: string
+  readonly active?: boolean
+}
+
+it.layer(NodeServices.layer)((suite) => {
+  for (const vector of [...reviewVectors, ...absenceVectors] satisfies ReadVector[]) {
+    suite.effect(`git projector through bound reads and sync: ${vector.label}`, () =>
+      Effect.gen(function* () {
+        const base = yield* makeProjectionObservationOracle()
+        const { key, omit, value, title, active }: ReadVector = vector
+        const row = persisted({ selectedFormat: { nested: [undefined, false] } })
+        const mutate = (target: object, field: string) => {
+          if (omit) {
+            Reflect.deleteProperty(target, field)
+          } else {
+            Reflect.set(target, field, value)
+          }
+        }
+        if (key === 'taskKind') {
+          mutate(row, 'kind')
+          mutate(row.input, 'kind')
+        } else if (key !== undefined) {
+          mutate(row.input, key)
+        }
+        if (title !== undefined) {
+          Reflect.set(row.input, 'title', title)
+        }
+
+        const terminal = { ...row, status: 'cancelled' as const }
+        if (key === 'taskKind' && omit) {
+          Reflect.deleteProperty(terminal, 'kind')
+        }
+        const expected: unknown = structuredClone(base.projectTaskForRendererHistory(terminal))
+        const actual = yield* Effect.exit(projectHistory(terminal, projectionHost))
+        assert.ok(typeof expected === 'object' && expected !== null)
+        assert.ok(Object.hasOwn(expected, 'url'))
+        assert.ok(Object.hasOwn(expected, 'taskKind'))
+        if (key === 'taskKind' && value === null) {
+          assert.equal(Reflect.get(expected, 'taskKind'), null)
+          assert.equal(
+            S.is(DownloadHistoryItem)(expected),
+            false,
+            'frozen read rejects null task kind'
+          )
+          assert.ok(Exit.isFailure(actual), 'head projector also enforces the frozen read contract')
+          return
+        }
+        assert.ok(Exit.isSuccess(actual))
+        const history = actual.value
+        assert.deepEqual(history, expected)
+        assert.ok(history)
+        assert.deepEqual(Reflect.ownKeys(history), Reflect.ownKeys(expected))
+        assert.equal(history.selectedFormat, row.input.options.selectedFormat)
+        const expectedActive: unknown = structuredClone(base.projectTaskForRenderer(row))
+        assert.equal(S.is(DownloadItem)(expectedActive), Boolean(active))
+        const activeRow = active ? yield* projectActive(row, projectionHost) : undefined
+        if (active) {
+          assert.deepEqual(activeRow, expectedActive)
+          assert.equal(activeRow?.selectedFormat, row.input.options.selectedFormat)
+        }
+
+        const h = yield* withBoundDocument((tag) => {
+          if (tag === 'Downloads.GetActiveDownloads') {
+            return [activeRow]
+          }
+          if (tag === 'History.GetHistory') {
+            return [history]
+          }
+          if (tag === 'History.GetHistoryById') {
+            return history
+          }
+          throw new Error(`Unexpected host request ${tag}`)
+        })
+        const lease = h.binding.acquireVisibleBinding(noPorts)
+        const release = yield* h.releaseRegistration
+        release()
+        yield* fromPromise(() => lease.ready)
+        const hooked = yield* fromPromise(h.hookClients.loadHistory)
+        assert.deepEqual(hooked, [expected])
+        let decoded: unknown
+        let decodedFormat: unknown
+        const observed = h.observeReadIdentity((value) => {
+          decoded = value
+          const row = Array.isArray(value) ? value[0] : value
+          assert.ok(typeof row === 'object' && row !== null)
+          decodedFormat = Reflect.get(row, 'selectedFormat')
+        })
+        const listed = yield* fromPromise(observed.history.getHistory)
+        assert.equal(listed, decoded, 'keep the decoded list')
+        assert.equal(
+          listed[0]?.selectedFormat,
+          decodedFormat,
+          'keep nested list values by identity'
+        )
+        assert.deepEqual(listed, [expected])
+        const detail = yield* fromPromise(() => observed.history.getHistoryById('persisted'))
+        assert.equal(detail, decoded, 'keep the decoded detail')
+        assert.equal(detail?.selectedFormat, decodedFormat, 'keep nested detail values by identity')
+        assert.deepEqual(detail, expected)
+        assert.ok(detail && Object.hasOwn(detail, 'url'))
+        if (active) {
+          const activeList = yield* fromPromise(observed.download.getActiveDownloads)
+          assert.equal(activeList, decoded, 'keep the decoded active list')
+          assert.equal(
+            activeList[0]?.selectedFormat,
+            decodedFormat,
+            'keep nested active values by identity'
+          )
+          assert.deepEqual(activeList, [expectedActive])
+        }
+        yield* fromPromise(h.syncHistory)
+        assert.ok(S.is(DownloadHistoryItem)(expected))
+        const expectedLedger = makeDownloadLedger()
+        expectedLedger.replaceHistory([expected])
+        const graph = yield* h.document.capabilityGraph
+        assert.deepEqual(graph.downloads.ledger.recordEntries(), expectedLedger.recordEntries())
+        lease.release()
+      })
+    )
+  }
+})
+
+const projectionHost = { basename: (path: string) => path, social: () => Effect.succeed(null) }
+
+// A producer may filter out an undefined input. Separately exercise presence
+// at the read boundary, where the declared codec distinguishes these states.
+it.layer(NodeServices.layer)((suite) => {
+  suite.effect('bound read codecs retain absent, null and own undefined widened row fields', () =>
+    Effect.gen(function* () {
+      const base = yield* makeProjectionObservationOracle()
+      const source = persisted({})
+      const history: unknown = structuredClone(
+        base.projectTaskForRendererHistory({ ...source, status: 'cancelled' })
+      )
+      const active: unknown = structuredClone(base.projectTaskForRenderer(source))
+      assert.ok(S.is(DownloadHistoryItem)(history))
+      assert.ok(S.is(DownloadItem)(active))
+      const rpc = DesktopRpcs.requests.get('History.GetHistoryById')
+      assert.ok(rpc)
+      const encode = S.encodeUnknownResult(RpcSerialization.json.codecFor(Rpc.exitSchema(rpc)))
+      for (const key of [
+        'title',
+        'thumbnail',
+        'playlistId',
+        'playlistIndex',
+        'subscriptionId',
+        'url',
+        'taskKind'
+      ]) {
+        for (const state of ['omitted', 'null', 'own undefined']) {
+          const row = { ...history }
+          const activeRow = { ...active }
+          for (const candidate of [row, activeRow]) {
+            if (state === 'omitted') {
+              Reflect.deleteProperty(candidate, key)
+            } else {
+              Reflect.set(candidate, key, state === 'null' ? null : undefined)
+            }
+          }
+          const rejected =
+            (key === 'url' && state === 'omitted') ||
+            (key === 'title' && state === 'omitted') ||
+            (key === 'taskKind' && state === 'null')
+          const encoded = encode(completion(row))
+          assert.equal(Result.isFailure(encoded), rejected, `${key}: ${state}`)
+          if (rejected) {
+            continue
+          }
+          yield* Effect.scoped(
+            Effect.gen(function* () {
+              const h = yield* withBoundDocument((tag) => {
+                if (tag === 'History.GetHistoryById') {
+                  return row
+                }
+                if (tag === 'History.GetHistory') {
+                  return [row]
+                }
+                if (tag === 'Downloads.GetActiveDownloads') {
+                  return [activeRow]
+                }
+                throw new Error(`Unexpected host request ${tag}`)
+              })
+              const lease = h.binding.acquireVisibleBinding(noPorts)
+              const release = yield* h.releaseRegistration
+              release()
+              yield* fromPromise(() => lease.ready)
+              const detail = yield* fromPromise(() => h.facade.history.getHistoryById('persisted'))
+              assert.deepEqual(detail, row, `${key}: ${state}`)
+              assert.deepEqual(yield* fromPromise(h.hookClients.loadHistory), [row])
+              if (key !== 'url' && key !== 'taskKind') {
+                assert.deepEqual(yield* fromPromise(h.facade.download.getActiveDownloads), [
+                  activeRow
+                ])
+              }
+              lease.release()
+            })
+          )
+        }
+      }
+    })
+  )
+})
+
+it('bound hook factory borrows only the named methods from every port shape', () => {
+  const thumbnail = () => Promise.resolve('/thumbnail')
+  const poster = () => Promise.resolve('/poster')
+  const files = () => Promise.resolve(['/media'])
+  const facade = {
+    thumbnail: { getThumbnailPath: thumbnail, getLocalPoster: poster },
+    fs: { selectMediaFiles: files }
+  }
+  const loadHistory = () => Promise.resolve(['history'])
+  const importLocal = () => Promise.resolve('imported')
+  const seen: string[] = []
+  class PrototypePorts {
+    loadHistory() {
+      return loadHistory()
+    }
+    importLocal() {
+      return importLocal()
+    }
+  }
+  const inherited = new PrototypePorts()
+  const hidden = { loadHistory, importLocal }
+  for (const key of ['loadHistory', 'importLocal']) {
+    Object.defineProperty(hidden, key, { enumerable: false })
+  }
+  const getterPorts = {
+    get loadHistory() {
+      seen.push('loadHistory')
+      return loadHistory
+    },
+    get importLocal() {
+      seen.push('importLocal')
+      return importLocal
+    },
+    get unrelated() {
+      return assert.fail('unrelated getter was read')
+    }
+  }
+  for (const [ports, load, importPaths] of [
+    [inherited, inherited.loadHistory, inherited.importLocal],
+    [hidden, loadHistory, importLocal],
+    [getterPorts, loadHistory, importLocal],
+    [{ loadHistory, importLocal, facade: { thumbnail: {}, fs: {} } }, loadHistory, importLocal]
+  ] as const) {
+    const hooks = makeBoundRendererDownloadClients(facade, ports)
+    assert.equal(hooks.loadHistory, load)
+    assert.equal(hooks.importLocal, importPaths)
+    assert.equal(hooks.thumbnailPath, thumbnail)
+    assert.equal(hooks.localPoster, poster)
+    assert.equal(hooks.selectMediaFiles, files)
+  }
+  assert.deepEqual(seen, ['loadHistory', 'importLocal'])
 })
 
 const weakValues: readonly unknown[] = ['', undefined, null, false, 0, Number.NaN]

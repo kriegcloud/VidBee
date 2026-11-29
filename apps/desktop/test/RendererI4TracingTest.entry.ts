@@ -1,4 +1,5 @@
 import { EventEmitter } from "node:events";
+import { Task } from "@vidbee/task-queue/Task.model";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as Clock from "effect/Clock";
@@ -87,6 +88,7 @@ import { fromPromise } from "./LegacyRejectionTest.driver.js";
 import type { CaptureDelivery } from "../src/main/ipc/CapabilityDelivery.service.js";
 import type { Downloads } from "../src/main/lib/Downloads.service.js";
 import type { DownloadDeeplinkPayload } from "../src/main/lib/DownloadsDeeplinkHost.service.js";
+import type { DownloadsFacadeHost } from "../src/main/lib/DownloadsFacadeHost.service.js";
 import type { Token } from "../src/renderer/src/transport/DocumentDelivery.model.js";
 
 declare const __VIDBEE_TRACING_BASE__: boolean;
@@ -497,7 +499,10 @@ const historyCalls = [
 ] as const;
 type HistoryCall = (typeof historyCalls)[number];
 
-const exerciseUnaryCalls = <Call extends { readonly tag: string }>(cases: ReadonlyArray<Call>) => {
+const exerciseUnaryCalls = <Call extends { readonly tag: string }>(
+  cases: ReadonlyArray<Call>,
+  prepare: (call: Call) => void = () => {}
+) => {
   const calls: unknown[] = [];
   let rejected = false;
   const owner = <Value>(tag: Call["tag"], argument: unknown, value: Value): Value => {
@@ -510,6 +515,7 @@ const exerciseUnaryCalls = <Call extends { readonly tag: string }>(cases: Readon
     run: Effect.fnUntraced(function* <E, R>(invoke: (call: Call) => Effect.Effect<unknown, E, R>) {
       const outcomes: unknown[] = [];
       for (const call of cases) {
+        prepare(call);
         rejected = false;
         outcomes.push([call.tag, yield* invoke(call)]);
         rejected = true;
@@ -622,7 +628,27 @@ const subscriptionProfile = (profileUrl: string) => ({
   pages: 0,
   items: [],
 });
-const socialProfile = { profileUrl, platform: "tiktok" as const, owner: "fixture", categories: {}, updatedAt: 0 };
+const socialItems = ["social-id"];
+const socialProfile = {
+  profileUrl,
+  platform: "tiktok" as const,
+  owner: "fixture",
+  categories: {
+    posts: {
+      state: "complete" as const,
+      items: [
+        {
+          id: "social-id",
+          url: "https://www.tiktok.com/@fixture/video/123",
+          author: "fixture",
+          images: 0,
+          videos: 1,
+        },
+      ],
+    },
+  },
+  updatedAt: 0,
+};
 const downloadValues = {
   retryDownload: true,
   resolveUrl: videoUrl,
@@ -632,13 +658,13 @@ const downloadValues = {
   downloadOnlyFansProfile: { count: 2 },
   getPlaylistInfo: PlaylistInfo.make({ id: "fixture-playlist", title: "Playlist", entries: [], entryCount: 0 }),
   startPlaylistDownload: PlaylistDownloadResult.make({
-    groupId: "fixture-group",
+    groupId: "playlist_group_17_i",
     playlistId: "fixture-playlist",
     playlistTitle: "Playlist",
     type: "video",
     totalCount: 0,
-    startIndex: 1,
-    endIndex: 1,
+    startIndex: 0,
+    endIndex: 0,
     entries: [],
   }),
   startDownload: false,
@@ -685,8 +711,11 @@ const downloadValues = {
   cancelDownload: true,
   pauseDownload: false,
   resumeDownload: true,
-  cancelAllDownloads: { cancelled: 2, failed: 1 },
+  cancelAllDownloads: { cancelled: 0, failed: 0 },
   getActiveDownloads: [],
+  getQueueStatus: { active: 2, pending: 3 },
+  updateDownloadInfo: undefined,
+  getVideoInfo: { title: "fixture", formats: [] },
   getVideoInfoWithCommand: VideoInfoCommandResult.make({ ytDlpCommand: "fixture metadata command" }),
 };
 const startOptions = DownloadOptions.make({ url: videoUrl, type: "video" });
@@ -698,7 +727,7 @@ const onlyFansDownload = { url: onlyFansInput.url, itemIds: ["23"] };
 const instagramUrl = "https://www.instagram.com/fixture/";
 const instagramItems = { inspectionId: "inspection", categories: ["posts" as const] };
 const socialRequest = { url: profileUrl };
-const socialItems = ["social-id"];
+const downloadUpdates = { title: "patched" };
 const downloadId = "fixture-id";
 const downloadArguments = {
   retryDownload: [downloadId],
@@ -729,6 +758,9 @@ const downloadArguments = {
   resumeDownload: [downloadId],
   cancelAllDownloads: [],
   getActiveDownloads: [],
+  getQueueStatus: [],
+  updateDownloadInfo: [downloadId, downloadUpdates],
+  getVideoInfo: [videoUrl],
   getVideoInfoWithCommand: [videoUrl],
 } satisfies Record<keyof typeof downloadValues, ReadonlyArray<unknown>>;
 const downloadCalls = A.map(Record.keys(downloadArguments), (method) => ({
@@ -739,19 +771,217 @@ const downloadCalls = A.map(Record.keys(downloadArguments), (method) => ({
 }));
 type DownloadMethod = keyof typeof downloadValues;
 
-const legacyDownloadsTraffic = Effect.fnUntraced(function* () {
-  const fixture = exerciseUnaryCalls(downloadCalls);
-  const invoke = yield* setUpLegacyIpc({
-    downloads: (method: string, ...args: ReadonlyArray<unknown>) => {
-      const call = A.findFirst(downloadCalls, (entry) => entry.method === method);
-      if (Option.isNone(call)) throw new Error(`Unexpected historical Downloads owner: ${method}`);
-      return fixture.owner(call.value.tag, args, downloadValues[call.value.method]);
-    },
+// Both engines see the same provider/queue observations. Each call has a single
+// host failure point, including commands that would otherwise only return void.
+const makeDownloadTracePorts = () => {
+  let current: (typeof downloadCalls)[number] | undefined;
+  const entered: Array<{ readonly method: string; readonly args: ReadonlyArray<unknown> }> = [];
+  const observeEntry = (method: string, args: ReadonlyArray<unknown>) => {
+    if (current?.method === method) entered.push({ method, args });
+  };
+  const fixture = exerciseUnaryCalls(downloadCalls, (call) => {
+    current = call;
   });
+  const step = <Value>(method: DownloadMethod, value: Value): Value =>
+    current?.method === method ? fixture.owner(current.tag, undefined, value) : value;
+  const provider =
+    <Method extends DownloadMethod>(method: Method) =>
+    () =>
+      step(method, downloadValues[method]);
+  const asyncProvider =
+    <Method extends DownloadMethod>(method: Method) =>
+    () =>
+      Promise.resolve().then(provider(method));
+  const settings = { ...defaultSettings, downloadPath: "" };
+  const task = Task.make({
+    id: downloadId,
+    kind: "video",
+    parentId: null,
+    input: { kind: "video", url: videoUrl, options: {} },
+    priority: 0,
+    groupKey: "fixture",
+    status: "failed",
+    prevStatus: null,
+    statusReason: null,
+    enteredStatusAt: 1,
+    attempt: 1,
+    maxAttempts: 5,
+    nextRetryAt: null,
+    progress: { percent: null, bytesDownloaded: null, bytesTotal: null, speedBps: null, etaMs: null, ticks: 0 },
+    output: null,
+    lastError: null,
+    pid: null,
+    pidStartedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const queue = {
+    on: () => {},
+    stats: () => step("getQueueStatus", { running: 2, queued: 3 }),
+    list: () => {
+      if (current?.method === "cancelAllDownloads") step("cancelAllDownloads", undefined);
+      else step("getActiveDownloads", undefined);
+      return { tasks: [], nextCursor: null };
+    },
+    get: () => {
+      if (current?.method === "pauseDownload") return step("pauseDownload", undefined);
+      if (current?.method === "resumeDownload") return step("resumeDownload", task);
+      return step("cancelDownload", task);
+    },
+    cancel: () => Promise.resolve(),
+    pause: () => Promise.resolve(),
+    resume: () => Promise.resolve(),
+    retryManual: () => Promise.resolve().then(() => step("retryDownload", undefined)),
+    findDuplicateDownload: () => false,
+  };
+  const social = {
+    get: provider("getSocialProfile"),
+    list: provider("listSocialProfiles"),
+    map: provider("mapSocialProfile"),
+    stop: asyncProvider("stopSocialProfile"),
+  };
+  const fansly = {
+    command: asyncProvider("fanslyProfileCommand"),
+    list: provider("listFanslyProfiles"),
+    enqueue: asyncProvider("downloadFanslyProfile"),
+  };
+  const onlyFans = {
+    command: asyncProvider("onlyFansProfileCommand"),
+    list: provider("listOnlyFansProfiles"),
+    enqueue: asyncProvider("downloadOnlyFansProfile"),
+  };
+  const instagram = {
+    inspect: asyncProvider("inspectInstagramProfile"),
+    cancel: provider("cancelInstagramProfileMapping"),
+    list: provider("listInstagramProfiles"),
+  };
+  const readSettings = () => step("startDownload", settings);
+  const preview = asyncProvider("inspectSocialMedia");
+  const enqueue = () =>
+    Promise.resolve().then(() =>
+      current?.method === "downloadSocialProfileItems"
+        ? step("downloadSocialProfileItems", downloadValues.downloadSocialMedia)
+        : provider("downloadSocialMedia")()
+    );
+  const playlist = () =>
+    current?.method === "startPlaylistDownload"
+      ? step("startPlaylistDownload", downloadValues.getPlaylistInfo)
+      : provider("getPlaylistInfo")();
+  const video = provider("getVideoInfo");
+  const videoCommand = provider("getVideoInfoWithCommand");
+  const runtimeSettings = { browserForCookies: "none" as const };
+  const logger = {
+    debug: () => {
+      step("updateDownloadInfo", undefined);
+    },
+    warn: () => {},
+    error: () => {},
+  };
+  const open = asyncProvider("openSocialProfileLogin");
+  const resolveUrl = asyncProvider("resolveUrl");
+  const enqueueInstagram = asyncProvider("startInstagramProfileDownload");
+  const unused = () => {
+    throw new Error("Unexpected Downloads trace host operation");
+  };
+  const noop = () => {};
+  const asyncNoop = () => Promise.resolve();
+  const host: Parameters<typeof DownloadsFacadeHost.of>[0] = {
+    restoreActiveDownloads: noop,
+    applyConcurrency: noop,
+    queueStats: queue.stats,
+    queueList: queue.list,
+    projectActive: unused,
+    debug: logger.debug,
+    on: noop,
+    off: noop,
+    openSocialProfileLogin: open,
+    getSocialProfile: social.get,
+    listSocialProfiles: social.list,
+    acquireSocialMapper: () => social.map,
+    stopSocialProfile: social.stop,
+    inspectSocialMedia: preview,
+    acquireSocialEnqueue: () => enqueue,
+    resolveUrl,
+    acquireFanslyCommand: () => fansly.command,
+    parseFanslyCommand: (input) => ({ ...input, category: input.category ?? "media" }),
+    listFanslyProfiles: fansly.list,
+    enqueueFanslyProfile: fansly.enqueue,
+    acquireOnlyFansCommand: () => onlyFans.command,
+    listOnlyFansProfiles: onlyFans.list,
+    enqueueOnlyFansProfile: onlyFans.enqueue,
+    listInstagramProfiles: instagram.list,
+    cancelInstagramProfileMapping: instagram.cancel,
+    acquireInstagramInspect: () => instagram.inspect,
+    interactiveStartHost: () => ({
+      restore: noop,
+      build: () => {
+        readSettings();
+        return task.input;
+      },
+      identity: () => null,
+      taskExists: (id) => queue.get() !== undefined && id === downloadId,
+      duplicateExists: unused,
+      pendingExists: unused,
+      pendingIdentities: unused,
+      queued: unused,
+      register: unused,
+      continue: unused,
+    }),
+    getPendingStart: () => undefined,
+    deletePendingStart: unused,
+    pendingStartIds: () => [],
+    emitCancelled: unused,
+    cancelTask: queue.cancel,
+    pauseTask: queue.pause,
+    resumeTask: queue.resume,
+    error: logger.error,
+    startQueue: asyncNoop,
+    getTask: queue.get,
+    addTask: unused,
+    retryTask: queue.retryManual,
+    parseSocialOptions: unused,
+    readRuntimeSettings: () => runtimeSettings,
+    readSettings,
+    uuid: () => "fixed",
+    now: () => 17,
+    random: () => 0.5,
+    joinPath: unused,
+    mkdir: unused,
+    warn: logger.warn,
+    enqueueInstagramProfile: enqueueInstagram,
+  };
+  return {
+    fixture,
+    entered,
+    observeEntry,
+    host,
+    open,
+    social,
+    fansly,
+    onlyFans,
+    instagram,
+    preview,
+    enqueue,
+    readSettings,
+    queue,
+    logger,
+    playlist,
+    video,
+    videoCommand,
+    getRuntimeSettings: () => runtimeSettings,
+    resolveUrl,
+    enqueueInstagram,
+  };
+};
+
+const legacyDownloadsTraffic = Effect.fnUntraced(function* () {
+  const ports = makeDownloadTracePorts();
+  const invoke = yield* setUpLegacyIpc({ downloadPorts: ports });
   const historicalDownloadsModule = "../src/main/ipc/services/download-service.ts";
   const historical: unknown = yield* fromPromise(() => import(historicalDownloadsModule));
   constructLegacyService(historical, "DownloadService");
-  return yield* fixture.run((call) => invoke(call.channel, call.args));
+  const report = yield* ports.fixture.run((call) => invoke(call.channel, call.args));
+  return { ...report, entered: ports.entered };
 });
 
 const playerFile = PlayerAttachInput.make({ filePath: "/fixture/media.mp4" });
@@ -1383,71 +1613,91 @@ const makeCandidateDownloads = Effect.fnUntraced(function* (
   main: Effect.Success<ReturnType<typeof makeServerProtocol>>,
   operations: Effect.Success<ReturnType<typeof makeOperations>>,
   renderer: Effect.Success<ReturnType<typeof makeClientProtocol>>,
-  requestId: () => RpcMessage.RequestId
+  requestId: () => RpcMessage.RequestId,
+  foundation: boolean
 ) {
   if (__VIDBEE_TRACING_BASE__) return yield* Effect.die("Selected Downloads needs the candidate handler graph");
   const { makeDownloadsHandlers } = yield* fromPromise(() => import("../src/main/ipc/DownloadsDelivery.layer.js"));
-  const { Downloads } = yield* fromPromise(() => import("../src/main/lib/Downloads.service.js"));
   const { DownloadsDeeplinkHost } = yield* fromPromise(
     () => import("../src/main/lib/DownloadsDeeplinkHost.service.js")
   );
   const { ApplicationOperations, OperationCohortSelection } = yield* fromPromise(
     () => import("../src/main/runtime/ApplicationOperations.service.js")
   );
-  const fixture = exerciseUnaryCalls(downloadCalls);
-  const owner = Effect.fnUntraced(function* <Method extends DownloadMethod>(
-    method: Method,
-    ...args: ReadonlyArray<unknown>
-  ) {
-    return fixture.owner(`Downloads.${Str.capitalize(method)}`, args, downloadValues[method]);
+  const { Downloads } = yield* fromPromise(() => import("../src/main/lib/Downloads.service.js"));
+  const { layer: downloadsLayer } = yield* fromPromise(() => import("../src/main/lib/Downloads.layer.js"));
+  const { DownloadsFacadeHost } = yield* fromPromise(() => import("../src/main/lib/DownloadsFacadeHost.service.js"));
+  const { DesktopMetadata } = yield* fromPromise(() => import("../src/main/lib/DesktopMetadata.service.js"));
+  const { LegacyOwnerRejection } = yield* fromPromise(() => import("../src/main/lib/LegacyOwnerRejection.model.js"));
+  const { carry } = yield* fromPromise(() => import("../src/main/lib/MediaFiles.driver.js"));
+  const ports = makeDownloadTracePorts();
+  const attempt = <A>(operation: string, read: () => A) =>
+    Effect.try({
+      try: read,
+      catch: (original) => LegacyOwnerRejection.make({ operation, original }),
+    });
+  const asFoundation = <A>(operation: string, read: () => A) =>
+    Effect.try({
+      try: read,
+      catch: (original) => carry(operation, original),
+    });
+  const metadata: Parameters<typeof DesktopMetadata.of>[0] = {
+    fetchVideoInfo: () => asFoundation("getVideoInfo", ports.video),
+    fetchVideoInfoWithCommand: () => asFoundation("getVideoInfoWithCommand", ports.videoCommand),
+    fetchPlaylistInfo: () => asFoundation("getPlaylistInfo", ports.playlist),
+    fetchVideoInfoRaw: () => attempt("getVideoInfo", ports.video),
+    fetchVideoInfoWithCommandRaw: () => attempt("getVideoInfoWithCommand", ports.videoCommand),
+    fetchPlaylistInfoRaw: () => attempt("getPlaylistInfo", ports.playlist),
+    hydrateDownloadMetadata: (options) => Effect.succeed(options),
+  };
+  // Application startup composes Downloads before a renderer can make a
+  // request. Record the transport and the published service, from admission on.
+  const ownerContext = yield* Layer.build(
+    downloadsLayer.pipe(
+      Layer.provide([Layer.succeed(DownloadsFacadeHost, ports.host), Layer.succeed(DesktopMetadata, metadata)])
+    )
+  ).pipe(Effect.provideService(Tracer.Tracer, Tracer.nativeTracer));
+  // Observe the same positional calls as the historical decorator, while
+  // letting the installed service execute the real operation.
+  const owner = new Proxy(Context.get(ownerContext, Downloads), {
+    get(target, property, receiver) {
+      const value: unknown = Reflect.get(target, property, receiver);
+      if (typeof property !== "string") return value;
+      if (typeof value === "function") {
+        return (...args: unknown[]) => {
+          if (property === "downloadSocialProfileItems") {
+            const [input] = args;
+            if (
+              typeof input === "object" &&
+              input !== null &&
+              "url" in input &&
+              "category" in input &&
+              "ids" in input
+            ) {
+              ports.observeEntry(property, [
+                input.url,
+                input.category,
+                input.ids,
+                "destination" in input ? input.destination : undefined,
+              ]);
+            }
+          } else {
+            ports.observeEntry(property, args);
+          }
+          return Reflect.apply(value, target, args);
+        };
+      }
+      ports.observeEntry(property, []);
+      return value;
+    },
   });
-  const unused = Effect.die("Unexpected Downloads owner operation");
   const handlers = yield* Layer.build(
     makeDownloadsHandlers({
       epoch: "trace-epoch",
       coalesce: () => ({ push() {}, flush() {}, clear() {}, dispose() {} }),
     })
   ).pipe(
-    Effect.provideService(Downloads, {
-      prepare: () => unused,
-      restoreActive: unused,
-      flushSession: unused,
-      updateMaxConcurrent: () => unused,
-      registerRaw: () => () => {},
-      retryDownload: (id) => owner("retryDownload", id),
-      resolveUrl: (url) => owner("resolveUrl", url),
-      fanslyProfileCommand: (input) => owner("fanslyProfileCommand", input),
-      onlyFansProfileCommand: (input) => owner("onlyFansProfileCommand", input),
-      downloadFanslyProfile: (input) => owner("downloadFanslyProfile", input),
-      downloadOnlyFansProfile: (input) => owner("downloadOnlyFansProfile", input),
-      getPlaylistInfo: (url) => owner("getPlaylistInfo", url),
-      startPlaylistDownload: (options) => owner("startPlaylistDownload", options),
-      startDownload: (id, options) => owner("startDownload", id, options),
-      inspectInstagramProfile: (url, categories) => owner("inspectInstagramProfile", url, categories),
-      cancelInstagramProfileMapping: (url) => owner("cancelInstagramProfileMapping", url),
-      startInstagramProfileDownload: (input) => owner("startInstagramProfileDownload", input),
-      listInstagramProfiles: owner("listInstagramProfiles"),
-      listFanslyProfiles: owner("listFanslyProfiles"),
-      listOnlyFansProfiles: owner("listOnlyFansProfiles"),
-      listSocialProfiles: owner("listSocialProfiles"),
-      downloadSocialMedia: (input) => owner("downloadSocialMedia", input),
-      inspectSocialMedia: (url) => owner("inspectSocialMedia", url),
-      downloadSocialProfileItems: (input) =>
-        owner("downloadSocialProfileItems", input.url, input.category, input.ids, input.destination),
-      getSocialProfile: (url) => owner("getSocialProfile", url),
-      mapSocialProfile: (url, category) => owner("mapSocialProfile", url, category),
-      openSocialProfileLogin: (url) => owner("openSocialProfileLogin", url),
-      stopSocialProfile: (url) => owner("stopSocialProfile", url),
-      cancelDownload: (id) => owner("cancelDownload", id),
-      pauseDownload: (id) => owner("pauseDownload", id),
-      resumeDownload: (id) => owner("resumeDownload", id),
-      cancelAllDownloads: owner("cancelAllDownloads"),
-      getActiveDownloads: owner("getActiveDownloads"),
-      getVideoInfoWithCommand: (url) => owner("getVideoInfoWithCommand", url),
-      getQueueStatus: unused,
-      getVideoInfo: () => unused,
-      updateDownloadInfo: () => unused,
-    }),
+    Effect.provideService(Downloads, owner),
     Effect.provideService(DownloadsDeeplinkHost, { listen: () => () => {} }),
     Effect.provideService(ElectronRpcServer, main),
     Effect.provideService(ApplicationOperations, operations),
@@ -1456,7 +1706,8 @@ const makeCandidateDownloads = Effect.fnUntraced(function* (
   const run = Effect.fnUntraced(function* () {
     const client = yield* renderer
       .makeClient(DownloadsRpcs, { generateRequestId: requestId })
-      .pipe(Effect.provideService(RendererTraceSelection, "LegacyCapability"));
+      .pipe(Effect.provideService(RendererTraceSelection, foundation ? "Foundation" : "LegacyCapability"));
+    if (foundation) return yield* client["Downloads.CancelDownload"]({ id: downloadId });
     const registered = yield* Deferred.make<import("../src/renderer/src/transport/DocumentDelivery.model.js").Token>();
     const watch = yield* Effect.forkScoped(
       renderer.consume(client[downloadTag](), (event) =>
@@ -1498,16 +1749,19 @@ const makeCandidateDownloads = Effect.fnUntraced(function* (
       resumeDownload: () => client["Downloads.ResumeDownload"]({ id: downloadId }),
       cancelAllDownloads: () => client["Downloads.CancelAllDownloads"](),
       getActiveDownloads: () => client["Downloads.GetActiveDownloads"]({ token }),
+      getQueueStatus: () => client["Downloads.GetQueueStatus"](),
+      updateDownloadInfo: () => client["Downloads.UpdateDownloadInfo"]({ id: downloadId, updates: downloadUpdates }),
+      getVideoInfo: () => client["Downloads.GetVideoInfo"]({ url: videoUrl }),
       getVideoInfoWithCommand: () => client["Downloads.GetVideoInfoWithCommand"]({ url: videoUrl }),
     };
-    const result = yield* fixture.run(
+    const result = yield* ports.fixture.run(
       Effect.fnUntraced(function* ({ method }) {
         const reply = yield* invoke[method]();
         return yield* observeUnaryCompletion(reply);
       })
     );
     yield* Fiber.interrupt(watch);
-    return result;
+    return { ...result, entered: ports.entered };
   });
   return { handlers, run };
 });
@@ -1752,6 +2006,7 @@ const makeTransportScenario = Effect.fnUntraced(function* (
     | "selected-thumbnail"
     | "selected-history"
     | "selected-downloads"
+    | "downloads-foundation-control"
     | "selected-devices"
     | "selected-files"
     | "selected-ready"
@@ -1856,6 +2111,7 @@ const makeTransportScenario = Effect.fnUntraced(function* (
     ending === "selected-thumbnail" ||
     ending === "selected-history" ||
     ending === "selected-downloads" ||
+    ending === "downloads-foundation-control" ||
     ending === "selected-devices" ||
     ending === "selected-files" ||
     ending === "selected-ready"
@@ -1871,6 +2127,7 @@ const makeTransportScenario = Effect.fnUntraced(function* (
   });
   const early =
     ending === "selected-downloads" ||
+    ending === "downloads-foundation-control" ||
     ending === "selected-devices" ||
     ending === "selected-files" ||
     ending === "selected-ready"
@@ -1896,8 +2153,10 @@ const makeTransportScenario = Effect.fnUntraced(function* (
       ? yield* makeCandidateHistory(renderer, requestId, capabilities, operations)
       : undefined;
   const downloads =
-    side === "candidate" && ending === "selected-downloads" && operations !== undefined
-      ? yield* makeCandidateDownloads(main, operations, renderer, requestId)
+    side === "candidate" &&
+    (ending === "selected-downloads" || ending === "downloads-foundation-control") &&
+    operations !== undefined
+      ? yield* makeCandidateDownloads(main, operations, renderer, requestId, ending === "downloads-foundation-control")
       : undefined;
   const devices =
     side === "candidate" && ending === "selected-devices" && operations !== undefined
@@ -1947,6 +2206,7 @@ const makeTransportScenario = Effect.fnUntraced(function* (
     return thumbnails === undefined ? yield* legacyThumbnailTraffic() : yield* thumbnails.run();
   if (ending === "selected-history")
     return histories === undefined ? yield* legacyHistoryTraffic() : yield* histories.run();
+  if (ending === "downloads-foundation-control" && downloads !== undefined) return yield* downloads.run();
   if (ending === "selected-downloads")
     return downloads === undefined ? yield* legacyDownloadsTraffic() : yield* downloads.run();
 

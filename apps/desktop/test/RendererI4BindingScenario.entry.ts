@@ -1167,13 +1167,34 @@ const runVisibleSuppliers = async () => {
   assert.deepEqual(lifecycle, ['setup:first', 'cleanup:first', 'setup:second'])
   assert.deepEqual(settlements, [], 'History reply remains held across component remount')
   assert.equal(target.textContent, '')
-  await flush(() => finish(pending, [historyRow('bound-history-after-remount')]))
+  const older = {
+    ...historyRow('bound-history-older'),
+    createdAt: 10,
+    downloadedAt: 20,
+    completedAt: 20
+  }
+  const newer = {
+    ...historyRow('bound-history-newer'),
+    createdAt: 30,
+    downloadedAt: 40,
+    completedAt: 40
+  }
+  const publications: unknown[] = []
+  const unsubscribe = store.sub(historyDownloadsArrayAtom, () => {
+    publications.push(
+      store.get(historyDownloadsArrayAtom).map(({ id, downloadedAt }) => ({ id, downloadedAt }))
+    )
+  })
+  await flush(() => finish(pending, [older, newer]))
+  unsubscribe()
   assert.deepEqual(settlements, ['resolved'])
-  assert.deepEqual(
-    store.get(historyDownloadsArrayAtom).map(({ id }) => id),
-    ['bound-history-after-remount']
-  )
-  assert.equal(target.textContent, 'bound-history-after-remount')
+  assert.deepEqual(publications, [
+    [
+      { id: newer.id, downloadedAt: 40 },
+      { id: older.id, downloadedAt: 20 }
+    ]
+  ])
+  assert.equal(target.textContent, 'bound-history-newer|bound-history-older')
   assert.equal(boundHistoryRequests.length, 1, 'Remount publishes the held reply without a retry')
   snapshot('bound-history-after-remount')
 

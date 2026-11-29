@@ -1,6 +1,7 @@
 import { SocialMediaPreviewSchema, SocialSourceSchema } from "@vidbee/downloader-core/social-media";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
+import { DownloadHistoryItem, DownloadItem } from "../../../shared/Downloads.model.js";
 import {
   DownloadHistoryItem as LegacyDownloadHistoryItem,
   DownloadItem as LegacyDownloadItem,
@@ -290,6 +291,11 @@ export const SocialInspectionView = S.Struct({
 
 const persistedOption = ObservedValue.pipe(RpcOptional);
 const persistedRowFields = {
+  title: DownloadItem.fields.title,
+  thumbnail: DownloadItem.fields.thumbnail,
+  playlistId: DownloadItem.fields.playlistId,
+  playlistIndex: DownloadItem.fields.playlistIndex,
+  subscriptionId: DownloadItem.fields.subscriptionId,
   selectedFormat: persistedOption,
   description: persistedOption,
   sourceMediaKind: persistedOption,
@@ -343,6 +349,8 @@ export const ActiveDownloadView = S.Struct({
 export const HistoryDownloadView = S.Struct({
   ...LegacyDownloadHistoryItem.fields,
   ...persistedRowFields,
+  url: DownloadHistoryItem.fields.url,
+  taskKind: DownloadHistoryItem.fields.taskKind,
   downloadPath: persistedOption,
   downloadedAt: ObservedValue.pipe(S.mutableKey),
 });

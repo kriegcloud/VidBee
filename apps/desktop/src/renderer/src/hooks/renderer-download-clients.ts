@@ -128,4 +128,5 @@ export const documentRendererDownloadClients = (): RendererDownloadClients => ({
 export const makeBoundRendererDownloadClients = <HistoryRow>(
   facade: Pick<RendererCapabilityShape, 'thumbnail' | 'fs'>,
   ports: Pick<RendererDownloadClients<HistoryRow>, 'loadHistory' | 'importLocal'>
-): RendererDownloadClients<HistoryRow> => makeHookSuppliers({ facade, ...ports })
+): RendererDownloadClients<HistoryRow> =>
+  makeHookSuppliers({ facade, loadHistory: ports.loadHistory, importLocal: ports.importLocal })

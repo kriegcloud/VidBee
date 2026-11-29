@@ -420,6 +420,11 @@ export type LegacyCapabilityShape = {
 
 type FormatObservation = typeof import("../../renderer/src/transport/RpcObservation.model.js").ObservedValue.Type;
 type PersistedRowFields =
+  | "title"
+  | "thumbnail"
+  | "playlistId"
+  | "playlistIndex"
+  | "subscriptionId"
   | "selectedFormat"
   | "description"
   | "sourceMediaKind"
@@ -443,7 +448,7 @@ type PersistedRowFields =
   | "completedAt";
 type ActiveObservation = Omit<DownloadItem, PersistedRowFields> &
   Pick<import("../Downloads.model.js").DownloadItem, PersistedRowFields>;
-type PersistedHistoryFields = PersistedRowFields | "downloadPath" | "downloadedAt";
+type PersistedHistoryFields = PersistedRowFields | "downloadPath" | "downloadedAt" | "url" | "taskKind";
 type HistoryObservation = Omit<DownloadHistoryItem, PersistedHistoryFields> &
   Pick<import("../Downloads.model.js").DownloadHistoryItem, PersistedHistoryFields>;
 

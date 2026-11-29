@@ -18,6 +18,7 @@ const promiseDriver = "apps/desktop/test/LegacyRejectionTest.driver.ts";
 const tracingContract = "apps/desktop/src/shared/RendererTracePolicy.service.ts";
 const historicalThumbnail = "apps/desktop/src/main/ipc/services/thumbnail-service.ts";
 const historicalHistory = "apps/desktop/src/main/ipc/services/history-service.ts";
+const historicalEngine = "apps/desktop/src/main/lib/download-facade.ts";
 const historicalDownloads = "apps/desktop/src/main/ipc/services/download-service.ts";
 const historicalPlayer = "apps/desktop/src/main/ipc/services/player-service.ts";
 const historicalCookies = "apps/desktop/src/main/ipc/services/browser-cookies-service.ts";
@@ -37,9 +38,60 @@ const nativePorts: Readonly<Record<string, string>> = {
     ["getHistory", "getHistoryById", "removeHistoryItem", "removeHistoryItems", "removeHistoryByPlaylistId"]
       .map((method) => [method, (...args) => globalThis.__vidbeeTracePorts.history(method, ...args)])
   );`,
-  downloads: `export const downloadEngine = new Proxy({}, {
-    get: (_, method) => (...args) => globalThis.__vidbeeTracePorts.downloads(method, ...args)
-  });`,
+  historicalDownloadOwner: `
+    import { downloadEngine as engine } from "vidbee-test-historical-download-engine";
+    export const downloadEngine = new Proxy(engine, {
+      get(target, property, receiver) {
+        const value = Reflect.get(target, property, receiver);
+        return typeof value !== "function" ? value : (...args) => {
+          globalThis.__vidbeeTracePorts.downloadPorts.observeEntry(property, args);
+          return Reflect.apply(value, target, args);
+        };
+      }
+    });
+  `,
+  downloadLegacy: `
+    const ports = () => globalThis.__vidbeeTracePorts.downloadPorts;
+    export const enqueueInstagramProfileDownload = (...args) => ports().enqueueInstagram(...args);
+    export const expandTikTokShortLink = (...args) => ports().resolveUrl(...args);
+    export const FanslyCommandSchema = { parse: (input) => input };
+    export const SocialMediaOptionsSchema = { parse: (input) => input };
+    export const downloadSocialMedia = (...args) => ports().enqueue(...args);
+    export const previewSocialMedia = (...args) => ports().preview(...args);
+  `,
+  downloadHost: `
+    const ports = () => globalThis.__vidbeeTracePorts.downloadPorts;
+    export const settingsManager = { getAll: () => ports().readSettings() };
+    export const scopedLoggers = { download: {
+      debug: (...args) => ports().logger.debug(...args),
+      error: (...args) => ports().logger.error(...args),
+      warn: (...args) => ports().logger.warn(...args)
+    } };
+    export const socialSessionManager = { open: (...args) => ports().open(...args) };
+    export const getSocialProfileManager = () => ports().social;
+    export const getDesktopFanslyProfiles = () => ports().fansly;
+    export const getDesktopOnlyFansProfiles = () => ports().onlyFans;
+    export const getDesktopInstagramProfileInspector = () => ports().instagram;
+    export const getDesktopTaskQueue = () => ports().queue;
+    export const startDesktopTaskQueue = async () => {};
+    export const applyDesktopQueueConcurrency = () => {};
+    export const resolveDesktopDownloadDir = () => "";
+    export const sourceAdmission = {};
+    export const galleryDlManager = {};
+    export const toSharedSettings = () => ports().getRuntimeSettings();
+    export const fetchPlaylistInfo = async () => ports().playlist();
+    export const fetchVideoInfo = async () => ports().video();
+    export const fetchVideoInfoWithCommand = async () => ports().videoCommand();
+    export const hydrateDownloadMetadata = () => { throw new Error("Unexpected hydration"); };
+    export const applyAutoVideoDownloadPath = () => { throw new Error("Unexpected path resolution"); };
+    export const projectTaskForRenderer = () => { throw new Error("Unexpected active projection"); };
+    export const projectProgressForRenderer = projectTaskForRenderer;
+    export const appendCappedLog = projectTaskForRenderer;
+    export const buildPendingDownloadItem = projectTaskForRenderer;
+    export const cancelledPartTargets = projectTaskForRenderer;
+    export const deleteCancelledDownloadParts = projectTaskForRenderer;
+    export const shouldSurfaceQueuedDownload = projectTaskForRenderer;
+  `,
   player: `export const getPlayerHost = () => ({
     attach: (...args) => globalThis.__vidbeeTracePorts.player("Player.Attach", ...args),
     detach: () => globalThis.__vidbeeTracePorts.player("Player.Detach")
@@ -150,7 +202,39 @@ export const loadTracingFixture = Effect.fnUntraced(function* (side: "base" | "c
               if (importer === historicalHistory && path === "../../lib/history-manager")
                 return { path: "history", namespace: "native-port" };
               if (importer === historicalDownloads && path === "../../lib/download-facade")
-                return { path: "downloads", namespace: "native-port" };
+                return { path: "historicalDownloadOwner", namespace: "native-port" };
+              if (path === "vidbee-test-historical-download-engine")
+                return { path: historicalEngine, namespace: "tracing-fixture" };
+              if (importer === historicalEngine) {
+                if (
+                  path === "@vidbee/downloader-core-legacy" ||
+                  Str.startsWith("@vidbee/downloader-core-legacy/")(path)
+                )
+                  return { path: "downloadLegacy", namespace: "native-port" };
+                if (
+                  A.contains(
+                    [
+                      "../settings.compatibility",
+                      "../utils/logger",
+                      "./cancelled-download-parts",
+                      "../../compatibility/shared/live-log",
+                      "../../compatibility/shared/utils/pending-download",
+                      "./command-utils",
+                      "./download-metadata",
+                      "./download-queue-events",
+                      "./gallery-dl-manager",
+                      "./path-resolver",
+                      "./projection",
+                      "./social-profile-manager",
+                      "./social-session-manager",
+                      "./task-queue-host",
+                      "./yt-dlp-info",
+                    ],
+                    path
+                  )
+                )
+                  return { path: "downloadHost", namespace: "native-port" };
+              }
               if (importer === historicalPlayer && path === "../../lib/player-host")
                 return { path: "player", namespace: "native-port" };
               if (importer === historicalPlayer && path === "../../lib/app-icon-menu")
@@ -223,9 +307,12 @@ export const loadTracingFixture = Effect.fnUntraced(function* (side: "base" | "c
                                   : contents
                               )
                             )
-                          : instrumentCandidate
-                            ? instrumentTracingSites(path)(contents)
-                            : contents,
+                          : path === historicalEngine && side === "base"
+                            ? `const Date = { now: () => 17 }; const Math = Object.assign(Object.create(globalThis.Math), { random: () => 0.5 });
+${contents}`
+                            : instrumentCandidate
+                              ? instrumentTracingSites(path)(contents)
+                              : contents,
                       loader: Str.endsWith(".json")(path) ? "json" : Str.endsWith(".tsx")(path) ? "tsx" : "ts",
                     }) satisfies import("esbuild").OnLoadResult
                 ),

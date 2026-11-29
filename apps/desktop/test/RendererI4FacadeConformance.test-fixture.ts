@@ -178,7 +178,13 @@ export const writeFacadeRows = ({
   historyRow.totalSize = nextHistory.totalSize;
   active.push(activeRow);
   history.push(historyRow);
+  detail.url = historyRow.url;
+  detail.taskKind = historyRow.taskKind;
   detail.title = historyRow.title;
+  detail.thumbnail = historyRow.thumbnail;
+  detail.playlistId = historyRow.playlistId;
+  detail.playlistIndex = historyRow.playlistIndex;
+  detail.subscriptionId = historyRow.subscriptionId;
   detail.description = historyRow.description;
   detail.cookieSources?.push({ type: "file" });
 };
