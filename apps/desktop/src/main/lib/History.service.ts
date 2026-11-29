@@ -37,9 +37,7 @@ export class History extends Context.Service<
   {
     readonly getHistory: Effect.Effect<ReadonlyArray<DownloadHistoryItem>, MainFailure>;
     readonly getHistoryById: (id: string) => Effect.Effect<DownloadHistoryItem | undefined, MainFailure>;
-    readonly addHistoryItem: (
-      item: Pick<DownloadHistoryItemInput, "id" | "url" | "status">
-    ) => Effect.Effect<void, MainFailure>;
+    readonly addHistoryItem: (item: DownloadHistoryItemInput) => Effect.Effect<void, MainFailure>;
     readonly removeHistoryItem: (id: string) => Effect.Effect<boolean, MainFailure>;
     readonly removeHistoryItems: (ids: ReadonlyArray<string>) => Effect.Effect<number, MainFailure>;
     readonly removeHistoryByPlaylistId: (playlistId: string) => Effect.Effect<number, MainFailure>;

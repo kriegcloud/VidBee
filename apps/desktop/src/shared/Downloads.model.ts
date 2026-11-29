@@ -7,7 +7,7 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Q from "@vidbee/task-queue/Task.model";
 import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
-import { RpcArray, RpcMutableArray, RpcOptional, RpcUndefined } from "../renderer/src/transport/RpcField.model.js";
+import { RpcArray, RpcMutableArray, RpcOptional } from "../renderer/src/transport/RpcField.model.js";
 import { ObservedValue, RpcObserved } from "../renderer/src/transport/RpcObservation.model.js";
 import { LegacyRejectionObservation } from "./LegacyRejection.model.js";
 
@@ -483,6 +483,13 @@ export class DownloadItem extends S.Opaque<DownloadItem, { readonly brand: uniqu
   }).pipe($I.annoteSchema("DownloadItem", { description: "Desktop DownloadItem boundary value." }))
 ) {}
 
+const historyNumber = S.toType(ObservedNumber).pipe(
+  $I.annoteSchema("HistoryNumber", { description: "A history read number, including nonfinite values." })
+);
+const historyJson = S.Tree(S.Union([S.Null, S.String, S.Boolean, historyNumber])).pipe(
+  $I.annoteSchema("HistoryJson", { description: "Values retained from the Automation JSON parser." })
+);
+
 const annotateHistoryItem = $I.annoteSchema("DownloadHistoryItem", {
   description: "Desktop DownloadHistoryItem boundary value.",
 });
@@ -512,7 +519,7 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     sourceMediaKind: ObservedValue.pipe(RpcOptional),
     collectionSummary: ObservedValue.pipe(RpcOptional),
     id: S.String.pipe(S.mutableKey),
-    url: S.Union([S.String, RpcUndefined]).pipe(S.mutableKey),
+    url: S.UndefinedOr(historyJson).pipe(RpcObserved, S.mutableKey),
     title: S.Unknown.pipe(S.mutableKey),
     type: D.DownloadType.pipe(S.mutableKey),
     status: DownloadStatus.pipe(S.mutableKey),
@@ -555,8 +562,8 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     origin: Q.TaskOrigin.pipe(RpcOptional),
     agentConversation: Q.TaskCreationMetadata.fields.agentConversation.pipe(RpcOptional),
     parentId: S.String.pipe(RpcOptional),
-    // History detail retains the kind supplied through Automation, including unknown strings.
-    taskKind: S.String.pipe(RpcOptional),
+    // History keeps the value passed through queue admission and persisted by the producer.
+    taskKind: S.Union([S.String, historyNumber, S.Array(historyJson)]).pipe(RpcObserved, RpcOptional),
     subscriptionId: ObservedValue.pipe(RpcOptional),
     selectedFormat: ObservedValue.pipe(RpcOptional),
     ytDlpCommand: S.String.pipe(RpcOptional),

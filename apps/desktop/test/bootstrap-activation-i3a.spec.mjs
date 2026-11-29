@@ -3426,6 +3426,7 @@ for (const teardown of ['direct', 'main-quit']) {
     const run = async (revision) => {
       const calls = []
       let dispatch
+      const compareRpc = teardown === 'direct' && !revision
       const mcpStop = Promise.withResolvers()
       const apiStopped = Promise.withResolvers()
       const f = await graph(revision, true, (providers) => {
@@ -3434,7 +3435,7 @@ for (const teardown of ['direct', 'main-quit']) {
           ['quit', './lib/app-quit'],
           ['foundationDisposal', './lib/foundation-disposal']
         ]
-        if (!revision) {
+        if (compareRpc) {
           providers.extraEntries.push(
             ['historySupplier', './ipc/legacy/HistorySupplier.entry'],
             ['historyRpc', './ipc/HistoryRpc.layer'],
@@ -3643,66 +3644,197 @@ for (const teardown of ['direct', 'main-quit']) {
         )
         expect(removed).toEqual({ status: 200, body: { ok: true } })
         expect((await f.channels.get('history.getHistoryCount')({ sender: {} })).total).toBe(0)
-        const admission = await request(
-          'POST',
-          '/automation/v1/add',
-          { input: { kind: 'unknown' } },
-          bearer
-        )
-        expect(admission.status).toBe(200)
-        const { id } = admission.body
-        expect(typeof id).toBe('string')
-        expect(await request('POST', '/automation/v1/cancel', { id }, bearer)).toEqual({
-          status: 200,
-          body: { ok: true }
-        })
-        const row = await f.channels.get('history.getHistoryById')({ sender: {} }, id)
-        expect(row.id).toBe(id)
-        const history = {
-          status: row.status,
-          url: row.url,
-          ownsUrl: Object.hasOwn(row, 'url'),
-          taskKind: row.taskKind
+        const inputUrl = 'https://fixture.invalid/movie'
+        const knownKinds = [
+          'video',
+          'audio',
+          'subtitles',
+          'playlist',
+          'instagram-profile-category',
+          'pinterest-gallery',
+          'vsco-gallery',
+          'facebook-gallery',
+          'social-media',
+          'tiktok-photo',
+          'threads-post',
+          'threads-profile',
+          'snapchat-media',
+          'subscription-item',
+          'yt-dlp-forward',
+          'transcription',
+          'conversion',
+          'model-download'
+        ]
+        const cases = [
+          ['absent URL', { kind: 'unknown' }],
+          ['explicit undefined URL', { kind: 'unknown', url: undefined }],
+          ...[null, '', 17, false, [inputUrl], { href: inputUrl }].map((url) => [
+            `URL ${JSON.stringify(url)}`,
+            { kind: 'unknown', url }
+          ]),
+          ['NaN URL serialized by HTTP', { kind: 'unknown', url: Number.NaN }],
+          ['infinite URL', '{"input":{"kind":"unknown","url":1e400}}'],
+          [
+            'retained URL object',
+            '{"input":{"kind":"unknown","url":{"last":1e400,"__proto__":{"own":true},"first":-0}}}'
+          ],
+          ['numeric URL with known kind', { kind: 'video', url: 17 }],
+          [
+            'retained metadata',
+            {
+              kind: 'video',
+              url: inputUrl,
+              title: false,
+              options: { tags: 'ab', startedAt: 0, description: { p: 1 }, sourceMediaKind: 'odd' }
+            }
+          ],
+          ...[
+            '',
+            17,
+            ['video'],
+            ['video', { retained: true }],
+            null,
+            false,
+            { typed: false },
+            undefined
+          ].map((kind) => [`kind ${JSON.stringify(kind)}`, { kind, url: inputUrl }]),
+          ['infinite kind', '{"input":{"kind":1e400,"url":"https://fixture.invalid/movie"}}'],
+          ...knownKinds.map((kind) => [`known kind ${kind}`, { kind, url: inputUrl }]),
+          [
+            'numeric parent',
+            '{"input":{"kind":"video","url":"https://fixture.invalid/movie"},"parentId":17}'
+          ],
+          ['null input', null],
+          ['boolean input', true],
+          ['array input', []]
+        ]
+        const ordered = (value) => {
+          if (Array.isArray(value)) {
+            return ['array', value.map(ordered)]
+          }
+          if (value !== null && typeof value === 'object') {
+            return ['object', Reflect.ownKeys(value).map((key) => [key, ordered(value[key])])]
+          }
+          return ['value', value]
         }
-        expect(history).toStrictEqual({
-          status: 'cancelled',
-          url: undefined,
-          ownsUrl: true,
-          taskKind: 'unknown'
-        })
-        if (!revision) {
-          const { HistoryRpcs } = nativeRequire('../src/shared/History.rpc.ts')
-          const rpc = HistoryRpcs.requests.get('History.GetHistoryById')
-          const codec = RpcSerialization.json.codecFor(rpc.successSchema)
-          const reply = await Effect.runPromise(
-            Effect.scoped(
-              Effect.gen(function* () {
-                const operations = yield* f.operationsOwner.makeOperations({
-                  reserve: () => true,
-                  release() {}
-                })
-                const handlers = yield* f.historyRpc
-                  .makeHistoryRpcHandlers({
-                    operations,
-                    originAccount: 'automation-history',
-                    subscriptions: { bindOptional: () => Effect.succeed(undefined) }
-                  })
-                  .pipe(Effect.provide(f.historySupplier.historySupplierLayer))
-                const completion = yield* handlers['History.GetHistoryById']({ id })
-                const encoded = yield* S.encodeUnknownEffect(codec)(completion)
-                yield* operations.drain
-                return yield* S.decodeUnknownEffect(codec)(JSON.parse(JSON.stringify(encoded)))
-              })
-            )
+        const observeRow = (row, task) => {
+          const { createdAt, enteredStatusAt, input } = task
+          const startedAt = input.options?.startedAt
+          return Reflect.ownKeys(row).map((key) => {
+            const value = row[key]
+            if (key === 'id' && value === task.id) {
+              return [key, '$id']
+            }
+            if (key === 'createdAt' && value === createdAt) {
+              return [key, '$created']
+            }
+            if (key === 'startedAt' && value === startedAt && value > 0) {
+              return [key, '$started']
+            }
+            if (key === 'completedAt' && value === enteredStatusAt) {
+              return [key, '$terminal']
+            }
+            if (key === 'downloadedAt' && value === (startedAt ?? createdAt)) {
+              return [key, '$downloaded']
+            }
+            return [key, ordered(value)]
+          })
+        }
+        const history = []
+        const historyRpcs = compareRpc
+          ? nativeRequire('../src/shared/History.rpc.ts').HistoryRpcs
+          : undefined
+        // Keep the History matrix with the direct fixture. The main-quit
+        // variant continues to exercise the original teardown and restart path.
+        for (const [label, input] of teardown === 'direct' ? cases : []) {
+          const admission =
+            label === 'explicit undefined URL'
+              ? { status: 200, body: await q.add({ input }) }
+              : await request(
+                  'POST',
+                  '/automation/v1/add',
+                  typeof input === 'string' ? input : { input },
+                  bearer
+                )
+          if (admission.status !== 200) {
+            history.push({ label, admission })
+            continue
+          }
+          const { id } = admission.body
+          expect(typeof id).toBe('string')
+          expect(await request('POST', '/automation/v1/cancel', { id }, bearer)).toEqual({
+            status: 200,
+            body: { ok: true }
+          })
+          const task = q.get(id)
+          expect(task.status).toBe('cancelled')
+          const detailRead = f.channels.get('history.getHistoryById')({ sender: {} }, id)
+          expect(typeof detailRead.then).toBe('function')
+          const detail = await detailRead.then(
+            (row) => observeRow(row, task),
+            (error) => ({ error: error.message })
           )
-          expect(reply.exit).toStrictEqual({ _tag: 'Success', value: row })
-          expect(Object.keys(reply.exit.value)).toEqual(Object.keys(row))
-          expect(Object.hasOwn(reply.exit.value, 'url')).toBe(history.ownsUrl)
+          const list = await Promise.resolve()
+            .then(() => f.channels.get('history.getHistory')({ sender: {} }))
+            .then(
+              (rows) => rows.map((row) => observeRow(row, task)),
+              (error) => ({ error: error.message })
+            )
+          let rpc = { detail, list }
+          if (historyRpcs) {
+            rpc = await Effect.runPromise(
+              Effect.scoped(
+                Effect.gen(function* () {
+                  const operations = yield* f.operationsOwner.makeOperations({
+                    reserve: () => true,
+                    release() {}
+                  })
+                  const handlers = yield* f.historyRpc
+                    .makeHistoryRpcHandlers({
+                      operations,
+                      originAccount: 'automation-history',
+                      subscriptions: {
+                        bindOptional: () => Effect.succeed(undefined),
+                        requireFamily: () => Effect.void
+                      }
+                    })
+                    .pipe(Effect.provide(f.historySupplier.historySupplierLayer))
+                  const roundTrip = (tag, payload) =>
+                    Effect.gen(function* () {
+                      const codec = RpcSerialization.json.codecFor(
+                        historyRpcs.requests.get(tag).successSchema
+                      )
+                      const completion = yield* handlers[tag](payload)
+                      const encoded = yield* S.encodeUnknownEffect(codec)(completion)
+                      return (yield* S.decodeUnknownEffect(codec)(
+                        JSON.parse(JSON.stringify(encoded))
+                      )).exit
+                    })
+                  const detailReply = yield* roundTrip('History.GetHistoryById', { id })
+                  const listReply = yield* roundTrip('History.GetHistory', { token: {} })
+                  yield* operations.drain
+                  return {
+                    detail:
+                      detailReply._tag === 'Success'
+                        ? observeRow(detailReply.value, task)
+                        : detailReply,
+                    list:
+                      listReply._tag === 'Success'
+                        ? listReply.value.map((row) => observeRow(row, task))
+                        : listReply
+                  }
+                })
+              )
+            )
+          }
+          history.push({ label, inputOwnUrl: Object.hasOwn(task.input, 'url'), detail, list, rpc })
+          expect(await request('POST', '/automation/v1/removeFromHistory', { id }, bearer)).toEqual(
+            {
+              status: 200,
+              body: { ok: true }
+            }
+          )
         }
-        expect(await request('POST', '/automation/v1/removeFromHistory', { id }, bearer)).toEqual({
-          status: 200,
-          body: { ok: true }
-        })
         if (teardown === 'direct') {
           await f.localApi.stopExtensionApiServer()
         } else {
@@ -3831,9 +3963,14 @@ for (const teardown of ['direct', 'main-quit']) {
         await f.close()
       }
     }
-    const base = await run('f28d553c')
-    expect(await run()).toEqual(base)
-  }, 15_000)
+    const { history: baseHistory, ...base } = await run('f28d553c')
+    const { history, ...candidate } = await run()
+    expect(candidate).toEqual(base)
+    expect(history.map(({ label }) => label)).toEqual(baseHistory.map(({ label }) => label))
+    for (const [index, row] of history.entries()) {
+      expect.soft(row, row.label).toStrictEqual(baseHistory[index])
+    }
+  })
 }
 
 for (const outcome of ['success', 'missing', 'failure', 'cancelled']) {
