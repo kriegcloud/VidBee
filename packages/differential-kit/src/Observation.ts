@@ -1,8 +1,10 @@
+import { Buffer } from "node:buffer";
 import { isDeepStrictEqual, types } from "node:util";
 import * as A from "effect/Array";
 import * as Option from "effect/Option";
 import * as R from "effect/Record";
-import type { DifferenceField, Outcome, Settlement, Snapshot } from "./Differential.model.js";
+import { Comparison, Difference, FailureObservation } from "./Differential.model.js";
+import type { DifferenceField, Outcome, Snapshot } from "./Differential.model.js";
 import type { DifferentialKit } from "./Differential.service.js";
 
 const isError = (value: unknown): value is Error => types.isNativeError(value) || value instanceof Error;
@@ -10,6 +12,9 @@ const isError = (value: unknown): value is Error => types.isNativeError(value) |
 const captureValue = (value: unknown, ancestors: ReadonlyArray<object>): Snapshot => {
   if ((typeof value !== "object" && typeof value !== "function") || value === null) {
     return [typeof value, value];
+  }
+  if (typeof value === "function" || types.isProxy(value)) {
+    throw new TypeError("Project opaque functions or proxies to observable data before recording them");
   }
   const ancestor = ancestors.indexOf(value);
   if (ancestor >= 0) {
@@ -25,11 +30,12 @@ const captureValue = (value: unknown, ancestors: ReadonlyArray<object>): Snapsho
     if (descriptor === undefined) {
       return [];
     }
-    const contents =
-      "value" in descriptor
-        ? captureValue(descriptor.value, next)
-        : ["accessor", Boolean(descriptor.get), Boolean(descriptor.set)];
-    return [[key, contents]];
+    if (!("value" in descriptor)) {
+      throw new TypeError("Project opaque accessor properties to observable data before recording them");
+    }
+    return [
+      [key, descriptor.enumerable, descriptor.configurable, descriptor.writable, captureValue(descriptor.value, next)],
+    ];
   });
   if (error) {
     return ["error", errorClass(value), value.name, value.message, entries];
@@ -39,7 +45,12 @@ const captureValue = (value: unknown, ancestors: ReadonlyArray<object>): Snapsho
   }
   if (types.isArrayBufferView(value)) {
     const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-    return ["bytes", Object.prototype.toString.call(value), Array.from(bytes), entries];
+    return [
+      "bytes",
+      Buffer.isBuffer(value) ? "Buffer" : Object.prototype.toString.call(value),
+      Array.from(bytes),
+      entries,
+    ];
   }
   if (types.isArrayBuffer(value)) {
     return ["array-buffer", Array.from(new Uint8Array(value)), entries];
@@ -63,9 +74,28 @@ const captureValue = (value: unknown, ancestors: ReadonlyArray<object>): Snapsho
   if (A.isArray(value)) {
     return ["array", value.length, entries];
   }
-  return [typeof value, entries];
+  const prototype: unknown = Object.getPrototypeOf(value);
+  if (prototype === null || prototype === Object.prototype) {
+    return ["record", prototype === null ? "null-prototype" : "object-prototype", entries];
+  }
+  throw new TypeError("Project opaque objects to observable data before recording them");
 };
 
+/**
+ * Captures own keys and supported value brands in their observable order.
+ *
+ * **Example** (Compare a sparse array)
+ *
+ * ```ts
+ * import { snapshot } from "@vidbee/differential-kit"
+ * import { strictEqual } from "node:assert"
+ * import { isDeepStrictEqual } from "node:util"
+ * strictEqual(isDeepStrictEqual(snapshot([, "id"]), snapshot([undefined, "id"])), false)
+ * ```
+ *
+ * @category testing
+ * @since 0.0.0
+ */
 export const snapshot = (value: unknown): Snapshot => captureValue(value, []);
 
 const errorClass = (value: Error): string => value.constructor.name;
@@ -76,21 +106,21 @@ export const failure = ({
 }: {
   readonly raw: unknown;
   readonly identities: Readonly<Record<string, unknown>>;
-}): Extract<Settlement, { failure: unknown }>["failure"] => {
+}): FailureObservation => {
   const identity = Option.getOrUndefined(
     A.findFirst(R.toEntries(identities), ([, reference]) => Object.is(raw, reference))
   )?.[0];
   const error = isError(raw);
-  return {
+  return FailureObservation.make({
     raw,
     ...(error ? { className: errorClass(raw), message: raw.message } : {}),
     ...(identity === undefined ? {} : { identity }),
     cause: snapshot(error ? raw.cause : undefined),
     value: snapshot(raw),
-  };
+  });
 };
 
-type Failure = Extract<Settlement, { failure: unknown }>["failure"];
+type Failure = FailureObservation;
 
 const sameIdentity = (base: Failure, head: Failure): boolean =>
   base.identity === undefined && head.identity === undefined
@@ -100,7 +130,7 @@ const sameIdentity = (base: Failure, head: Failure): boolean =>
 const values = (base: Outcome, head: Outcome) => {
   const left = base.settlement;
   const right = head.settlement;
-  const checks: Array<readonly [typeof DifferenceField.Type, unknown, unknown]> = [
+  const checks: Array<readonly [DifferenceField, unknown, unknown]> = [
     ["settlement.kind", left.kind, right.kind],
     ["settlement.turn", left.turn, right.turn],
     ["trace", base.trace, head.trace],
@@ -124,7 +154,7 @@ const values = (base: Outcome, head: Outcome) => {
 export const compare: typeof DifferentialKit.Service.compare = (rows) => {
   const differences = A.flatMap(rows, ({ vector, base, head }) => {
     const changed = A.flatMap(values(base, head), ([field, left, right]) =>
-      isDeepStrictEqual(left, right) ? [] : [{ vector, field, base: left, head: right }]
+      isDeepStrictEqual(left, right) ? [] : [Difference.make({ vector, field, base: left, head: right })]
     );
     if (
       "failure" in base.settlement &&
@@ -133,16 +163,16 @@ export const compare: typeof DifferentialKit.Service.compare = (rows) => {
     ) {
       return [
         ...changed,
-        {
+        Difference.make({
           vector,
-          field: "failure.identity" as const,
+          field: "failure.identity",
           base: base.settlement.failure.raw,
           head: head.settlement.failure.raw,
-        },
+        }),
       ];
     }
     return changed;
   });
   const productionReachable = A.filter(differences, ({ vector }) => vector.tag === "production-reachable").length;
-  return { differences, productionReachable, exoticOnly: differences.length - productionReachable };
+  return Comparison.make({ differences, productionReachable, exoticOnly: differences.length - productionReachable });
 };

@@ -11,6 +11,23 @@ import { compare } from "./Observation.js";
 import { plants } from "./Plants.js";
 import type { PlantRequest } from "./Differential.model.js";
 
+/**
+ * Provides the differential service with filesystem and process support for disposable source plants.
+ *
+ * **Example** (Compose the recorder and historical loader)
+ *
+ * ```ts
+ * import { differentialKitLayer } from "@vidbee/differential-kit"
+ * import { gitModulesLayer } from "@vidbee/differential-kit"
+ * import * as Layer from "effect/Layer"
+ *
+ * const git = gitModulesLayer({ root: "/checkout", scratch: "/checkout/.cache/parity", paths: ["src"] })
+ * const parity = Layer.merge(differentialKitLayer, git)
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
 export const differentialKitLayer = Layer.effect(
   DifferentialKit,
   Effect.gen(function* () {
@@ -22,7 +39,7 @@ export const differentialKitLayer = Layer.effect(
       observe,
       compare,
       plants: Effect.fn("DifferentialKit.plants")(
-        (request: PlantRequest) => plants(request),
+        (request: typeof PlantRequest.Encoded) => plants(request),
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, path),
         Effect.provideService(ChildProcessSpawner.ChildProcessSpawner, spawner)

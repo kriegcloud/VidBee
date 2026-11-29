@@ -1,3 +1,4 @@
+import { $DifferentialKitId } from "@vidbee/identity/packages";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
@@ -10,22 +11,52 @@ import { DifferentialError } from "./Differential.errors.js";
 import { git, workspacePaths } from "./Workspace.js";
 import type { GitWorkspace } from "./Differential.model.js";
 
-const parseListing = (listing: string) =>
-  Effect.forEach(
-    A.filter(Str.split(listing, "\0"), Boolean),
-    (entry) => {
-      const [metadata, file] = Str.split(entry, "\t");
-      const [mode, type, oid] = Str.split(metadata, " ");
-      if (file === undefined || type !== "blob" || oid === undefined || (mode !== "100644" && mode !== "100755")) {
-        return Effect.fail(
-          DifferentialError.make({ operation: "git", detail: `Expected a regular Git blob: ${entry}` })
-        );
+const $I = $DifferentialKitId.create("GitSnapshot");
+
+const GitOid = S.String.check(S.isPattern(/^(?:[a-f0-9]{40}|[a-f0-9]{64})$/)).pipe(
+  $I.annoteSchema("GitOid", { description: "SHA-1 or SHA-256 object ID printed by Git." })
+);
+const GitPath = S.NonEmptyString.pipe($I.annoteSchema("GitPath", { description: "A nonempty path reported by Git." }));
+const ListingHeader = S.TemplateLiteralParser([S.Literals(["100644", "100755"]), " blob ", GitOid]).pipe(
+  $I.annoteSchema("ListingHeader", { description: "Mode and object ID of a regular Git blob." })
+);
+const BlobHeader = S.TemplateLiteralParser([
+  GitOid,
+  " blob ",
+  S.NumberFromString.check(S.isInt(), S.isGreaterThanOrEqualTo(0)),
+]).pipe($I.annoteSchema("BlobHeader", { description: "Blob object ID and the byte count of its payload." }));
+
+export { GitOid, GitPath };
+
+const decodeGitPath = S.decodeEffect(GitPath);
+
+const decodeListingHeader = S.decodeUnknownEffect(ListingHeader);
+const decodeBlobHeader = S.decodeUnknownEffect(BlobHeader);
+
+const parseListing = Effect.fnUntraced(function* (listing: string) {
+  const entries = Str.split(listing, "\0");
+  if (Option.getOrUndefined(A.last(entries)) !== "") {
+    return yield* DifferentialError.make({ operation: "git", detail: "Expected a NUL-terminated Git tree listing" });
+  }
+  return yield* Effect.forEach(
+    A.dropRight(entries, 1),
+    Effect.fnUntraced(function* (entry) {
+      const separator = Str.indexOf("\t")(entry);
+      if (Option.isNone(separator)) {
+        return yield* DifferentialError.make({ operation: "git", detail: "Missing Git tree pathname separator" });
       }
-      // Paths may themselves contain a tab. Git emits them literally in the NUL-delimited listing.
-      return Effect.succeed({ file: Str.slice(metadata.length + 1)(entry), oid });
-    },
+      const [, , oid] = yield* decodeListingHeader(Str.slice(0, separator.value)(entry)).pipe(
+        Effect.mapError((cause) =>
+          DifferentialError.make({ operation: "git", detail: `Expected a regular Git blob: ${entry}`, cause })
+        )
+      );
+      // A pathname may contain additional tabs. Git emits it literally in the NUL-delimited listing.
+      const file = yield* decodeGitPath(Str.slice(separator.value + 1)(entry));
+      return { file, oid };
+    }),
     { concurrency: 1 }
   );
+});
 
 const readBlobs = Effect.fnUntraced(function* (root: string, oids: ReadonlyArray<string>) {
   const blobs = MutableHashMap.empty<string, Uint8Array>();
@@ -33,18 +64,13 @@ const readBlobs = Effect.fnUntraced(function* (root: string, oids: ReadonlyArray
   let offset = 0;
   for (const oid of oids) {
     const headerEnd = contents.indexOf(10, offset);
-    const [actualOid, type, size] = Str.split(contents.toString("ascii", offset, headerEnd), " ");
-    const length = Number(size);
+    if (headerEnd < offset) {
+      return yield* DifferentialError.make({ operation: "git", detail: `Missing Git batch header for ${oid}` });
+    }
+    const [actualOid, , length] = yield* decodeBlobHeader(contents.toString("ascii", offset, headerEnd));
     const start = headerEnd + 1;
     const end = start + length;
-    if (
-      headerEnd < offset ||
-      actualOid !== oid ||
-      type !== "blob" ||
-      !Number.isSafeInteger(length) ||
-      length < 0 ||
-      contents[end] !== 10
-    ) {
+    if (actualOid !== oid || contents[end] !== 10) {
       return yield* DifferentialError.make({ operation: "git", detail: `Invalid Git batch response for ${oid}` });
     }
     MutableHashMap.set(blobs, oid, contents.subarray(start, end));
@@ -56,7 +82,9 @@ const readBlobs = Effect.fnUntraced(function* (root: string, oids: ReadonlyArray
   return blobs;
 });
 
-const PackageName = S.String.check(S.isPattern(/^(?:@[\w.-]+\/)?[\w.-]+$/));
+const PackageName = S.String.check(S.isPattern(/^(?:@[\w.-]+\/)?[\w.-]+$/)).pipe(
+  $I.annoteSchema("PackageName", { description: "Package name eligible for a snapshot workspace link." })
+);
 const decodeManifest = S.decodeEffect(S.Struct({ name: PackageName }).pipe(S.fromJsonString));
 
 export const materialize = Effect.fnUntraced(function* (workspace: GitWorkspace, commit: string, tree: string) {

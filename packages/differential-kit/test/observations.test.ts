@@ -1,17 +1,19 @@
+import { Buffer } from "node:buffer";
 import { expect, it } from "@effect/vitest";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
+import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { DifferentialKit, differentialKitLayer } from "../src/index.js";
-import type { InputVector, Observations } from "../src/index.js";
+import { DifferentialKit, differentialKitLayer, InputVector } from "../src/index.js";
+import type { Observations } from "../src/index.js";
 
 const production = {
   tag: "production-reachable",
   reason: "The persisted request is read without runtime validation.",
 } as const;
 const exotic = { tag: "exotic-only", reason: "Only the fixture installs a custom Promise boundary." } as const;
-const vector = { id: "case", input: undefined, ...production } satisfies InputVector;
+const vector = InputVector.make({ id: "case", input: undefined, ...production });
 
 it.layer(differentialKitLayer)((it) => {
   it.effect(
@@ -117,7 +119,7 @@ it.layer(differentialKitLayer)((it) => {
       });
       const comparison = kit.compare([
         { vector, base, head: omitAndReorder },
-        { vector: { ...vector, ...exotic }, base, head: onlyKeyOrder },
+        { vector: InputVector.make({ ...vector, ...exotic }), base, head: onlyKeyOrder },
       ]);
       expect(A.map(comparison.differences, ({ field, vector: { tag, reason } }) => [field, tag, reason])).toEqual([
         ["trace", production.tag, production.reason],
@@ -129,6 +131,64 @@ it.layer(differentialKitLayer)((it) => {
       const present = yield* kit.observe({ invoke: () => ({ key: undefined }) });
       const omitted = yield* kit.observe({ invoke: () => ({}) });
       expect(kit.compare([{ vector, base: present, head: omitted }]).differences).toMatchObject([{ field: "value" }]);
+    })
+  );
+
+  it.effect(
+    "preserves Date brands, timestamps, and visible property descriptors",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const date = yield* kit.observe({ invoke: () => DateTime.toDateUtc(DateTime.makeUnsafe(0)) });
+      expect(date.settlement).toMatchObject({ kind: "returned", value: ["date", 0, []] });
+      const differentDate = yield* kit.observe({ invoke: () => DateTime.toDateUtc(DateTime.makeUnsafe(1)) });
+      const plain = yield* kit.observe({ invoke: () => ({}) });
+      const noPrototype = yield* kit.observe({ invoke: () => Object.create(null) });
+      const visible = yield* kit.observe({ invoke: () => ({ key: 1 }) });
+      const hidden = yield* kit.observe({
+        invoke: () => Object.defineProperty({ key: 1 }, "key", { enumerable: false }),
+      });
+      for (const [base, head] of [
+        [date, plain],
+        [date, differentDate],
+        [plain, noPrototype],
+        [visible, hidden],
+      ] as const) {
+        expect(kit.compare([{ vector, base, head }]).differences).toMatchObject([{ field: "value" }]);
+      }
+    })
+  );
+
+  it.effect(
+    "distinguishes Buffer from otherwise identical Uint8Array bytes",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const base = yield* kit.observe({ invoke: () => Buffer.from([65]) });
+      const head = yield* kit.observe({ invoke: () => Uint8Array.of(65) });
+      expect(kit.compare([{ vector, base, head }]).differences).toMatchObject([{ field: "value" }]);
+    })
+  );
+
+  it.effect(
+    "requires a projection for custom classes and accessors, including traced values",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      class OpaqueValue {
+        readonly value = 1;
+      }
+      const result = yield* Effect.exit(kit.observe({ invoke: () => new OpaqueValue() }));
+      const traced = yield* Effect.exit(
+        kit.observe({
+          invoke: ({ emit }) =>
+            emit("hidden", {
+              get key() {
+                return 1;
+              },
+            }),
+        })
+      );
+      for (const exit of [result, traced]) {
+        expect(Exit.isFailure(exit) && exit.cause.toString()).toContain("Project opaque");
+      }
     })
   );
 
@@ -230,7 +290,7 @@ it.layer(differentialKitLayer)((it) => {
       expect(native.settlement).toMatchObject({ kind: "resolved", turn: 1 });
       expect(subclass.settlement).toMatchObject({ kind: "resolved", turn: 3 });
       expect(
-        kit.compare([{ vector: { ...vector, ...exotic }, base: subclass, head: native }]).exoticOnly
+        kit.compare([{ vector: InputVector.make({ ...vector, ...exotic }), base: subclass, head: native }]).exoticOnly
       ).toBeGreaterThan(0);
 
       const thenable = ({ emit }: Observations) => ({
@@ -267,13 +327,15 @@ it.layer(differentialKitLayer)((it) => {
         };
         return { promise: Object.defineProperty(promise, "then", { value: ownThen }), ownThen };
       };
-      const own = yield* kit.observe({ invoke: (trace) => boundary(trace).promise });
+      const ownResult = yield* Effect.result(kit.observe({ invoke: (trace) => boundary(trace).promise }));
+      expect(ownResult._tag).toBe("Success");
+      const own = yield* Effect.fromResult(ownResult);
       const direct = yield* kit.observe({ invoke: (trace) => boundary(trace).ownThen() });
       expect(own.trace).toMatchObject([{ name: "resolved", turn: 1 }]);
       expect(direct.settlement).toMatchObject({ kind: "thrown", failure: { raw: rejection } });
-      expect(kit.compare([{ vector: { ...vector, ...exotic }, base: own, head: direct }]).exoticOnly).toBeGreaterThan(
-        0
-      );
+      expect(
+        kit.compare([{ vector: InputVector.make({ ...vector, ...exotic }), base: own, head: direct }]).exoticOnly
+      ).toBeGreaterThan(0);
     })
   );
 

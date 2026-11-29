@@ -2,8 +2,8 @@ import { types } from "node:util";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import { DifferentialError } from "./Differential.errors.js";
+import { Outcome, Settlement, TraceItem } from "./Differential.model.js";
 import { failure, snapshot } from "./Observation.js";
-import type { Outcome, Settlement, TraceItem } from "./Differential.model.js";
 import type { DifferentialKit } from "./Differential.service.js";
 
 const objectLike = (value: unknown): value is object =>
@@ -64,12 +64,12 @@ export const observe: typeof DifferentialKit.Service.observe = ({
     };
     const complete = (settlement: Settlement) => {
       done = true;
-      resume(Effect.succeed({ settlement, trace }));
+      resume(Effect.succeed(Outcome.make({ settlement, trace })));
     };
     const append = (kind: TraceItem["kind"], name: string, args: ReadonlyArray<unknown>) => {
       if (!done && !signal.aborted) {
         try {
-          trace.push({ kind, name, turn, args: A.map(args, snapshot) });
+          trace.push(TraceItem.make({ kind, name, turn, args: A.map(args, snapshot) }));
         } catch (cause) {
           stop(`Could not snapshot ${kind} ${name}`, cause);
         }
@@ -95,8 +95,8 @@ export const observe: typeof DifferentialKit.Service.observe = ({
       try {
         const settlement: Settlement =
           kind === "thrown" || kind === "rejected"
-            ? { kind, turn, failure: failure({ raw, identities }) }
-            : { kind, turn, value: snapshot(raw) };
+            ? Settlement.make({ kind, turn, failure: failure({ raw, identities }) })
+            : Settlement.make({ kind, turn, value: snapshot(raw) });
         append("settlement", kind, []);
         settled = settlement;
         if (afterSettlementTurns === 0) {

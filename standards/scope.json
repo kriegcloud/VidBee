@@ -12938,6 +12938,20 @@
       "executable": true
     },
     {
+      "file": "packages/differential-kit/src/PlantEvidence.model.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/PlantReporter.driver.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
       "file": "packages/differential-kit/src/Plants.ts",
       "package": "@vidbee/differential-kit",
       "classification": "active",
@@ -12957,6 +12971,13 @@
       "classification": "active",
       "reason": "Executable differential test tooling subject to compiler and standards stages.",
       "executable": true
+    },
+    {
+      "file": "packages/differential-kit/test/fixtures/r3-playlist.txt",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Captured historical source consumed as fixture data by the Git parity suite.",
+      "executable": false
     },
     {
       "file": "packages/differential-kit/test/git-parity.test.ts",

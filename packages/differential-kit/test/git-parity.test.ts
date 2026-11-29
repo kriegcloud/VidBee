@@ -6,22 +6,120 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as Predicate from "effect/Predicate";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
-import { DifferentialKit, differentialKitLayer, GitModules, gitModulesLayer } from "../src/index.js";
-import type { InputVector } from "../src/index.js";
+import { DifferentialKit, differentialKitLayer, GitModules, gitModulesLayer, InputVector } from "../src/index.js";
+import { processOutput, git as runGit } from "../src/Workspace.js";
 
-const root = new URL("../../../", import.meta.url).pathname;
+const sourceRoot = new URL("../../../", import.meta.url).pathname;
 const entry = "apps/desktop/src/renderer/src/lib/transcript-playlist.ts";
-const scratch = new URL("../../../.cache/differential-kit-tests/", import.meta.url).pathname;
-const paths = [
-  entry,
-  "apps/desktop/src/renderer/src/lib/TranscriptPlaylist.model.ts",
-  "packages/schema/package.json",
-  "packages/schema/src",
-] as const;
+const project = new URL("../../../.cache/differential-kit-tests/", import.meta.url).pathname;
+const fixtureEntry = "graph.cjs";
+const workspaceManifest = "packages/feature/package.json";
+const workspaceIndex = "packages/feature/index.js";
+const graph = `const feature = require("@fixture/feature");
+let local;
+try { local = require("./candidate.cjs"); } catch { local = "base fallback"; }
+module.exports = { feature, local };`;
+const optionalEntry = "optional.cjs";
+const optionalGraph = `try { module.exports = require("review-feature"); }
+catch { module.exports = "base fallback"; }`;
+const httpEntry = "apps/desktop/src/main/lib/agent-cloud-budget.ts";
+const httpBudget = "apps/desktop/src/main/lib/agent-budget.ts";
+const httpEncoder = "apps/desktop/src/compatibility/shared/agent-errors.ts";
+const graphPaths = [fixtureEntry, workspaceManifest, workspaceIndex] as const;
+const httpPaths = [httpEntry, httpBudget, httpEncoder] as const;
+
+const makeHistory = Effect.fnUntraced(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  yield* fs.makeDirectory(project, { recursive: true });
+  const scratch = yield* fs.makeTempDirectoryScoped({ directory: project, prefix: "history-" });
+  const root = path.join(scratch, "repo");
+  yield* fs.makeDirectory(root);
+  const write = Effect.fnUntraced(function* (file: string, text: string) {
+    const target = path.join(root, file);
+    yield* fs.makeDirectory(path.dirname(target), { recursive: true });
+    yield* fs.writeFileString(target, text);
+  });
+  yield* runGit(root, ["init", "-q", "--initial-branch=fixture"]);
+  const original = yield* fs.readFileString(new URL("./fixtures/r3-playlist.txt", import.meta.url).pathname);
+  const candidate = yield* fs.readFileString(path.join(sourceRoot, entry));
+  const httpSource = yield* fs.readFileString(path.join(sourceRoot, httpEntry));
+  const budgetSource = yield* fs.readFileString(path.join(sourceRoot, httpBudget));
+  const files = [
+    [entry, original],
+    [fixtureEntry, graph],
+    [optionalEntry, optionalGraph],
+    [workspaceManifest, '{"name":"@fixture/feature","main":"index.js"}'],
+    [workspaceIndex, 'module.exports = "historical workspace";'],
+    [httpEntry, httpSource],
+    [httpBudget, budgetSource],
+    [httpEncoder, "export const encodeAgentError = (value: { message: string }) => value.message;"],
+  ] as const;
+  const committer = "committer Fixture <fixture@example.invalid> 1000000000 +0000";
+  const importHistory = A.join(
+    [
+      "commit refs/heads/fixture",
+      "mark :1",
+      committer,
+      "data 4\nbase",
+      ...A.map(
+        files,
+        ([file, text]) => `M 100644 inline ${file}
+data ${new TextEncoder().encode(text).length}
+${text}`
+      ),
+      "",
+      "commit refs/heads/fixture",
+      committer,
+      "data 4\nhead",
+      "from :1",
+      "",
+      "get-mark :1",
+      "done",
+      "",
+    ],
+    "\n"
+  );
+  const imported = yield* runGit(root, ["fast-import", "--quiet"], importHistory);
+  const base = Str.trim(imported.toString());
+  yield* Effect.forEach(files, ([file, text]) => write(file, file === entry ? candidate : text), { concurrency: 4 });
+  yield* write(workspaceIndex, 'module.exports = "candidate workspace";');
+  yield* write("candidate.cjs", 'module.exports = "candidate only";');
+  yield* fs.makeDirectory(path.join(root, "node_modules/@fixture"), { recursive: true });
+  yield* fs.symlink(path.join(root, "packages/feature"), path.join(root, "node_modules/@fixture/feature"));
+  return { root, scratch, base, second: "HEAD", write, httpSource };
+});
+
+class History extends Context.Service<History, Effect.Success<ReturnType<typeof makeHistory>>>()(
+  "@vidbee/differential-kit/test/git-parity.test/History"
+) {}
+
+const testLayer = Layer.mergeAll(
+  differentialKitLayer,
+  NodeServices.layer,
+  Layer.effect(History, makeHistory()).pipe(Layer.provide(NodeServices.layer))
+);
+
+const withGit = Effect.fnUntraced(function* (
+  history: Effect.Success<ReturnType<typeof makeHistory>>,
+  selected: readonly [string, ...ReadonlyArray<string>],
+  options?: import("../src/index.js").GitModuleOptions
+) {
+  const context = yield* Layer.build(
+    gitModulesLayer({
+      root: history.root,
+      scratch: history.scratch,
+      paths: selected,
+      ...(options === undefined ? {} : { options }),
+    })
+  );
+  return Context.get(context, GitModules);
+});
 
 const parserExport = (module: unknown) => {
   if (!Predicate.hasProperty(module, "parsePlaybackPlaylist") || typeof module.parsePlaybackPlaylist !== "function") {
@@ -44,26 +142,27 @@ const playlistInputs = [
 
 const encodeRows = S.encodeEffect(S.Json.pipe(S.fromJsonString));
 
-it.layer(Layer.merge(differentialKitLayer, gitModulesLayer({ root, scratch, paths })))((it) => {
+it.layer(testLayer)((it) => {
   it.effect(
     "matches the R3 base parser on its four persisted playlist rows and kills the drop-invalid-tail plant",
     Effect.fnUntraced(function* () {
       const kit = yield* DifferentialKit;
-      const git = yield* GitModules;
-      const { base, head, commit } = yield* git.loadPair({ revision: "f28d553c", entry });
-      expect(commit).toMatch(/^f28d553c/);
+      const history = yield* History;
+      const git = yield* withGit(history, [entry]);
+      const { base, head, commit } = yield* git.loadPair({ revision: history.base, entry });
+      expect(commit).toBe(history.base);
       const baseline = parser(base);
       const candidate = parser(head);
       const rows = yield* Effect.forEach(
         playlistInputs,
         Effect.fnUntraced(function* (cells, index) {
           const raw = yield* encodeRows(cells);
-          const vector = {
+          const vector = InputVector.make({
             id: `persisted-${index}`,
             input: raw,
             tag: "production-reachable",
             reason: "The desktop parses this persisted JSON directly.",
-          } satisfies InputVector;
+          });
           const left = yield* kit.observe({ invoke: () => baseline(raw) });
           const right = yield* kit.observe({ invoke: () => candidate(raw) });
           return { vector, base: left, head: right };
@@ -80,8 +179,9 @@ it.layer(Layer.merge(differentialKitLayer, gitModulesLayer({ root, scratch, path
   it.effect(
     "evaluates a fresh module instance on both sides and for every pair",
     Effect.fnUntraced(function* () {
-      const git = yield* GitModules;
-      const first = yield* git.loadPair({ revision: "7826f34a", entry });
+      const history = yield* History;
+      const git = yield* withGit(history, [entry]);
+      const first = yield* git.loadPair({ revision: history.second, entry });
       const second = yield* git.loadPair({ revision: first.commit, entry });
       expect(first.base).not.toBe(first.head);
       expect(parserExport(first.base)).not.toBe(parserExport(first.head));
@@ -92,74 +192,140 @@ it.layer(Layer.merge(differentialKitLayer, gitModulesLayer({ root, scratch, path
   );
 });
 
-it.layer(NodeServices.layer)((it) => {
+it.layer(testLayer)((it) => {
   it.effect(
     "materializes each resolved commit once and releases its disk snapshots on scope close",
     Effect.fnUntraced(function* () {
       const fs = yield* FileSystem.FileSystem;
       const path = yield* Path.Path;
-      yield* fs.makeDirectory(scratch, { recursive: true });
-      const cache = yield* fs.makeTempDirectoryScoped({ directory: scratch, prefix: "cache-test-" });
-      const exercise = Effect.gen(function* () {
-        const context = yield* Layer.build(gitModulesLayer({ root, scratch: cache, paths }));
-        const git = Context.get(context, GitModules);
-        const first = yield* git.loadPair({ revision: "f28d553c", entry });
+      const history = yield* History;
+      const snapshots = Effect.fnUntraced(function* () {
+        const git = yield* withGit(history, [entry]);
+        const first = yield* git.loadPair({ revision: history.base, entry });
         yield* git.loadPair({ revision: first.commit, entry });
-        const second = yield* git.loadPair({ revision: "7826f34a", entry });
-        const [scope] = yield* fs.readDirectory(cache);
+        const second = yield* git.loadPair({ revision: history.second, entry });
+        const dirs = yield* fs.readDirectory(history.scratch);
+        const scope = Option.getOrUndefined(A.findFirst(dirs, Str.startsWith("git-")));
         expect(scope).toBeDefined();
         if (scope === undefined) return;
-        const snapshots = yield* fs.readDirectory(path.join(cache, scope));
-        expect(snapshots).toHaveLength(2);
-        expect(A.some(snapshots, Str.startsWith(first.commit))).toBe(true);
-        expect(A.some(snapshots, Str.startsWith(second.commit))).toBe(true);
+        const cached = yield* fs.readDirectory(path.join(history.scratch, scope));
+        expect(cached).toHaveLength(2);
+        expect(A.some(cached, Str.startsWith(first.commit))).toBe(true);
+        expect(A.some(cached, Str.startsWith(second.commit))).toBe(true);
       });
-      yield* Effect.scoped(exercise);
-      const remaining = yield* fs.readDirectory(cache);
-      expect(remaining).toEqual([]);
+      yield* Effect.scoped(snapshots());
+      const remaining = yield* fs.readDirectory(history.scratch);
+      expect(remaining).toEqual(["repo"]);
     })
   );
-});
 
-it.layer(gitModulesLayer({ root, scratch, paths: [entry, paths[1]] }))((it) => {
+  it.effect(
+    "preserves independent historical workspace and optional relative-file exports",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(history, graphPaths);
+      const pair = yield* git.loadPair({ revision: history.base, entry: fixtureEntry });
+      expect(pair.base).toEqual({ feature: "historical workspace", local: "base fallback" });
+      expect(pair.head).toEqual({ feature: "candidate workspace", local: "candidate only" });
+    })
+  );
+
   it.effect(
     "rejects a historical graph that would otherwise resolve a workspace package from head",
     Effect.fnUntraced(function* () {
-      const git = yield* GitModules;
-      const exit = yield* Effect.exit(git.loadPair({ revision: "7826f34a", entry }));
+      const history = yield* History;
+      const git = yield* withGit(history, [fixtureEntry]);
+      const exit = yield* Effect.exit(git.loadPair({ revision: history.base, entry: fixtureEntry }));
       expect(Exit.isFailure(exit)).toBe(true);
       expect(Exit.isFailure(exit) && exit.cause.toString()).toContain("Git graph has an undeclared source path");
     })
   );
-});
 
-it.layer(
-  gitModulesLayer({
-    root,
-    scratch,
-    paths: [entry],
-    options: {
-      plugins: [
-        {
-          name: "dynamic-workspace-plant",
-          setup: (build) => {
-            build.onLoad({ filter: /transcript-playlist\.ts$/ }, () => ({
-              contents: 'const id = ["@vidbee/schema", "LiteralKit"].join("/"); module.exports = require(id);',
-              loader: "js",
-            }));
-          },
-        },
-      ],
-    },
-  })
-)((it) => {
+  it.effect(
+    "refuses a historical optional dependency found only in the candidate installation",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(history, [optionalEntry]);
+      const nativeCommand = ["node", "-p", 'require("./optional.cjs")'];
+      const beforeInstall = yield* processOutput(history.root, nativeCommand);
+      expect([beforeInstall.exit, Str.trim(beforeInstall.stdout.toString())]).toEqual([0, "base fallback"]);
+      const unverified = yield* Effect.exit(git.loadPair({ revision: history.base, entry: optionalEntry }));
+      yield* history.write("node_modules/review-feature/index.js", 'module.exports = "candidate installation";');
+      const afterInstall = yield* processOutput(history.root, nativeCommand);
+      expect([afterInstall.exit, Str.trim(afterInstall.stdout.toString())]).toEqual([0, "candidate installation"]);
+      const candidateOnly = yield* Effect.exit(git.loadPair({ revision: history.base, entry: optionalEntry }));
+      for (const result of [candidateOnly, unverified]) {
+        expect(Exit.isFailure(result) && result.cause.toString()).toContain(
+          "Historical installed dependency is unverified"
+        );
+      }
+    })
+  );
+
   it.effect(
     "rejects a runtime workspace require that bypasses the historical bundle",
     Effect.fnUntraced(function* () {
-      const git = yield* GitModules;
-      const exit = yield* Effect.exit(git.loadPair({ revision: "f28d553c", entry }));
+      const history = yield* History;
+      const git = yield* withGit(history, [fixtureEntry], {
+        plugins: [
+          {
+            name: "dynamic-workspace-plant",
+            setup: (build) => {
+              build.onLoad({ filter: /graph\.cjs$/ }, () => ({
+                contents: 'const id = ["@fixture", "feature"].join("/"); module.exports = require(id);',
+                loader: "js",
+              }));
+            },
+          },
+        ],
+      });
+      const exit = yield* Effect.exit(git.loadPair({ revision: history.base, entry: fixtureEntry }));
       expect(Exit.isFailure(exit)).toBe(true);
       expect(Exit.isFailure(exit) && exit.cause.toString()).toContain("Dynamic workspace require must be bundled");
+    })
+  );
+
+  it.effect(
+    "requires explicit Response observations and detects the real SDK overflow status plant",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const history = yield* History;
+      const git = yield* withGit(history, httpPaths);
+      const baseline = yield* git.loadPair({ revision: history.base, entry: httpEntry });
+      yield* history.write(httpEntry, Str.replace("status: 400", "status: 200")(history.httpSource));
+      const planted = yield* git.loadPair({ revision: history.base, entry: httpEntry });
+      const producer = (mod: unknown): Response => {
+        if (!Predicate.hasProperty(mod, "sdkOverflowResponse") || typeof mod.sdkOverflowResponse !== "function") {
+          throw new Error("Missing SDK overflow producer");
+        }
+        const response: unknown = mod.sdkOverflowResponse();
+        if (!(response instanceof Response)) throw new Error("Missing SDK overflow response");
+        return response;
+      };
+      const opaque = yield* Effect.exit(kit.observe({ invoke: () => producer(baseline.base) }));
+      expect(Exit.isFailure(opaque) && opaque.cause.toString()).toContain("Project opaque");
+      const observeResponse = (mod: unknown) =>
+        kit.observe({
+          invoke: () => {
+            const response = producer(mod);
+            return response
+              .text()
+              .then((body) => ({ status: response.status, ok: response.ok, headers: [...response.headers], body }));
+          },
+        });
+      const base = yield* observeResponse(baseline.base);
+      const normal = yield* observeResponse(baseline.head);
+      const head = yield* observeResponse(planted.head);
+      const vector = InputVector.make({
+        id: "SDK overflow",
+        input: null,
+        tag: "production-reachable",
+        reason: "Cloud chat invokes the overflow producer.",
+      });
+      expect(producer(baseline.base).status).toBe(400);
+      expect(producer(planted.head).status).toBe(200);
+      expect(kit.compare([{ vector, base, head: normal }]).productionReachable).toBe(0);
+      expect(kit.compare([{ vector, base, head }]).differences).toMatchObject([{ field: "value" }]);
     })
   );
 });

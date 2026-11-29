@@ -90,6 +90,21 @@ export const $CliLegacyId = packageRoot("@vidbee/cli-legacy");
  */
 export const $DbId = packageRoot("@vidbee/db");
 /**
+ * Provides the package identity for differential-kit services and schemas.
+ *
+ * **Example** (Compose the differential service key)
+ *
+ * ```ts
+ * import { $DifferentialKitId } from "@vidbee/identity/packages"
+ * import { strictEqual } from "node:assert"
+ * strictEqual($DifferentialKitId.create("Differential.service")`DifferentialKit`, "@vidbee/differential-kit/Differential.service/DifferentialKit")
+ * ```
+ *
+ * @category identifiers
+ * @since 0.0.0
+ */
+export const $DifferentialKitId = packageRoot("@vidbee/differential-kit");
+/**
  * Registered identity root for the exact @vidbee/downloader-core workspace manifest.
  *
  * **When to use**

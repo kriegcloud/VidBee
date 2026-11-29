@@ -1,8 +1,7 @@
 import * as A from "effect/Array";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
-import { InputDeclaration, ReachabilityEvidence } from "./Differential.model.js";
-import type { CandidateInput, InputVector } from "./Differential.model.js";
+import { CandidateInput, InputDeclaration, InputVector, ReachabilityEvidence } from "./Differential.model.js";
 import type { DifferentialKit } from "./Differential.service.js";
 
 const isDeclaration = S.is(InputDeclaration);
@@ -40,9 +39,9 @@ export const matrix: typeof DifferentialKit.Service.matrix = (declaration) => {
     throw new Error("Invalid matrix declaration");
   }
   const { kind, path = [], valid, boundaryLengths = [], classify } = declaration;
-  const candidates: Array<CandidateInput> = [{ id: "valid", input: valid }];
+  const candidates = [CandidateInput.make({ id: "valid", input: valid })];
   const add = (id: string, value: unknown, omit = false) => {
-    candidates.push({ id, input: replaceAt(valid, path, value, omit) });
+    candidates.push(CandidateInput.make({ id, input: replaceAt(valid, path, value, omit) }));
   };
   add("null", null);
   add("explicit-undefined", undefined);
@@ -79,6 +78,6 @@ export const matrix: typeof DifferentialKit.Service.matrix = (declaration) => {
     if (!isEvidence(evidence)) {
       throw new Error(`Missing reachability evidence for ${id}`);
     }
-    return { id, input, ...evidence };
+    return InputVector.make({ id, input, ...evidence });
   });
 };

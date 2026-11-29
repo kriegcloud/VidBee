@@ -11,17 +11,32 @@ import * as S from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Str from "effect/String";
 import { DifferentialError } from "./Differential.errors.js";
-import { GitWorkspace, ModuleRequest } from "./Differential.model.js";
+import { GitWorkspace, ModulePair, ModuleRequest } from "./Differential.model.js";
 import { loadBundle } from "./GitModules.driver.js";
 import { GitModules } from "./GitModules.service.js";
-import { materialize } from "./GitSnapshot.js";
+import { GitOid, GitPath, materialize } from "./GitSnapshot.js";
 import { git, workspacePaths } from "./Workspace.js";
 import type { GitModuleOptions } from "./GitModules.driver.js";
 
+const decodeGitOid = S.decodeEffect(GitOid);
+const decodeGitPath = S.decodeEffect(GitPath);
 const decodeRequest = S.decodeEffect(ModuleRequest);
 const decodeWorkspace = S.decodeEffect(GitWorkspace);
 
-export const gitModulesLayer = (input: GitWorkspace & { readonly options?: GitModuleOptions }) =>
+/**
+ * Owns a scoped cache of historical Git snapshots for a workspace.
+ *
+ * **Example** (Limit materialization to a parser graph)
+ *
+ * ```ts
+ * import { gitModulesLayer } from "@vidbee/differential-kit"
+ * const layer = gitModulesLayer({ root: "/checkout", scratch: "/checkout/.cache/parity", paths: ["src/parser.ts"] })
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+export const gitModulesLayer = (input: typeof GitWorkspace.Encoded & { readonly options?: GitModuleOptions }) =>
   Layer.effect(
     GitModules,
     Effect.gen(function* () {
@@ -31,7 +46,7 @@ export const gitModulesLayer = (input: GitWorkspace & { readonly options?: GitMo
       const workspace = yield* decodeWorkspace(input);
       const root = yield* fs.realPath(workspace.root);
       const reportedRoot = yield* git(root, ["rev-parse", "--show-toplevel"]);
-      if (root !== Str.trim(reportedRoot.toString())) {
+      if (root !== (yield* decodeGitPath(Str.slice(0, -1)(reportedRoot.toString())))) {
         return yield* DifferentialError.make({ operation: "git", detail: "Expected the Git worktree root" });
       }
       const validatePath = workspacePaths(path);
@@ -55,7 +70,7 @@ export const gitModulesLayer = (input: GitWorkspace & { readonly options?: GitMo
         return yield* Effect.acquireUseRelease(
           fs.makeTempDirectory({ directory, prefix: `${commit}-` }),
           Effect.fnUntraced(function* (snapshot) {
-            yield* materialize({ ...workspace, root }, commit, snapshot);
+            yield* materialize(GitWorkspace.make({ ...workspace, root }), commit, snapshot);
             MutableHashMap.set(trees, commit, snapshot);
             return snapshot;
           }),
@@ -67,7 +82,7 @@ export const gitModulesLayer = (input: GitWorkspace & { readonly options?: GitMo
       }, lock.withPermit);
 
       const loadPair = Effect.fnUntraced(
-        function* (inputRequest: ModuleRequest) {
+        function* (inputRequest: typeof ModuleRequest.Encoded) {
           const request = yield* decodeRequest(inputRequest);
           const revision = yield* git(root, [
             "rev-parse",
@@ -75,7 +90,7 @@ export const gitModulesLayer = (input: GitWorkspace & { readonly options?: GitMo
             "--end-of-options",
             `${request.revision}^{commit}`,
           ]);
-          const commit = Str.trim(revision.toString());
+          const commit = yield* decodeGitOid(Str.trim(revision.toString()));
           const tree = yield* treeAt(commit);
           const base = yield* loadBundle({ path, root, tree, entry: request.entry, options });
           const head = yield* loadBundle({
@@ -85,7 +100,7 @@ export const gitModulesLayer = (input: GitWorkspace & { readonly options?: GitMo
             entry: request.headEntry ?? request.entry,
             options,
           });
-          return { commit, base, head };
+          return ModulePair.make({ commit, base, head });
         },
         Effect.provideService(FileSystem.FileSystem, fs),
         Effect.provideService(Path.Path, path),

@@ -7,9 +7,21 @@ import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { DifferentialError } from "./Differential.errors.js";
-import { PlantRequest } from "./Differential.model.js";
+import { PlantRequest, PlantResult } from "./Differential.model.js";
+import { PlantEvidence, plantEvidencePrefix } from "./PlantEvidence.model.js";
 import { processOutput, workspacePaths } from "./Workspace.js";
-import type { Plant, PlantResult } from "./Differential.model.js";
+import type { Plant } from "./Differential.model.js";
+
+const decodeEvidence = S.decodeUnknownOption(PlantEvidence);
+const reporter = new URL("./PlantReporter.driver.ts", import.meta.url);
+
+const evidenceFrom = (stdout: string) => {
+  const lines = A.filter(Str.split(stdout, "\n"), Str.startsWith(plantEvidencePrefix));
+  if (lines.length !== 1) {
+    return Option.none();
+  }
+  return Option.flatMap(A.head(lines), (line) => decodeEvidence(Str.slice(plantEvidencePrefix.length)(line)));
+};
 
 const decodeRequest = S.decodeEffect(PlantRequest);
 const quote = S.encodeEffect(S.String.pipe(S.fromJsonString));
@@ -59,7 +71,7 @@ const makeCopy = Effect.fnUntraced(function* (request: PlantRequest) {
   return directory;
 });
 
-const runPlant = Effect.fnUntraced(function* (request: PlantRequest, plant: Plant) {
+const runPlant = Effect.fnUntraced(function* (request: PlantRequest, plant: Plant, command: ReadonlyArray<string>) {
   const fs = yield* FileSystem.FileSystem;
   const path = yield* Path.Path;
   const cwd = yield* makeCopy(request);
@@ -76,11 +88,11 @@ const runPlant = Effect.fnUntraced(function* (request: PlantRequest, plant: Plan
     Str.slice(0, offset.value)(original) + plant.after + Str.slice(offset.value + plant.before.length)(original);
   yield* fs.writeFileString(file, next);
   // Closing this scope discards the entire copy, including files changed by the suite.
-  return yield* processOutput(cwd, request.command);
+  return yield* processOutput(cwd, command);
 }, Effect.scoped);
 
 export const plants = Effect.fnUntraced(
-  function* (input: PlantRequest) {
+  function* (input: typeof PlantRequest.Encoded) {
     const request = yield* decodeRequest(input);
     const fs = yield* FileSystem.FileSystem;
     const path = yield* Path.Path;
@@ -89,10 +101,12 @@ export const plants = Effect.fnUntraced(
 
     const record = (lines: ReadonlyArray<string>) =>
       fs.writeFileString(request.log, `${A.join(lines, "\n")}\n\n`, { flag: "a" });
-    const command = yield* quoteCommand(request.command);
+    const reporterPath = yield* path.fromFileUrl(reporter);
+    const suiteCommand = A.appendAll(request.command, ["--reporter=default", `--reporter=${reporterPath}`]);
+    const command = yield* quoteCommand(suiteCommand);
     const control = Effect.fnUntraced(function* (name: string) {
       const cwd = yield* makeCopy(request);
-      const result = yield* processOutput(cwd, request.command);
+      const result = yield* processOutput(cwd, suiteCommand);
       yield* record([
         `## ${name}`,
         `command: ${command}`,
@@ -100,7 +114,8 @@ export const plants = Effect.fnUntraced(
         result.stdout.toString(),
         result.stderr,
       ]);
-      if (result.exit !== 0) {
+      const evidence = Option.getOrUndefined(evidenceFrom(result.stdout.toString()));
+      if (result.exit !== 0 || evidence?.cleanRun !== true || evidence.failures.length !== 0) {
         return yield* DifferentialError.make({ operation: "plant", detail: `${name} exited ${result.exit}` });
       }
       return result.exit;
@@ -112,10 +127,10 @@ export const plants = Effect.fnUntraced(
       const before = yield* quote(plant.before);
       const after = yield* quote(plant.after);
       const edit = `edit: ${plant.file}: ${before} → ${after}`;
-      const attempt = yield* Effect.result(runPlant(request, plant));
+      const attempt = yield* Effect.result(runPlant(request, plant, suiteCommand));
       const restored = yield* control(`Restored control for ${plant.id}`);
       if (Result.isFailure(attempt)) {
-        results.push({ id: plant.id, status: "inconclusive", exit: null });
+        results.push(PlantResult.make({ id: plant.id, status: "inconclusive", exit: null }));
         yield* record([
           `## ${plant.id}`,
           edit,
@@ -130,20 +145,24 @@ export const plants = Effect.fnUntraced(
         continue;
       }
       const result = attempt.success;
-      const match = A.findFirst(
-        Str.split(`${result.stdout.toString()}\n${result.stderr}`, "\n"),
-        Str.includes(plant.failure)
-      );
-      const status =
-        result.exit === 0 ? "survived" : result.exit === 1 && Option.isSome(match) ? "killed" : "inconclusive";
-      results.push({ id: plant.id, status, exit: result.exit });
+      const evidence = Option.getOrUndefined(evidenceFrom(result.stdout.toString()));
+      const failed = evidence?.failures[0];
+      const killed =
+        result.exit === 1 &&
+        evidence?.cleanRun === true &&
+        evidence.failures.length === 1 &&
+        failed?.assertion === true &&
+        failed.name === plant.failure;
+      const survived = result.exit === 0 && evidence?.cleanRun === true && evidence.failures.length === 0;
+      const status = killed ? "killed" : survived ? "survived" : "inconclusive";
+      results.push(PlantResult.make({ id: plant.id, status, exit: result.exit }));
       yield* record([
         `## ${plant.id}`,
         edit,
         `command: ${command}`,
         `unplanted_exit: ${baseline}`,
         `planted_exit: ${result.exit}`,
-        `killed_by: ${status === "killed" ? Option.getOrUndefined(match) : "—"}`,
+        `killed_by: ${killed ? failed.name : "—"}`,
         `restored_exit: ${restored}`,
         `result: ${status}`,
         result.stdout.toString(),
