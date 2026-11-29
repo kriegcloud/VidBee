@@ -654,7 +654,8 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
         // Capability clients can be constructed and invoked under different schedulers.
         // Return them only once their existing Protocol has published the logical owner.
         const ready = policy === "LegacyCapability" ? Deferred.makeUnsafe<void>() : undefined;
-        return RpcClient.make(group, options).pipe(
+        const clientOptions = policy === "LegacyCapability" ? { ...options, disableTracing: true } : options;
+        return RpcClient.make(group, clientOptions).pipe(
           Effect.provideService(RendererTraceSelection, policy),
           Effect.provideService(RpcClient.Protocol, {
             ...protocol,

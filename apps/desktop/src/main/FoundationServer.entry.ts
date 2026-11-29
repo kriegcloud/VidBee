@@ -60,7 +60,9 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
     Effect.gen(function* () {
       const server = yield* makeServerProtocol({
         tracePolicy: (tag) =>
-          options.capabilities === undefined || FoundationRpcs.requests.has(tag) ? "Foundation" : "LegacyCapability",
+          options.capabilities !== undefined && expandedRpcs.requests.has(tag) && !FoundationRpcs.requests.has(tag)
+            ? "LegacyCapability"
+            : "Foundation",
         isStream: (tag) => {
           if (options.capabilities !== undefined) {
             const declared = expandedRpcs.requests.get(tag);
