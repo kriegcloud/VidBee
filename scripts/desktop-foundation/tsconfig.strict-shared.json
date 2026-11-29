@@ -108,6 +108,10 @@
     "../../apps/desktop/src/shared/History.rpc.ts",
     "../../apps/desktop/src/shared/Player.rpc.ts",
     "../../apps/desktop/src/shared/ShareCapture.rpc.ts",
-    "../../apps/desktop/src/shared/Thumbnail.rpc.ts"
+    "../../apps/desktop/src/shared/Thumbnail.rpc.ts",
+    "../../apps/desktop/src/shared/Transcript.errors.ts",
+    "../../apps/desktop/src/shared/Transcript.model.ts",
+    "../../apps/desktop/src/shared/Transcript.rpc.ts",
+    "../../apps/desktop/src/shared/TranscriptComposition.model.ts"
   ]
 }

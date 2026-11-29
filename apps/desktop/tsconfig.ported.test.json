@@ -363,7 +363,15 @@
     "src/main/ipc/PlayerRpc.layer.ts",
     "src/main/ipc/ShareCaptureRpc.layer.ts",
     "src/main/ipc/CapabilityRpc.layer.ts",
-    "src/main/lib/CommandUtils.layer.ts"
+    "src/main/lib/CommandUtils.layer.ts",
+    "src/shared/Transcript.errors.ts",
+    "src/shared/Transcript.model.ts",
+    "src/shared/Transcript.rpc.ts",
+    "src/shared/TranscriptComposition.model.ts",
+    "src/main/lib/DesktopTranscript.errors.ts",
+    "src/main/lib/DesktopTranscript.service.ts",
+    "src/main/lib/DesktopTranscript.layer.ts",
+    "test/transcription/Transcript.model.test.ts"
   ],
   "include": [],
   "compilerOptions": {

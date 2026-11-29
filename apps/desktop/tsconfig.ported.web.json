@@ -155,7 +155,11 @@
     "src/renderer/src/store/transcript-map.atom.ts",
     "src/renderer/src/store/transcript-playback-cues.ts",
     "src/renderer/src/store/transcript-playback.ts",
-    "src/renderer/src/store/transcript-playlist.ts"
+    "src/renderer/src/store/transcript-playlist.ts",
+    "src/shared/Transcript.errors.ts",
+    "src/shared/Transcript.model.ts",
+    "src/shared/Transcript.rpc.ts",
+    "src/shared/TranscriptComposition.model.ts"
   ],
   "include": [],
   "compilerOptions": {
