@@ -34,13 +34,23 @@ export const layer = Layer.effect(DesktopTranscript)(
     const cloud = yield* DesktopCloudTranscription;
     const video = yield* VideoSubtitleExport;
     const queue = yield* DesktopQueueHost;
-    const start = queue.start.pipe(Effect.mapError(originalFailure));
+    const start = queue.start.pipe(
+      Effect.mapError(({ original, operation, legacyMessage }) =>
+        originalFailure({
+          original,
+          operation,
+          legacyMessage:
+            P.hasProperty(original, "message") && P.isString(original.message) ? original.message : legacyMessage,
+        })
+      )
+    );
     const afterStart = <A, E>(operation: () => Effect.Effect<A, E>) => Effect.flatMap(start, operation);
 
     return {
       "Transcript.GetCloudModels": () => cloud.loadCloudTranscriptionModels,
-      "Transcript.GetForDownload": Effect.fnUntraced(function* ({ downloadId }) {
+      "Transcript.GetForDownload": Effect.fnUntraced(function* (input) {
         yield* start;
+        const { downloadId } = input;
         const snapshot = yield* host.getTranscriptSnapshot(downloadId);
         const sourceFilePath = snapshot.sourceFilePath;
         const imported =
@@ -57,15 +67,16 @@ export const layer = Layer.effect(DesktopTranscript)(
       "Transcript.GetPlaybackCues": ({ downloadId }) => host.readTranscriptPlaybackCues(downloadId),
       "Transcript.GetSourceCues": ({ downloadId, key }) => host.readTranscriptSourceCues(downloadId, key),
       "Transcript.GetStatusMap": () => afterStart(() => host.getTranscriptStatusMap),
-      "Transcript.ImportLocal": ({ paths }) => afterStart(() => host.importLocalMediaForTranscription(paths)),
-      "Transcript.Start": ({ downloadId, force, speakerCount }) =>
-        afterStart(() => host.startTranscriptionForDownload(downloadId, force === true, undefined, speakerCount)),
-      "Transcript.Rediarize": ({ downloadId, speakerCount }) =>
-        afterStart(() => host.rediarizeTranscription(downloadId, speakerCount)),
-      "Transcript.SelectSource": ({ downloadId, key }) =>
-        afterStart(() => host.selectTranscriptSource(downloadId, key)),
-      "Transcript.Retry": ({ downloadId }) => afterStart(() => host.retryTranscription(downloadId)),
-      "Transcript.Cancel": ({ downloadId }) => afterStart(() => host.cancelTranscription(downloadId)),
+      "Transcript.ImportLocal": (input) => afterStart(() => host.importLocalMediaForTranscription(input.paths)),
+      "Transcript.Start": (input) =>
+        afterStart(() =>
+          host.startTranscriptionForDownload(input.downloadId, input.force === true, undefined, input.speakerCount)
+        ),
+      "Transcript.Rediarize": (input) =>
+        afterStart(() => host.rediarizeTranscription(input.downloadId, input.speakerCount)),
+      "Transcript.SelectSource": (input) => afterStart(() => host.selectTranscriptSource(input.downloadId, input.key)),
+      "Transcript.Retry": (input) => afterStart(() => host.retryTranscription(input.downloadId)),
+      "Transcript.Cancel": (input) => afterStart(() => host.cancelTranscription(input.downloadId)),
       "Transcript.GetModelStatus": () => models.getTranscriptionModelStatus,
       "Transcript.GetModelPrepStatus": () => models.readTranscriptionModelPrep,
       "Transcript.RedownloadModels": () => models.redownloadTranscriptionModels,
@@ -74,7 +85,7 @@ export const layer = Layer.effect(DesktopTranscript)(
       "Transcript.SetTier": ({ tier }) => models.setActiveAsrTier(tier),
       "Transcript.DeleteTier": ({ tier }) => models.deleteAsrTier(tier),
       "Transcript.CancelTier": ({ tier }) => models.cancelAsrTier(tier),
-      "Transcript.Upgrade": ({ downloadId, tier }) => afterStart(() => host.upgradeAndRetranscribe(downloadId, tier)),
+      "Transcript.Upgrade": (input) => afterStart(() => host.upgradeAndRetranscribe(input.downloadId, input.tier)),
       "Transcript.UpdateSegment": ({ downloadId, segmentId, endMs, speakerId, startMs, text }) =>
         host.updateTranscriptSegment(downloadId, segmentId, { endMs, speakerId, startMs, text }),
       "Transcript.DeleteSegments": ({ downloadId, segmentIds }) =>

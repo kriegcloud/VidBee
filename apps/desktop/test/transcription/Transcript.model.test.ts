@@ -1,6 +1,7 @@
 import { runInNewContext } from "node:vm";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
+import { parseCaptionTrack } from "@vidbee/transcription/captions";
 import { TranscriptStore } from "@vidbee/transcription/TranscriptStore.service";
 import * as A from "effect/Array";
 import * as Context from "effect/Context";
@@ -14,12 +15,14 @@ import * as Option from "effect/Option";
 import * as P from "effect/Predicate";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
+import * as R from "effect/Record";
 import * as Rpc from "effect/rpc/Rpc";
 import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as S from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
 import { transformSync } from "esbuild";
 import { expect, expectTypeOf } from "vitest";
 import { makeDownloadsStreams } from "../../src/main/DownloadsStreams.service.js";
@@ -262,7 +265,7 @@ const unary = [
   ["GetSourceCues", { ...read, key: "captions:en" }, [cue, sidecar]],
   ["GetStatusMap", { dependencies: {}, token }, { parent: status }],
   ["ImportLocal", { dependencies: {}, paths: ["/audio", "/missing", "/invalid"] }, imported],
-  ["Start", { ...edit, force: undefined, speakerCount: "auto" }, detail],
+  ["Start", { ...edit, force: false, speakerCount: "auto" }, detail],
   ["Rediarize", { ...edit, speakerCount: "auto" }, detail],
   ["SelectSource", { ...edit, key: "asr" }, detail],
   ["Retry", edit, detail],
@@ -351,6 +354,46 @@ it.effect("requires registration on reads, rejects sparse arrays and keeps optio
     const paths = ["one", "two"];
     Reflect.deleteProperty(paths, "0");
     expect(S.encodeUnknownResult(importLocal.payloadSchema)({ paths, dependencies: {} })._tag).toBe("Failure");
+  })
+);
+
+it.effect("validates consumed request fields and preserves the empty source-cue result", () =>
+  Effect.gen(function* () {
+    const requiredFields = [
+      "downloadId",
+      "key",
+      "paths",
+      "tier",
+      "segmentId",
+      "segmentIds",
+      "defaultFileName",
+      "mode",
+      "sourcePath",
+      "subtitleText",
+    ];
+    for (const [name, payload] of unary) {
+      const schema = RpcSerialization.json.codecFor(procedure(name).payloadSchema);
+      for (const [field, value] of R.toEntries<string, unknown>(payload)) {
+        if (field === "dependencies" || field === "token") continue;
+        const wrongKind = P.isBoolean(value) ? "wrong-kind" : true;
+        expect(S.encodeUnknownResult(schema)({ ...payload, [field]: wrongKind })._tag, `${name}.${field}`).toBe(
+          "Failure"
+        );
+        if (requiredFields.includes(field) || (name === "Rediarize" && field === "speakerCount")) {
+          const missing = { ...payload };
+          Reflect.deleteProperty(missing, field);
+          expect(S.encodeUnknownResult(schema)(missing)._tag, `${name}.${field} missing`).toBe("Failure");
+        }
+      }
+    }
+    const rpc = procedure("GetSourceCues");
+    const payload = { ...read, key: "missing:source" };
+    const missingKey = { ...read };
+    for (const invalid of [missingKey, { ...payload, key: null }, { ...payload, key: 42 }]) {
+      expect(S.encodeUnknownResult(RpcSerialization.json.codecFor(rpc.payloadSchema))(invalid)._tag).toBe("Failure");
+    }
+    yield* round(rpc.payloadSchema, payload);
+    yield* round(rpc.successSchema, { exit: { _tag: "Success", value: [] }, cuts: [] });
   })
 );
 
@@ -465,19 +508,79 @@ const invokeBase = (service: unknown, method: string, args: readonly unknown[], 
     }
   });
 
+it.layer(NodeServices.layer)((it) =>
+  it.effect("preserves an overflowing end from the base ASS source-cue producer through JSON", () =>
+    Effect.gen(function* () {
+      const source = yield* (yield* ChildProcessSpawner).string(
+        ChildProcess.make("git", ["show", "4a112008:apps/desktop/src/main/lib/transcript-host.ts"])
+      );
+      const matched = Str.match(/export const readTranscriptSourceCues[\s\S]*?(?=export const getTranscriptSnapshot)/)(
+        source
+      );
+      if (Option.isNone(matched) || matched.value[0] === undefined) {
+        return yield* Effect.die(new Error("Missing base source-cue producer"));
+      }
+      const body = Str.replace(/^export /, "")(matched.value[0]);
+      const script = transformSync(body, { loader: "ts", format: "cjs" }).code;
+      const read: unknown = runInNewContext(`${script}\nreadTranscriptSourceCues`, {
+        readTranscriptView: () => ({
+          sources: [{ key: "captions:en", kind: "captions", language: "en" }],
+          sourceFilePath: "/fixture/movie.mp4",
+        }),
+        getTranscriptStore: () => ({ listHeadsForDownload: () => [] }),
+        recordForTranscriptSource: () => null,
+        captionLanguageKey: (value: unknown) => value,
+        findSidecarCaptionTracks: () => [
+          {
+            language: "en",
+            format: "ass",
+            text: `Dialogue: 0,0:00:01.00,${Str.repeat(308)("9")}:00:02.00,Default,Speaker,0,0,0,,A line`,
+          },
+        ],
+        parseCaptionTrack,
+      });
+      if (!P.isFunction(read)) return yield* Effect.die(new Error("Invalid base source-cue producer"));
+      const output: unknown = structuredClone(Reflect.apply(read, undefined, ["parent", "captions:en"]));
+      const rawCue = { startMs: 1000, endMs: Number.POSITIVE_INFINITY, speaker: "Speaker", text: "A line" };
+      expect(output).toEqual([rawCue]);
+
+      const codec = S.fromJsonString(RpcSerialization.json.codecFor(procedure("GetSourceCues").successSchema));
+      const completion = { exit: { _tag: "Success", value: output }, cuts: [] };
+      const wire = yield* S.encodeUnknownEffect(codec)(completion);
+      const decoded = yield* S.decodeEffect(codec)(wire);
+      compare(decoded, completion);
+      for (const { label, invalid } of [
+        { label: "infinite start", invalid: { ...rawCue, startMs: Number.POSITIVE_INFINITY } },
+        { label: "negative infinite end", invalid: { ...rawCue, endMs: Number.NEGATIVE_INFINITY } },
+        { label: "NaN end", invalid: { ...rawCue, endMs: Number.NaN } },
+        {
+          label: "stored infinite end",
+          invalid: { ...rawCue, id: "stored", sortIndex: 0, speakerId: null, confidence: null },
+        },
+      ]) {
+        const result = S.encodeUnknownResult(codec)({ exit: { _tag: "Success", value: [invalid] }, cuts: [] });
+        expect(result._tag, label).toBe("Failure");
+      }
+    })
+  )
+);
+
 interface AdapterFixture {
   readonly imported: boolean;
   readonly next: M.Detail;
-  readonly original?: Error | undefined;
+  readonly original?: unknown;
   readonly queued: boolean;
   readonly snapshot: M.Detail;
+  readonly throwFrom?: { readonly owner: string; readonly value: unknown };
+  readonly waitForQueue?: Effect.Effect<void>;
 }
 
 const adapterFixture = (
-  { snapshot, next, imported, queued, original }: AdapterFixture,
+  { snapshot, next, imported, queued, original, waitForQueue = Effect.void, throwFrom }: AdapterFixture,
   rediarize?: Context.Service.Shape<typeof TranscriptHost>["rediarizeTranscription"]
 ) => {
   const calls: unknown[] = [];
+  const ownerResults: unknown[] = [];
   let snapshots = 0;
   const unused = Effect.die(new Error("Unexpected call"));
   const unexpected = () => unused;
@@ -487,12 +590,18 @@ const adapterFixture = (
     <Value>(name: string, run: () => Value) =>
     (...args: readonly unknown[]) => {
       calls.push([name, ...args]);
-      return run();
+      if (throwFrom?.owner === name) throw throwFrom.value;
+      const result = run();
+      ownerResults.push(result);
+      return result;
     };
   const effect =
     <Value>(operation: (...args: readonly unknown[]) => Value) =>
     (...args: readonly unknown[]) =>
-      Effect.sync(() => operation(...args));
+      Effect.try({
+        try: () => operation(...args),
+        catch: (original) => originalFailure({ original, operation: "owner", legacyMessage: "owner failure" }),
+      });
   const startDesktopTaskQueue = fake("queue", () => {
     if (original !== undefined) throw original;
   });
@@ -636,8 +745,8 @@ const adapterFixture = (
     dispose: unused,
     start: Effect.try({
       try: startDesktopTaskQueue,
-      catch: (original) => MainFailure.make({ original, operation: "queue", legacyMessage: "queue" }),
-    }),
+      catch: (original) => MainFailure.make({ original, operation: "queue", legacyMessage: "queue host failed" }),
+    }).pipe(Effect.andThen(waitForQueue)),
   });
   const exportOwner = Layer.succeed(VideoSubtitleExport, {
     exportVideoWithSubtitles: effect(exportVideoWithSubtitles),
@@ -645,6 +754,7 @@ const adapterFixture = (
   });
   return {
     calls,
+    ownerResults,
     bindings,
     application: layer.pipe(Layer.provide(Layer.mergeAll(host, models, cloud, queue, exportOwner))),
   };
@@ -673,10 +783,45 @@ const exerciseAdapter = Effect.fnUntraced(function* (source: string, fixture: Ad
     expect(current.failure.original).toBe(previous.failure.original);
   } else if (previous._tag === "Success" && current._tag === "Success") {
     compare(current.success, previous.success);
+    if (typeof previous.success === "object" && previous.success !== null) {
+      expect(legacy.ownerResults, operation.method).toContain(previous.success);
+      expect(native.ownerResults, operation.method).toContain(current.success);
+    }
   } else {
     expect(current._tag).toBe(previous._tag);
   }
 });
+
+it.layer(NodeServices.layer)((it) =>
+  it.effect("holds Start payload access until the queue is ready", () =>
+    Effect.gen(function* () {
+      const source = yield* compileBaseService();
+      const snapshot = yield* S.decodeUnknownEffect(S.toType(M.Detail))(detail);
+      const fixture = { snapshot, next: snapshot, imported: false, queued: false };
+      const legacy = adapterFixture(fixture);
+      const queueEntered = yield* Deferred.make<void>();
+      const queueRelease = yield* Deferred.make<void>();
+      const waitForQueue = Deferred.succeed(queueEntered, undefined).pipe(Effect.andThen(Deferred.await(queueRelease)));
+      const native = adapterFixture({ ...fixture, waitForQueue });
+      const input = (trace: unknown[]) => ({
+        get downloadId() {
+          trace.push(["read input"]);
+          return "parent";
+        },
+      });
+      yield* invokeBase(loadBaseService(source, legacy.bindings), "start", [input(legacy.calls)], true);
+      const context = yield* Layer.build(native.application);
+      const effect = Context.get(context, DesktopTranscript)["Transcript.Start"](input(native.calls));
+      expect(native.calls).toEqual([]);
+      const running = yield* Effect.forkChild(effect);
+      yield* Deferred.await(queueEntered);
+      expect(native.calls).toEqual([["queue"]]);
+      yield* Deferred.succeed(queueRelease, undefined);
+      yield* Fiber.join(running);
+      compare(native.calls, legacy.calls);
+    })
+  )
+);
 
 const open = {
   method: "getForDownload",
@@ -706,8 +851,54 @@ it.layer(NodeServices.layer)((it) =>
       }
       const fixture = { snapshot: active, next, imported: false, queued: false };
       yield* exerciseAdapter(sourceCode, { ...fixture, original: new Error("queue unavailable") }, open);
-      for (const force of [undefined, false, true]) {
-        const input = { downloadId: "parent", force, speakerCount: 2 } as const;
+      const queueError = Object.assign(new Error("SQLITE_BUSY: database is locked"), { code: "SQLITE_BUSY" });
+      for (const [original, message, code] of [
+        [queueError, queueError.message, "SQLITE_BUSY"],
+        [null, "queue host failed", undefined],
+      ] as const) {
+        const queueFixture = adapterFixture({ ...fixture, throwFrom: { owner: "queue", value: original } });
+        const queueContext = yield* Layer.build(queueFixture.application);
+        const app = Context.get(queueContext, DesktopTranscript);
+        const result = yield* app["Transcript.Start"]({ downloadId: "parent" }).pipe(Effect.flip);
+        expect(result.original).toBe(original);
+        expect(queueFixture.calls).toEqual([["queue"]]);
+        const publicError = toTranscriptOperationError(result);
+        expect(publicError.legacyName).toBe("Error");
+        expect(publicError.message).toBe(message);
+        expect(publicError.code).toBe(code);
+      }
+      for (const downloadId of ["", "other", "parent\0second"]) {
+        const operation = {
+          method: "getDetail",
+          args: [downloadId],
+          asynchronous: false,
+          call: (app) => app["Transcript.GetDetail"]({ downloadId }),
+        } satisfies AdapterCase;
+        yield* exerciseAdapter(sourceCode, fixture, operation);
+        yield* exerciseAdapter(
+          sourceCode,
+          { ...fixture, throwFrom: { owner: "readTranscriptDetail", value: { code: "owner-rejection" } } },
+          operation
+        );
+      }
+      for (const options of [{}, { force: undefined }, { force: false }, { force: true, speakerCount: 2 }] as const) {
+        const input = { downloadId: "parent", ...options };
+        yield* exerciseAdapter(sourceCode, fixture, {
+          method: "start",
+          args: [input],
+          asynchronous: true,
+          call: (app) => app["Transcript.Start"](input),
+        });
+      }
+      for (const malformed of [
+        { downloadId: 42, force: "true", speakerCount: null },
+        { downloadId: null, force: 1, speakerCount: false },
+        { downloadId: false, force: null, speakerCount: "unexpected" },
+      ]) {
+        const input = { downloadId: "parent", force: false, speakerCount: "auto" as const };
+        for (const [field, value] of R.toEntries<string, unknown>(malformed)) {
+          expect(Reflect.set(input, field, value)).toBe(true);
+        }
         yield* exerciseAdapter(sourceCode, fixture, {
           method: "start",
           args: [input],

@@ -246,6 +246,27 @@ export const SourceCue = S.Struct({ startMs: S.Finite, endMs: S.Finite, text: S.
   $I.annoteSchema("SourceCue", { description: "Unactivated secondary source caption." })
 );
 /**
+ * Admits a positive-infinite ASS end only for unactivated sidecar cues.
+ *
+ * **Example** (Accept an ASS cue with an overflowing end)
+ *
+ * ```ts
+ * import { SourceCues } from "./Transcript.model.js"
+ * import * as S from "effect/Schema"
+ * export const decoded = S.decodeResult(SourceCues)([{ startMs: 1000, endMs: Infinity, text: "Line" }]);
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+const OverflowSourceCue = S.Struct({
+  startMs: S.Finite,
+  endMs: S.declare((value): value is number => value === Number.POSITIVE_INFINITY),
+  text: S.String,
+  id: S.optionalKey(S.Never),
+}).pipe($I.annoteSchema("OverflowSourceCue", { description: "Raw ASS caption whose end time overflowed." }));
+
+/**
  * Preserves the ordered subtitle cue collection used for export.
  *
  * **Example** (Handle invalid boundary input)
@@ -261,7 +282,7 @@ export const SourceCue = S.Struct({ startMs: S.Finite, endMs: S.Finite, text: S.
  * @category schemas
  * @since 0.0.0
  */
-export const SourceCues = RpcMutableArray(S.Union([T.TranscriptPlaybackCue, SourceCue])).pipe(
+export const SourceCues = RpcMutableArray(S.Union([T.TranscriptPlaybackCue, SourceCue, OverflowSourceCue])).pipe(
   $I.annoteSchema("SourceCues", {
     description: "Stored cues retain metadata; sidecar cues contain only times and text.",
   })
