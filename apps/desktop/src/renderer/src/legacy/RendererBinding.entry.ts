@@ -1,5 +1,6 @@
 import * as Deferred from 'effect/Deferred'
 import * as Effect from 'effect/Effect'
+import { dual } from 'effect/Function'
 import * as Scope from 'effect/Scope'
 import type { createStore } from 'jotai'
 import { ShareReady } from '../../../shared/Downloads.model'
@@ -10,7 +11,8 @@ import {
 } from '../../../shared/types/share-card'
 import type { makeDesktopDocument } from '../runtime/DesktopAtomRuntime.entry'
 import { invokeLegacyCapability } from '../runtime/LegacyCapabilityInvocation.entry'
-import { makeRendererListeners } from '../runtime/RendererBinding.driver'
+import { makeHookSuppliers, makeRendererListeners } from '../runtime/RendererBinding.driver'
+import { makeCapabilityFacade } from '../runtime/RendererCapabilities.entry'
 import { BindingFailure, type CaptureTokens } from '../runtime/RendererCapabilities.model'
 import type {
   CapabilityCallError,
@@ -20,12 +22,16 @@ import type {
 import {
   bindRendererDownloads,
   liveRevisionAtom,
-  recordsRevisionAtom
+  recordsRevisionAtom,
+  replaceBoundHistoryAtom
 } from '../store/download-ledger-bridge'
 import { cookiesRevisionAtom, metadataRevisionAtom } from '../store/RendererBinding.atoms'
 
 type DesktopDocument = ReturnType<typeof makeDesktopDocument>
 type Store = ReturnType<typeof createStore>
+type LegacyHookPorts = Parameters<typeof makeCapabilityFacade>[0]['legacy'] & {
+  readonly importLocal: (input: { paths: string[] }) => Promise<unknown>
+}
 
 const replacedBinding = (operation: string) =>
   BindingFailure.make({
@@ -118,6 +124,26 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
       }
       return {
         capabilities,
+        makeSuppliers: (legacy: LegacyHookPorts) => {
+          const facade = makeCapabilityFacade({
+            document: document.owner,
+            services: capabilities,
+            legacy
+          })
+          const hookClients = makeHookSuppliers({
+            facade,
+            loadHistory: facade.history.getHistory,
+            importLocal: (paths: string[]) => legacy.importLocal({ paths })
+          })
+          return {
+            facade,
+            hookClients,
+            syncHistory: () =>
+              hookClients.loadHistory().then((rows) => {
+                store.set(replaceBoundHistoryAtom, { ledger: downloads.ledger, rows })
+              })
+          }
+        },
         prefixes,
         links,
         menus,
@@ -162,7 +188,10 @@ const bindings = new WeakMap<
 >()
 
 /** Explicit composition entry for the visible document, called before publishing bound children. */
-export const makeVisibleRendererBinding = (document: DesktopDocument, store: Store) => {
+export const makeVisibleRendererBinding: {
+  (store: Store): (document: DesktopDocument) => ReturnType<typeof buildVisibleRendererBinding>
+  (document: DesktopDocument, store: Store): ReturnType<typeof buildVisibleRendererBinding>
+} = dual(2, (document: DesktopDocument, store: Store) => {
   const existing = bindings.get(document)
   if (existing !== undefined) {
     return existing.store === store
@@ -175,7 +204,7 @@ export const makeVisibleRendererBinding = (document: DesktopDocument, store: Sto
   })
   bindings.set(document, { store, binding })
   return binding
-}
+})
 
 const buildCaptureRendererBinding = (document: DesktopDocument) =>
   document.runtime.runPromise(

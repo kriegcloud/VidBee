@@ -3,6 +3,7 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import { DownloadsRpcs } from "../../../shared/Downloads.rpc.js";
+import { traceRendererCall } from "../../../shared/RendererTracePolicy.service.js";
 import { Cut } from "../transport/DocumentDelivery.model.js";
 import { DocumentDelivery } from "../transport/DocumentDelivery.service.js";
 import { DesktopRpcClient } from "../transport/ElectronRpcClient.layer.js";
@@ -10,7 +11,6 @@ import { makeDownloadLedger } from "./DownloadLedger.model.js";
 import type { DownloadOptions } from "../../../shared/Downloads.model.js";
 
 const $Downloads = $DesktopId.create("renderer/src/store/Downloads.atoms");
-
 /**
  * Names the download command whose boolean acknowledgement must stay false.
  *
@@ -171,7 +171,7 @@ export class CompletionPolicy extends S.Class<CompletionPolicy, { readonly brand
  * @category effects
  * @since 0.0.0
  */
-export const exposeCompletion = Effect.fn("Downloads.exposeCompletion")(function* (
+export const exposeCompletion = Effect.fnUntraced(function* (
   completion: DownloadCompletion,
   policy?: CompletionPolicy
 ) {
@@ -182,7 +182,7 @@ export const exposeCompletion = Effect.fn("Downloads.exposeCompletion")(function
   if (completion.exit._tag === "Failure") return yield* acknowledgementFailure(completion.exit.error);
   if (policy?.collapseFalse === true && completion.exit.value === false) return { acknowledged: false };
   return completion.exit.value;
-});
+}, traceRendererCall("Downloads.exposeCompletion"));
 
 /**
  * Runs one injected command and exposes its completion. Tests pass the production client method here.
@@ -199,13 +199,13 @@ export const exposeCompletion = Effect.fn("Downloads.exposeCompletion")(function
  * @category effects
  * @since 0.0.0
  */
-export const acknowledgeCommand = Effect.fn("Downloads.acknowledgeCommand")(function* (
+export const acknowledgeCommand = Effect.fnUntraced(function* (
   reply: Effect.Effect<DownloadCompletion, AcknowledgementFailure>,
   policy?: CompletionPolicy
 ) {
   const completion = yield* reply;
   return yield* exposeCompletion(completion, policy);
-});
+}, traceRendererCall("Downloads.acknowledgeCommand"));
 
 /**
  * Starts one download through the document RPC client. The boolean result is the value inside the completion, after cuts.
@@ -222,7 +222,7 @@ export const acknowledgeCommand = Effect.fn("Downloads.acknowledgeCommand")(func
  * @category effects
  * @since 0.0.0
  */
-export const startDownload = Effect.fn("Downloads.startDownload")(function* (
+export const startDownload = Effect.fnUntraced(function* (
   payload: { readonly id: string; readonly options: DownloadOptions },
   policy?: CompletionPolicy
 ) {
@@ -232,6 +232,6 @@ export const startDownload = Effect.fn("Downloads.startDownload")(function* (
     Effect.mapError((error) => acknowledgementFailure(error))
   );
   return yield* exposeCompletion(completion, policy);
-});
+}, traceRendererCall("Downloads.startDownload"));
 
 export { makeDownloadLedger };

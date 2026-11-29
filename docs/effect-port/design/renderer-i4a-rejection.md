@@ -280,13 +280,13 @@ type. The differential covers undefined, null, false, zero, NaN, an empty
 string, an arbitrary string and an object without the required VideoFormat
 fields. It verifies received identity and writes to the decoded rows and lists.
 
-The same base projector forwards a persisted boolean description through the
-projected rows. Task options accept unknown values, and the frozen active and
-history wire schemas accept that value. The proposed legacy view rejected it
-because the legacy field declares an optional string. The three dormant reads
-therefore retain their truthful wire contracts pending a resolution of the
-legacy assignment conflict. The permanent differential drives the boolean
-description through JSON and checks the result and its identity.
+The git-base task options and desktop projector also forward weak persisted
+values through the three dormant reads. The merged renderer view keeps the
+frozen wire type for each experimentally demonstrated property. All other
+properties retain the legacy assignment contract. The bound facade suite
+independently varies each property, checks the original projection, checks
+that the legacy schema would reject it, and forwards it through the JSON
+receiver. The mutable conformance fixture checks both assignment directions.
 
 ### OWNER-REVIEW candidates
 
@@ -459,3 +459,111 @@ promises remain pending after departure and late release, while default
 native invocations reject DocumentClosed. Closed-before-acceptance sends
 no request. The tests assert zero remaining invocation, cut, task, data,
 control and resource-owner counts after teardown.
+
+## Integrated census and result qualification
+
+The declaration corpus appends `successWithLegacyRejection` and
+`errorWithLegacyRejection` on all 181 rows. The 72 capability unary success
+digests contain the optional rejection field inside Completion; the five
+capability stream error unions are covered separately by the Downloads
+transport corpus. The original keys and digests compare against `4a112008`.
+The frozen source census fixture stays byte-identical. The strict census test
+adds six dormant registration/invocation anchors (Downloads.Watch,
+Downloads.WatchDeeplink, Player.WatchIconMenu, ShareCapture.Watch,
+ShareCapture.WatchMermaid and ShareCapture.Ready) and overlays 69 dormant
+facade invocation coordinates. Their `renderer` and `rendererGap` observations
+are computed by the census test without rewriting legacy anchors.
+
+The structural ledger carries the two LegacyRejection subjects and the
+RendererTracePolicy subject. The shared assignment check still compares
+LegacyCapabilityShape bidirectionally against the existing six IPC groups.
+The additional facade test root separately compiles the binding's actual
+result and writes mutable legacy-shaped results.
+
+### OWNER-REVIEW candidates
+
+The frozen active and history projections preserve weak values in
+`selectedFormat`, `description`, `sourceMediaKind`, `channel`, `uploader`,
+`viewCount`, `tags`, `duration`, `playlistTitle`, `playlistSize`, `mediaKind`,
+`batchId`, `batchKind`, `batchTitle`, `batchCategory`, `batchOrder`,
+`batchSourceCount`, `batchAssetCount`, `fileSize`, `startedAt` and
+`completedAt`. History also preserves weak `downloadPath` and derives
+`downloadedAt` from the same persisted `startedAt`. See git-base desktop
+`projection.ts:78,193–275,323–325,362–441` and task-queue
+`projection/index.ts:112–143`. The permanent bound facade differential checks
+each property separately. I4b owns consumer handling.
+
+### Integrated facade coordinates
+
+```text
+ShareCapture.Ready (legacy/RendererBinding.entry.ts): 268 → 297
+Downloads.FanslyProfileCommand: 107 → 109
+Downloads.ListFanslyProfiles: 111 → 113
+Downloads.DownloadFanslyProfile: 113 → 115
+Downloads.OnlyFansProfileCommand: 115 → 117
+Downloads.ListOnlyFansProfiles: 117 → 119
+Downloads.DownloadOnlyFansProfile: 119 → 121
+Downloads.InspectSocialMedia: 122 → 124
+Downloads.OpenSocialProfileLogin: 125 → 127
+Downloads.GetSocialProfile: 126 → 128
+Downloads.ListSocialProfiles: 128 → 130
+Downloads.MapSocialProfile: 130 → 132
+Downloads.StopSocialProfile: 132 → 134
+Downloads.DownloadSocialProfileItems: 135 → 140
+Downloads.DownloadSocialMedia: 139 → 149
+Downloads.GetVideoInfo: 141 → 151
+Downloads.ResolveUrl: 142 → 152
+Downloads.GetVideoInfoWithCommand: 144 → 154
+Downloads.GetPlaylistInfo: 146 → 156
+Downloads.ListInstagramProfiles: 148 → 158
+Downloads.CancelInstagramProfileMapping: 151 → 161
+Downloads.InspectInstagramProfile: 158 → 166
+Downloads.StartDownload: 161 → 169
+Downloads.CancelDownload: 162 → 170
+Downloads.CancelAllDownloads: 165 → 173
+Downloads.PauseDownload: 167 → 175
+Downloads.ResumeDownload: 168 → 176
+Downloads.RetryDownload: 169 → 177
+Downloads.GetQueueStatus: 171 → 179
+Downloads.GetActiveDownloads: 175 → 184
+Downloads.UpdateDownloadInfo: 179 → 188
+Downloads.StartPlaylistDownload: 182 → 191
+Downloads.StartInstagramProfileDownload: 186 → 195
+History.GetHistory: 192 → 203
+History.GetHistoryById: 194 → 208
+History.AddHistoryItem: 195 → 210
+History.RemoveHistoryItem: 196 → 211
+History.RemoveHistoryItems: 198 → 213
+History.RemoveHistoryByPlaylistId: 200 → 215
+History.ClearHistory: 201 → 216
+History.GetHistoryCount: 203 → 218
+Files.ReadClipboardFilePaths: 207 → 222
+Files.SelectDirectory: 208 → 223
+Files.SelectFile: 209 → 224
+Files.SelectMediaFiles: 210 → 225
+Files.SaveTextFile: 215 → 230
+Files.SaveMarkdownPdf: 222 → 237
+Files.SaveBinaryFile: 229 → 244
+Files.SaveSplitShareImage: 234 → 249
+Files.ShareFile: 238 → 253
+Files.ValidateCookiesFile: 246 → 261
+Files.GetDefaultDownloadPath: 249 → 264
+Files.OpenFileLocation: 252 → 267
+Files.OpenFile: 256 → 271
+Files.CopyFileToClipboard: 260 → 275
+Files.OpenMacFilesAndFoldersSettings: 263 → 278
+Files.ShowDownloadCompletedNotification: 266 → 281
+Files.FileExists: 270 → 285
+Files.DeleteFile: 277 → 292
+Player.Attach: 282 → 297
+Player.Detach: 283 → 298
+Player.SyncIconMenu: 284 → 299
+BrowserCookies.ListInstalledBrowsers: 289 → 304
+BrowserCookies.GetExtensionConnection: 293 → 308
+BrowserCookies.SetExtensionSourceOrder: 297 → 312
+BrowserCookies.RemoveExtensionSource: 301 → 316
+BrowserCookies.GetBrowserProfilePath: 305 → 320
+BrowserCookies.ValidateBrowserProfilePath: 313 → 328
+Thumbnail.GetThumbnailPath: 323 → 338
+Thumbnail.GetLocalPoster: 329 → 344
+```

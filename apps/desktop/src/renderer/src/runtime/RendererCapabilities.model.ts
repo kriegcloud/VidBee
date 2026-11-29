@@ -1,7 +1,13 @@
 import { SocialMediaPreviewSchema, SocialSourceSchema } from "@vidbee/downloader-core/social-media";
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as S from "effect/Schema";
+import {
+  DownloadHistoryItem as LegacyDownloadHistoryItem,
+  DownloadItem as LegacyDownloadItem,
+} from "../../../shared/types/Desktop.model.js";
 import { Token } from "../transport/DocumentDelivery.model.js";
+import { RpcOptional } from "../transport/RpcField.model.js";
+import { ObservedValue } from "../transport/RpcObservation.model.js";
 
 /**
  * Chooses settlement or abandonment when an accepted invocation loses its document.
@@ -280,4 +286,63 @@ export const SplitImageView = S.Struct({
 export const SocialInspectionView = S.Struct({
   source: SocialSourceSchema.pipe(S.mutableKey),
   preview: SocialMediaPreviewSchema.pipe(S.mutableKey),
+});
+
+const persistedOption = ObservedValue.pipe(RpcOptional);
+const persistedRowFields = {
+  selectedFormat: persistedOption,
+  description: persistedOption,
+  sourceMediaKind: persistedOption,
+  channel: persistedOption,
+  uploader: persistedOption,
+  viewCount: persistedOption,
+  tags: persistedOption,
+  duration: persistedOption,
+  playlistTitle: persistedOption,
+  playlistSize: persistedOption,
+  mediaKind: persistedOption,
+  batchId: persistedOption,
+  batchKind: persistedOption,
+  batchTitle: persistedOption,
+  batchCategory: persistedOption,
+  batchOrder: persistedOption,
+  batchSourceCount: persistedOption,
+  batchAssetCount: persistedOption,
+  fileSize: persistedOption,
+  startedAt: persistedOption,
+  completedAt: persistedOption,
+};
+
+/**
+ * Mutable active row view over the base projector's actual output domain.
+ *
+ * **Example** (Read the view)
+ * ```ts
+ * import { ActiveDownloadView } from "./RendererCapabilities.model.js";
+ * export const view = ActiveDownloadView;
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const ActiveDownloadView = S.Struct({
+  ...LegacyDownloadItem.fields,
+  ...persistedRowFields,
+});
+
+/**
+ * Mutable history row view, including the persisted path and the timestamp derived from startedAt.
+ *
+ * **Example** (Read the view)
+ * ```ts
+ * import { HistoryDownloadView } from "./RendererCapabilities.model.js";
+ * export const view = HistoryDownloadView;
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const HistoryDownloadView = S.Struct({
+  ...LegacyDownloadHistoryItem.fields,
+  ...persistedRowFields,
+  downloadPath: persistedOption,
+  downloadedAt: ObservedValue.pipe(S.mutableKey),
 });

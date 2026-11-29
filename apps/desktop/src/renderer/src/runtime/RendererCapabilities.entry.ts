@@ -6,10 +6,12 @@ import { ExtensionCookieConnection } from "../../../shared/extension-cookies.js"
 import { PlaylistDownloadResult, PlaylistInfo } from "../../../shared/types/Desktop.model.js";
 import { invokeLegacyCapability } from "../runtime/LegacyCapabilityInvocation.entry.js";
 import {
+  ActiveDownloadView,
   BrowserValidationView,
   CancellationCountsView,
   CookieValidationView,
   HistoryCountsView,
+  HistoryDownloadView,
   QueueStatusView,
   SocialDownloadView,
   SocialInspectionView,
@@ -130,10 +132,18 @@ export const makeCapabilityFacade = ({
         call("download.mapSocialProfile", () => client["Downloads.MapSocialProfile"]({ url, category })),
       stopSocialProfile: (url) =>
         call("download.stopSocialProfile", () => client["Downloads.StopSocialProfile"]({ url })),
-      downloadSocialProfileItems: (url, category, ids, destination?: string) =>
-        call("download.downloadSocialProfileItems", () =>
-          client["Downloads.DownloadSocialProfileItems"]({ url, category, ids, destination })
-        ),
+      downloadSocialProfileItems: (
+        ...args: Parameters<LegacyCapabilityShape["download"]["downloadSocialProfileItems"]>
+      ) =>
+        call("download.downloadSocialProfileItems", () => {
+          const [url, category, ids, destination] = args;
+          return client["Downloads.DownloadSocialProfileItems"]({
+            url,
+            category,
+            ids,
+            ...(args.length > 3 ? { destination } : {}),
+          });
+        }),
       downloadSocialMedia: (request) =>
         call("download.downloadSocialMedia", () =>
           viewReply(SocialDownloadView, client["Downloads.DownloadSocialMedia"]({ request }))
@@ -150,13 +160,11 @@ export const makeCapabilityFacade = ({
         call("download.cancelInstagramProfileMapping", () =>
           client["Downloads.CancelInstagramProfileMapping"]({ url })
         ),
-      inspectInstagramProfile: (
-        url,
-        categories?: Parameters<LegacyCapabilityShape["download"]["inspectInstagramProfile"]>[1]
-      ) =>
-        call("download.inspectInstagramProfile", () =>
-          client["Downloads.InspectInstagramProfile"]({ url, categories })
-        ),
+      inspectInstagramProfile: (...args: Parameters<LegacyCapabilityShape["download"]["inspectInstagramProfile"]>) =>
+        call("download.inspectInstagramProfile", () => {
+          const [url, categories] = args;
+          return client["Downloads.InspectInstagramProfile"]({ url, ...(args.length > 1 ? { categories } : {}) });
+        }),
       startDownload: (id, options) =>
         call("download.startDownload", () => client["Downloads.StartDownload"]({ id, options })),
       cancelDownload: (id) => call("download.cancelDownload", () => client["Downloads.CancelDownload"]({ id })),
@@ -171,7 +179,8 @@ export const makeCapabilityFacade = ({
         call("download.getQueueStatus", () => viewReply(QueueStatusView, client["Downloads.GetQueueStatus"]())),
       getActiveDownloads: () =>
         call("download.getActiveDownloads", () =>
-          mutableReply(
+          viewReply(
+            S.Array(ActiveDownloadView).pipe(S.mutable),
             Effect.flatMap(services.downloadsRegistered, (token) => client["Downloads.GetActiveDownloads"]({ token }))
           )
         ),
@@ -189,9 +198,15 @@ export const makeCapabilityFacade = ({
     history: {
       getHistory: () =>
         call("history.getHistory", () =>
-          mutableReply(Effect.flatMap(services.downloadsRegistered, (token) => client["History.GetHistory"]({ token })))
+          viewReply(
+            S.Array(HistoryDownloadView).pipe(S.mutable),
+            Effect.flatMap(services.downloadsRegistered, (token) => client["History.GetHistory"]({ token }))
+          )
         ),
-      getHistoryById: (id) => call("history.getHistoryById", () => client["History.GetHistoryById"]({ id })),
+      getHistoryById: (id) =>
+        call("history.getHistoryById", () =>
+          viewReply(S.UndefinedOr(HistoryDownloadView), client["History.GetHistoryById"]({ id }))
+        ),
       addHistoryItem: (item) => call("history.addHistoryItem", () => client["History.AddHistoryItem"]({ item })),
       removeHistoryItem: (id) => call("history.removeHistoryItem", () => client["History.RemoveHistoryItem"]({ id })),
       removeHistoryItems: (ids) =>
