@@ -35,14 +35,15 @@ export const layer = Layer.effect(DesktopTranscript)(
     const video = yield* VideoSubtitleExport;
     const queue = yield* DesktopQueueHost;
     const start = queue.start.pipe(
-      Effect.mapError(({ original, operation, legacyMessage }) =>
-        originalFailure({
-          original,
-          operation,
-          legacyMessage:
-            P.hasProperty(original, "message") && P.isString(original.message) ? original.message : legacyMessage,
-        })
-      )
+      Effect.mapError(({ original, operation, legacyMessage }) => {
+        let message: unknown;
+        try {
+          message = P.hasProperty(original, "message") ? original.message : undefined;
+        } catch {
+          message = undefined;
+        }
+        return originalFailure({ original, operation, legacyMessage: P.isString(message) ? message : legacyMessage });
+      })
     );
     const afterStart = <A, E>(operation: () => Effect.Effect<A, E>) => Effect.flatMap(start, operation);
 

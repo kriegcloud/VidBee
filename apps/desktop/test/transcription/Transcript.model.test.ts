@@ -534,7 +534,14 @@ it.layer(NodeServices.layer)((it) =>
           {
             language: "en",
             format: "ass",
-            text: `Dialogue: 0,0:00:01.00,${Str.repeat(308)("9")}:00:02.00,Default,Speaker,0,0,0,,A line`,
+            text: A.join(
+              [
+                `Dialogue: 0,0:00:01.00,${Str.repeat(308)("9")}:00:02.00,Default,Speaker,0,0,0,,A line`,
+                `Dialogue: 0,0:00:02.00,${Str.repeat(308)("9")}:00:02.00,Default,,0,0,0,,No speaker`,
+                `Dialogue: 0,0:00:00.00,${Str.repeat(308)("9")}:00:02.00,Default,Speaker,0,0,0,,Zero start`,
+              ],
+              "\n"
+            ),
           },
         ],
         parseCaptionTrack,
@@ -542,7 +549,11 @@ it.layer(NodeServices.layer)((it) =>
       if (!P.isFunction(read)) return yield* Effect.die(new Error("Invalid base source-cue producer"));
       const output: unknown = structuredClone(Reflect.apply(read, undefined, ["parent", "captions:en"]));
       const rawCue = { startMs: 1000, endMs: Number.POSITIVE_INFINITY, speaker: "Speaker", text: "A line" };
-      expect(output).toEqual([rawCue]);
+      expect(output).toEqual([
+        rawCue,
+        { startMs: 2000, endMs: Number.POSITIVE_INFINITY, text: "No speaker" },
+        { ...rawCue, startMs: 0, text: "Zero start" },
+      ]);
 
       const codec = S.fromJsonString(RpcSerialization.json.codecFor(procedure("GetSourceCues").successSchema));
       const completion = { exit: { _tag: "Success", value: output }, cuts: [] };
@@ -553,6 +564,7 @@ it.layer(NodeServices.layer)((it) =>
         { label: "infinite start", invalid: { ...rawCue, startMs: Number.POSITIVE_INFINITY } },
         { label: "negative infinite end", invalid: { ...rawCue, endMs: Number.NEGATIVE_INFINITY } },
         { label: "NaN end", invalid: { ...rawCue, endMs: Number.NaN } },
+        { label: "null end", invalid: { ...rawCue, endMs: null } },
         {
           label: "stored infinite end",
           invalid: { ...rawCue, id: "stored", sortIndex: 0, speakerId: null, confidence: null },
@@ -793,32 +805,48 @@ const exerciseAdapter = Effect.fnUntraced(function* (source: string, fixture: Ad
 });
 
 it.layer(NodeServices.layer)((it) =>
-  it.effect("holds Start payload access until the queue is ready", () =>
+  it.effect("holds Start, Rediarize and SelectSource payload access until the queue is ready", () =>
     Effect.gen(function* () {
       const source = yield* compileBaseService();
       const snapshot = yield* S.decodeUnknownEffect(S.toType(M.Detail))(detail);
       const fixture = { snapshot, next: snapshot, imported: false, queued: false };
-      const legacy = adapterFixture(fixture);
-      const queueEntered = yield* Deferred.make<void>();
-      const queueRelease = yield* Deferred.make<void>();
-      const waitForQueue = Deferred.succeed(queueEntered, undefined).pipe(Effect.andThen(Deferred.await(queueRelease)));
-      const native = adapterFixture({ ...fixture, waitForQueue });
       const input = (trace: unknown[]) => ({
         get downloadId() {
-          trace.push(["read input"]);
+          trace.push(["read downloadId"]);
           return "parent";
         },
+        get speakerCount(): 2 {
+          trace.push(["read speakerCount"]);
+          return 2;
+        },
+        get key() {
+          trace.push(["read key"]);
+          return "captions:en";
+        },
       });
-      yield* invokeBase(loadBaseService(source, legacy.bindings), "start", [input(legacy.calls)], true);
-      const context = yield* Layer.build(native.application);
-      const effect = Context.get(context, DesktopTranscript)["Transcript.Start"](input(native.calls));
-      expect(native.calls).toEqual([]);
-      const running = yield* Effect.forkChild(effect);
-      yield* Deferred.await(queueEntered);
-      expect(native.calls).toEqual([["queue"]]);
-      yield* Deferred.succeed(queueRelease, undefined);
-      yield* Fiber.join(running);
-      compare(native.calls, legacy.calls);
+      for (const [method, procedureName] of [
+        ["start", "Transcript.Start"],
+        ["rediarize", "Transcript.Rediarize"],
+        ["selectSource", "Transcript.SelectSource"],
+      ] as const) {
+        const legacy = adapterFixture(fixture);
+        const queueEntered = yield* Deferred.make<void>();
+        const queueRelease = yield* Deferred.make<void>();
+        const waitForQueue = Deferred.succeed(queueEntered, undefined).pipe(
+          Effect.andThen(Deferred.await(queueRelease))
+        );
+        const native = adapterFixture({ ...fixture, waitForQueue });
+        yield* invokeBase(loadBaseService(source, legacy.bindings), method, [input(legacy.calls)], true);
+        const context = yield* Layer.build(native.application);
+        const effect = Context.get(context, DesktopTranscript)[procedureName](input(native.calls));
+        expect(native.calls, method).toEqual([]);
+        const running = yield* Effect.forkChild(effect);
+        yield* Deferred.await(queueEntered);
+        expect(native.calls, method).toEqual([["queue"]]);
+        yield* Deferred.succeed(queueRelease, undefined);
+        yield* Fiber.join(running);
+        compare(native.calls, legacy.calls);
+      }
     })
   )
 );
@@ -852,21 +880,42 @@ it.layer(NodeServices.layer)((it) =>
       const fixture = { snapshot: active, next, imported: false, queued: false };
       yield* exerciseAdapter(sourceCode, { ...fixture, original: new Error("queue unavailable") }, open);
       const queueError = Object.assign(new Error("SQLITE_BUSY: database is locked"), { code: "SQLITE_BUSY" });
-      for (const [original, message, code] of [
-        [queueError, queueError.message, "SQLITE_BUSY"],
-        [null, "queue host failed", undefined],
+      const accessorError = (read: () => unknown) =>
+        Object.defineProperty(Object.assign(new RangeError(), { code: "EQUEUE" }), "message", { get: read });
+      let reads = 0;
+      for (const [original, legacyName, message, code] of [
+        [queueError, "Error", queueError.message, "SQLITE_BUSY"],
+        [null, "Error", "queue host failed", undefined],
+        [
+          accessorError(() => {
+            throw new Error("message getter failed");
+          }),
+          "RangeError",
+          "queue host failed",
+          "EQUEUE",
+        ],
+        [accessorError(() => 42), "RangeError", "queue host failed", "EQUEUE"],
+        [accessorError(() => `queue message ${++reads}`), "RangeError", "queue message 1", "EQUEUE"],
       ] as const) {
+        const legacy = adapterFixture({ ...fixture, throwFrom: { owner: "queue", value: original } });
         const queueFixture = adapterFixture({ ...fixture, throwFrom: { owner: "queue", value: original } });
+        const input = { downloadId: "parent" };
+        const previous = yield* invokeBase(loadBaseService(sourceCode, legacy.bindings), "start", [input], true).pipe(
+          Effect.result
+        );
+        if (previous._tag !== "Failure") return yield* Effect.die(new Error("Base queue start must reject"));
         const queueContext = yield* Layer.build(queueFixture.application);
         const app = Context.get(queueContext, DesktopTranscript);
-        const result = yield* app["Transcript.Start"]({ downloadId: "parent" }).pipe(Effect.flip);
-        expect(result.original).toBe(original);
-        expect(queueFixture.calls).toEqual([["queue"]]);
+        const result = yield* app["Transcript.Start"](input).pipe(Effect.flip);
+        expect(result.original).toBe(previous.failure.original);
+        compare(queueFixture.calls, legacy.calls);
         const publicError = toTranscriptOperationError(result);
-        expect(publicError.legacyName).toBe("Error");
+        expect(publicError.operation).toBe("queue");
+        expect(publicError.legacyName).toBe(legacyName);
         expect(publicError.message).toBe(message);
         expect(publicError.code).toBe(code);
       }
+      expect(reads).toBe(1);
       for (const downloadId of ["", "other", "parent\0second"]) {
         const operation = {
           method: "getDetail",
