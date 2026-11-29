@@ -301,22 +301,21 @@ test('thumbnail cache matches mkdir, wx rename, the log prefix and same-url dedu
       )
     }
   }
-  let release: (value?: unknown) => void
-  const gate = new Promise((resolve) => {
-    release = resolve
-  })
-  const body = () => gate.then(() => ({ buffer: png, contentType: 'image/png' }))
+  const gate = Promise.withResolvers<void>()
+  const legacyFetch = Promise.withResolvers<void>()
+  const portFetch = Promise.withResolvers<void>()
+  const body = () => gate.promise.then(() => ({ buffer: png, contentType: 'image/png' }))
   const legacySide = makeCacheSide([], body)
   const portSide = makeCacheSide([], body)
   const legacyModule = loadCache(legacySide, async (url) => {
     legacySide.trace.push(['fetch', url])
+    legacyFetch.resolve()
     const fetched = await body()
     return { buffer: Buffer.from(fetched.buffer), contentType: fetched.contentType }
   })
   const legacyCache = new legacyModule.ThumbnailCache('/fixture/user')
   const left = legacyCache.getThumbnailUrl(remote)
   const right = legacyCache.getThumbnailUrl(remote)
-  await pause()
   const portCache = await runPort(
     ThumbnailCache.pipe(
       Effect.provide(
@@ -324,6 +323,7 @@ test('thumbnail cache matches mkdir, wx rename, the log prefix and same-url dedu
           ...portSide.disk,
           fetchThumbnail: async (url) => {
             portSide.trace.push(['fetch', url])
+            portFetch.resolve()
             const fetched = await body()
             return { buffer: Buffer.from(fetched.buffer), contentType: fetched.contentType }
           }
@@ -333,10 +333,22 @@ test('thumbnail cache matches mkdir, wx rename, the log prefix and same-url dedu
   )
   const portLeft = runPort(portCache.pathFor(remote))
   const portRight = runPort(portCache.pathFor(remote))
-  await pause()
-  assert.equal(legacySide.trace.filter((row) => row[0] === 'fetch').length, 1)
-  assert.equal(portSide.trace.filter((row) => row[0] === 'fetch').length, 1)
-  release()
+  try {
+    await Promise.all([
+      Promise.race([
+        legacyFetch.promise,
+        left.then(() => assert.fail('legacy fetch did not start'))
+      ]),
+      Promise.race([
+        portFetch.promise,
+        portLeft.then(() => assert.fail('ported fetch did not start'))
+      ])
+    ])
+    assert.equal(legacySide.trace.filter((row) => row[0] === 'fetch').length, 1)
+    assert.equal(portSide.trace.filter((row) => row[0] === 'fetch').length, 1)
+  } finally {
+    gate.resolve()
+  }
   const legacyUrls = await Promise.all([left, right])
   const portUrls = await Promise.all([portLeft, portRight])
   same(portUrls, legacyUrls)

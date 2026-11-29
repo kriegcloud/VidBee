@@ -127,8 +127,9 @@ for (const mountDownloads of [false, true]) {
         yield* Fiber.join(waiting)
         const cancelled = yield* client['Downloads.CancelDownload']({ id: 'task' })
         assert.equal(cancelled.exit._tag, 'Failure')
-        assert.equal(cancelled.exit.error.message, 'original cancellation failure')
-        assert.deepEqual(cancelled.exit.error.legacyRejection, { _tag: 'Text', text: 'Error: original cancellation failure' })
+        assert.deepEqual({ ...cancelled.exit.error, message: cancelled.exit.error.message }, {
+          _tag: 'DownloadsFailure', operation: 'cancel', message: 'original cancellation failure', kind: 'process'
+        })
         assert.equal(cancelled.cuts[0].through, 2, 'failure captures the published prefix')
         yield* gate.awaitCuts(cancelled.cuts)
       }

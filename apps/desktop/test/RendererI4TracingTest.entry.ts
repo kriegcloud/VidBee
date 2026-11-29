@@ -1179,23 +1179,16 @@ const makeCapabilityStreams = Effect.fnUntraced(function* (
     })
   );
   const handlers = Context.mergeAll(downloads, deeplinks, players, captures);
+  const emitters = [
+    () => native.emit("download-completed", ...streamNarrative[0].value),
+    () => native.emit(deeplinkTag, { url: streamNarrative[1].value[0], type: streamNarrative[1].value[1] }),
+    () => native.emit(iconTag, ...streamNarrative[2].value),
+    () => native.emit(cardTag, ...streamNarrative[3].value),
+  ];
+  const emitMermaid = () => native.emit(mermaidTag, ...streamNarrative[4].value);
   const emit = (index: number) => {
-    switch (index) {
-      case 0:
-        native.emit("download-completed", ...streamNarrative[0].value);
-        return;
-      case 1:
-        native.emit(deeplinkTag, { url: streamNarrative[1].value[0], type: streamNarrative[1].value[1] });
-        return;
-      case 2:
-        native.emit(iconTag, ...streamNarrative[2].value);
-        return;
-      case 3:
-        native.emit(cardTag, ...streamNarrative[3].value);
-        return;
-      default:
-        native.emit(mermaidTag, ...streamNarrative[4].value);
-    }
+    const publish = emitters[index] ?? emitMermaid;
+    publish();
   };
   return {
     handlers,

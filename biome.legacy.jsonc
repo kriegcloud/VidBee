@@ -524,7 +524,15 @@
       "!**/test/LegacyRejectionTest.driver.ts",
       "!**/test/legacy-rejection.spec.ts",
       "!**/test/renderer-capability-facade.spec.ts",
-      "!**/test/LegacyRejectionTest.entry.ts"
+      "!**/test/LegacyRejectionTest.entry.ts",
+      "!**/test/RendererI4SupplierOracle.driver.ts",
+      "!**/test/renderer-i4-supplier-parity.spec.ts",
+      "!**/test/RendererI4FacadeConformance.test-fixture.ts",
+      "!**/test/RendererI4MergedTransportTest.entry.ts",
+      "!**/test/renderer-i4-merged-transport.spec.ts",
+      "!**/test/renderer-i4-tracing-parity.spec.ts",
+      "!**/test/RendererI4TracingOracle.driver.ts",
+      "!**/test/RendererI4TracingTest.entry.ts"
     ]
   },
   "vcs": {
