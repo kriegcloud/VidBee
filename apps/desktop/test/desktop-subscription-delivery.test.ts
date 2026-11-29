@@ -1,20 +1,33 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
+import * as Deferred from 'effect/Deferred'
 import * as Effect from 'effect/Effect'
+import * as Headers from 'effect/http/Headers'
 import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 import * as Result from 'effect/Result'
+import { ServerClient } from 'effect/rpc/Rpc'
+import { RequestId } from 'effect/rpc/RpcMessage'
 import * as Stream from 'effect/Stream'
-import { makeSubscriptions } from '../src/main/ipc/DocumentSubscriptions.service'
-import { subscriptionDeliveryLayer } from '../src/main/ipc/SubscriptionDelivery.layer'
+import { makeDownloadsStreams } from '../src/main/DownloadsStreams.service'
+import { makeAdmission } from '../src/main/ipc/ElectronRpcAdmission.service'
+import { ElectronRpcServer } from '../src/main/ipc/ElectronRpcServer.layer'
+import {
+  type AuthenticatedSubscriptionDeliveryOptions,
+  subscriptionDeliveryLayer
+} from '../src/main/ipc/SubscriptionDelivery.layer'
 import { DesktopSubscriptions } from '../src/main/lib/DesktopSubscriptions.service'
 import { OriginalFailure } from '../src/main/lib/OriginalFailure.errors'
+import { makeOperations } from '../src/main/runtime/ApplicationOperations.layer'
+import { ApplicationOperations } from '../src/main/runtime/ApplicationOperations.service'
 import { DeliveryError } from '../src/renderer/src/transport/DocumentDelivery.errors'
+import type { Token } from '../src/shared/DocumentDelivery.model'
 import {
   CreateSubscription,
   DesktopSubscription,
   UpdateSubscription
 } from '../src/shared/subscriptions/Subscription.model'
+import { SubscriptionRpcs } from '../src/shared/subscriptions/Subscription.rpc'
 
 const typed = DesktopSubscription.make({
   id: 's',
@@ -35,24 +48,66 @@ const typed = DesktopSubscription.make({
   items: []
 })
 
-const handlerOf = (context, tag) => {
-  const raw = context.mapUnsafe.get(`effect/rpc/Rpc/${tag}`)
-  if (
-    typeof raw !== 'object' ||
-    raw === null ||
-    !('handler' in raw) ||
-    typeof raw.handler !== 'function'
-  ) {
-    throw new Error(`missing ${tag}`)
-  }
-  return raw.handler
+const headers = Headers.empty
+const options = { headers, requestId: RequestId('fixture'), client: new ServerClient(1) }
+const unused = (): never => {
+  throw new Error('unused fixture service')
 }
 
-test('IR2 install failure before ownRelease keeps failed releases empty and later registration succeeds', async () => {
-  const documents = makeSubscriptions({
-    identity: { document: 'document', client: 'client', generation: 1, epoch: 'epoch' },
-    onTerminal: () => undefined
+const makeDelivery = Effect.fnUntraced(function* (
+  desktop: DesktopSubscriptions['Service'],
+  listen: AuthenticatedSubscriptionDeliveryOptions['listen'] = () => () => undefined
+) {
+  const session = 'window/document'
+  const admission = makeAdmission()
+  yield* admission.connect(session, 'window')
+  const lease = yield* admission.admit({
+    session,
+    client: options.client.id,
+    id: options.requestId,
+    stream: true,
+    discard: false
   })
+  yield* Effect.addFinalizer(() => admission.disconnect(session))
+  const downloadToken = yield* Deferred.make<Token>()
+  const server = ElectronRpcServer.of({
+    get protocol() {
+      return unused()
+    },
+    terminate: unused,
+    submitTermination: unused,
+    onRequest: (effect) => effect,
+    ownSubscription: (_headers, { registered }) =>
+      registered.token.family === 'downloads'
+        ? Deferred.succeed(downloadToken, registered.token).pipe(Effect.asVoid)
+        : Effect.void,
+    requestLease: () => Effect.succeed(lease),
+    stats: unused
+  })
+  const streams = makeDownloadsStreams({ server, epoch: 'epoch', coalesce: unused })
+  const operations = yield* makeOperations(admission.operationAccount)
+  const handlers = yield* Layer.build(
+    subscriptionDeliveryLayer({ streams, listen }).pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(DesktopSubscriptions, desktop),
+          Layer.succeed(ElectronRpcServer, server),
+          Layer.succeed(ApplicationOperations, operations)
+        )
+      )
+    )
+  )
+  yield* streams
+    .watchFamily(headers, 'downloads', () => () => undefined)
+    .pipe(Stream.runDrain, Effect.forkScoped)
+  const downloads = yield* Deferred.await(downloadToken)
+  const documents = yield* streams.activeOwner(headers)
+  const handler = <Tag extends Parameters<typeof SubscriptionRpcs.accessHandler>[0]>(tag: Tag) =>
+    SubscriptionRpcs.accessHandler(tag).pipe(Effect.provideContext(handlers))
+  return { documents, downloads, handler, drain: operations.drain }
+})
+
+test('IR2 install failure before ownRelease keeps failed releases empty and later registration succeeds', async () => {
   let installs = 0
   const listCalls = { count: 0 }
   const desktop = DesktopSubscriptions.of({
@@ -87,53 +142,44 @@ test('IR2 install failure before ownRelease keeps failed releases empty and late
   const checked = await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const built = yield* Layer.build(
-          subscriptionDeliveryLayer({
-            documents,
-            install: (_publish, ownRelease) => {
-              installs += 1
-              if (installs === 1) {
-                throw new Error('probe')
-              }
-              ownRelease(() => undefined)
-            }
-          }).pipe(Layer.provide(Layer.succeed(DesktopSubscriptions, desktop)))
+        const { documents, downloads, handler, drain } = yield* makeDelivery(desktop, () => {
+          installs += 1
+          if (installs === 1) {
+            throw new Error('probe')
+          }
+          return () => undefined
+        })
+        const changes = yield* handler('Subscriptions.Changes')
+        const failed = yield* Stream.runCollect(Stream.take(changes(undefined, options), 1)).pipe(
+          Effect.result
         )
-        const changes = handlerOf(built, 'Subscriptions.Changes')
-        const failed = yield* Stream.runCollect(Stream.take(changes(), 1)).pipe(Effect.result)
         const releasesAfterFailure = documents.stats().failedReleases
-        const first = yield* Stream.runHead(changes())
+        const first = yield* Stream.runHead(changes(undefined, options))
         const releasesAfterRetry = documents.stats().failedReleases
         const subscriptions = yield* documents.acquire(
           'subscriptions',
           () => undefined,
-          (value) => ({
-            value,
-            bytes: 1
-          })
-        )
-        const downloads = yield* documents.acquire(
-          'downloads',
-          () => undefined,
           (value) => ({ value, bytes: 1 })
         )
-        const list = handlerOf(built, 'Subscriptions.List')
-        const closed = yield* list({ token: { ...subscriptions.token, serial: 99 } }).pipe(
+        const list = yield* handler('Subscriptions.List')
+        const closed = yield* list({ token: { ...subscriptions.token, serial: 99 } }, options).pipe(
           Effect.result
         )
         const callsAfterClosed = listCalls.count
-        const listed = yield* list({ token: subscriptions.token })
-        const resolved = yield* handlerOf(
-          built,
-          'Subscriptions.Resolve'
-        )({ url: 'https://fixture.invalid' }).pipe(Effect.result)
-        const created = yield* handlerOf(
-          built,
-          'Subscriptions.Create'
-        )({
-          input: CreateSubscription.make({ url: 'https://fixture.invalid' }),
-          delivery: { subscriptions: subscriptions.token, downloads: downloads.token }
-        })
+        const listed = yield* list({ token: subscriptions.token }, options)
+        const resolve = yield* handler('Subscriptions.Resolve')
+        const resolved = yield* resolve({ url: 'https://fixture.invalid' }, options).pipe(
+          Effect.result
+        )
+        const create = yield* handler('Subscriptions.Create')
+        const created = yield* create(
+          {
+            input: CreateSubscription.make({ url: 'https://fixture.invalid' }),
+            delivery: { subscriptions: subscriptions.token, downloads }
+          },
+          options
+        )
+        yield* drain
         return {
           active: subscriptions.active,
           callsAfterClosed,
@@ -186,10 +232,6 @@ test('IR2 install failure before ownRelease keeps failed releases empty and late
 // "fix3 R7: synchronous departure refuses acquisition and failed seventeenth release remains owned"
 // None of those is a complete waiter-bounds plus mutation-replay proof.
 test('IR1 Update, Remove, Refresh and QueueItem handlers call the matching desktop method', async () => {
-  const documents = makeSubscriptions({
-    identity: { document: 'document', client: 'client', generation: 1, epoch: 'epoch' },
-    onTerminal: () => undefined
-  })
   const calls: string[] = []
   const recordedUpdates: unknown[] = []
   const next = UpdateSubscription.make({ title: 'next' })
@@ -224,51 +266,25 @@ test('IR1 Update, Remove, Refresh and QueueItem handlers call the matching deskt
   const checked = await Effect.runPromise(
     Effect.scoped(
       Effect.gen(function* () {
-        const built = yield* Layer.build(
-          subscriptionDeliveryLayer({ documents }).pipe(
-            Layer.provide(Layer.succeed(DesktopSubscriptions, desktop))
-          )
-        )
+        const { documents, downloads, handler, drain } = yield* makeDelivery(desktop)
         const subscriptions = yield* documents.acquire(
           'subscriptions',
           () => undefined,
           (value) => ({ value, bytes: 1 })
         )
-        const downloads = yield* documents.acquire(
-          'downloads',
-          () => undefined,
-          (value) => ({ value, bytes: 1 })
+        const delivery = { subscriptions: subscriptions.token, downloads }
+        const update = yield* handler('Subscriptions.Update')
+        const updated = yield* update(
+          { id: 's', updates: next, delivery: { subscriptions: subscriptions.token } },
+          options
         )
-        const updated = yield* handlerOf(
-          built,
-          'Subscriptions.Update'
-        )({
-          id: 's',
-          updates: next,
-          delivery: { subscriptions: subscriptions.token }
-        })
-        const removed = yield* handlerOf(
-          built,
-          'Subscriptions.Remove'
-        )({
-          id: 's',
-          delivery: { subscriptions: subscriptions.token, downloads: downloads.token }
-        })
-        const refreshed = yield* handlerOf(
-          built,
-          'Subscriptions.Refresh'
-        )({
-          id: 's',
-          delivery: { subscriptions: subscriptions.token, downloads: downloads.token }
-        })
-        const queued = yield* handlerOf(
-          built,
-          'Subscriptions.QueueItem'
-        )({
-          id: 's',
-          itemId: 'item',
-          delivery: { subscriptions: subscriptions.token, downloads: downloads.token }
-        })
+        const remove = yield* handler('Subscriptions.Remove')
+        const removed = yield* remove({ id: 's', delivery }, options)
+        const refresh = yield* handler('Subscriptions.Refresh')
+        const refreshed = yield* refresh({ id: 's', delivery }, options)
+        const queueItem = yield* handler('Subscriptions.QueueItem')
+        const queued = yield* queueItem({ id: 's', itemId: 'item', delivery }, options)
+        yield* drain
         return {
           calls: [...calls],
           recordedUpdates: [...recordedUpdates],
@@ -289,4 +305,74 @@ test('IR1 Update, Remove, Refresh and QueueItem handlers call the matching deskt
   assert.equal(checked.refreshed.exit._tag, 'Success')
   assert.equal(checked.queued.exit._tag, 'Success')
   assert.equal(checked.queued.exit.value, false)
+})
+
+test('Changes retains exactly 256 pending snapshots while delivery of the first observation is held', async () => {
+  let publish: ((snapshot: readonly (typeof typed)[]) => void) | undefined
+  let releases = 0
+  const desktop = DesktopSubscriptions.of({
+    list: Effect.die('unexpected list'),
+    resolve: unused,
+    create: unused,
+    createCompatibility: unused,
+    update: unused,
+    updateCompatibility: unused,
+    remove: unused,
+    refresh: unused,
+    queueItem: unused,
+    changes: Stream.empty
+  })
+  const observed = await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const entered = yield* Deferred.make<void>()
+        const resume = yield* Deferred.make<void>()
+        const registered = yield* Deferred.make<void>()
+        const held = yield* Deferred.make<void>()
+        const { handler } = yield* makeDelivery(desktop, (_account, send) => {
+          publish = send
+          return () => {
+            releases += 1
+          }
+        })
+        const changes = yield* handler('Subscriptions.Changes')
+        const seen: number[] = []
+        yield* changes(undefined, options).pipe(
+          Stream.take(258),
+          Stream.runForEach((event) => {
+            if (event._tag === 'Registered') {
+              return Deferred.succeed(registered, undefined)
+            }
+            return Effect.gen(function* () {
+              seen.push(event.sequence)
+              if (event.sequence === 1) {
+                yield* Deferred.succeed(entered, undefined)
+                yield* Deferred.await(resume)
+              }
+              if (event.sequence === 257) {
+                yield* Deferred.succeed(held, undefined)
+              }
+            })
+          }),
+          Effect.ensuring(Deferred.succeed(held, undefined)),
+          Effect.forkScoped
+        )
+        yield* Deferred.await(registered)
+        assert.ok(publish)
+        publish([typed])
+        yield* Deferred.await(entered)
+        for (let i = 0; i < 256; i++) {
+          publish([typed])
+        }
+        yield* Deferred.succeed(resume, undefined)
+        yield* Deferred.await(held)
+        return seen
+      })
+    )
+  )
+  assert.deepEqual(
+    observed,
+    Array.from({ length: 257 }, (_, index) => index + 1)
+  )
+  assert.equal(releases, 1)
 })

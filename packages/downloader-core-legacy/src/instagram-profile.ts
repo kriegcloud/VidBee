@@ -18,7 +18,7 @@ import { argumentsRuntime, argumentError } from './arguments-runtime.js'
 import { normalizeInstagramProfileUrl } from './instagram-url.js'
 import type { DownloadRuntimeSettings, InstagramProfileCategory, InstagramProfileDownloadInput, InstagramProfileInspection } from './types.js'
 export { INSTAGRAM_PROFILE_CATEGORIES, normalizeInstagramProfileUrl, instagramInspectionId, INSTAGRAM_RATE_LIMIT_COOLDOWN_MS, INSTAGRAM_GALLERY_DL_EXTRACTOR_ARGS, buildInstagramCategoryUrl } from '../../downloader-core/src/instagram-profile.js'
-export { enqueueInstagramProfileDownload, restoreInstagramProfileGroupCaps } from './instagram-enqueue.js'
+export { enqueueInstagramProfileDownload, enqueueInstagramProfileWithQueue, restoreInstagramProfileGroupCaps } from './instagram-enqueue.js'
 export interface InstagramProfileInspectorOptions {
   admission?: SourceAdmission
   completedDownloads?: () => { url: string; category: string; assetCount: number }[]
@@ -64,6 +64,9 @@ export class InstagramProfileInspector {
   stop(): Promise<void> { return runLegacyPromise(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.stop), argumentError) }
   cancel(url: string): boolean { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.cancel(url)), argumentError) }
   inspect(url: string, settings?: DownloadRuntimeSettings, categories?: readonly InstagramProfileCategory[]): Promise<InstagramProfileInspection> {
+    return this.inspectStoredProfile(url, settings, categories)
+  }
+  inspectStoredProfile(url: string, settings?: DownloadRuntimeSettings, categories?: readonly string[]): Promise<InstagramProfileInspection> {
     const normalized = normalizeInstagramProfileUrl(url)
     if (!normalized) return Promise.reject(new Error('Enter a valid Instagram profile URL.'))
     if (categories?.length === 0) return runLegacyPromise(this.runtime, Effect.flatMap(NativeInspector, inspector => Effect.flatMap(inspector.request(url, settings, categories), request => request.result)), argumentError)

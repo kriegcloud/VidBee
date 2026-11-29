@@ -8,7 +8,7 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as S from "effect/Schema";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
-import { DesktopRpcs } from "../shared/Desktop.rpc.js";
+import { DesktopRpcs, DesktopSubscriptionsRpcs } from "../shared/Desktop.rpc.js";
 import { DownloadsRpcs } from "../shared/Downloads.rpc.js";
 import { FoundationRpcs } from "../shared/Foundation.rpc.js";
 import { makeDownloadsStreams } from "./DownloadsStreams.service.js";
@@ -18,12 +18,12 @@ import { ElectronRpcAdmission } from "./ipc/ElectronRpcAdmission.service.js";
 import { ElectronRpcServer, ElectronRpcWire, makeServerProtocol } from "./ipc/ElectronRpcServer.layer.js";
 import { OperationCohortSelection } from "./runtime/ApplicationOperations.service.js";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
+import type { SubscriptionRpcs } from "../shared/subscriptions/Subscription.rpc.js";
 import type { Coalesce } from "./DownloadsStreams.service.js";
 import type { CapabilityRpcs } from "./ipc/CapabilityRpc.layer.js";
 import type { ApplicationOperations } from "./runtime/ApplicationOperations.service.js";
 
 const rpcForTag = (tag: string) => FoundationRpcs.requests.get(tag) ?? DownloadsRpcs.requests.get(tag);
-const expandedRpcs = DesktopRpcs;
 
 const withServer =
   (server: ElectronRpcServer["Service"]) =>
@@ -52,10 +52,18 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
     never,
     ElectronRpcServer | ApplicationOperations
   >;
+  readonly subscriptions?: (
+    streams: ReturnType<typeof makeDownloadsStreams>
+  ) => Layer.Layer<
+    Rpc.ToHandler<typeof SubscriptionRpcs extends RpcGroup.RpcGroup<infer Member> ? Member : never>,
+    never,
+    ElectronRpcServer | ApplicationOperations
+  >;
   readonly coalesce: Coalesce;
   readonly ready: () => void;
 }) {
   const mountDownloads = options.mountDownloads === true;
+  const expandedRpcs = options.subscriptions === undefined ? DesktopRpcs : DesktopSubscriptionsRpcs;
   const scoped = Effect.scoped(
     Effect.gen(function* () {
       const server = yield* makeServerProtocol({
@@ -106,7 +114,13 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
           }).pipe(withServer(server))
         );
         const expandedHandlers = yield* Layer.build(options.capabilities(sharedStreams).pipe(withServer(server)));
-        const completeHandlers = Context.merge(Context.merge(foundationHandlers, expandedDownloads), expandedHandlers);
+        const capabilities = Context.merge(Context.merge(foundationHandlers, expandedDownloads), expandedHandlers);
+        const subscriptionHandlers =
+          options.subscriptions === undefined
+            ? undefined
+            : yield* Layer.build(options.subscriptions(sharedStreams).pipe(withServer(server)));
+        const completeHandlers =
+          subscriptionHandlers === undefined ? capabilities : Context.merge(capabilities, subscriptionHandlers);
         // RpcServer resolves handlers lazily; validate complete membership before publication.
         for (const rpc of expandedRpcs.requests.values()) {
           const handler = Context.getOrUndefined(completeHandlers, Context.Service<Rpc.ToHandler<typeof rpc>>(rpc.key));
@@ -114,7 +128,11 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
             return yield* Effect.die(new Error(`Missing capability handler: ${rpc._tag}`));
           }
         }
-        yield* serve(expandedRpcs, completeHandlers);
+        if (subscriptionHandlers === undefined) {
+          yield* serve(DesktopRpcs, capabilities);
+        } else {
+          yield* serve(DesktopSubscriptionsRpcs, Context.merge(capabilities, subscriptionHandlers));
+        }
         yield* Effect.sync(() => options.ready());
         return yield* Effect.as(Effect.never, undefined);
       }

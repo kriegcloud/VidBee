@@ -100,8 +100,9 @@ export const createSqliteSubscriptionsStore = ({
   db,
   now = () => Date.now(),
   generateId
-}: CreateSqliteStoresOptions): SubscriptionsStore => {
-  const driver = createDrizzleSubscriptionsDriver({ db, now, generateId })
+}: CreateSqliteStoresOptions,
+  driver = createDrizzleSubscriptionsDriver({ db, now, generateId })
+): SubscriptionsStore => {
   const segment = <A>(work: () => A): A => runDrizzleSegment(db, work)
   return withDriverErrors<SubscriptionsStore>({
     async list() { return segment(() => driver.list()) },

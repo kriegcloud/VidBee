@@ -2,6 +2,7 @@ import * as HashMap from "effect/HashMap";
 import * as O from "effect/Option";
 import * as Result from "effect/Result";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
+import type { DesktopSubscriptionList } from "../shared/subscriptions/Subscription.model.js";
 import type { YtDlpKernelStatus } from "../shared/types/ytdlp-kernel.js";
 
 /** Foundation source events are emitted at the existing native recipient step; account selects a particular window rather than caching a recipient set.
@@ -51,4 +52,5 @@ export const makeFoundationEvents = () => ({
   settings: makeSource<undefined>(),
   kernel: makeSource<YtDlpKernelStatus>(),
   home: makeSource<undefined>(),
+  subscriptions: makeSource<DesktopSubscriptionList>(),
 });

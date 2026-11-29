@@ -1018,3 +1018,64 @@ it.effect("document subscription commands list with Subscriptions.List and consu
     if (closed !== undefined) yield* fromPromise(closed);
   })
 );
+
+it.effect(
+  "retires a failed Changes replacement and retries on a later load without replaying a dispatched update",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const world = harness();
+        yield* Effect.addFinalizer(() => world.session.close());
+        const updates = UpdateSubscription.make({ title: "Changed" });
+        const sent = yield* Deferred.make<void>();
+        const response = yield* Deferred.make<void>();
+        world.setUpdate(
+          Deferred.succeed(sent, undefined).pipe(Effect.andThen(Deferred.await(response)), Effect.as(done(undefined)))
+        );
+        const dispatched = yield* Effect.forkScoped(world.session.update({ id: "a", updates }));
+        yield* spin(() => world.emitters.length === 1);
+        world.emitters[0]?.offer({ _tag: "Registered", token: token(1), epoch: "epoch-1" });
+        yield* Deferred.await(sent);
+        world.emitters[0]?.fail(failure("RegistrationClosed"));
+        yield* spin(() => world.emitters.length === 2);
+        const first = yield* Effect.forkScoped(world.session.update({ id: "b", updates }).pipe(Effect.result));
+        const second = yield* Effect.forkScoped(world.session.remove("c").pipe(Effect.result));
+        yield* Effect.yieldNow;
+        strictEqual(A.filter(world.calls, (call) => call === "changes").length, 2);
+        deepStrictEqual(
+          A.filter(world.calls, (call) => call === "update" || call === "remove"),
+          ["update"]
+        );
+        world.emitters[1]?.fail(failure("AcquisitionFailed"));
+        const refused = yield* Fiber.join(first);
+        const alsoRefused = yield* Fiber.join(second);
+        strictEqual(
+          Result.isFailure(refused) && S.is(DeliveryError)(refused.failure) && refused.failure.reason,
+          "AcquisitionFailed"
+        );
+        strictEqual(
+          Result.isFailure(alsoRefused) && S.is(DeliveryError)(alsoRefused.failure) && alsoRefused.failure.reason,
+          "AcquisitionFailed"
+        );
+        strictEqual(A.filter(world.calls, (call) => call === "released").length, 2);
+        strictEqual(world.read().registration._tag, "None");
+        const poll = yield* Effect.forkScoped(world.session.load());
+        yield* spin(() => world.emitters.length === 3);
+        world.emitters[1]?.offer({ _tag: "Registered", token: token(2), epoch: "stale" });
+        yield* Effect.yieldNow;
+        strictEqual(world.read().registration._tag, "None");
+        world.emitters[2]?.offer({ _tag: "Registered", token: token(3), epoch: "epoch-3" });
+        yield* spin(() => world.pendingLists.length === 1);
+        world.pendingLists[0]?.(done([row("recovered")]));
+        yield* Fiber.join(poll);
+        yield* Deferred.succeed(response, undefined);
+        yield* Fiber.join(dispatched);
+        strictEqual(world.read().view[0]?.id, "recovered");
+        deepStrictEqual(
+          A.filter(world.calls, (call) => call === "update" || call === "remove"),
+          ["update"]
+        );
+        strictEqual(A.filter(world.calls, (call) => call === "changes").length, 3);
+      })
+    )
+);
