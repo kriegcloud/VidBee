@@ -15,7 +15,8 @@ const additiveStages = {
   '--record-supplement': ['supplement', 'baseline'],
   '--record-review': ['review', 'supplement'],
   '--record-review2': ['review2', 'review'],
-  '--record-review3': ['review3', 'review2']
+  '--record-review3': ['review3', 'review2'],
+  '--record-review4': ['review4', 'review3']
 }
 const allowed = [undefined, '--record', ...Object.keys(additiveStages), '--mutations']
 const nsKinds = ['net', 'mnt', 'pid', 'ipc', 'uts']
@@ -185,6 +186,9 @@ if (args[0] === '--worker') {
       }
       if (mode === '--record-review3') {
         sourceReceipt.review2Sha256 = digestOf('./review2.expected.json')
+      }
+      if (mode === '--record-review4') {
+        sourceReceipt.review3Sha256 = digestOf('./review3.expected.json')
       }
       fs.writeFileSync(expected, bytes, { flag: 'wx' })
       fs.writeFileSync(

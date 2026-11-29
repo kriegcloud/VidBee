@@ -18,6 +18,7 @@ mutations.push({
 
 const lib = (name) => `${main}lib/${name}.ts`
 const originalErrorCase = 'invoke-census/malformed-source-cues-original-error'
+const errorIntegrityCase = 'invoke-census/malformed-source-cues-error-integrity'
 const registrarLogPrefix = 'console.error(`Error in IPC method'
 const registrarLog = `${registrarLogPrefix} \${channel}:\`, error);`
 const malformedError =
@@ -66,6 +67,31 @@ for (const [name, file, needle, replacement] of [
     `queueMicrotask(() => ${registrarLog.slice(0, -1)});`
   ],
   [originalErrorCase, registrarPath, 'throw error;', 'await Promise.resolve(); throw error;'],
+  [
+    errorIntegrityCase,
+    registrarPath,
+    registrarLog,
+    `${registrarLog} if (${malformedError}) setTimeout(() => { ${registrarLog} }, 0);`
+  ],
+  [
+    errorIntegrityCase,
+    registrarPath,
+    registrarLog,
+    `if (${malformedError}) { Object.setPrototypeOf(error, Error.prototype); error.name = 'TypeError'; } ${registrarLog}`
+  ],
+  [
+    errorIntegrityCase,
+    registrarPath,
+    registrarLog,
+    `${registrarLog} if (${malformedError} && args.length === 0)
+      queueMicrotask(() => setTimeout(() => queueMicrotask(() => { ${registrarLog} }), 0));`
+  ],
+  [
+    errorIntegrityCase,
+    registrarPath,
+    'throw error;',
+    `if (${malformedError}) { Object.setPrototypeOf(error, Error.prototype); error.name = 'TypeError'; } throw error;`
+  ],
   [
     'invoke-census/open-missing-media',
     servicePath,

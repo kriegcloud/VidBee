@@ -320,13 +320,21 @@ sourceCases['invoke-census/malformed-source-cues-error-identity'] = async (trans
 }
 
 sourceCases['invoke-census/malformed-source-cues-original-error'] = async (transform) => {
+  const calls = await malformedSourceCuesErrors(transform)
+  return calls.map(({ original }) => original)
+}
+
+sourceCases['invoke-census/malformed-source-cues-error-integrity'] = async (transform) => {
+  const calls = await malformedSourceCuesErrors(transform)
+  return calls.map(({ integrity }) => integrity)
+}
+
+async function malformedSourceCuesErrors(transform) {
   const handlers = Object.create(null)
-  let turn = 0
-  let trace
-  let serviceError
-  let loggedErrors
+  let active
   const load = sourceLoader({
     $transform: transform,
+    $setTimeout: (callback, _delay, ...args) => active.timers.push(() => callback(...args)),
     electron: {
       ipcMain: {
         handle: (name, handler) => {
@@ -337,14 +345,19 @@ sourceCases['invoke-census/malformed-source-cues-original-error'] = async (trans
     $console: {
       error: (...args) => {
         const [prefix, error] = args
+        const { turn, trace, serviceError, servicePrototype, loggedErrors, logs } = active
         loggedErrors.push(error)
         trace.push([turn, 'log', args.length, prefix, error === serviceError])
+        logs.push({
+          afterSettlement: active.settled,
+          samePrototype: error != null && Object.getPrototypeOf(error) === servicePrototype
+        })
       }
     },
     '../../lib/task-queue-host': {},
     '../../lib/transcript-host': {
       readTranscriptSourceCues: (...args) => {
-        trace.push([turn, 'host read', observe(args)])
+        active.trace.push([active.turn, 'host read', observe(args)])
         return []
       }
     },
@@ -357,12 +370,13 @@ sourceCases['invoke-census/malformed-source-cues-original-error'] = async (trans
   // The installed registrar binds this method at construction. Observe the actual
   // synchronous throw before it reaches the registrar, without a Promise adapter.
   TranscriptService.prototype.getSourceCues = function (context, ...args) {
-    trace.push([turn, 'service entered', observe(args)])
+    active.trace.push([active.turn, 'service entered', observe(args)])
     try {
       return Reflect.apply(read, this, [context, ...args])
     } catch (error) {
-      serviceError = error
-      trace.push([turn, 'service threw', error?.name, error?.message])
+      active.serviceError = error
+      active.servicePrototype = error == null ? undefined : Object.getPrototypeOf(error)
+      active.trace.push([active.turn, 'service threw', error?.name, error?.message])
       throw error
     }
   }
@@ -371,14 +385,22 @@ sourceCases['invoke-census/malformed-source-cues-original-error'] = async (trans
 
   const traces = []
   for (const args of [[null], [undefined], []]) {
-    turn = 0
-    trace = []
-    serviceError = undefined
-    loggedErrors = []
-    let done = false
+    const call = {
+      turn: 0,
+      trace: [],
+      serviceError: undefined,
+      servicePrototype: undefined,
+      loggedErrors: [],
+      logs: [],
+      timers: [],
+      settled: false,
+      rejectionPrototypeMatches: null
+    }
+    active = call
+    const { trace, loggedErrors } = call
     function marker() {
-      if (!done && turn < 32) {
-        turn += 1
+      if (!call.settled && call.turn < 32) {
+        call.turn += 1
         queueMicrotask(marker)
       }
     }
@@ -386,10 +408,16 @@ sourceCases['invoke-census/malformed-source-cues-original-error'] = async (trans
     // queued ahead of the first marker and look like an immediate rejection.
     queueMicrotask(marker)
     const result = handlers['transcript.getSourceCues']({ sender: {} }, ...args)
-    trace.push([turn, 'invoke returned', typeof result.then])
+    trace.push([call.turn, 'invoke returned', typeof result.then])
     await result.then(
-      (value) => trace.push([turn, 'resolved', observe(value)]),
-      (error) =>
+      (value) => {
+        trace.push([call.turn, 'resolved', observe(value)])
+        call.settled = true
+      },
+      (error) => {
+        const { turn, serviceError, servicePrototype } = call
+        call.rejectionPrototypeMatches =
+          error != null && Object.getPrototypeOf(error) === servicePrototype
         trace.push([
           turn,
           'rejected',
@@ -398,9 +426,25 @@ sourceCases['invoke-census/malformed-source-cues-original-error'] = async (trans
           error === serviceError,
           loggedErrors.map((logged) => error === logged)
         ])
+        call.settled = true
+      }
     )
-    done = true
-    traces.push({ args: observe(args), trace, logCount: loggedErrors.length })
+    const original = { args: observe(args), trace: [...trace], logCount: loggedErrors.length }
+    // Keep this invocation active through a microtask checkpoint and all
+    // queued timer callbacks so late logs cannot land on the next call's ledger.
+    await new Promise(setImmediate)
+    for (const run of call.timers) {
+      run()
+      await new Promise(setImmediate)
+    }
+    traces.push({
+      original,
+      integrity: {
+        args: original.args,
+        logs: call.logs,
+        rejectionPrototypeMatches: call.rejectionPrototypeMatches
+      }
+    })
   }
   return traces
 }
