@@ -11,7 +11,8 @@ const script = fileURLToPath(import.meta.url)
 const root = fileURLToPath(new URL('../../../../../', import.meta.url))
 const cache = path.join(root, '.cache')
 const args = process.argv.slice(2)
-const allowed = [undefined, '--record', '--record-supplement', '--mutations']
+const allowed = [undefined, '--record', '--record-supplement', '--record-review', '--mutations']
+const isAdditive = (mode) => mode === '--record-supplement' || mode === '--record-review'
 const nsKinds = ['net', 'mnt', 'pid', 'ipc', 'uts']
 const namespaces = () =>
   Object.fromEntries(nsKinds.map((kind) => [kind, fs.readlinkSync(`/proc/self/ns/${kind}`)]))
@@ -44,9 +45,18 @@ if (args[0] === '--worker') {
   assert.equal(process.env.TMPDIR, path.join(work, 'tmp'))
   const { sourceCases } = await import('./source-oracle.mjs')
   Object.assign(sourceCases, (await import('./renderer-oracle.mjs')).rendererCases)
-  const supplement = mode === '--record-supplement'
-  const expected = mode === '--record' ? undefined : readExpected(!supplement)
-  if (supplement) {
+  const additive = isAdditive(mode)
+  const expected =
+    mode === '--record'
+      ? undefined
+      : readExpected(
+          mode === '--record-supplement'
+            ? 'baseline'
+            : mode === '--record-review'
+              ? 'supplement'
+              : 'review'
+        )
+  if (additive) {
     const retainedCases = Object.fromEntries(
       Object.entries(sourceCases).filter(([name]) => Object.hasOwn(expected, name))
     )
@@ -63,7 +73,7 @@ if (args[0] === '--worker') {
       actual[name] = value
     }
   }
-  if (!expected || supplement) {
+  if (!expected || additive) {
     assert(Object.keys(actual).length > 0, 'No new observations')
     fs.writeFileSync(path.join(work, 'expected.json'), json(actual), { flag: 'wx' })
   }
@@ -76,23 +86,25 @@ if (args[0] === '--worker') {
   assert.equal(process.version, 'v22.23.4')
   assert(
     args.length <= 1 && allowed.includes(args[0]),
-    'Expected --record, --record-supplement, --mutations, or no argument'
+    'Expected --record, --record-supplement, --record-review, --mutations, or no argument'
   )
   const mode = args[0]
-  const supplement = mode === '--record-supplement'
-  const recording = supplement ? 'supplement.expected.json' : 'expected.json'
+  const additive = isAdditive(mode)
+  const prefix = mode === '--record-review' ? 'review.' : additive ? 'supplement.' : ''
+  const recording = `${prefix}expected.json`
   const expected = new URL(recording, import.meta.url)
-  const provenance = new URL(
-    supplement ? './supplement.provenance.json' : './provenance.json',
-    import.meta.url
-  )
+  const provenance = new URL(`${prefix}provenance.json`, import.meta.url)
   const revision = '4a112008'
-  if (mode === '--record' || supplement) {
+  if (mode === '--record' || additive) {
     assert(
       !(fs.existsSync(expected) || fs.existsSync(provenance)),
       'Baseline recording is immutable'
     )
-    assert.equal(git('rev-parse', '--short=8', 'HEAD').trim(), revision)
+    if (mode === '--record-review') {
+      git('merge-base', '--is-ancestor', revision, 'HEAD')
+    } else {
+      assert.equal(git('rev-parse', '--short=8', 'HEAD').trim(), revision)
+    }
     assert.equal(
       git(
         'status',
@@ -106,7 +118,7 @@ if (args[0] === '--worker') {
       ''
     )
   }
-  if (supplement) {
+  if (additive) {
     const baseline = JSON.parse(fs.readFileSync(new URL('./provenance.json', import.meta.url)))
     assert.equal(baseline.node, process.version)
     for (const [file, digest] of Object.entries(baseline.sources)) {
@@ -147,7 +159,7 @@ if (args[0] === '--worker') {
       }
     )
     assert.equal(child.status, 0, child.error?.message ?? child.signal ?? 'Contained worker failed')
-    if (mode === '--record' || supplement) {
+    if (mode === '--record' || additive) {
       const format = spawnSync(
         path.join(root, 'node_modules/.bin/biome'),
         [
@@ -165,14 +177,18 @@ if (args[0] === '--worker') {
       )
       assert.equal(format.status, 0, format.stderr.toString())
       const bytes = format.stdout
-      const sourceReceipt = supplement
-        ? { baselineSha256: hash(fs.readFileSync(new URL('./expected.json', import.meta.url))) }
+      const digestOf = (file) => hash(fs.readFileSync(new URL(file, import.meta.url)))
+      const sourceReceipt = additive
+        ? { baselineSha256: digestOf('./expected.json') }
         : { sources: await sourceDigests() }
+      if (mode === '--record-review') {
+        sourceReceipt.supplementSha256 = digestOf('./supplement.expected.json')
+      }
       fs.writeFileSync(expected, bytes, { flag: 'wx' })
       fs.writeFileSync(
         provenance,
         json({
-          revision: git('rev-parse', 'HEAD').trim(),
+          revision: git('rev-parse', revision).trim(),
           node: process.version,
           expectedSha256: hash(bytes),
           ...sourceReceipt

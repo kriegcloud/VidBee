@@ -1,0 +1,124 @@
+{
+  "revision": "4a11200866e690235999e54f6a966bf2e594bcf8",
+  "node": "v22.23.4",
+  "input": {
+    "vidbee": "ee2102cb45937a2ea67082e0212be8807c1c8615e601f7f5505fc997a488a6cf",
+    "resources/app.asar": "fa109f132a5e3cbad9fc74f00c77c941d6f390f1c776a4ab4a358a8b8af78ca1",
+    "resources/resources/yt-dlp_linux": "3df1f1e7a0aacd8201b2bfc0038fb224d9f3a3d1e74bc66ab63daff3509f579b"
+  },
+  "cliSha256": "8d0fd038714e56298a939466346bf47fc7a78102652364109f5f80259137bd6d",
+  "observed": {
+    "cli": [
+      {
+        "id": "golden-completed",
+        "wire": [
+          ["request", "POST", "/automation/v1/handshake", {}, false],
+          ["reply", "/automation/v1/handshake", 200],
+          [
+            "request",
+            "POST",
+            "/automation/v1/get",
+            {
+              "id": "golden-completed"
+            },
+            true
+          ],
+          ["reply", "/automation/v1/get", 200],
+          ["cli exit", 0]
+        ],
+        "code": 0,
+        "stderr": "",
+        "envelope": {
+          "ok": true,
+          "mode": "subcommand",
+          "subcommand": "download",
+          "result": {
+            "id": "golden-completed",
+            "kind": "video",
+            "parentId": null,
+            "input": {
+              "url": "https://example.invalid/media/golden-completed",
+              "kind": "video",
+              "title": "Golden completed field notes",
+              "thumbnail": "file:///fixture/suite/run/userdata/golden-media/thumbnail.png",
+              "options": {
+                "type": "video",
+                "title": "Golden completed field notes",
+                "description": "An invented recording for deterministic offline tests.",
+                "channel": "Synthetic Observatory",
+                "uploader": "Fixture narrator",
+                "viewCount": 1234,
+                "tags": ["field-notes", "synthetic"],
+                "duration": 3.75,
+                "customDownloadPath": "/fixture/suite/run/userdata/golden-media",
+                "fileSize": 120044,
+                "completedAt": 1735689600000,
+                "startedAt": 1735689595000
+              }
+            },
+            "priority": 10,
+            "groupKey": "example.invalid",
+            "status": "completed",
+            "prevStatus": null,
+            "statusReason": null,
+            "enteredStatusAt": 1735689600000,
+            "attempt": 0,
+            "maxAttempts": 0,
+            "nextRetryAt": null,
+            "progress": {
+              "percent": 1,
+              "bytesDownloaded": 800,
+              "bytesTotal": 120044,
+              "speedBps": null,
+              "etaMs": null,
+              "ticks": 4
+            },
+            "output": {
+              "filePath": "/fixture/suite/run/userdata/golden-media/Golden field recording.wav",
+              "size": 120044,
+              "durationMs": 3750,
+              "sha256": null,
+              "formatId": "synthetic-wav",
+              "subtitleStatus": "downloaded",
+              "subtitleLanguages": ["en"]
+            },
+            "lastError": null,
+            "pid": null,
+            "pidStartedAt": null,
+            "createdAt": 1735689600000,
+            "updatedAt": 1735689600000
+          }
+        }
+      },
+      {
+        "id": "golden-missing-transcript",
+        "wire": [
+          ["request", "POST", "/automation/v1/handshake", {}, false],
+          ["reply", "/automation/v1/handshake", 200],
+          [
+            "request",
+            "POST",
+            "/automation/v1/get",
+            {
+              "id": "golden-missing-transcript"
+            },
+            true
+          ],
+          ["reply", "/automation/v1/get", 200],
+          ["cli exit", 2]
+        ],
+        "code": 2,
+        "stderr": "",
+        "envelope": {
+          "ok": false,
+          "code": "UNKNOWN_ERROR",
+          "message": "task golden-missing-transcript not found"
+        }
+      }
+    ],
+    "hardAudio": {
+      "input": ["opus"],
+      "output": ["aac"]
+    }
+  }
+}

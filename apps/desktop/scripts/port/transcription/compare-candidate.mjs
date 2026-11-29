@@ -13,19 +13,27 @@ export function compareCase(name, actual, expected) {
   assert.deepEqual(actual, expected, name)
 }
 
-export function readExpected(includeSupplement = true) {
+export function readExpected(through = 'review') {
   const baseline = readRecording('expected.json', 'provenance.json')
-  if (!includeSupplement) {
-    return baseline.traces
+  const traces = { ...baseline.traces }
+  for (const stage of ['supplement', 'review']) {
+    if (through === 'baseline' || (through === 'supplement' && stage === 'review')) {
+      break
+    }
+    const recording = readRecording(`${stage}.expected.json`, `${stage}.provenance.json`)
+    assert.equal(recording.provenance.baselineSha256, baseline.provenance.expectedSha256)
+    assert.equal(recording.provenance.revision, baseline.provenance.revision)
+    assert.equal(recording.provenance.node, baseline.provenance.node)
+    if (stage === 'review') {
+      const previous = readRecording('supplement.expected.json', 'supplement.provenance.json')
+      assert.equal(recording.provenance.supplementSha256, previous.provenance.expectedSha256)
+    }
+    for (const [name, trace] of Object.entries(recording.traces)) {
+      assert(!Object.hasOwn(traces, name), `Recording replaces the earlier ${name}`)
+      traces[name] = trace
+    }
   }
-  const supplement = readRecording('supplement.expected.json', 'supplement.provenance.json')
-  assert.equal(supplement.provenance.baselineSha256, baseline.provenance.expectedSha256)
-  assert.equal(supplement.provenance.revision, baseline.provenance.revision)
-  assert.equal(supplement.provenance.node, baseline.provenance.node)
-  for (const name of Object.keys(supplement.traces)) {
-    assert(!Object.hasOwn(baseline.traces, name), `Supplement replaces the original ${name}`)
-  }
-  return { ...baseline.traces, ...supplement.traces }
+  return traces
 }
 
 function readRecording(filename, receipt) {

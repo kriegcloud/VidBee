@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
+import { once } from 'node:events'
 import {
   copyFileSync,
   cpSync,
@@ -9,8 +10,10 @@ import {
   readdirSync,
   readFileSync,
   readlinkSync,
+  renameSync,
   writeFileSync
 } from 'node:fs'
+import { createServer } from 'node:http'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
@@ -23,6 +26,7 @@ import { verifyTranscriptionCpuBuild } from '../golden/transcription-cpu.mjs'
 import { verifyTranscriptionModels } from '../golden/transcription-models.mjs'
 
 const root = fileURLToPath(new URL('../../../../../', import.meta.url))
+const cliEntry = path.join(root, 'apps/cli/dist/index.mjs')
 const args = process.argv.slice(2)
 if (args[0] === '--export-worker') {
   await worker(args[1], args[2], args[3])
@@ -31,9 +35,19 @@ if (args[0] === '--export-worker') {
 }
 
 async function packaged(args) {
-  assert.equal(args.length, 2, 'Usage: node packaged.mjs <linux-unpacked> <verified models parent>')
+  const recordReview = args[2] === '--record-review'
+  assert.equal(
+    args.length,
+    recordReview ? 3 : 2,
+    'Usage: node packaged.mjs <linux-unpacked> <verified models parent> [--record-review]'
+  )
+  const reviewPath = new URL('./packaged.review.expected.json', import.meta.url)
+  const baseline = JSON.parse(
+    readFileSync(new URL('./packaged.expected.json', import.meta.url), 'utf8')
+  )
+  const review = recordReview ? undefined : JSON.parse(readFileSync(reviewPath, 'utf8'))
   assert.equal(process.version, 'v22.23.4')
-  const [build, models] = args.map((entry) => path.resolve(entry))
+  const [build, models] = args.slice(0, 2).map((entry) => path.resolve(entry))
   const cache = path.join(root, '.cache', 'asr-goldens')
   mkdirSync(cache, { recursive: true })
   const work = mkdtempSync(path.join(cache, 'laneB-'))
@@ -49,6 +63,15 @@ async function packaged(args) {
       ])
     )
   const input = inputHashes()
+  assert.deepEqual(input, baseline.input, 'Expected the pinned Linux baseline build')
+  assert.equal(process.version, baseline.node)
+  const cliSha256 = createHash('sha256').update(readFileSync(cliEntry)).digest('hex')
+  if (review) {
+    assert.deepEqual(review.input, input)
+    assert.equal(review.revision, baseline.revision)
+    assert.equal(review.node, baseline.node)
+    assert.equal(review.cliSha256, cliSha256, 'Expected the pinned CLI bundle')
+  }
   const manifest = await verifyTranscriptionModels(models)
   const providers = await verifyTranscriptionCpuBuild(build)
   const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
@@ -82,7 +105,8 @@ async function packaged(args) {
     path.join(work, 'build-receipt.json'),
     JSON.stringify(
       {
-        revision: revision.stdout.trim(),
+        revision: baseline.revision,
+        harnessRevision: revision.stdout.trim(),
         node: process.version,
         input,
         manifest,
@@ -102,11 +126,37 @@ async function packaged(args) {
   )
   console.log(`PASS packaged transcription receipt: ${work}`)
 
-  await exportInOwnedProfile(work, build)
+  const supplemental = await exportInOwnedProfile(work, build, baseline)
   assert.deepEqual(inputHashes(), input, 'Packaged executable/resources changed during export')
+  if (recordReview) {
+    writeFileSync(
+      reviewPath,
+      `${JSON.stringify(
+        {
+          revision: baseline.revision,
+          node: process.version,
+          input,
+          cliSha256,
+          observed: supplemental
+        },
+        null,
+        2
+      )}\n`,
+      { flag: 'wx' }
+    )
+  } else {
+    assert.deepEqual(supplemental, review.observed, 'Packaged supplemental observations changed')
+    const { cli } = supplemental
+    const success = cli[0].envelope
+    for (const result of [null, { ...success.result, id: cli[1].id }]) {
+      const plant = [{ ...cli[0], envelope: { ...success, result } }, cli[1]]
+      assert.throws(() => assert.deepEqual(plant, review.observed.cli), { code: 'ERR_ASSERTION' })
+    }
+    console.log('REJECTED CLI plants: dropped task and wrong task identity')
+  }
 }
 
-async function exportInOwnedProfile(work, build) {
+async function exportInOwnedProfile(work, build, baseline) {
   const suite = readdirSync(work).find((entry) => entry.startsWith('suite-'))
   assert(suite, 'The golden runner must create its fixture seed')
   const seed = path.join(work, 'export-seed')
@@ -158,6 +208,7 @@ async function exportInOwnedProfile(work, build) {
     stdio: ['ignore', 'ignore', 'inherit']
   })
   const ended = new Promise((resolve) => child.once('close', resolve))
+  let supplemental
   try {
     const hostNamespace = readlinkSync('/proc/self/ns/net')
     let namespace
@@ -201,10 +252,8 @@ async function exportInOwnedProfile(work, build) {
       110_000
     )
     writeFileSync(path.join(work, 'export-receipt.json'), output, { flag: 'wx' })
-    const baseline = JSON.parse(
-      readFileSync(new URL('./packaged.expected.json', import.meta.url), 'utf8')
-    )
-    const { screen, legacyEdit, ...observed } = JSON.parse(output)
+    const { screen, legacyEdit, review, ...observed } = JSON.parse(output)
+    supplemental = review
     const { legacyEdit: eventFirst, ...expected } = baseline.observed
     assert.deepEqual(observed, expected, 'Packaged consumer observations changed')
     // The main-process send order has its own source oracle. Electron delivered the
@@ -224,6 +273,7 @@ async function exportInOwnedProfile(work, build) {
     await ended
   }
   await auditDns(work, ['export-run'])
+  return supplemental
 }
 
 function ffmpeg(build, name) {
@@ -295,31 +345,9 @@ async function worker(run, build, sourcePath) {
     assert.equal(denied.status, 401)
     assert.equal(http.body.task.id, transcriptId)
     receipt.http = { status: http.status, taskStatus: http.body.task.status, unauthorized: denied }
-    const cli = await capture(
-      process.execPath,
-      [
-        path.join(root, 'apps/cli/dist/index.mjs'),
-        '--vidbee-no-autostart',
-        '--vidbee-json',
-        ':download',
-        'status',
-        transcriptId
-      ],
-      {
-        timeoutMs: 30_000,
-        env: {
-          PATH: process.env.PATH,
-          HOME: path.join(run, 'home'),
-          XDG_CONFIG_HOME: path.join(run, 'home/.config'),
-          XDG_CACHE_HOME: path.join(run, 'home/.cache'),
-          VIDBEE_AUTOMATION_DESCRIPTOR: path.join(run, 'automation.json')
-        }
-      }
-    )
-    assert.equal(cli.code, 0, cli.stderr)
-    const cliOutput = JSON.parse(cli.stdout)
-    assert.equal(cliOutput.ok, true)
-    receipt.cli = { ok: cliOutput.ok, code: cli.code, stderr: cli.stderr.trim() }
+    const cli = await observeCli(run, transcriptId)
+    receipt.cli = { ok: cli[0].envelope.ok, code: cli[0].code, stderr: cli[0].stderr }
+    receipt.review = { cli, hardAudio: null }
     const extension = { token: 'invalid-fixture-token' }
     const preflight = await client.http('OPTIONS', '/extension/v1/transcript', undefined, extension)
     const start = await client.http('POST', '/extension/v1/transcript', {}, extension)
@@ -336,27 +364,58 @@ async function worker(run, build, sourcePath) {
     for (const mode of ['soft', 'hard']) {
       const requestExport = () =>
         client.mcp('export_subtitled_video', { downloadId: transcriptId, mode })
-      const result =
-        mode === 'hard'
-          ? await observeScreenReload(cdp, transcriptId, requestExport, receipt)
-          : await requestExport()
+      let result
+      if (mode === 'hard') {
+        const audioFixture = path.join(path.dirname(sourcePath), 'non-copyable.mp4')
+        const originalSource = `${sourcePath}.video-only`
+        await commands(ffmpeg(build, 'ffmpeg'), [
+          '-nostdin',
+          '-loglevel',
+          'error',
+          '-i',
+          sourcePath,
+          '-f',
+          'lavfi',
+          '-i',
+          'sine=frequency=440:sample_rate=48000:duration=2',
+          '-map',
+          '0:v:0',
+          '-map',
+          '1:a:0',
+          '-c:v',
+          'copy',
+          '-c:a',
+          'libopus',
+          '-shortest',
+          audioFixture
+        ])
+        const inputAudio = (await probeTracks(build, audioFixture))
+          .filter((track) => track.codec_type === 'audio')
+          .map((track) => track.codec_name)
+        assert.deepEqual(inputAudio, ['opus'])
+        renameSync(sourcePath, originalSource)
+        try {
+          renameSync(audioFixture, sourcePath)
+          result = await observeScreenReload(cdp, transcriptId, requestExport, receipt)
+        } finally {
+          renameSync(originalSource, sourcePath)
+        }
+        receipt.review.hardAudio = { input: inputAudio, output: [] }
+      } else {
+        result = await requestExport()
+      }
       assert.equal(result.status, 200)
       assert(!result.result?.isError, JSON.stringify(result))
       const value = result.result.structuredContent.result
       assert.equal(value.status, 'saved')
       const output = value.path
       assert(output.startsWith(path.dirname(sourcePath) + path.sep))
-      const tracks = JSON.parse(
-        await commands(ffmpeg(build, 'ffprobe'), [
-          '-v',
-          'error',
-          '-show_entries',
-          'stream=codec_type,codec_name',
-          '-of',
-          'json',
-          output
-        ])
-      ).streams
+      const tracks = await probeTracks(build, output)
+      if (mode === 'hard') {
+        const audio = tracks.filter((track) => track.codec_type === 'audio')
+        receipt.review.hardAudio.output = audio.map((track) => track.codec_name)
+        assert.deepEqual(receipt.review.hardAudio.output, ['aac'])
+      }
       const hasSubtitles = tracks.some((track) => track.codec_type === 'subtitle')
       assert.equal(hasSubtitles, mode === 'soft')
       const decoded = await commands(ffmpeg(build, 'ffmpeg'), [
@@ -398,11 +457,126 @@ async function worker(run, build, sourcePath) {
       const frame = (value) => value.trim().split('\n').at(-1).split(',').at(-1).trim()
       assert.match(frame(decoded), /^[0-9a-f]{64}$/)
       assert.equal(frame(decoded) !== frame(original), mode === 'hard')
-      receipt.exports.push({ mode, tracks, frameChanged: frame(decoded) !== frame(original) })
+      receipt.exports.push({
+        mode,
+        tracks: tracks.filter((track) => mode === 'soft' || track.codec_type !== 'audio'),
+        frameChanged: frame(decoded) !== frame(original)
+      })
     }
     process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`)
   } finally {
     cdp.close()
+  }
+}
+
+async function probeTracks(build, file) {
+  return JSON.parse(
+    await commands(ffmpeg(build, 'ffprobe'), [
+      '-v',
+      'error',
+      '-show_entries',
+      'stream=codec_type,codec_name',
+      '-of',
+      'json',
+      file
+    ])
+  ).streams
+}
+
+async function observeCli(run, transcriptId) {
+  const descriptor = JSON.parse(readFileSync(path.join(run, 'automation.json'), 'utf8'))
+  assert.equal(descriptor.host, '127.0.0.1')
+  const wire = []
+  const errors = []
+  // Forward real requests to the packaged app and retain only non-secret request and reply fields.
+  const server = createServer(async (request, response) => {
+    try {
+      assert.equal(request.method, 'POST')
+      assert(['/automation/v1/handshake', '/automation/v1/get'].includes(request.url))
+      const chunks = []
+      for await (const chunk of request) {
+        chunks.push(chunk)
+      }
+      const body = Buffer.concat(chunks)
+      wire.push([
+        'request',
+        request.method,
+        request.url,
+        JSON.parse(body),
+        Boolean(request.headers.authorization)
+      ])
+      const headers = { 'content-type': 'application/json' }
+      if (request.headers.authorization) {
+        headers.authorization = request.headers.authorization
+      }
+      const upstream = await fetch(`http://127.0.0.1:${descriptor.port}${request.url}`, {
+        method: request.method,
+        headers,
+        body,
+        signal: AbortSignal.timeout(10_000)
+      })
+      const text = await upstream.text()
+      wire.push(['reply', request.url, upstream.status])
+      response.writeHead(upstream.status, { 'content-type': 'application/json' }).end(text)
+    } catch (error) {
+      errors.push(error)
+      response.writeHead(500).end()
+    }
+  })
+  const ready = once(server, 'listening')
+  server.listen(0, '127.0.0.1')
+  await ready
+  const proxyDescriptor = path.join(run, 'cli-observer.json')
+  try {
+    writeFileSync(proxyDescriptor, JSON.stringify({ ...descriptor, port: server.address().port }), {
+      flag: 'wx'
+    })
+    const observations = []
+    for (const id of [transcriptId, 'golden-missing-transcript']) {
+      wire.length = 0
+      const cli = await capture(
+        process.execPath,
+        [cliEntry, '--vidbee-no-autostart', '--vidbee-json', ':download', 'status', id],
+        {
+          timeoutMs: 30_000,
+          env: {
+            PATH: process.env.PATH,
+            HOME: path.join(run, 'home'),
+            XDG_CONFIG_HOME: path.join(run, 'home/.config'),
+            XDG_CACHE_HOME: path.join(run, 'home/.cache'),
+            VIDBEE_AUTOMATION_DESCRIPTOR: proxyDescriptor
+          }
+        }
+      )
+      assert.deepEqual(errors, [])
+      const normalize = (text) =>
+        text
+          .trim()
+          .replaceAll(path.dirname(run), '/fixture')
+          .replaceAll(/\/fixture\/suite-[A-Za-z0-9]+(?=\/)/g, '/fixture/suite')
+      const envelope = JSON.parse(normalize(cli.stdout))
+      if (id === transcriptId) {
+        assert.equal(cli.code, 0, cli.stderr)
+        assert.equal(envelope.ok, true)
+        assert.equal(envelope.result.id, transcriptId)
+        assert.equal(envelope.result.status, 'completed')
+      } else {
+        assert.notEqual(cli.code, 0)
+        assert.equal(envelope.ok, false)
+      }
+      observations.push({
+        id,
+        wire: [...wire, ['cli exit', cli.code]],
+        code: cli.code,
+        stderr: normalize(cli.stderr),
+        envelope
+      })
+    }
+    return observations
+  } finally {
+    await new Promise((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve()))
+    )
   }
 }
 

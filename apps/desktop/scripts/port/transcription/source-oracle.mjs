@@ -102,12 +102,16 @@ async function invocation(row, args, scenario, transform) {
     scenario === 'reject-null'
       ? null
       : Object.assign(new TypeError('fixture original'), { code: 'FIXTURE' })
-  const success = {
-    listState: 'none',
-    sourceFilePath: '/fixture/media',
-    record: null,
-    retained: undefined
-  }
+  const success =
+    scenario === 'missing-media'
+      ? missingMediaSnapshot(transform)
+      : {
+          listState: 'none',
+          sourceFilePath: '/fixture/media',
+          record: null,
+          retained: undefined
+        }
+  let loggedError
   const event = { sender: {} }
   const mode = scenario.startsWith('reject')
   let snapshots = 0
@@ -168,7 +172,12 @@ async function invocation(row, args, scenario, transform) {
         }
       }
     },
-    $console: { error: (prefix, error) => trace.push([turn, 'log', prefix, error === original]) },
+    $console: {
+      error: (prefix, error) => {
+        loggedError = error
+        trace.push([turn, 'log', prefix, error === original])
+      }
+    },
     '../../lib/task-queue-host': {
       startDesktopTaskQueue: () => {
         trace.push([turn, 'queue:start'])
@@ -217,6 +226,9 @@ async function invocation(row, args, scenario, transform) {
       ])
   )
   done = true
+  if (scenario === 'malformed') {
+    trace.push(['logged error', observe(loggedError?.name), observe(loggedError?.message)])
+  }
   return { scenario, args: observe(args), trace }
 
   function releaseDependencies() {
@@ -265,6 +277,29 @@ export const sourceCases = Object.fromEntries(
   })
 )
 
+function missingMediaSnapshot(transform) {
+  const { host, state } = hostFixture(transform)
+  state.noFile = true
+  state.heads = []
+  state.active = null
+  state.tasks = state.tasks.slice(0, 1)
+  const snapshot = host.getTranscriptSnapshot('media')
+  assert.equal(snapshot.listState, 'none')
+  assert.equal(snapshot.sourceFilePath, null)
+  return snapshot
+}
+
+sourceCases['invoke-census/open-missing-media'] = (transform) =>
+  invocation(operations[1], ['media'], 'missing-media', transform)
+
+sourceCases['invoke-census/malformed-source-cues'] = async (transform) => {
+  const traces = []
+  for (const args of [[null], [undefined], [], [3], ['wrong'], [{}]]) {
+    traces.push(await invocation(operations[4], args, 'malformed', transform))
+  }
+  return traces
+}
+
 async function turnsUntil(predicate) {
   for (let turn = 0; turn < 100; turn++) {
     if (predicate()) {
@@ -298,7 +333,10 @@ class FixtureDate extends Date {
   }
 }
 
-sourceCases['remote-captions/admission-lifetime'] = async (transform) => {
+sourceCases['remote-captions/admission-lifetime'] = (transform) => remoteLifecycle(transform, false)
+sourceCases['remote-captions/error-after-timeout'] = (transform) => remoteLifecycle(transform, true)
+
+async function remoteLifecycle(transform, timeoutError) {
   const trace = []
   const processes = []
   const timers = []
@@ -373,6 +411,30 @@ sourceCases['remote-captions/admission-lifetime'] = async (transform) => {
   )
   const { SubtitleDownloadExecutor } = load(`${main}lib/subtitle-download-executor.ts`)
   const url = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+  if (timeoutError) {
+    // Occupy both slots. A replacement must enter while the other child is still open.
+    let settlements = 0
+    const other = capture(extractRemoteCaptions(url), trace, 'other child')
+    const contested = capture(extractRemoteCaptions(url), trace, 'timeout then error').then(() => {
+      settlements++
+      trace.push(['settled', settlements])
+    })
+    await turnsUntil(() => processes.length === 2)
+    timers[1].callback()
+    for (let turn = 0; turn < 10; turn++) {
+      await Promise.resolve()
+    }
+    trace.push(['before child events', settlements, trace.filter(([name]) => name === 'rm').length])
+    processes[1].emit('error', new Error('fixture native error after timeout'))
+    processes[1].emit('close', 1)
+    await contested
+    await probeAdmission('slot after error cleanup')
+    processes[0].emit('close', 1)
+    await turnsUntil(() => holdingCleanup)
+    cleanup.resolve()
+    await other
+    return observe(trace)
+  }
   const request = {
     method: 'POST',
     headers: {
@@ -493,9 +555,12 @@ sourceCases['remote-captions/admission-lifetime'] = async (transform) => {
 
 sourceCases['export/cleanup-and-ownership'] = (transform) => exportLifecycle(transform, false)
 
-sourceCases['export/process-and-file-failures'] = (transform) => exportLifecycle(transform, true)
+sourceCases['export/process-and-file-failures'] = (transform) =>
+  exportLifecycle(transform, 'failures')
+sourceCases['export/dialog-overloads-and-audio'] = (transform) =>
+  exportLifecycle(transform, 'dialog-and-audio')
 
-async function exportLifecycle(transform, failureCases) {
+async function exportLifecycle(transform, scenario) {
   const trace = []
   const children = []
   const { EventEmitter } = await import('node:events')
@@ -565,7 +630,7 @@ async function exportLifecycle(transform, failureCases) {
     },
     electron: {
       BrowserWindow: {
-        getFocusedWindow: () => 'fixture parent',
+        getFocusedWindow: () => (mode === 'unparented' ? null : 'fixture parent'),
         getAllWindows: () => [
           { isDestroyed: () => true },
           {
@@ -577,7 +642,10 @@ async function exportLifecycle(transform, failureCases) {
       dialog: {
         showSaveDialog: async (...args) => {
           trace.push(['dialog', ...args])
-          return { canceled: mode === 'dialog-cancel', filePath: '/fixture/modal' }
+          return {
+            canceled: ['dialog-cancel', 'unparented'].includes(mode),
+            filePath: '/fixture/modal'
+          }
         }
       }
     },
@@ -606,7 +674,7 @@ async function exportLifecycle(transform, failureCases) {
         if (mode === 'probe') {
           throw new Error('fixture probe error')
         }
-        return { video: 'h264', audio: 'aac' }
+        return { video: 'h264', audio: mode === 'opus' ? 'opus' : 'aac' }
       },
       resolveFfprobePath: () => '/fixture/probe',
       stagingOutputPath: (file) => `${file}.stage`
@@ -625,7 +693,23 @@ async function exportLifecycle(transform, failureCases) {
     outputPath: `/fixture/${name}`,
     signal
   })
-  if (failureCases) {
+  if (scenario === 'dialog-and-audio') {
+    for (mode of ['dialog-cancel', 'unparented']) {
+      await capture(exportVideoWithSubtitles(input), trace, mode)
+    }
+    for (mode of ['aac', 'opus']) {
+      const result = capture(
+        exportVideoWithSubtitles({ ...input, mode: 'hard' }, opts(mode)),
+        trace,
+        mode
+      )
+      await turnsUntil(() => children.length === 1)
+      children.shift().emit('close', 0)
+      await result
+    }
+    return observe(trace)
+  }
+  if (scenario === 'failures') {
     for (mode of ['stderr cap', 'process error', 'process signal', 'copy fails']) {
       const outcome = exportVideoWithSubtitles(input, opts('output'))
       await turnsUntil(() => children.length === 1)
@@ -807,7 +891,10 @@ sourceCases['read-projectors/retained-stage'] = async (transform) => {
   })
 }
 
-sourceCases['cloud/http-boundary'] = async (transform) => {
+sourceCases['cloud/http-boundary'] = (transform) => cloudHttp(transform, false)
+sourceCases['cloud/retry-header'] = (transform) => cloudHttp(transform, true)
+
+async function cloudHttp(transform, retryHeaders) {
   const { SyntheticModule } = await import('node:vm')
   const trace = []
   const original = new SyntaxError('fixture JSON parse error')
@@ -858,21 +945,25 @@ ${candidate}`
       if (scenario === 'abort') {
         controller.abort(new Error('local abort'))
       }
-      const nonOk = ['syntax', 'payment', 'signed-out-catalog'].includes(scenario)
-      const status = scenario === 'signed-out-catalog' ? 401 : nonOk ? 402 : 200
+      const rateLimited = scenario?.startsWith('rate-limit')
+      const nonOk = rateLimited || ['syntax', 'payment', 'signed-out-catalog'].includes(scenario)
+      const status = rateLimited ? 429 : scenario === 'signed-out-catalog' ? 401 : nonOk ? 402 : 200
       return {
         ok: !nonOk,
         status,
         headers: {
           get: (header) => {
             trace.push(['header', header])
-            return '1.5'
+            return scenario === 'rate-limit absent' ? null : '1.5'
           }
         },
         json: async () => {
           trace.push(['json'])
           if (scenario === 'syntax') {
             throw original
+          }
+          if (rateLimited) {
+            return { code: 'rate_limit', error: 'fixture rate limit' }
           }
           if (scenario === 'payment') {
             return { code: 'credit', error: 'fixture credit' }
@@ -933,6 +1024,16 @@ ${candidate}`
   const { loadCloudTranscriptionModels, runDesktopCloudTranscription } = load(
     `${main}lib/cloud-transcription.ts`
   )
+  if (retryHeaders) {
+    for (scenario of ['rate-limit present', 'rate-limit absent']) {
+      await capture(
+        runDesktopCloudTranscription({ modelId: 'model', signal: controller.signal }),
+        trace,
+        scenario
+      )
+    }
+    return observe(trace)
+  }
   for (const mode of ['catalog', 'signed-out-catalog']) {
     scenario = mode
     await capture(loadCloudTranscriptionModels(), trace, mode)
@@ -1401,6 +1502,65 @@ sourceCases['subtitle-publication/file-and-rollback'] = async (transform) => {
       scenario,
       failure
     )
+  }
+  return observe(trace)
+}
+
+sourceCases['subtitle-publication/validation-at-executor'] = async (transform) => {
+  const trace = []
+  const load = sourceLoader({
+    $transform: transform,
+    $Date: FixtureDate,
+    './queue-ref': {},
+    '../settings.compatibility': { settingsManager: { get: () => 'en' } },
+    './library-export': {},
+    './remote-captions': {
+      extractRemoteCaptions: async (url, options) => {
+        trace.push(['extract', url, options.language, options.languages])
+        return { status: 'error', errorCode: 'noCaptions', error: 'Fixture ends at extraction' }
+      }
+    }
+  })
+  const { subtitleDownloadSchema } = load(`${main}lib/subtitle-download.ts`)
+  const { SubtitleDownloadExecutor } = load(`${main}lib/subtitle-download-executor.ts`)
+  for (const options of [
+    undefined,
+    null,
+    [],
+    false,
+    3,
+    'en',
+    {},
+    { language: undefined },
+    { language: null },
+    { language: ['en'] },
+    { language: false },
+    { language: 3 },
+    { language: {} },
+    { language: 'en', format: 1 },
+    { language: 'es', format: 'vtt' }
+  ]) {
+    const result = subtitleDownloadSchema.safeParse(options)
+    trace.push(['validate', options, result.success ? result.data : result.error.issues])
+    const finish = deferred()
+    new SubtitleDownloadExecutor().run(
+      {
+        taskId: 'fixture',
+        attemptId: 'attempt',
+        input: {
+          url: 'https://video.invalid/fixture',
+          ...(options === undefined ? {} : { options })
+        }
+      },
+      {
+        onSpawn: (event) => trace.push(['spawn', event]),
+        onFinish: (event) => {
+          trace.push(['finish', event])
+          finish.resolve()
+        }
+      }
+    )
+    await finish.promise
   }
   return observe(trace)
 }

@@ -19,6 +19,60 @@ mutations.push({
 const lib = (name) => `${main}lib/${name}.ts`
 for (const [name, file, needle, replacement] of [
   [
+    'invoke-census/open-missing-media',
+    servicePath,
+    "snapshot.listState !== 'none' || !snapshot.sourceFilePath",
+    "snapshot.listState !== 'none'"
+  ],
+  [
+    'invoke-census/malformed-source-cues',
+    servicePath,
+    'readTranscriptSourceCues(input.downloadId, input.key)',
+    'readTranscriptSourceCues(input?.downloadId, input?.key)'
+  ],
+  [
+    'remote-captions/error-after-timeout',
+    lib('remote-captions'),
+    '      reject(error)\n    })',
+    "      reject(timedOut ? new Error('Caption extract timed out') : error)\n    })"
+  ],
+  [
+    'export/dialog-overloads-and-audio',
+    lib('export-video-subtitles'),
+    ': await dialog.showSaveDialog(saveOptions)',
+    ': await dialog.showSaveDialog(window!, saveOptions)'
+  ],
+  [
+    'export/dialog-overloads-and-audio',
+    lib('export-video-subtitles'),
+    "probe.audio && COPY_AUDIO_CODECS.has(probe.audio) ? 'copy' : 'aac'",
+    "'copy'"
+  ],
+  [
+    'subtitle-publication/validation-at-executor',
+    lib('subtitle-download'),
+    'language: z\n    .string()',
+    'language: z.coerce\n    .string()'
+  ],
+  [
+    'cloud/retry-header',
+    lib('cloud-transcription'),
+    "Number(response.headers.get('Retry-After')) * 1000",
+    "Number(response.headers.get('Retry-After') ?? '1') * 1000"
+  ],
+  [
+    'subtitle-publication/file-and-rollback',
+    lib('subtitle-download'),
+    'Math.round(segment.start * 1000)',
+    'Math.floor(segment.start * 1000)'
+  ],
+  [
+    'export/cleanup-and-ownership',
+    lib('export-video-subtitles'),
+    "message: activeExport\n        ? 'Another video export is already running'\n        : 'Output file already exists'",
+    "message: existsSync(outputPath)\n        ? 'Output file already exists'\n        : 'Another video export is already running'"
+  ],
+  [
     'remote-captions/admission-lifetime',
     lib('remote-captions'),
     '}, EXTRACT_TIMEOUT_MS)',
