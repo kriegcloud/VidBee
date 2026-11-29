@@ -2,7 +2,7 @@
   "sourceRevision": "aeb83777",
   "architectureApproval": "User-carried architect answers 2, 3, 4, 5 in this implementation continuation",
   "reviewStatus": "Independent implementation review is arranged by the orchestrator; this is not an attestation of that review.",
-  "structuralCount": 253,
+  "structuralCount": 254,
   "structuralSubjects": [
     {
       "file": "apps/desktop/src/shared/AgentAttachment.model.ts",
@@ -182,7 +182,16 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "fe6daf42e7601ee5027eec1b0dc58a1abd996a2693eb01510b3cec045ddefd7a"
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.model.ts",
+      "declaration": "DownloadHistoryItemInput",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "fe6daf42e7601ee5027eec1b0dc58a1abd996a2693eb01510b3cec045ddefd7a"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.model.ts",
@@ -191,7 +200,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "fe6daf42e7601ee5027eec1b0dc58a1abd996a2693eb01510b3cec045ddefd7a"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.model.ts",
@@ -200,7 +209,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "fe6daf42e7601ee5027eec1b0dc58a1abd996a2693eb01510b3cec045ddefd7a"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.model.ts",
@@ -209,7 +218,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "fe6daf42e7601ee5027eec1b0dc58a1abd996a2693eb01510b3cec045ddefd7a"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.model.ts",
@@ -218,7 +227,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "fe6daf42e7601ee5027eec1b0dc58a1abd996a2693eb01510b3cec045ddefd7a"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.rpc.ts",

@@ -15,6 +15,8 @@ import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
+import * as RpcSerialization from 'effect/rpc/RpcSerialization'
+import * as S from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import * as Tracer from 'effect/Tracer'
 import { build, transformSync } from 'esbuild'
@@ -3432,6 +3434,24 @@ for (const teardown of ['direct', 'main-quit']) {
           ['quit', './lib/app-quit'],
           ['foundationDisposal', './lib/foundation-disposal']
         ]
+        if (!revision) {
+          providers.extraEntries.push(
+            ['historySupplier', './ipc/legacy/HistorySupplier.entry'],
+            ['historyRpc', './ipc/HistoryRpc.layer'],
+            ['operationsOwner', './runtime/ApplicationOperations.layer']
+          )
+        }
+        providers.queue.ExecutorRouter.prototype.run = (context, events) => ({
+          cancel: async () =>
+            events.onFinish({
+              taskId: context.taskId,
+              attemptId: context.attemptId,
+              result: { type: 'cancelled' },
+              closedAt: Date.now(),
+              stdoutTail: '',
+              stderrTail: ''
+            })
+        })
         providers.extraModules = { 'node:http': 'httpServer' }
         providers.extraFiles = {
           'lib/agent-chat-runner': 'quitAgents',
@@ -3623,6 +3643,66 @@ for (const teardown of ['direct', 'main-quit']) {
         )
         expect(removed).toEqual({ status: 200, body: { ok: true } })
         expect((await f.channels.get('history.getHistoryCount')({ sender: {} })).total).toBe(0)
+        const admission = await request(
+          'POST',
+          '/automation/v1/add',
+          { input: { kind: 'unknown' } },
+          bearer
+        )
+        expect(admission.status).toBe(200)
+        const { id } = admission.body
+        expect(typeof id).toBe('string')
+        expect(await request('POST', '/automation/v1/cancel', { id }, bearer)).toEqual({
+          status: 200,
+          body: { ok: true }
+        })
+        const row = await f.channels.get('history.getHistoryById')({ sender: {} }, id)
+        expect(row.id).toBe(id)
+        const history = {
+          status: row.status,
+          url: row.url,
+          ownsUrl: Object.hasOwn(row, 'url'),
+          taskKind: row.taskKind
+        }
+        expect(history).toStrictEqual({
+          status: 'cancelled',
+          url: undefined,
+          ownsUrl: true,
+          taskKind: 'unknown'
+        })
+        if (!revision) {
+          const { HistoryRpcs } = nativeRequire('../src/shared/History.rpc.ts')
+          const rpc = HistoryRpcs.requests.get('History.GetHistoryById')
+          const codec = RpcSerialization.json.codecFor(rpc.successSchema)
+          const reply = await Effect.runPromise(
+            Effect.scoped(
+              Effect.gen(function* () {
+                const operations = yield* f.operationsOwner.makeOperations({
+                  reserve: () => true,
+                  release() {}
+                })
+                const handlers = yield* f.historyRpc
+                  .makeHistoryRpcHandlers({
+                    operations,
+                    originAccount: 'automation-history',
+                    subscriptions: { bindOptional: () => Effect.succeed(undefined) }
+                  })
+                  .pipe(Effect.provide(f.historySupplier.historySupplierLayer))
+                const completion = yield* handlers['History.GetHistoryById']({ id })
+                const encoded = yield* S.encodeUnknownEffect(codec)(completion)
+                yield* operations.drain
+                return yield* S.decodeUnknownEffect(codec)(JSON.parse(JSON.stringify(encoded)))
+              })
+            )
+          )
+          expect(reply.exit).toStrictEqual({ _tag: 'Success', value: row })
+          expect(Object.keys(reply.exit.value)).toEqual(Object.keys(row))
+          expect(Object.hasOwn(reply.exit.value, 'url')).toBe(history.ownsUrl)
+        }
+        expect(await request('POST', '/automation/v1/removeFromHistory', { id }, bearer)).toEqual({
+          status: 200,
+          body: { ok: true }
+        })
         if (teardown === 'direct') {
           await f.localApi.stopExtensionApiServer()
         } else {
@@ -3742,7 +3822,8 @@ for (const teardown of ['direct', 'main-quit']) {
             title: detail.body.task.input.title,
             status: detail.body.task.status
           },
-          removed
+          removed,
+          history
         }
       } finally {
         mcpStop.resolve()
@@ -3750,8 +3831,9 @@ for (const teardown of ['direct', 'main-quit']) {
         await f.close()
       }
     }
-    expect(await run()).toEqual(await run('f28d553c'))
-  })
+    const base = await run('f28d553c')
+    expect(await run()).toEqual(base)
+  }, 15_000)
 }
 
 for (const outcome of ['success', 'missing', 'failure', 'cancelled']) {

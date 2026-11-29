@@ -20,6 +20,7 @@ import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as R from "effect/Record";
 import { transformSync } from "esbuild";
 import { downloadProjectionLayer } from "../src/main/lib/DownloadProjection.layer.js";
+import { projectHistory } from "../src/main/lib/DownloadProjection.program.js";
 import { DownloadProjection } from "../src/main/lib/DownloadProjection.service.js";
 import { carry } from "../src/main/lib/MediaFiles.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
@@ -65,6 +66,49 @@ const ordered = (value: unknown): unknown => {
   if (P.isObject(value)) return ["object", A.map(R.toEntries(value), ([key, item]) => [key, ordered(item)])];
   return ["value", value];
 };
+
+it.effect(
+  "projects the captured cancelled Automation task with an own undefined URL",
+  Effect.fnUntraced(function* () {
+    // Synthetic capture of the cancelled slow Automation case, with its URL removed as in the review probe.
+    const captured = task({
+      id: "slow-automation-cancel",
+      status: "cancelled",
+      prevStatus: "running",
+      statusReason: "user",
+      attempt: 1,
+      maxAttempts: 1,
+      input: {
+        kind: "video",
+        url: "http://127.0.0.1/slow-automation-cancel.mp4",
+        title: "slow-automation-cancel.mp4",
+        options: { type: "video", startedAt: 2 },
+      },
+      progress: { percent: 0, bytesDownloaded: 1029, bytesTotal: 35471, speedBps: 20122, etaMs: 1000, ticks: 1 },
+    });
+    const host = { basename: (file: string) => file, social: () => Effect.succeed(null) };
+    expect(Reflect.deleteProperty(captured.input, "url")).toBe(true);
+    for (const inputHasUrl of [false, true]) {
+      if (inputHasUrl) Object.assign(captured.input, { url: undefined });
+      const history = yield* projectHistory(captured, host);
+      expect(history?.status).toBe("cancelled");
+      expect(history?.url).toBeUndefined();
+      expect(history === null ? [] : A.take(Reflect.ownKeys(history), 6)).toEqual([
+        "collectionSummary",
+        "sourceMediaKind",
+        "configuredCookieSources",
+        "id",
+        "url",
+        "title",
+      ]);
+    }
+
+    Object.assign(captured, { id: null });
+    const failure = yield* Effect.flip(projectHistory(captured, host));
+    expect(failure.operation).toBe("projection.history");
+    expect(failure.legacyMessage).toContain('["id"]');
+  })
+);
 
 it.layer(NodeServices.layer)((it) => {
   it.effect(

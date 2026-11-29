@@ -7,7 +7,7 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Q from "@vidbee/task-queue/Task.model";
 import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
-import { RpcArray, RpcMutableArray, RpcOptional } from "../renderer/src/transport/RpcField.model.js";
+import { RpcArray, RpcMutableArray, RpcOptional, RpcUndefined } from "../renderer/src/transport/RpcField.model.js";
 import { ObservedValue, RpcObserved } from "../renderer/src/transport/RpcObservation.model.js";
 import { LegacyRejectionObservation } from "./LegacyRejection.model.js";
 
@@ -482,6 +482,11 @@ export class DownloadItem extends S.Opaque<DownloadItem, { readonly brand: uniqu
     errorCategory: Q.ErrorCategory.pipe(RpcOptional),
   }).pipe($I.annoteSchema("DownloadItem", { description: "Desktop DownloadItem boundary value." }))
 ) {}
+
+const annotateHistoryItem = $I.annoteSchema("DownloadHistoryItem", {
+  description: "Desktop DownloadHistoryItem boundary value.",
+});
+
 /**
  * Preserves a persisted download history row with output paths, source metadata and task relationships.
  *
@@ -507,7 +512,7 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     sourceMediaKind: ObservedValue.pipe(RpcOptional),
     collectionSummary: ObservedValue.pipe(RpcOptional),
     id: S.String.pipe(S.mutableKey),
-    url: S.String.pipe(S.mutableKey),
+    url: S.Union([S.String, RpcUndefined]).pipe(S.mutableKey),
     title: S.Unknown.pipe(S.mutableKey),
     type: D.DownloadType.pipe(S.mutableKey),
     status: DownloadStatus.pipe(S.mutableKey),
@@ -550,7 +555,8 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     origin: Q.TaskOrigin.pipe(RpcOptional),
     agentConversation: Q.TaskCreationMetadata.fields.agentConversation.pipe(RpcOptional),
     parentId: S.String.pipe(RpcOptional),
-    taskKind: Q.TaskKind.pipe(RpcOptional),
+    // History detail retains the kind supplied through Automation, including unknown strings.
+    taskKind: S.String.pipe(RpcOptional),
     subscriptionId: ObservedValue.pipe(RpcOptional),
     selectedFormat: ObservedValue.pipe(RpcOptional),
     ytDlpCommand: S.String.pipe(RpcOptional),
@@ -558,8 +564,36 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     createdAt: S.Finite.pipe(RpcOptional),
     downloadedAt: S.Unknown.pipe(S.mutableKey),
     downloadPath: ObservedValue.pipe(RpcOptional),
-  }).pipe($I.annoteSchema("DownloadHistoryItem", { description: "Desktop DownloadHistoryItem boundary value." }))
+  }).pipe(annotateHistoryItem)
 ) {}
+
+/**
+ * Retains the original write-only history command payload.
+ *
+ * **Example** (Use the unchanged add-history input)
+ *
+ * ```ts
+ * import { DownloadHistoryItemInput } from "./Downloads.model.js"
+ * void DownloadHistoryItemInput
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DownloadHistoryItemInput = DownloadHistoryItem.mapFields((fields) => ({
+  ...fields,
+  url: S.String.pipe(S.mutableKey),
+  taskKind: Q.TaskKind.pipe(RpcOptional),
+})).pipe(annotateHistoryItem);
+
+/**
+ * Decoded metadata submitted to the add-history command.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export type DownloadHistoryItemInput = typeof DownloadHistoryItemInput.Type;
+
 /**
  * Returns extracted video information together with the yt-dlp command or extraction error.
  *

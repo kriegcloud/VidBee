@@ -33,6 +33,7 @@ import { makeSocialMediaSelection } from "../src/main/lib/SocialMediaSelection.m
 import { sourceFilesLayer } from "../src/main/lib/SourceFiles.layer.js";
 import { SourceFiles } from "../src/main/lib/SourceFiles.service.js";
 import { makeOperations } from "../src/main/runtime/ApplicationOperations.layer.js";
+import { DownloadHistoryItemInput } from "../src/shared/Downloads.model.js";
 import { HistoryRpcs } from "../src/shared/History.rpc.js";
 import { runtime } from "./TransportRuntime.entry.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
@@ -305,7 +306,7 @@ it.effect(
         if (list.exit._tag !== "Success") return yield* Effect.die("history read failed");
         expect(A.map(list.exit.value, (item) => item.id)).toEqual(["first", "second"]);
         const item = list.exit.value[0];
-        if (item === undefined) return yield* Effect.die("missing projected item");
+        if (!S.is(DownloadHistoryItemInput)(item)) return yield* Effect.die("invalid add-history fixture");
         expect((yield* client["History.AddHistoryItem"]({ item })).exit).toEqual({ _tag: "Success", value: undefined });
         expect((yield* client["History.GetHistoryById"]({ id: "first" })).cuts).toEqual([]);
         const count = yield* client["History.GetHistoryCount"]();
