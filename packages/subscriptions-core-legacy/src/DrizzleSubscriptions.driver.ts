@@ -8,7 +8,7 @@
  * here; the public `SubscriptionsAPI` only sees the abstract interfaces.
  */
 import { randomUUID } from 'node:crypto'
-import { runtimeForHandle } from '@vidbee/db/legacy'
+import { rethrowQueryError, runtimeForHandle } from '@vidbee/db/legacy'
 import { DbRowDecodeError } from '@vidbee/db'
 import * as Effect from 'effect/Effect'
 import * as HashMap from 'effect/HashMap'
@@ -25,7 +25,6 @@ import { HostFailure } from '@vidbee/subscriptions-core/Subscriptions.errors'
 import type Database from 'better-sqlite3'
 import type { SubscriptionsStore, CreateSqliteStoresOptions, QueueLinkSelector } from './store.js'
 import {
-  type SubscriptionInsert,
   type SubscriptionItemInsert,
   subscriptionItemsTable,
   subscriptionsMetaTable,
@@ -33,6 +32,7 @@ import {
 } from '@vidbee/db/legacy/subscriptions'
 import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
+import { promise } from './Host.driver.js'
 import { buildFeedKey } from './feed-resolver.js'
 import type { MetaStore } from './leader.js'
 import type {
@@ -80,6 +80,9 @@ export const runDrizzleSegment = <A>(db: BetterSQLite3Database, work: () => A): 
       }))
   return runLegacySync(runtime, operation.pipe(Effect.provideService(Scheduler.PreventSchedulerYield, true)), unwrap)
 }
+export const drizzleSegmentEffect = <A>(db: BetterSQLite3Database, work: () => A) =>
+  promise(() => (async () => runDrizzleSegment(db, work))().catch(rethrowQueryError))
+
 const decode = <S extends Schema.ConstraintDecoder<unknown, never>>(
   table: 'subscriptions' | 'subscription_items' | 'subscriptions_meta',
   schema: S,
@@ -93,7 +96,24 @@ const decode = <S extends Schema.ConstraintDecoder<unknown, never>>(
 }
 const rowToSubscription = (row: unknown): SubscriptionRule => Rows.rowToSubscription(decode('subscriptions', Rows.SubscriptionRawRow, row)) as SubscriptionRule
 const rowToFeedItem = (row: unknown): SubscriptionFeedItem => Rows.rowToFeedItem(decode('subscription_items', Rows.SubscriptionItemRawRow, row))
-const subscriptionToInsert = (rule: Parameters<typeof Rows.subscriptionToInsert>[0], now: number): SubscriptionInsert => Rows.subscriptionToInsert(rule, now) as SubscriptionInsert
+const sqliteValue = (value: unknown) => value === undefined ? sql`null` : sql`${value}`
+const nullableTextColumn = (value: unknown) =>
+  typeof value === 'string' || value === null ? value : sql`${value}`
+const subscriptionToInsert = (rule: Parameters<typeof Rows.subscriptionToInsert>[0], now: number) => {
+  const { coverUrl, latestVideoTitle, ...payload } = Rows.subscriptionToInsert(rule, now)
+  return {
+    ...payload,
+    id: payload.id ?? sqliteValue(payload.id),
+    title: payload.title ?? sqliteValue(payload.title),
+    sourceUrl: payload.sourceUrl ?? sqliteValue(payload.sourceUrl),
+    feedUrl: payload.feedUrl ?? sqliteValue(payload.feedUrl),
+    platform: payload.platform ?? sqliteValue(payload.platform),
+    status: payload.status ?? sqliteValue(payload.status),
+    createdAt: payload.createdAt ?? sqliteValue(payload.createdAt),
+    ...(coverUrl === undefined ? {} : { coverUrl: nullableTextColumn(coverUrl) }),
+    ...(latestVideoTitle === undefined ? {} : { latestVideoTitle: nullableTextColumn(latestVideoTitle) })
+  }
+}
 const sanitizeList = Rows.sanitizeList
 const LIST_PROFILE_ITEM_LIMIT = Rows.LIST_PROFILE_ITEM_LIMIT
 export type SyncSubscriptionsDriver = { [K in Exclude<keyof SubscriptionsStore,'clearOrphanedQueueLinks' | 'update' | 'replaceItems'>]: SubscriptionsStore[K] extends (...args: infer A) => Promise<infer B> ? (...args:A)=>B : never } & {
@@ -326,9 +346,9 @@ export const createDrizzleSubscriptionsDriver = ({
           const prev = Option.getOrUndefined(HashMap.get(previous, item.id))
           const insert = {
             subscriptionId,
-            itemId: sql`${item.id}`,
-            title: sql`${item.title}`,
-            url: sql`${item.url}`,
+            itemId: sqliteValue(item.id),
+            title: sqliteValue(item.title),
+            url: sqliteValue(item.url),
             publishedAt: item.publishedAt,
             added: prev?.added ?? 0,
             createdAt: prev?.createdAt ?? item.publishedAt,

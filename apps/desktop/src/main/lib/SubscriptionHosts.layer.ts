@@ -14,6 +14,7 @@ import { uuidV4Unsafe } from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as O from "effect/Option";
+import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { buildSubscriptionTaskInput, subscriptionTagOrder } from "./SubscriptionEnqueue.model.js";
@@ -74,7 +75,7 @@ const taskSource = (subscription: StoredSubscriptionRule): SubscriptionTaskSourc
   ...(subscription.namingTemplate === undefined ? {} : { namingTemplate: subscription.namingTemplate }),
 });
 
-const checkInstagram = Effect.fn("SubscriptionProfile.checkInstagram")(function* (
+const checkInstagram = Effect.fnUntraced(function* (
   ports: SubscriptionProfilePorts["Service"],
   subscription: StoredSubscriptionRule,
   settings: SubscriptionTaskSettings
@@ -85,19 +86,18 @@ const checkInstagram = Effect.fn("SubscriptionProfile.checkInstagram")(function*
     categories: subscription.categories,
   });
   const result: ProfileCheckResult = {
-    title:
-      inspection.profile.displayName === undefined ? `@${inspection.profile.username}` : inspection.profile.displayName,
+    title: inspection.profile.displayName ?? `@${inspection.profile.username}`,
     avatarUrl: inspection.profile.avatarUrl,
     items: [],
     categoryErrors: {},
   };
   for (const summary of inspection.categories) {
     if (A.some(subscription.categories, (category) => category === summary.category) === false) continue;
-    if (summary.errorCode !== undefined) {
+    if (P.isTruthy(summary.errorCode)) {
       result.categoryErrors[summary.category] =
         summary.errorCode === "rate-limited" || summary.errorCode === "auth-required" ? summary.errorCode : "error";
       if (result.error === undefined) result.error = `Instagram ${summary.category}: ${summary.errorCode}`;
-      if (summary.retryAfter !== undefined && summary.retryAfter !== 0) {
+      if (summary.retryAfter !== undefined && P.isTruthy(summary.retryAfter)) {
         result.retryAfter = Math.max(result.retryAfter ?? 0, summary.retryAfter);
       }
     }
@@ -115,7 +115,7 @@ const checkInstagram = Effect.fn("SubscriptionProfile.checkInstagram")(function*
   return result;
 });
 
-const checkSocial = Effect.fn("SubscriptionProfile.checkSocial")(function* (
+const checkSocial = Effect.fnUntraced(function* (
   ports: SubscriptionProfilePorts["Service"],
   subscription: StoredSubscriptionRule,
   token: CheckToken,
@@ -284,10 +284,7 @@ export const makeSubscriptionHosts = Effect.fn("SubscriptionHosts.make")(functio
   const history = yield* SubscriptionHistory;
   const tasks = yield* SubscriptionTaskAccess;
   const ports = yield* SubscriptionProfilePorts;
-  const fetchProfile = Effect.fn("SubscriptionProfile.fetch")(function* (
-    subscription: StoredSubscriptionRule,
-    token: CheckToken
-  ) {
+  const fetchProfile = Effect.fnUntraced(function* (subscription: StoredSubscriptionRule, token: CheckToken) {
     if (subscription.platform === "instagram") {
       const settings = yield* settingsPort.snapshot;
       return yield* checkInstagram(ports, subscription, settings);
@@ -321,9 +318,9 @@ export const makeSubscriptionHosts = Effect.fn("SubscriptionHosts.make")(functio
     enqueue,
     historyContains,
     taskLookupAvailable: true,
-    taskExists: Effect.fn("SubscriptionQueue.taskExists")((id: string) =>
-      tasks.hasTask(id).pipe(Effect.mapError(hostFailure))
-    ),
+    taskExists: Effect.fnUntraced(function* (id: string) {
+      return yield* tasks.hasTask(id).pipe(Effect.mapError(hostFailure));
+    }),
   });
   const profile = ProfileFeed.of({
     configured: true,

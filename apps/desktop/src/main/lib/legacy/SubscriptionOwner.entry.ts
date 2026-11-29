@@ -1,9 +1,8 @@
 import { mkdirSync } from 'node:fs'
 import { join } from 'node:path'
-import { rethrowQueryError } from '@vidbee/db/legacy'
 import { InstagramProfileCategory } from '@vidbee/downloader-core/Profile.model'
-import { enqueueInstagramProfileDownload } from '@vidbee/downloader-core-legacy/instagram-profile'
-import { downloadSocialMedia } from '@vidbee/downloader-core-legacy/social-media-service'
+import { enqueueInstagramProfileWithQueue } from '@vidbee/downloader-core-legacy/instagram-profile'
+import { downloadSocialMediaWithQueue } from '@vidbee/downloader-core-legacy/social-media-service'
 import { CheckCancellation } from '@vidbee/subscriptions-core/CheckCancellation.service'
 import { SubscriptionDates } from '@vidbee/subscriptions-core/SubscriptionDates.service'
 import { layer as eventsLayer } from '@vidbee/subscriptions-core/SubscriptionEvents.layer'
@@ -20,7 +19,7 @@ import type { Operation } from '@vidbee/subscriptions-core/SubscriptionTimers.se
 import { createSqliteMetaStore, RssParserFeedFetcher } from '@vidbee/subscriptions-core-legacy'
 import {
   createDrizzleSubscriptionsDriver,
-  runDrizzleSegment
+  drizzleSegmentEffect
 } from '@vidbee/subscriptions-core-legacy/DrizzleSubscriptions.driver'
 import { feedCancellationHost } from '@vidbee/subscriptions-core-legacy/FeedCancellation.driver'
 import {
@@ -30,10 +29,11 @@ import {
   promise,
   sync
 } from '@vidbee/subscriptions-core-legacy/Host.driver'
+import { createSqliteSubscriptionsStore } from '@vidbee/subscriptions-core-legacy/store'
 import { LegacyTiming } from '@vidbee/task-queue/LegacyTiming.service'
-import { runLegacyPromise } from '@vidbee/task-queue-legacy/runtime'
+import { runLegacyPromise, runLegacySync } from '@vidbee/task-queue-legacy/runtime'
+import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
-import * as HashMap from 'effect/HashMap'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as S from 'effect/Schema'
@@ -45,7 +45,9 @@ import { foundationEvents, foundationRuntime } from '../../legacy/foundation-run
 import { settingsManager } from '../../settings.compatibility'
 import { scopedLoggers } from '../../utils/logger'
 import { DesktopMetadata } from '../DesktopMetadata.service'
+import { downloadQueue } from '../DesktopQueueHost.layer'
 import { DesktopQueueHost } from '../DesktopQueueHost.service'
+import type { DesktopSubscriptionFailure } from '../DesktopSubscriptions.errors'
 import { type DesktopSubscriptionHost, DesktopSubscriptions } from '../DesktopSubscriptions.service'
 import type { getDatabaseConnection } from '../database'
 import { historyManager } from '../history-manager'
@@ -147,76 +149,58 @@ const profile = Layer.succeed(SubscriptionProfilePorts, {
     ),
   inspectInstagram: ({ sourceUrl, settings, categories }) =>
     promise(() =>
-      getDesktopInstagramProfileInspector().inspect(
+      getDesktopInstagramProfileInspector().inspectStoredProfile(
         sourceUrl,
         shareDownloadSettings(settings),
-        categories.filter(S.is(InstagramProfileCategory))
+        categories
       )
     ),
   readInstagram: (id) => sync(() => getDesktopInstagramProfileInspector().get(id)?.inspection),
   enqueueInstagram: ({ inspectionId, itemIds, categories, destination, settings, batch }) =>
-    promise(() =>
-      enqueueInstagramProfileDownload({
-        queue: getDesktopTaskQueue(),
-        inspector: getDesktopInstagramProfileInspector(),
-        input: {
-          inspectionId,
-          itemIds: [...itemIds],
-          categories: categories.filter(S.is(InstagramProfileCategory)),
-          customDownloadPath: destination,
-          settings: shareDownloadSettings(settings)
-        },
-        defaultDownloadDir: defaultDirectory(),
-        batch,
-        priority: 10
-      })
+    Effect.flatMap(tasks, (queue) =>
+      enqueueInstagramProfileWithQueue(
+        downloadQueue({ queue, identity: getDesktopTaskQueue() }),
+        getDesktopInstagramProfileInspector().nativeService(),
+        {
+          input: {
+            inspectionId,
+            itemIds: [...itemIds],
+            categories: categories.filter(S.is(InstagramProfileCategory)),
+            customDownloadPath: destination,
+            settings: shareDownloadSettings(settings)
+          },
+          defaultDownloadDir: defaultDirectory(),
+          batch,
+          priority: 10
+        }
+      ).pipe(Effect.mapError(hostFailure))
     ),
   downloadSocial: ({ url, destination, settings, batch }) =>
-    promise(() =>
-      downloadSocialMedia(
-        getDesktopTaskQueue(),
+    Effect.flatMap(tasks, (queue) =>
+      downloadSocialMediaWithQueue(
+        downloadQueue({ queue, identity: getDesktopTaskQueue() }),
         {
           url,
           customDownloadPath: destination,
           settings: shareDownloadSettings(settings)
         },
         { ...batch, order: 0 }
-      )
+      ).pipe(Effect.mapError(hostFailure))
     )
 })
 const host = subscriptionHostsLayer.pipe(
   Layer.provide(Layer.mergeAll(taskAccess, settings, directories, history, metadata, profile))
 )
 
+const taskExists = (id: string) => getDesktopTaskQueue().hasTask(id)
+
 const storeOn = (db: ReturnType<typeof getDatabaseConnection>['db']) => {
   const driver = createDrizzleSubscriptionsDriver({ db })
-  const segment = <A>(body: () => A) =>
-    promise(() => (async () => runDrizzleSegment(db, body))().catch(rethrowQueryError))
-  const clearOrphanedQueueLinks: SubscriptionStore['Service']['clearOrphanedQueueLinks'] =
-    Effect.fnUntraced(function* (isLive) {
-      const rows = yield* segment(driver.readQueueLinks)
-      let known = HashMap.empty<string, boolean>()
-      const stale: string[] = []
-      const items: { subscriptionId: string; itemId: string }[] = []
-      for (const row of rows) {
-        if (row.taskId) {
-          if (HashMap.has(known, row.taskId)) {
-            continue
-          }
-          const live = yield* isLive(row.taskId)
-          known = HashMap.set(known, row.taskId, live)
-          if (!live) {
-            stale.push(row.taskId)
-          }
-        } else if (row.added === 1) {
-          items.push({ subscriptionId: row.subscriptionId, itemId: row.itemId })
-        }
-      }
-      return yield* segment(() => driver.clearQueueLinkRows(Date.now(), stale, items))
-    })
-  return Layer.succeed(SubscriptionStore, {
+  const store = createSqliteSubscriptionsStore({ db }, driver)
+  const segment = <A>(body: () => A) => drizzleSegmentEffect(db, body)
+  const layer = Layer.succeed(SubscriptionStore, {
     add: (input) => segment(() => driver.add(input)),
-    clearOrphanedQueueLinks,
+    clearOrphanedQueueLinks: () => promise(() => store.clearOrphanedQueueLinks(taskExists)),
     clearQueueLinks: (selector) => segment(() => driver.clearQueueLinks(selector)),
     findDuplicateFeed: (url, id) => segment(() => driver.findDuplicateFeed(url, id)),
     get: (id) => segment(() => driver.get(id)),
@@ -227,6 +211,7 @@ const storeOn = (db: ReturnType<typeof getDatabaseConnection>['db']) => {
     replaceItems: (id, items) => segment(() => driver.replaceItems(id, items)),
     update: (id, patch) => segment(() => driver.update(id, patch))
   })
+  return { layer, store }
 }
 
 /** Assemble subscription services from the desktop's supplied database and existing native owners. */
@@ -272,11 +257,8 @@ export const makeDesktopSubscriptionBinding = (
     )
   )
   const feed = new RssParserFeedFetcher()
-  const timing = Layer.succeed(LegacyTiming, {
-    turn: () =>
-      Effect.callback((resume) => {
-        queueMicrotask(() => resume(Effect.void))
-      })
+  const timing = LegacyTiming.of({
+    turn: () => Effect.callback<void>((resume) => queueMicrotask(() => resume(Effect.void)))
   })
   const dates = Layer.succeed(SubscriptionDates, {
     parse: (value) =>
@@ -300,14 +282,22 @@ export const makeDesktopSubscriptionBinding = (
       )
     )
   )
+  const { layer: storeLayer, store } = storeOn(db)
   const dependencies = Layer.mergeAll(
     host,
     edges,
     leader,
-    timing,
+    Layer.succeed(LegacyTiming, timing),
     dates,
     policy,
-    storeOn(db),
+    storeLayer,
+    Layer.effect(
+      SubscriptionQueue,
+      Effect.map(SubscriptionQueue, (queue) => ({
+        ...queue,
+        taskExists: (id) => promise(() => Promise.resolve(taskExists(id)))
+      }))
+    ).pipe(Layer.provide(host)),
     eventsLayer.pipe(Layer.provide(edges)),
     Layer.succeed(SubscriptionFeed, {
       fetch: (url) => promise(() => feed.fetch(url)),
@@ -329,7 +319,47 @@ export const makeDesktopSubscriptionBinding = (
   runtime = ManagedRuntime.make(
     bound.subscriptions.pipe(Layer.provide(Layer.mergeAll(settings, taskAccess, application)))
   )
-  return { owner: bound.owner, runtime }
+  const desktopRuntime = runtime
+  const mapPositionalError = (cause: Cause.Cause<DesktopSubscriptionFailure>) => {
+    const error = legacyError(cause)
+    return error instanceof Error && '_tag' in error && 'legacyMessage' in error
+      ? legacyError(Cause.fail(error))
+      : error
+  }
+  const positional = {
+    resolve: (url: string) =>
+      runLegacySync(
+        desktopRuntime,
+        DesktopSubscriptions.use((service) => service.resolve(url)).pipe(
+          Effect.withTracerEnabled(false)
+        ),
+        mapPositionalError
+      ),
+    queueItem: (id: string, itemId: string) =>
+      runLegacyPromise(
+        desktopRuntime,
+        DesktopSubscriptions.use((service) => service.queueItem(id, itemId)).pipe(
+          Effect.onExit(() =>
+            timing
+              .turn('desktop:queueItem:acknowledge')
+              .pipe(Effect.andThen(timing.turn('desktop:queueItem:adopt-handler-result')))
+          ),
+          Effect.withTracerEnabled(false)
+        ),
+        mapPositionalError
+      ),
+    run: <A>(
+      operation: (
+        service: DesktopSubscriptions['Service']
+      ) => Effect.Effect<A, DesktopSubscriptionFailure>
+    ) =>
+      runLegacyPromise(
+        desktopRuntime,
+        DesktopSubscriptions.use(operation).pipe(Effect.withTracerEnabled(false)),
+        mapPositionalError
+      )
+  }
+  return { owner: bound.owner, runtime, positional, store, feed, taskExists, log }
 }
 
 /** Admit a completed snapshot at the existing renderer send point. */

@@ -27,7 +27,8 @@ import {
   createSqliteMetaStore,
   createSqliteSubscriptionsStore,
   RssParserFeedFetcher,
-  SubscriptionsApi
+  SubscriptionsApi,
+  type SubscriptionsApiOptions
 } from '@vidbee/subscriptions-core-legacy'
 import type { SubscriptionFeedItem, SubscriptionRule } from '../../shared/types'
 import { settingsManager } from '../settings.compatibility'
@@ -101,6 +102,28 @@ let api: SubscriptionsApi | null = null
 let started = false
 let removeTaskListener: (() => void) | null = null
 
+const enqueueItem: SubscriptionsApiOptions['enqueueItem'] = async (context) => {
+  const { subscription, item, trigger, creation } = context
+  if (subscription.sourceKind === 'profile') {
+    ensureDirectoryExists(subscription.downloadDirectory)
+    return await enqueueProfileSubscriptionItem(profileDeps, context)
+  }
+  const { task, downloadDirectory } = buildDesktopSubscriptionTaskInput({
+    settings: settingsManager.getAll(),
+    subscription,
+    item: await hydrateDownloadMetadata(item),
+    trigger,
+    creation
+  })
+  ensureDirectoryExists(downloadDirectory)
+  const result = await getDesktopTaskQueue().add({
+    input: task,
+    priority: 10,
+    groupKey: subscription.id
+  })
+  return result.id
+}
+
 type SubscriptionBinding = ReturnType<typeof makeDesktopSubscriptionBinding>
 let bindOwner: typeof makeDesktopSubscriptionBinding | undefined
 let binding: SubscriptionBinding | undefined
@@ -120,6 +143,16 @@ export const desktopSubscriptionBinding = (): SubscriptionBinding | undefined =>
   if (binding === undefined && bindOwner !== undefined) {
     ensureSubscriptionsSchema()
     binding = bindOwner(getDatabaseConnection().db)
+    Object.assign(binding.owner.legacy, {
+      store: binding.store,
+      fetcher: binding.feed,
+      profileFetcher: createDesktopProfileFetcher(profileDeps),
+      enqueueItem,
+      isHistoryDup: (url: string) => historyManager.hasHistoryForUrl(url),
+      taskExists: binding.taskExists,
+      log: binding.log,
+      now: () => Date.now()
+    })
   }
   return binding
 }
@@ -148,27 +181,7 @@ export const getDesktopSubscriptions = (): SubscriptionsApi => {
     // `get` is this process's startup snapshot. A task the API wrote to the
     // shared database after that is still a real download.
     taskExists: (taskId) => getDesktopTaskQueue().hasTask(taskId),
-    enqueueItem: async (context) => {
-      const { subscription, item, trigger, creation } = context
-      if (subscription.sourceKind === 'profile') {
-        ensureDirectoryExists(subscription.downloadDirectory)
-        return await enqueueProfileSubscriptionItem(profileDeps, context)
-      }
-      const { task, downloadDirectory } = buildDesktopSubscriptionTaskInput({
-        settings: settingsManager.getAll(),
-        subscription,
-        item: await hydrateDownloadMetadata(item),
-        trigger,
-        creation
-      })
-      ensureDirectoryExists(downloadDirectory)
-      const result = await getDesktopTaskQueue().add({
-        input: task,
-        priority: 10,
-        groupKey: subscription.id
-      })
-      return result.id
-    },
+    enqueueItem,
     log: (level, msg, meta) => {
       const line = meta === undefined ? msg : `${msg} ${JSON.stringify(meta)}`
       if (level === 'error') {

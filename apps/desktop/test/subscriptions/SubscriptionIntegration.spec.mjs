@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { it } from "@effect/vitest";
+import { DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE } from "@vidbee/subscriptions-core/types";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
@@ -110,8 +111,9 @@ it("shares the supplied SQLite owner and preserves all positional invoke results
     "../social-profile-manager": {},
     "./social-profile-manager": {},
     "../task-queue-host": {
+      getDesktopTaskQueue: () => ({ hasTask: (id) => Effect.runPromise(queue.hasTask(id)) }),
       getDesktopInstagramProfileInspector: () => ({
-        inspect: async () => ({ profile: { username: "fixture" }, categories: [] }),
+        inspectStoredProfile: async () => ({ profile: { username: "fixture" }, categories: [] }),
       }),
     },
     "./task-queue-host": {
@@ -139,11 +141,10 @@ it("shares the supplied SQLite owner and preserves all positional invoke results
     },
     "./command-utils": {},
     "./download-metadata": {},
-    "./profile-subscriptions": {},
     "./subscription-enqueue": {},
     "../../download-engine/args-builder": { sanitizeFilenameTemplate: (value) => value },
     "../../../shared/types": {
-      DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE: "%(title)s",
+      DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE,
     },
     electron: {
       ipcMain: { handle: (name, handler) => legacy?.set(name, handler) },
@@ -192,7 +193,7 @@ it("shares the supplied SQLite owner and preserves all positional invoke results
       $require: (id) =>
         id === "electron-ipc-decorator" ? baseline("node_modules/electron-ipc-decorator/dist/index.js") : undefined,
       $transform: (source, file) => (file === serviceFile ? gitSource(file) : source),
-      "../../../shared/types": { DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE: "%(title)s" },
+      "../../../shared/types": { DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE },
       "../../download-engine/args-builder": { sanitizeFilenameTemplate: (value) => value },
       "../../settings.compatibility": { settingsManager: { getAll: () => settings } },
       "../../lib/subscriptions-host": shell,
@@ -209,7 +210,13 @@ it("shares the supplied SQLite owner and preserves all positional invoke results
     const profile = "https://www.instagram.com/fixture/";
     const resolved = await both("resolve", profile);
     assert.equal(JSON.stringify(unwrap(await rpc(transport, "Resolve", { url: profile }))), JSON.stringify(resolved));
-    const legacyInput = { url: profile, enabled: false, checkIntervalMs: -0 };
+    const legacyInput = {
+      url: profile,
+      enabled: false,
+      checkIntervalMs: -0,
+      downloadDirectory: null,
+      namingTemplate: null,
+    };
     const originalCreated = await call(original, "create", legacyInput);
     await binding.owner.legacy.remove({ id: originalCreated.id });
     const created = await call(legacy, "create", legacyInput);
@@ -301,8 +308,29 @@ it("shares the supplied SQLite owner and preserves all positional invoke results
       );
       assert(trace.some(([kind, id]) => kind === "hasTask" && id === "task"));
       assert.equal(await both("update", "missing", {}), undefined);
-      const oldBroad = await call(original, "update", created.id, { downloadDirectory: null });
-      const broad = await call(legacy, "update", created.id, { downloadDirectory: null });
+      const patch = { downloadDirectory: null, checkIntervalMs: -0 };
+      const oldBroad = await call(original, "update", created.id, patch);
+      const queriesBeforeUpdate = db.queries.length;
+      const runPositional = binding.positional.run;
+      let projection;
+      binding.positional.run = (operation) =>
+        runPositional(operation).then((result) => {
+          projection = result;
+          return result;
+        });
+      const broad = await call(legacy, "update", created.id, patch);
+      binding.positional.run = runPositional;
+      assert.equal(broad, projection);
+      assert.deepEqual(Object.keys(broad), Object.keys(oldBroad));
+      assert(Object.is(broad.checkIntervalMs, -0));
+      assert.equal(Object.hasOwn(broad, "coverUrl"), false);
+      const updates = db.queries.slice(queriesBeforeUpdate).map(({ sql }) => sql.toLowerCase());
+      const committed = updates.findIndex((sql) => sql.startsWith('insert into "subscriptions"'));
+      assert.ok(committed >= 0);
+      assert.equal(
+        updates.slice(committed + 1).some((sql) => sql.includes('from "subscriptions"')),
+        false
+      );
       assert.equal(JSON.stringify(normalizeCreated(broad)), JSON.stringify(normalizeCreated(oldBroad)));
       assert.equal(broad.downloadDirectory, null);
       assert.equal(broad.items[0].downloadId, "task");

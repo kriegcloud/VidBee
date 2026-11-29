@@ -10,6 +10,7 @@ import * as Effect from "effect/Effect";
 import { pipe } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
+import * as P from "effect/Predicate";
 import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
@@ -113,6 +114,8 @@ export interface DesktopProjectionSource {
   readonly title: unknown;
   readonly updatedAt: DesktopLegacyMutation["updatedAt"];
 }
+
+const present = <A>(value: A | undefined): value is A => value !== undefined;
 
 const ACTIVE = ["queued", "running", "processing", "paused", "retry-scheduled"] as const;
 const isActive = (status: string): boolean => A.some(ACTIVE, (candidate) => candidate === status);
@@ -339,13 +342,8 @@ const toList = (rows: ReadonlyArray<DesktopProjectionSource>): DesktopSubscripti
   return typed;
 };
 
-const directoryOr = (directory: string | undefined, fallback: string): string =>
-  directory !== undefined && directory.length > 0 ? directory : fallback;
-
-const namingOr = (template: string | undefined): string =>
-  sanitizeFilenameTemplate(
-    template !== undefined && template.length > 0 ? template : DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE
-  );
+const createDefault = (value: string | null | undefined, fallback: string, compatibility: boolean): string =>
+  value != null && (compatibility ? P.isTruthy(value) : value.length > 0) ? value : fallback;
 
 const createInput = (
   resolved: {
@@ -357,24 +355,27 @@ const createInput = (
   },
   options: CreateSubscriptionOptions | CreateSubscription,
   settings: SubscriptionTaskSettings,
-  defaultDirectory: string
+  defaultDirectory: string,
+  compatibility: boolean
 ): SubscriptionCreateInput => ({
   sourceUrl: resolved.sourceUrl,
   feedUrl: resolved.feedUrl,
   platform: resolved.platform,
   sourceKind: resolved.sourceKind,
-  ...(resolved.profileOwner === undefined ? {} : { profileOwner: resolved.profileOwner }),
-  ...(options.categories === undefined ? {} : { categories: options.categories }),
-  ...(options.checkIntervalMs === undefined ? {} : { checkIntervalMs: options.checkIntervalMs }),
-  ...(options.keywords === undefined ? {} : { keywords: options.keywords }),
-  ...(options.tags === undefined ? {} : { tags: options.tags }),
+  ...(compatibility || resolved.profileOwner !== undefined ? { profileOwner: resolved.profileOwner } : {}),
+  ...(compatibility || options.categories !== undefined ? { categories: options.categories } : {}),
+  ...(compatibility || options.checkIntervalMs !== undefined ? { checkIntervalMs: options.checkIntervalMs } : {}),
+  ...(compatibility || options.keywords !== undefined ? { keywords: options.keywords } : {}),
+  ...(compatibility || options.tags !== undefined ? { tags: options.tags } : {}),
   onlyDownloadLatest: options.onlyDownloadLatest ?? settings.subscriptionOnlyLatestDefault ?? true,
   autoDownload: options.autoDownload ?? true,
-  ...(options.downloadType === undefined ? {} : { downloadType: options.downloadType }),
-  ...(options.downloadQuality === undefined ? {} : { downloadQuality: options.downloadQuality }),
-  ...(options.downloadContainer === undefined ? {} : { downloadContainer: options.downloadContainer }),
-  downloadDirectory: directoryOr(options.downloadDirectory, defaultDirectory),
-  namingTemplate: namingOr(options.namingTemplate),
+  ...(compatibility || options.downloadType !== undefined ? { downloadType: options.downloadType } : {}),
+  ...(compatibility || options.downloadQuality !== undefined ? { downloadQuality: options.downloadQuality } : {}),
+  ...(compatibility || options.downloadContainer !== undefined ? { downloadContainer: options.downloadContainer } : {}),
+  downloadDirectory: createDefault(options.downloadDirectory, defaultDirectory, compatibility),
+  namingTemplate: sanitizeFilenameTemplate(
+    createDefault(options.namingTemplate, DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE, compatibility)
+  ),
   enabled: options.enabled ?? true,
 });
 
@@ -446,9 +447,7 @@ export const disposeDesktopSubscriptions = (handle: DesktopSubscriptionOwnerHand
  * @category layers
  * @since 0.0.0
  */
-export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(function* (
-  handle: DesktopSubscriptionOwnerHandle
-) {
+export const makeDesktopSubscriptions = Effect.fnUntraced(function* (handle: DesktopSubscriptionOwnerHandle) {
   const native = handle.native;
   const path = yield* Path.Path;
   const settingsPort = yield* SubscriptionSettings;
@@ -496,14 +495,18 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
     return typed;
   });
   const createFrom = Effect.fn("DesktopSubscriptions.create")(function* (
-    options: CreateSubscriptionOptions | CreateSubscription
+    options: CreateSubscriptionOptions | CreateSubscription,
+    compatibility: boolean
   ) {
-    const resolved = yield* native
-      .resolve({ rawUrl: options.url })
-      .pipe(Effect.mapError((error) => fail("create", error)));
-    const settings = yield* settingsPort.snapshot.pipe(Effect.mapError((error) => fail("create", error)));
+    const snapshot = settingsPort.snapshot.pipe(Effect.mapError((error) => fail("create", error)));
+    const resolve = Effect.suspend(() => native.resolve({ rawUrl: options.url })).pipe(
+      Effect.mapError((error) => fail("create", error))
+    );
+    const [resolved, settings] = yield* compatibility
+      ? Effect.flatMap(resolve, (resolved) => Effect.map(snapshot, (settings) => [resolved, settings] as const))
+      : Effect.flatMap(snapshot, (settings) => Effect.map(resolve, (resolved) => [resolved, settings] as const));
     const created = yield* native
-      .add(createInput(resolved, options, settings, path.join(settings.downloadPath, "Subscriptions")))
+      .add(createInput(resolved, options, settings, path.join(settings.downloadPath, "Subscriptions"), compatibility))
       .pipe(Effect.mapError((error) => fail("create", error)));
     yield* detach(
       native.refresh({ id: created.id }).pipe(
@@ -513,15 +516,33 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
     );
     return yield* retainDesktopProjection("create", projectDesktopSubscription(created));
   });
+  const typedUpdate = (id: string, updates: UpdateSubscription) => {
+    const namingTemplate =
+      typeof updates.namingTemplate === "string" ? sanitizeFilenameTemplate(updates.namingTemplate) : undefined;
+    return {
+      id,
+      ...(present(updates.autoDownload) ? { autoDownload: updates.autoDownload } : {}),
+      ...(present(updates.categories) ? { categories: updates.categories } : {}),
+      ...(updates.checkIntervalMs !== undefined ? { checkIntervalMs: updates.checkIntervalMs } : {}),
+      ...(present(updates.downloadContainer) ? { downloadContainer: updates.downloadContainer } : {}),
+      ...(present(updates.downloadDirectory) ? { downloadDirectory: updates.downloadDirectory } : {}),
+      ...(present(updates.downloadQuality) ? { downloadQuality: updates.downloadQuality } : {}),
+      ...(present(updates.downloadType) ? { downloadType: updates.downloadType } : {}),
+      ...(present(updates.enabled) ? { enabled: updates.enabled } : {}),
+      ...(present(updates.feedUrl) ? { feedUrl: updates.feedUrl } : {}),
+      ...(present(updates.keywords) ? { keywords: updates.keywords } : {}),
+      ...(namingTemplate === undefined ? {} : { namingTemplate }),
+      ...(present(updates.onlyDownloadLatest) ? { onlyDownloadLatest: updates.onlyDownloadLatest } : {}),
+      ...(present(updates.platform) ? { platform: updates.platform } : {}),
+      ...(present(updates.sourceUrl) ? { sourceUrl: updates.sourceUrl } : {}),
+      ...(present(updates.tags) ? { tags: updates.tags } : {}),
+      ...(present(updates.title) ? { title: updates.title } : {}),
+    };
+  };
   const updateFrom = Effect.fn("DesktopSubscriptions.update")(function* (
-    id: string,
-    updates: UpdateSubscription | SubscriptionUpdatePayload
+    input: Parameters<typeof native.updateDesktop>[0]
   ) {
-    const normalized = { ...updates };
-    if (typeof normalized.namingTemplate === "string") {
-      normalized.namingTemplate = sanitizeFilenameTemplate(normalized.namingTemplate);
-    }
-    const updated = yield* native.updateDesktop({ id, ...normalized }).pipe(Effect.result);
+    const updated = yield* native.updateDesktop(input).pipe(Effect.result);
     if (Result.isFailure(updated)) {
       if (pipe(legacyMessageOf(updated.failure), Str.startsWith("Subscription not found"))) return undefined;
       return yield* fail("update", updated.failure);
@@ -541,21 +562,25 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
     resolve: Effect.fn("DesktopSubscriptions.resolve")((url: string) =>
       native.resolve({ rawUrl: url }).pipe(Effect.mapError((error) => fail("resolve", error)))
     ),
-    create: Effect.fn("DesktopSubscriptions.create")((input: CreateSubscription) => createFrom(input)),
+    create: Effect.fn("DesktopSubscriptions.create")((input: CreateSubscription) => createFrom(input, false)),
     createCompatibility: Effect.fn("DesktopSubscriptions.createCompatibility")(function* (
       input: CreateSubscriptionOptions
     ) {
-      const projected = yield* createFrom(input);
+      const projected = yield* createFrom(input, true);
       return yield* retainDesktopProjection("create", projected);
     }),
     update: Effect.fn("DesktopSubscriptions.update")((id: string, updates: UpdateSubscription) =>
-      updateFrom(id, updates)
+      updateFrom(typedUpdate(id, updates))
     ),
     updateCompatibility: Effect.fn("DesktopSubscriptions.updateCompatibility")(function* (
       id: string,
       updates: SubscriptionUpdatePayload
     ) {
-      const projected = yield* updateFrom(id, updates);
+      const normalized = { ...updates };
+      if (typeof normalized.namingTemplate === "string") {
+        normalized.namingTemplate = sanitizeFilenameTemplate(normalized.namingTemplate);
+      }
+      const projected = yield* updateFrom({ id, ...normalized });
       if (projected === undefined) return undefined;
       return yield* retainDesktopProjection("update", projected);
     }),

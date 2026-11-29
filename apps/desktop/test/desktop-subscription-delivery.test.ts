@@ -13,7 +13,7 @@ import { makeDownloadsStreams } from '../src/main/DownloadsStreams.service'
 import { makeAdmission } from '../src/main/ipc/ElectronRpcAdmission.service'
 import { ElectronRpcServer } from '../src/main/ipc/ElectronRpcServer.layer'
 import {
-  type SubscriptionDeliveryOptions,
+  type AuthenticatedSubscriptionDeliveryOptions,
   subscriptionDeliveryLayer
 } from '../src/main/ipc/SubscriptionDelivery.layer'
 import { DesktopSubscriptions } from '../src/main/lib/DesktopSubscriptions.service'
@@ -56,7 +56,7 @@ const unused = (): never => {
 
 const makeDelivery = Effect.fnUntraced(function* (
   desktop: DesktopSubscriptions['Service'],
-  listen: SubscriptionDeliveryOptions['listen'] = () => () => undefined
+  listen: AuthenticatedSubscriptionDeliveryOptions['listen'] = () => () => undefined
 ) {
   const session = 'window/document'
   const admission = makeAdmission()
@@ -305,4 +305,74 @@ test('IR1 Update, Remove, Refresh and QueueItem handlers call the matching deskt
   assert.equal(checked.refreshed.exit._tag, 'Success')
   assert.equal(checked.queued.exit._tag, 'Success')
   assert.equal(checked.queued.exit.value, false)
+})
+
+test('Changes retains exactly 256 pending snapshots while delivery of the first observation is held', async () => {
+  let publish: ((snapshot: readonly (typeof typed)[]) => void) | undefined
+  let releases = 0
+  const desktop = DesktopSubscriptions.of({
+    list: Effect.die('unexpected list'),
+    resolve: unused,
+    create: unused,
+    createCompatibility: unused,
+    update: unused,
+    updateCompatibility: unused,
+    remove: unused,
+    refresh: unused,
+    queueItem: unused,
+    changes: Stream.empty
+  })
+  const observed = await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const entered = yield* Deferred.make<void>()
+        const resume = yield* Deferred.make<void>()
+        const registered = yield* Deferred.make<void>()
+        const held = yield* Deferred.make<void>()
+        const { handler } = yield* makeDelivery(desktop, (_account, send) => {
+          publish = send
+          return () => {
+            releases += 1
+          }
+        })
+        const changes = yield* handler('Subscriptions.Changes')
+        const seen: number[] = []
+        yield* changes(undefined, options).pipe(
+          Stream.take(258),
+          Stream.runForEach((event) => {
+            if (event._tag === 'Registered') {
+              return Deferred.succeed(registered, undefined)
+            }
+            return Effect.gen(function* () {
+              seen.push(event.sequence)
+              if (event.sequence === 1) {
+                yield* Deferred.succeed(entered, undefined)
+                yield* Deferred.await(resume)
+              }
+              if (event.sequence === 257) {
+                yield* Deferred.succeed(held, undefined)
+              }
+            })
+          }),
+          Effect.ensuring(Deferred.succeed(held, undefined)),
+          Effect.forkScoped
+        )
+        yield* Deferred.await(registered)
+        assert.ok(publish)
+        publish([typed])
+        yield* Deferred.await(entered)
+        for (let i = 0; i < 256; i++) {
+          publish([typed])
+        }
+        yield* Deferred.succeed(resume, undefined)
+        yield* Deferred.await(held)
+        return seen
+      })
+    )
+  )
+  assert.deepEqual(
+    observed,
+    Array.from({ length: 257 }, (_, index) => index + 1)
+  )
+  assert.equal(releases, 1)
 })

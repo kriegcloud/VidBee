@@ -129,6 +129,15 @@ function executor(options: Omit<GalleryDlExecutorOptions, 'defaultDownloadDir'>)
 }
 export const inspectSocialMedia = (url: string) => runLegacyPromise(runtime, Native.inspectSocialMedia(url), argumentError)
 export const writeKnownItemsFile = (directory: string, knownIds: readonly string[] | undefined) => runLegacyPromise(runtime, Native.writeKnownItemsFile(directory, knownIds), argumentError)
+export const downloadSocialMediaWithQueue = (
+  queue: DownloadQueue['Service'],
+  request: SocialMediaDownloadRequest,
+  batch?: { id: string; title: string; order: number }
+) => Effect.flatMap(runtime.contextEffect, (context) =>
+  Native.downloadSocialMedia(request, batch).pipe(
+    Effect.provideService(DownloadQueue, queue),
+    Effect.provideContext(context)
+  ))
 export const downloadSocialMedia = (queue: TaskQueueAPI, request: SocialMediaDownloadRequest, batch?: { id: string; title: string; order: number }) => runLegacyPromise(runtime, Native.downloadSocialMedia(request, batch).pipe(Effect.provideService(DownloadQueue, queueAdapter(queue))), argumentError)
 export const restoreSocialMediaGroupCaps = (queue: TaskQueueAPI) => runLegacyPromise(runtime, Native.restoreSocialMediaGroupCaps().pipe(Effect.provideService(DownloadQueue, queueAdapter(queue))), argumentError)
 export const mapSocialMediaProfile = (url: string, options: Omit<GalleryDlExecutorOptions, 'defaultDownloadDir'> & { admission?: SourceAdmission }, settings: DownloadRuntimeSettings | undefined, signal: AbortSignal, onItem: (item: SocialMappedItem) => void, mapOptions: ProfileMapOptions = {}) => runLegacyPromise(runtime, Native.mapSocialMediaProfile(url, settings, signal, item => Effect.sync(() => onItem(item)), mapOptions).pipe(Effect.provideService(TaskExecutor, executor(options)), Effect.provideService(Native.SocialAdmission, admission(options.admission))), argumentError)

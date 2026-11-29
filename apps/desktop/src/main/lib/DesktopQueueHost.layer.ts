@@ -99,7 +99,11 @@ const tracePart = (value: unknown): string | number | boolean | null =>
 const waitingAbort = (reason: unknown): Error =>
   Object.assign(new Error("The operation was aborted", { cause: reason }), { code: "ABORT_ERR", name: "AbortError" });
 
-const downloadQueue = (queue: TaskQueueShape) =>
+/** Adapt the installed queue to native downloader operations and preserve its deduplication identity.
+ * @category utilities
+ * @since 0.0.0
+ */
+export const downloadQueue = ({ queue, identity }: { readonly queue: TaskQueueShape; readonly identity: object }) =>
   DownloadQueue.of({
     add: Effect.fnUntraced(function* (request) {
       return yield* queue.add(request).pipe(Effect.mapError(asDownload("add")));
@@ -107,7 +111,7 @@ const downloadQueue = (queue: TaskQueueShape) =>
     get: Effect.fnUntraced(function* (id: string) {
       return yield* queue.get(id);
     }),
-    identity: queue,
+    identity,
     list: Effect.fnUntraced(function* (options: { readonly limit: number; readonly cursor: string | null }) {
       return yield* queue.list({ limit: options.limit, cursor: options.cursor });
     }),
@@ -136,7 +140,7 @@ const liveConstruction = Effect.fnUntraced(function* (
 });
 
 const liveRestore = Effect.fnUntraced(function* (queue: TaskQueueShape) {
-  const adapter = downloadQueue(queue);
+  const adapter = downloadQueue({ queue, identity: queue });
   const run = <A, E>(effect: Effect.Effect<A, E, DownloadQueue>) =>
     effect.pipe(Effect.provideService(DownloadQueue, adapter), Effect.mapError(carry("restore")));
   yield* run(restoreInstagramProfileGroupCaps());
