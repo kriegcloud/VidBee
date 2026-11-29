@@ -505,7 +505,15 @@
       "!**/test/renderer-transcript-playback.spec.ts",
       "!**/test/renderer-transcript-playback-ui.spec.ts",
       "!**/test/renderer-transcript-playback-hooks.spec.ts",
-      "!**/test/transcript-playback-bundle.ts"
+      "!**/test/transcript-playback-bundle.ts",
+      "!**/src/shared/Transcript.errors.ts",
+      "!**/src/shared/Transcript.model.ts",
+      "!**/src/shared/Transcript.rpc.ts",
+      "!**/src/shared/TranscriptComposition.model.ts",
+      "!**/src/main/lib/DesktopTranscript.errors.ts",
+      "!**/src/main/lib/DesktopTranscript.service.ts",
+      "!**/src/main/lib/DesktopTranscript.layer.ts",
+      "!**/test/transcription/Transcript.model.test.ts"
     ]
   },
   "vcs": {

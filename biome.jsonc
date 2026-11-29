@@ -418,7 +418,15 @@
       "apps/desktop/src/main/ipc/CapabilityDelivery.service.ts",
       "apps/desktop/src/main/ipc/PlayerRpc.layer.ts",
       "apps/desktop/src/main/ipc/ShareCaptureRpc.layer.ts",
-      "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts"
+      "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts",
+      "apps/desktop/src/shared/Transcript.errors.ts",
+      "apps/desktop/src/shared/Transcript.model.ts",
+      "apps/desktop/src/shared/Transcript.rpc.ts",
+      "apps/desktop/src/shared/TranscriptComposition.model.ts",
+      "apps/desktop/src/main/lib/DesktopTranscript.errors.ts",
+      "apps/desktop/src/main/lib/DesktopTranscript.service.ts",
+      "apps/desktop/src/main/lib/DesktopTranscript.layer.ts",
+      "apps/desktop/test/transcription/Transcript.model.test.ts"
     ]
   },
   "css": {

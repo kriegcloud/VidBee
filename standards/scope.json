@@ -36981,6 +36981,14 @@
       "classification": "active",
       "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
       "executable": true
-    }
+    },
+    { "file": "apps/desktop/src/shared/Transcript.errors.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/shared/Transcript.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/shared/Transcript.rpc.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/shared/TranscriptComposition.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopTranscript.errors.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopTranscript.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopTranscript.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/Transcript.model.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true }
   ]
 }
