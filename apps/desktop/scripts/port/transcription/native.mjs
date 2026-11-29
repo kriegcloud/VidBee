@@ -48,10 +48,10 @@ if (argv[0] === '--worker') {
   try {
     const model = await observeModelWait(cdp, run)
     const chooser = await observeChooser(cdp, x, visible, display, media, run, build)
-    const visual = await observeVisual(cdp, display, run)
+    const { visual, appearance } = await observeVisual(cdp, x, display, run)
     writeFileSync(
       path.join(run, 'native-receipt.json'),
-      `${JSON.stringify({ model, chooser, visual }, null, 2)}\n`,
+      `${JSON.stringify({ model, chooser, visual, appearance }, null, 2)}\n`,
       { flag: 'wx' }
     )
   } finally {
@@ -221,8 +221,74 @@ async function observeChooser(cdp, x, visible, display, media, run, build) {
   return { cases: evidence, savedTracks: JSON.parse(saved.stdout).streams }
 }
 
-async function observeVisual(cdp, display, run) {
+// Runs in the packaged renderer, with CSS, clipping and stacking resolved by Chromium.
+async function visibleAppearance(selector, hideTarget) {
+  const target = document.querySelector(selector)
+  if (!target || document.visibilityState !== 'visible' || !document.hasFocus()) {
+    return null
+  }
+  const display = target.style.getPropertyValue('display')
+  const displayPriority = target.style.getPropertyPriority('display')
+  try {
+    if (hideTarget) {
+      target.style.setProperty('display', 'none', 'important')
+    }
+    if (!target.checkVisibility({ opacityProperty: true, visibilityProperty: true })) {
+      return null
+    }
+    const bounds = target.getBoundingClientRect()
+    const left = Math.max(0, bounds.left)
+    const top = Math.max(0, bounds.top)
+    const right = Math.min(innerWidth, bounds.right)
+    const bottom = Math.min(innerHeight, bounds.bottom)
+    if (right <= left || bottom <= top) {
+      return null
+    }
+    // A media skin can paint its controls over the video and set pointer-events
+    // to none on the video itself. Check clipping geometrically in that case.
+    const style = getComputedStyle(target)
+    const hitStack = document.elementsFromPoint((left + right) / 2, (top + bottom) / 2)
+    const video = target instanceof HTMLVideoElement
+    if (!(video || target.contains(hitStack[0]))) {
+      return null
+    }
+    if (video) {
+      if (!target.videoWidth) {
+        return null
+      }
+      const onScreen = await new Promise((resolve) => {
+        const observer = new IntersectionObserver(([entry]) => {
+          observer.disconnect()
+          resolve(entry.isIntersecting && entry.intersectionRatio >= 0.5)
+        })
+        observer.observe(target)
+      })
+      if (!onScreen) {
+        return null
+      }
+    }
+    return {
+      tag: target.localName,
+      size: [bounds.width, bounds.height].map((length) => Math.round(length / 16) * 16),
+      foreground: style.color,
+      background: style.backgroundColor,
+      font: [style.fontSize, style.fontWeight],
+      text: target.innerText.trim().replace(/\s+/g, ' ').slice(0, 120),
+      ...(video ? { mediaSize: [target.videoWidth, target.videoHeight], fit: style.objectFit } : {})
+    }
+  } finally {
+    if (hideTarget) {
+      target.style.setProperty('display', display, displayPriority)
+    }
+  }
+}
+
+async function observeVisual(cdp, x, display, run) {
   const route = `#/downloads/${FIXTURE_IDS.completed}/transcript`
+  const captions = '[data-testid="transcript-captions-list"]'
+  const bilingual = '[data-testid="transcript-secondary-caption"]'
+  const action = '[data-testid="transcript-export-action"]'
+  const preview = '[role="dialog"] pre'
   const xenv = { DISPLAY: display, PATH: '/usr/bin:/bin' }
   const grabApp = (name) => {
     const result = spawnSync('import', ['-window', 'root', path.join(run, `${name}.png`)], {
@@ -231,61 +297,92 @@ async function observeVisual(cdp, display, run) {
     })
     assert.equal(result.status, 0, String(result.stderr))
   }
+  const evaluate = async (expression) => {
+    const result = await cdp.evaluate(expression)
+    assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails))
+    return result.result.value
+  }
   const see = async (expression, message) => {
     for (let attempt = 0; attempt < 100; attempt++) {
-      const observed = await cdp.evaluate(expression)
-      if (observed.result.value === true) {
-        return
+      const observed = await evaluate(expression)
+      if (observed) {
+        return observed
       }
       await delay(100)
     }
     assert.fail(message)
   }
   await see(
-    `Boolean(document.querySelector('#root')?.childElementCount)`,
+    'document.title && document.querySelector("#root")?.childElementCount && document.title',
     'Renderer shell did not initialize'
   )
-  let shown = false
-  for (let attempt = 0; attempt < 120; attempt++) {
-    const state = await cdp.evaluate(`(() => {
-        if (document.querySelector('[data-testid="transcript-captions-list"]')) return true
-        if (location.hash !== ${JSON.stringify(route)}) location.hash = ${JSON.stringify(route)}
-        return false
-      })()`)
-    if (state.result.value === true) {
-      shown = true
-      break
+  const title = await evaluate('document.title')
+  const windows = x('search', '--onlyvisible', '--name', '.').stdout.trim().split('\n')
+  const appWindows = windows.filter((id) => x('getwindowname', id).stdout.trim() === title)
+  assert.equal(appWindows.length, 1, `Expected one owned renderer window named ${title}`)
+  const [windowId] = appWindows
+  assert.equal(x('windowfocus', '--sync', windowId).status, 0)
+
+  const appearance = {}
+  const probe = (selector, hideTarget) =>
+    `(${visibleAppearance})(${JSON.stringify(selector)}, ${hideTarget})`
+  const capture = async (name, targets) => {
+    for (const selector of Object.values(targets)) {
+      await see(probe(selector, false), `Renderer target was not visible: ${selector}`).catch(
+        async (error) => {
+          const details =
+            await evaluate(`Array.from(document.querySelectorAll(${JSON.stringify(selector)}), node => ({
+          bounds: node.getBoundingClientRect().toJSON(),
+          mediaSize: [node.videoWidth, node.videoHeight],
+          mediaError: node.error?.message,
+          visibility: node.checkVisibility({ opacityProperty: true, visibilityProperty: true }),
+          focused: document.hasFocus()
+        }))`)
+          throw new Error(`${error.message} ${JSON.stringify(details)}`, { cause: error })
+        }
+      )
     }
-    await delay(100)
+    assert.equal(x('getwindowfocus').stdout.trim(), windowId, 'Renderer window lost focus')
+    const selectors = Object.values(targets)
+    const read = `(${visibleAppearance})`
+    const observed = await evaluate(
+      `Promise.all(${JSON.stringify(Object.entries(targets))}.map(async ([key, selector]) =>
+        [key, await ${read}(selector, false)])).then(Object.fromEntries)`
+    )
+    for (const [key, value] of Object.entries(observed)) {
+      assert(value, `Renderer target disappeared before capture: ${key}`)
+    }
+    grabApp(name)
+    for (const selector of selectors) {
+      assert.equal(await evaluate(probe(selector, true)), null, `Hidden target passed: ${selector}`)
+      assert(await evaluate(probe(selector, false)), `Restored target not visible: ${selector}`)
+      console.log(`REJECTED hidden native target: ${selector}`)
+    }
+    Object.assign(appearance, observed)
   }
-  assert(shown, 'Transcript route was not visible')
-  await see(`Boolean(document.querySelector('video'))`, 'Video player was not visible')
-  grabApp('transcript')
-  await cdp.evaluate(
-    `document.querySelector('[data-testid="transcript-bilingual-toggle"]').click()`
-  )
-  await see(
-    `Boolean(document.querySelector('[data-testid="transcript-secondary-caption"]'))`,
-    'Bilingual caption was not visible'
-  )
-  grabApp('transcript-bilingual')
-  await cdp.evaluate(
+  await evaluate(`location.hash = ${JSON.stringify(route)}; void 0`)
+  await capture('transcript', { captions, player: 'video' })
+  await evaluate(`document.querySelector('[data-testid="transcript-bilingual-toggle"]').click()`)
+  await capture('transcript-bilingual', { bilingual })
+  await evaluate(
     `[...document.querySelectorAll('button')].find(button => button.textContent.trim() === 'Export').click()`
   )
-  await see(
-    `Boolean(document.querySelector('[data-testid="transcript-export-action"]'))`,
-    'Export preview was not visible'
-  )
+  // Allow the packaged dialog entrance transition before taking its appearance.
   await delay(350)
-  grabApp('transcript-export')
-  await cdp.evaluate(
-    `document.querySelector('[data-testid="transcript-export-action"]').closest('[role="dialog"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`
+  await capture('transcript-export', { preview, action })
+  await evaluate(
+    `document.querySelector('${action}').closest('[role="dialog"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))`
   )
-  await see(
-    `!document.querySelector('[data-testid="transcript-export-action"]')`,
-    'Export preview did not close'
-  )
-  return { transcriptRoute: true, videoPlayer: true, bilingualCaption: true, exportPreview: true }
+  await see(`!document.querySelector('${action}')`, 'Export preview did not close')
+  return {
+    visual: {
+      transcriptRoute: Boolean(appearance.captions),
+      videoPlayer: Boolean(appearance.player),
+      bilingualCaption: Boolean(appearance.bilingual),
+      exportPreview: Boolean(appearance.preview && appearance.action)
+    },
+    appearance
+  }
 }
 
 async function replay() {
@@ -296,6 +393,10 @@ async function replay() {
   )
   const [build, previous] = argv.map((arg) => path.resolve(arg))
   const expected = readJson(new URL('./native.expected.json', import.meta.url))
+  const visualBaseline = readJson(new URL('./native.visual.expected.json', import.meta.url))
+  assert.equal(visualBaseline.node, expected.node)
+  assert.equal(visualBaseline.revision, expected.revision)
+  assert.deepEqual(visualBaseline.input, expected.input)
   const packaged = readJson(path.join(previous, 'build-receipt.json'))
   assert.equal(packaged.exit, 0)
   assert.equal(packaged.node, process.version)
@@ -469,7 +570,9 @@ async function replay() {
   }
   await auditDns(work, ['run'])
   assert.deepEqual(hashes(), expected.input)
-  assert.deepEqual(readJson(path.join(run, 'native-receipt.json')), expected.observed)
+  const { appearance, ...observed } = readJson(path.join(run, 'native-receipt.json'))
+  assert.deepEqual(observed, expected.observed)
+  assert.deepEqual(appearance, visualBaseline.appearance, 'Packaged renderer appearance changed')
   console.log(`PASS packaged pending model, native chooser and headed visuals: ${work}`)
 }
 

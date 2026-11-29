@@ -19,8 +19,12 @@ executable, ASAR and extractor match `packaged.expected.json`. Set
 by the packaged command. Use the same pinned Linux build for both commands.
 The native replay also requires GTK, Xvfb, xdpyinfo, Chromium, xdotool and
 ImageMagick's `import`. It starts a private X11 display inside the offline
-launcher, compares against `native.expected.json`, and saves screenshots and
-a DNS audit under `.cache/asr-goldens/nativeB-*`.
+launcher and saves screenshots and a DNS audit under `.cache/asr-goldens/nativeB-*`.
+It compares the model and chooser observations against `native.expected.json`,
+and the focused window's visible caption list, video, bilingual cue and export
+preview against `native.visual.expected.json`. The visual receipt compares
+rendered dimensions, colors, typography, text and video metadata. Each replay
+also hides and restores each target to check the visibility test.
 The public golden documents are maintained through the golden harness. A separate
 packaged profile compares legacy IPC and edits, MCP export, HTTP, CLI and
 extension validation against `packaged.expected.json`. Electron has delivered the
@@ -40,7 +44,7 @@ applied edit, and a differing behavioral trace. It fails if a plant survives or
 if a case has no mutation. The cloud checkpoint case uses the system ffmpeg and
 a synthesized 100 ms fixture in the contained worker's scratch directory.
 
-The original `expected.json` and the two additive recordings preserve ordered
+The original `expected.json` and the additive recordings preserve ordered
 keys, own undefined and non-JSON numbers. The original receipt pins the revision,
 lockfile, installed registrar and source bytes. Additive receipts bind to
 the earlier recording digests, source revision and interpreter. Recording

@@ -91,7 +91,7 @@ export function deferred() {
   return { resolve, reject, promise }
 }
 
-async function invocation(row, args, scenario, transform) {
+async function invocation(row, args, scenario, transform, supplementalTrace) {
   const [method, primary, isPromise] = row
   const channel = `transcript.${method}`
   const trace = []
@@ -104,7 +104,7 @@ async function invocation(row, args, scenario, transform) {
       : Object.assign(new TypeError('fixture original'), { code: 'FIXTURE' })
   const success =
     scenario === 'missing-media'
-      ? missingMediaSnapshot(transform)
+      ? missingMediaSnapshot(transform, supplementalTrace)
       : {
           listState: 'none',
           sourceFilePath: '/fixture/media',
@@ -211,7 +211,8 @@ async function invocation(row, args, scenario, transform) {
   releaseDependencies()
   await result.then(
     (value) => trace.push([turn, 'resolved', observe(value)]),
-    (error) =>
+    (error) => {
+      supplementalTrace?.push(['rejected value is logged value', error === loggedError])
       trace.push([
         turn,
         'rejected',
@@ -224,6 +225,7 @@ async function invocation(row, args, scenario, transform) {
           }
         )
       ])
+    }
   )
   done = true
   if (scenario === 'malformed') {
@@ -277,13 +279,14 @@ export const sourceCases = Object.fromEntries(
   })
 )
 
-function missingMediaSnapshot(transform) {
-  const { host, state } = hostFixture(transform)
+function missingMediaSnapshot(transform, supplementalTrace) {
+  const { host, state, trace } = hostFixture(transform)
   state.noFile = true
   state.heads = []
   state.active = null
   state.tasks = state.tasks.slice(0, 1)
   const snapshot = host.getTranscriptSnapshot('media')
+  supplementalTrace?.push(...trace)
   assert.equal(snapshot.listState, 'none')
   assert.equal(snapshot.sourceFilePath, null)
   return snapshot
@@ -296,6 +299,22 @@ sourceCases['invoke-census/malformed-source-cues'] = async (transform) => {
   const traces = []
   for (const args of [[null], [undefined], [], [3], ['wrong'], [{}]]) {
     traces.push(await invocation(operations[4], args, 'malformed', transform))
+  }
+  return traces
+}
+
+sourceCases['invoke-census/open-missing-media-host-reads'] = async (transform) => {
+  const hostReads = []
+  await invocation(operations[1], ['media'], 'missing-media', transform, hostReads)
+  return observe(hostReads)
+}
+
+sourceCases['invoke-census/malformed-source-cues-error-identity'] = async (transform) => {
+  const traces = []
+  for (const args of [[null], [undefined], []]) {
+    const identity = []
+    const call = await invocation(operations[4], args, 'malformed', transform, identity)
+    traces.push({ ...call, identity })
   }
   return traces
 }

@@ -11,8 +11,12 @@ const script = fileURLToPath(import.meta.url)
 const root = fileURLToPath(new URL('../../../../../', import.meta.url))
 const cache = path.join(root, '.cache')
 const args = process.argv.slice(2)
-const allowed = [undefined, '--record', '--record-supplement', '--record-review', '--mutations']
-const isAdditive = (mode) => mode === '--record-supplement' || mode === '--record-review'
+const additiveStages = {
+  '--record-supplement': ['supplement', 'baseline'],
+  '--record-review': ['review', 'supplement'],
+  '--record-review2': ['review2', 'review']
+}
+const allowed = [undefined, '--record', ...Object.keys(additiveStages), '--mutations']
 const nsKinds = ['net', 'mnt', 'pid', 'ipc', 'uts']
 const namespaces = () =>
   Object.fromEntries(nsKinds.map((kind) => [kind, fs.readlinkSync(`/proc/self/ns/${kind}`)]))
@@ -45,17 +49,8 @@ if (args[0] === '--worker') {
   assert.equal(process.env.TMPDIR, path.join(work, 'tmp'))
   const { sourceCases } = await import('./source-oracle.mjs')
   Object.assign(sourceCases, (await import('./renderer-oracle.mjs')).rendererCases)
-  const additive = isAdditive(mode)
-  const expected =
-    mode === '--record'
-      ? undefined
-      : readExpected(
-          mode === '--record-supplement'
-            ? 'baseline'
-            : mode === '--record-review'
-              ? 'supplement'
-              : 'review'
-        )
+  const additive = additiveStages[mode]
+  const expected = mode === '--record' ? undefined : readExpected(additive?.[1])
   if (additive) {
     const retainedCases = Object.fromEntries(
       Object.entries(sourceCases).filter(([name]) => Object.hasOwn(expected, name))
@@ -86,11 +81,11 @@ if (args[0] === '--worker') {
   assert.equal(process.version, 'v22.23.4')
   assert(
     args.length <= 1 && allowed.includes(args[0]),
-    'Expected --record, --record-supplement, --record-review, --mutations, or no argument'
+    'Expected a recording flag, --mutations, or no argument'
   )
   const mode = args[0]
-  const additive = isAdditive(mode)
-  const prefix = mode === '--record-review' ? 'review.' : additive ? 'supplement.' : ''
+  const additive = additiveStages[mode]
+  const prefix = additive ? `${additive[0]}.` : ''
   const recording = `${prefix}expected.json`
   const expected = new URL(recording, import.meta.url)
   const provenance = new URL(`${prefix}provenance.json`, import.meta.url)
@@ -100,7 +95,7 @@ if (args[0] === '--worker') {
       !(fs.existsSync(expected) || fs.existsSync(provenance)),
       'Baseline recording is immutable'
     )
-    if (mode === '--record-review') {
+    if (mode === '--record-review' || mode === '--record-review2') {
       git('merge-base', '--is-ancestor', revision, 'HEAD')
     } else {
       assert.equal(git('rev-parse', '--short=8', 'HEAD').trim(), revision)
@@ -183,6 +178,9 @@ if (args[0] === '--worker') {
         : { sources: await sourceDigests() }
       if (mode === '--record-review') {
         sourceReceipt.supplementSha256 = digestOf('./supplement.expected.json')
+      }
+      if (mode === '--record-review2') {
+        sourceReceipt.reviewSha256 = digestOf('./review.expected.json')
       }
       fs.writeFileSync(expected, bytes, { flag: 'wx' })
       fs.writeFileSync(

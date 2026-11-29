@@ -1976,6 +1976,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/scripts/port/transcription/native.visual.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/scripts/port/transcription/packaged.expected.json",
       "package": "vidbee",
       "classification": "data",
@@ -2026,6 +2033,20 @@
     },
     {
       "file": "apps/desktop/scripts/port/transcription/review.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review2.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review2.provenance.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",

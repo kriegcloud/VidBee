@@ -31,6 +31,24 @@ for (const [name, file, needle, replacement] of [
     'readTranscriptSourceCues(input?.downloadId, input?.key)'
   ],
   [
+    'invoke-census/malformed-source-cues-error-identity',
+    registrarPath,
+    'throw error;',
+    'throw channel === "transcript.getSourceCues" ? new TypeError(error.message) : error;'
+  ],
+  [
+    'invoke-census/malformed-source-cues-error-identity',
+    registrarPath,
+    ', error);',
+    ', channel === "transcript.getSourceCues" ? new TypeError(error.message) : error);'
+  ],
+  [
+    'invoke-census/open-missing-media-host-reads',
+    lib('transcript-host'),
+    '? resolveTaskSourceFile(download)\n    : (latestBeforeImport?.sourceFilePath ?? null)',
+    '? null\n    : (latestBeforeImport?.sourceFilePath ?? null)'
+  ],
+  [
     'remote-captions/error-after-timeout',
     lib('remote-captions'),
     '      reject(error)\n    })',

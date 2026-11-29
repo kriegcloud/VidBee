@@ -1,0 +1,53 @@
+{
+  "revision": "4a11200866e690235999e54f6a966bf2e594bcf8",
+  "node": "v22.23.4",
+  "input": {
+    "vidbee": "ee2102cb45937a2ea67082e0212be8807c1c8615e601f7f5505fc997a488a6cf",
+    "resources/app.asar": "fa109f132a5e3cbad9fc74f00c77c941d6f390f1c776a4ab4a358a8b8af78ca1",
+    "resources/resources/yt-dlp_linux": "3df1f1e7a0aacd8201b2bfc0038fb224d9f3a3d1e74bc66ab63daff3509f579b"
+  },
+  "appearance": {
+    "captions": {
+      "tag": "div",
+      "size": [544, 656],
+      "foreground": "rgb(24, 24, 27)",
+      "background": "rgba(0, 0, 0, 0)",
+      "font": ["16px", "400"],
+      "text": "NA Narrator 0:00 Welcome to the synthetic field notes. RE Researcher 0:01 The river sounds clear this morning. NA Narrat"
+    },
+    "player": {
+      "tag": "video",
+      "size": [576, 432],
+      "foreground": "rgb(24, 24, 27)",
+      "background": "rgba(0, 0, 0, 0)",
+      "font": ["13px", "400"],
+      "text": "",
+      "mediaSize": [320, 240],
+      "fit": "contain"
+    },
+    "bilingual": {
+      "tag": "p",
+      "size": [480, 16],
+      "foreground": "rgb(82, 82, 91)",
+      "background": "rgba(0, 0, 0, 0)",
+      "font": ["14px", "400"],
+      "text": "Subtítulo sintético de prueba"
+    },
+    "preview": {
+      "tag": "pre",
+      "size": [560, 208],
+      "foreground": "rgb(24, 24, 27)",
+      "background": "rgba(0, 0, 0, 0)",
+      "font": ["14px", "400"],
+      "text": "00:00.000 Welcome to the synthetic field notes. 00:01.250 The river sounds clear this morning. 00:02.500 We will return "
+    },
+    "action": {
+      "tag": "button",
+      "size": [80, 32],
+      "foreground": "rgb(255, 255, 255)",
+      "background": "rgb(61, 125, 61)",
+      "font": ["14px", "500"],
+      "text": "Export"
+    }
+  }
+}
