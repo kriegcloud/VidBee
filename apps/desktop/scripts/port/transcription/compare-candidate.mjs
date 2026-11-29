@@ -13,11 +13,11 @@ export function compareCase(name, actual, expected) {
   assert.deepEqual(actual, expected, name)
 }
 
-export function readExpected(through = 'review2') {
+export function readExpected(through = 'review3') {
   const baseline = readRecording('expected.json', 'provenance.json')
   const traces = { ...baseline.traces }
   let previous = baseline
-  for (const stage of ['supplement', 'review', 'review2']) {
+  for (const stage of ['supplement', 'review', 'review2', 'review3']) {
     if (through === 'baseline') {
       break
     }
@@ -30,6 +30,9 @@ export function readExpected(through = 'review2') {
     }
     if (stage === 'review2') {
       assert.equal(recording.provenance.reviewSha256, previous.provenance.expectedSha256)
+    }
+    if (stage === 'review3') {
+      assert.equal(recording.provenance.review2Sha256, previous.provenance.expectedSha256)
     }
     for (const [name, trace] of Object.entries(recording.traces)) {
       assert(!Object.hasOwn(traces, name), `Recording replaces the earlier ${name}`)

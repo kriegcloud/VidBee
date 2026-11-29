@@ -14,7 +14,8 @@ const args = process.argv.slice(2)
 const additiveStages = {
   '--record-supplement': ['supplement', 'baseline'],
   '--record-review': ['review', 'supplement'],
-  '--record-review2': ['review2', 'review']
+  '--record-review2': ['review2', 'review'],
+  '--record-review3': ['review3', 'review2']
 }
 const allowed = [undefined, '--record', ...Object.keys(additiveStages), '--mutations']
 const nsKinds = ['net', 'mnt', 'pid', 'ipc', 'uts']
@@ -95,7 +96,7 @@ if (args[0] === '--worker') {
       !(fs.existsSync(expected) || fs.existsSync(provenance)),
       'Baseline recording is immutable'
     )
-    if (mode === '--record-review' || mode === '--record-review2') {
+    if (additive && additive[0] !== 'supplement') {
       git('merge-base', '--is-ancestor', revision, 'HEAD')
     } else {
       assert.equal(git('rev-parse', '--short=8', 'HEAD').trim(), revision)
@@ -181,6 +182,9 @@ if (args[0] === '--worker') {
       }
       if (mode === '--record-review2') {
         sourceReceipt.reviewSha256 = digestOf('./review.expected.json')
+      }
+      if (mode === '--record-review3') {
+        sourceReceipt.review2Sha256 = digestOf('./review2.expected.json')
       }
       fs.writeFileSync(expected, bytes, { flag: 'wx' })
       fs.writeFileSync(

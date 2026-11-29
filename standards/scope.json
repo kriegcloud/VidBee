@@ -2053,6 +2053,20 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/scripts/port/transcription/review3.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review3.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/scripts/port/transcription/source-oracle.mjs",
       "package": "vidbee",
       "classification": "plan-exclusion",

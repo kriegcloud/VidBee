@@ -17,7 +17,55 @@ mutations.push({
 })
 
 const lib = (name) => `${main}lib/${name}.ts`
+const originalErrorCase = 'invoke-census/malformed-source-cues-original-error'
+const registrarLogPrefix = 'console.error(`Error in IPC method'
+const registrarLog = `${registrarLogPrefix} \${channel}:\`, error);`
+const malformedError =
+  "channel === 'transcript.getSourceCues' && error?.name === 'TypeError' && error?.message?.includes('downloadId')"
 for (const [name, file, needle, replacement] of [
+  [
+    originalErrorCase,
+    registrarPath,
+    registrarLogPrefix,
+    `if (${malformedError}) error = new TypeError(error.message); ${registrarLogPrefix}`
+  ],
+  [
+    originalErrorCase,
+    registrarPath,
+    registrarLog,
+    `if (${malformedError}) error = Object.defineProperties(new TypeError(), Object.getOwnPropertyDescriptors(error)); ${registrarLog}`
+  ],
+  [
+    originalErrorCase,
+    registrarPath,
+    registrarLog,
+    `if (${malformedError}) error = new TypeError(error.message, { cause: error }); ${registrarLog}`
+  ],
+  [
+    originalErrorCase,
+    registrarPath,
+    registrarLog,
+    `if (${malformedError}) {
+      try { throw new TypeError(error.message); }
+      catch (replacement) { error = replacement; ${registrarLog} throw replacement; }
+    } ${registrarLog}`
+  ],
+  [
+    originalErrorCase,
+    registrarPath,
+    registrarLog,
+    `if (${malformedError} && (handler.calls = (handler.calls ?? 0) + 1) === 2) {
+      error = new TypeError(error.message);
+    } ${registrarLog}`
+  ],
+  [originalErrorCase, registrarPath, registrarLog, `${registrarLog} ${registrarLog}`],
+  [
+    originalErrorCase,
+    registrarPath,
+    registrarLog,
+    `queueMicrotask(() => ${registrarLog.slice(0, -1)});`
+  ],
+  [originalErrorCase, registrarPath, 'throw error;', 'await Promise.resolve(); throw error;'],
   [
     'invoke-census/open-missing-media',
     servicePath,

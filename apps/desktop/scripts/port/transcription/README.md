@@ -43,6 +43,10 @@ instance and an in-memory source edit. The command requires a baseline match, an
 applied edit, and a differing behavioral trace. It fails if a plant survives or
 if a case has no mutation. The cloud checkpoint case uses the system ffmpeg and
 a synthesized 100 ms fixture in the contained worker's scratch directory.
+The malformed source-cue case invokes the same installed handler with null,
+explicit undefined and omitted payloads. It captures the service's synchronous
+exception before the registrar handles it, then compares the logged and rejected
+references, logging order and microtask turn.
 
 The original `expected.json` and the additive recordings preserve ordered
 keys, own undefined and non-JSON numbers. The original receipt pins the revision,

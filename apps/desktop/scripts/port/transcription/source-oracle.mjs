@@ -319,6 +319,92 @@ sourceCases['invoke-census/malformed-source-cues-error-identity'] = async (trans
   return traces
 }
 
+sourceCases['invoke-census/malformed-source-cues-original-error'] = async (transform) => {
+  const handlers = Object.create(null)
+  let turn = 0
+  let trace
+  let serviceError
+  let loggedErrors
+  const load = sourceLoader({
+    $transform: transform,
+    electron: {
+      ipcMain: {
+        handle: (name, handler) => {
+          handlers[name] = handler
+        }
+      }
+    },
+    $console: {
+      error: (...args) => {
+        const [prefix, error] = args
+        loggedErrors.push(error)
+        trace.push([turn, 'log', args.length, prefix, error === serviceError])
+      }
+    },
+    '../../lib/task-queue-host': {},
+    '../../lib/transcript-host': {
+      readTranscriptSourceCues: (...args) => {
+        trace.push([turn, 'host read', observe(args)])
+        return []
+      }
+    },
+    '../../lib/cloud-transcription': {},
+    '../../lib/export-video-subtitles': {},
+    $require: (id) => (id === 'electron-ipc-decorator' ? load(registrarPath, true) : undefined)
+  })
+  const { TranscriptService } = load(servicePath)
+  const read = TranscriptService.prototype.getSourceCues
+  // The installed registrar binds this method at construction. Observe the actual
+  // synchronous throw before it reaches the registrar, without a Promise adapter.
+  TranscriptService.prototype.getSourceCues = function (context, ...args) {
+    trace.push([turn, 'service entered', observe(args)])
+    try {
+      return Reflect.apply(read, this, [context, ...args])
+    } catch (error) {
+      serviceError = error
+      trace.push([turn, 'service threw', error?.name, error?.message])
+      throw error
+    }
+  }
+  const service = new TranscriptService()
+  assert.equal(typeof service.getSourceCues, 'function')
+
+  const traces = []
+  for (const args of [[null], [undefined], []]) {
+    turn = 0
+    trace = []
+    serviceError = undefined
+    loggedErrors = []
+    let done = false
+    function marker() {
+      if (!done && turn < 32) {
+        turn += 1
+        queueMicrotask(marker)
+      }
+    }
+    // Start measuring before the call so an await in the catch cannot get
+    // queued ahead of the first marker and look like an immediate rejection.
+    queueMicrotask(marker)
+    const result = handlers['transcript.getSourceCues']({ sender: {} }, ...args)
+    trace.push([turn, 'invoke returned', typeof result.then])
+    await result.then(
+      (value) => trace.push([turn, 'resolved', observe(value)]),
+      (error) =>
+        trace.push([
+          turn,
+          'rejected',
+          error?.name,
+          error?.message,
+          error === serviceError,
+          loggedErrors.map((logged) => error === logged)
+        ])
+    )
+    done = true
+    traces.push({ args: observe(args), trace, logCount: loggedErrors.length })
+  }
+  return traces
+}
+
 async function turnsUntil(predicate) {
   for (let turn = 0; turn < 100; turn++) {
     if (predicate()) {
