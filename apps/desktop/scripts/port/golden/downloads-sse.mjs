@@ -4,6 +4,7 @@ import { readFile } from 'node:fs/promises'
 import { get } from 'node:http'
 import { Readable } from 'node:stream'
 import { until } from './downloads-case-support.mjs'
+import { phaseStartProjection } from './downloads-phase-start-projection.mjs'
 
 export async function openObservedEventStream(url, headers) {
   // A dedicated loopback socket makes the accepted server peer distinguishable
@@ -83,24 +84,26 @@ export function automationLifecycle(frames, id, input, state) {
     { data: final }
   ] = lifecycle
   assert.equal(queued.from, null, 'Automation SSE queued predecessor')
-  for (const snapshot of [queuedSnapshot, runningSnapshot, final]) {
-    assert.equal(snapshot.task.id, snapshot.taskId, 'Automation SSE snapshot task ID')
-    assert.equal(snapshot.projection?.id, snapshot.taskId, 'Automation SSE snapshot projection ID')
-    assert.equal(
-      snapshot.projection.internalStatus,
-      snapshot.task.status,
-      'Automation SSE snapshot internal status'
-    )
-  }
-  for (const [snapshot, publicStatus, attempt] of [
-    [queuedSnapshot, 'pending', 0],
-    [runningSnapshot, 'downloading', 1]
+  for (const [snapshot, attempt] of [
+    [queuedSnapshot, 0],
+    [runningSnapshot, 1],
+    [final, 1]
   ]) {
-    assert.equal(snapshot.projection.status, publicStatus, 'Automation SSE snapshot public status')
-    assert.equal(snapshot.task.attempt, attempt, 'Automation SSE snapshot attempt')
-    assert.ok(snapshot.task.input, 'Automation SSE snapshot input is present')
-    assert.equal(snapshot.task.input.kind, input.kind, 'Automation SSE snapshot input kind')
-    assert.equal(snapshot.task.input.url, input.url, 'Automation SSE snapshot input URL')
+    const { task } = snapshot
+    assert.equal(task.id, id, 'Automation SSE snapshot task ID')
+    assert.equal(task.attempt, attempt, 'Automation SSE snapshot attempt')
+    assert.ok(task.input, 'Automation SSE snapshot input is present')
+    assert.equal(task.input.kind, input.kind, 'Automation SSE snapshot input kind')
+    assert.equal(task.input.url, input.url, 'Automation SSE snapshot input URL')
+
+    // The base serializer drops undefined keys only when encoding the expected
+    // projection. Compare the received object directly to catch unexpected own keys.
+    const projection = JSON.parse(JSON.stringify(phaseStartProjection(task)))
+    assert.deepEqual(
+      snapshot,
+      { type: 'snapshot-changed', taskId: id, task, at: task.updatedAt, projection },
+      `Automation SSE ${task.status} snapshot payload`
+    )
   }
   const transition = ({ type, from, to, taskId }) => ({ type, from, to, taskId })
   return {

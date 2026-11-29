@@ -7,6 +7,7 @@ import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import { expect, it } from '@effect/vitest'
+import { runDownloadsAutomationCases } from './downloads-automation-cases.mjs'
 import { automationLifecycle, openObservedEventStream } from './downloads-sse.mjs'
 
 const exec = promisify(execFile)
@@ -141,16 +142,47 @@ function lifecycleFixture() {
   const frame = (event, data) => ({ event, data: { type: event, taskId: id, ...data } })
   const frames = [{ event: 'connected', data: { ok: true } }]
   let from = null
-  for (const [status, publicStatus, attempt] of [
-    ['queued', 'pending', 0],
-    ['running', 'downloading', 1],
-    ['cancelled', 'cancelled', 1]
+  for (const [status, publicStatus, attempt, at] of [
+    ['queued', 'pending', 0, 10],
+    ['running', 'downloading', 1, 20],
+    ['cancelled', 'cancelled', 1, 30]
   ]) {
-    frames.push(frame('transition', { from, to: status }))
+    frames.push(frame('transition', { from, to: status, at }))
     frames.push(
       frame('snapshot-changed', {
-        task: { id, status, attempt, input: { ...input } },
-        projection: { id, internalStatus: status, status: publicStatus }
+        at,
+        task: {
+          id,
+          kind: 'video',
+          status,
+          statusReason: status === 'cancelled' ? 'user' : null,
+          createdAt: 10,
+          enteredStatusAt: at,
+          updatedAt: at,
+          attempt,
+          maxAttempts: 1,
+          input: { ...input, options: { tags: ['first', 'second'] } },
+          progress: status === 'cancelled' ? { bytesDownloaded: 1024 } : {}
+        },
+        projection: {
+          id,
+          url: input.url,
+          type: 'video',
+          internalStatus: status,
+          status: publicStatus,
+          statusReason: status === 'cancelled' ? 'user' : null,
+          createdAt: 10,
+          attempt,
+          maxAttempts: 1,
+          tags: ['first', 'second'],
+          ...(status === 'queued' ? { subStatus: 'queued' } : {}),
+          ...(status === 'cancelled'
+            ? {
+                completedAt: at,
+                progress: { percent: 0, indeterminate: true, downloaded: '1.00KB' }
+              }
+            : {})
+        }
       })
     )
     from = status
@@ -199,28 +231,28 @@ it.each([
     (frames) => {
       frames[2].data.projection.id = 'unrelated'
     },
-    /snapshot projection ID/
+    /queued snapshot payload/
   ],
   [
     'running projection status',
     (frames) => {
       frames[4].data.projection.internalStatus = 'queued'
     },
-    /snapshot internal status/
+    /running snapshot payload/
   ],
   [
     'running public status',
     (frames) => {
       frames[4].data.projection.status = 'pending'
     },
-    /snapshot public status/
+    /running snapshot payload/
   ],
   [
     'missing queued public status',
     (frames) => {
       frames[2].data.projection.status = undefined
     },
-    /snapshot public status/
+    /queued snapshot payload/
   ],
   [
     'missing running input',
@@ -258,6 +290,48 @@ it.each([
     /snapshot input URL/
   ],
   [
+    'queued projection URL',
+    (frames) => {
+      frames[2].data.projection.url = 'http://127.0.0.1/unrelated.mp4'
+    },
+    /queued snapshot payload/
+  ],
+  [
+    'running projection attempt',
+    (frames) => {
+      frames[4].data.projection.attempt = 0
+    },
+    /running snapshot payload/
+  ],
+  [
+    'unexpected own key with undefined value',
+    (frames) => {
+      frames[2].data.projection.unexpected = undefined
+    },
+    /queued snapshot payload/
+  ],
+  [
+    'running snapshot timestamp',
+    (frames) => {
+      frames[4].data.at++
+    },
+    /running snapshot payload/
+  ],
+  [
+    'running projection tag ordering',
+    (frames) => {
+      frames[4].data.projection.tags.reverse()
+    },
+    /running snapshot payload/
+  ],
+  [
+    'cancelled nested progress',
+    (frames) => {
+      frames[6].data.projection.progress.downloaded = '0B'
+    },
+    /cancelled snapshot payload/
+  ],
+  [
     'cancelled transition disguised as progress',
     (frames) => frames.push({ ...frames[5], event: 'progress' }),
     /event name/
@@ -267,6 +341,78 @@ it.each([
   expect(() => automationLifecycle(frames, id, input, snapshot)).not.toThrow()
   mutate(frames)
   expect(() => automationLifecycle(frames, id, input, snapshot)).toThrow(message)
+})
+
+async function replayCancellation(frames, id, stopAfterLifecycle) {
+  const cancelRoute = 'slow-automation-cancel.mp4'
+  const server = {
+    url: 'http://127.0.0.1',
+    requests: [{ path: `/${cancelRoute}`, method: 'GET' }]
+  }
+  const running = structuredClone(frames[4].data)
+  running.task.progress.bytesDownloaded = 1024
+  const replies = [
+    ['add', { id }],
+    ['get', running],
+    ['cancel', {}],
+    ['get', frames[6].data]
+  ]
+  await runDownloadsAutomationCases({
+    client: {
+      events: async () => ({
+        frames,
+        values: frames.map(({ data }) => data),
+        close: async () => {},
+        observedDisconnect: async () => true
+      }),
+      http: async (method, route, input) => {
+        const [operation, body] = replies.shift()
+        expect(method).toBe('POST')
+        expect(route).toBe(`/automation/v1/${operation}`)
+        if (operation === 'add') {
+          expect(input.input.url).toBe(`${server.url}/${cancelRoute}`)
+        } else {
+          expect(input).toEqual({ id })
+        }
+        return { status: 200, body }
+      }
+    },
+    server,
+    alias: '/scratch/downloads',
+    raw: [],
+    record: async (name) => {
+      if (name === 'http/automation/events/task-lifecycle') {
+        throw stopAfterLifecycle
+      }
+    }
+  })
+}
+
+it('compares the lifecycle against the cancellation admission', async () => {
+  const { id, frames } = lifecycleFixture()
+  const recorded = new Error('Reached the lifecycle comparison')
+  await expect(replayCancellation(frames, id, recorded)).rejects.toBe(recorded)
+
+  for (const index of [2, 4, 6]) {
+    const { task, projection } = frames[index].data
+    task.input.url = 'http://127.0.0.1/unrelated.mp4'
+    projection.url = task.input.url
+  }
+  await expect(replayCancellation(frames, id, recorded)).rejects.toThrow(
+    'Automation SSE snapshot input URL'
+  )
+})
+
+it.each([
+  [2, 'url', 'http://127.0.0.1/unrelated.mp4'],
+  [4, 'attempt', 0]
+])('rejects a corrupt projection in Automation frame %i at %s', async (index, key, value) => {
+  const { id, frames } = lifecycleFixture()
+  const { task, projection } = frames[index].data
+  projection[key] = value
+  await expect(replayCancellation(frames, id, new Error('Reached comparison'))).rejects.toThrow(
+    `Automation SSE ${task.status} snapshot payload`
+  )
 })
 
 it('observes both endpoints closing a dedicated SSE transport', async () => {
