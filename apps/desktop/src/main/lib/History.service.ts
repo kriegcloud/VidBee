@@ -1,7 +1,7 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-import type { DownloadHistoryItem } from "../../shared/Downloads.model.js";
+import type { DownloadHistoryItem, DownloadHistoryItemInput } from "../../shared/Downloads.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/History.service");
@@ -37,7 +37,7 @@ export class History extends Context.Service<
   {
     readonly getHistory: Effect.Effect<ReadonlyArray<DownloadHistoryItem>, MainFailure>;
     readonly getHistoryById: (id: string) => Effect.Effect<DownloadHistoryItem | undefined, MainFailure>;
-    readonly addHistoryItem: (item: DownloadHistoryItem) => Effect.Effect<void, MainFailure>;
+    readonly addHistoryItem: (item: DownloadHistoryItemInput) => Effect.Effect<void, MainFailure>;
     readonly removeHistoryItem: (id: string) => Effect.Effect<boolean, MainFailure>;
     readonly removeHistoryItems: (ids: ReadonlyArray<string>) => Effect.Effect<number, MainFailure>;
     readonly removeHistoryByPlaylistId: (playlistId: string) => Effect.Effect<number, MainFailure>;

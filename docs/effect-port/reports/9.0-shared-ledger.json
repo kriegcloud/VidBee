@@ -182,7 +182,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "1d220354a13c780b8a28929361dd96ccb40db3957664f432406796b5ca4c0be1"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.model.ts",
@@ -191,7 +191,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "1d220354a13c780b8a28929361dd96ccb40db3957664f432406796b5ca4c0be1"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.model.ts",
@@ -200,7 +200,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "1d220354a13c780b8a28929361dd96ccb40db3957664f432406796b5ca4c0be1"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.model.ts",
@@ -209,7 +209,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "1d220354a13c780b8a28929361dd96ccb40db3957664f432406796b5ca4c0be1"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.model.ts",
@@ -218,7 +218,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "f760a1facdf54eb2f71ac1fe48f0a3dd48dfc096ec8007291c674721011d6812"
+      "digest": "1d220354a13c780b8a28929361dd96ccb40db3957664f432406796b5ca4c0be1"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.rpc.ts",

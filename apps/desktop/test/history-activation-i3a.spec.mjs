@@ -1,4 +1,6 @@
+import { execFileSync } from 'node:child_process'
 import { readFileSync } from 'node:fs'
+import { createRequire } from 'node:module'
 import * as paths from 'node:path'
 import vm from 'node:vm'
 import * as NodeServices from '@effect/platform-node/NodeServices'
@@ -6,6 +8,7 @@ import { expect, it } from '@effect/vitest'
 import * as DbLegacy from '@vidbee/db/legacy'
 import { cookieSourcesFromArgs } from '@vidbee/downloader-core/yt-dlp-args'
 import * as QueueProjection from '@vidbee/task-queue/projection'
+import { TaskKind } from '@vidbee/task-queue/Task.model'
 import * as QueueTypes from '@vidbee/task-queue/types'
 import * as LegacyRuntime from '@vidbee/task-queue-legacy/runtime'
 import Database from 'better-sqlite3'
@@ -16,16 +19,130 @@ import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as ChildProcess from 'effect/process/ChildProcess'
 import { ChildProcessSpawner } from 'effect/process/ChildProcessSpawner'
+import * as RpcSerialization from 'effect/rpc/RpcSerialization'
 import * as S from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import * as Tracer from 'effect/Tracer'
 import { transformSync } from 'esbuild'
+import { sourceLoader } from '../../../scripts/desktop-foundation/source-harness.mjs'
 import * as NativeProjection from '../src/main/lib/DownloadProjection.program'
 import * as HistoryLayer from '../src/main/lib/History.layer'
 import * as HistorySql from '../src/main/lib/HistorySql.program'
 import * as MediaFiles from '../src/main/lib/MediaFiles.driver'
 import { DownloadHistoryItem as HistoryObservation } from '../src/shared/Downloads.model'
+import { HistoryRpcs } from '../src/shared/History.rpc'
 import { observeBaseHistory } from './HistoryOracle.driver'
+
+it('keeps the frozen AddHistoryItem payload codec for the history producer and Automation matrix', async () => {
+  const corpus = 'apps/desktop/test/transport-corpus/Downloads.spec.mjs'
+  const model = 'apps/desktop/src/shared/Downloads.model.ts'
+  const rpc = 'apps/desktop/src/shared/History.rpc.ts'
+  const tag = 'History.AddHistoryItem'
+  const frozen = (file) => execFileSync('git', ['show', `a2dea078:${file}`], { encoding: 'utf8' })
+  const frozenModel = loadModule(frozen(model), {}, createRequire(paths.resolve(model)))
+  const requireRpc = createRequire(paths.resolve(rpc))
+  const frozenRpc = loadModule(frozen(rpc), {}, (id) =>
+    id === './Downloads.model.js' ? frozenModel : requireRpc(id)
+  )
+  let produced
+  const load = sourceLoader({
+    bun: {
+      Transpiler: class {
+        transformSync(source) {
+          return transformSync(source, { loader: 'ts', format: 'esm' }).code
+        }
+      }
+    },
+    '@effect/vitest': {
+      it(name, body) {
+        if (name === 'frozen Downloads complete declaration and real producer codec census') {
+          produced = body()
+        }
+      }
+    },
+    $transform(source, file) {
+      if (file === corpus) {
+        const entry = "put('History.AddHistoryItem', { item: history }, undefined)"
+        expect(source).toContain(entry)
+        return source.replace(entry, 'return { item: history }')
+      }
+      return source
+    }
+  })
+  load.inRealm('(host) => Object.assign(globalThis, host)')({ Uint8Array, ArrayBuffer })
+  load(corpus)
+  expect(produced).toBeDefined()
+  const payload = structuredClone(await produced)
+  const baseline = RpcSerialization.json.codecFor(
+    frozenRpc.HistoryRpcs.requests.get(tag).payloadSchema
+  )
+  const candidate = RpcSerialization.json.codecFor(HistoryRpcs.requests.get(tag).payloadSchema)
+  const { url, taskKind, ...withoutUrlOrKind } = payload.item
+  const inputs = [
+    payload,
+    { item: { ...withoutUrlOrKind, taskKind } },
+    { item: { ...withoutUrlOrKind, url } },
+    ...[
+      undefined,
+      null,
+      '',
+      true,
+      false,
+      17,
+      -17,
+      -0,
+      Number.NaN,
+      Number.POSITIVE_INFINITY,
+      [url],
+      { href: url }
+    ].map((value) => ({ item: { ...payload.item, url: value } })),
+    ...[
+      undefined,
+      null,
+      '',
+      'unknown',
+      17,
+      Number.POSITIVE_INFINITY,
+      ['video'],
+      [17],
+      ['video', { retained: true }],
+      ...TaskKind.literals
+    ].map((value) => ({ item: { ...payload.item, taskKind: value } }))
+  ]
+  const observe = (result) =>
+    result._tag === 'Success'
+      ? { value: result.success, bytes: JSON.stringify(result.success) }
+      : { error: result.failure.message }
+  const {
+    url: _url,
+    taskKind: _kind,
+    ...encodedFields
+  } = S.encodeUnknownSync(baseline)(payload).item
+  for (const input of inputs) {
+    const oldEncoding = observe(S.encodeUnknownResult(baseline)(input))
+    expect(observe(S.encodeUnknownResult(candidate)(input))).toStrictEqual(oldEncoding)
+    if ('bytes' in oldEncoding) {
+      const wire = JSON.parse(oldEncoding.bytes)
+      expect(observe(S.decodeUnknownResult(candidate)(wire))).toStrictEqual(
+        observe(S.decodeUnknownResult(baseline)(wire))
+      )
+    }
+    const wireItem = { ...encodedFields }
+    if (Object.hasOwn(input.item, 'url')) {
+      wireItem.url = input.item.url
+    }
+    if (Object.hasOwn(input.item, 'taskKind')) {
+      wireItem.taskKind =
+        input.item.taskKind === undefined
+          ? { _tag: 'RpcUndefined' }
+          : { _tag: 'RpcValue', value: input.item.taskKind }
+    }
+    const wire = JSON.parse(JSON.stringify({ item: wireItem }))
+    expect(observe(S.decodeUnknownResult(candidate)(wire))).toStrictEqual(
+      observe(S.decodeUnknownResult(baseline)(wire))
+    )
+  }
+})
 
 // Capture executed spans in the actual compatibility runtime, with a control
 // proving that a named span would be observed by this same tracer.
