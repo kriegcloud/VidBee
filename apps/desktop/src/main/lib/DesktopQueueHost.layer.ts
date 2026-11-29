@@ -85,12 +85,12 @@ const carry = (operation: string) => (error: unknown) => {
   return failure(`queue.${operation}`, error);
 };
 
-const asDownload = (operation: string) => (error: unknown) =>
+const asDownload = (operation: string, original: (error: unknown) => unknown) => (error: unknown) =>
   DownloadHostFailure.make({
     operation,
     legacyMessage:
       isRecord(error) && typeof error.legacyMessage === "string" ? error.legacyMessage : "queue request failed",
-    cause: error,
+    cause: original(error),
   });
 
 const tracePart = (value: unknown): string | number | boolean | null =>
@@ -100,13 +100,36 @@ const waitingAbort = (reason: unknown): Error =>
   Object.assign(new Error("The operation was aborted", { cause: reason }), { code: "ABORT_ERR", name: "AbortError" });
 
 /** Adapt the installed queue to native downloader operations and preserve its deduplication identity.
+ *
+ * **Example** (Use the borrowed queue as its own identity)
+ *
+ * ```ts
+ * import { downloadQueue } from "./DesktopQueueHost.layer.js"
+ * export const adapt = (queue: Parameters<typeof downloadQueue>[0]["queue"]) =>
+ *   downloadQueue({ queue, identity: queue })
+ * ```
+ *
  * @category utilities
  * @since 0.0.0
  */
-export const downloadQueue = ({ queue, identity }: { readonly queue: TaskQueueShape; readonly identity: object }) =>
-  DownloadQueue.of({
+export const downloadQueue = ({
+  queue,
+  identity,
+  timing,
+  original = (error) => error,
+}: {
+  readonly queue: TaskQueueShape;
+  readonly identity: object;
+  readonly timing?: LegacyTiming["Service"] | undefined;
+  readonly original?: (error: unknown) => unknown;
+}) => {
+  const adopt = <A, E>(effect: Effect.Effect<A, E>, point: string) =>
+    timing === undefined ? effect : effect.pipe(Effect.onExit(() => timing.turn(point)));
+  return DownloadQueue.of({
     add: Effect.fnUntraced(function* (request) {
-      return yield* queue.add(request).pipe(Effect.mapError(asDownload("add")));
+      return yield* adopt(queue.add(request), "desktop:profile:queue-add").pipe(
+        Effect.mapError(asDownload("add", original))
+      );
     }),
     get: Effect.fnUntraced(function* (id: string) {
       return yield* queue.get(id);
@@ -116,12 +139,17 @@ export const downloadQueue = ({ queue, identity }: { readonly queue: TaskQueueSh
       return yield* queue.list({ limit: options.limit, cursor: options.cursor });
     }),
     retryManual: Effect.fnUntraced(function* (id: string, options?: Parameters<TaskQueueShape["retryManual"]>[1]) {
-      return yield* queue.retryManual(id, options).pipe(Effect.mapError(asDownload("retry")));
+      return yield* adopt(queue.retryManual(id, options), "desktop:profile:queue-retry").pipe(
+        Effect.mapError(asDownload("retry", original))
+      );
     }),
     setMaxPerGroup: Effect.fnUntraced(function* (group: string, maximum: number | null) {
-      return yield* queue.setMaxPerGroup(group, maximum).pipe(Effect.mapError(asDownload("group")));
+      return yield* adopt(queue.setMaxPerGroup(group, maximum), "desktop:profile:queue-group-cap").pipe(
+        Effect.mapError(asDownload("group", original))
+      );
     }),
   });
+};
 
 const liveConstruction = Effect.fnUntraced(function* (
   queue: TaskQueueShape,

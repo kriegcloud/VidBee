@@ -31,7 +31,11 @@ import {
 } from '@vidbee/subscriptions-core-legacy/Host.driver'
 import { createSqliteSubscriptionsStore } from '@vidbee/subscriptions-core-legacy/store'
 import { LegacyTiming } from '@vidbee/task-queue/LegacyTiming.service'
-import { runLegacyPromise, runLegacySync } from '@vidbee/task-queue-legacy/runtime'
+import {
+  legacyError as queueLegacyError,
+  runLegacyPromise,
+  runLegacySync
+} from '@vidbee/task-queue-legacy/runtime'
 import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
@@ -48,6 +52,7 @@ import { DesktopMetadata } from '../DesktopMetadata.service'
 import { downloadQueue } from '../DesktopQueueHost.layer'
 import { DesktopQueueHost } from '../DesktopQueueHost.service'
 import type { DesktopSubscriptionFailure } from '../DesktopSubscriptions.errors'
+import { PositionalSubscriptions } from '../DesktopSubscriptions.layer'
 import { type DesktopSubscriptionHost, DesktopSubscriptions } from '../DesktopSubscriptions.service'
 import type { getDatabaseConnection } from '../database'
 import { historyManager } from '../history-manager'
@@ -137,6 +142,36 @@ const metadata = Layer.effect(
     })
   }))
 ).pipe(Layer.provide(metadataLayer))
+const profileEnqueue = Effect.fnUntraced(function* <A, E>(
+  operation: (queue: ReturnType<typeof downloadQueue>) => Effect.Effect<A, E>
+) {
+  const positional = yield* PositionalSubscriptions
+  const queue = yield* tasks
+  const effect = operation(
+    downloadQueue({
+      queue,
+      identity: getDesktopTaskQueue(),
+      timing: positional?.timing,
+      original: (error) => queueLegacyError(Cause.fail(error))
+    })
+  )
+  if (positional === undefined) {
+    return yield* effect.pipe(Effect.mapError(hostFailure))
+  }
+  const { timing } = positional
+  return yield* effect.pipe(
+    Effect.onExit(() =>
+      timing
+        .turn('desktop:profile:platform-result')
+        .pipe(
+          Effect.andThen(timing.turn('desktop:profile:await-provider')),
+          Effect.andThen(timing.turn('desktop:profile:await-enqueue')),
+          Effect.andThen(timing.turn('desktop:profile:adopt-enqueue-result'))
+        )
+    ),
+    Effect.mapError(hostFailure)
+  )
+})
 const profile = Layer.succeed(SubscriptionProfilePorts, {
   defaultDownloadDirectory: sync(defaultDirectory),
   now: sync(Date.now),
@@ -157,9 +192,9 @@ const profile = Layer.succeed(SubscriptionProfilePorts, {
     ),
   readInstagram: (id) => sync(() => getDesktopInstagramProfileInspector().get(id)?.inspection),
   enqueueInstagram: ({ inspectionId, itemIds, categories, destination, settings, batch }) =>
-    Effect.flatMap(tasks, (queue) =>
+    profileEnqueue((queue) =>
       enqueueInstagramProfileWithQueue(
-        downloadQueue({ queue, identity: getDesktopTaskQueue() }),
+        queue,
         getDesktopInstagramProfileInspector().nativeService(),
         {
           input: {
@@ -173,19 +208,19 @@ const profile = Layer.succeed(SubscriptionProfilePorts, {
           batch,
           priority: 10
         }
-      ).pipe(Effect.mapError(hostFailure))
+      )
     ),
   downloadSocial: ({ url, destination, settings, batch }) =>
-    Effect.flatMap(tasks, (queue) =>
+    profileEnqueue((queue) =>
       downloadSocialMediaWithQueue(
-        downloadQueue({ queue, identity: getDesktopTaskQueue() }),
+        queue,
         {
           url,
           customDownloadPath: destination,
           settings: shareDownloadSettings(settings)
         },
         { ...batch, order: 0 }
-      ).pipe(Effect.mapError(hostFailure))
+      )
     )
 })
 const host = subscriptionHostsLayer.pipe(
@@ -207,7 +242,15 @@ const storeOn = (db: ReturnType<typeof getDatabaseConnection>['db']) => {
     list: segment(driver.list),
     markItemQueued: (id, item, task) => segment(() => driver.markItemQueued(id, item, task)),
     mergeItems: (id, items) => segment(() => driver.mergeItems(id, items)),
-    remove: (id) => segment(() => driver.remove(id)),
+    remove: (id) =>
+      Effect.flatMap(PositionalSubscriptions, (positional) => {
+        const remove = segment(() => driver.remove(id))
+        return positional === undefined
+          ? remove
+          : remove.pipe(
+              Effect.onExit(() => positional.timing.turn('desktop:remove:await-store-remove'))
+            )
+      }),
     replaceItems: (id, items) => segment(() => driver.replaceItems(id, items)),
     update: (id, patch) => segment(() => driver.update(id, patch))
   })
@@ -326,6 +369,10 @@ export const makeDesktopSubscriptionBinding = (
       ? legacyError(Cause.fail(error))
       : error
   }
+  const positionalContext = {
+    timing,
+    cancel: (id: string) => promise(() => getDesktopTaskQueue().cancel(id)).pipe(Effect.ignore)
+  }
   const positional = {
     resolve: (url: string) =>
       runLegacySync(
@@ -344,6 +391,7 @@ export const makeDesktopSubscriptionBinding = (
               .turn('desktop:queueItem:acknowledge')
               .pipe(Effect.andThen(timing.turn('desktop:queueItem:adopt-handler-result')))
           ),
+          Effect.provideService(PositionalSubscriptions, positionalContext),
           Effect.withTracerEnabled(false)
         ),
         mapPositionalError
@@ -355,7 +403,10 @@ export const makeDesktopSubscriptionBinding = (
     ) =>
       runLegacyPromise(
         desktopRuntime,
-        DesktopSubscriptions.use(operation).pipe(Effect.withTracerEnabled(false)),
+        DesktopSubscriptions.use(operation).pipe(
+          Effect.provideService(PositionalSubscriptions, positionalContext),
+          Effect.withTracerEnabled(false)
+        ),
         mapPositionalError
       )
   }

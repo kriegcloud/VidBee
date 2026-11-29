@@ -39,17 +39,8 @@ const rejected = (operation: string) =>
     legacyMessage: "Subscription result is not a desktop subscription",
   });
 
-/** RPC handlers that bind foundation registrations and call the shared desktop operations.
- *
- * **Example** (Build the subscription delivery layer)
- *
- * ```ts
- * import type { SubscriptionDeliveryOptions } from "./SubscriptionDelivery.layer.js"
- * import { subscriptionDeliveryLayer } from "./SubscriptionDelivery.layer.js"
- * export const handlersFor = (options: SubscriptionDeliveryOptions) => subscriptionDeliveryLayer(options)
- * ```
- *
- * @category layers
+/** Publication and registration sources for the authenticated server.
+ * @category configuration
  * @since 0.0.0
  */
 export interface AuthenticatedSubscriptionDeliveryOptions {
@@ -60,6 +51,10 @@ export interface AuthenticatedSubscriptionDeliveryOptions {
 type Documents = ReturnType<typeof makeSubscriptions>;
 type Headers = Readonly<Record<string, string>>;
 
+/** Document registration and publication sources for standalone delivery.
+ * @category configuration
+ * @since 0.0.0
+ */
 export interface SubscriptionDeliveryOptions {
   readonly documents: Documents;
   readonly install?: (
@@ -71,43 +66,42 @@ export interface SubscriptionDeliveryOptions {
 const subscriptionFamily = "subscriptions";
 const subscriptionFamilies = [subscriptionFamily];
 const queueFamilies = [subscriptionFamily, DownloadsFamily];
-const bindDelivery = (documents: Documents) =>
+const bindDelivery = (documents: Documents, trace = false) =>
   SubscriptionDelivery.of({
-    requireSubscriptions: Effect.fnUntraced(function* (token) {
-      yield* documents.requireActive(token);
+    requireSubscriptions: Effect.fnUntraced(function* (token: Token) {
+      const require = documents.requireActive(token).pipe(Effect.asVoid);
+      yield* trace ? require.pipe(Effect.withSpan("SubscriptionDelivery.requireSubscriptions")) : require;
     }),
-    requireQueue: Effect.fnUntraced(function* ({ subscriptions, downloads }) {
-      return yield* documents.bind([subscriptions, downloads]);
+    requireQueue: Effect.fnUntraced(function* ({
+      subscriptions,
+      downloads,
+    }: {
+      subscriptions: Token;
+      downloads: Token;
+    }) {
+      const bind = documents.bind([subscriptions, downloads]);
+      return yield* trace ? bind.pipe(Effect.withSpan("SubscriptionDelivery.requireQueue")) : bind;
     }),
   });
 
 type Execution = <A>(
   headers: Headers,
-  tokens: ReadonlyArray<Token>,
+  tokens: readonly [] | readonly [Token] | readonly [Token, Token],
   families: ReadonlyArray<string>,
   body: Effect.Effect<A, SubscriptionOperationError>,
   read?: boolean
 ) => Effect.Effect<ReturnType<typeof complete<A, SubscriptionOperationError>>, DeliveryError>;
 
-/** Bind subscription RPCs to the authenticated client's shared registration owner.
- *
- * **Example** (Supply the application publication source)
- *
- * ```ts
- * import { subscriptionDeliveryLayer } from "./SubscriptionDelivery.layer.js"
- * export const layer = subscriptionDeliveryLayer
- * ```
- *
- * @category layers
- * @since 0.0.0
- */
 const makeHandlers = (
   desktop: DesktopSubscriptions["Service"],
   run: Execution,
   changes: (
     headers: Headers
-  ) => Stream.Stream<ReturnType<typeof Subscription<typeof DesktopSubscriptionList>>["Type"], DeliveryError>
+  ) => Stream.Stream<ReturnType<typeof Subscription<typeof DesktopSubscriptionList>>["Type"], DeliveryError>,
+  trace = false
 ) => {
+  const span = <A, E>(name: string, effect: Effect.Effect<A, E>) =>
+    trace ? effect.pipe(Effect.withSpan(name)) : effect;
   const narrowCreated = Effect.fnUntraced(function* (value: DesktopLegacyMutation) {
     if (S.is(S.toType(DesktopSubscription))(value)) return value;
     return yield* rejected("create");
@@ -117,78 +111,94 @@ const makeHandlers = (
     return yield* rejected("update");
   });
   return SubscriptionRpcs.of({
-    "Subscriptions.List": Effect.fnUntraced(function* ({ token }, { headers }) {
-      return yield* run(
-        headers,
-        [token],
-        subscriptionFamilies,
-        desktop.list.pipe(Effect.mapError(operationError)),
-        true
-      );
-    }),
+    "Subscriptions.List": ({ token }, { headers }) =>
+      span(
+        "Subscriptions.List",
+        run(headers, [token], subscriptionFamilies, desktop.list.pipe(Effect.mapError(operationError)), true)
+      ),
     "Subscriptions.Resolve": ({ url }, { headers }) =>
-      run(headers, [], [], Effect.suspend(() => desktop.resolve(url)).pipe(Effect.mapError(operationError))),
+      span(
+        "Subscriptions.Resolve",
+        run(headers, [], [], Effect.suspend(() => desktop.resolve(url)).pipe(Effect.mapError(operationError)))
+      ),
     "Subscriptions.Create": ({ delivery, input }, { headers }) =>
-      run(
-        headers,
-        [delivery.subscriptions, delivery.downloads],
-        queueFamilies,
-        Effect.suspend(() => desktop.create(input)).pipe(Effect.mapError(operationError), Effect.flatMap(narrowCreated))
+      span(
+        "Subscriptions.Create",
+        run(
+          headers,
+          [delivery.subscriptions, delivery.downloads],
+          queueFamilies,
+          Effect.suspend(() => desktop.create(input)).pipe(
+            Effect.mapError(operationError),
+            Effect.flatMap((value) => span("SubscriptionDelivery.narrowCreated", narrowCreated(value)))
+          )
+        )
       ),
     "Subscriptions.Update": ({ delivery, id, updates }, { headers }) =>
-      run(
-        headers,
-        [delivery.subscriptions],
-        subscriptionFamilies,
-        Effect.suspend(() => desktop.update(id, updates)).pipe(
-          Effect.mapError(operationError),
-          Effect.flatMap((value) => (value === undefined ? Effect.undefined : narrowUpdated(value)))
+      span(
+        "Subscriptions.Update",
+        run(
+          headers,
+          [delivery.subscriptions],
+          subscriptionFamilies,
+          Effect.suspend(() => desktop.update(id, updates)).pipe(
+            Effect.mapError(operationError),
+            Effect.flatMap((value) =>
+              value === undefined ? Effect.undefined : span("SubscriptionDelivery.narrowUpdated", narrowUpdated(value))
+            )
+          )
         )
       ),
     "Subscriptions.Remove": ({ delivery, id }, { headers }) =>
-      run(
-        headers,
-        [delivery.subscriptions, delivery.downloads],
-        queueFamilies,
-        Effect.suspend(() => desktop.remove(id)).pipe(Effect.mapError(operationError))
+      span(
+        "Subscriptions.Remove",
+        run(
+          headers,
+          [delivery.subscriptions, delivery.downloads],
+          queueFamilies,
+          Effect.suspend(() => desktop.remove(id)).pipe(Effect.mapError(operationError))
+        )
       ),
     "Subscriptions.Refresh": ({ delivery, id }, { headers }) =>
-      run(
-        headers,
-        [delivery.subscriptions, delivery.downloads],
-        queueFamilies,
-        Effect.suspend(() => desktop.refresh(id)).pipe(Effect.mapError(operationError))
+      span(
+        "Subscriptions.Refresh",
+        run(
+          headers,
+          [delivery.subscriptions, delivery.downloads],
+          queueFamilies,
+          Effect.suspend(() => desktop.refresh(id)).pipe(Effect.mapError(operationError))
+        )
       ),
     "Subscriptions.QueueItem": ({ delivery, id, itemId }, { headers }) =>
-      run(
-        headers,
-        [delivery.subscriptions, delivery.downloads],
-        queueFamilies,
-        Effect.suspend(() => desktop.queueItem(id, itemId)).pipe(Effect.mapError(operationError))
+      span(
+        "Subscriptions.QueueItem",
+        run(
+          headers,
+          [delivery.subscriptions, delivery.downloads],
+          queueFamilies,
+          Effect.suspend(() => desktop.queueItem(id, itemId)).pipe(Effect.mapError(operationError))
+        )
       ),
     "Subscriptions.Changes": (_payload, { headers }) => changes(headers),
   });
 };
 
 const standaloneLayer = ({ documents, install }: SubscriptionDeliveryOptions) => {
-  const delivery = bindDelivery(documents);
+  const delivery = bindDelivery(documents, true);
   return Layer.effectContext(
     Effect.gen(function* () {
       const desktop = yield* DesktopSubscriptions;
       const run: Execution = Effect.fnUntraced(function* (_headers, tokens, _families, body, read) {
-        const [subscription, downloads] = tokens;
-        let bound: { readonly capture: Effect.Effect<ReadonlyArray<Cut>, DeliveryError> } = {
-          capture: Effect.succeed([]),
-        };
-        if (subscription !== undefined) {
-          if (read === true) {
-            yield* delivery.requireSubscriptions(subscription);
-          } else if (downloads !== undefined) {
-            bound = yield* delivery.requireQueue({ subscriptions: subscription, downloads });
-          } else {
-            bound = yield* documents.bind([subscription]);
-          }
+        if (tokens.length === 1 && read === true) {
+          yield* documents.requireActive(tokens[0]);
+          const outcome = yield* Effect.result(body);
+          return complete(outcome, []);
         }
+        if (tokens.length === 0) {
+          const outcome = yield* Effect.result(body);
+          return complete(outcome, []);
+        }
+        const bound = yield* documents.bind(tokens);
         const outcome = yield* Effect.result(body);
         const cuts = yield* bound.capture;
         return complete(outcome, cuts);
@@ -221,7 +231,7 @@ const standaloneLayer = ({ documents, install }: SubscriptionDeliveryOptions) =>
             return documents.watch(registration);
           })
         );
-      const handlers = yield* Layer.build(SubscriptionRpcs.toLayer(makeHandlers(desktop, run, changes)));
+      const handlers = yield* Layer.build(SubscriptionRpcs.toLayer(makeHandlers(desktop, run, changes, true)));
       return Context.add(handlers, SubscriptionDelivery, delivery);
     })
   );
@@ -298,6 +308,19 @@ const authenticatedLayer = ({ streams, listen }: AuthenticatedSubscriptionDelive
     })
   );
 
+/** RPC handlers that bind foundation registrations and call the shared desktop operations.
+ *
+ * **Example** (Build the subscription delivery layer)
+ *
+ * ```ts
+ * import type { SubscriptionDeliveryOptions } from "./SubscriptionDelivery.layer.js"
+ * import { subscriptionDeliveryLayer } from "./SubscriptionDelivery.layer.js"
+ * export const handlersFor = (options: SubscriptionDeliveryOptions) => subscriptionDeliveryLayer(options)
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
 export function subscriptionDeliveryLayer(options: SubscriptionDeliveryOptions): ReturnType<typeof standaloneLayer>;
 export function subscriptionDeliveryLayer(
   options: AuthenticatedSubscriptionDeliveryOptions

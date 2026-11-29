@@ -1,3 +1,4 @@
+import * as Cause from 'effect/Cause'
 import * as asyncFs from 'node:fs/promises'
 import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
@@ -136,7 +137,8 @@ export const downloadSocialMediaWithQueue = (
 ) => Effect.flatMap(runtime.contextEffect, (context) =>
   Native.downloadSocialMedia(request, batch).pipe(
     Effect.provideService(DownloadQueue, queue),
-    Effect.provideContext(context)
+    Effect.provideContext(context),
+    Effect.mapError(error => argumentError(Cause.fail(error)))
   ))
 export const downloadSocialMedia = (queue: TaskQueueAPI, request: SocialMediaDownloadRequest, batch?: { id: string; title: string; order: number }) => runLegacyPromise(runtime, Native.downloadSocialMedia(request, batch).pipe(Effect.provideService(DownloadQueue, queueAdapter(queue))), argumentError)
 export const restoreSocialMediaGroupCaps = (queue: TaskQueueAPI) => runLegacyPromise(runtime, Native.restoreSocialMediaGroupCaps().pipe(Effect.provideService(DownloadQueue, queueAdapter(queue))), argumentError)

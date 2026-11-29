@@ -1,3 +1,4 @@
+import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import { runLegacyPromise } from '@vidbee/task-queue-legacy/runtime'
 import type { TaskQueueAPI } from '@vidbee/task-queue-legacy'
@@ -16,7 +17,8 @@ export const enqueueInstagramProfileWithQueue = (
   enqueue(input).pipe(
     Effect.provideService(DownloadQueue, queue),
     Effect.provideService(InstagramInspectionLookup, inspector),
-    Effect.provideContext(context)
+    Effect.provideContext(context),
+    Effect.mapError(error => argumentError(Cause.fail(error)))
   ))
 export const enqueueInstagramProfileDownload = ({queue,inspector,input,defaultDownloadDir,batch,priority}:EnqueueInstagramProfileOptions) => runLegacyPromise(argumentsRuntime,
   enqueue({input,defaultDownloadDir,batch,priority}).pipe(

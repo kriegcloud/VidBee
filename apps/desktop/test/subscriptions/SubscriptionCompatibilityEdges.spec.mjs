@@ -8,6 +8,7 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as S from "effect/Schema";
 import * as Stream from "effect/Stream";
+import * as Tracer from "effect/Tracer";
 import { setup } from "../../../../packages/subscriptions-core-legacy/test/fixtures/store-scenario.ts";
 import { main, retained, rule, serviceFile } from "../../scripts/port/subscriptions/harness.mjs";
 import { kernelLoader } from "../../scripts/port/subscriptions/kernel-harness.mjs";
@@ -90,6 +91,10 @@ it("drives Drizzle replace/update against git with SQLite", async () => {
         out[kind] = [await tryValue(() => driver.replaceItems("s", [item])), query(), db.queries.at(-1)?.params];
       }
       db.handle.exec("DELETE FROM subscription_items");
+      db.handle.exec("UPDATE subscriptions SET cover_url = 'old-cover' WHERE id = 's'");
+      const cleared = driver.update("s", { coverUrl: null });
+      assert.equal(cleared.coverUrl, null);
+      assert.equal(db.handle.prepare("SELECT cover_url FROM subscriptions WHERE id = 's'").get().cover_url, null);
       for (const [kind, patch] of Object.entries({
         empty: {},
         nil: null,
@@ -114,7 +119,7 @@ it("drives Drizzle replace/update against git with SQLite", async () => {
 it("preserves the native create ordering and typed update projection from git", async () => {
   const desktopFile = `${main}lib/DesktopSubscriptions.layer.ts`;
   const outputs = [];
-  for (const load of loadPair([desktopFile])) {
+  for (const [index, load] of loadPair([desktopFile]).entries()) {
     const trace = [];
     const settings = {
       snapshot: Effect.sync(() => {
@@ -162,9 +167,45 @@ it("preserves the native create ordering and typed update projection from git", 
       "create",
       use((d) => d.create({ url: "fixture" }))
     );
+    for (const key of ["downloadDirectory", "namingTemplate"]) {
+      await probe(
+        `create:${key}`,
+        use((d) => d.create({ url: "fixture", [key]: null }))
+      );
+      if (index === 1) {
+        await probe(
+          `positional:${key}`,
+          use((d) => d.createCompatibility({ url: "fixture", [key]: null }))
+        );
+        const [result, calls] = out[`positional:${key}`];
+        const add = calls.find((call) => call[0] === "add")?.[1];
+        assert.equal(result[0], "value", JSON.stringify(result));
+        assert.deepEqual(Object.keys(add), [
+          "sourceUrl",
+          "feedUrl",
+          "platform",
+          "sourceKind",
+          "profileOwner",
+          "categories",
+          "checkIntervalMs",
+          "keywords",
+          "tags",
+          "onlyDownloadLatest",
+          "autoDownload",
+          "downloadType",
+          "downloadQuality",
+          "downloadContainer",
+          "downloadDirectory",
+          "namingTemplate",
+          "enabled",
+        ]);
+        assert.equal(add.tags, undefined);
+      }
+    }
     for (const [k, v] of Object.entries({
       omitted: undefined,
       nil: null,
+      nullDirectory: { downloadDirectory: null },
       number: 1,
       wrong: { id: "redirect", status: "checking", enabled: undefined, namingTemplate: null },
     }))
@@ -174,7 +215,15 @@ it("preserves the native create ordering and typed update projection from git", 
       );
     outputs.push(out);
   }
-  for (const k of ["create", "update:omitted", "update:nil", "update:wrong"])
+  for (const k of [
+    "create",
+    "create:downloadDirectory",
+    "create:namingTemplate",
+    "update:omitted",
+    "update:nil",
+    "update:nullDirectory",
+    "update:wrong",
+  ])
     assert.equal(shape(outputs[1][k]), shape(outputs[0][k]), k);
   const sample = {
     ...rule(),
@@ -309,7 +358,23 @@ it("preserves the standalone delivery options and service contract from git", as
       };
       const service = load(`${main}ipc/SubscriptionDelivery.service.ts`).SubscriptionDelivery;
       out.deliveryService = await tryValue(() => rt.runPromise(Effect.asVoid(service)));
-      out.valid = await tryValue(() => rt.runPromise(method("List", { token })));
+      const spans = [];
+      const originalSpan = Tracer.nativeTracer.span;
+      Tracer.nativeTracer.span = (options) => {
+        spans.push(options.name);
+        return originalSpan(options);
+      };
+      try {
+        out.valid = await tryValue(() => rt.runPromise(method("List", { token })));
+        out.spans = [...spans];
+      } finally {
+        Tracer.nativeTracer.span = originalSpan;
+      }
+      out.omitted = await tryValue(() => rt.runPromise(method("List", {})));
+      out.nil = await tryValue(() => rt.runPromise(method("List", { token: null })));
+      out.missingQueueToken = await tryValue(() =>
+        rt.runPromise(method("Create", { delivery: { subscriptions: token }, input: { url: "fixture" } }))
+      );
       out.wrong = await tryValue(() => rt.runPromise(method("List", { token: { ...token, family: "x" } })));
       out.resolve = await tryValue(() => rt.runPromise(method("Resolve", { url: "fixture" })));
       out.listCalls = counter;
@@ -319,7 +384,17 @@ it("preserves the standalone delivery options and service contract from git", as
     }
     results.push(out);
   }
-  for (const field of ["deliveryService", "valid", "wrong", "resolve", "listCalls"]) {
+  for (const field of [
+    "deliveryService",
+    "valid",
+    "spans",
+    "omitted",
+    "nil",
+    "missingQueueToken",
+    "wrong",
+    "resolve",
+    "listCalls",
+  ]) {
     assert.equal(shape(results[1][field]), shape(results[0][field]), field);
   }
 });
@@ -414,7 +489,7 @@ it("matches the original profile helper's projections, per-category settings, re
   };
   const inspection = (url, snapshot, categories) => {
     trace.push(["inspect", url, snapshot.serial, Array.from(categories)]);
-    return { profile: { username: "fixture" }, categories: [summary] };
+    return { profile: { username: "fixture", displayName: null }, categories: [summary] };
   };
   const directory = () => {
     trace.push(["fallback"]);

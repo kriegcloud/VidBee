@@ -17,6 +17,7 @@ import * as O from "effect/Option";
 import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
+import { PositionalSubscriptions } from "./DesktopSubscriptions.layer.js";
 import { buildSubscriptionTaskInput, subscriptionTagOrder } from "./SubscriptionEnqueue.model.js";
 import {
   SubscriptionAdmission,
@@ -297,8 +298,22 @@ export const makeSubscriptionHosts = Effect.fn("SubscriptionHosts.make")(functio
       if (directory !== undefined && directory.length > 0) yield* directories.ensure(directory);
       return yield* enqueueProfile(context, ports, tasks, settingsPort);
     }
+    const positional = yield* PositionalSubscriptions;
+    const timing = positional?.timing;
     const settings = yield* settingsPort.snapshot;
-    const hydrated = yield* metadata.hydrate(context.item);
+    const hydrate = metadata.hydrate(context.item);
+    const hydrated = yield* timing === undefined
+      ? hydrate
+      : hydrate.pipe(
+          Effect.onExit(() =>
+            timing
+              .turn("desktop:queueItem:metadata-result")
+              .pipe(
+                Effect.andThen(timing.turn("desktop:queueItem:adopt-metadata")),
+                Effect.andThen(timing.turn("desktop:queueItem:await-metadata"))
+              )
+          )
+        );
     const built = buildSubscriptionTaskInput({
       settings,
       subscription: taskSource(context.subscription),
@@ -307,9 +322,22 @@ export const makeSubscriptionHosts = Effect.fn("SubscriptionHosts.make")(functio
       creation: context.creation,
     });
     yield* directories.ensure(built.downloadDirectory);
-    const added = yield* tasks
+    const add = tasks
       .add({ input: built.task, priority: SUBSCRIPTION_PRIORITY, groupKey: context.subscription.id })
       .pipe(Effect.mapError(hostFailure));
+    const added = yield* timing === undefined
+      ? add
+      : add.pipe(
+          Effect.onExit(() =>
+            timing
+              .turn("desktop:queueItem:queue-add-result")
+              .pipe(
+                Effect.andThen(timing.turn("desktop:queueItem:enqueue-result")),
+                Effect.andThen(timing.turn("desktop:queueItem:adopt-enqueue")),
+                Effect.andThen(timing.turn("desktop:queueItem:resume-enqueue"))
+              )
+          )
+        );
     return added.id;
   });
   const historyContains = (url: unknown) => history.contains(url);

@@ -3,7 +3,9 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { it } from "@effect/vitest";
 import { DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE } from "@vidbee/subscriptions-core/types";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Tracer from "effect/Tracer";
@@ -11,6 +13,7 @@ import { setup } from "../../../../packages/subscriptions-core-legacy/test/fixtu
 import { main, retained, serviceFile } from "../../scripts/port/subscriptions/harness.mjs";
 import { kernelLoader } from "../../scripts/port/subscriptions/kernel-harness.mjs";
 import { DesktopMetadata } from "../../src/main/lib/DesktopMetadata.service.ts";
+import { DesktopSubscriptions } from "../../src/main/lib/DesktopSubscriptions.service.ts";
 import { makeOperations } from "../../src/main/runtime/ApplicationOperations.layer.ts";
 import { ApplicationOperations } from "../../src/main/runtime/ApplicationOperations.service.ts";
 
@@ -30,6 +33,7 @@ const account = {
 
 it("compares the real git-base legacy owner with the bound desktop owner", async () => {
   const outcomes = [];
+  const timings = [];
   const applicationResults = [];
   for (const old of [true, false]) {
     const observedSpans = [];
@@ -50,10 +54,55 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
 
     const db = setup();
     const trace = [];
+    const chronology = [];
+    let marker;
+    const note = (name) => {
+      if (marker !== undefined) chronology.push([marker, name]);
+    };
+    let settingsError;
+    const getSettings = () => {
+      note("settings");
+      if (settingsError !== undefined) throw settingsError;
+      return settings;
+    };
+    let queryFailure;
+    const pushQuery = db.queries.push.bind(db.queries);
+    db.queries.push = (query) => {
+      if (queryFailure?.match(query.sql)) {
+        const { error } = queryFailure;
+        queryFailure = undefined;
+        throw error;
+      }
+      return pushQuery(query);
+    };
+    let cancelResult = () => Promise.resolve();
+    let holdAdd;
+    let profileAdmissionFails = true;
+    let duplicateTask = false;
+    const queueFailure = new RangeError("fixture queue admission rejected");
+    const queueError = () =>
+      load("packages/task-queue/src/TaskQueue.errors.ts").HostFailure.make({
+        original: queueFailure,
+        legacyMessage: queueFailure.message,
+      });
     const settings = { downloadPath: resolve(".cache/subscription-integration/downloads") };
     const added = { id: "task" };
     let inspectionBarrier;
+    const inspection = {
+      profile: { username: "fixture" },
+      categories: [
+        {
+          state: "ready",
+          category: "posts",
+          assetCount: 1,
+          items: [{ id: "1234", url: "https://www.instagram.com/p/fixture/", assetCount: 1 }],
+        },
+      ],
+    };
+    const cachedInspection = { inspection, categoryUrls: {} };
     const inspector = {
+      get: () => cachedInspection,
+      nativeService: () => ({ get: () => Effect.succeed(cachedInspection) }),
       inspect: async (_url, _settings, categories) => {
         trace.push(["inspect", Array.from(categories)]);
         if (categories.some((category) => category !== "posts")) throw new Error("Unsupported Instagram category.");
@@ -62,27 +111,94 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
       },
     };
     inspector.inspectStoredProfile = inspector.inspect;
+    const mapper = {
+      mapAndWait: async () => {
+        note("map");
+        return { categories: { posts: { state: "complete", items: [] } } };
+      },
+    };
     const queue = {
       hasTask: (id) =>
         Effect.sync(() => {
           trace.push(["hasTask", id]);
           return true;
         }),
-      add: () =>
+      add: (request) =>
+        request.input.kind === "social-media" || request.input.kind === "instagram-profile-category"
+          ? Effect.fnUntraced(function* () {
+              note("task-add");
+              if (duplicateTask) {
+                return yield* load("packages/task-queue/src/TaskQueue.errors.ts").DuplicateTaskId.make({
+                  legacyMessage: "fixture duplicate task",
+                });
+              }
+              if (holdAdd === undefined) return profileAdmissionFails ? yield* queueError() : added;
+              holdAdd.record();
+              return yield* holdAdd.effect;
+            })()
+          : Effect.sync(() => {
+              note("feed-add");
+              trace.push(["add"]);
+              return added;
+            }),
+      setMaxPerGroup: () => Effect.sync(() => note("group-cap")),
+      get: (id) =>
         Effect.sync(() => {
-          trace.push(["add"]);
-          return added;
+          note("task-get");
+          return id === "task" ? { id, status: "queued" } : undefined;
         }),
-      get: (id) => Effect.succeed({ id, status: "queued" }),
       cancel: (id) =>
         Effect.sync(() => {
+          note("task-cancel");
           trace.push(["cancel", id]);
         }),
-      list: () => Effect.succeed({ tasks: [], nextCursor: null }),
+      list: () =>
+        Effect.sync(() => {
+          note("task-list");
+          return { tasks: [], nextCursor: null };
+        }),
     };
-    const application = ManagedRuntime.make(Layer.effect(ApplicationOperations, makeOperations(account)));
+    const application = ManagedRuntime.make(Layer.effect(ApplicationOperations, makeOperations(account, 1)));
+    const legacyQueue = {
+      hasTask: lookup,
+      get: (id) => {
+        note("task-get");
+        return id === "task" ? { id, status: "queued" } : undefined;
+      },
+      add: async (request) => {
+        if (request.input.kind === "social-media" || request.input.kind === "instagram-profile-category") {
+          note("task-add");
+          if (duplicateTask) throw new Error("fixture duplicate task");
+          if (holdAdd === undefined) {
+            if (profileAdmissionFails) throw queueFailure;
+            return added;
+          }
+          holdAdd.record();
+          return holdAdd.promise;
+        }
+        note("feed-add");
+        return added;
+      },
+      setMaxPerGroup: async () => {
+        note("group-cap");
+      },
+      cancel: (id) => {
+        note("task-cancel");
+        trace.push(["cancel", id]);
+        return cancelResult();
+      },
+      list: () => {
+        note("task-list");
+        return { tasks: [], nextCursor: null };
+      },
+      on: (event) => {
+        trace.push(["listen", event]);
+        return () => trace.push(["unlisten", event]);
+      },
+    };
     let binding;
     let legacy;
+    let feedFailure;
     const load = kernelLoader(undefined, {
       $Date: class extends Date {
         static now() {
@@ -90,42 +206,51 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
         }
       },
       $transform: (source, file) =>
-        old &&
-        (file === `${main}lib/subscriptions-host.ts` || file === serviceFile || file === `${main}legacy/registrar.ts`)
-          ? gitSource(file)
-          : source,
-      $require: (id) =>
-        id === "electron-ipc-decorator" ? load("node_modules/electron-ipc-decorator/dist/index.js") : undefined,
+        file === "packages/subscriptions-core-legacy/src/feed-parser.ts"
+          ? `export class RssParserFeedFetcher {
+              fetch(url) { return globalFixtureFeed(url); }
+            }
+            import { globalFixtureFeed } from "fixture-feed";`
+          : old &&
+              (file === `${main}lib/subscriptions-host.ts` ||
+                file === serviceFile ||
+                file === `${main}legacy/registrar.ts`)
+            ? gitSource(file)
+            : source,
+      $require: (id) => {
+        if (id === "electron-ipc-decorator") return load("node_modules/electron-ipc-decorator/dist/index.js");
+        if (id === "@vidbee/downloader-core-legacy/instagram-profile") {
+          return load("packages/downloader-core-legacy/src/instagram-profile.ts");
+        }
+        if (id === "@vidbee/downloader-core-legacy/social-media-service") {
+          return load("packages/downloader-core-legacy/src/social-media-service.ts");
+        }
+        return undefined;
+      },
+      "fixture-feed": {
+        globalFixtureFeed: async () => {
+          note("fetch");
+          if (feedFailure) throw feedFailure;
+          return { title: "Feed title", items: [] };
+        },
+      },
+      $console: { error: () => note("ipc-error") },
       "../../legacy/foundation-runtime": { foundationRuntime: application },
-      "../../settings.compatibility": { settingsManager: { getAll: () => settings } },
-      "../settings.compatibility": { settingsManager: { getAll: () => settings } },
+      "../../settings.compatibility": { settingsManager: { getAll: getSettings } },
+      "../settings.compatibility": { settingsManager: { getAll: getSettings } },
       "../../utils/logger": { scopedLoggers: { engine: { info() {}, warn() {}, error() {} } } },
       "../utils/logger": { scopedLoggers: { engine: { info() {}, warn() {}, error() {} } } },
       "../history-manager": { historyManager: { hasHistoryForUrl: () => false } },
       "./history-manager": { historyManager: { hasHistoryForUrl: () => false } },
-      "../social-profile-manager": {},
-      "./social-profile-manager": {},
+      "../social-profile-manager": { getSocialProfileManager: () => mapper },
+      "./social-profile-manager": { getSocialProfileManager: () => mapper },
       "../task-queue-host": {
-        getDesktopTaskQueue: () => ({
-          hasTask: lookup,
-        }),
         getDesktopInstagramProfileInspector: () => inspector,
+        getDesktopTaskQueue: () => legacyQueue,
       },
       "./task-queue-host": {
         getDesktopInstagramProfileInspector: () => inspector,
-        getDesktopTaskQueue: () => ({
-          hasTask: lookup,
-          get: (id) => ({ id, status: "queued" }),
-          cancel: (id) => {
-            trace.push(["cancel", id]);
-            return Promise.resolve();
-          },
-          list: () => ({ tasks: [], nextCursor: null }),
-          on: (event) => {
-            trace.push(["listen", event]);
-            return () => trace.push(["unlisten", event]);
-          },
-        }),
+        getDesktopTaskQueue: () => legacyQueue,
       },
       "./database": { getDatabaseConnection: () => ({ db: db.db, sqlite: db.handle }) },
       "./DownloadsActivationRegistry": {
@@ -133,13 +258,27 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
       },
       "./DesktopMetadataHost.entry": {
         metadataLayer: Layer.succeed(DesktopMetadata, {
-          hydrateDownloadMetadata: Effect.succeed,
+          hydrateDownloadMetadata: (item) =>
+            Effect.sync(() => {
+              note("hydrate");
+              return item;
+            }),
         }),
       },
       "./command-utils": { toSharedSettings: () => settings },
-      "./download-metadata": { hydrateDownloadMetadata: async (item) => item },
+      "./download-metadata": {
+        hydrateDownloadMetadata: async (item) => {
+          note("hydrate");
+          return item;
+        },
+      },
 
-      "./subscription-enqueue": {},
+      "./subscription-enqueue": {
+        buildDesktopSubscriptionTaskInput: ({ item }) => ({
+          task: { url: item.url, kind: "video" },
+          downloadDirectory: undefined,
+        }),
+      },
       "../../download-engine/args-builder": { sanitizeFilenameTemplate: (value) => value },
       "../../../shared/types": {
         DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE,
@@ -155,7 +294,10 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
       webContents: {
         id: 42,
         on: (name, handler) => events.set(name, handler),
-        send: (channel, snapshot) => notifications.push([channel, snapshot]),
+        send: (channel, snapshot) => {
+          note(channel);
+          notifications.push([channel, snapshot]);
+        },
       },
     };
     const boot = kernelLoader(undefined, {
@@ -192,7 +334,13 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
         );
         const changed = source.indexOf("getDesktopSubscriptions().on('changed'");
         const install = source.indexOf("subscriptionHost.installDesktopSubscriptionBinding");
-        const startup = source.slice(install === -1 ? changed : install, source.indexOf("/**", changed));
+        const bindingDeclaration = source.indexOf(
+          "const { getDesktopSubscriptions, listDesktopSubscriptionsSnapshot }"
+        );
+        const startup = source.slice(
+          old ? changed : install === -1 ? bindingDeclaration : install,
+          source.indexOf("/**", changed)
+        );
         const loaded = source.indexOf("mainWindow.webContents.on('did-finish-load'");
         const didFinish = source.slice(loaded, source.indexOf("// Setup error handling", loaded));
         const oldImports = old ? ", getDesktopSubscriptions, listDesktopSubscriptionsSnapshot" : "";
@@ -266,6 +414,24 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
         assert.equal(notifications[1][2], 42);
       }
       await api.remove({ id: changed.id });
+      const profileRows = {};
+      for (const [platform, url, itemUrl] of [
+        ["x", "https://x.com/fixture", "https://x.com/fixture/status/1234"],
+        ["tiktok", "https://www.tiktok.com/@fixture", "https://www.tiktok.com/@fixture/video/1234"],
+        ["instagram", "https://www.instagram.com/fixture/", "https://www.instagram.com/p/fixture/"],
+      ]) {
+        const row = await db.store.add({
+          sourceUrl: url,
+          feedUrl: url,
+          platform,
+          sourceKind: "profile",
+          profileOwner: "fixture",
+          enabled: false,
+          categories: ["posts"],
+        });
+        await db.store.replaceItems(row.id, [{ id: "posts:1234", url: itemUrl, title: "Fixture", publishedAt: 1 }]);
+        profileRows[platform] = row;
+      }
 
       const call = (name, ...args) => legacy.get(`subscriptions.${name}`)({ sender: {} }, ...args);
       for (const [name, op] of [
@@ -331,6 +497,264 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
         outcomesForSide.push([name, turns, trace.slice(), outcome, observedSpans.slice()]);
       }
       trace.length = 0;
+      const url = "https://fixture.invalid/timing.xml";
+      const timingRow = await db.store.add({
+        sourceUrl: "https://fixture.invalid/timing-source",
+        feedUrl: "https://fixture.invalid/timing-source",
+        platform: "custom",
+        enabled: false,
+      });
+      await db.store.replaceItems(timingRow.id, [
+        { id: "item", title: "Item", url: "https://fixture.invalid/item", publishedAt: 1 },
+      ]);
+      const thrownSettings = new RangeError("fixture settings rejected");
+      const throwing = (field) => ({
+        get [field]() {
+          throw thrownSettings;
+        },
+      });
+      const withSqlFailure = (verb, invoke) => {
+        queryFailure = { match: (sql) => sql.startsWith(verb), error: thrownSettings };
+        return invoke();
+      };
+      const linkedForRemove = async () => {
+        await db.store.replaceItems(timingRow.id, [
+          { id: "item", title: "Item", url: "https://fixture.invalid/item", publishedAt: 1 },
+        ]);
+        await db.store.markItemQueued(timingRow.id, "item", "task");
+      };
+      const invalidResolve = () => call("resolve", null);
+      const timingCases = [
+        ["list/success", () => call("list")],
+        ["list/SQL failure", () => withSqlFailure("select", () => call("list"))],
+        ["resolve/success", () => call("resolve", url)],
+        ["resolve/unsupported input", invalidResolve],
+        ["resolve/thrown failure", () => call("resolve", throwing("trim"))],
+        ["create/success", () => call("create", { url, enabled: false, autoDownload: false })],
+        ["create/typed failure", () => call("create", { url })],
+        ["create/thrown input failure", () => call("create", throwing("url"))],
+        [
+          "create/thrown settings failure",
+          () => {
+            settingsError = thrownSettings;
+            try {
+              return call("create", { url: "https://fixture.invalid/settings.xml" });
+            } finally {
+              settingsError = undefined;
+            }
+          },
+        ],
+        ["update/success", () => call("update", timingRow.id, { title: "Timing" })],
+        ["update/null success", () => call("update", timingRow.id, null)],
+        ["update/missing", () => call("update", "missing", {})],
+        ["update/typed failure", () => call("update", timingRow.id, { feedUrl: url })],
+        ["update/thrown failure", () => call("update", timingRow.id, throwing("title"))],
+        ["refresh/missing", () => call("refresh", "missing")],
+        ["refresh/SQL failure", () => withSqlFailure("select", () => call("refresh", timingRow.id))],
+        ["refresh/all success", () => call("refresh", null)],
+        ["refresh/profile success", () => call("refresh", profileRows.x.id)],
+        ["refresh/feed success", () => call("refresh", timingRow.id)],
+
+        ["queueItem/success", () => call("queueItem", timingRow.id, "item")],
+        ["queueItem/typed failure", () => call("queueItem", "missing", "item")],
+        ["queueItem/SQL failure", () => withSqlFailure("select", () => call("queueItem", timingRow.id, "item"))],
+        ["queueItem/X admission failure", () => call("queueItem", profileRows.x.id, "posts:1234")],
+        ["queueItem/TikTok admission failure", () => call("queueItem", profileRows.tiktok.id, "posts:1234")],
+        ["queueItem/Instagram admission failure", () => call("queueItem", profileRows.instagram.id, "posts:1234")],
+        [
+          "queueItem/native typed admission failure",
+          () => call("queueItem", profileRows.x.id, "posts:1234"),
+          () => {
+            duplicateTask = true;
+          },
+        ],
+        ...["x", "tiktok", "instagram"].map((platform) => [
+          `queueItem/${platform} admitted`,
+          () => call("queueItem", profileRows[platform].id, "posts:1234"),
+          () => {
+            profileAdmissionFails = false;
+          },
+        ]),
+        [
+          "queueItem/feed admitted",
+          () => call("queueItem", timingRow.id, "item"),
+          async () => {
+            await db.store.replaceItems(timingRow.id, [
+              { id: "item", title: "Item", url: "https://fixture.invalid/item", publishedAt: 1 },
+            ]);
+            await db.store.clearQueueLinks({ items: [{ subscriptionId: timingRow.id, itemId: "item" }] });
+          },
+        ],
+        ["remove/SQL failure", () => withSqlFailure("delete", () => call("remove", timingRow.id))],
+        ["remove/linked success", () => call("remove", timingRow.id), linkedForRemove],
+        ["remove/missing success", () => call("remove", "missing")],
+      ];
+      lookupResult = true;
+      await db.store.markItemQueued(timingRow.id, "item", "task");
+      const timing = [];
+      for (const [name, invoke, prepare] of timingCases) {
+        await prepare?.();
+        chronology.length = 0;
+        marker = 0;
+        const outcome = invoke().then(
+          () => {
+            note("acknowledged");
+            return ["success"];
+          },
+          (error) => {
+            note("rejected");
+            return [error.name, error.message, error === queueFailure, error === thrownSettings];
+          }
+        );
+        let settled = false;
+        void outcome.then(() => {
+          settled = true;
+        });
+        for (; marker < 100 && !settled; ) {
+          await Promise.resolve();
+          marker++;
+        }
+        assert.ok(settled, `${name} must settle within the observed Promise turns`);
+        const result = await outcome;
+        const settlement = chronology.find(([, event]) => event === "acknowledged" || event === "rejected");
+        timing.push([name, settlement[0], chronology.slice(), result]);
+        queryFailure = undefined;
+        profileAdmissionFails = true;
+        duplicateTask = false;
+        marker = undefined;
+        await observeTurn();
+      }
+      const cancellationTarget = await db.store.add({
+        sourceUrl: "https://fixture.invalid/held-cancellation",
+        feedUrl: "https://fixture.invalid/held-cancellation",
+        platform: "custom",
+        enabled: false,
+      });
+      await db.store.replaceItems(cancellationTarget.id, [
+        { id: "held-item", title: "Held", url: "https://fixture.invalid/held", publishedAt: 1 },
+      ]);
+      await db.store.markItemQueued(cancellationTarget.id, "held-item", "task");
+      let enteredCancellation;
+      let rejectCancellation;
+      const entered = new Promise((resolve) => {
+        enteredCancellation = resolve;
+      });
+      cancelResult = () =>
+        new Promise((_, reject) => {
+          rejectCancellation = reject;
+          enteredCancellation();
+        });
+      let acknowledged = false;
+      const removing = call("remove", cancellationTarget.id).then((result) => {
+        acknowledged = true;
+        return result;
+      });
+      try {
+        await entered;
+        assert.equal(await db.store.get(cancellationTarget.id), null);
+        assert.equal(acknowledged, false);
+      } finally {
+        rejectCancellation?.(new Error("queue task already finished"));
+        cancelResult = () => Promise.resolve();
+      }
+      assert.equal(await removing, true);
+      // Different subscription rows target the same X post while its admission is held.
+      const x = profileRows.x;
+      const duplicateX = await db.store.add({
+        ...x,
+        id: undefined,
+        sourceUrl: "https://x.com/other",
+        feedUrl: "https://x.com/other",
+      });
+      const samePost = { id: "posts:9876", title: "Held", url: "https://x.com/fixture/status/9876", publishedAt: 1 };
+      await db.store.replaceItems(x.id, [samePost]);
+      await db.store.replaceItems(duplicateX.id, [samePost]);
+      let releasePromise;
+      const releaseEffects = [];
+      let signalEntered;
+      let admits = 0;
+      const enteredAdmission = new Promise((resolve) => {
+        signalEntered = resolve;
+      });
+      holdAdd = {
+        record: () => {
+          admits++;
+          signalEntered();
+        },
+        promise: new Promise((resolve) => {
+          releasePromise = () => resolve(added);
+        }),
+        effect: Effect.callback((resume) => {
+          releaseEffects.push(() => resume(Effect.succeed(added)));
+        }),
+      };
+      const firstAdmission = call("queueItem", x.id, samePost.id);
+      let secondAdmission;
+      try {
+        await enteredAdmission;
+        secondAdmission = call("queueItem", duplicateX.id, samePost.id);
+        await observeTurn();
+        assert.equal(admits, 1, "overlapping X downloads borrow one queue identity");
+        assert.equal(await secondAdmission, false);
+      } finally {
+        releasePromise();
+        for (const release of releaseEffects) release();
+        holdAdd = undefined;
+        await Promise.allSettled([firstAdmission, secondAdmission]);
+      }
+      assert.equal(await firstAdmission, true);
+      await api.remove({ id: duplicateX.id });
+      timings.push(timing);
+
+      const releaseCapacitySlot = Deferred.makeUnsafe();
+      const heldSlot = await application.runPromise(
+        ApplicationOperations.use((operations) =>
+          operations.accept({
+            originAccount: "fixture-capacity",
+            reserveBytes: 0,
+            run: (operation) =>
+              Deferred.await(releaseCapacitySlot).pipe(Effect.andThen(operation.complete(Exit.void)), Effect.orDie),
+          })
+        )
+      );
+      const capacityUrl = "https://www.instagram.com/capacity_fixture/";
+      let releaseCapacityInspection;
+      inspectionBarrier = new Promise((resolve) => {
+        releaseCapacityInspection = resolve;
+      });
+      trace.length = 0;
+      try {
+        if (!old) {
+          const typedUrl = "https://fixture.invalid/capacity-typed.xml";
+          await assert.rejects(
+            binding.runtime.runPromise(DesktopSubscriptions.use((service) => service.create({ url: typedUrl }))),
+            (error) => error.original?.reason === "OperationCapacity"
+          );
+          assert.equal(
+            (await db.store.list()).some((row) => row.sourceUrl === typedUrl),
+            false
+          );
+        }
+        const created = await call("create", { url: capacityUrl, categories: ["posts"], enabled: false });
+        assert.equal(created.status, "idle");
+        assert.equal((await db.store.get(created.id)).sourceUrl, capacityUrl);
+        await observeTurn();
+        assert(
+          trace.some(([operation]) => operation === "inspect"),
+          "saturated Create starts the detached refresh"
+        );
+        releaseCapacityInspection();
+        inspectionBarrier = undefined;
+        await api.refreshOne(created.id);
+        await api.remove({ id: created.id });
+      } finally {
+        releaseCapacityInspection();
+        inspectionBarrier = undefined;
+        await Effect.runPromise(Deferred.succeed(releaseCapacitySlot, undefined));
+        await Effect.runPromise(heldSlot.released);
+      }
+      for (const row of Object.values(profileRows)) await api.remove({ id: row.id });
+      await api.remove({ id: (await api.list()).items.find((row) => row.sourceUrl === url).id });
       const profileUrl = "https://www.instagram.com/fixture/";
       let releaseInspection;
       inspectionBarrier = new Promise((resolve) => {
@@ -445,6 +869,16 @@ it("compares the real git-base legacy owner with the bound desktop owner", async
       db.handle.close();
     }
   }
+  console.table(
+    timings[0].map(([name, turns, events], index) => ({
+      name,
+      baseTurns: turns,
+      headTurns: timings[1][index][1],
+      baseEvents: JSON.stringify(events),
+      headEvents: JSON.stringify(timings[1][index][2]),
+    }))
+  );
+  assert.deepEqual(timings[1], timings[0]);
   assert.equal(applicationResults[1], applicationResults[0]);
   for (const name of [
     "queue",

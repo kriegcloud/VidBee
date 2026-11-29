@@ -6,7 +6,9 @@ import {
 } from "@vidbee/subscriptions-core/types";
 import * as A from "effect/Array";
 import * as Context from "effect/Context";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import { pipe } from "effect/Function";
 import * as Layer from "effect/Layer";
 import * as Path from "effect/Path";
@@ -28,6 +30,7 @@ import { SubscriptionSettings, SubscriptionTaskAccess } from "./SubscriptionHost
 import type { SubscriptionMutationResult } from "@vidbee/subscriptions-core/Feed.model";
 import type { SubscriptionCreateInput } from "@vidbee/subscriptions-core/Subscription.model";
 import type { Subscriptions } from "@vidbee/subscriptions-core/Subscriptions.service";
+import type { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
 import type { TaskPage } from "@vidbee/task-queue/TaskStore.service";
 import type {
   CreateSubscription,
@@ -59,6 +62,39 @@ export interface DesktopSubscriptionOwnerHandle {
   readonly dispose: Effect.Effect<void>;
   readonly native: Subscriptions["Service"];
 }
+
+/** Supplies the retained positional await points and queue attachment.
+ *
+ * **Example** (Select the typed execution policy)
+ *
+ * ```ts
+ * import * as Effect from "effect/Effect"
+ * import { PositionalSubscriptions } from "./DesktopSubscriptions.layer.js"
+ * export const policy = Effect.provideService(Effect.void, PositionalSubscriptions, undefined)
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
+export const PositionalSubscriptions = Context.Reference<
+  | {
+      readonly timing: LegacyTiming["Service"];
+      readonly cancel: (id: string) => Effect.Effect<void>;
+    }
+  | undefined
+>("vidbee/main/lib/DesktopSubscriptions.layer/PositionalSubscriptions", {
+  defaultValue: () => undefined,
+});
+
+const after = <A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  timing: LegacyTiming["Service"] | undefined,
+  observe: string,
+  adopt: string
+) =>
+  timing === undefined
+    ? effect
+    : effect.pipe(Effect.onExit(() => timing.turn(observe).pipe(Effect.andThen(timing.turn(adopt)))));
 
 interface ProjectionItem {
   readonly addedToQueue: boolean;
@@ -342,8 +378,16 @@ const toList = (rows: ReadonlyArray<DesktopProjectionSource>): DesktopSubscripti
   return typed;
 };
 
-const createDefault = (value: string | null | undefined, fallback: string, compatibility: boolean): string =>
-  value != null && (compatibility ? P.isTruthy(value) : value.length > 0) ? value : fallback;
+const directoryOr = (directory: string | undefined, fallback: string): string =>
+  directory !== undefined && directory.length > 0 ? directory : fallback;
+
+const namingOr = (template: string | undefined): string =>
+  sanitizeFilenameTemplate(
+    template !== undefined && template.length > 0 ? template : DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE
+  );
+
+const compatibilityDefault = (value: string | undefined, fallback: string): string =>
+  value !== undefined && P.isTruthy(value) ? value : fallback;
 
 const createInput = (
   resolved: {
@@ -372,10 +416,12 @@ const createInput = (
   ...(compatibility || options.downloadType !== undefined ? { downloadType: options.downloadType } : {}),
   ...(compatibility || options.downloadQuality !== undefined ? { downloadQuality: options.downloadQuality } : {}),
   ...(compatibility || options.downloadContainer !== undefined ? { downloadContainer: options.downloadContainer } : {}),
-  downloadDirectory: createDefault(options.downloadDirectory, defaultDirectory, compatibility),
-  namingTemplate: sanitizeFilenameTemplate(
-    createDefault(options.namingTemplate, DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE, compatibility)
-  ),
+  downloadDirectory: compatibility
+    ? compatibilityDefault(options.downloadDirectory, defaultDirectory)
+    : directoryOr(options.downloadDirectory, defaultDirectory),
+  namingTemplate: compatibility
+    ? sanitizeFilenameTemplate(compatibilityDefault(options.namingTemplate, DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE))
+    : namingOr(options.namingTemplate),
   enabled: options.enabled ?? true,
 });
 
@@ -453,6 +499,10 @@ export const makeDesktopSubscriptions = Effect.fnUntraced(function* (handle: Des
   const settingsPort = yield* SubscriptionSettings;
   const tasks = yield* SubscriptionTaskAccess;
   const operations = yield* ApplicationOperations;
+  const ownerScope = yield* Effect.scope;
+  // Positional IPC historically starts refresh under the existing owner with no separate admission.
+  const detachCompatibility = (work: Effect.Effect<void, DesktopSubscriptionFailure>) =>
+    Effect.forkIn(work.pipe(Effect.ignoreCause), ownerScope, { startImmediately: true }).pipe(Effect.asVoid);
   const removed = yield* Queue.unbounded<string>();
   yield* Effect.forkScoped(
     Effect.gen(function* () {
@@ -502,18 +552,38 @@ export const makeDesktopSubscriptions = Effect.fnUntraced(function* (handle: Des
     const resolve = Effect.suspend(() => native.resolve({ rawUrl: options.url })).pipe(
       Effect.mapError((error) => fail("create", error))
     );
-    const [resolved, settings] = yield* compatibility
-      ? Effect.flatMap(resolve, (resolved) => Effect.map(snapshot, (settings) => [resolved, settings] as const))
-      : Effect.flatMap(snapshot, (settings) => Effect.map(resolve, (resolved) => [resolved, settings] as const));
-    const created = yield* native
-      .add(createInput(resolved, options, settings, path.join(settings.downloadPath, "Subscriptions"), compatibility))
-      .pipe(Effect.mapError((error) => fail("create", error)));
-    yield* detach(
-      native.refresh({ id: created.id }).pipe(
+    const { resolved, settings } = yield* compatibility
+      ? Effect.flatMap(resolve, (resolved) => Effect.map(snapshot, (settings) => ({ resolved, settings })))
+      : Effect.flatMap(snapshot, (settings) => Effect.map(resolve, (resolved) => ({ resolved, settings })));
+    const positional = yield* PositionalSubscriptions;
+    const input = createInput(
+      resolved,
+      options,
+      settings,
+      path.join(settings.downloadPath, "Subscriptions"),
+      compatibility
+    );
+    const add = Effect.suspend(() => native.add(input)).pipe(Effect.mapError((error) => fail("create", error)));
+    const refresh = (id: string) =>
+      native.refresh({ id }).pipe(
         Effect.asVoid,
         Effect.mapError((error) => fail("refresh", error))
-      )
-    );
+      );
+    let created: Effect.Success<typeof add>;
+    if (compatibility) {
+      created = yield* after(add, positional?.timing, "desktop:create:await-add", "desktop:create:adopt-add");
+      yield* detachCompatibility(refresh(created.id));
+    } else {
+      // Reserve the detached refresh before writing and start it only after Add commits.
+      const refreshId = Deferred.makeUnsafe<string | undefined>();
+      const work = Deferred.await(refreshId).pipe(
+        Effect.flatMap((id) => (id === undefined ? Effect.void : refresh(id)))
+      );
+      created = yield* detach(work).pipe(
+        Effect.andThen(add),
+        Effect.onExit((exit) => Deferred.succeed(refreshId, Exit.isSuccess(exit) ? exit.value.id : undefined))
+      );
+    }
     return yield* retainDesktopProjection("create", projectDesktopSubscription(created));
   });
   const typedUpdate = (id: string, updates: UpdateSubscription) => {
@@ -542,7 +612,13 @@ export const makeDesktopSubscriptions = Effect.fnUntraced(function* (handle: Des
   const updateFrom = Effect.fn("DesktopSubscriptions.update")(function* (
     input: Parameters<typeof native.updateDesktop>[0]
   ) {
-    const updated = yield* native.updateDesktop(input).pipe(Effect.result);
+    const positional = yield* PositionalSubscriptions;
+    const updated = yield* after(
+      native.updateDesktop(input),
+      positional?.timing,
+      "desktop:update:await-update",
+      "desktop:update:adopt-update"
+    ).pipe(Effect.result);
     if (Result.isFailure(updated)) {
       if (pipe(legacyMessageOf(updated.failure), Str.startsWith("Subscription not found"))) return undefined;
       return yield* fail("update", updated.failure);
@@ -585,44 +661,71 @@ export const makeDesktopSubscriptions = Effect.fnUntraced(function* (handle: Des
       return yield* retainDesktopProjection("update", projected);
     }),
     remove: Effect.fn("DesktopSubscriptions.remove")(function* (id: string) {
-      const looked = yield* native.get({ id }).pipe(Effect.result);
+      const positional = yield* PositionalSubscriptions;
+      const timing = positional?.timing;
+      const looked = yield* after(
+        native.get({ id }),
+        timing,
+        "desktop:remove:linked-items",
+        "desktop:remove:adopt-linked-items"
+      ).pipe(Effect.result);
       const linked = Result.isFailure(looked)
         ? []
         : A.flatMap(looked.success.items, (item) =>
             typeof item.taskId === "string" && item.taskId.length > 0 ? [item.taskId] : []
           );
-      yield* native.remove({ id }).pipe(Effect.mapError((error) => fail("remove", error)));
+      if (timing !== undefined) yield* timing.turn("desktop:remove:await-linked-items");
+      yield* after(native.remove({ id }), timing, "desktop:remove:await-remove", "desktop:remove:adopt-remove").pipe(
+        Effect.onExit((exit) =>
+          Exit.isFailure(exit) && timing !== undefined
+            ? timing.turn("desktop:remove:adopt-helper-failure")
+            : Effect.void
+        ),
+        Effect.mapError((error) => fail("remove", error))
+      );
+
+      const cancel = positional?.cancel ?? ((id: string) => tasks.cancel(id).pipe(Effect.ignore));
       for (const taskId of linked) {
         const task = yield* tasks.get(taskId);
-        if (task !== undefined && isActive(task.status)) yield* tasks.cancel(taskId).pipe(Effect.ignore);
+        if (task !== undefined && isActive(task.status)) yield* cancel(taskId);
       }
       const drainGroup = (cursor: string | null): Effect.Effect<void, DesktopSubscriptionFailure> =>
         Effect.flatMap(tasks.list({ groupKey: id, limit: 200, cursor }), (page: TaskPage) =>
           Effect.gen(function* () {
             for (const task of page.tasks) {
-              if (isActive(task.status)) yield* tasks.cancel(task.id).pipe(Effect.ignore);
+              if (isActive(task.status)) yield* cancel(task.id);
             }
             if (page.nextCursor !== null && page.nextCursor.length > 0) yield* drainGroup(page.nextCursor);
           })
         );
       yield* drainGroup(null);
+      if (timing !== undefined) yield* timing.turn("desktop:remove:await-cancellation");
       return true;
     }),
     refresh: Effect.fn("DesktopSubscriptions.refresh")(function* (id?: string) {
+      const positional = yield* PositionalSubscriptions;
+      const detachRefresh = positional === undefined ? detach : detachCompatibility;
       if (id === undefined || id.length === 0) {
-        yield* detach(native.refreshAll({ force: true }).pipe(Effect.mapError((error) => fail("refresh", error))));
+        yield* detachRefresh(
+          native.refreshAll({ force: true }).pipe(Effect.mapError((error) => fail("refresh", error)))
+        );
         return;
       }
-      const subscription = yield* native.get({ id }).pipe(Effect.mapError((error) => fail("refresh", error)));
+      const subscription = yield* after(
+        native.get({ id }),
+        positional?.timing,
+        "desktop:refresh:await-get",
+        "desktop:refresh:adopt-get"
+      ).pipe(Effect.mapError((error) => fail("refresh", error)));
       const work = native.refresh({ id }).pipe(
         Effect.asVoid,
         Effect.mapError((error) => fail("refresh", error))
       );
       if (subscription.sourceKind === "profile") {
-        yield* detach(work);
+        yield* detachRefresh(work);
         return;
       }
-      yield* work;
+      yield* after(work, positional?.timing, "desktop:refresh:await-refresh", "desktop:refresh:adopt-refresh");
     }),
     queueItem: Effect.fn("DesktopSubscriptions.queueItem")(function* (id: string, itemId: string) {
       const result = yield* native
