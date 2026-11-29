@@ -1,0 +1,6 @@
+{
+  "revision": "4a11200866e690235999e54f6a966bf2e594bcf8",
+  "node": "v22.23.4",
+  "expectedSha256": "641bf058870cf1b9cafa766c3f80b43e9c32f72deae997758e5590e73e0da0b9",
+  "baselineSha256": "9faedba7103a86c0f246b5e79c389e12a1b427a219425ae82faf5021ecc32f65"
+}
