@@ -99,7 +99,6 @@ for (let failAt = 0; failAt <= names.length; failAt++) {
 import { CapabilityRpcs } from '../src/main/ipc/CapabilityRpc.layer.ts'
 import { allowsCaptureProcedure } from '../src/main/ipc/RegistrationPolicy.model.ts'
 import { DesktopRpcs } from '../src/shared/Desktop.rpc.ts'
-import { DownloadsFailure } from '../src/shared/Downloads.model.ts'
 import { DownloadsRpcs } from '../src/shared/Downloads.rpc.ts'
 import { FoundationRpcs } from '../src/shared/Foundation.rpc.ts'
 
@@ -1193,38 +1192,7 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
             baselineReplies = replies
           }
           if (extra === false) {
-            expect(replies).toEqual(
-              baselineReplies.map((entry) => {
-                if (!Array.isArray(entry)) {
-                  return entry
-                }
-                const [tag, reply] = entry
-                if (
-                  !tag.startsWith('Downloads.') ||
-                  reply._tag !== 'Success' ||
-                  reply.value.exit._tag !== 'Failure'
-                ) {
-                  return entry
-                }
-                const error = reply.value.exit.error
-                // Only the authorized additive observation differs from the frozen native reply.
-                return [
-                  tag,
-                  Exit.succeed({
-                    ...reply.value,
-                    exit: {
-                      _tag: 'Failure',
-                      error: DownloadsFailure.make({
-                        operation: error.operation,
-                        message: error.message,
-                        kind: error.kind,
-                        legacyRejection: { _tag: 'Text', text: 'Error: fixture failure' }
-                      })
-                    }
-                  })
-                ]
-              })
-            )
+            expect(replies).toEqual(baselineReplies)
           }
           if (extra === 'native') {
             expect(acceptedCohorts.length).toBeGreaterThan(0)

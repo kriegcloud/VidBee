@@ -1,6 +1,7 @@
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as O from "effect/Option";
+import * as Result from "effect/Result";
 import * as Str from "effect/String";
 import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import { measureValue } from "../../renderer/src/transport/ElectronRpc.model.js";
@@ -11,6 +12,7 @@ import { makeDownloadsStreams } from "../DownloadsStreams.service.js";
 import { socialRequestFromWire } from "../lib/Downloads.layer.js";
 import { Downloads } from "../lib/Downloads.service.js";
 import { DownloadsDeeplinkHost } from "../lib/DownloadsDeeplinkHost.service.js";
+import { carry } from "../lib/MediaFiles.driver.js";
 import { ApplicationOperations, OperationCohortSelection } from "../runtime/ApplicationOperations.service.js";
 import { ElectronRpcServer } from "./ElectronRpcServer.layer.js";
 import { observeLegacyOwner } from "./LegacyRejectionBoundary.layer.js";
@@ -56,7 +58,26 @@ export const makeDownloadsHandlers = ({
     ) {
       const declaration = O.getOrUndefined(A.findFirst(procedureDependencies, (row) => row.procedure === procedure));
       const bound = yield* streams.bindOptional(headers, declaration?.families ?? []);
+      const selection = yield* Effect.serviceOption(RendererTraceSelection);
       const execute = Effect.fnUntraced(function* () {
+        if (O.getOrElse(selection, () => "Foundation") === "Foundation") {
+          const result = yield* body().pipe(
+            Effect.provideService(RendererTraceSelection, "Foundation"),
+            Effect.mapError((error) => (error._tag === "MainFailure" ? error : carry(error.operation, error.original))),
+            Effect.result
+          );
+          const exit = Result.isSuccess(result)
+            ? ({ _tag: "Success", value: result.success } satisfies { readonly _tag: "Success"; readonly value: A })
+            : ({
+                _tag: "Failure",
+                error: DownloadsFailure.make({
+                  operation: result.failure.operation,
+                  message: result.failure.legacyMessage,
+                  kind: "process",
+                }),
+              } satisfies { readonly _tag: "Failure"; readonly error: DownloadsFailure });
+          return { exit, cuts: yield* bound.capture };
+        }
         const exit = yield* observeLegacyOwner({
           operation: channel,
           kind: "process",
@@ -76,7 +97,6 @@ export const makeDownloadsHandlers = ({
         );
         return { exit, cuts: yield* bound.capture };
       }, traceRendererCall("Downloads.complete"));
-      const selection = yield* Effect.serviceOption(RendererTraceSelection);
       if (O.getOrElse(selection, () => "Foundation") === "Foundation") return yield* execute();
       const lease = yield* server.requestLease(headers);
       const operation = yield* operations.accept<

@@ -952,7 +952,7 @@ for (const mode of [
           service.saveMarkdownPdf(pdfOptions)
         ).pipe(
           Effect.provide(filesSupplierLayer),
-          Effect.mapError(require('../src/main/lib/MediaFiles.driver.ts').unwrapLegacy)
+          Effect.mapError((error) => error.original)
         )
       )
     )
