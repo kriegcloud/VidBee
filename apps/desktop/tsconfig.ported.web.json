@@ -165,6 +165,9 @@
     "src/renderer/src/runtime/RendererCapabilities.layer.ts",
     "src/renderer/src/runtime/RendererCapabilities.entry.ts",
     "src/shared/types/CapabilityIpc.model.ts",
+    "src/renderer/src/store/i4b-prep/cookie-setup.projection.ts",
+    "src/renderer/src/store/i4b-prep/video.bound.ts",
+    "src/renderer/src/store/i4b-prep/video.strict.ts",
     "src/renderer/src/store/transcript-playlist.ts"
   ],
   "include": [],
