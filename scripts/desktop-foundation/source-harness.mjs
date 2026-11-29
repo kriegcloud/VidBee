@@ -5,6 +5,7 @@ import { fileURLToPath, URL as NodeURL } from 'node:url'
 import vm from 'node:vm'
 import * as AtomRegistry from 'effect/reactivity/AtomRegistry'
 import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import * as Result from 'effect/Result'
 import { transformSync } from 'esbuild'
 
@@ -38,14 +39,19 @@ export function sourceLoader(overrides = {}) {
   // Node modules share a realm, while their CommonJS bindings remain local.
   // Keep one realm per loader, rather than allocating one for every dependency.
   const realm = vm.createContext({ Error, TypeError, RangeError, SyntaxError,
-    console: overrides.$console ?? console, Buffer, URL, navigator: overrides.$navigator,
+    console: overrides.$console ?? console, Buffer, TextDecoder, TextEncoder, URL, navigator: overrides.$navigator,
     Date: overrides.$Date ?? Date, Intl: overrides.$Intl ?? Intl, __glob: overrides.$glob, AbortController,
     fetch: overrides.$fetch, process: overrides.$process ?? process, window: overrides.$window,
-    queueMicrotask, setTimeout: overrides.$setTimeout ?? setTimeout, clearTimeout, setInterval, clearInterval })
+    queueMicrotask, setTimeout: overrides.$setTimeout ?? setTimeout, clearTimeout, setInterval, clearInterval, AbortSignal, AbortController: overrides.$AbortController ?? AbortController })
   // Public characterization entry requests keep their legacy API contract while
   // production imports resolve the strict implementation at the original path.
   function load(relative, dependency = false) {
     if (!dependency) {
+      if (overrides.$kStrictProcess && relative === 'packages/downloader-core-legacy/src/Process.layer.ts') {
+        const primitive = load(relative, true)
+        const driver = load('packages/downloader-core/src/Process.driver.ts', true)
+        return {...primitive, makeProcessLayer: (...args) => driver.rawLayer.pipe(Layer.provide(primitive.makeRawProcessPrimitiveLayer(...args)))}
+      }
       if(relative==='apps/desktop/src/renderer/src/pages/Settings.tsx'){
         const {SettingsScreen}=load('apps/desktop/src/renderer/src/pages/SettingsScreen.tsx',true)
         const {settingsPanels}=load('apps/desktop/src/renderer/src/legacy/SettingsPanels.tsx',true)
@@ -64,6 +70,9 @@ export function sourceLoader(overrides = {}) {
     cache[filename] = module
     const nativeRequire = createRequire(filename)
     const require = (id) => {
+      const originalId = id.replace(/\/(bundled-resources-path|browser-capture-sidecar-path|path-helpers|ytdlp-kernel-(?:model|service|command|host)|ytdlp-manager|ffmpeg-manager|gallery-dl-manager)\.compatibility$/, '/$1')
+      if (originalId !== id && Object.hasOwn(overrides, originalId)) return overrides[originalId]
+
       if (id === 'electron' && filename.endsWith('/src/preload/index.ts') && overrides.electron?.contextBridge && !overrides.$includeFoundationBridge) {
         const injected=overrides.electron
         return {...injected,contextBridge:{...injected.contextBridge,exposeInMainWorld:(key,value)=>{
@@ -74,6 +83,22 @@ export function sourceLoader(overrides = {}) {
         }}}
       }
       if (Object.hasOwn(overrides, id)) return overrides[id]
+      // Lane F moved the dialog-filter import to LocalMediaDialog.model. Characterization
+      // cases still stub the former specifier. Honor that stub only when it is present.
+      if (
+        (id === '../../lib/LocalMediaDialog.model' || id === '../../lib/LocalMediaDialog.model.js') &&
+        Object.hasOwn(overrides, '../../lib/import-local-media')
+      ) {
+        const forwarded = overrides['../../lib/import-local-media']
+        overrides.$onDialogModule?.(forwarded)
+        return forwarded
+      }
+      if (filename.includes('/main/lib/legacy/') && id === '@vidbee/task-queue-legacy/runtime') return load('packages/task-queue-legacy/src/bridge/runtime.ts', true)
+      if (filename.includes('/main/lib/legacy/')) {
+        const former = id.replace(/\.compatibility$/, '').replace(/^\.\.\/\.\.\//, '../').replace(/^\.\.\/(?!utils\/)/, './')
+        if (former !== id && Object.hasOwn(overrides, former)) return overrides[former]
+      }
+
       if (filename.includes('/renderer/') && /(?:lib\/)?foundation$/.test(id)) {
         const former = id.replace(/foundation$/, 'ipc')
         const injected = overrides[former] ?? overrides['@renderer/lib/ipc']
@@ -112,11 +137,21 @@ export function sourceLoader(overrides = {}) {
         if (injected !== undefined) return {startFoundationTransport:()=>{}, registerFoundationWindow:()=>{},publishFoundationKernel:()=>{}}
       }
 
+      // Lane F registers historical channels from ipc/legacy entries. Cases that
+      // stub the decorator and omit ipcMain never installed handlers; keep that.
+      if (
+        filename.includes('/main/ipc/legacy/') &&
+        (id === '../../legacy/registrar' || id === '../../legacy/registrar.js') &&
+        !overrides.electron?.ipcMain &&
+        overrides['electron-ipc-decorator']
+      ) {
+        return { registerLegacy: () => {} }
+      }
       if (filename.includes('/main/legacy/')) {
         if (id === './registrar' && !overrides.electron?.ipcMain && overrides['electron-ipc-decorator']) return {registerLegacy:()=>{}}
 
         const former = id === './settings' ? '../../settings' :
-          id.replace(/^\.\.\/(lib|utils)\//, '../../$1/')
+          originalId.replace(/^\.\.\/(lib|utils)\//, '../../$1/')
         if (former !== id && Object.hasOwn(overrides, former)) return id==='./settings'?injectedSettings(overrides[former]):overrides[former]
       }
       if (filename.endsWith('/main/ipc/index.ts') && /\.\.\/legacy\/(app|settings|window)-service$/.test(id) && overrides.$require) {

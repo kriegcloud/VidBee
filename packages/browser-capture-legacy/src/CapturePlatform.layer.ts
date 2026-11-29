@@ -37,7 +37,7 @@ export const legacyCaptureFiles = Layer.succeed(CaptureFiles, CaptureFiles.of({
   rename: (source, target, options) => options?.sync ? sync('rename', () => fs.renameSync(source, target)) : async('rename', () => fsp.rename(source, target)),
   remove: (path, options) => options?.sync ? sync('remove', () => fs.rmSync(path, options === undefined ? undefined : {recursive:options.recursive,force:options.force})) : async('remove', () => fsp.rm(path, options === undefined ? undefined : {recursive:options.recursive,force:options.force})),
 }))
-export const legacyCaptureHostDriver = Layer.succeed(CaptureHostDriver, CaptureHostDriver.of({
+export const legacyCaptureHost = CaptureHostDriver.of({
   snapshot: sync('snapshot', () => ({ platform: process.platform, home: os.homedir(), temp: os.tmpdir(), execPath: process.execPath, pid: process.pid, environment: { ...process.env } })),
   makeAbortController: () => new AbortController(),
   exists: path => sync('exists', () => fs.existsSync(path)),
@@ -49,7 +49,8 @@ export const legacyCaptureHostDriver = Layer.succeed(CaptureHostDriver, CaptureH
     } catch { return null }
   }),
   probeDisplay: (display, timeout) => sync('probeDisplay', () => spawnSync('xdpyinfo', ['-display', display], { encoding: 'utf8', timeout }).status === 0),
-}))
+})
+export const legacyCaptureHostDriver = Layer.succeed(CaptureHostDriver, legacyCaptureHost)
 /** Explicit descriptor/observer policies identify the original capture invocation form. */
 export const captureRawInvocation: RawProcessInvocation = {
   options: (spec, defaults) => {

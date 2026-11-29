@@ -12,6 +12,7 @@ import { app, BrowserWindow, Menu, type MenuItemConstructorOptions } from 'elect
 import { publishFoundationHome } from '../legacy/foundation-events'
 import { settingsManager } from '../settings.compatibility'
 import { applyDockMenu } from '../utils/dock'
+import { scopedLoggers } from '../utils/logger'
 import { isAppWindow } from './share-capture-window'
 
 interface AppIconMenuCopy {
@@ -112,12 +113,26 @@ const ensureMainWindow = async (): Promise<BrowserWindow | null> => {
 /**
  * Ask the renderer to run a playback command from the dock or tray menu.
  */
+const rpcPlayerObservers: Array<(recipient: number, command: AppIconMenuCommand) => void> = []
 const sendIconMenuCommand = (command: AppIconMenuCommand): void => {
   const mainWindow = findMainWindow()
   if (!mainWindow) {
     return
   }
   mainWindow.webContents.send(APP_ICON_MENU_COMMAND_CHANNEL, command)
+  for (const receivePlayerCommand of rpcPlayerObservers.slice()) {
+    try {
+      // Isolate each optional player observer.
+      receivePlayerCommand(mainWindow.webContents.id, command)
+    } catch (observerFailure) {
+      // Observer errors do not change menu completion.
+      try {
+        scopedLoggers.player.warn('Player command observer failed:', observerFailure)
+      } catch {
+        /* A failed diagnostic must not escape delivery. */
+      }
+    } // End observer isolation.
+  }
 }
 
 /**
@@ -208,4 +223,16 @@ export function setAppIconMenuState(nextState: AppIconMenuState): void {
 
 if (app.isReady()) {
   refreshAppIconMenus()
+}
+/** Borrows live commands at the existing recipient send point; no replay. */
+export const listenPlayerRpcCommands = (
+  receive: (recipient: number, command: AppIconMenuCommand) => void
+): (() => void) => {
+  rpcPlayerObservers.push(receive)
+  return () => {
+    const position = rpcPlayerObservers.indexOf(receive)
+    if (position >= 0) {
+      rpcPlayerObservers.splice(position, 1)
+    }
+  }
 }

@@ -19,6 +19,10 @@ const previewCacheDir = (): string => path.join(app.getPath('userData'), 'html5-
  * Prepare a Chromium-playable local file for the in-page Video.js player.
  */
 class PlayerHost {
+  /** Borrow the one generation counter for the inert native adapter. */
+  borrowRpcGeneration() {
+    return { advance: () => ++this.attachGeneration, current: () => this.attachGeneration }
+  }
   private attachGeneration = 0
 
   /**

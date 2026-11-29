@@ -9,6 +9,7 @@ import {
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 import type { PlaylistEntry, PlaylistInfo } from '@shared/types'
 import { useTranslation } from 'react-i18next'
+import { playlistPreviewFacts } from './PlaylistPreview.model'
 
 interface PlaylistPreviewCardProps {
   playlist: PlaylistInfo
@@ -19,10 +20,10 @@ interface PlaylistPreviewCardProps {
 export function PlaylistPreviewCard({ playlist, entries, onClear }: PlaylistPreviewCardProps) {
   const { t } = useTranslation()
 
-  const totalCount = playlist.entryCount
-  const selectedCount = entries.length
-  const firstIndex = entries[0]?.index ?? null
-  const lastIndex = entries.at(-1)?.index ?? firstIndex ?? null
+  const { totalCount, selectedCount, firstIndex, lastIndex } = playlistPreviewFacts(
+    playlist,
+    entries
+  )
 
   return (
     <Card className="overflow-hidden border border-border/60 bg-background/80 shadow-sm">

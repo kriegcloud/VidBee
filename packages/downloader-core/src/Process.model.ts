@@ -10,7 +10,7 @@ export const ProcessDisposition = LiteralKit(["ignore", "pipe", "inherit"]);
 export type ProcessDisposition = typeof ProcessDisposition.Type;
 export const ProcessOutputConsumption = LiteralKit(["deliver", "unread"]);
 export type ProcessOutputConsumption = typeof ProcessOutputConsumption.Type;
-export const RawErrorObservation = LiteralKit(["observe", "once", "omit"]);
+export const RawErrorObservation = LiteralKit(["observe", "once", "on-demand", "omit"]);
 export type RawErrorObservation = typeof RawErrorObservation.Type;
 export const RawSpawnObservationPolicy = LiteralKit(["once", "omit"]);
 export type RawSpawnObservationPolicy = typeof RawSpawnObservationPolicy.Type;
@@ -39,6 +39,8 @@ export const ProcessSpec = S.Struct({
   rawExitObservation: S.optional(RawExitObservation),
   rawCloseObservation: S.optional(RawCloseObservation),
   extendedLifecycle: S.optional(S.Boolean),
+  rawLifecycle: S.optional(S.Boolean),
+  observeOutputEnd: S.optional(S.Boolean),
   abortSignal: S.optional(S.instanceOf(AbortSignal)),
 });
 export type ProcessSpec = typeof ProcessSpec.Type;

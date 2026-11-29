@@ -1,14 +1,19 @@
 import { useCallback, useRef, useState } from 'react'
 import { logger } from '../../lib/logger'
-
-const STORAGE_KEY_PREFIX = 'playlist_expanded_'
+import {
+  nextPlaylistExpanded,
+  playlistExpandedStorageKey,
+  playlistExpandedStoredValue,
+  readPlaylistExpandedFlag,
+  resolvePlaylistExpanded
+} from './PlaylistExpanded.model'
 
 /**
  * Read the saved expanded flag. Missing or unreadable storage stays collapsed.
  */
 export const loadPlaylistExpanded = (groupId: string): boolean => {
   try {
-    return localStorage.getItem(`${STORAGE_KEY_PREFIX}${groupId}`) === 'true'
+    return readPlaylistExpandedFlag(localStorage.getItem(playlistExpandedStorageKey(groupId)))
   } catch (error) {
     logger.error('Failed to load playlist expanded state:', error)
     return false
@@ -20,7 +25,10 @@ export const loadPlaylistExpanded = (groupId: string): boolean => {
  */
 export const savePlaylistExpanded = (groupId: string, isExpanded: boolean): void => {
   try {
-    localStorage.setItem(`${STORAGE_KEY_PREFIX}${groupId}`, String(isExpanded))
+    localStorage.setItem(
+      playlistExpandedStorageKey(groupId),
+      playlistExpandedStoredValue(isExpanded)
+    )
   } catch (error) {
     logger.error('Failed to save playlist expanded state:', error)
   }
@@ -39,39 +47,38 @@ export const usePlaylistExpanded = (): {
 
   const isExpanded = useCallback(
     (groupId: string): boolean => {
-      const override = overrides.get(groupId)
-      if (override !== undefined) {
-        return override
+      const resolved = resolvePlaylistExpanded({
+        override: overrides.get(groupId),
+        cached: cacheRef.current.get(groupId),
+        readStored: () => loadPlaylistExpanded(groupId)
+      })
+      if (resolved.store !== undefined) {
+        cacheRef.current.set(groupId, resolved.store)
       }
-      const cached = cacheRef.current.get(groupId)
-      if (cached !== undefined) {
-        return cached
-      }
-      const stored = loadPlaylistExpanded(groupId)
-      cacheRef.current.set(groupId, stored)
-      return stored
+      return resolved.value
     },
     [overrides]
   )
 
   const expand = useCallback(
     (groupId: string): void => {
-      if (isExpanded(groupId)) {
+      const next = nextPlaylistExpanded({ current: isExpanded(groupId), action: 'expand' })
+      if (!next.changed) {
         return
       }
-      cacheRef.current.set(groupId, true)
-      savePlaylistExpanded(groupId, true)
-      setOverrides((previous) => new Map(previous).set(groupId, true))
+      cacheRef.current.set(groupId, next.value)
+      savePlaylistExpanded(groupId, next.value)
+      setOverrides((previous) => new Map(previous).set(groupId, next.value))
     },
     [isExpanded]
   )
 
   const toggle = useCallback(
     (groupId: string): void => {
-      const next = !isExpanded(groupId)
-      cacheRef.current.set(groupId, next)
-      savePlaylistExpanded(groupId, next)
-      setOverrides((previous) => new Map(previous).set(groupId, next))
+      const next = nextPlaylistExpanded({ current: isExpanded(groupId), action: 'toggle' })
+      cacheRef.current.set(groupId, next.value)
+      savePlaylistExpanded(groupId, next.value)
+      setOverrides((previous) => new Map(previous).set(groupId, next.value))
     },
     [isExpanded]
   )

@@ -2,7 +2,7 @@
   "sourceRevision": "aeb83777",
   "architectureApproval": "User-carried architect answers 2, 3, 4, 5 in this implementation continuation",
   "reviewStatus": "Independent implementation review is arranged by the orchestrator; this is not an attestation of that review.",
-  "structuralCount": 245,
+  "structuralCount": 252,
   "structuralSubjects": [
     {
       "file": "apps/desktop/src/shared/AgentAttachment.model.ts",
@@ -174,6 +174,69 @@
       "count": 1,
       "maximum": 1,
       "digest": "c37cad5a8d711c6cb984dc3300a3fdb5ec02c5715153968ec3e292357f61d7af"
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.model.ts",
+      "declaration": "DownloadEvent",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "31e9f46ea8d9d619b4e5e8fa5b4bf70bc7c409702f73517af8990d590c1e855f"
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.model.ts",
+      "declaration": "DownloadStatus",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "31e9f46ea8d9d619b4e5e8fa5b4bf70bc7c409702f73517af8990d590c1e855f"
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.model.ts",
+      "declaration": "FailureKind",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "31e9f46ea8d9d619b4e5e8fa5b4bf70bc7c409702f73517af8990d590c1e855f"
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.model.ts",
+      "declaration": "ObservedNumber",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "31e9f46ea8d9d619b4e5e8fa5b4bf70bc7c409702f73517af8990d590c1e855f"
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.model.ts",
+      "declaration": "SharePayload",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "31e9f46ea8d9d619b4e5e8fa5b4bf70bc7c409702f73517af8990d590c1e855f"
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.rpc.ts",
+      "declaration": "PublicationFamily",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "6bb7288fd54719b88dc1c942570e41489a141a2428958a0a45cd88a57dfd59e5"
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.rpc.ts",
+      "declaration": "RegistrationTokenFamily",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "6bb7288fd54719b88dc1c942570e41489a141a2428958a0a45cd88a57dfd59e5"
     },
     {
       "file": "apps/desktop/src/shared/RawMessage.model.ts",
@@ -2171,7 +2234,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "c64b7d8c090b3143893bd1842c1888ace8bd484d4fb41c8860edba0177d6cfa8"
+      "digest": "b647da72ff37f838f796ba01fc312478d9bc50547fbbc1187520a92a2f7171b5"
     },
     {
       "file": "apps/desktop/src/shared/utils/download-file.ts",
@@ -2180,7 +2243,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "c64b7d8c090b3143893bd1842c1888ace8bd484d4fb41c8860edba0177d6cfa8"
+      "digest": "b647da72ff37f838f796ba01fc312478d9bc50547fbbc1187520a92a2f7171b5"
     },
     {
       "file": "apps/desktop/src/shared/utils/pending-download.ts",
@@ -2189,7 +2252,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "a397805a212d6967a4b9e0f67e669fd0a4f950a96f71be264d159558c5bdd810"
+      "digest": "5ec3df536de377856a073bbd328a0775188ec013504a577cc0844f8928a505cb"
     },
     {
       "file": "apps/desktop/src/shared/video-localization.ts",
@@ -2929,13 +2992,8 @@
         "apps/desktop/src/main/lib/share-image-split.ts",
         "apps/desktop/src/main/mcp/export-tools.ts",
         "apps/desktop/src/renderer/src/components/agent/AgentChat.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/AgentResponseShareCard.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptShareCardChrome.tsx",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
-        "apps/desktop/src/renderer/src/lib/capture-prompt-share.ts",
-        "apps/desktop/src/renderer/src/lib/share-image-layout.ts",
         "apps/desktop/src/renderer/src/main.tsx",
-        "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
         "apps/desktop/src/renderer/src/pages/Transcript.tsx"
       ],
       "originalSignatures": [
@@ -2981,10 +3039,11 @@
         "hasDisplayMetadata",
         "buildPendingDownloadItem"
       ],
-      "digest": "5492f65a6fe85d9dd0065a7b1f508031e08a6e7150b36fb85c98da2b795c1478",
+      "digest": "87ea710bed9dc84eab2143b2d2f87178515c96bb7e8d03df80717148eb1b7c71",
       "consumers": [
         "apps/desktop/src/main/lib/download-facade.ts",
-        "apps/desktop/src/main/lib/download-metadata.ts"
+        "apps/desktop/src/main/lib/download-metadata.ts",
+        "apps/desktop/src/main/lib/legacy/DownloadsFacade.entry.ts"
       ],
       "originalSignatures": [
         "hasDisplayMetadata (\n  options: Pick<DownloadOptions, 'title' | 'thumbnail'>\n): boolean =>",
@@ -3690,13 +3749,8 @@
         "apps/desktop/src/main/lib/share-image-split.ts",
         "apps/desktop/src/main/mcp/export-tools.ts",
         "apps/desktop/src/renderer/src/components/agent/AgentChat.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/AgentResponseShareCard.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptShareCardChrome.tsx",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
-        "apps/desktop/src/renderer/src/lib/capture-prompt-share.ts",
-        "apps/desktop/src/renderer/src/lib/share-image-layout.ts",
         "apps/desktop/src/renderer/src/main.tsx",
-        "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
         "apps/desktop/src/renderer/src/pages/Transcript.tsx"
       ],
       "tests": [
@@ -3729,10 +3783,11 @@
       "decision": "D1",
       "deletionPhase": 10,
       "executable": true,
-      "digest": "5492f65a6fe85d9dd0065a7b1f508031e08a6e7150b36fb85c98da2b795c1478",
+      "digest": "87ea710bed9dc84eab2143b2d2f87178515c96bb7e8d03df80717148eb1b7c71",
       "consumers": [
         "apps/desktop/src/main/lib/download-facade.ts",
-        "apps/desktop/src/main/lib/download-metadata.ts"
+        "apps/desktop/src/main/lib/download-metadata.ts",
+        "apps/desktop/src/main/lib/legacy/DownloadsFacade.entry.ts"
       ],
       "tests": [
         "scripts/desktop-foundation/shared-complete.test.mjs",

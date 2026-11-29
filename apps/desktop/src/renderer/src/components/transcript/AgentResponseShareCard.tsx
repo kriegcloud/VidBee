@@ -1,11 +1,11 @@
-import { TranscriptCaptionShareCard } from '@renderer/components/transcript/TranscriptCaptionShareCard'
-import { TranscriptPromptShareCard } from '@renderer/components/transcript/TranscriptPromptShareCard'
-import type { Ref } from 'react'
-import type { ShareCardPayload } from '../../../../compatibility/shared/types/share-card'
+import { TranscriptCaptionShareCard } from "@renderer/components/transcript/TranscriptCaptionShareCard";
+import { TranscriptPromptShareCard } from "@renderer/components/transcript/TranscriptPromptShareCard";
+import type { ShareCardPayload } from "@shared/types/share-card";
+import type { Ref } from "react";
 
 interface AgentResponseShareCardProps {
-  cardRef?: Ref<HTMLDivElement>
-  payload: ShareCardPayload
+  cardRef?: Ref<HTMLDivElement>;
+  payload: ShareCardPayload;
 }
 
 /**
@@ -15,7 +15,7 @@ interface AgentResponseShareCardProps {
  * @param props.payload Serializable card props from the visible preview.
  */
 export function AgentResponseShareCard({ cardRef, payload }: AgentResponseShareCardProps) {
-  if (payload.kind === 'caption') {
+  if (payload.kind === "caption") {
     return (
       <TranscriptCaptionShareCard
         cardRef={cardRef}
@@ -26,7 +26,7 @@ export function AgentResponseShareCard({ cardRef, payload }: AgentResponseShareC
         sourceTitle={payload.sourceTitle}
         tagline={payload.tagline}
       />
-    )
+    );
   }
   return (
     <TranscriptPromptShareCard
@@ -42,5 +42,5 @@ export function AgentResponseShareCard({ cardRef, payload }: AgentResponseShareC
       userSkills={payload.userSkills}
       userText={payload.userText}
     />
-  )
+  );
 }

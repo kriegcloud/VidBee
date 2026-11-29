@@ -1,3 +1,4 @@
+/** needs oracle — fix1-mutations slice `runYtDlpMetadataCommand` text in this file. */
 import { spawn } from 'node:child_process'
 import {
   backgroundChildSpawnOptions,

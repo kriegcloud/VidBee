@@ -3194,6 +3194,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/DownloadsStreams.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 Downloads RPC stream handlers including Watch admission.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/FoundationEvents.service.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -3341,6 +3348,90 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/ipc/BrowserCookiesRpc.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CapabilityDelivery.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CapabilityDelivery.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CompletionRpc.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/DownloadsDelivery.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 Downloads delivery layer composing unary and stream handlers.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/DownloadsDelivery.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 Downloads delivery service registration shell.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/FilesRpc.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/HistoryRpc.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 native History RPC adapter and connected ownership qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/PlayerRpc.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/RegistrationPolicy.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B registration family selection for the shared document subscription owner.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/ShareCaptureRpc.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/ipc/SubscriptionDelivery.layer.ts",
       "package": "vidbee",
       "classification": "active",
@@ -3355,10 +3446,101 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/ipc/ThumbnailRpc.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/ipc/index.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/BrowserCookies.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C legacy re-export of the characterized browser cookie channels.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/BrowserCookiesSupplier.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/CapabilityDelivery.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/CapabilitySuppliers.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Files.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/FilesSupplier.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/History.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 nondecorated history IPC forwarder over the qualified shared owner.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/HistorySupplier.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 I2 borrowed history supplier.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Player.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/PlayerSupplier.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Thumbnail.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/ThumbnailSupplier.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
       "executable": true
     },
     {
@@ -3474,6 +3656,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/legacy/desktop-queue-host.ts",
+      "package": "@vidbee/desktop",
+      "classification": "active",
+      "reason": "Phase 9.1 inert queue composition from existing owners.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/legacy/foundation-boot.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -3499,6 +3688,20 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/queue-host-ports.ts",
+      "package": "@vidbee/desktop",
+      "classification": "active",
+      "reason": "Phase 9.1 inert queue host integration and differential verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/queue-host.ts",
+      "package": "@vidbee/desktop",
+      "classification": "active",
+      "reason": "Phase 9.1 inert queue host integration and differential verification.",
       "executable": true
     },
     {
@@ -3530,6 +3733,195 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/BrowserCaptureSidecar.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCookieFiles.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 C browser cookie file observations. Node fs stays in the legacy factory.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCookies.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 C browser cookie owner. Extension health still wins over a cookies file.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCookies.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BundledResources.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CancelledParts.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Concurrency.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DedicatedSession.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 C dedicated X and TikTok login session. The layer allocates no source-admission owner.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DedicatedSession.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopBinaries.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopBinaries.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopCapture.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 C share capture owner. Ready admission calls the document subscription owner before the prefix.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopExport.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopExport.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopKernel.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopKernel.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopMetadata.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 DesktopMetadata layer wiring for metadata process host admission.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopMetadata.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopMetadataHost.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 strict metadata host contract over legacy spawn boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopMetadataWire.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 DesktopMetadata layer wiring for metadata process host admission.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 P power-save entry. Synchronous blocker steps stay outside the layer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 P power-save layer. Scan, transition subscription and cleanup follow the legacy guard.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 H borrowed SqlClient over the existing better-sqlite3 handle.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 H queue host. One graph, shared start, and compatibility attachment.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 H queue-host schemas and port contracts.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/DesktopSubscriptions.errors.ts",
       "package": "vidbee",
       "classification": "active",
@@ -3548,6 +3940,405 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadProjection.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 complete renderer projection and immutable-base ordered differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadProjection.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 complete renderer projection and immutable-base ordered differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadProjection.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Downloads.layer.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 Downloads application layer over frozen A contracts.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Downloads.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadsDeeplinkHost.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 deep-link broadcast host for WatchDeeplink alongside legacy IPC.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadsFacadeHost.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 facade host strict shell; legacy download-facade body preserved for oracle needles.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ExtensionCookies.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 C extension cookie bridge. HTTP envelopes stay in the legacy adapter.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ExtensionCookies.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Ffmpeg.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Files.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Files.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Gallery.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/History.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 derived history and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/History.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/HistorySql.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 derived history and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/IpcCoalescer.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 migration policy and coalescer implementation and differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/IpcCoalescer.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 migration policy and coalescer implementation and differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/IpcCoalescerTimers.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 connected coalescer timer ownership and immutable-base qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/JsonSyntax.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B injected syntax parser. The native parser stays in the legacy host.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/JsonSyntax.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B main-only syntax defect. The legacy compatibility unit keeps the characterized original carrier.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelCommand.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelFiles.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelHost.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelHttp.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelProcess.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelRelease.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalImport.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 serial local import and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalImport.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalMediaDialog.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 P pure local-media dialog filters and extension classification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalPoster.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalPoster.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MainFailure.errors.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MediaFiles.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MediaFilesFailure.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MetadataProcess.driver.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 metadata process driver using tryHost over MetadataProcessHost.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MetadataProcess.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 frozen metadata process Context contract.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MetadataProcessHost.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 metadata subprocess host over legacy MetadataProcess entry.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MigrationSource.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 native session source reader.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MigrationTask.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 schema-backed migration conversion and executed immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Player.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Player.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PosterProcess.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ProfileLease.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 C profile lease. It requires the shared SourceAdmission owner and does not allocate one.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ShareCapture.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 C capture driver contract. Electron stays outside this file.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ShareCapture.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ShareImage.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 C share image page breaks. The characterized splitter stays at share-image-split.ts.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SocialManifest.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 social manifest selection and executed base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SocialMediaSelection.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 social manifest selection and executed base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SourceFiles.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 native SourceFiles service binding.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SourceFiles.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SourceSelection.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 source selection and executed base differential.",
       "executable": true
     },
     {
@@ -3583,6 +4374,146 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription profile schema; strict model ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TaskQueueMigration.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 startup migration orchestration and executed immutable-base SQLite differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TaskQueueMigration.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 authorized contract amendment; strict node/test coverage and frozen contract census remain enforced.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Thumbnail.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Thumbnail.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailCache.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailCache.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailHttp.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TranscriptEnqueue.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 authorized contract amendment; strict node/test coverage and frozen contract census remain enforced.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrary.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 exact library publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrary.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryBackfill.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1-D2 strict library startup backfill.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryChains.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1-D2 strict video library per-download chains.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryGrouping.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 ordered library grouping and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryGrouping.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 ordered library grouping and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryPublication.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 exact library publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryPublication.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 exact library publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryResults.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 root-answer selection and legacy prompt publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryResults.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 root-answer selection and legacy prompt publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrarySynchronization.program.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 connected video synchronization and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/YtDlp.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
       "executable": true
     },
     {
@@ -4230,6 +5161,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/desktop-queue-attachment.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 H compatibility attachment over the strict queue view. Effect.run stays here only.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/download-facade.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -4405,10 +5343,171 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/lib/legacy/Binaries.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/BinaryHost.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Ffmpeg.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Gallery.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/HistoryManager.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected borrowed history owner and immutable-base timing differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/IpcCoalescer.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected coalescer timer ownership and immutable-base qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/JsonSyntaxHost.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 B native JSON parser boundary. Strict code receives the parser by injection.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Kernel.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelCommand.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelHost.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelRuntime.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelStateDiagnostic.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/LocalImport.entry.ts",
+      "package": "vidbee-desktop",
+      "classification": "pending-port",
+      "reason": "D2 compatibility composition over the strict local-import owner and its immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/SocialMediaFile.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 synchronous compatibility runtime over the strict social resolver.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/TaskQueueMigration.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1-D2 synchronous migration entry over the native startup owner.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/TaskQueueMigrationHost.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 legacy startup composition entry supplying native migration and reader.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryChains.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1-D2 Promise chain boundary over the shared strict admission registry.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryHost.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1-D2 warmed library live-save Promise boundary over strict programs.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/YtDlp.entry.ts",
+      "package": "vidbee",
+      "classification": "compatibility-owner",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/browser-cookie-files.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C Node filesystem factory for browser cookie files.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/desktop-subscriptions.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.2 compatibility owner binding; legacy partition until lane 3 rewires importers.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/extension-cookies-http.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C Node HTTP adapter for the extension cookie bridge.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/player-host.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F files and media port. Characterized facades stay on their historical modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/share-capture-window.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C legacy re-export of the characterized share capture host.",
       "executable": true
     },
     {
@@ -4708,8 +5807,8 @@
     {
       "file": "apps/desktop/src/main/lib/task-queue-migrate-policy.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 strict migration eligibility policy with executed base differential.",
       "executable": true
     },
     {
@@ -5028,6 +6127,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/main/utils/HomePath.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K strict companion. The original module path keeps the unported public facade.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/main/utils/auto-launch.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -5182,10 +6288,38 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/AgentTaskIndicatorPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/AiTroubleshoot.program.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/CookiesSetupDialog.tsx",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/CookiesSetupDialogPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadDialog.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download dialog strict companion.",
       "executable": true
     },
     {
@@ -5203,10 +6337,31 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadHistoryVirtualListPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadItem.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadParseError.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
       "executable": true
     },
     {
@@ -5217,10 +6372,31 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Row labels and contents keep legacy truthiness.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/DownloadRecordContextMenuItems.tsx",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadRecordMenu.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadRowOperations.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
       "executable": true
     },
     {
@@ -5231,10 +6407,24 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/DownloadTaskTree.tsx",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadTaskTreePresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
       "executable": true
     },
     {
@@ -5259,10 +6449,38 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistDownloadGroupPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistDownloadPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistExpanded.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Playlist expansion storage key and read-once decision.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/SingleVideoDownloadPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
       "executable": true
     },
     {
@@ -5291,6 +6509,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/format-presentation.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict format picker beside the needle file.",
       "executable": true
     },
     {
@@ -5347,6 +6572,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Exact phase-9.0 strict foundation graph; compiler, law and documentation gates run independently of the remaining desktop partition.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/playlist/PlaylistPreview.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
       "executable": true
     },
     {
@@ -5413,6 +6645,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/settings/CreditHistory.tsx",
       "package": "vidbee",
       "classification": "pending-port",
@@ -5431,6 +6670,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/ExtensionCookiesPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
       "executable": true
     },
     {
@@ -5525,6 +6771,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/transcript/AgentArtifact.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Agent artifact URLs and clock.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/transcript/AgentChatMessageView.tsx",
       "package": "vidbee",
       "classification": "pending-port",
@@ -5567,6 +6820,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/transcript/AgentResponseShareCard.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Agent response share-card routing.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/transcript/AgentResponseShareCard.tsx",
       "package": "vidbee",
       "classification": "pending-port",
@@ -5592,6 +6852,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/ShareCardChrome.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Share-card chrome helpers.",
       "executable": true
     },
     {
@@ -5805,6 +7072,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.tsx",
       "package": "vidbee",
       "classification": "pending-port",
@@ -5824,6 +7098,20 @@
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
       "executable": false
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/ui/RemoteImage.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/ui/ResponsePresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/components/ui/accordion.tsx",
@@ -6106,6 +7394,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/video/AdvancedOptionsPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/whats-new/WhatsNewDialog.tsx",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6131,6 +7426,27 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Exact phase-9.0 strict foundation graph; compiler, law and documentation gates run independently of the remaining desktop partition.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download hooks. History, thumbnail, poster, origin, and import programs.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/RendererTranscriptPlayback.program.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/renderer-download-clients.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download hooks. Legacy promise adapter over the document client.",
       "executable": true
     },
     {
@@ -6176,6 +7492,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-download-events.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict download-event algorithm beside the needle file.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6190,10 +7513,24 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-download-selection.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict selection algorithm beside the needle file.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-download-selection.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-extension-cookie-connection.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict extension-connection poll beside the needle file.",
       "executable": true
     },
     {
@@ -6253,6 +7590,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-transcript-playback-cues.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6285,6 +7629,97 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Legacy synchronous clock compatibility adapter; pure report formatting belongs to the strict foundation helper.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/CaptionShareCard.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Caption share-card model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/DownloadGuidance.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Error guidance keeps the first matching rule.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/DownloadList.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. List geometry, focus, and locate decisions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/LocalFiles.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Local file links, posters, and the media picker decision.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/MermaidExport.errors.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Mermaid export tagged errors.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/ShareCardFill.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Share-card fill colour sampling.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/ShareImageLayout.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Share-image layout measurement.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlayback.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaybackPosition.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaybackSource.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlayerFrame.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaylist.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaylistFly.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
       "executable": true
     },
     {
@@ -6701,6 +8136,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/pages/HomePresentation.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/pages/Settings.tsx",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6712,6 +8154,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/ShareCapture.program.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Share capture readiness program.",
       "executable": true
     },
     {
@@ -6799,6 +8248,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/runtime/Invocation.atoms.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B optional private invocation atom. The characterized invocation owner stays unchanged.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/runtime/PreferenceHost.errors.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6869,6 +8325,62 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/store/BrowserCookies.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict cookie prompt atoms over BrowserCookies RPC.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/DownloadLedger.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. One structural ledger and one live-patch ledger.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/Downloads.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Download completions wait for their cuts.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/History.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. History hydration stays detached from event watermarks.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/Metadata.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Metadata replies keep the stale-request guard.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/RendererBinding.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Bound metadata and cookie session cells for the strict projections.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/RendererDownloads.service.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. One service owns the ledger and the metadata and cookie sessions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/VideoRequestCoordinator.atoms.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. One stale-request counter for video info.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/store/agent-chat-launch.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6883,10 +8395,24 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/store/cookie-setup.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict cookie projection beside the byte-stable store.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/store/cookie-setup.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/download-ledger-bridge.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Legacy projection seam for the strict download ledger.",
       "executable": true
     },
     {
@@ -6918,6 +8444,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/store/transcript-map.atom.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/store/transcript-models.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -6928,21 +8461,21 @@
       "file": "apps/desktop/src/renderer/src/store/transcript-playback-cues.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playback.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playlist.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
       "executable": true
     },
     {
@@ -6971,6 +8504,20 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/video.bound.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Legacy fetch adapter for the bound metadata session.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/video.strict.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Strict video projection beside the byte-stable store.",
       "executable": true
     },
     {
@@ -7044,6 +8591,20 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/shared/BrowserCookies.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/shared/BuiltinSkill.model.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -7076,6 +8637,62 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription contract; strict schema and service ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.errors.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Files.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Files.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/History.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/History.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Player.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
       "executable": true
     },
     {
@@ -7128,10 +8745,24 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/shared/ShareCapture.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/shared/StrictObject.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.0 shared foundation port; strict scratch compilation proves source until the ratchet lane admits it.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Thumbnail.rpc.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
       "executable": true
     },
     {
@@ -7506,6 +9137,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/shared/types/ObservedDownloads.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/shared/types/auth.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -7558,7 +9196,7 @@
       "file": "apps/desktop/src/shared/utils/download-file.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 A promotes this shared download helper to strict ownership. Schema identity stays shared/utils/download-file.",
       "executable": true
     },
     {
@@ -7572,21 +9210,21 @@
       "file": "apps/desktop/src/shared/utils/native-playable.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 A promotes this shared playable helper to strict ownership.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/shared/utils/pending-download.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 A promotes this shared pending-download helper to strict ownership. Construction receives explicit time.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/shared/utils/video-info-metadata.ts",
       "package": "vidbee",
       "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "reason": "Phase 9.1 A promotes this shared metadata helper to strict ownership.",
       "executable": true
     },
     {
@@ -7608,6 +9246,27 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/HistoryOracle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 derived history and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/LocalImportOracle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 controlled asynchronous import I/O proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/VideoGroupingOracle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 immutable-base Promise observation boundary.",
       "executable": true
     },
     {
@@ -7639,6 +9298,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/bounded-output-buffer.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Lane K strict bounded-output parity test; pins UTF-16 cap units and first-content truncation behavior.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/cliproxy.test.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -7650,6 +9316,321 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/cookies-capture.node.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C differential against the frozen cookie and capture modules under fixture fakes.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/cookies-capture.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 C cookie, session and capture proofs, including IR-2 and IR-3.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/COVERAGE.md",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 characterization coverage inventory.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/README.md",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 immutable observations, provenance and coverage guidance.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/baseline-architecture.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/boundaries.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-ba.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-c.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-capture.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-cookie-turns.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-d.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-f.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-h.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-harness.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-k.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-p.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-profiles.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/continuation-r.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 characterization expectations and provenance.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1-admission.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1-errors.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1-mounts.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1-mutations.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix1.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix2-diagnostics.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX2 native diagnostics and independent audit regression characterization.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix2-mutations.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX2 native diagnostics and independent audit regression characterization.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix2-source-loader.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX2 native diagnostics and independent audit regression characterization.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/fix2.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX2 native diagnostics and independent audit regression characterization.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/lifetimes.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/mutations.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-additions.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-fix1.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 FIX1 audit regression characterization and admission proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-media.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-observe.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-rows.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-ui.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 immutable observations, provenance and coverage guidance.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Phase 9.1 characterization expectations and provenance.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/resources.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/run.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-characterization/views.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 immutable current-build characterization observer.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-load.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D1 facade static value closure and frozen provider load regression.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-pure.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 pure handler proofs and IR-2 token guards.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-snapshot.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D1 snapshot adapter proofs and IR-2 token guards.",
       "executable": true
     },
     {
@@ -7667,6 +9648,27 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/desktop-power-save-parity.test.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 P legacy parity lock for today's power-save trace and dialog values.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-power-save.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 P strict dialog and power-save proofs.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-queue-host.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 H queue-host differential, admission, and borrowed-client proofs.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/desktop-subscription-delivery.test.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -7678,6 +9680,41 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.2 subscription owner disposal proof; legacy node test outside the strict graph.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/download-renderer-state.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Differential and delivery-cut tests.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/downloads-contract-census.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 A downloads contract. Schema identity for the frozen census stays shared/Downloads.model.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/files-media-differential.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F differential between the strict layers and the characterized legacy modules.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/files-media-legacy.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F legacy parity for cancellation order, poster arguments and printable export HTML.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/files-media-native.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 F native file, thumbnail, player and export proofs.",
       "executable": true
     },
     {
@@ -7695,7 +9732,14 @@
       "executable": false
     },
     {
-      "file": "apps/desktop/test/gallery-source.test.ts",
+      "file": "apps/desktop/test/foundation-adoption.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 B foundation adoption proof for registration, cuts, syntax, and invocation teardown.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/gallery-source-d2.spec.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
@@ -11244,10 +13288,73 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/history-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 derived history and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/history-host-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected borrowed history owner and immutable-base timing differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/history-rpc-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 native History RPC adapter and connected ownership qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/history-sql-host-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 real borrowed history SQL compatibility differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/ipc-coalescer-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 migration policy and coalescer implementation and differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/ipc-coalescer-host-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected coalescer timer ownership and immutable-base qualification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/list-marquee-scroll.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/list-marquee-scroll.test.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/local-import-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 serial local import and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/local-import-host-d2.spec.ts",
+      "package": "vidbee-desktop",
+      "classification": "pending-port",
+      "reason": "D2 compatibility composition over the strict local-import owner and its immutable-base differential.",
       "executable": true
     },
     {
@@ -11262,6 +13369,104 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/migration-orchestration-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 startup migration orchestration and executed immutable-base SQLite differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/migration-policy-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 migration policy and coalescer implementation and differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/migration-task-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 schema-backed migration conversion and executed immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/projection-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 complete renderer projection and immutable-base ordered differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/queue-host-integration.spec.mjs",
+      "package": "@vidbee/desktop",
+      "classification": "active",
+      "reason": "Phase 9.1 inert queue host integration and differential verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-call-census.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1 renderer download state. Call-derived census of the strict download clients.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-capture-presentation.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R4 capture presentation. Differential tests against the pre-port sources.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-helpers.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R1b renderer download helpers. Differential tests against the pre-port sources.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-presentation.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 renderer download presentation strict companions.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-tsx-parity.harness.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 download TSX legacy bundle harness.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-tsx-parity.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R2 download TSX legacy parity specs.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 R3 transcript player strict companion or differential spec.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/server-integration-i2.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/server-rpc-i2.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 I2 inert server integration and behavioral verification.",
       "executable": true
     },
     {
@@ -11314,10 +13519,24 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/social-media-file-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 social manifest selection and executed base differential.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/social-session-keyring.node.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/source-file-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 source selection and executed base differential.",
       "executable": true
     },
     {
@@ -11339,6 +13558,13 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription renderer consumer proof.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionHost.test.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription host and compatibility differential.",
       "executable": true
     },
     {
@@ -11374,13 +13600,6 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription renderer history-cache proof.",
-      "executable": true
-    },
-    {
-      "file": "apps/desktop/test/subscriptions/SubscriptionHost.test.ts",
-      "package": "vidbee",
-      "classification": "active",
-      "reason": "Phase 9.2 subscription host and compatibility differential.",
       "executable": true
     },
     {
@@ -11440,7 +13659,7 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/test/upstream-history-sync.test.ts",
+      "file": "apps/desktop/test/upstream-history-sync-d2.spec.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
@@ -11454,10 +13673,38 @@
       "executable": true
     },
     {
-      "file": "apps/desktop/test/video-library-files.test.ts",
+      "file": "apps/desktop/test/video-library-chains-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1-D2 executed immutable-base chain differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/video-library-files-d2.spec.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/video-library-grouping-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 ordered library grouping and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/video-library-publication-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 D2 exact library publication and immutable-base differential.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/video-library-synchronization-d2.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 D2 connected video synchronization and immutable-base differential.",
       "executable": true
     },
     {
@@ -12504,6 +14751,13 @@
       "executable": false
     },
     {
+      "file": "docs/effect-port/reports/9.1-allocation.md",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable architecture/report metadata; inherited inventory omission or new shared correction evidence.",
+      "executable": false
+    },
+    {
       "file": "docs/effect-port/reports/9.2-allocation.md",
       "package": "vidbee-workspace",
       "classification": "data",
@@ -12760,6 +15014,13 @@
       "package": "@vidbee/browser-capture-legacy",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "packages/browser-capture-legacy/src/PlatformPrimitives.entry.ts",
+      "package": "@vidbee/browser-capture-legacy",
+      "classification": "compatibility-owner",
+      "reason": "Receiver-bound primitive-only capture qualification entry; allocates no runtime, Recorder or VirtualDisplay owner.",
       "executable": true
     },
     {
@@ -13484,6 +15745,13 @@
       "executable": true
     },
     {
+      "file": "packages/browser-capture-legacy/test/primitive-qualification.spec.ts",
+      "package": "@vidbee/browser-capture-legacy",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
+      "executable": true
+    },
+    {
       "file": "packages/browser-capture-legacy/test/review-errors.test.ts",
       "package": "@vidbee/browser-capture-legacy",
       "classification": "pending-port",
@@ -13971,6 +16239,13 @@
       "package": "@vidbee/browser-capture",
       "classification": "active",
       "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/browser-capture/test/native-qualification.test.ts",
+      "package": "@vidbee/browser-capture",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
       "executable": true
     },
     {
@@ -18741,6 +21016,20 @@
       "executable": false
     },
     {
+      "file": "packages/task-queue-legacy/src/QueueAttachment.layer.ts",
+      "package": "@vidbee/task-queue-legacy",
+      "classification": "compatibility-owner",
+      "reason": "Lane K queue attachment boundary; borrows acquired services and captured owner runners without allocating state.",
+      "executable": true
+    },
+    {
+      "file": "packages/task-queue-legacy/src/QueueAttachment.service.ts",
+      "package": "@vidbee/task-queue-legacy",
+      "classification": "compatibility-owner",
+      "reason": "Lane K queue attachment boundary; borrows acquired services and captured owner runners without allocating state.",
+      "executable": true
+    },
+    {
       "file": "packages/task-queue-legacy/src/api/index.ts",
       "package": "@vidbee/task-queue-legacy",
       "classification": "pending-port",
@@ -18923,6 +21212,13 @@
       "executable": true
     },
     {
+      "file": "packages/task-queue-legacy/test/QueueAttachment.entry.ts",
+      "package": "@vidbee/task-queue-legacy",
+      "classification": "active",
+      "reason": "Lane K test entrypoint owns one real strict queue runtime for the attachment oracle.",
+      "executable": true
+    },
+    {
       "file": "packages/task-queue-legacy/test/audit.test.ts",
       "package": "@vidbee/task-queue-legacy",
       "classification": "pending-port",
@@ -19004,6 +21300,13 @@
       "package": "@vidbee/task-queue-legacy",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "packages/task-queue-legacy/test/queue-attachment.spec.ts",
+      "package": "@vidbee/task-queue-legacy",
+      "classification": "active",
+      "reason": "Lane K queue attachment boundary; borrows acquired services and captured owner runners without allocating state.",
       "executable": true
     },
     {
@@ -19431,6 +21734,13 @@
       "package": "@vidbee/task-queue",
       "classification": "active",
       "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/task-queue/test/classifier-qualification.test.ts",
+      "package": "@vidbee/task-queue",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
       "executable": true
     },
     {
@@ -25664,6 +27974,13 @@
       "executable": true
     },
     {
+      "file": "scripts/desktop-foundation/KernelOracle.entry.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Pinned-Node independent frozen-source K parity and physical-resource qualification entry, dispatched by Effect/Vitest.",
+      "executable": true
+    },
+    {
       "file": "scripts/desktop-foundation/README.md",
       "package": "vidbee-workspace",
       "classification": "data",
@@ -26305,6 +28622,13 @@
       "package": "vidbee-workspace",
       "classification": "active",
       "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/kernel-binaries.test.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
       "executable": true
     },
     {

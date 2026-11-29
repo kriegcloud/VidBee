@@ -313,6 +313,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@effect/platform-node": "catalog:",
+        "@vidbee/identity": "workspace:^",
         "@vidbee/schema": "workspace:^",
         "@vidbee/task-queue": "workspace:^",
         "effect": "catalog:",
@@ -452,6 +453,7 @@
         "effect": "catalog:",
       },
       "devDependencies": {
+        "@effect/platform-node": "catalog:",
         "@effect/vitest": "catalog:",
         "@types/node": "catalog:",
         "typescript": "catalog:",
@@ -462,6 +464,7 @@
       "name": "@vidbee/task-queue-legacy",
       "version": "0.1.0",
       "dependencies": {
+        "@vidbee/identity": "workspace:^",
         "@vidbee/logger": "workspace:^",
         "@vidbee/task-queue": "workspace:^",
         "effect": "catalog:",

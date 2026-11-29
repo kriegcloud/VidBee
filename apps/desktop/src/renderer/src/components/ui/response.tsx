@@ -8,6 +8,7 @@ import { type ComponentProps, type MouseEvent, memo, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { defaultRemarkPlugins, type ExtraProps } from 'streamdown'
+import { mergeDesktopRemarkPlugins } from './ResponsePresentation.model'
 
 export type { ResponseProps } from '@vidbee/ui/components/agent-response'
 
@@ -76,7 +77,12 @@ export const Response = memo(function Response({
 }: ResponseProps) {
   const { resolvedTheme } = useTheme()
   const desktopRemarkPlugins = useMemo(
-    () => [...(remarkPlugins ?? Object.values(defaultRemarkPlugins)), remarkDesktopFileLinks],
+    () =>
+      mergeDesktopRemarkPlugins(
+        Object.values(defaultRemarkPlugins),
+        remarkPlugins,
+        remarkDesktopFileLinks
+      ),
     [remarkPlugins]
   )
   return (
@@ -84,7 +90,7 @@ export const Response = memo(function Response({
       {...props}
       components={{ a: MarkdownLink, img: MarkdownImg, ...components }}
       plugins={plugins}
-      remarkPlugins={desktopRemarkPlugins}
+      remarkPlugins={desktopRemarkPlugins as ResponseProps['remarkPlugins']}
       theme={resolvedTheme}
     />
   )

@@ -1,13 +1,12 @@
 import * as Effect from 'effect/Effect'
-import * as Layer from 'effect/Layer'
-import { JsonSyntax } from '../JsonSyntax.service.js'
 import { originalFailure } from '../OriginalFailure.errors.js'
+import { parseNativeJson } from './JsonSyntaxHost.entry.js'
 
 /** Named legacy compatibility unit: preserve the native parser exception itself. */
-export const NativeJsonSyntaxCompatibility: JsonSyntax['Service'] = {
-  parse: (source) =>
+export const NativeJsonSyntaxCompatibility = {
+  parse: (source: string) =>
     Effect.try({
-      try: (): unknown => JSON.parse(source),
+      try: (): unknown => parseNativeJson(source),
       catch: (original) =>
         originalFailure({
           original,
@@ -16,5 +15,3 @@ export const NativeJsonSyntaxCompatibility: JsonSyntax['Service'] = {
         })
     })
 }
-
-export const layer = Layer.succeed(JsonSyntax, NativeJsonSyntaxCompatibility)

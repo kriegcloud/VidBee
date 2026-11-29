@@ -1,67 +1,209 @@
-import { atom, useAtomValue, useSetAtom } from 'jotai'
-import { useEffect } from 'react'
-import { ipcServices } from '../lib/ipc'
-import { transcriptBodyKey } from '../lib/transcript-detail-merge'
-import { playbackClockAtom, playbackSessionAtom } from './transcript-playback'
-import type { TranscriptSegmentView, TranscriptSnapshotView } from './transcripts'
-import { transcriptMapAtom } from './transcripts'
+import { TranscriptSegmentView } from "@renderer/store/TranscriptPlaybackViews.model.js";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
+import * as A from "effect/Array";
+import { dual } from "effect/Function";
+import * as S from "effect/Schema";
+import { atom } from "jotai";
+import type { TranscriptPlaybackSnapshotView } from "@renderer/store/TranscriptPlaybackViews.model.js";
 
-const EMPTY_SEGMENTS: TranscriptSegmentView[] = []
+// In-process geometry/cue metadata intentionally permits every JavaScript number.
+// No runtime decoding is added: this declaration preserves the existing numeric contract.
+const PlaybackNumber = S.declare((value: unknown): value is number => typeof value === "number");
 
-/** In-flight cue read. One Jotai store keeps one token. */
-export interface PlaybackCueInflight {
-  downloadTaskId: string
-  identity: string
-  language: string | null
-  requestId: number
-  snapshotSourceKind: 'asr' | 'captions' | null
-  sourceKind: 'asr' | 'captions'
-  transcriptId: string
-  updatedAt: number
+const EMPTY_SEGMENTS: TranscriptSegmentView[] = [];
+
+/**
+ * Identity of the transcript body on screen for cue sync.
+ *
+ * **Example** (Composite key)
+ *
+ * ```ts
+ * import { playbackCueBodyKey } from "./transcript-playback-cues.js"
+ * playbackCueBodyKey({ record: { id: "t1", sourceKind: "asr" }, sourceKind: "asr" }) // => "t1\\0asr\\0\\0asr"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const playbackCueBodyKey = (
+  snapshot: Pick<TranscriptPlaybackSnapshotView, "record" | "sourceKind"> | null | undefined
+): string | null => {
+  const record = snapshot?.record;
+  if (record === undefined || record === null) {
+    return null;
+  }
+  return A.join([record.id, record.sourceKind ?? "", record.language ?? "", snapshot?.sourceKind ?? ""], "\0");
+};
+
+const CueSourceKind = LiteralKit(["asr", "captions"]);
+const CueSegment = S.Struct({
+  confidence: S.NullOr(PlaybackNumber),
+  endMs: PlaybackNumber,
+  id: S.String,
+  sortIndex: PlaybackNumber,
+  speakerId: S.NullOr(S.String),
+  startMs: PlaybackNumber,
+  text: S.String,
+  words: S.optionalKey(S.Unknown),
+});
+const CueInflight = S.Struct({
+  downloadTaskId: S.String,
+  identity: S.String,
+  language: S.NullOr(S.String),
+  requestId: PlaybackNumber,
+  snapshotSourceKind: S.NullOr(CueSourceKind),
+  sourceKind: CueSourceKind,
+  transcriptId: S.String,
+  updatedAt: PlaybackNumber,
+});
+const CuePayload = S.Struct({
+  language: S.NullOr(S.String),
+  segments: S.Array(CueSegment),
+  snapshotSourceKind: S.NullOr(CueSourceKind),
+  sourceKind: CueSourceKind,
+  transcriptId: S.String,
+  updatedAt: PlaybackNumber,
+});
+const CueState = S.Struct({
+  downloadTaskId: S.NullOr(S.String),
+  identity: S.NullOr(S.String),
+  inflight: S.NullOr(CueInflight),
+  loaded: S.Boolean,
+  requestId: PlaybackNumber,
+  segments: TranscriptSegmentView.pipe(S.Array, S.mutable),
+  updatedAt: PlaybackNumber,
+});
+const CueRequest = S.Struct({
+  downloadTaskId: S.NullOr(S.String),
+  identity: S.NullOr(S.String),
+  language: S.String.pipe(S.NullOr, S.optionalKey),
+  paused: S.optionalKey(S.Boolean),
+  snapshotSourceKind: CueSourceKind.pipe(S.NullOr, S.optionalKey),
+  sourceKind: CueSourceKind.pipe(S.NullOr, S.optionalKey),
+  transcriptId: S.String.pipe(S.NullOr, S.optionalKey),
+  updatedAt: PlaybackNumber,
+});
+
+const CuePlan = S.Struct({ fetch: S.Boolean, keep: S.Boolean, next: CueState });
+
+/**
+ * In-flight cue fetch token used to ignore stale responses.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type PlaybackCueInflight = typeof CueInflight.Type;
+
+/**
+ * Cue payload returned from the renderer cue sync path.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type PlaybackCuePayload = typeof CuePayload.Type;
+
+/**
+ * Strict store state for transcript playback cues.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type PlaybackCueState = typeof CueState.Type;
+
+/**
+ * Request describing the cue sync the host should perform.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type PlaybackCueRequest = typeof CueRequest.Type;
+
+/**
+ * Ports for phase-9.3 cue fetch. Reducers stay free of IPC.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface PlaybackCueSyncPorts {
+  readonly getPlaybackCues: (downloadTaskId: string) => Promise<PlaybackCuePayload | null>;
 }
 
-/** Cue payload returned by `getPlaybackCues`. Word timestamps are absent. */
-export interface PlaybackCuePayload {
-  language: string | null
-  segments: ReadonlyArray<{
-    confidence: number | null
-    endMs: number
-    id: string
-    sortIndex: number
-    speakerId: string | null
-    startMs: number
-    text: string
-    words?: unknown
-  }>
-  snapshotSourceKind: 'asr' | 'captions' | null
-  sourceKind: 'asr' | 'captions'
-  transcriptId: string
-  updatedAt: number
-}
+const isRegistrationSlot = (value: unknown): value is { current?: PlaybackCueSyncPorts } =>
+  typeof value === "object" && value !== null;
 
-/** Cues for the single playing download. Word timestamps are not stored. */
-export interface PlaybackCueState {
-  downloadTaskId: string | null
-  identity: string | null
-  inflight: PlaybackCueInflight | null
-  loaded: boolean
-  requestId: number
-  segments: TranscriptSegmentView[]
-  updatedAt: number
-}
+const registrationSlot = (): { current?: PlaybackCueSyncPorts } => {
+  const key = "__vidbeePlaybackCueSyncPorts";
+  const slot = Reflect.get(globalThis, key);
+  if (!isRegistrationSlot(slot)) {
+    const next: { current?: PlaybackCueSyncPorts } = {};
+    Reflect.set(globalThis, key, next);
+    return next;
+  }
+  return slot;
+};
 
-/** What the playback bar and host ask the cue cache to follow. */
-export interface PlaybackCueRequest {
-  downloadTaskId: string | null
-  identity: string | null
-  language?: string | null
-  paused?: boolean
-  snapshotSourceKind?: 'asr' | 'captions' | null
-  sourceKind?: 'asr' | 'captions' | null
-  transcriptId?: string | null
-  updatedAt: number
-}
+/**
+ * Register cue fetch ports. Production binds IPC wiring from a legacy composition shell.
+ *
+ * **Example** (Bind ports)
+ *
+ * ```ts
+ * import { bindPlaybackCueSyncPorts } from "./transcript-playback-cues.js"
+ * bindPlaybackCueSyncPorts({ fetch: async () => null })
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const bindPlaybackCueSyncPorts = (ports: PlaybackCueSyncPorts): void => {
+  registrationSlot().current = ports;
+};
 
+/**
+ * Drop registered cue ports for isolated tests.
+ *
+ * **Example** (Release)
+ *
+ * ```ts
+ * import { releasePlaybackCueSyncPorts } from "./transcript-playback-cues.js"
+ * releasePlaybackCueSyncPorts()
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const releasePlaybackCueSyncPorts = (): void => {
+  delete registrationSlot().current;
+};
+
+/**
+ * Bound cue ports when a composition shell has registered them.
+ *
+ * **Example** (Before bind)
+ *
+ * ```ts
+ * import { playbackCueSyncPorts } from "./transcript-playback-cues.js"
+ * playbackCueSyncPorts() // => undefined
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const playbackCueSyncPorts = (): PlaybackCueSyncPorts | undefined => registrationSlot().current;
+
+/**
+ * Empty cue state before any transcript session is active.
+ *
+ * **Example** (No segments)
+ *
+ * ```ts
+ * import { EMPTY_PLAYBACK_CUES } from "./transcript-playback-cues.js"
+ * EMPTY_PLAYBACK_CUES.segments.length // => 0
+ * ```
+ *
+ * @category constants
+ * @since 0.0.0
+ */
 export const EMPTY_PLAYBACK_CUES: PlaybackCueState = {
   downloadTaskId: null,
   identity: null,
@@ -69,48 +211,48 @@ export const EMPTY_PLAYBACK_CUES: PlaybackCueState = {
   loaded: false,
   requestId: 0,
   segments: EMPTY_SEGMENTS,
-  updatedAt: 0
-}
+  updatedAt: 0,
+};
 
-export const playbackCueStateAtom = atom<PlaybackCueState>(EMPTY_PLAYBACK_CUES)
+const isEmptyDownloadTaskId = (value: string | null): boolean => value === null || value.length === 0;
 
-/** Play/pause only. Clock ticks must not refetch cues. */
-const playbackCuePausedAtom = atom((get) => {
-  if (!get(playbackSessionAtom)?.downloadId) {
-    return false
-  }
-  return get(playbackClockAtom).playing !== true
-})
+const isEmptyIdentity = (value: string | null | undefined): boolean =>
+  value === null || value === undefined || value.length === 0;
 
 /**
  * Decide whether a cue sync should keep, clear, or refresh.
- * Pause keeps the current cues. Closing the session or changing identity clears them.
  *
- * @param previous Cue cache for this store.
- * @param request Session and list-record identity.
+ * **Example** (Pause keeps cues)
+ *
+ * ```ts
+ * import { planPlaybackCueSync, EMPTY_PLAYBACK_CUES } from "./transcript-playback-cues.js"
+ * planPlaybackCueSync({ ...EMPTY_PLAYBACK_CUES, downloadTaskId: "a", identity: "b" }, { downloadTaskId: "a", identity: "b", updatedAt: 1, paused: true }).keep // => true
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const planPlaybackCueSync = (
-  previous: PlaybackCueState,
-  request: PlaybackCueRequest
-): { fetch: boolean; keep: boolean; next: PlaybackCueState } => {
-  if (!request.downloadTaskId) {
-    if (!previous.downloadTaskId && previous.segments.length === 0) {
-      return { fetch: false, keep: true, next: previous }
+export const planPlaybackCueSync: {
+  (request: PlaybackCueRequest): (previous: PlaybackCueState) => typeof CuePlan.Type;
+  (previous: PlaybackCueState, request: PlaybackCueRequest): typeof CuePlan.Type;
+} = dual(2, (previous: PlaybackCueState, request: PlaybackCueRequest) => {
+  if (isEmptyDownloadTaskId(request.downloadTaskId)) {
+    if (isEmptyDownloadTaskId(previous.downloadTaskId) && previous.segments.length === 0) {
+      return { fetch: false, keep: true, next: previous };
     }
     return {
       fetch: false,
       keep: false,
-      next: { ...EMPTY_PLAYBACK_CUES, requestId: previous.requestId }
-    }
+      next: { ...EMPTY_PLAYBACK_CUES, requestId: previous.requestId },
+    };
   }
-  const sameSession =
-    previous.downloadTaskId === request.downloadTaskId && previous.identity === request.identity
-  if (request.paused && sameSession) {
-    return { fetch: false, keep: true, next: previous }
+  const sameSession = previous.downloadTaskId === request.downloadTaskId && previous.identity === request.identity;
+  if (request.paused === true && sameSession) {
+    return { fetch: false, keep: true, next: previous };
   }
-  if (!request.identity) {
-    if (sameSession && previous.segments.length === 0 && !previous.inflight) {
-      return { fetch: false, keep: true, next: previous }
+  if (isEmptyIdentity(request.identity)) {
+    if (sameSession && previous.segments.length === 0 && previous.inflight === null) {
+      return { fetch: false, keep: true, next: previous };
     }
     return {
       fetch: false,
@@ -118,21 +260,22 @@ export const planPlaybackCueSync = (
       next: {
         ...EMPTY_PLAYBACK_CUES,
         downloadTaskId: request.downloadTaskId,
-        requestId: previous.requestId
-      }
-    }
+        requestId: previous.requestId,
+      },
+    };
   }
-  const sameKey = sameSession && previous.updatedAt === request.updatedAt
-  if (sameKey && previous.loaded) {
-    return { fetch: false, keep: true, next: previous }
+  const sameKey = sameSession && previous.updatedAt === request.updatedAt;
+  if (sameKey && previous.loaded === true) {
+    return { fetch: false, keep: true, next: previous };
   }
+  const inflight = previous.inflight;
   if (
-    previous.inflight &&
-    previous.inflight.downloadTaskId === request.downloadTaskId &&
-    previous.inflight.identity === request.identity &&
-    previous.inflight.updatedAt === request.updatedAt
+    inflight !== null &&
+    inflight.downloadTaskId === request.downloadTaskId &&
+    inflight.identity === request.identity &&
+    inflight.updatedAt === request.updatedAt
   ) {
-    return { fetch: false, keep: true, next: previous }
+    return { fetch: false, keep: true, next: previous };
   }
   return {
     fetch: true,
@@ -144,25 +287,30 @@ export const planPlaybackCueSync = (
       inflight: null,
       loaded: false,
       segments: sameSession ? previous.segments : EMPTY_SEGMENTS,
-      updatedAt: request.updatedAt
-    }
-  }
-}
+      updatedAt: request.updatedAt,
+    },
+  };
+});
 
 /**
  * Accept a cue response only when every field of the request token still matches.
  *
- * @param token Request captured before the RPC.
- * @param currentRequestId Token now stored for this Jotai store.
- * @param snapshot RPC payload, or null when that download has no cues.
+ * **Example** (Reject stale request id)
+ *
+ * ```ts
+ * import { playbackCueResponseMatches, EMPTY_PLAYBACK_CUES } from "./transcript-playback-cues.js"
+ * playbackCueResponseMatches({ downloadTaskId: "a", identity: "b", language: null, requestId: 1, snapshotSourceKind: null, sourceKind: "asr", transcriptId: "t", updatedAt: 1 }, 2, null) // => false
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const playbackCueResponseMatches = (
-  token: PlaybackCueInflight,
-  currentRequestId: number,
-  snapshot: PlaybackCuePayload | null
-): boolean => {
-  if (!(snapshot && currentRequestId === token.requestId)) {
-    return false
+export const playbackCueResponseMatches: {
+  (currentRequestId: number, snapshot: PlaybackCuePayload | null): (token: PlaybackCueInflight) => boolean;
+  (token: PlaybackCueInflight, currentRequestId: number, snapshot: PlaybackCuePayload | null): boolean;
+} = dual(3, (token: PlaybackCueInflight, currentRequestId: number, snapshot: PlaybackCuePayload | null): boolean => {
+  if (snapshot === null || currentRequestId !== token.requestId) {
+    return false;
   }
   return (
     snapshot.transcriptId === token.transcriptId &&
@@ -170,220 +318,286 @@ export const playbackCueResponseMatches = (
     (snapshot.language ?? null) === token.language &&
     (snapshot.snapshotSourceKind ?? null) === token.snapshotSourceKind &&
     snapshot.updatedAt === token.updatedAt
-  )
-}
+  );
+});
 
 /**
  * Copy cue rows and drop word timestamps.
  *
- * @param cues Playback cues. `words` is ignored when a caller passes a detail segment.
+ * **Example** (Strip words)
+ *
+ * ```ts
+ * import { toCueSegments } from "./transcript-playback-cues.js"
+ * toCueSegments([{ id: "1", startMs: 0, endMs: 1, text: "hi", sortIndex: 0, confidence: null, speakerId: null }]).length // => 1
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const toCueSegments = (cues: PlaybackCuePayload['segments']): TranscriptSegmentView[] =>
-  cues.map((cue) => ({
+export const toCueSegments = (cues: PlaybackCuePayload["segments"]): TranscriptSegmentView[] =>
+  A.map(cues, (cue) => ({
     confidence: cue.confidence,
     endMs: cue.endMs,
     id: cue.id,
     sortIndex: cue.sortIndex,
     speakerId: cue.speakerId,
     startMs: cue.startMs,
-    text: cue.text
-  }))
+    text: cue.text,
+  }));
 
 /**
  * Cues from a detail body that is already showing the current revision.
- * A stale body and word timestamps are not copied.
  *
- * @param snapshot Open transcript page snapshot.
+ * **Example** (Stale body returns null)
+ *
+ * ```ts
+ * import { cuesFromDetailSnapshot } from "./transcript-playback-cues.js"
+ * cuesFromDetailSnapshot({ bodyStale: true, record: { segmentsLoaded: true, segments: [] } }) // => null
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
 export const cuesFromDetailSnapshot = (
-  snapshot: TranscriptSnapshotView | null | undefined
+  snapshot: TranscriptPlaybackSnapshotView | null | undefined
 ): TranscriptSegmentView[] | null => {
-  const record = snapshot?.record
-  if (!record || snapshot.bodyStale === true || record.segmentsLoaded !== true) {
-    return null
+  if (snapshot === null || snapshot === undefined) {
+    return null;
   }
-  if (!Array.isArray(record.segments)) {
-    return null
+  const record = snapshot.record;
+  if (record === undefined || record === null || snapshot.bodyStale === true || record.segmentsLoaded !== true) {
+    return null;
   }
-  return toCueSegments(record.segments)
-}
+  if (!A.isArray(record.segments)) {
+    return null;
+  }
+  return toCueSegments(record.segments);
+};
 
-/**
- * Build the inflight token for a fetch. Incomplete list identity does not start a read.
- *
- * @param request Playback request.
- * @param requestId Next token for this store.
- */
-const cueInflight = (
-  request: PlaybackCueRequest,
-  requestId: number
-): PlaybackCueInflight | null => {
-  if (!(request.downloadTaskId && request.identity && request.transcriptId && request.sourceKind)) {
-    return null
+const hasCueInflightRequest = (
+  request: PlaybackCueRequest
+): request is PlaybackCueRequest & {
+  readonly downloadTaskId: string;
+  readonly identity: string;
+  readonly sourceKind: "asr" | "captions";
+  readonly transcriptId: string;
+} =>
+  !isEmptyDownloadTaskId(request.downloadTaskId) &&
+  !isEmptyIdentity(request.identity) &&
+  !isEmptyIdentity(request.transcriptId) &&
+  request.sourceKind !== null &&
+  request.sourceKind !== undefined;
+
+const buildCueInflight = (request: PlaybackCueRequest, requestId: number): PlaybackCueInflight | null => {
+  if (!hasCueInflightRequest(request)) {
+    return null;
   }
+  const { downloadTaskId, identity, transcriptId, sourceKind } = request;
   return {
-    downloadTaskId: request.downloadTaskId,
-    identity: request.identity,
+    downloadTaskId,
+    identity,
     language: request.language ?? null,
     requestId,
     snapshotSourceKind: request.snapshotSourceKind ?? null,
-    sourceKind: request.sourceKind,
-    transcriptId: request.transcriptId,
-    updatedAt: request.updatedAt
-  }
-}
+    sourceKind,
+    transcriptId,
+    updatedAt: request.updatedAt,
+  };
+};
 
-/**
- * Drop one inflight token. A newer read is left in place.
- *
- * @param current Cue cache after the RPC settled.
- * @param requestId Token owned by the read that just finished.
- */
-const withoutPlaybackInflight = (
-  current: PlaybackCueState,
-  requestId: number
-): PlaybackCueState | null => {
+const withoutPlaybackInflight = (current: PlaybackCueState, requestId: number): PlaybackCueState | null => {
   if (current.inflight?.requestId !== requestId) {
-    return null
+    return null;
   }
-  return { ...current, inflight: null }
-}
+  return { ...current, inflight: null };
+};
+
+const runPlaybackCueSyncImpl = (
+  ports: PlaybackCueSyncPorts,
+  previous: PlaybackCueState,
+  request: PlaybackCueRequest,
+  read: () => PlaybackCueState,
+  write: (next: PlaybackCueState) => void
+): Promise<void> => {
+  const plan = planPlaybackCueSync(previous, request);
+  if (plan.keep) {
+    return Promise.resolve();
+  }
+  const requestId = previous.requestId + 1;
+  const inflight = plan.fetch ? buildCueInflight(request, requestId) : null;
+  write({ ...plan.next, inflight, requestId });
+  if (inflight === null) {
+    return Promise.resolve();
+  }
+  const recover = (): void => {
+    const cleared = withoutPlaybackInflight(read(), requestId);
+    if (cleared !== null) {
+      write(cleared);
+    }
+  };
+  // Assimilate like await and use its intrinsic reaction, bypassing an own then method.
+  try {
+    return (Promise.prototype.then<void, void>).call(
+      Promise.resolve(ports.getPlaybackCues(inflight.downloadTaskId)),
+      (snapshot: PlaybackCuePayload | null) => {
+        try {
+          const current = read();
+          if (!playbackCueResponseMatches(inflight, current.requestId, snapshot)) {
+            const cleared = withoutPlaybackInflight(current, requestId);
+            if (cleared !== null) {
+              write(cleared);
+            }
+            return;
+          }
+          if (snapshot === null) {
+            return;
+          }
+          write({
+            ...current,
+            inflight: null,
+            loaded: true,
+            segments: toCueSegments(snapshot.segments),
+          });
+        } catch {
+          recover();
+        }
+      },
+      recover
+    );
+  } catch {
+    recover();
+    return Promise.resolve();
+  }
+};
 
 /**
- * Load cues for the playing download.
- * The response must match transcript id, source, language, and `updatedAt`.
- * A rejected RPC clears only this inflight token.
+ * Run fetch and revision orchestration for one cue sync request.
  *
- * @param get Cue atom reader for this Jotai store.
- * @param set Store setter.
- * @param request Session identity. `paused` does not clear cues.
+ * **Example** (Injected fetch)
+ *
+ * ```ts
+ * import { runPlaybackCueSync, EMPTY_PLAYBACK_CUES } from "./transcript-playback-cues.js"
+ * const ports = { getPlaybackCues: async () => null }
+ * // runPlaybackCueSync(ports, EMPTY_PLAYBACK_CUES, { downloadTaskId: null, identity: null, updatedAt: 0 }, () => EMPTY_PLAYBACK_CUES, (s) => { s })
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const syncPlaybackCuesAtom = atom(
-  null,
-  async (get, set, request: PlaybackCueRequest): Promise<void> => {
-    const previous = get(playbackCueStateAtom)
-    const plan = planPlaybackCueSync(previous, request)
-    if (plan.keep) {
-      return
-    }
-    const requestId = previous.requestId + 1
-    const inflight = plan.fetch ? cueInflight(request, requestId) : null
-    set(playbackCueStateAtom, { ...plan.next, inflight, requestId })
-    if (!inflight) {
-      return
-    }
-    try {
-      const snapshot = await ipcServices.transcript.getPlaybackCues(inflight.downloadTaskId)
-      const current = get(playbackCueStateAtom)
-      if (!(snapshot && playbackCueResponseMatches(inflight, current.requestId, snapshot))) {
-        const cleared = withoutPlaybackInflight(current, requestId)
-        if (cleared) {
-          set(playbackCueStateAtom, cleared)
-        }
-        return
-      }
-      set(playbackCueStateAtom, {
-        ...current,
-        inflight: null,
-        loaded: true,
-        segments: toCueSegments(snapshot.segments)
-      })
-    } catch {
-      const cleared = withoutPlaybackInflight(get(playbackCueStateAtom), requestId)
-      if (cleared) {
-        set(playbackCueStateAtom, cleared)
-      }
-    }
+export const runPlaybackCueSync: {
+  (
+    previous: PlaybackCueState,
+    request: PlaybackCueRequest,
+    read: () => PlaybackCueState,
+    write: (next: PlaybackCueState) => void
+  ): (ports: PlaybackCueSyncPorts) => Promise<void>;
+  (
+    ports: PlaybackCueSyncPorts,
+    previous: PlaybackCueState,
+    request: PlaybackCueRequest,
+    read: () => PlaybackCueState,
+    write: (next: PlaybackCueState) => void
+  ): Promise<void>;
+} = dual(
+  5,
+  (
+    ports: PlaybackCueSyncPorts,
+    previous: PlaybackCueState,
+    request: PlaybackCueRequest,
+    read: () => PlaybackCueState,
+    write: (next: PlaybackCueState) => void
+  ) => runPlaybackCueSyncImpl(ports, previous, request, read, write)
+);
+
+/**
+ * Cues for the single playing download. Word timestamps are not stored.
+ *
+ * **Example** (Cue cache)
+ *
+ * ```ts
+ * import { playbackCueStateAtom } from "./transcript-playback-cues.js"
+ * // jotai get(playbackCueStateAtom)
+ * ```
+ *
+ * @category state
+ * @since 0.0.0
+ */
+export const playbackCueStateAtom = atom<PlaybackCueState>(EMPTY_PLAYBACK_CUES);
+
+/**
+ * Load cues for the playing download through injected fetch ports.
+ *
+ * **Example** (Sync atom)
+ *
+ * ```ts
+ * import { syncPlaybackCuesAtom } from "./transcript-playback-cues.js"
+ * // jotai set(syncPlaybackCuesAtom, { downloadTaskId: "a", identity: "b", updatedAt: 1 })
+ * ```
+ *
+ * @category state
+ * @since 0.0.0
+ */
+export const syncPlaybackCuesAtom = atom(null, (get, set, request: PlaybackCueRequest) => {
+  const ports = playbackCueSyncPorts();
+  if (ports === undefined) {
+    return;
   }
-)
+  const previous = get(playbackCueStateAtom);
+  return runPlaybackCueSync(
+    ports,
+    previous,
+    request,
+    () => get(playbackCueStateAtom),
+    (next) => {
+      set(playbackCueStateAtom, next);
+    }
+  );
+});
 
 /**
  * Seed the playing item from a non-stale detail body. Word timestamps are dropped.
- * A different download's cache is left alone.
  *
- * @param get Cue atom reader.
- * @param set Store setter.
- * @param snapshot Detail snapshot for the open page.
+ * **Example** (Seed from detail)
+ *
+ * ```ts
+ * import { seedPlaybackCuesAtom } from "./transcript-playback-cues.js"
+ * // jotai set(seedPlaybackCuesAtom, snapshot)
+ * ```
+ *
+ * @category state
+ * @since 0.0.0
  */
-export const seedPlaybackCuesAtom = atom(
-  null,
-  (get, set, snapshot: TranscriptSnapshotView): void => {
-    const segments = cuesFromDetailSnapshot(snapshot)
-    const identity = transcriptBodyKey(snapshot)
-    const record = snapshot.record
-    if (!(segments && identity && record)) {
-      return
-    }
-    const previous = get(playbackCueStateAtom)
-    if (previous.downloadTaskId && previous.downloadTaskId !== snapshot.downloadTaskId) {
-      return
-    }
-    const updatedAt = record.updatedAt ?? 0
-    if (
-      previous.loaded &&
-      previous.downloadTaskId === snapshot.downloadTaskId &&
-      previous.identity === identity &&
-      previous.updatedAt === updatedAt
-    ) {
-      return
-    }
-    set(playbackCueStateAtom, {
-      downloadTaskId: snapshot.downloadTaskId,
-      identity,
-      inflight: null,
-      loaded: true,
-      requestId: previous.requestId + 1,
-      segments,
-      updatedAt
-    })
+export const seedPlaybackCuesAtom = atom(null, (get, set, snapshot: TranscriptPlaybackSnapshotView): void => {
+  const segments = cuesFromDetailSnapshot(snapshot);
+  const identity = playbackCueBodyKey(snapshot);
+  const record = snapshot.record;
+  if (segments === null || identity === null || identity.length === 0 || record === undefined || record === null) {
+    return;
   }
-)
-
-/**
- * Shared cues for the playing item. The host and the bar share this store entry.
- * Pause keeps cues. Stopping or switching the item clears them.
- */
-export const useTranscriptPlaybackCues = (): TranscriptSegmentView[] => {
-  const session = useAtomValue(playbackSessionAtom)
-  const paused = useAtomValue(playbackCuePausedAtom)
-  const transcriptMap = useAtomValue(transcriptMapAtom)
-  const cues = useAtomValue(playbackCueStateAtom)
-  const sync = useSetAtom(syncPlaybackCuesAtom)
-  const downloadId = session?.downloadId ?? null
-  const snapshot = downloadId ? transcriptMap[downloadId] : undefined
-  const record = snapshot?.record
-  const identity = transcriptBodyKey(snapshot)
-  const updatedAt = record?.updatedAt ?? 0
-  const transcriptId = record?.id ?? null
-  const sourceKind = record?.sourceKind ?? null
-  const language = record?.language ?? null
-  const snapshotSourceKind = snapshot?.sourceKind ?? null
-
-  useEffect(() => {
-    void sync({
-      downloadTaskId: downloadId,
-      identity,
-      language,
-      paused,
-      snapshotSourceKind,
-      sourceKind,
-      transcriptId,
-      updatedAt
-    })
-  }, [
-    downloadId,
+  const previous = get(playbackCueStateAtom);
+  if (
+    previous.downloadTaskId !== null &&
+    previous.downloadTaskId.length > 0 &&
+    previous.downloadTaskId !== snapshot.downloadTaskId
+  ) {
+    return;
+  }
+  const updatedAt = record.updatedAt ?? 0;
+  if (
+    previous.loaded &&
+    previous.downloadTaskId === snapshot.downloadTaskId &&
+    previous.identity === identity &&
+    previous.updatedAt === updatedAt
+  ) {
+    return;
+  }
+  set(playbackCueStateAtom, {
+    downloadTaskId: snapshot.downloadTaskId,
     identity,
-    language,
-    paused,
-    snapshotSourceKind,
-    sourceKind,
-    sync,
-    transcriptId,
-    updatedAt
-  ])
-
-  if (!downloadId || cues.downloadTaskId !== downloadId || cues.identity !== identity) {
-    return EMPTY_SEGMENTS
-  }
-  return cues.segments
-}
+    inflight: null,
+    loaded: true,
+    requestId: previous.requestId + 1,
+    segments,
+    updatedAt,
+  });
+});

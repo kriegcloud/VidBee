@@ -1,3 +1,5 @@
+import { ipcCoalescerFactory } from './legacy/IpcCoalescerActivationRegistry'
+
 /** Minimum gap between renderer log IPC flushes. */
 export const LOG_IPC_INTERVAL_MS = 200
 
@@ -39,6 +41,9 @@ export function createKeyedCoalescer<T>(options: {
   merge: (pending: T | undefined, next: T) => T
   emit: (key: string, value: T) => void
 }): KeyedCoalescer<T> {
+  if (ipcCoalescerFactory !== undefined) {
+    return ipcCoalescerFactory(options)
+  }
   const pending = new Map<string, T>()
   const timers = new Map<string, ReturnType<typeof setTimeout>>()
 

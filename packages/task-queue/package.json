@@ -38,6 +38,7 @@
     "./TaskEvents.layer": "./src/TaskEvents.layer.ts",
     "./TaskPersistence.layer": "./src/TaskPersistence.layer.ts",
     "./SourceAdmission.service": "./src/SourceAdmission.service.ts",
+    "./RegistryInspection.service": "./src/RegistryInspection.service.ts",
     "./SourceAdmission.layer": "./src/SourceAdmission.layer.ts",
     "./persist/Rows.model": "./src/persist/Rows.model.ts",
     "./process/Watchdog.service": "./src/process/Watchdog.service.ts",
@@ -72,6 +73,7 @@
   "devDependencies": {
     "@types/node": "catalog:",
     "typescript": "catalog:",
+    "@effect/platform-node": "catalog:",
     "@effect/vitest": "catalog:",
     "vitest": "catalog:"
   }

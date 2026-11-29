@@ -57,6 +57,8 @@ export class InstagramProfileInspector {
   private readonly runtime: ReturnType<typeof runtimeFor>
   private readonly pending = new Map<string, Promise<InstagramProfileInspection>>()
   constructor(options: InstagramProfileInspectorOptions) { this.runtime = runtimeFor(options) }
+  /** Borrow the existing inspector service without allocating another profile owner. */
+  nativeService(): NativeInspector['Service'] { return runLegacySync(this.runtime, NativeInspector, argumentError) }
   get(id: string): InspectionCacheEntry | null { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.get(id)), argumentError) }
   list(): InstagramInspectionListEntry[] { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.list), argumentError) }
   stop(): Promise<void> { return runLegacyPromise(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.stop), argumentError) }

@@ -1,30 +1,95 @@
 import {
   resolveAutoVideoDownloadPath as resolveSharedVideoDownloadPath,
-  sanitizeFolderName as sanitizeSharedFolderName
-} from '@vidbee/downloader-core/output-path'
-import type { AppSettings, DownloadOptions } from '../../shared/types'
+  sanitizeFolderName as sanitizeSharedFolderName,
+} from "@vidbee/downloader-core/output-path";
+import { dual } from "effect/Function";
+import * as P from "effect/Predicate";
+import * as Str from "effect/String";
+import type { AppSettings } from "../../shared/types";
 
-export const sanitizeFolderName = sanitizeSharedFolderName
-export const resolveAutoVideoDownloadPath = resolveSharedVideoDownloadPath
+type DownloadOptions = typeof import("../../shared/types/Desktop.model.js").DownloadOptions.Encoded;
 
 /**
- * Attach the automatic channel folder when the caller did not pick a custom
- * directory. Playlist, subscription, and user-selected folders keep the path
- * they already set.
+ * Strip unsafe path characters from a folder label before it is joined under the download root.
+ *
+ * **Example** (Sanitize a channel folder)
+ *
+ * ```ts
+ * import { sanitizeFolderName } from "./path-resolver.js";
+ * sanitizeFolderName("My Channel");
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const applyAutoVideoDownloadPath = (
-  options: DownloadOptions,
-  settings: Pick<AppSettings, 'downloadPath' | 'downloadWithoutChannelSubfolders'>
-): DownloadOptions => {
-  if (options.customDownloadPath?.trim()) {
-    return options
+export const sanitizeFolderName = sanitizeSharedFolderName;
+
+/**
+ * Build the automatic per-uploader download folder under the configured root.
+ *
+ * **Example** (Resolve with uploader metadata)
+ *
+ * ```ts
+ * import { resolveAutoVideoDownloadPath } from "./path-resolver.js";
+ * resolveAutoVideoDownloadPath("/dl", { uploader: "chan" }, false);
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const resolveAutoVideoDownloadPath = resolveSharedVideoDownloadPath;
+
+const customPathSelected = (options: Pick<DownloadOptions, "customDownloadPath">): boolean => {
+  const customDownloadPath = options.customDownloadPath;
+  const legacyProbe = customDownloadPath == null ? undefined : Str.trim(customDownloadPath);
+  return customDownloadPath !== undefined && P.isTruthy(legacyProbe);
+};
+
+const applyBody = <T extends DownloadOptions>(
+  options: T,
+  settings: Pick<AppSettings, "downloadPath" | "downloadWithoutChannelSubfolders">
+): T => {
+  if (customPathSelected(options)) {
+    return options;
   }
   return {
     ...options,
     customDownloadPath: resolveAutoVideoDownloadPath(
       settings.downloadPath,
-      { title: options.title, uploader: options.uploader },
+      {
+        title: options.title,
+        uploader: options.uploader,
+      },
       settings.downloadWithoutChannelSubfolders
-    )
-  }
-}
+    ),
+  };
+};
+
+/**
+ * Attach the automatic channel folder when the caller did not pick a custom
+ * directory. Playlist, subscription, and user-selected folders keep the path
+ * they already set.
+ *
+ * **Example** (Keep a custom path)
+ *
+ * ```ts
+ * import { applyAutoVideoDownloadPath } from "./path-resolver.js";
+ * const kept = applyAutoVideoDownloadPath(
+ *   { url: "u", type: "video", format: "best", customDownloadPath: "/tmp" },
+ *   { downloadPath: "/dl", downloadWithoutChannelSubfolders: false }
+ * );
+ * kept.customDownloadPath === "/tmp";
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const applyAutoVideoDownloadPath: {
+  <T extends DownloadOptions>(
+    options: T,
+    settings: Pick<AppSettings, "downloadPath" | "downloadWithoutChannelSubfolders">
+  ): T;
+  (
+    settings: Pick<AppSettings, "downloadPath" | "downloadWithoutChannelSubfolders">
+  ): <T extends DownloadOptions>(options: T) => T;
+} = dual(2, applyBody);

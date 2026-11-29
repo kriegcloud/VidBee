@@ -1,12 +1,21 @@
 import { randomUUID } from 'node:crypto'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
+import * as Layer from 'effect/Layer'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Scheduler from 'effect/Scheduler'
 import { ipcMain } from 'electron'
 import { APP_PROTOCOL_SCHEME } from '../../shared/constants'
 import { runFoundationServer } from '../FoundationServer.entry'
 import { makeElectronWire } from '../ipc/ElectronRpcServer.driver'
+import { capabilitySuppliers } from '../ipc/legacy/CapabilitySuppliers.entry'
+import { allowsCaptureProcedure } from '../ipc/RegistrationPolicy.model'
+import { layer as downloadsLayer } from '../lib/Downloads.layer'
 import { registerFoundationDisposal } from '../lib/foundation-disposal'
+import { createKeyedCoalescer } from '../lib/ipc-coalescer'
+import { metadataLayer } from '../lib/legacy/DesktopMetadataHost.entry'
+import { deeplinkHostLayer } from '../lib/legacy/DownloadsDeeplink.entry'
+import { facadeHostLayer } from '../lib/legacy/DownloadsFacade.entry'
 import { ApplicationOperations } from '../runtime/ApplicationOperations.service'
 import {
   closeLegacyNativeAdmission,
@@ -18,7 +27,24 @@ import {
 } from './foundation-runtime'
 import { foundationWindowRole } from './foundation-windows'
 
-let server: ReturnType<typeof foundationRuntime.runFork> | undefined
+const downloadsHosts = downloadsLayer.pipe(
+  Layer.provide(facadeHostLayer),
+  Layer.provide(metadataLayer),
+  Layer.provide(deeplinkHostLayer)
+)
+const makeTransportRuntime = () => {
+  const sharedContext = foundationRuntime.runSync(foundationRuntime.contextEffect)
+  return ManagedRuntime.make(
+    Layer.mergeAll(
+      Layer.succeedContext(sharedContext),
+      facadeHostLayer,
+      deeplinkHostLayer,
+      downloadsHosts
+    )
+  )
+}
+let foundationTransportRuntime: ReturnType<typeof makeTransportRuntime> | undefined
+let server: ReturnType<ReturnType<typeof makeTransportRuntime>['runFork']> | undefined
 let stopping: Promise<void> | undefined
 export const startFoundationTransport = (): void => {
   if (server) {
@@ -32,17 +58,16 @@ export const startFoundationTransport = (): void => {
         ? { developmentRendererUrl: process.env.PORTLESS_URL || process.env.ELECTRON_RENDERER_URL }
         : {}),
       registeredRole: foundationWindowRole,
-      allowsProcedure: (role, tag) =>
-        role === 'visible' ||
-        tag === 'App.GetPlatform' ||
-        tag === 'App.GetVersion' ||
-        tag === 'Settings.WatchChanged' ||
-        tag === 'Settings.Get' ||
-        tag === 'Settings.GetAll'
+      allowsProcedure: allowsCaptureProcedure
     }
   })
   let ready = false
-  const running = foundationRuntime.runFork(
+  try {
+    foundationTransportRuntime ??= makeTransportRuntime()
+  } catch {
+    throw new Error('Foundation transport failed to initialize')
+  }
+  const running = foundationTransportRuntime.runFork(
     runFoundationServer({
       wire,
       admission: foundationAdmission,
@@ -51,6 +76,9 @@ export const startFoundationTransport = (): void => {
         settingsNative: nativeSettingsEffects,
         epoch: randomUUID()
       },
+      mountDownloads: true,
+      capabilities: capabilitySuppliers,
+      coalesce: createKeyedCoalescer,
       ready: () => {
         ready = true
       }

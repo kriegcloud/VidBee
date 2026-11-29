@@ -1,8 +1,10 @@
 import { parkPlaybackPlayer } from '@renderer/lib/transcript-playback'
 import { cn } from '@renderer/lib/utils'
-import { type PlaybackSlotId, setPlaybackSlotAtom } from '@renderer/store/transcript-playback'
+import type { PlaybackSlotId } from '@renderer/store/transcript-playback'
+import { setPlaybackSlotAtom } from '@renderer/store/transcript-playback'
 import { useSetAtom } from 'jotai'
-import { type ReactNode, useLayoutEffect, useRef } from 'react'
+import type { ReactNode } from 'react'
+import { useLayoutEffect, useRef } from 'react'
 
 interface TranscriptPlaybackSlotProps {
   className?: string
@@ -11,6 +13,15 @@ interface TranscriptPlaybackSlotProps {
 
 /**
  * Register a live mount point for the shared transcript player node.
+ *
+ * **Example** (Page slot)
+ * ```ts
+ * import { TranscriptPlaybackSlot } from "@renderer/components/transcript/TranscriptPlaybackSlot.js";
+ * // <TranscriptPlaybackSlot slot="page" />
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptPlaybackSlot({
   className,

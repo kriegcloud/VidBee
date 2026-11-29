@@ -1,0 +1,3792 @@
+{
+  "frozenOrderCommit": "9d53b79b",
+  "order": {
+    "Downloads": [
+      "Downloads.WatchDeeplink",
+      "Downloads.FanslyProfileCommand",
+      "Downloads.ListFanslyProfiles",
+      "Downloads.DownloadFanslyProfile",
+      "Downloads.OnlyFansProfileCommand",
+      "Downloads.ListOnlyFansProfiles",
+      "Downloads.DownloadOnlyFansProfile",
+      "Downloads.InspectSocialMedia",
+      "Downloads.OpenSocialProfileLogin",
+      "Downloads.GetSocialProfile",
+      "Downloads.StopSocialProfile",
+      "Downloads.ResolveUrl",
+      "Downloads.GetVideoInfo",
+      "Downloads.GetVideoInfoWithCommand",
+      "Downloads.GetPlaylistInfo",
+      "Downloads.CancelInstagramProfileMapping",
+      "Downloads.ListSocialProfiles",
+      "Downloads.MapSocialProfile",
+      "Downloads.DownloadSocialProfileItems",
+      "Downloads.DownloadSocialMedia",
+      "Downloads.ListInstagramProfiles",
+      "Downloads.InspectInstagramProfile",
+      "Downloads.StartDownload",
+      "Downloads.CancelDownload",
+      "Downloads.PauseDownload",
+      "Downloads.ResumeDownload",
+      "Downloads.RetryDownload",
+      "Downloads.CancelAllDownloads",
+      "Downloads.GetQueueStatus",
+      "Downloads.GetActiveDownloads",
+      "Downloads.UpdateDownloadInfo",
+      "Downloads.StartPlaylistDownload",
+      "Downloads.StartInstagramProfileDownload",
+      "Downloads.Watch"
+    ],
+    "History": [
+      "History.GetHistory",
+      "History.GetHistoryById",
+      "History.AddHistoryItem",
+      "History.RemoveHistoryItem",
+      "History.RemoveHistoryItems",
+      "History.RemoveHistoryByPlaylistId",
+      "History.ClearHistory",
+      "History.GetHistoryCount"
+    ],
+    "Thumbnail": ["Thumbnail.GetThumbnailPath", "Thumbnail.GetLocalPoster"],
+    "Player": [
+      "Player.Attach",
+      "Player.Detach",
+      "Player.SyncIconMenu",
+      "Player.WatchIconMenu"
+    ],
+    "Files": [
+      "Files.ReadClipboardFilePaths",
+      "Files.SelectDirectory",
+      "Files.SelectFile",
+      "Files.SelectMediaFiles",
+      "Files.GetDefaultDownloadPath",
+      "Files.OpenMacFilesAndFoldersSettings",
+      "Files.OpenFileLocation",
+      "Files.OpenFile",
+      "Files.CopyFileToClipboard",
+      "Files.FileExists",
+      "Files.DeleteFile",
+      "Files.OpenExternal",
+      "Files.ValidateCookiesFile",
+      "Files.SaveTextFile",
+      "Files.SaveMarkdownPdf",
+      "Files.SaveBinaryFile",
+      "Files.SaveSplitShareImage",
+      "Files.ShareFile",
+      "Files.ShowDownloadCompletedNotification"
+    ],
+    "BrowserCookies": [
+      "BrowserCookies.ListInstalledBrowsers",
+      "BrowserCookies.GetExtensionConnection",
+      "BrowserCookies.SetExtensionSourceOrder",
+      "BrowserCookies.RemoveExtensionSource",
+      "BrowserCookies.InspectCookieHealth",
+      "BrowserCookies.GetBrowserProfilePath",
+      "BrowserCookies.ValidateBrowserProfilePath"
+    ],
+    "ShareCapture": [
+      "ShareCapture.Watch",
+      "ShareCapture.WatchMermaid",
+      "ShareCapture.Ready"
+    ]
+  },
+  "procedureDependencies": [
+    {
+      "procedure": "Downloads.FanslyProfileCommand",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.ListFanslyProfiles",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.DownloadFanslyProfile",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.OnlyFansProfileCommand",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.ListOnlyFansProfiles",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.DownloadOnlyFansProfile",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.InspectSocialMedia",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.OpenSocialProfileLogin",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.GetSocialProfile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.StopSocialProfile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.ResolveUrl",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.GetVideoInfo",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.GetVideoInfoWithCommand",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.GetPlaylistInfo",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.CancelInstagramProfileMapping",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.ListSocialProfiles",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.MapSocialProfile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.DownloadSocialProfileItems",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.DownloadSocialMedia",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.ListInstagramProfiles",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.InspectInstagramProfile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.StartDownload",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.CancelDownload",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.PauseDownload",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.ResumeDownload",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.RetryDownload",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.CancelAllDownloads",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.GetQueueStatus",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.GetActiveDownloads",
+      "families": [],
+      "requiredTokens": ["downloads"]
+    },
+    {
+      "procedure": "Downloads.UpdateDownloadInfo",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.StartPlaylistDownload",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Downloads.StartInstagramProfileDownload",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "History.GetHistory",
+      "families": [],
+      "requiredTokens": ["downloads"]
+    },
+    {
+      "procedure": "History.GetHistoryById",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "History.AddHistoryItem",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "History.RemoveHistoryItem",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "History.RemoveHistoryItems",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "History.RemoveHistoryByPlaylistId",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "History.ClearHistory",
+      "families": ["downloads", "transcript"],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "History.GetHistoryCount",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Thumbnail.GetThumbnailPath",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Thumbnail.GetLocalPoster",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Player.Attach",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Player.Detach",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Player.SyncIconMenu",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.ReadClipboardFilePaths",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.SelectDirectory",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.SelectFile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.SelectMediaFiles",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.GetDefaultDownloadPath",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.OpenMacFilesAndFoldersSettings",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.OpenFileLocation",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.OpenFile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.CopyFileToClipboard",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.FileExists",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.DeleteFile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.OpenExternal",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.ValidateCookiesFile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.SaveTextFile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.SaveMarkdownPdf",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.SaveBinaryFile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.SaveSplitShareImage",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.ShareFile",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "Files.ShowDownloadCompletedNotification",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "BrowserCookies.ListInstalledBrowsers",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "BrowserCookies.GetExtensionConnection",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "BrowserCookies.SetExtensionSourceOrder",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "BrowserCookies.RemoveExtensionSource",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "BrowserCookies.InspectCookieHealth",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "BrowserCookies.GetBrowserProfilePath",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "BrowserCookies.ValidateBrowserProfilePath",
+      "families": [],
+      "requiredTokens": []
+    },
+    {
+      "procedure": "ShareCapture.Ready",
+      "families": [],
+      "requiredTokens": ["capture-card", "capture-mermaid"]
+    }
+  ],
+  "streamDependencies": [
+    {
+      "procedure": "Downloads.WatchDeeplink"
+    },
+    {
+      "procedure": "Downloads.Watch"
+    },
+    {
+      "procedure": "Player.WatchIconMenu"
+    },
+    {
+      "procedure": "ShareCapture.Watch"
+    },
+    {
+      "procedure": "ShareCapture.WatchMermaid"
+    }
+  ],
+  "rows": [
+    {
+      "procedure": "Downloads.WatchDeeplink",
+      "kind": "stream",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 45,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 402,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 419,
+          "kind": "send"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 31,
+          "kind": "subscribe-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/app-layout.tsx",
+          "line": 245,
+          "kind": "subscribe"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 596,
+          "kind": "subscribe"
+        }
+      ],
+      "rendererGap": null,
+      "channels": ["download:deeplink"],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.FanslyProfileCommand",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 50,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 30,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 89,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.ListFanslyProfiles",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 55,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 33,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1102,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.DownloadFanslyProfile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 59,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 36,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 95,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.OnlyFansProfileCommand",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 64,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 40,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 90,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.ListOnlyFansProfiles",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 69,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 44,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1114,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
+          "line": 179,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.DownloadOnlyFansProfile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 73,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 48,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 96,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.InspectSocialMedia",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 78,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 52,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1565,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1587,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.OpenSocialProfileLogin",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 88,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 56,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1608,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.GetSocialProfile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 93,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 60,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1598,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.StopSocialProfile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 98,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 72,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1609,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.ResolveUrl",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 103,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 94,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 83,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.GetVideoInfo",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 108,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 90,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": "no direct preload or renderer call for Downloads.GetVideoInfo",
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.GetVideoInfoWithCommand",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 113,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 98,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/store/video.bound.ts",
+          "line": 23,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/store/video.ts",
+          "line": 34,
+          "kind": "invoke"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.GetPlaylistInfo",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 118,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 105,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 234,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.CancelInstagramProfileMapping",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 123,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 113,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 660,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.ListSocialProfiles",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 128,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 64,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1117,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
+          "line": 178,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.MapSocialProfile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 135,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 68,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1601,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.DownloadSocialProfileItems",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 140,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 76,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1596,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.DownloadSocialMedia",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 145,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 86,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1552,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1586,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.ListInstagramProfiles",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 161,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 109,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1097,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.InspectInstagramProfile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 176,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 117,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 438,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 684,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.StartDownload",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 181,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 125,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 364,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 985,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/store/Downloads.atoms.ts",
+          "line": 231,
+          "kind": "invoke"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.CancelDownload",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 186,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 136,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 301,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.PauseDownload",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 191,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 151,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 318,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.ResumeDownload",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 196,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 162,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 332,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.RetryDownload",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 201,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 166,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/CookiesSetupDialog.tsx",
+          "line": 74,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 344,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuItems.tsx",
+          "line": 83,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
+          "line": 431,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.CancelAllDownloads",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 206,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 140,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
+          "line": 218,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.GetQueueStatus",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 213,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 170,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": "no direct preload or renderer call for Downloads.GetQueueStatus",
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.GetActiveDownloads",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 220,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 174,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 63,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.UpdateDownloadInfo",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 225,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 178,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": "no direct preload or renderer call for Downloads.UpdateDownloadInfo",
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.StartPlaylistDownload",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 230,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 182,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 304,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 860,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.StartInstagramProfileDownload",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 235,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/download-service.ts",
+          "line": 189,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 712,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Downloads.Watch",
+      "kind": "stream",
+      "wire": {
+        "path": "apps/desktop/src/shared/Downloads.rpc.ts",
+        "line": 240,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 757,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 765,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 796,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 804,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 808,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 812,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 825,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 830,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/index.ts",
+          "line": 835,
+          "kind": "send"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 31,
+          "kind": "subscribe-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/agent/AgentUiCards.tsx",
+          "line": 22,
+          "kind": "channel-literal"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/agent/AgentUiCards.tsx",
+          "line": 23,
+          "kind": "channel-literal"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/agent/AgentUiCards.tsx",
+          "line": 24,
+          "kind": "channel-literal"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/agent/AgentUiCards.tsx",
+          "line": 25,
+          "kind": "channel-literal"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/agent/AgentUiCards.tsx",
+          "line": 26,
+          "kind": "channel-literal"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/agent/AgentUiCards.tsx",
+          "line": 27,
+          "kind": "channel-literal"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/agent/AgentUiCards.tsx",
+          "line": 28,
+          "kind": "channel-literal"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/agent/AgentUiCards.tsx",
+          "line": 29,
+          "kind": "channel-literal"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
+          "line": 437,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 244,
+          "kind": "subscribe"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 245,
+          "kind": "subscribe"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 246,
+          "kind": "subscribe"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 247,
+          "kind": "subscribe"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 248,
+          "kind": "subscribe"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 249,
+          "kind": "subscribe"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 250,
+          "kind": "subscribe"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 251,
+          "kind": "subscribe"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 252,
+          "kind": "subscribe"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [
+        "download:queued",
+        "download:updated",
+        "download:started",
+        "download:progress",
+        "download:log",
+        "download:completed",
+        "download:error",
+        "download:cancelled",
+        "download:removed"
+      ],
+      "channelGaps": []
+    },
+    {
+      "procedure": "History.GetHistory",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/History.rpc.ts",
+        "line": 27,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/history-service.ts",
+          "line": 9,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-history-sync.ts",
+          "line": 22,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/store/History.atoms.ts",
+          "line": 180,
+          "kind": "invoke"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "History.GetHistoryById",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/History.rpc.ts",
+        "line": 32,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/history-service.ts",
+          "line": 14,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 750,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 43,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/pages/Subscriptions.tsx",
+          "line": 560,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/store/History.atoms.ts",
+          "line": 203,
+          "kind": "invoke"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "History.AddHistoryItem",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/History.rpc.ts",
+        "line": 37,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/history-service.ts",
+          "line": 19,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": "no direct preload or renderer call for History.AddHistoryItem",
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "History.RemoveHistoryItem",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/History.rpc.ts",
+        "line": 42,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/history-service.ts",
+          "line": 24,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 523,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 541,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "History.RemoveHistoryItems",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/History.rpc.ts",
+        "line": 47,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/history-service.ts",
+          "line": 29,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
+          "line": 504,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "History.RemoveHistoryByPlaylistId",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/History.rpc.ts",
+        "line": 52,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/history-service.ts",
+          "line": 34,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
+          "line": 513,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "History.ClearHistory",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/History.rpc.ts",
+        "line": 57,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/history-service.ts",
+          "line": 39,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": "no direct preload or renderer call for History.ClearHistory",
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "History.GetHistoryCount",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/History.rpc.ts",
+        "line": 61,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/history-service.ts",
+          "line": 44,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": "no direct preload or renderer call for History.GetHistoryCount",
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Thumbnail.GetThumbnailPath",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Thumbnail.rpc.ts",
+        "line": 27,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/thumbnail-service.ts",
+          "line": 9,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/ui/remote-image.tsx",
+          "line": 24,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
+          "line": 465,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-cached-thumbnail.ts",
+          "line": 36,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Thumbnail.GetLocalPoster",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Thumbnail.rpc.ts",
+        "line": 32,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/thumbnail-service.ts",
+          "line": 25,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
+          "line": 499,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-local-poster.ts",
+          "line": 30,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Player.Attach",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Player.rpc.ts",
+        "line": 26,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/player-service.ts",
+          "line": 14,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/transcript-media-player-clients.ts",
+          "line": 20,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Player.Detach",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Player.rpc.ts",
+        "line": 31,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/player-service.ts",
+          "line": 22,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/transcript-media-player-clients.ts",
+          "line": 32,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Player.SyncIconMenu",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Player.rpc.ts",
+        "line": 35,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/player-service.ts",
+          "line": 30,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-app-icon-playback-menu.ts",
+          "line": 85,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Player.WatchIconMenu",
+      "kind": "stream",
+      "wire": {
+        "path": "apps/desktop/src/shared/Player.rpc.ts",
+        "line": 40,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/lib/app-icon-menu.ts",
+          "line": 122,
+          "kind": "send"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 31,
+          "kind": "subscribe-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-app-icon-playback-menu.ts",
+          "line": 173,
+          "kind": "subscribe"
+        }
+      ],
+      "rendererGap": null,
+      "channels": ["playback:icon-menu"],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.ReadClipboardFilePaths",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 27,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 32,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 756,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.SelectDirectory",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 31,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 61,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 775,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1199,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
+          "line": 1304,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/subscription/SubscriptionFormDialog.tsx",
+          "line": 46,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/pages/SettingsScreen.tsx",
+          "line": 121,
+          "kind": "invoke"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.SelectFile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 35,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 74,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
+          "line": 242,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/pages/SettingsScreen.tsx",
+          "line": 133,
+          "kind": "invoke"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.SelectMediaFiles",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 39,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 90,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
+          "line": 526,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-import-local-media.ts",
+          "line": 108,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.GetDefaultDownloadPath",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 43,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 340,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": "no direct preload or renderer call for Files.GetDefaultDownloadPath",
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.OpenMacFilesAndFoldersSettings",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 47,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 501,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/CookiesSetupDialog.tsx",
+          "line": 99,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadParseErrorBanner.tsx",
+          "line": 52,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
+          "line": 260,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.OpenFileLocation",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 51,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 365,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 382,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/transcript/AgentChatMessageView.tsx",
+          "line": 134,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
+          "line": 183,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
+          "line": 229,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.OpenFile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 56,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 411,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 368,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 410,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/ui/response.tsx",
+          "line": 35,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.CopyFileToClipboard",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 61,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 440,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 488,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.FileExists",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 66,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 661,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 249,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 270,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.DeleteFile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 71,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 681,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 508,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx",
+          "line": 483,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.OpenExternal",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 76,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 482,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/download/DownloadItem.tsx",
+          "line": 428,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/AccountPanel.tsx",
+          "line": 642,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
+          "line": 253,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/subscription/SubscriptionFormDialog.tsx",
+          "line": 56,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/pages/Subscriptions.tsx",
+          "line": 380,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/pages/Subscriptions.tsx",
+          "line": 619,
+          "kind": "invoke"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.ValidateCookiesFile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 81,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 290,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
+          "line": 243,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.SaveTextFile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 86,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 111,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/AiPromptsPanel.tsx",
+          "line": 246,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/transcript/AgentChatMessageView.tsx",
+          "line": 144,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
+          "line": 171,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.SaveMarkdownPdf",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 99,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 157,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/transcript/AgentChatMessageView.tsx",
+          "line": 164,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.SaveBinaryFile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 113,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 198,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
+          "line": 97,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.SaveSplitShareImage",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 118,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 227,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
+          "line": 92,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.ShareFile",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 128,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 249,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
+          "line": 77,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "Files.ShowDownloadCompletedNotification",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/Files.rpc.ts",
+        "line": 133,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/file-system-service.ts",
+          "line": 523,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-download-events.ts",
+          "line": 155,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "BrowserCookies.ListInstalledBrowsers",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+        "line": 28,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/browser-cookies-service.ts",
+          "line": 110,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": "no direct preload or renderer call for BrowserCookies.ListInstalledBrowsers",
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "BrowserCookies.GetExtensionConnection",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+        "line": 32,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/browser-cookies-service.ts",
+          "line": 133,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/hooks/use-extension-cookie-connection.ts",
+          "line": 47,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/store/BrowserCookies.atoms.ts",
+          "line": 160,
+          "kind": "invoke"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "BrowserCookies.SetExtensionSourceOrder",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+        "line": 36,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/browser-cookies-service.ts",
+          "line": 139,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/ExtensionCookieSources.tsx",
+          "line": 54,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "BrowserCookies.RemoveExtensionSource",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+        "line": 41,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/browser-cookies-service.ts",
+          "line": 145,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/ExtensionCookieSources.tsx",
+          "line": 60,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "BrowserCookies.InspectCookieHealth",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+        "line": 46,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/browser-cookies-service.ts",
+          "line": 156,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
+          "line": 162,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "BrowserCookies.GetBrowserProfilePath",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+        "line": 51,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/browser-cookies-service.ts",
+          "line": 184,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
+          "line": 202,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
+          "line": 234,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "BrowserCookies.ValidateBrowserProfilePath",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+        "line": 56,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/ipc/services/browser-cookies-service.ts",
+          "line": 210,
+          "kind": "ipc-method"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 18,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
+          "line": 215,
+          "kind": "invoke"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/lib/ipc.ts",
+          "line": 27,
+          "kind": "invoke-proxy"
+        }
+      ],
+      "rendererGap": null,
+      "channels": [],
+      "channelGaps": []
+    },
+    {
+      "procedure": "ShareCapture.Watch",
+      "kind": "stream",
+      "wire": {
+        "path": "apps/desktop/src/shared/ShareCapture.rpc.ts",
+        "line": 27,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/lib/share-capture-window.ts",
+          "line": 440,
+          "kind": "send"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 31,
+          "kind": "subscribe-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
+          "line": 40,
+          "kind": "subscribe"
+        }
+      ],
+      "rendererGap": null,
+      "channels": ["share-capture:render"],
+      "channelGaps": []
+    },
+    {
+      "procedure": "ShareCapture.WatchMermaid",
+      "kind": "stream",
+      "wire": {
+        "path": "apps/desktop/src/shared/ShareCapture.rpc.ts",
+        "line": 32,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/lib/DesktopCapture.layer.ts",
+          "line": 504,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/main/lib/share-capture-window.ts",
+          "line": 529,
+          "kind": "send"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 31,
+          "kind": "subscribe-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
+          "line": 63,
+          "kind": "subscribe"
+        }
+      ],
+      "rendererGap": null,
+      "channels": ["share-capture:mermaid"],
+      "channelGaps": []
+    },
+    {
+      "procedure": "ShareCapture.Ready",
+      "kind": "unary",
+      "wire": {
+        "path": "apps/desktop/src/shared/ShareCapture.rpc.ts",
+        "line": 37,
+        "kind": "rpc-make"
+      },
+      "producer": [
+        {
+          "path": "apps/desktop/src/main/lib/share-capture-window.ts",
+          "line": 265,
+          "kind": "send"
+        }
+      ],
+      "producerGap": null,
+      "preload": [
+        {
+          "path": "apps/desktop/src/preload/index.ts",
+          "line": 39,
+          "kind": "send-proxy"
+        }
+      ],
+      "renderer": [
+        {
+          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
+          "line": 47,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
+          "line": 55,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
+          "line": 64,
+          "kind": "send"
+        },
+        {
+          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
+          "line": 92,
+          "kind": "send"
+        }
+      ],
+      "rendererGap": null,
+      "channels": ["share-capture:ready"],
+      "channelGaps": []
+    }
+  ]
+}

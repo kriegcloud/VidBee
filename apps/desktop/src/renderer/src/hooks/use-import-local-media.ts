@@ -9,6 +9,8 @@ import { logger } from '../lib/logger'
 import { pickAndImportLocalMedia } from '../lib/pick-local-media'
 import { addHistoryRecordAtom } from '../store/downloads'
 import { loadTranscriptMapAtom } from '../store/transcripts'
+import { importApplicationSteps, shouldRequestImport } from './RendererDownload.program'
+import { rendererDownloadClients } from './renderer-download-clients'
 
 interface ImportedLocalMedia {
   downloadId: string
@@ -22,6 +24,9 @@ interface ImportLocalMediaResult {
 
 /**
  * Apply a local-media import result to the download list, transcripts, and route.
+ * Unbound, the request is `ipcServices.transcript.importLocal({ paths })` and the picker
+ * is `ipcServices.fs.selectMediaFiles()`. A non-object result still throws TypeError
+ * when `.imported` is read.
  */
 export const useImportLocalMedia = () => {
   const { t } = useTranslation()
@@ -31,25 +36,34 @@ export const useImportLocalMedia = () => {
 
   const applyImportResult = useCallback(
     async (result: ImportLocalMediaResult, options?: { navigate?: boolean }) => {
-      for (const item of result.imported) {
-        addHistoryRecord(item.historyItem)
-      }
-      if (result.imported.length > 0) {
-        await loadTranscripts()
-        const firstId = result.imported[0]?.downloadId
-        if (options?.navigate !== false && firstId) {
+      const steps = importApplicationSteps(result, options?.navigate)
+      for (const step of steps) {
+        if (step._tag === 'add-history') {
+          const item = result.imported[step.index]
+          if (item) {
+            addHistoryRecord(item.historyItem)
+          }
+          continue
+        }
+        if (step._tag === 'load-transcripts') {
+          await loadTranscripts()
+          continue
+        }
+        if (step._tag === 'navigate') {
           await navigate({
             to: '/downloads/$downloadId/transcript',
-            params: { downloadId: firstId }
+            params: { downloadId: step.downloadId }
           })
+          continue
         }
-        toast.success(
-          result.imported.length === 1
-            ? t('notifications.transcriptionStarted')
-            : t('notifications.transcriptionStartedMany', { count: result.imported.length })
-        )
-      }
-      if (result.rejected.length > 0 && result.imported.length === 0) {
+        if (step._tag === 'toast-success') {
+          toast.success(
+            step.count === 1
+              ? t('notifications.transcriptionStarted')
+              : t('notifications.transcriptionStartedMany', { count: step.count })
+          )
+          continue
+        }
         toast.error(t('notifications.unsupportedDrop'))
       }
     },
@@ -58,13 +72,18 @@ export const useImportLocalMedia = () => {
 
   const importMediaPaths = useCallback(
     async (paths: string[]) => {
-      if (paths.length === 0) {
+      if (!shouldRequestImport(paths)) {
         return
       }
       try {
-        const result = (await ipcServices.transcript.importLocal({
-          paths
-        })) as ImportLocalMediaResult
+        const clients = rendererDownloadClients()
+        const result = (
+          clients
+            ? await clients.importLocal(paths)
+            : await ipcServices.transcript.importLocal({
+                paths
+              })
+        ) as ImportLocalMediaResult
         await applyImportResult(result)
       } catch (error) {
         logger.error('Failed to import local media:', error)
@@ -81,7 +100,13 @@ export const useImportLocalMedia = () => {
     try {
       await pickAndImportLocalMedia({
         importMediaPaths,
-        selectMediaFiles: () => ipcServices.fs.selectMediaFiles()
+        selectMediaFiles: () => {
+          const clients = rendererDownloadClients()
+          if (clients) {
+            return clients.selectMediaFiles()
+          }
+          return ipcServices.fs.selectMediaFiles()
+        }
       })
     } catch (error) {
       logger.error('Failed to pick local media:', error)
