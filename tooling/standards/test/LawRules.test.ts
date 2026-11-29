@@ -26,22 +26,24 @@ const Results = S.Array(
   $StandardsId.create("test/LawRules.test").annoteSchema("Results", { description: "Validated Results fixture data." })
 );
 it.layer(NodeServices.layer)("semantic law fixtures", (it) => {
-  it.effect("matches every expected code, kind and exact UTF-16 range, including negative neighbors", () =>
-    Effect.gen(function* () {
-      const path = yield* Path.Path;
-      const fs = yield* FileSystem.FileSystem;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const home = yield* Config.String("HOME");
-      const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
-      const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
-      const text = yield* spawner.string(
-        ChildProcess.make(node, ["--import", "tsx", path.join(import.meta.dirname, "LawProbe.entry.ts")])
-      );
-      const results = yield* S.decodeEffect(S.fromJsonString(Results))(text);
-      expect(results.length).toBeGreaterThan(60);
-      for (const result of results) expect(result.actual, result.name).toEqual(result.expected);
-      expect(A.some(results, (result) => result.name === "native-static-json-neighbor")).toBe(true);
-    }),
+  it.effect(
+    "matches every expected code, kind and exact UTF-16 range, including negative neighbors",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const fs = yield* FileSystem.FileSystem;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const home = yield* Config.String("HOME");
+        const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
+        const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
+        const text = yield* spawner.string(
+          ChildProcess.make(node, ["--import", "tsx", path.join(import.meta.dirname, "LawProbe.entry.ts")])
+        );
+        const results = yield* S.decodeEffect(S.fromJsonString(Results))(text);
+        expect(results.length).toBeGreaterThan(60);
+        for (const result of results) expect(result.actual, result.name).toEqual(result.expected);
+        expect(A.some(results, (result) => result.name === "native-static-json-neighbor")).toBe(true);
+      }),
     { timeout: COMPILER_PROBE_TIMEOUT_MS }
   );
 });
