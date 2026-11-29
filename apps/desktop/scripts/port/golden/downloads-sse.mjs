@@ -48,7 +48,7 @@ export async function openObservedEventStream(url, headers) {
   }
 }
 
-export function automationLifecycle(frames, id, state) {
+export function automationLifecycle(frames, id, input, state) {
   const [connected, ...events] = frames
   const connectionMessage = 'Automation SSE requires one leading connected frame'
   assert.equal(connected?.event, 'connected', connectionMessage)
@@ -91,6 +91,16 @@ export function automationLifecycle(frames, id, state) {
       snapshot.task.status,
       'Automation SSE snapshot internal status'
     )
+  }
+  for (const [snapshot, publicStatus, attempt] of [
+    [queuedSnapshot, 'pending', 0],
+    [runningSnapshot, 'downloading', 1]
+  ]) {
+    assert.equal(snapshot.projection.status, publicStatus, 'Automation SSE snapshot public status')
+    assert.equal(snapshot.task.attempt, attempt, 'Automation SSE snapshot attempt')
+    assert.ok(snapshot.task.input, 'Automation SSE snapshot input is present')
+    assert.equal(snapshot.task.input.kind, input.kind, 'Automation SSE snapshot input kind')
+    assert.equal(snapshot.task.input.url, input.url, 'Automation SSE snapshot input URL')
   }
   const transition = ({ type, from, to, taskId }) => ({ type, from, to, taskId })
   return {

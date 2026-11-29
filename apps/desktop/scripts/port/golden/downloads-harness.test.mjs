@@ -137,32 +137,39 @@ it('rejects unchecked Downloads recording before scratch setup or expectation wr
 
 function lifecycleFixture() {
   const id = 'fixture-task'
+  const input = { kind: 'video', url: 'http://127.0.0.1/slow-automation-cancel.mp4' }
   const frame = (event, data) => ({ event, data: { type: event, taskId: id, ...data } })
   const frames = [{ event: 'connected', data: { ok: true } }]
   let from = null
-  for (const status of ['queued', 'running', 'cancelled']) {
+  for (const [status, publicStatus, attempt] of [
+    ['queued', 'pending', 0],
+    ['running', 'downloading', 1],
+    ['cancelled', 'cancelled', 1]
+  ]) {
     frames.push(frame('transition', { from, to: status }))
     frames.push(
       frame('snapshot-changed', {
-        task: { id, status },
-        projection: { id, internalStatus: status }
+        task: { id, status, attempt, input: { ...input } },
+        projection: { id, internalStatus: status, status: publicStatus }
       })
     )
     from = status
   }
   const snapshot = ({ body }) => ({ task: body.task })
-  return { id, frames, snapshot }
+  return { id, frames, input, snapshot }
 }
 
 it('rejects duplicate lifecycle transitions and snapshots delivered before their transition', () => {
-  const { id, frames, snapshot } = lifecycleFixture()
-  expect(automationLifecycle(frames, id, snapshot).finalSnapshot.task.status).toBe('cancelled')
+  const { id, frames, input, snapshot } = lifecycleFixture()
+  expect(automationLifecycle(frames, id, input, snapshot).finalSnapshot.task.status).toBe(
+    'cancelled'
+  )
   const cancelled = frames[5]
-  expect(() => automationLifecycle([...frames, cancelled], id, snapshot)).toThrow(
+  expect(() => automationLifecycle([...frames, cancelled], id, input, snapshot)).toThrow(
     'ordered Automation SSE lifecycle'
   )
   expect(() =>
-    automationLifecycle([...frames.slice(0, 5), frames[6], cancelled], id, snapshot)
+    automationLifecycle([...frames.slice(0, 5), frames[6], cancelled], id, input, snapshot)
   ).toThrow('ordered Automation SSE lifecycle')
 })
 
@@ -202,15 +209,64 @@ it.each([
     /snapshot internal status/
   ],
   [
+    'running public status',
+    (frames) => {
+      frames[4].data.projection.status = 'pending'
+    },
+    /snapshot public status/
+  ],
+  [
+    'missing queued public status',
+    (frames) => {
+      frames[2].data.projection.status = undefined
+    },
+    /snapshot public status/
+  ],
+  [
+    'missing running input',
+    (frames) => {
+      frames[4].data.task.input = undefined
+    },
+    /snapshot input is present/
+  ],
+  [
+    'running attempt reset to zero',
+    (frames) => {
+      frames[4].data.task.attempt = 0
+    },
+    /snapshot attempt/
+  ],
+  [
+    'queued attempt advanced to one',
+    (frames) => {
+      frames[2].data.task.attempt = 1
+    },
+    /snapshot attempt/
+  ],
+  [
+    'queued input kind',
+    (frames) => {
+      frames[2].data.task.input.kind = 'audio'
+    },
+    /snapshot input kind/
+  ],
+  [
+    'running input URL',
+    (frames) => {
+      frames[4].data.task.input.url = 'http://127.0.0.1/unrelated.mp4'
+    },
+    /snapshot input URL/
+  ],
+  [
     'cancelled transition disguised as progress',
     (frames) => frames.push({ ...frames[5], event: 'progress' }),
     /event name/
   ]
 ])('rejects Automation SSE corruption in %s', (_label, mutate, message) => {
-  const { id, frames, snapshot } = lifecycleFixture()
-  expect(() => automationLifecycle(frames, id, snapshot)).not.toThrow()
+  const { id, frames, input, snapshot } = lifecycleFixture()
+  expect(() => automationLifecycle(frames, id, input, snapshot)).not.toThrow()
   mutate(frames)
-  expect(() => automationLifecycle(frames, id, snapshot)).toThrow(message)
+  expect(() => automationLifecycle(frames, id, input, snapshot)).toThrow(message)
 })
 
 it('observes both endpoints closing a dedicated SSE transport', async () => {

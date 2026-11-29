@@ -9,20 +9,20 @@ export async function runDownloadsAutomationCases({ client, record, server, alia
     assert.equal(response.status, 200, JSON.stringify(response))
     return response
   }
-  const add = (route) =>
-    post('add', {
-      maxAttempts: 1,
-      input: {
-        kind: 'video',
-        url: `${server.url}/${route}`,
-        title: route,
-        options: {
-          type: 'video',
-          customDownloadPath: alias,
-          customFilenameTemplate: `${route}.%(ext)s`
-        }
+  const downloadRequest = (route) => ({
+    maxAttempts: 1,
+    input: {
+      kind: 'video',
+      url: `${server.url}/${route}`,
+      title: route,
+      options: {
+        type: 'video',
+        customDownloadPath: alias,
+        customFilenameTemplate: `${route}.%(ext)s`
       }
-    })
+    }
+  })
+  const add = (route) => post('add', downloadRequest(route))
   const get = (id) => post('get', { id })
   const wait = (id, status) =>
     until(
@@ -50,12 +50,14 @@ export async function runDownloadsAutomationCases({ client, record, server, alia
     }
   })
   const stream = await client.events(true)
+  const cancelRoute = 'slow-automation-cancel.mp4'
+  const cancelRequest = downloadRequest(cancelRoute)
   let taskId
   try {
-    const admitted = await add('slow-automation-cancel.mp4')
+    const admitted = await post('add', cancelRequest)
     const { id } = admitted.body
     taskId = id
-    const running = await live(id, 'slow-automation-cancel.mp4')
+    const running = await live(id, cancelRoute)
     await record('http/automation/add/loopback-reply', { ...admitted, get: state(running) })
     const cancel = await post('cancel', { id })
     await record('http/automation/cancel/running', {
@@ -74,7 +76,7 @@ export async function runDownloadsAutomationCases({ client, record, server, alia
   const disconnected = await stream.observedDisconnect()
   assert.equal(disconnected, true, 'Automation SSE transport still open')
   raw.push({ sse: stream.values })
-  const lifecycle = automationLifecycle(stream.frames, taskId, state)
+  const lifecycle = automationLifecycle(stream.frames, taskId, cancelRequest.input, state)
   await record('http/automation/events/task-lifecycle', { ...lifecycle, disconnected })
 
   const {
