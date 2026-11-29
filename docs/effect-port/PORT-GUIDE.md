@@ -36,6 +36,21 @@ formatting alone. Do not operate on the owner's live profile or running app.
    those exports in the same change. Delete dependencies only after the last
    consumer no longer needs them. Run the gates below and record proof limits.
 
+## Shared differential tests
+
+Use [the differential kit](../../packages/differential-kit/README.md) for new
+port-lane base/head tests. Declare the Git source scope, provide the same
+controlled producers to both sides, and record the candidate through the same
+observers as the base. Tag each input with reachability evidence. Report the
+production-reachable difference count and retain the named exotic differences
+for owner review. Compare failures by the original injected reference and use
+the plant runner with a focused behavioral assertion and passing controls.
+
+The kit's [R3 playlist test](../../packages/differential-kit/test/git-parity.test.ts)
+runs the actual pre-port parser and today's parser on the four existing
+persisted inputs. Its comparison reports zero differences. Dropping a valid
+ID that follows a malformed value produces a production-reachable difference.
+
 ## Logger worked example
 
 `Logger.model.ts` defines `LogLevel`, `LoggerOptions` and `CaughtErrorEvent`.
