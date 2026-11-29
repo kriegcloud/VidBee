@@ -1,11 +1,15 @@
 import * as NodeFileSystem from "@effect/platform-node/NodeFileSystem";
 import * as NodePath from "@effect/platform-node/NodePath";
-import { expect, layer } from "@effect/vitest";
+import { expect, it, layer } from "@effect/vitest";
+import * as Cause from "effect/Cause";
+import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Fiber from "effect/Fiber";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
+import * as Scope from "effect/Scope";
 import { AtomicFiles } from "../../src/AtomicFiles.service.js";
 import { CaptionFilesLive } from "../../src/CaptionFiles.layer.js";
 import { CaptionFiles } from "../../src/CaptionFiles.service.js";
@@ -17,8 +21,11 @@ import { SeedFiles } from "../../src/SeedFiles.service.js";
 import { HostFailure } from "../../src/Transcription.errors.js";
 import { TranscriptionFilesLive } from "../../src/TranscriptionFiles.layer.js";
 import { TranscriptionFiles } from "../../src/TranscriptionFiles.service.js";
+import { WorkerOutput } from "../../src/WorkerHandler.service.js";
+import { makeBlockingWorkerOutputLayer } from "../../src/WorkerOutput.layer.js";
 import { WorkerProtocolLive, WorkerResultJsonLive } from "../../src/WorkerProtocol.layer.js";
 import { WorkerProtocol } from "../../src/WorkerProtocol.service.js";
+import { beginObservedPreparation } from "../../src/WorkerSessionFactory.layer.js";
 
 const json = S.fromJsonString(S.Unknown);
 const host = TranscriptionFilesLive.pipe(Layer.provideMerge(NodeFileSystem.layer));
@@ -154,3 +161,83 @@ layer(services)((it) => {
     })
   );
 });
+
+it.effect("reports preparation rejected before adoption and preserves its cause after extraction", () =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.Scope;
+    const original = HostFailure.make({ operation: "prepare", legacyMessage: "failed before extraction" });
+    const reached = yield* Deferred.make<void>();
+    const report = yield* Deferred.make<unknown>();
+    const preparation = yield* beginObservedPreparation({
+      scope,
+      work: Effect.fail(original),
+      observation: {
+        beforeUnhandled: Deferred.await(reached),
+        onUnhandled: (cause) => Deferred.succeed(report, Cause.squash(cause)).pipe(Effect.asVoid),
+      },
+    });
+    yield* Deferred.succeed(reached, undefined);
+    const unhandled = yield* Deferred.await(report);
+    expect(unhandled).toBe(original);
+    const afterExtraction = yield* Effect.result(preparation.wait);
+    expect(Result.isFailure(afterExtraction) && afterExtraction.failure).toBe(original);
+  })
+);
+
+it.effect("adoption before the host rejection check suppresses only the detached report", () =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.Scope;
+    const original = HostFailure.make({ operation: "prepare", legacyMessage: "prepare failed" });
+    const reached = yield* Deferred.make<void>();
+    const checked = yield* Deferred.make<void>();
+    let reports = 0;
+    const preparation = yield* beginObservedPreparation({
+      scope,
+      work: Effect.fail(original),
+      observation: {
+        beforeUnhandled: Deferred.await(reached).pipe(Effect.ensuring(Deferred.succeed(checked, undefined))),
+        onUnhandled: () =>
+          Effect.sync(() => {
+            reports += 1;
+          }),
+      },
+    });
+    const rejected = yield* Effect.result(preparation.wait);
+    yield* Deferred.succeed(reached, undefined);
+    yield* Deferred.await(checked);
+    yield* Effect.yieldNow;
+    expect(Result.isFailure(rejected) && rejected.failure).toBe(original);
+    expect(reports).toBe(0);
+  })
+);
+
+it.effect("blocking worker output writes one complete line before its caller and flushes with the host", () =>
+  Effect.gen(function* () {
+    const scope = yield* Scope.Scope;
+    const trace: string[] = [];
+    const finished = yield* Deferred.make<void>();
+    const context = yield* Layer.buildWithScope(
+      makeBlockingWorkerOutputLayer({
+        write: Effect.fnUntraced(function* (line) {
+          trace.push(line);
+        }),
+        flush: Effect.sync(() => {
+          trace.push("flush");
+        }),
+      }),
+      scope
+    );
+    const send = Effect.gen(function* () {
+      const writer = yield* WorkerOutput;
+      yield* writer.send({ type: "log", stream: "stdout", line: "é" });
+      trace.push("continuation");
+      yield* writer.flush;
+      yield* Deferred.succeed(finished, undefined);
+    }).pipe(Effect.provide(context));
+    const fiber = yield* send.pipe(Effect.forkScoped({ startImmediately: true }));
+    const immediate = yield* Deferred.isDone(finished);
+    expect(immediate).toBe(true);
+    yield* Fiber.join(fiber);
+    expect(trace).toEqual(['{"type":"log","stream":"stdout","line":"é"}\n', "continuation", "flush"]);
+  })
+);

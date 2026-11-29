@@ -18,6 +18,8 @@ export function cloudClipWav(pcm: Uint8Array): Uint8Array<ArrayBuffer> {
   return wav;
 }
 
+export { CloudAccepted, CloudObservedPipeline } from "./CloudRun.model.js";
 export { layer } from "./CloudTranscription.layer.js";
 export { CloudFileIO, CloudTranscription } from "./CloudTranscription.service.js";
 export type { CloudRunInput } from "./CloudRun.model.js";
+export type { CloudRunResult, CloudRunSink } from "./CloudTranscription.service.js";

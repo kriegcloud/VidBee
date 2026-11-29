@@ -45,7 +45,7 @@ export interface AutoTranscriptionCoordinatorOptions {
   logger?: { warn: (...args: unknown[]) => void }
 }
 
-export class AutoTranscriptionCoordinator {
+export const AutoTranscriptionCoordinator = class AutoTranscriptionCoordinator {
  private readonly runtime:ManagedRuntime.ManagedRuntime<Coordinator,never>
  constructor(opts:AutoTranscriptionCoordinatorOptions){
   let runtime:ManagedRuntime.ManagedRuntime<Coordinator,never>
@@ -71,3 +71,5 @@ export class AutoTranscriptionCoordinator {
  stop():void{runLegacySync(this.runtime,Effect.flatMap(Coordinator,service=>service.stop),transcriptionCause)}
  flushPending():Promise<void>{return runLegacyPromise(this.runtime,Effect.flatMap(Coordinator,service=>service.flushPending),transcriptionCause)}
 }
+
+export type AutoTranscriptionCoordinator = Pick<InstanceType<typeof AutoTranscriptionCoordinator>, keyof InstanceType<typeof AutoTranscriptionCoordinator>>

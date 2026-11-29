@@ -1,4 +1,5 @@
 import * as S from "effect/Schema";
+import { CloudObservedPipeline } from "./CloudRun.model.js";
 import { SpeakerCount, TranscriptionBackend, TranscriptionStage, WorkerRuntimeLayer } from "./Literal.model.js";
 import { PipelineResult } from "./Pipeline.model.js";
 import { PipelineSeed } from "./Seed.model.js";
@@ -34,3 +35,25 @@ export const StageNotification = S.Struct({ taskId: S.String, downloadTaskId: S.
 export type StageNotification = typeof StageNotification.Type;
 export const InlineExecutionResult = S.Struct({ result: PipelineResult, durationMs: S.Finite });
 export type InlineExecutionResult = typeof InlineExecutionResult.Type;
+/**
+ * Identifies output that must reach the observed cloud store operation.
+ *
+ * **Example** (Inspect the cloud result boundary)
+ * ```ts
+ * import { CloudExecutionResult } from "@vidbee/transcription/TranscriptionExecutor.model"
+ * const resultSchema = CloudExecutionResult.fields.result
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const CloudExecutionResult = S.Struct({
+  _tag: S.tag("CloudObserved"),
+  result: CloudObservedPipeline,
+  durationMs: S.Finite,
+}).annotate({
+  identifier: "@vidbee/transcription/TranscriptionExecutor.model/CloudExecutionResult",
+  description: "Completed cloud execution with the original observed pipeline result.",
+});
+/** Completed cloud execution value. @category models @since 0.0.0 */
+export type CloudExecutionResult = typeof CloudExecutionResult.Type;

@@ -530,12 +530,15 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
           output = workerExit.value;
         }
         if (signal.aborted) return { result: { type: "cancelled" as const }, tails };
-        const committed = yield* store.commit({
+        const target = {
           downloadTaskId: parsed.downloadTaskId,
           transcriptionTaskId: ctx.taskId,
           sourceFilePath: parsed.sourceFilePath,
-          result: output.result,
-        });
+        };
+        const committed = yield* "_tag" in output
+          ? (store.commitCloudObserved?.({ ...target, result: output.result }) ??
+            WorkerFailure.make({ operation: "executor", legacyMessage: "Cloud transcript store is unavailable" }))
+          : store.commit({ ...target, result: output.result });
         // The queue's original produced-result declaration is narrower than
         // persisted rows. Copy the stored read value unchanged, as the old host
         // did, while keeping the queue's existing public declaration intact.
@@ -591,5 +594,8 @@ export const layer = (config: TranscriptionExecutorConfig) => Layer.effect(TaskE
 
 export const commitLayer = Layer.effect(
   ExecutorCommit,
-  Effect.map(TranscriptStore, (store) => ({ commit: store.commit }))
+  Effect.map(TranscriptStore, (store) => ({
+    commit: store.commit,
+    ...(store.commitCloudObserved === undefined ? {} : { commitCloudObserved: store.commitCloudObserved }),
+  }))
 );

@@ -29,7 +29,7 @@ import {
   updateTranscriptSegmentList,
 } from "./transcript-edit.js";
 import { TRANSCRIPT_HEAD_SQL, TRANSCRIPT_PLAYBACK_CUE_SQL } from "./transcript-store.js";
-import type { CaptionCue, TranscriptCommit } from "./Store.model.js";
+import type { CaptionCue, CloudObservedCommit } from "./Store.model.js";
 import type {
   InsertTranscriptSegmentInput,
   StoredTranscriptHead,
@@ -187,6 +187,67 @@ export const make = Effect.fnUntraced(function* () {
   });
   const unavailable = (operation: string, message: string) =>
     TranscriptUnavailable.make({ operation, legacyMessage: message });
+  const commit = Effect.fnUntraced(function* (input: CloudObservedCommit) {
+    const now = yield* time.now;
+    const transcriptId = input.transcriptId ?? (yield* ids.uuid);
+    const existing = yield* getByTranscriptionTaskId(input.transcriptionTaskId);
+    if (existing !== null && (input.activate === false || existing.supersededAt == null)) return existing;
+    yield* transaction(
+      Effect.gen(function* () {
+        if (input.activate !== false)
+          yield* rows(
+            "UPDATE transcripts SET superseded_at = ?, updated_at = ? WHERE download_task_id = ? AND superseded_at IS NULL",
+            [now, now, input.downloadTaskId]
+          );
+        yield* rows(
+          "INSERT INTO transcripts (id, download_task_id, transcription_task_id, result_kind, model_version, asr_tier, language, source_file_path, source_kind, superseded_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          [
+            transcriptId,
+            input.downloadTaskId,
+            input.transcriptionTaskId,
+            input.result.resultKind,
+            input.result.modelVersion,
+            input.result.asrTier,
+            input.result.language,
+            input.sourceFilePath,
+            input.result.sourceKind ?? "asr",
+            input.activate === false ? now : null,
+            now,
+            now,
+          ]
+        );
+        let speakerIds = HashMap.empty<string, string>();
+        let index = 0;
+        for (const speaker of input.result.speakers) {
+          const id = yield* ids.uuid;
+          speakerIds = HashMap.set(speakerIds, speaker.speakerKey, id);
+          yield* rows(
+            "INSERT INTO transcript_speakers (id, transcript_id, speaker_key, display_name, sort_index) VALUES (?, ?, ?, ?, ?)",
+            [id, transcriptId, speaker.speakerKey, speaker.displayName, index]
+          );
+          index += 1;
+        }
+        index = 0;
+        for (const segment of input.result.segments) {
+          const hasSpeaker = Boolean(segment.speakerKey);
+          const speakerId =
+            segment.speakerKey === null || !hasSpeaker
+              ? null
+              : O.getOrNull(HashMap.get(speakerIds, segment.speakerKey));
+          const id = yield* ids.uuid;
+          const json = yield* serializeWords(segment.words ?? []);
+          yield* rows(
+            "INSERT INTO transcript_segments (id, transcript_id, speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [id, transcriptId, speakerId, segment.startMs, segment.endMs, segment.text, json, segment.confidence, index]
+          );
+          index += 1;
+        }
+      })
+    );
+    const record = yield* getById(transcriptId);
+    if (record === null) return yield* unavailable("commit", `transcript commit failed for ${transcriptId}`);
+    return record;
+  });
   return TranscriptStore.of({
     applySchema,
     getById,
@@ -221,77 +282,8 @@ export const make = Effect.fnUntraced(function* () {
         sortIndex: r.sort_index,
       }));
     }),
-    commit: Effect.fnUntraced(function* (input: TranscriptCommit) {
-      const now = yield* time.now;
-      const transcriptId = input.transcriptId ?? (yield* ids.uuid);
-      const existing = yield* getByTranscriptionTaskId(input.transcriptionTaskId);
-      if (existing !== null && (input.activate === false || existing.supersededAt == null)) return existing;
-      yield* transaction(
-        Effect.gen(function* () {
-          if (input.activate !== false)
-            yield* rows(
-              "UPDATE transcripts SET superseded_at = ?, updated_at = ? WHERE download_task_id = ? AND superseded_at IS NULL",
-              [now, now, input.downloadTaskId]
-            );
-          yield* rows(
-            "INSERT INTO transcripts (id, download_task_id, transcription_task_id, result_kind, model_version, asr_tier, language, source_file_path, source_kind, superseded_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-              transcriptId,
-              input.downloadTaskId,
-              input.transcriptionTaskId,
-              input.result.resultKind,
-              input.result.modelVersion,
-              input.result.asrTier,
-              input.result.language,
-              input.sourceFilePath,
-              input.result.sourceKind ?? "asr",
-              input.activate === false ? now : null,
-              now,
-              now,
-            ]
-          );
-          let speakerIds = HashMap.empty<string, string>();
-          let index = 0;
-          for (const speaker of input.result.speakers) {
-            const id = yield* ids.uuid;
-            speakerIds = HashMap.set(speakerIds, speaker.speakerKey, id);
-            yield* rows(
-              "INSERT INTO transcript_speakers (id, transcript_id, speaker_key, display_name, sort_index) VALUES (?, ?, ?, ?, ?)",
-              [id, transcriptId, speaker.speakerKey, speaker.displayName, index]
-            );
-            index += 1;
-          }
-          index = 0;
-          for (const segment of input.result.segments) {
-            const hasSpeaker = Boolean(segment.speakerKey);
-            const speakerId =
-              segment.speakerKey === null || !hasSpeaker
-                ? null
-                : O.getOrNull(HashMap.get(speakerIds, segment.speakerKey));
-            const id = yield* ids.uuid;
-            const json = yield* serializeWords(segment.words ?? []);
-            yield* rows(
-              "INSERT INTO transcript_segments (id, transcript_id, speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-              [
-                id,
-                transcriptId,
-                speakerId,
-                segment.startMs,
-                segment.endMs,
-                segment.text,
-                json,
-                segment.confidence,
-                index,
-              ]
-            );
-            index += 1;
-          }
-        })
-      );
-      const record = yield* getById(transcriptId);
-      if (record === null) return yield* unavailable("commit", `transcript commit failed for ${transcriptId}`);
-      return record;
-    }),
+    commit,
+    commitCloudObserved: commit,
     appendCaptionCues: Effect.fnUntraced(function* (id: string, cues: readonly CaptionCue[]) {
       const record = yield* getById(id);
       if (record?.sourceKind !== "captions")

@@ -3,16 +3,23 @@ import type * as Effect from "effect/Effect";
 import type { GpuKind, TranscriptionStage } from "./Literal.model.js";
 import type { PipelineSegment } from "./Pipeline.model.js";
 import type { HostFailure } from "./Transcription.errors.js";
-import type { InlineExecutionInput, InlineExecutionResult, StageNotification } from "./TranscriptionExecutor.model.js";
+import type {
+  CloudExecutionResult,
+  InlineExecutionInput,
+  InlineExecutionResult,
+  StageNotification,
+} from "./TranscriptionExecutor.model.js";
 
 export { TaskExecutor as TranscriptionExecutor } from "@vidbee/task-queue/TaskExecutor.service";
 export interface InlineExecutionSink {
   readonly partial: (segment: PipelineSegment) => Effect.Effect<void, HostFailure>;
   readonly progress: (stage: TranscriptionStage, percent: number | null) => Effect.Effect<void, HostFailure>;
 }
-export interface ExecutionResult extends InlineExecutionResult {
+interface ExecutionCleanup {
   readonly cleanup?: Effect.Effect<void, HostFailure> | undefined;
 }
+type InlineRunResult = InlineExecutionResult & ExecutionCleanup;
+export type ExecutionResult = InlineRunResult | (CloudExecutionResult & ExecutionCleanup);
 export class ExecutorHooks extends Context.Service<
   ExecutorHooks,
   {
@@ -25,7 +32,7 @@ export class ExecutorHooks extends Context.Service<
         ) => Effect.Effect<ExecutionResult, HostFailure>)
       | undefined;
     readonly inProcess:
-      | ((input: InlineExecutionInput, sink: InlineExecutionSink) => Effect.Effect<ExecutionResult, HostFailure>)
+      | ((input: InlineExecutionInput, sink: InlineExecutionSink) => Effect.Effect<InlineRunResult, HostFailure>)
       | undefined;
     readonly onPartial: (input: {
       taskId: string;
@@ -39,5 +46,5 @@ export class ExecutorHooks extends Context.Service<
 
 export class ExecutorCommit extends Context.Service<
   ExecutorCommit,
-  Pick<typeof import("./TranscriptStore.service.js").TranscriptStore.Service, "commit">
+  Pick<typeof import("./TranscriptStore.service.js").TranscriptStore.Service, "commit" | "commitCloudObserved">
 >()("@vidbee/transcription/TranscriptionExecutor.service/ExecutorCommit") {}

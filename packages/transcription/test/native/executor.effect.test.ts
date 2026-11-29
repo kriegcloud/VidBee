@@ -1,8 +1,4 @@
-import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, layer } from "@effect/vitest";
-import { layer as capabilitiesLayer } from "@vidbee/downloader-core/ProcessCapabilities.layer";
-import { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
-import { requestLayer } from "@vidbee/task-queue/ProcessControl.driver";
 import { TaskExecutor } from "@vidbee/task-queue/TaskExecutor.service";
 import * as Arr from "effect/Array";
 import * as Deferred from "effect/Deferred";
@@ -16,90 +12,19 @@ import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as TestClock from "effect/testing/TestClock";
-import { AtomicFilesLive } from "../../src/AtomicFiles.layer.js";
-import { abortLayer } from "../../src/Audio.layer.js";
-import { CheckpointsLive } from "../../src/Checkpoints.layer.js";
-import { layer as providerLayer } from "../../src/ComputeProvider.layer.js";
-import { memoryLayer } from "../../src/memory-store.js";
-import { layer as partialsLayer } from "../../src/Partials.layer.js";
-import { PartialsManifestLive } from "../../src/PartialsManifest.layer.js";
-import { layer as probeLayer } from "../../src/RuntimeProbe.layer.js";
-import { SeedFilesLive } from "../../src/SeedFiles.layer.js";
-import { SeedStoreLive, SeedsLive } from "../../src/Seeds.layer.js";
 import { commitLayer, layer as executorLayer, make as makeExecutor } from "../../src/TranscriptionExecutor.layer.js";
 import { ExecutorCommit, ExecutorHooks } from "../../src/TranscriptionExecutor.service.js";
-import { TranscriptionFilesLive } from "../../src/TranscriptionFiles.layer.js";
-import { TranscriptionHost } from "../../src/TranscriptionHost.service.js";
-import { TranscriptionIds } from "../../src/TranscriptionIds.service.js";
-import { layer as processLayer } from "../../src/TranscriptionProcess.layer.js";
-import { TranscriptionTimeLive } from "../../src/TranscriptionTime.layer.js";
 import { TranscriptionTime } from "../../src/TranscriptionTime.service.js";
 import { TranscriptStore } from "../../src/TranscriptStore.service.js";
-import { layer as attemptLayer } from "../../src/WorkerAttempt.layer.js";
 import { WorkerAttempt } from "../../src/WorkerAttempt.service.js";
-import { WorkerProtocolLive, WorkerResultJsonLive } from "../../src/WorkerProtocol.layer.js";
-import { commandsLayer, layer as runtimeLayer } from "../../src/WorkerRuntime.layer.js";
 import { ComputeProvider, RuntimeProbe, WorkerRuntime } from "../../src/WorkerRuntime.service.js";
+import { attempt } from "../fixtures/executor-layers.js";
 import { pinnedNode } from "../fixtures/pinned-node.js";
 import type { ExecutorEvent } from "@vidbee/task-queue/TaskExecutor.service";
 import type { InlineExecutionInput } from "../../src/TranscriptionExecutor.model.js";
 import type { InlineExecutionSink } from "../../src/TranscriptionExecutor.service.js";
 import type { WorkerProcessRun } from "../../src/TranscriptionProcess.service.js";
 
-const host = Layer.succeed(TranscriptionHost, {
-  snapshot: Effect.succeed({
-    platform: "linux",
-    arch: "x64",
-    pid: 1,
-    execPath: "/fixture/node",
-    cwd: "/",
-    temporaryDirectory: "/tmp",
-    resourceDirectories: [],
-    environment: {},
-    cpuModel: "fixture",
-    cpuCount: 1,
-    ramBytes: 1,
-    locale: "en",
-    timeZone: "UTC",
-  }),
-  lowerPriority: Effect.fn("fixture.lowerPriority")(() => Effect.void),
-  workerEnvironment: Effect.fn("fixture.workerEnvironment")(() => Effect.succeed({})),
-  libraryDirectory: Effect.succeed(null),
-  machine: Effect.fn("fixture.machine")(() => Effect.die("unused machine")),
-  isProcessAlive: Effect.fn("fixture.isProcessAlive")(() => Effect.succeed(false)),
-});
-const ids = Layer.sync(TranscriptionIds, () => {
-  let n = 0;
-  return { uuid: Effect.sync(() => `fixture-${n++}`), hex: Effect.fn("fixture.hex")(() => Effect.succeed("abcdef")) };
-});
-const foundation = Layer.mergeAll(
-  TranscriptionFilesLive,
-  host,
-  TranscriptionTimeLive,
-  ids,
-  LegacyTiming.layer,
-  abortLayer
-).pipe(Layer.provideMerge(NodeServices.layer));
-const atomic = AtomicFilesLive.pipe(Layer.provideMerge(foundation));
-const base = Layer.mergeAll(
-  CheckpointsLive,
-  WorkerProtocolLive.pipe(Layer.provide(WorkerResultJsonLive)),
-  SeedFilesLive,
-  memoryLayer
-).pipe(Layer.provideMerge(atomic));
-const partials = partialsLayer.pipe(Layer.provide(PartialsManifestLive), Layer.provideMerge(base));
-const seeds = SeedsLive.pipe(Layer.provide(SeedStoreLive), Layer.provideMerge(partials));
-const process = processLayer.pipe(
-  Layer.provide(capabilitiesLayer),
-  Layer.provide(requestLayer),
-  Layer.provideMerge(seeds)
-);
-const probe = probeLayer.pipe(Layer.provideMerge(process));
-const discovery = Layer.mergeAll(runtimeLayer, providerLayer).pipe(
-  Layer.provide(commandsLayer),
-  Layer.provideMerge(probe)
-);
-const attempt = attemptLayer.pipe(Layer.provideMerge(discovery));
 const pipelineResult = {
   resultKind: "no-speech" as const,
   language: null,
@@ -311,6 +236,21 @@ layer(services)("native worker and executor", (it) => {
       expect(calls).toEqual(["cuda", "cpu"]);
       expect(selection.provider).toBe("cuda");
       expect(selection.reason).toBe("accelerator-faster");
+      const margins: ReadonlyArray<readonly [number, string]> = [
+        [94, "cuda"],
+        [95, "cpu"],
+      ];
+      for (const [acceleratorDuration, expected] of margins) {
+        const margin = yield* providers.select({
+          platform: "linux",
+          arch: "x64",
+          gpuKinds: ["nvidia"],
+          probe: Effect.fnUntraced(function* (provider) {
+            return { provider, ok: true, error: null, durationMs: provider === "cuda" ? acceleratorDuration : 100 };
+          }),
+        });
+        expect(margin.provider).toBe(expected);
+      }
     })
   );
   it.effect("runs the task queue contract against the same memory store", () =>

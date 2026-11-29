@@ -40,7 +40,7 @@ export interface TranscriptPlaybackCue {
   startMs: number
   text: string
 }
-export class TranscriptStore {
+export const TranscriptStore = class TranscriptStore {
  private readonly runtime: ReturnType<typeof runtimeForHandle>
  private readonly store: typeof StoreService.Service
  constructor(opts:TranscriptStoreOptions){
@@ -87,3 +87,5 @@ insertSegment(
     input: InsertTranscriptSegmentInput
   ): { record: TranscriptRecord; segmentId: string } | null { return this.run(this.store.insertSegment(transcriptId, input)) as { record: TranscriptRecord; segmentId: string } | null }
 }
+
+export type TranscriptStore = Pick<InstanceType<typeof TranscriptStore>, keyof InstanceType<typeof TranscriptStore>>
