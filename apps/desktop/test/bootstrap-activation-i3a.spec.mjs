@@ -4271,6 +4271,7 @@ test('activated default foundation and Downloads protocol shares the installed q
   const { FoundationRpcs } = await import('../src/shared/Foundation.rpc.ts')
   const { DownloadsRpcs } = await import('../src/shared/Downloads.rpc.ts')
   const { carry } = await import('../src/main/lib/MediaFiles.driver.ts')
+  const { LegacyOwnerRejection } = await import('../src/main/lib/LegacyOwnerRejection.model.ts')
   const { makeRetentionLedger } = await import('../src/renderer/src/transport/ElectronRpc.model.ts')
   const { DesktopRpcConnection } = await import(
     '../src/renderer/src/transport/ElectronRpcClient.layer.ts'
@@ -4593,6 +4594,33 @@ test('activated default foundation and Downloads protocol shares the installed q
                             'DesktopMetadata.fetchPlaylistInfo',
                             new Error('fixture playlist denied')
                           )
+                        ),
+                  fetchVideoInfoRaw: () =>
+                    metadataSuccess
+                      ? Effect.succeed(videoInfo)
+                      : Effect.fail(
+                          LegacyOwnerRejection.make({
+                            operation: 'DesktopMetadata.fetchVideoInfo',
+                            original: new Error('fixture metadata denied')
+                          })
+                        ),
+                  fetchVideoInfoWithCommandRaw: () =>
+                    metadataSuccess
+                      ? Effect.succeed({ info: videoInfo, ytDlpCommand: 'fixture --dump-json' })
+                      : Effect.fail(
+                          LegacyOwnerRejection.make({
+                            operation: 'DesktopMetadata.fetchVideoInfoWithCommand',
+                            original: new Error('fixture command denied')
+                          })
+                        ),
+                  fetchPlaylistInfoRaw: () =>
+                    metadataSuccess
+                      ? Effect.succeed(playlistInfo)
+                      : Effect.fail(
+                          LegacyOwnerRejection.make({
+                            operation: 'DesktopMetadata.fetchPlaylistInfo',
+                            original: new Error('fixture playlist denied')
+                          })
                         ),
                   hydrateDownloadMetadata: () => failed
                 })

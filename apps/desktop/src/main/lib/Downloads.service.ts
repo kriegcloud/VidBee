@@ -19,6 +19,7 @@ import type {
   PlaylistInfo,
   VideoInfoCommandResult,
 } from "../../shared/Downloads.model.js";
+import type { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/Downloads.service");
@@ -138,51 +139,76 @@ export class Downloads extends Context.Service<
       event: EventName,
       listener: RawDownloadListeners[EventName]
     ) => () => void;
-    readonly openSocialProfileLogin: (url: string) => Effect.Effect<void, MainFailure>;
-    readonly getSocialProfile: (url: string) => Effect.Effect<SocialProfile, MainFailure>;
-    readonly listSocialProfiles: Effect.Effect<ReadonlyArray<SocialProfile>, MainFailure>;
-    readonly mapSocialProfile: (url: string, category: string) => Effect.Effect<SocialProfile, MainFailure>;
-    readonly stopSocialProfile: (url: string) => Effect.Effect<SocialProfile, MainFailure>;
-    readonly downloadSocialProfileItems: (input: SocialItems) => Effect.Effect<CountResult, MainFailure>;
-    readonly inspectSocialMedia: (url: string) => Effect.Effect<SocialInspection, MainFailure>;
+    readonly openSocialProfileLogin: (url: string) => Effect.Effect<void, MainFailure | LegacyOwnerRejection>;
+    readonly getSocialProfile: (url: string) => Effect.Effect<SocialProfile, MainFailure | LegacyOwnerRejection>;
+    readonly listSocialProfiles: Effect.Effect<ReadonlyArray<SocialProfile>, MainFailure | LegacyOwnerRejection>;
+    readonly mapSocialProfile: (
+      url: string,
+      category: string
+    ) => Effect.Effect<SocialProfile, MainFailure | LegacyOwnerRejection>;
+    readonly stopSocialProfile: (url: string) => Effect.Effect<SocialProfile, MainFailure | LegacyOwnerRejection>;
+    readonly downloadSocialProfileItems: (
+      input: SocialItems
+    ) => Effect.Effect<CountResult, MainFailure | LegacyOwnerRejection>;
+    readonly inspectSocialMedia: (url: string) => Effect.Effect<SocialInspection, MainFailure | LegacyOwnerRejection>;
     readonly downloadSocialMedia: (
       request: SocialRequest
-    ) => Effect.Effect<{ readonly groupId: string; readonly ids: ReadonlyArray<string> }, MainFailure>;
-    readonly resolveUrl: (url: string) => Effect.Effect<string, MainFailure>;
-    readonly getVideoInfo: (url: string) => Effect.Effect<Retained, MainFailure>;
-    readonly getVideoInfoWithCommand: (url: string) => Effect.Effect<VideoInfoCommandResult, MainFailure>;
-    readonly getPlaylistInfo: (url: string) => Effect.Effect<PlaylistInfo, MainFailure>;
-    readonly fanslyProfileCommand: (input: FanslyCommand) => Effect.Effect<OnlyFansProfile, MainFailure>;
-    readonly listFanslyProfiles: Effect.Effect<ReadonlyArray<OnlyFansProfile>, MainFailure>;
-    readonly downloadFanslyProfile: (input: OnlyFansDownload) => Effect.Effect<{ readonly count: number }, MainFailure>;
-    readonly onlyFansProfileCommand: (input: OnlyFansCommand) => Effect.Effect<OnlyFansProfile, MainFailure>;
-    readonly listOnlyFansProfiles: Effect.Effect<ReadonlyArray<OnlyFansProfile>, MainFailure>;
+    ) => Effect.Effect<
+      { readonly groupId: string; readonly ids: ReadonlyArray<string> },
+      MainFailure | LegacyOwnerRejection
+    >;
+    readonly resolveUrl: (url: string) => Effect.Effect<string, MainFailure | LegacyOwnerRejection>;
+    readonly getVideoInfo: (url: string) => Effect.Effect<Retained, MainFailure | LegacyOwnerRejection>;
+    readonly getVideoInfoWithCommand: (
+      url: string
+    ) => Effect.Effect<VideoInfoCommandResult, MainFailure | LegacyOwnerRejection>;
+    readonly getPlaylistInfo: (url: string) => Effect.Effect<PlaylistInfo, MainFailure | LegacyOwnerRejection>;
+    readonly fanslyProfileCommand: (
+      input: FanslyCommand
+    ) => Effect.Effect<OnlyFansProfile, MainFailure | LegacyOwnerRejection>;
+    readonly listFanslyProfiles: Effect.Effect<ReadonlyArray<OnlyFansProfile>, MainFailure | LegacyOwnerRejection>;
+    readonly downloadFanslyProfile: (
+      input: OnlyFansDownload
+    ) => Effect.Effect<{ readonly count: number }, MainFailure | LegacyOwnerRejection>;
+    readonly onlyFansProfileCommand: (
+      input: OnlyFansCommand
+    ) => Effect.Effect<OnlyFansProfile, MainFailure | LegacyOwnerRejection>;
+    readonly listOnlyFansProfiles: Effect.Effect<ReadonlyArray<OnlyFansProfile>, MainFailure | LegacyOwnerRejection>;
     readonly downloadOnlyFansProfile: (
       input: OnlyFansDownload
-    ) => Effect.Effect<{ readonly count: number }, MainFailure>;
-    readonly listInstagramProfiles: Effect.Effect<ReadonlyArray<InstagramSummary>, MainFailure>;
-    readonly cancelInstagramProfileMapping: (url: string) => Effect.Effect<boolean, MainFailure>;
+    ) => Effect.Effect<{ readonly count: number }, MainFailure | LegacyOwnerRejection>;
+    readonly listInstagramProfiles: Effect.Effect<ReadonlyArray<InstagramSummary>, MainFailure | LegacyOwnerRejection>;
+    readonly cancelInstagramProfileMapping: (url: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
     readonly inspectInstagramProfile: (
       url: string,
       categories?: ReadonlyArray<Profile.InstagramProfileCategory>
-    ) => Effect.Effect<Profile.InstagramProfileInspection, MainFailure>;
-    readonly startDownload: (id: string, options: DownloadOptions) => Effect.Effect<boolean, MainFailure>;
-    readonly cancelDownload: (id: string) => Effect.Effect<boolean, MainFailure>;
-    readonly cancelAllDownloads: Effect.Effect<{ readonly cancelled: number; readonly failed: number }, MainFailure>;
-    readonly pauseDownload: (id: string) => Effect.Effect<boolean, MainFailure>;
-    readonly resumeDownload: (id: string) => Effect.Effect<boolean, MainFailure>;
-    readonly retryDownload: (id: string) => Effect.Effect<boolean, MainFailure>;
-    readonly getQueueStatus: Effect.Effect<{ readonly active: number; readonly pending: number }, MainFailure>;
-    readonly getActiveDownloads: Effect.Effect<ReadonlyArray<DownloadItem>, MainFailure>;
+    ) => Effect.Effect<Profile.InstagramProfileInspection, MainFailure | LegacyOwnerRejection>;
+    readonly startDownload: (
+      id: string,
+      options: DownloadOptions
+    ) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly cancelDownload: (id: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly cancelAllDownloads: Effect.Effect<
+      { readonly cancelled: number; readonly failed: number },
+      MainFailure | LegacyOwnerRejection
+    >;
+    readonly pauseDownload: (id: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly resumeDownload: (id: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly retryDownload: (id: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly getQueueStatus: Effect.Effect<
+      { readonly active: number; readonly pending: number },
+      MainFailure | LegacyOwnerRejection
+    >;
+    readonly getActiveDownloads: Effect.Effect<ReadonlyArray<DownloadItem>, MainFailure | LegacyOwnerRejection>;
     readonly updateDownloadInfo: (
       id: string,
       updates: { readonly [key: string]: Retained }
-    ) => Effect.Effect<void, MainFailure>;
+    ) => Effect.Effect<void, MainFailure | LegacyOwnerRejection>;
     readonly startPlaylistDownload: (
       options: PlaylistDownloadOptions
-    ) => Effect.Effect<PlaylistDownloadResult, MainFailure>;
+    ) => Effect.Effect<PlaylistDownloadResult, MainFailure | LegacyOwnerRejection>;
     readonly startInstagramProfileDownload: (
       input: D.InstagramProfileDownloadInput
-    ) => Effect.Effect<D.InstagramProfileDownloadResult, MainFailure>;
+    ) => Effect.Effect<D.InstagramProfileDownloadResult, MainFailure | LegacyOwnerRejection>;
   }
 >()($I`Downloads`) {}

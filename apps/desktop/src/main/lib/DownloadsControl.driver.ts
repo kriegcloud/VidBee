@@ -8,6 +8,7 @@ import * as HashSet from "effect/HashSet";
 import * as P from "effect/Predicate";
 import * as Record from "effect/Record";
 import * as Str from "effect/String";
+import { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import { carry, tryHost } from "./MediaFiles.driver.js";
 import type { resolveDownloadTaskKind } from "@vidbee/downloader-core";
 import type { DownloadRuntimeSettings } from "@vidbee/downloader-core/Download.model";
@@ -24,6 +25,12 @@ import type {
 import type { SocialRequest } from "./Downloads.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 import type { applyAutoVideoDownloadPath } from "./path-resolver.js";
+
+type ControlFailure = { readonly original: unknown };
+type ControlFailureMapper<E> = (operation: string, original: unknown) => E;
+const rawControlFailure = (operation: string, original: unknown) => LegacyOwnerRejection.make({ operation, original });
+const adoptControlHost = <A, E>(operation: string, run: () => Promise<A>, failure: ControlFailureMapper<E>) =>
+  Effect.tryPromise({ try: () => Promise.resolve(run()), catch: (original) => failure(operation, original) });
 
 // Admission receives encoded social options; buildTaskInput parses them at the original boundary.
 type DownloadOptions = typeof import("../../shared/types/Desktop.model.js").DownloadOptions.Encoded;
@@ -712,15 +719,20 @@ const spreadSavedSettings = (value: unknown): object => {
  * @category programs
  * @since 0.0.0
  */
-export const retryDownloadTask = Effect.fnUntraced(function* (id: string, host: DownloadControlsHost) {
+const retryDownloadTaskWith = Effect.fnUntraced(function* <F extends ControlFailure>(
+  id: string,
+  host: DownloadControlsHost,
+  failure: ControlFailureMapper<F>
+) {
+  const adopt = <Value>(operation: string, run: () => Promise<Value>) => adoptControlHost(operation, run, failure);
   const operation = "Downloads.retryDownload";
-  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => failure(operation, original) });
   yield* sync(() => host.restore());
-  yield* tryHost(operation, () => host.start());
+  yield* adopt(operation, () => host.start());
   const task = yield* sync(() => host.getTask(id));
   if (yield* sync(() => host.completedSocial(task))) {
     if (task === undefined) return false;
-    yield* tryHost(operation, () =>
+    yield* adopt(operation, () =>
       host.add({
         input: { ...task.input, options: { ...task.input.options, settings: host.settings() } },
         groupKey: task.groupKey,
@@ -734,7 +746,7 @@ export const retryDownloadTask = Effect.fnUntraced(function* (id: string, host: 
     return { options, previousSettings: options.settings ?? {} };
   });
   const current = yield* sync(() => host.settings());
-  yield* tryHost(operation, () =>
+  yield* adopt(operation, () =>
     host.retry(id, {
       ...saved.options,
       settings: {
@@ -746,6 +758,36 @@ export const retryDownloadTask = Effect.fnUntraced(function* (id: string, host: 
     })
   );
   return true;
+});
+
+/**
+ * Runs the shared control algorithm with the existing native failure carrier.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { retryDownloadTask } from "./DownloadsControl.driver.js";
+ * void retryDownloadTask;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const retryDownloadTask = Effect.fnUntraced(function* (id: string, host: DownloadControlsHost) {
+  return yield* retryDownloadTaskWith(id, host, carry);
+});
+
+/**
+ * Runs the selected control algorithm retaining raw escaping host failures and recovery diagnostics.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { retryDownloadTaskRaw } from "./DownloadsControl.driver.js";
+ * void retryDownloadTaskRaw;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const retryDownloadTaskRaw = Effect.fnUntraced(function* (id: string, host: DownloadControlsHost) {
+  return yield* retryDownloadTaskWith(id, host, rawControlFailure);
 });
 
 /**
@@ -798,9 +840,14 @@ export interface DownloadCancellationHost {
  * @category programs
  * @since 0.0.0
  */
-export const cancelDownloadTask = Effect.fnUntraced(function* (id: string, host: DownloadCancellationHost) {
+const cancelDownloadTaskWith = Effect.fnUntraced(function* <F extends ControlFailure>(
+  id: string,
+  host: DownloadCancellationHost,
+  failure: ControlFailureMapper<F>
+) {
+  const adopt = <Value>(operation: string, run: () => Promise<Value>) => adoptControlHost(operation, run, failure);
   const operation = "Downloads.cancelDownload";
-  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => failure(operation, original) });
   yield* sync(() => host.restore());
   const pending = yield* sync(() => host.pending(id));
   if (P.isTruthy(pending)) {
@@ -814,7 +861,7 @@ export const cancelDownloadTask = Effect.fnUntraced(function* (id: string, host:
   }
   const task = yield* sync(() => host.getTask(id));
   if (!P.isTruthy(task)) return false;
-  return yield* tryHost(operation, () => host.cancel(id, "user")).pipe(
+  return yield* adopt(operation, () => host.cancel(id, "user")).pipe(
     Effect.as(true),
     Effect.catch((failure) =>
       sync(() => {
@@ -823,6 +870,36 @@ export const cancelDownloadTask = Effect.fnUntraced(function* (id: string, host:
       })
     )
   );
+});
+
+/**
+ * Runs the shared control algorithm with the existing native failure carrier.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { cancelDownloadTask } from "./DownloadsControl.driver.js";
+ * void cancelDownloadTask;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const cancelDownloadTask = Effect.fnUntraced(function* (id: string, host: DownloadCancellationHost) {
+  return yield* cancelDownloadTaskWith(id, host, carry);
+});
+
+/**
+ * Runs the selected control algorithm retaining raw escaping host failures and recovery diagnostics.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { cancelDownloadTaskRaw } from "./DownloadsControl.driver.js";
+ * void cancelDownloadTaskRaw;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const cancelDownloadTaskRaw = Effect.fnUntraced(function* (id: string, host: DownloadCancellationHost) {
+  return yield* cancelDownloadTaskWith(id, host, rawControlFailure);
 });
 
 const cancellationNonTerminal = HashSet.fromIterable<TaskStatus>([
@@ -858,12 +935,13 @@ export interface CancelAllHost {
  * @category programs
  * @since 0.0.0
  */
-export const cancelAllDownloadTasks = Effect.fnUntraced(function* (
+const cancelAllDownloadTasksWith = Effect.fnUntraced(function* <E, F extends ControlFailure>(
   host: CancelAllHost,
-  cancel: (id: string) => Effect.Effect<boolean, MainFailure>
+  cancel: (id: string) => Effect.Effect<boolean, E>,
+  failure: ControlFailureMapper<F>
 ) {
   const operation = "Downloads.cancelAllDownloads";
-  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => failure(operation, original) });
   const ids = yield* sync(() => Arr.dedupe([...Arr.map(host.active(), (item) => item.id), ...host.pendingIds()]));
   let cancelled = 0;
   let failed = 0;
@@ -875,6 +953,42 @@ export const cancelAllDownloadTasks = Effect.fnUntraced(function* (
     }
   }
   return { cancelled, failed };
+});
+
+/**
+ * Runs the shared control algorithm with the existing native failure carrier.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { cancelAllDownloadTasks } from "./DownloadsControl.driver.js";
+ * void cancelAllDownloadTasks;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const cancelAllDownloadTasks = Effect.fnUntraced(function* <E>(
+  host: CancelAllHost,
+  cancel: (id: string) => Effect.Effect<boolean, E>
+) {
+  return yield* cancelAllDownloadTasksWith(host, cancel, carry);
+});
+
+/**
+ * Runs the selected control algorithm retaining raw escaping host failures and recovery diagnostics.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { cancelAllDownloadTasksRaw } from "./DownloadsControl.driver.js";
+ * void cancelAllDownloadTasksRaw;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const cancelAllDownloadTasksRaw = Effect.fnUntraced(function* <E>(
+  host: CancelAllHost,
+  cancel: (id: string) => Effect.Effect<boolean, E>
+) {
+  return yield* cancelAllDownloadTasksWith(host, cancel, rawControlFailure);
 });
 
 /**
@@ -892,16 +1006,58 @@ export const cancelAllDownloadTasks = Effect.fnUntraced(function* (
  * @category programs
  * @since 0.0.0
  */
+const admitProfileDownloadWith = Effect.fnUntraced(function* <A, F extends ControlFailure>(
+  operation: string,
+  restore: () => void,
+  start: () => Promise<void>,
+  enqueue: () => Promise<A>,
+  failure: ControlFailureMapper<F>
+) {
+  const adopt = <Value>(operation: string, run: () => Promise<Value>) => adoptControlHost(operation, run, failure);
+  const sync = <Value>(run: () => Value) => Effect.try({ try: run, catch: (original) => failure(operation, original) });
+  yield* sync(restore);
+  yield* adopt(operation, start);
+  return yield* sync(() => ({ pending: enqueue() }));
+});
+
+/**
+ * Runs the shared control algorithm with the existing native failure carrier.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { admitProfileDownload } from "./DownloadsControl.driver.js";
+ * void admitProfileDownload;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
 export const admitProfileDownload = Effect.fnUntraced(function* <A>(
   operation: string,
   restore: () => void,
   start: () => Promise<void>,
   enqueue: () => Promise<A>
 ) {
-  const sync = <Value>(run: () => Value) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
-  yield* sync(restore);
-  yield* tryHost(operation, start);
-  return yield* sync(() => ({ pending: enqueue() }));
+  return yield* admitProfileDownloadWith(operation, restore, start, enqueue, carry);
+});
+
+/**
+ * Runs the selected control algorithm retaining raw escaping host failures and recovery diagnostics.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { admitProfileDownloadRaw } from "./DownloadsControl.driver.js";
+ * void admitProfileDownloadRaw;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const admitProfileDownloadRaw = Effect.fnUntraced(function* <A>(
+  operation: string,
+  restore: () => void,
+  start: () => Promise<void>,
+  enqueue: () => Promise<A>
+) {
+  return yield* admitProfileDownloadWith(operation, restore, start, enqueue, rawControlFailure);
 });
 
 /**
@@ -954,16 +1110,18 @@ const sanitizePathSegment = (value: string): string =>
  * @category programs
  * @since 0.0.0
  */
-export const startPlaylistDownloadTask = Effect.fnUntraced(function* (
+const startPlaylistDownloadTaskWith = Effect.fnUntraced(function* <E, F extends ControlFailure>(
   options: PlaylistAdmissionOptions,
   host: PlaylistAdmissionHost,
-  acquireFetch: () => (url: string) => Effect.Effect<PlaylistInfo, MainFailure>
+  acquireFetch: () => (url: string) => Effect.Effect<PlaylistInfo, E>,
+  failure: ControlFailureMapper<F>
 ) {
+  const adopt = <Value>(operation: string, run: () => Promise<Value>) => adoptControlHost(operation, run, failure);
   const fromSync = <A>(operation: string, run: () => A) =>
-    Effect.try({ try: run, catch: (original) => carry(operation, original) });
+    Effect.try({ try: run, catch: (original) => failure(operation, original) });
   const operation = "Downloads.startPlaylistDownload";
   yield* fromSync(operation, host.restore);
-  yield* tryHost(operation, () => host.start());
+  yield* adopt(operation, () => host.start());
   const fetch = yield* fromSync(operation, acquireFetch);
   const fetching = yield* fromSync(operation, () => fetch(options.url));
   const playlist = yield* fetching;
@@ -1014,7 +1172,7 @@ export const startPlaylistDownloadTask = Effect.fnUntraced(function* (
   const entries: PlaylistDownloadResult["entries"] = [];
   const ordered = yield* fromSync(operation, () => planPlaylistDownloadOrder(selected));
   for (const entry of ordered) {
-    yield* tryHost(operation, () => {
+    yield* adopt(operation, () => {
       const add = host.acquireAdd();
       return add({
         input: {
@@ -1074,6 +1232,44 @@ export const startPlaylistDownloadTask = Effect.fnUntraced(function* (
 });
 
 /**
+ * Runs the shared control algorithm with the existing native failure carrier.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { startPlaylistDownloadTask } from "./DownloadsControl.driver.js";
+ * void startPlaylistDownloadTask;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const startPlaylistDownloadTask = Effect.fnUntraced(function* <E>(
+  options: PlaylistAdmissionOptions,
+  host: PlaylistAdmissionHost,
+  acquireFetch: () => (url: string) => Effect.Effect<PlaylistInfo, E>
+) {
+  return yield* startPlaylistDownloadTaskWith(options, host, acquireFetch, carry);
+});
+
+/**
+ * Runs the selected control algorithm retaining raw escaping host failures and recovery diagnostics.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { startPlaylistDownloadTaskRaw } from "./DownloadsControl.driver.js";
+ * void startPlaylistDownloadTaskRaw;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const startPlaylistDownloadTaskRaw = Effect.fnUntraced(function* <E>(
+  options: PlaylistAdmissionOptions,
+  host: PlaylistAdmissionHost,
+  acquireFetch: () => (url: string) => Effect.Effect<PlaylistInfo, E>
+) {
+  return yield* startPlaylistDownloadTaskWith(options, host, acquireFetch, rawControlFailure);
+});
+
+/**
  * Borrowed profile inventory, task-input builder and queue primitives for saved selection.
  *
  * @category models
@@ -1104,7 +1300,7 @@ export interface SavedProfileAdmissionHost {
  * @category programs
  * @since 0.0.0
  */
-export const downloadSavedProfileTasks = Effect.fnUntraced(function* (
+const downloadSavedProfileTasksWith = Effect.fnUntraced(function* <E, F extends ControlFailure>(
   input: {
     readonly url: string;
     readonly category: string;
@@ -1115,10 +1311,12 @@ export const downloadSavedProfileTasks = Effect.fnUntraced(function* (
   acquireSocial: () => (
     request: Pick<SocialRequest, "url" | "customDownloadPath" | "settings">,
     batch: { readonly id: string; readonly title: string; readonly order: number }
-  ) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, MainFailure>
+  ) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, E>,
+  failure: ControlFailureMapper<F>
 ) {
+  const adopt = <Value>(operation: string, run: () => Promise<Value>) => adoptControlHost(operation, run, failure);
   const operation = "Downloads.downloadSocialProfileItems";
-  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => carry(operation, original) });
+  const sync = <A>(run: () => A) => Effect.try({ try: run, catch: (original) => failure(operation, original) });
   const profile = yield* sync(() => host.getProfile(input.url));
   const items = yield* sync(() => {
     const category = profile.categories[input.category];
@@ -1135,10 +1333,10 @@ export const downloadSavedProfileTasks = Effect.fnUntraced(function* (
   const batch = yield* sync(() => ({ id: `social_profile_${host.uuid()}`, title: `@${profile.owner}` }));
   if (profile.platform !== "x" && profile.platform !== "tiktok") {
     yield* sync(host.restore);
-    yield* tryHost(operation, () => host.start());
+    yield* adopt(operation, () => host.start());
     for (const [index, item] of items.entries()) {
       const id = yield* sync(host.uuid);
-      yield* tryHost(operation, () => {
+      yield* adopt(operation, () => {
         const add = host.acquireAdd();
         return add({
           id,
@@ -1177,6 +1375,60 @@ export const downloadSavedProfileTasks = Effect.fnUntraced(function* (
     });
   }
   return { count };
+});
+
+/**
+ * Runs the shared control algorithm with the existing native failure carrier.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { downloadSavedProfileTasks } from "./DownloadsControl.driver.js";
+ * void downloadSavedProfileTasks;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const downloadSavedProfileTasks = Effect.fnUntraced(function* <E>(
+  input: {
+    readonly url: string;
+    readonly category: string;
+    readonly ids: ReadonlyArray<string>;
+    readonly destination?: string | undefined;
+  },
+  host: SavedProfileAdmissionHost,
+  acquireSocial: () => (
+    request: Pick<SocialRequest, "url" | "customDownloadPath" | "settings">,
+    batch: { readonly id: string; readonly title: string; readonly order: number }
+  ) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, E>
+) {
+  return yield* downloadSavedProfileTasksWith(input, host, acquireSocial, carry);
+});
+
+/**
+ * Runs the selected control algorithm retaining raw escaping host failures and recovery diagnostics.
+ *
+ * **Example** (Read the admission program)
+ * ```ts
+ * import { downloadSavedProfileTasksRaw } from "./DownloadsControl.driver.js";
+ * void downloadSavedProfileTasksRaw;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const downloadSavedProfileTasksRaw = Effect.fnUntraced(function* <E>(
+  input: {
+    readonly url: string;
+    readonly category: string;
+    readonly ids: ReadonlyArray<string>;
+    readonly destination?: string | undefined;
+  },
+  host: SavedProfileAdmissionHost,
+  acquireSocial: () => (
+    request: Pick<SocialRequest, "url" | "customDownloadPath" | "settings">,
+    batch: { readonly id: string; readonly title: string; readonly order: number }
+  ) => Effect.Effect<{ readonly ids: ReadonlyArray<string> }, E>
+) {
+  return yield* downloadSavedProfileTasksWith(input, host, acquireSocial, rawControlFailure);
 });
 
 /**

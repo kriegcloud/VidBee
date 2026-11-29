@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import { dual } from "effect/Function";
 import * as Layer from "effect/Layer";
 import { createBoundedTextBuffer } from "./bounded-output-buffer.js";
+import { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import { carry } from "./MediaFiles.driver.js";
 import { MetadataProcess } from "./MetadataProcess.service.js";
 import { MetadataProcessHost } from "./MetadataProcessHost.service.js";
@@ -140,6 +141,30 @@ const compose = Effect.fn("MetadataProcess.compose")(function* () {
           return Effect.sync(cleanup);
         } catch (error) {
           resume(Effect.fail(carry("MetadataProcess.run", error)));
+          return;
+        }
+      });
+    }),
+    runRaw: Effect.fn("MetadataProcess.runRaw")(function* (
+      executable: string,
+      args: readonly string[],
+      signal?: AbortSignal
+    ): Effect.fn.Return<string, LegacyOwnerRejection> {
+      return yield* Effect.callback<string, LegacyOwnerRejection>((resume) => {
+        // Acquisition and listener installation share the original synchronous prefix.
+        try {
+          const cleanup = captureMetadata(
+            host,
+            executable,
+            args,
+            signal,
+            (stdout) => resume(Effect.succeed(stdout)),
+            (error) =>
+              resume(Effect.fail(LegacyOwnerRejection.make({ operation: "MetadataProcess.run", original: error })))
+          );
+          return Effect.sync(cleanup);
+        } catch (error) {
+          resume(Effect.fail(LegacyOwnerRejection.make({ operation: "MetadataProcess.run", original: error })));
           return;
         }
       });

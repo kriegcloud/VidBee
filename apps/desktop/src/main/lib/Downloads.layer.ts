@@ -9,33 +9,37 @@ import { toSharedSettings } from "../download-engine/args-builder.js";
 import { DesktopMetadata } from "./DesktopMetadata.service.js";
 import { Downloads } from "./Downloads.service.js";
 import {
-  admitProfileDownload,
+  admitProfileDownloadRaw,
   buildDownloadTaskInput,
-  cancelAllDownloadTasks,
-  cancelDownloadTask,
+  cancelAllDownloadTasksRaw,
+  cancelDownloadTaskRaw,
   controlTurn,
-  downloadSavedProfileTasks,
+  downloadSavedProfileTasksRaw,
   makeDownloadReads,
   makeProfileCommand,
   makeProfileInspection,
   makeProfileMapping,
   pauseOrResumeDownload,
-  retryDownloadTask,
+  retryDownloadTaskRaw,
   startInteractiveDownload,
-  startPlaylistDownloadTask,
+  startPlaylistDownloadTaskRaw,
 } from "./DownloadsControl.driver.js";
 import { DownloadsFacadeHost } from "./DownloadsFacadeHost.service.js";
-import { carry, tryHost, unwrapLegacy } from "./MediaFiles.driver.js";
+import { tryLegacyHost, tryLegacySync } from "./LegacyRejection.driver.js";
+import { carry, unwrapLegacy } from "./MediaFiles.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { DownloadItem } from "../../shared/Downloads.model.js";
 import type { SocialRequest } from "./Downloads.service.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
-const fromSync = <A>(operation: string, run: () => A): Effect.Effect<A, MainFailure> =>
+const fromNativeSync = <A>(operation: string, run: () => A): Effect.Effect<A, MainFailure> =>
   Effect.try({
     try: () => run(),
     catch: (error) => carry(operation, unwrapLegacy(error)),
   });
+
+const fromSync = <A>(operation: string, body: () => A) => tryLegacySync({ operation, body });
+const tryHost = <A>(operation: string, body: () => Promise<A>) => tryLegacyHost({ operation, body });
 
 /**
  * Forward the decoded RPC social request without reading fields or copying retained arrays.
@@ -93,8 +97,8 @@ const compose = Effect.fn("Downloads.compose")(function* () {
     cancel: (id: string, reason: string) => host.cancelTask(id, reason),
     error: (message: string, original: unknown) => host.error(message, original),
   };
-  const cancelDownload = Effect.fn("Downloads.cancelDownload")((id: string) => cancelDownloadTask(id, cancellation));
-  const cancelAllDownloads = cancelAllDownloadTasks(
+  const cancelDownload = Effect.fn("Downloads.cancelDownload")((id: string) => cancelDownloadTaskRaw(id, cancellation));
+  const cancelAllDownloads = cancelAllDownloadTasksRaw(
     {
       active: reads.getActiveDownloads,
       pendingIds: () => host.pendingStartIds(),
@@ -110,12 +114,12 @@ const compose = Effect.fn("Downloads.compose")(function* () {
     prepare: Effect.fn("Downloads.prepare")(function* (options) {
       return yield* metadata.hydrateDownloadMetadata(options);
     }),
-    restoreActive: fromSync("Downloads.restoreActive", () => {
+    restoreActive: fromNativeSync("Downloads.restoreActive", () => {
       host.restoreActiveDownloads();
     }),
     flushSession: Effect.void,
     updateMaxConcurrent: Effect.fn("Downloads.updateMaxConcurrent")(function* (max) {
-      return yield* fromSync("Downloads.updateMaxConcurrent", () => {
+      return yield* fromNativeSync("Downloads.updateMaxConcurrent", () => {
         reads.updateMaxConcurrent(max);
       });
     }),
@@ -147,7 +151,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
       return yield* tryHost("Downloads.stopSocialProfile", () => Promise.resolve(host.stopSocialProfile(url)));
     }),
     downloadSocialProfileItems: Effect.fn("Downloads.downloadSocialProfileItems")(function* (input) {
-      const result = yield* downloadSavedProfileTasks(
+      const result = yield* downloadSavedProfileTasksRaw(
         input,
         {
           getProfile: (url) => host.getSocialProfile(url),
@@ -168,7 +172,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
         },
         () =>
           Effect.fn("Downloads.enqueueSavedSocial")(function* (request, batch) {
-            const pending = yield* admitProfileDownload(
+            const pending = yield* admitProfileDownloadRaw(
               "Downloads.downloadSocialProfileItems",
               () => host.restoreActiveDownloads(),
               () => host.startQueue(),
@@ -183,7 +187,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
       return yield* tryHost("Downloads.inspectSocialMedia", () => host.inspectSocialMedia(url));
     }),
     downloadSocialMedia: Effect.fn("Downloads.downloadSocialMedia")(function* (request) {
-      const pending = yield* admitProfileDownload(
+      const pending = yield* admitProfileDownloadRaw(
         "Downloads.downloadSocialMedia",
         () => host.restoreActiveDownloads(),
         () => host.startQueue(),
@@ -198,13 +202,13 @@ const compose = Effect.fn("Downloads.compose")(function* () {
       return yield* tryHost("Downloads.resolveUrl", () => host.resolveUrl(url));
     }),
     getVideoInfo: Effect.fn("Downloads.getVideoInfo")(function* (url) {
-      return yield* metadata.fetchVideoInfo(url);
+      return yield* metadata.fetchVideoInfoRaw(url);
     }),
     getVideoInfoWithCommand: Effect.fn("Downloads.getVideoInfoWithCommand")(function* (url) {
-      return yield* metadata.fetchVideoInfoWithCommand(url);
+      return yield* metadata.fetchVideoInfoWithCommandRaw(url);
     }),
     getPlaylistInfo: Effect.fn("Downloads.getPlaylistInfo")(function* (url) {
-      return yield* metadata.fetchPlaylistInfo(url);
+      return yield* metadata.fetchPlaylistInfoRaw(url);
     }),
     fanslyProfileCommand: Effect.fn("Downloads.fanslyProfileCommand")(function* (input) {
       return yield* tryHost("Downloads.fanslyProfileCommand", () =>
@@ -218,7 +222,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
     }),
     listFanslyProfiles: fromSync("Downloads.listFanslyProfiles", () => host.listFanslyProfiles()),
     downloadFanslyProfile: Effect.fn("Downloads.downloadFanslyProfile")(function* (input) {
-      const pending = yield* admitProfileDownload(
+      const pending = yield* admitProfileDownloadRaw(
         "Downloads.downloadFanslyProfile",
         () => host.restoreActiveDownloads(),
         () => host.startQueue(),
@@ -238,7 +242,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
     }),
     listOnlyFansProfiles: fromSync("Downloads.listOnlyFansProfiles", () => host.listOnlyFansProfiles()),
     downloadOnlyFansProfile: Effect.fn("Downloads.downloadOnlyFansProfile")(function* (input) {
-      const pending = yield* admitProfileDownload(
+      const pending = yield* admitProfileDownloadRaw(
         "Downloads.downloadOnlyFansProfile",
         () => host.restoreActiveDownloads(),
         () => host.startQueue(),
@@ -274,7 +278,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
     resumeDownload: Effect.fn("Downloads.resumeDownload")((id) =>
       fromSync("Downloads.resumeDownload", () => pauseOrResumeDownload(id, false, controls))
     ),
-    retryDownload: Effect.fn("Downloads.retryDownload")((id) => retryDownloadTask(id, controls)),
+    retryDownload: Effect.fn("Downloads.retryDownload")((id) => retryDownloadTaskRaw(id, controls)),
     getQueueStatus: fromSync("Downloads.getQueueStatus", reads.getQueueStatus),
     getActiveDownloads: activeDownloads,
     updateDownloadInfo: Effect.fn("Downloads.updateDownloadInfo")(function* (id, updates) {
@@ -283,7 +287,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
       });
     }),
     startPlaylistDownload: Effect.fn("Downloads.startPlaylistDownload")(function* (options) {
-      const result = yield* startPlaylistDownloadTask(
+      const result = yield* startPlaylistDownloadTaskRaw(
         options,
         {
           restore: () => host.restoreActiveDownloads(),
@@ -299,7 +303,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
           runtimeSettings: toSharedSettings,
           priority: PRIORITY_USER,
         },
-        () => (url) => metadata.fetchPlaylistInfo(url)
+        () => (url) => metadata.fetchPlaylistInfoRaw(url)
       );
       return PlaylistDownloadResult.make({
         ...result,
@@ -307,7 +311,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
       });
     }),
     startInstagramProfileDownload: Effect.fn("Downloads.startInstagramProfileDownload")(function* (input) {
-      const pending = yield* admitProfileDownload(
+      const pending = yield* admitProfileDownloadRaw(
         "Downloads.startInstagramProfileDownload",
         () => host.restoreActiveDownloads(),
         () => host.startQueue(),

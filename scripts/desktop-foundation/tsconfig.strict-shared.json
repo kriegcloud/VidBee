@@ -108,6 +108,10 @@
     "../../apps/desktop/src/shared/History.rpc.ts",
     "../../apps/desktop/src/shared/Player.rpc.ts",
     "../../apps/desktop/src/shared/ShareCapture.rpc.ts",
-    "../../apps/desktop/src/shared/Thumbnail.rpc.ts"
+    "../../apps/desktop/src/shared/LegacyRejection.model.ts",
+    "../../apps/desktop/src/shared/RendererTracePolicy.model.ts",
+    "../../apps/desktop/src/shared/RendererTracePolicy.service.ts",
+    "../../apps/desktop/src/shared/Thumbnail.rpc.ts",
+    "../../apps/desktop/src/shared/types/CapabilityIpc.model.ts"
   ]
 }

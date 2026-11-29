@@ -6,6 +6,7 @@ import { installCookieSession, installMetadataSession } from './RendererBinding.
 import { removePlaybackPlaylistItemsAtom } from './transcript-playlist'
 
 let bound: DownloadLedger | undefined
+let binding: symbol | undefined
 const bindResets: Array<() => void> = []
 
 /**
@@ -27,6 +28,7 @@ const publishBind = (): void => {
 
 /** Bind one strict ledger for the remaining Jotai projection. */
 export const bindDownloadLedger = (ledger: DownloadLedger): void => {
+  binding = undefined
   bound = ledger
   publishBind()
 }
@@ -36,15 +38,23 @@ export const bindRendererDownloads = (session: {
   readonly cookies: BrowserCookieSession
   readonly ledger: DownloadLedger
   readonly metadata: MetadataSession
-}): void => {
+}): (() => void) => {
+  const owner = Symbol('renderer download projection')
+  binding = owner
   bound = session.ledger
   installMetadataSession(session.metadata)
   installCookieSession(session.cookies)
   publishBind()
+  return () => {
+    if (binding === owner) {
+      releaseDownloadLedger()
+    }
+  }
 }
 
 /** Drop an explicit bind so a later read uses today's local maps again. */
 export const releaseDownloadLedger = (): void => {
+  binding = undefined
   bound = undefined
   installMetadataSession(undefined)
   installCookieSession(undefined)

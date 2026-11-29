@@ -19,6 +19,7 @@ import { layer as exportLayer } from '../src/main/lib/DesktopExport.layer'
 import { DesktopExport } from '../src/main/lib/DesktopExport.service'
 import { layer as filesLayer } from '../src/main/lib/Files.layer'
 import { Files } from '../src/main/lib/Files.service'
+import { LegacyOwnerRejection } from '../src/main/lib/LegacyOwnerRejection.model'
 import { layer as posterLayer } from '../src/main/lib/LocalPoster.layer'
 import { LocalPoster } from '../src/main/lib/LocalPoster.service'
 import { MainFailure } from '../src/main/lib/MainFailure.errors'
@@ -65,7 +66,9 @@ const thrownOf = (exit) => {
     return undefined
   }
   const failure = Cause.squash(exit.cause)
-  return S.is(MainFailure)(failure) ? failure.original : failure
+  return S.is(MainFailure)(failure) || S.is(LegacyOwnerRejection)(failure)
+    ? failure.original
+    : failure
 }
 
 const runPort = (effect) => Effect.runPromise(effect)

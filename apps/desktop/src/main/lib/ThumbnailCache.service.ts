@@ -1,6 +1,7 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/ThumbnailCache.service");
@@ -21,6 +22,6 @@ const $I = $DesktopId.create("main/lib/ThumbnailCache.service");
 export class ThumbnailCache extends Context.Service<
   ThumbnailCache,
   {
-    readonly pathFor: (url: string) => Effect.Effect<string | null, MainFailure>;
+    readonly pathFor: (url: string) => Effect.Effect<string | null, MainFailure | LegacyOwnerRejection>;
   }
 >()($I`ThumbnailCache`) {}

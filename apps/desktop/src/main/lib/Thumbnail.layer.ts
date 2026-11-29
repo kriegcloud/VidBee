@@ -5,19 +5,22 @@ import { Thumbnail } from "./Thumbnail.service.js";
 import { ThumbnailCache } from "./ThumbnailCache.service.js";
 import { hasPosterInput, hasThumbnailUrl } from "./ThumbnailPolicy.model.js";
 import type { LocalPosterRequest } from "../../shared/Downloads.model.js";
+import type { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const compose = Effect.fnUntraced(function* () {
   const cache = yield* ThumbnailCache;
   const poster = yield* LocalPoster;
   return Thumbnail.of({
-    getThumbnailPath: Effect.fnUntraced(function* (url?: string | null): Effect.fn.Return<string | null, MainFailure> {
+    getThumbnailPath: Effect.fnUntraced(function* (
+      url?: string | null
+    ): Effect.fn.Return<string | null, MainFailure | LegacyOwnerRejection> {
       if (!hasThumbnailUrl(url)) return null;
       return yield* cache.pathFor(url);
     }),
     getLocalPoster: Effect.fnUntraced(function* (
       request?: LocalPosterRequest | null
-    ): Effect.fn.Return<string | null, MainFailure> {
+    ): Effect.fn.Return<string | null, MainFailure | LegacyOwnerRejection> {
       if (!hasPosterInput(request)) return null;
       return yield* poster.pathFor(request);
     }),

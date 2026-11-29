@@ -59,9 +59,11 @@ import {
   windowsFileList,
   withSuffix,
 } from "./FilesPolicy.model.js";
+import { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
+import { tryLegacyHost, tryLegacyHostRecover, tryLegacySync } from "./LegacyRejection.driver.js";
 import { mediaFileDialogFilters } from "./LocalMediaDialog.model.js";
 import { MainFailure } from "./MainFailure.errors.js";
-import { carry, tryHost, tryHostRecover } from "./MediaFiles.driver.js";
+import { carry } from "./MediaFiles.driver.js";
 import type { SharePayload } from "../../shared/Downloads.model.js";
 import type { SaveMarkdownOptions, SaveTextOptions } from "./Files.service.js";
 
@@ -121,7 +123,7 @@ export interface FilesHosts<Images extends ReadonlyArray<Uint8Array> = ReadonlyA
     body: string
   ) => {
     readonly supported: boolean;
-    readonly onClick: (handle: Effect.Effect<void, MainFailure>) => void;
+    readonly onClick: (handle: Effect.Effect<void, MainFailure | LegacyOwnerRejection>) => void;
     readonly show: () => void;
   };
   readonly openCookieFile?: (filePath: string) => Promise<CookieSampleFile>;
@@ -168,8 +170,15 @@ function* notificationTargets(filePaths: ReadonlyArray<string>) {
   for (const filePath of filePaths) yield filePath;
 }
 
-const attempt = <A>(operation: string, run: () => A): Effect.Effect<A, MainFailure> =>
-  Effect.try({ try: run, catch: (original) => carry(operation, original) });
+const attempt = <A>(operation: string, run: () => A) => tryLegacySync({ operation, body: run });
+
+const tryHostRecover = <A, B>(
+  operation: string,
+  body: () => Promise<A>,
+  recover: (original: unknown) => B | PromiseLike<B>
+) => tryLegacyHostRecover({ operation, body, recover });
+
+const tryHost = <A>(operation: string, body: () => Promise<A>) => tryLegacyHost({ operation, body });
 
 const posixJoin = (paths: Path.Path, left: string, right: string): string => paths.join(left, right);
 
@@ -188,19 +197,23 @@ const posixJoin = (paths: Path.Path, left: string, right: string): string => pat
  */
 export { sanitizePath } from "./FilesPolicy.model.js";
 
-const thrownOf = (failure: unknown): unknown => (S.is(MainFailure)(failure) ? failure.original : failure);
+const thrownOf = (failure: unknown): unknown =>
+  S.is(MainFailure)(failure) || S.is(LegacyOwnerRejection)(failure) ? failure.original : failure;
 
-const hostCode = (failure: MainFailure): string | undefined => {
+const hostCode = (failure: MainFailure | LegacyOwnerRejection): string | undefined => {
   const code = fileErrorCode(failure.original);
   return typeof code === "string" ? code : undefined;
 };
 
-const decodePath = (filePath: string): Effect.Effect<PathResult, MainFailure> => {
+const decodePath = (filePath: string): Effect.Effect<PathResult, MainFailure | LegacyOwnerRejection> => {
   const decoded = S.decodeResult(PathResult)(pathValue(filePath));
   return Result.isSuccess(decoded) ? Effect.succeed(decoded.success) : Effect.fail(carry("path", decoded.failure));
 };
 
-const decodeValidation = (valid: boolean, reason?: string): Effect.Effect<Validation, MainFailure> => {
+const decodeValidation = (
+  valid: boolean,
+  reason?: string
+): Effect.Effect<Validation, MainFailure | LegacyOwnerRejection> => {
   const decoded = S.decodeResult(Validation)(
     reason === undefined ? { valid } : { valid, reason: { _tag: "RpcValue", value: reason } }
   );
@@ -269,7 +282,7 @@ const chosenSave = (
     readonly filePath?: string;
   },
   paths: Path.Path
-): Effect.Effect<string | null, MainFailure> => {
+): Effect.Effect<string | null, MainFailure | LegacyOwnerRejection> => {
   if (saveWasCanceled(result)) return Effect.succeed(null);
   const selectedPath = result.filePath;
   if (selectedPath === undefined) return Effect.fail(carry("dialog", new Error("Missing selected save path")));
@@ -279,7 +292,7 @@ const chosenSave = (
 const extensionName = (fileName: string, paths: Path.Path): string => fileExtension(paths.extname(fileName));
 
 /**
- * Native file service. A thrown write stays the same object inside `MainFailure`.
+ * Native file service. Host failures retain their original value in the raw rejection carrier.
  *
  * **Example** (Sanitize a quoted path)
  *
@@ -299,24 +312,33 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
       () => hosts.stat(target),
       () => null
     );
-  const selectDirectory = Effect.fnUntraced(function* (): Effect.fn.Return<string | null, MainFailure> {
+  const selectDirectory = Effect.fnUntraced(function* (): Effect.fn.Return<
+    string | null,
+    MainFailure | LegacyOwnerRejection
+  > {
     hosts.trace("dialog");
     const result = yield* openSelection(hosts, directoryDialogProperties(), false);
     return firstSelectedPath(result);
   });
-  const selectFile = Effect.fnUntraced(function* (): Effect.fn.Return<string | null, MainFailure> {
+  const selectFile = Effect.fnUntraced(function* (): Effect.fn.Return<
+    string | null,
+    MainFailure | LegacyOwnerRejection
+  > {
     hosts.trace("dialog");
     const result = yield* openSelection(hosts, fileDialogProperties(), false);
     return firstSelectedPath(result);
   });
-  const selectMediaFiles = Effect.fnUntraced(function* (): Effect.fn.Return<ReadonlyArray<string>, MainFailure> {
+  const selectMediaFiles = Effect.fnUntraced(function* (): Effect.fn.Return<
+    ReadonlyArray<string>,
+    MainFailure | LegacyOwnerRejection
+  > {
     hosts.trace("dialog");
     const result = yield* openSelection(hosts, mediaDialogProperties(), hosts.focused(), mediaFileDialogFilters());
     return selectedPaths(result);
   });
   const saveTextFile = Effect.fnUntraced(function* (
     options: SaveTextOptions
-  ): Effect.fn.Return<PathResult | null, MainFailure> {
+  ): Effect.fn.Return<PathResult | null, MainFailure | LegacyOwnerRejection> {
     const fileName = paths.basename(namedOr(options.defaultFileName, "transcript.txt"));
     const extension = extensionName(fileName, paths);
     const saved = yield* saveDialog(hosts, fileName, textSaveFilters(extension), paths);
@@ -334,7 +356,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   });
   const saveMarkdownPdf = Effect.fnUntraced(function* (
     options: SaveMarkdownOptions
-  ): Effect.fn.Return<PathResult | null, MainFailure> {
+  ): Effect.fn.Return<PathResult | null, MainFailure | LegacyOwnerRejection> {
     const fileName = withSuffix(paths.basename(namedOr(options.defaultFileName, "VidBeep.pdf")), ".pdf");
     const saved = yield* saveDialog(hosts, fileName, fileSaveFilters("pdf"), paths);
     const normalized = yield* chosenSave(saved, paths);
@@ -346,7 +368,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   const saveBinaryFile = Effect.fnUntraced(function* (options: {
     readonly data: Uint8Array;
     readonly defaultFileName: string;
-  }): Effect.fn.Return<PathResult | null, MainFailure> {
+  }): Effect.fn.Return<PathResult | null, MainFailure | LegacyOwnerRejection> {
     const fileName = withSuffix(paths.basename(namedOr(options.defaultFileName, "VidBeep.png")), ".png");
     const saved = yield* saveDialog(hosts, fileName, fileSaveFilters("png"), paths);
     const normalized = yield* chosenSave(saved, paths);
@@ -359,7 +381,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     readonly payload: SharePayload;
     readonly defaultFileName: string;
     readonly imageCount?: number | undefined;
-  }): Effect.fn.Return<{ readonly path: string; readonly count: number } | null, MainFailure> {
+  }): Effect.fn.Return<{ readonly path: string; readonly count: number } | null, MainFailure | LegacyOwnerRejection> {
     hosts.trace("dialog");
     const selected = yield* openSelection(hosts, directoryDialogProperties(), false);
     const directory = firstSelectedPath(selected);
@@ -371,7 +393,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   const shareFile = Effect.fnUntraced(function* (options: {
     readonly data: Uint8Array;
     readonly fileName: string;
-  }): Effect.fn.Return<boolean, MainFailure> {
+  }): Effect.fn.Return<boolean, MainFailure | LegacyOwnerRejection> {
     if (!isDarwin(hosts.platform)) return false;
     const base = paths.basename(namedOr(options.fileName, "VidBeep.png"));
     const fileName = shareBasename(base);
@@ -382,16 +404,17 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   });
   const validateCookiesFile = Effect.fnUntraced(function* (
     filePath: string
-  ): Effect.fn.Return<Validation, MainFailure> {
+  ): Effect.fn.Return<Validation, MainFailure | LegacyOwnerRejection> {
     const hasPath = hasValue(filePath);
     if (!hasPath) return yield* decodeValidation(false, "not-found");
     const normalized = paths.normalize(sanitizePath(filePath));
-    const recover = (failure: unknown): Effect.Effect<Validation, MainFailure> => {
-      const code = S.is(MainFailure)(failure) ? hostCode(failure) : fileErrorCode(failure);
+    const recover = (failure: unknown): Effect.Effect<Validation, MainFailure | LegacyOwnerRejection> => {
+      const code =
+        S.is(MainFailure)(failure) || S.is(LegacyOwnerRejection)(failure) ? hostCode(failure) : fileErrorCode(failure);
       if (!isMissingCode(code)) hosts.logError("Failed to validate cookies file:", thrownOf(failure));
       return decodeValidation(false, isMissingCode(code) ? "not-found" : "binary");
     };
-    const inspect = (bytes: Uint8Array): Effect.Effect<Validation, MainFailure> => {
+    const inspect = (bytes: Uint8Array): Effect.Effect<Validation, MainFailure | LegacyOwnerRejection> => {
       const validation = validateCookieSample(bytes.subarray(0, cookieSampleLimit()));
       return decodeValidation(validation.valid, validation.reason);
     };
@@ -437,7 +460,10 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     const stats = yield* nullableStat(normalized);
     if (yield* attempt("stat", () => Boolean(stats?.isFile()))) {
       hosts.trace("reveal");
-      yield* Effect.try({ try: () => hosts.reveal(normalized), catch: (error) => carry("reveal", error) });
+      yield* Effect.try({
+        try: () => hosts.reveal(normalized),
+        catch: (original) => LegacyOwnerRejection.make({ operation: "reveal", original }),
+      });
       return true;
     }
     if (yield* attempt("stat", () => Boolean(stats?.isDirectory())))
@@ -479,9 +505,11 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
       try: () => {
         hosts.writeClipboard(format, bytes);
       },
-      catch: (original) => carry("clipboard", original),
+      catch: (original) => LegacyOwnerRejection.make({ operation: "clipboard", original }),
     });
-  const copyWindows = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
+  const copyWindows = Effect.fnUntraced(function* (
+    resolved: string
+  ): Effect.fn.Return<void, MainFailure | LegacyOwnerRejection> {
     const escaped = escapePowerShellPath(resolved);
     const copied = yield* Effect.exit(
       tryHost("clipboard", () => hosts.execFile("powershell.exe", windowsClipboardCommand(escaped)))
@@ -505,7 +533,9 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     yield* writeClipboard("FileNameW", utf16le(terminatedName(base)));
     yield* writeClipboard("FileName", ascii(terminatedName(base)));
   });
-  const copyDarwin = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
+  const copyDarwin = Effect.fnUntraced(function* (
+    resolved: string
+  ): Effect.fn.Return<void, MainFailure | LegacyOwnerRejection> {
     const escaped = escapeAppleScriptPath(resolved);
     const copied = yield* Effect.exit(
       tryHost("clipboard", () => hosts.execFile("osascript", macClipboardCommand(escaped)))
@@ -516,12 +546,16 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     yield* writeClipboard("NSFilenamesPboardType", plist);
     yield* writeClipboard("public.file-url", utf8(uriList(hosts.toFileUrl(resolved))));
   });
-  const copyLinux = Effect.fnUntraced(function* (resolved: string): Effect.fn.Return<void, MainFailure> {
+  const copyLinux = Effect.fnUntraced(function* (
+    resolved: string
+  ): Effect.fn.Return<void, MainFailure | LegacyOwnerRejection> {
     const fileUrl = hosts.toFileUrl(resolved);
     yield* writeClipboard("x-special/gnome-copied-files", utf8(gnomeClipboard(fileUrl)));
     yield* writeClipboard("text/uri-list", utf8(uriList(fileUrl)));
   });
-  const copyClipboardBody = Effect.fnUntraced(function* (filePath: string): Effect.fn.Return<boolean, MainFailure> {
+  const copyClipboardBody = Effect.fnUntraced(function* (
+    filePath: string
+  ): Effect.fn.Return<boolean, MainFailure | LegacyOwnerRejection> {
     const hasPath = hasValue(filePath);
     if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
@@ -553,7 +587,9 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
         return Effect.succeed(false);
       })
     );
-  const openExternal = Effect.fnUntraced(function* (url: string): Effect.fn.Return<boolean, MainFailure> {
+  const openExternal = Effect.fnUntraced(function* (
+    url: string
+  ): Effect.fn.Return<boolean, MainFailure | LegacyOwnerRejection> {
     if (!hosts.isWebUrl(url)) {
       hosts.logWarn("Refused to open a non-web URL externally");
       return false;
@@ -565,7 +601,10 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     }
     return true;
   });
-  const openMacFilesAndFoldersSettings = Effect.fnUntraced(function* (): Effect.fn.Return<boolean, MainFailure> {
+  const openMacFilesAndFoldersSettings = Effect.fnUntraced(function* (): Effect.fn.Return<
+    boolean,
+    MainFailure | LegacyOwnerRejection
+  > {
     if (!isDarwin(hosts.platform)) return false;
     const urls = macFilesSettingsUrls();
     for (const url of urls) {
@@ -575,7 +614,9 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     hosts.logError("Failed to open Files & Folders settings");
     return false;
   });
-  const existsBody = Effect.fnUntraced(function* (filePath: string): Effect.fn.Return<boolean, MainFailure> {
+  const existsBody = Effect.fnUntraced(function* (
+    filePath: string
+  ): Effect.fn.Return<boolean, MainFailure | LegacyOwnerRejection> {
     const hasPath = hasValue(filePath);
     if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
@@ -592,7 +633,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   const deleteBody = Effect.fnUntraced(function* (
     filePath: string,
     allowMissing: boolean
-  ): Effect.fn.Return<boolean, MainFailure> {
+  ): Effect.fn.Return<boolean, MainFailure | LegacyOwnerRejection> {
     const hasPath = hasValue(filePath);
     if (!hasPath) return false;
     const normalized = paths.normalize(sanitizePath(filePath));
@@ -634,7 +675,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
   const deleteFile = Effect.fnUntraced(function* (
     filePath: string,
     allowMissing = deletionMissingResult(undefined)
-  ): Effect.fn.Return<boolean, MainFailure> {
+  ): Effect.fn.Return<boolean, MainFailure | LegacyOwnerRejection> {
     const exit = yield* Effect.exit(deleteBody(filePath, allowMissing));
     if (Exit.isFailure(exit)) {
       hosts.logError("Failed to delete file:", thrownOf(exit.cause.pipe(Cause.squash)));
@@ -681,13 +722,13 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
       readonly body: string;
       readonly filePaths: ReadonlyArray<string>;
       readonly downloadPath: string;
-    }): Effect.fn.Return<boolean, MainFailure> {
+    }): Effect.fn.Return<boolean, MainFailure | LegacyOwnerRejection> {
       const notification = yield* Effect.try({
         try: () => hosts.notify(input.title, input.body),
-        catch: (error) => carry("notification", error),
+        catch: (original) => LegacyOwnerRejection.make({ operation: "notification", original }),
       });
       if (!notification.supported) return false;
-      const openTarget = Effect.fnUntraced(function* (): Effect.fn.Return<void, MainFailure> {
+      const openTarget = Effect.fnUntraced(function* (): Effect.fn.Return<void, MainFailure | LegacyOwnerRejection> {
         hosts.trace("notification-click");
         const openFileTarget = Effect.fnUntraced(function* (filePath: string) {
           const normalized = paths.normalize(sanitizePath(filePath));
@@ -722,9 +763,12 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
       });
       yield* Effect.try({
         try: () => notification.onClick(openTarget()),
-        catch: (error) => carry("notification", error),
+        catch: (original) => LegacyOwnerRejection.make({ operation: "notification", original }),
       });
-      yield* Effect.try({ try: () => notification.show(), catch: (error) => carry("notification", error) });
+      yield* Effect.try({
+        try: () => notification.show(),
+        catch: (original) => LegacyOwnerRejection.make({ operation: "notification", original }),
+      });
       hosts.trace("show");
       return true;
     }),

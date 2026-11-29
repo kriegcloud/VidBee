@@ -59,6 +59,8 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
   const scoped = Effect.scoped(
     Effect.gen(function* () {
       const server = yield* makeServerProtocol({
+        tracePolicy: (tag) =>
+          options.capabilities === undefined || FoundationRpcs.requests.has(tag) ? "Foundation" : "LegacyCapability",
         isStream: (tag) => {
           if (options.capabilities !== undefined) {
             const declared = expandedRpcs.requests.get(tag);
@@ -87,10 +89,11 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
       const foundationHandlers = yield* Layer.build(makeFoundationHandlers(options.handlers).pipe(withServer(server)));
       const serve = <R extends Rpc.Any>(group: RpcGroup.RpcGroup<R>, handlers: Context.Context<Rpc.ToHandler<R>>) =>
         Effect.forkScoped(
-          RpcServer.make(group, { disableFatalDefects: true, onRequest: server.onRequest }).pipe(
-            Effect.provideContext(handlers),
-            Effect.provideService(RpcServer.Protocol, server.protocol)
-          )
+          RpcServer.make(group, {
+            disableFatalDefects: true,
+            disableTracing: options.capabilities !== undefined,
+            onRequest: options.capabilities === undefined ? server.onRequest : server.traceRequest,
+          }).pipe(Effect.provideContext(handlers), Effect.provideService(RpcServer.Protocol, server.protocol))
         );
       if (options.capabilities !== undefined) {
         const sharedStreams = makeDownloadsStreams({

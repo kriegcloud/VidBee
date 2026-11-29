@@ -9,6 +9,7 @@ import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
 import { RpcArray, RpcMutableArray, RpcOptional } from "../renderer/src/transport/RpcField.model.js";
 import { ObservedValue, RpcObserved } from "../renderer/src/transport/RpcObservation.model.js";
+import { LegacyRejectionObservation } from "./LegacyRejection.model.js";
 
 const $I = $DesktopId.create("shared/Downloads.model");
 
@@ -1119,7 +1120,12 @@ export class DownloadsFailure extends S.TaggedError<DownloadsFailure, { readonly
   $I`DownloadsFailure`
 )(
   "DownloadsFailure",
-  { operation: S.String, message: S.String, kind: FailureKind },
+  {
+    operation: S.String,
+    message: S.String,
+    kind: FailureKind,
+    legacyRejection: LegacyRejectionObservation.pipe(S.optionalKey),
+  },
   $I.annoteError("DownloadsFailure", { description: "Serializable desktop failure; original cause remains main-only." })
 ) {}
 /**
@@ -1160,3 +1166,5 @@ export const DownloadEvent = S.TaggedUnion({
  * @since 0.0.0
  */
 export type DownloadEvent = typeof DownloadEvent.Type;
+
+export { LegacyRejectionKind, LegacyRejectionObservation } from "./LegacyRejection.model.js";

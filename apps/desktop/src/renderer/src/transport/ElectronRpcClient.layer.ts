@@ -18,6 +18,7 @@ import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
+import { RendererTraceSelection } from "../../../shared/RendererTracePolicy.service.js";
 import { ElectronRpcCapacityError, ElectronRpcTransportError, failure } from "./DocumentDelivery.errors.js";
 import { Registered } from "./DocumentDelivery.model.js";
 import { makeDeliveryGate } from "./DocumentDelivery.service.js";
@@ -32,6 +33,7 @@ import {
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type * as RpcMessage from "effect/rpc/RpcMessage";
+import type { RendererTracePolicy } from "../../../shared/RendererTracePolicy.model.js";
 
 /**
  * Provides the document-authenticated renderer framing connection and its retention account; the driver installs delivery before connecting and owns native lifecycle teardown.
@@ -187,6 +189,9 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
     readonly write: (message: RpcMessage.FromServerEncoded) => Effect.Effect<void>;
   }
   let clients = HashMap.empty<number, Client>();
+  let tracePolicies = HashMap.empty<number, RendererTracePolicy>();
+  const clientPolicy = (client: number): RendererTracePolicy =>
+    O.getOrElse(HashMap.get(tracePolicies, client), () => "Foundation");
   const registered = { ids: HashSet.empty<number>() };
   let lanes = HashMap.empty<string, Lane>();
   let transportDead = false;
@@ -205,7 +210,7 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
   };
   const parts = yield* ((write: (client: number, message: RpcMessage.FromServerEncoded) => Effect.Effect<void>) =>
     Effect.gen(function* () {
-      const close = Effect.fn("ElectronRpcClient.close")(function* (client: number) {
+      const closeCore = Effect.fnUntraced(function* (client: number) {
         const owner = HashMap.get(clients, client);
         if (O.isSome(owner)) {
           if (owner.value.active)
@@ -239,6 +244,11 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
           Deferred.doneUnsafe(owner.value.closed, Exit.void);
         }
       });
+      const closeNamed = Effect.fn("ElectronRpcClient.close")(closeCore);
+      const close = (client: number) =>
+        (clientPolicy(client) === "Foundation" ? closeNamed(client) : closeCore(client)).pipe(
+          Effect.provideService(RendererTraceSelection, clientPolicy(client))
+        );
       const documentDead = Effect.suspend(() => {
         transportDead = true;
         delivery.disconnect();
@@ -257,10 +267,7 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
           }
         });
       });
-      const control = Effect.fn("ElectronRpcClient.control")(function* (
-        client: number,
-        controls: Queue.Queue<Control>
-      ) {
+      const controlCore = Effect.fnUntraced(function* (client: number, controls: Queue.Queue<Control>) {
         while (true) {
           const command = yield* Queue.take(controls);
           const item = { client, message: command.message };
@@ -285,6 +292,11 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
           }).pipe(Effect.ensuring(Effect.sync(() => command.lease?.release())));
         }
       });
+      const controlNamed = Effect.fn("ElectronRpcClient.control")(controlCore);
+      const control = (client: number, controls: Queue.Queue<Control>) =>
+        (clientPolicy(client) === "Foundation" ? controlNamed(client, controls) : controlCore(client, controls)).pipe(
+          Effect.provideService(RendererTraceSelection, clientPolicy(client))
+        );
       const signal = (
         client: number,
         message: RpcMessage.FromServerEncoded,
@@ -367,151 +379,171 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
         }
       });
       yield* Effect.forkScoped(receive.pipe(Effect.ensuring(documentDead)));
-      return {
-        run: Effect.fn("ElectronRpcClient.run")(function* (
-          client: number,
-          sink: (message: RpcMessage.FromServerEncoded) => Effect.Effect<void>
-        ) {
-          if (transportDead) {
-            yield* sink({ _tag: "ClientProtocolError", error: clientError("TransportClosed") });
-            return yield* Effect.interrupt;
-          }
-          if (HashSet.has(registered.ids, client) || HashSet.size(registered.ids) >= 64)
-            return yield* Effect.die(failure("ClientCapacity"));
-          registered.ids = HashSet.add(registered.ids, client);
-          const controls = yield* Queue.bounded<Control>(4);
-          const closed = Deferred.makeUnsafe<void>();
-          const reserve = account.reserve(512, true);
-          const retained = account.reserve(0);
-          if (reserve === undefined || retained === undefined) {
-            reserve?.release();
-            retained?.release();
-            return yield* Effect.die(failure("ClientCapacity"));
-          }
-          const owner: Client = { active: true, write: sink, controls, closed, reserve, retained };
-          clients = HashMap.set(clients, client, owner);
-          return yield* Effect.scoped(
-            Effect.gen(function* () {
-              yield* Effect.forkScoped(
-                control(client, controls).pipe(
-                  Effect.catchCause(() => close(client)),
-                  Effect.ensuring(Effect.sync(() => Deferred.doneUnsafe(closed, Exit.void)))
-                )
-              );
-              yield* Deferred.await(closed);
-              return yield* Effect.interrupt;
-            })
-          ).pipe(
-            Effect.ensuring(
-              Effect.gen(function* () {
-                yield* close(client).pipe(Effect.ignoreCause);
-                clients = HashMap.remove(clients, client);
-              })
-            )
-          );
-        }),
-        supportsAck: true,
-        supportsTransferables: false,
-        codecFor: codecs.codecFor,
-        send: Effect.fn("ElectronRpcClient.send")(function* (client: number, message: RpcMessage.FromClientEncoded) {
-          if (transportDead) return yield* clientError("TransportClosed");
-          // RpcClient starts run in a child fiber immediately before its first send.
-          if (!HashMap.has(clients, client)) yield* Effect.yieldNow;
-          if (!O.exists(HashMap.get(clients, client), (owner) => owner.active))
-            return yield* clientError("ClientClosed");
-          if (message._tag === "Request") {
-            const id = key(client, message.id);
-            if (HashMap.size(lanes) >= 1280 || HashMap.has(lanes, id)) return yield* clientError("RequestCapacity");
-            const queue = yield* Queue.bounded<Frame>(4);
-            const retired = Deferred.makeUnsafe<void>();
-            // Worker has no request-send lifetime; it belongs to the document scope.
-            const worker = Effect.gen(function* () {
-              while (true) {
-                const item = yield* Queue.take(queue);
-                const fiber = Fiber.getCurrent();
-                const storage = { release: () => releaseFrame(client, item.storageId), transferred: false };
-                if (fiber !== undefined) dispatching = HashMap.set(dispatching, fiber.id, storage);
-                if (
-                  item.message._tag === "Exit" &&
-                  O.exists(HashMap.get(lanes, id), (lane) => lane.subscription !== undefined)
-                ) {
-                  const subscription = O.getOrUndefined(HashMap.get(lanes, id))?.subscription;
-                  if (subscription !== undefined) delivery.end({ ...subscription, through: 0 });
-                }
-                yield* write(client, item.message).pipe(
-                  Effect.ensuring(
-                    Effect.sync(() => {
-                      bytes -= item.bytes;
-                      item.lease.release();
-                      codecs.release();
-                      if (!storage.transferred) storage.release();
-                      if (fiber !== undefined) dispatching = HashMap.remove(dispatching, fiber.id);
-                    })
-                  )
-                );
-                if (item.message._tag === "Exit") {
-                  lanes = HashMap.remove(lanes, id);
-                  Deferred.doneUnsafe(retired, Exit.void);
-                  return;
-                }
-              }
-            });
-            const fiber = yield* Effect.forkIn(
-              worker.pipe(
-                Effect.onError((cause) =>
-                  Effect.sync(() => {
-                    if (!Cause.hasInterruptsOnly(cause))
-                      signal(client, { _tag: "ClientProtocolError", error: clientError("DispatchFailed") });
-                  })
-                )
-              ),
-              scope
-            );
-            lanes = HashMap.set(lanes, id, { id: message.id, client, queue, fiber, terminal: false, retired });
-          }
-          const value = { version: 1, session: connection.session, client, message } as const;
-          const amount = measureValue(value);
-          const serialized = amount === undefined ? undefined : account.reserve(amount, message._tag !== "Request");
-          if (serialized === undefined) {
-            yield* close(client);
-            return yield* clientError("BufferedCapacity");
-          }
-          yield* Effect.gen(function* () {
-            const frame = yield* S.encodeEffect(S.fromJsonString(Input))({
-              session: connection.session,
-              client,
-              message,
-            }).pipe(
-              Effect.mapError(() => clientError("EncodingFailed")),
-              Effect.onError(
-                Effect.fn("ElectronRpcClient.rollbackEncoding")(function* () {
-                  if (message._tag !== "Request") return;
-                  const id = key(client, message.id);
-                  const lane = HashMap.get(lanes, id);
-                  if (O.isNone(lane)) return;
-                  lane.value.terminal = true;
-                  releaseQueue(lane.value);
-                  yield* Fiber.interrupt(lane.value.fiber);
-                  lanes = HashMap.remove(lanes, id);
-                  Deferred.doneUnsafe(lane.value.retired, Exit.void);
-                })
+      const runCore = Effect.fnUntraced(function* (
+        client: number,
+        sink: (message: RpcMessage.FromServerEncoded) => Effect.Effect<void>,
+        ready?: Deferred.Deferred<void>
+      ) {
+        if (transportDead) {
+          yield* sink({ _tag: "ClientProtocolError", error: clientError("TransportClosed") });
+          return yield* Effect.interrupt;
+        }
+        if (HashSet.has(registered.ids, client) || HashSet.size(registered.ids) >= 64)
+          return yield* Effect.die(failure("ClientCapacity"));
+        registered.ids = HashSet.add(registered.ids, client);
+        const controls = yield* Queue.bounded<Control>(4);
+        const closed = Deferred.makeUnsafe<void>();
+        const reserve = account.reserve(512, true);
+        const retained = account.reserve(0);
+        if (reserve === undefined || retained === undefined) {
+          reserve?.release();
+          retained?.release();
+          return yield* Effect.die(failure("ClientCapacity"));
+        }
+        const owner: Client = { active: true, write: sink, controls, closed, reserve, retained };
+        clients = HashMap.set(clients, client, owner);
+        if (ready !== undefined) Deferred.doneUnsafe(ready, Exit.void);
+        return yield* Effect.scoped(
+          Effect.gen(function* () {
+            yield* Effect.forkScoped(
+              control(client, controls).pipe(
+                Effect.catchCause(() => close(client)),
+                Effect.ensuring(Effect.sync(() => Deferred.doneUnsafe(closed, Exit.void)))
               )
             );
-            if (measureFrame(frame).utf8 > 64 * 1024 * 1024) {
-              yield* close(client);
-              return yield* clientError("FrameCapacity");
+            yield* Deferred.await(closed);
+            return yield* Effect.interrupt;
+          })
+        ).pipe(
+          Effect.ensuring(
+            Effect.gen(function* () {
+              yield* close(client).pipe(Effect.ignoreCause);
+              clients = HashMap.remove(clients, client);
+            })
+          )
+        );
+      });
+      const runNamed = Effect.fn("ElectronRpcClient.run")(runCore);
+      const run = Effect.fnUntraced(function* (
+        client: number,
+        sink: (message: RpcMessage.FromServerEncoded) => Effect.Effect<void>,
+        ready?: Deferred.Deferred<void>
+      ) {
+        const selection = yield* Effect.serviceOption(RendererTraceSelection);
+        const policy = O.getOrElse(HashMap.get(tracePolicies, client), () =>
+          O.getOrElse(selection, () => "Foundation" as const)
+        );
+        if (!HashMap.has(tracePolicies, client) && HashMap.size(tracePolicies) < 64)
+          tracePolicies = HashMap.set(tracePolicies, client, policy);
+        return yield* (policy === "Foundation" ? runNamed(client, sink, ready) : runCore(client, sink, ready)).pipe(
+          Effect.provideService(RendererTraceSelection, policy)
+        );
+      });
+      const rollbackCore = Effect.fnUntraced;
+      const rollbackNamed = Effect.fn("ElectronRpcClient.rollbackEncoding");
+      const sendCore = Effect.fnUntraced(function* (client: number, message: RpcMessage.FromClientEncoded) {
+        if (transportDead) return yield* clientError("TransportClosed");
+        // RpcClient starts run in a child fiber immediately before its first send.
+        if (!HashMap.has(clients, client)) yield* Effect.yieldNow;
+        if (!O.exists(HashMap.get(clients, client), (owner) => owner.active)) return yield* clientError("ClientClosed");
+        if (message._tag === "Request") {
+          const id = key(client, message.id);
+          if (HashMap.size(lanes) >= 1280 || HashMap.has(lanes, id)) return yield* clientError("RequestCapacity");
+          const queue = yield* Queue.bounded<Frame>(4);
+          const retired = Deferred.makeUnsafe<void>();
+          // Worker has no request-send lifetime; it belongs to the document scope.
+          const worker = Effect.gen(function* () {
+            while (true) {
+              const item = yield* Queue.take(queue);
+              const fiber = Fiber.getCurrent();
+              const storage = { release: () => releaseFrame(client, item.storageId), transferred: false };
+              if (fiber !== undefined) dispatching = HashMap.set(dispatching, fiber.id, storage);
+              if (
+                item.message._tag === "Exit" &&
+                O.exists(HashMap.get(lanes, id), (lane) => lane.subscription !== undefined)
+              ) {
+                const subscription = O.getOrUndefined(HashMap.get(lanes, id))?.subscription;
+                if (subscription !== undefined) delivery.end({ ...subscription, through: 0 });
+              }
+              yield* write(client, item.message).pipe(
+                Effect.ensuring(
+                  Effect.sync(() => {
+                    bytes -= item.bytes;
+                    item.lease.release();
+                    codecs.release();
+                    if (!storage.transferred) storage.release();
+                    if (fiber !== undefined) dispatching = HashMap.remove(dispatching, fiber.id);
+                  })
+                )
+              );
+              if (item.message._tag === "Exit") {
+                lanes = HashMap.remove(lanes, id);
+                Deferred.doneUnsafe(retired, Exit.void);
+                return;
+              }
             }
-            yield* connection.send(frame).pipe(Effect.onError(() => close(client)));
+          });
+          const fiber = yield* Effect.forkIn(
+            worker.pipe(
+              Effect.onError((cause) =>
+                Effect.sync(() => {
+                  if (!Cause.hasInterruptsOnly(cause))
+                    signal(client, { _tag: "ClientProtocolError", error: clientError("DispatchFailed") });
+                })
+              )
+            ),
+            scope
+          );
+          lanes = HashMap.set(lanes, id, { id: message.id, client, queue, fiber, terminal: false, retired });
+        }
+        const value = { version: 1, session: connection.session, client, message } as const;
+        const amount = measureValue(value);
+        const serialized = amount === undefined ? undefined : account.reserve(amount, message._tag !== "Request");
+        if (serialized === undefined) {
+          yield* close(client);
+          return yield* clientError("BufferedCapacity");
+        }
+        yield* Effect.gen(function* () {
+          const frame = yield* S.encodeEffect(S.fromJsonString(Input))({
+            session: connection.session,
+            client,
+            message,
           }).pipe(
-            Effect.ensuring(
-              Effect.sync(() => {
-                serialized.release();
-                codecs.release();
+            Effect.mapError(() => clientError("EncodingFailed")),
+            Effect.onError(
+              (clientPolicy(client) === "Foundation" ? rollbackNamed : rollbackCore)(function* () {
+                if (message._tag !== "Request") return;
+                const id = key(client, message.id);
+                const lane = HashMap.get(lanes, id);
+                if (O.isNone(lane)) return;
+                lane.value.terminal = true;
+                releaseQueue(lane.value);
+                yield* Fiber.interrupt(lane.value.fiber);
+                lanes = HashMap.remove(lanes, id);
+                Deferred.doneUnsafe(lane.value.retired, Exit.void);
               })
             )
           );
-        }),
-      };
+          if (measureFrame(frame).utf8 > 64 * 1024 * 1024) {
+            yield* close(client);
+            return yield* clientError("FrameCapacity");
+          }
+          yield* connection.send(frame).pipe(Effect.onError(() => close(client)));
+        }).pipe(
+          Effect.ensuring(
+            Effect.sync(() => {
+              serialized.release();
+              codecs.release();
+            })
+          )
+        );
+      });
+      const sendNamed = Effect.fn("ElectronRpcClient.send")(sendCore);
+      const send = (client: number, message: RpcMessage.FromClientEncoded) =>
+        (clientPolicy(client) === "Foundation" ? sendNamed(client, message) : sendCore(client, message)).pipe(
+          Effect.provideService(RendererTraceSelection, clientPolicy(client))
+        );
+      return { run, send, supportsAck: true, supportsTransferables: false, codecFor: codecs.codecFor };
     }))((client, message) =>
     Effect.suspend(() => {
       const owner = HashMap.get(clients, client);
@@ -617,22 +649,38 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
       group: RpcGroup.RpcGroup<Rpcs>,
       options?: Parameters<typeof RpcClient.make<Rpcs>>[1]
     ) =>
-      RpcClient.make(group, options).pipe(
-        Effect.provideService(RpcClient.Protocol, protocol),
-        Effect.map(
-          (client) =>
-            new Proxy(client, {
-              get: (target, property) => {
-                const method: unknown = Reflect.get(target, property);
-                if (!P.isFunction(method)) return method;
-                return (...args: ReadonlyArray<unknown>): unknown => {
-                  const value: unknown = Reflect.apply(method, target, args);
-                  return Stream.isStream(value) ? ownedStream(value) : value;
-                };
-              },
-            })
-        )
-      ),
+      Effect.flatMap(Effect.serviceOption(RendererTraceSelection), (selection) => {
+        const policy = O.getOrElse(selection, () => "Foundation" as const);
+        // Capability clients can be constructed and invoked under different schedulers.
+        // Return them only once their existing Protocol has published the logical owner.
+        const ready = policy === "LegacyCapability" ? Deferred.makeUnsafe<void>() : undefined;
+        return RpcClient.make(group, options).pipe(
+          Effect.provideService(RendererTraceSelection, policy),
+          Effect.provideService(RpcClient.Protocol, {
+            ...protocol,
+            run:
+              ready === undefined
+                ? protocol.run
+                : (client, sink) =>
+                    parts.run(client, sink, ready).pipe(Effect.onExit((exit) => Deferred.done(ready, exit))),
+            codecFor: (schema) => codecs.codecFor(schema, policy),
+          }),
+          Effect.tap(() => (ready === undefined ? Effect.void : Deferred.await(ready))),
+          Effect.map(
+            (client) =>
+              new Proxy(client, {
+                get: (target, property) => {
+                  const method: unknown = Reflect.get(target, property);
+                  if (!P.isFunction(method)) return method;
+                  return (...args: ReadonlyArray<unknown>): unknown => {
+                    const value: unknown = Reflect.apply(method, target, args);
+                    return Stream.isStream(value) ? ownedStream(value) : value;
+                  };
+                },
+              })
+          )
+        );
+      }),
     consume: <A, E, R, E2, R2>(stream: Stream.Stream<A, E, R>, use: (value: A) => Effect.Effect<void, E2, R2>) =>
       Effect.suspend(() => {
         let held = HashMap.empty<unknown, ReadonlyArray<() => void>>();

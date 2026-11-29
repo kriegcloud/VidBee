@@ -4,6 +4,7 @@ import * as O from "effect/Option";
 import * as P from "effect/Predicate";
 import * as Stream from "effect/Stream";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
+import { traceRendererCall } from "../shared/RendererTracePolicy.service.js";
 import { makeSubscriptions } from "./ipc/DocumentSubscriptions.service.js";
 import { DownloadsFamily } from "./ipc/RegistrationPolicy.model.js";
 import type { ObservedValue } from "../renderer/src/transport/RpcObservation.model.js";
@@ -164,7 +165,7 @@ export const makeDownloadsStreams = ({
   let generation = 0;
   let clients = HashMap.empty<string, { readonly owner: Owner; references: number }>();
   const key = (lease: Lease) => `${lease.request.session}/${lease.request.client}`;
-  const owner = Effect.fn("DownloadsStreams.owner")(function* (headers: Readonly<Record<string, string>>) {
+  const owner = Effect.fnUntraced(function* (headers: Readonly<Record<string, string>>) {
     const lease = yield* server.requestLease(headers);
     const id = key(lease);
     let current = O.getOrUndefined(HashMap.get(clients, id));
@@ -192,7 +193,7 @@ export const makeDownloadsStreams = ({
       clients = HashMap.set(clients, id, current);
     }
     return current.owner;
-  });
+  }, traceRendererCall("DownloadsStreams.owner"));
   const streamProgram = Effect.fnUntraced(function* <A>(
     headers: Readonly<Record<string, string>>,
     install: (publish: (value: A) => void, ownRelease: (release: () => void) => void) => void,
@@ -335,7 +336,7 @@ export const makeDownloadsStreams = ({
         (value) => ({ value, bytes: value.url.length + 32 })
       )
     );
-  const bindOptional = Effect.fn("DownloadsStreams.bindOptional")(function* (
+  const bindOptional = Effect.fnUntraced(function* (
     headers: Readonly<Record<string, string>>,
     families: ReadonlyArray<string>
   ) {
@@ -351,7 +352,7 @@ export const makeDownloadsStreams = ({
         (cuts) => cuts.flat()
       ),
     };
-  });
+  }, traceRendererCall("DownloadsStreams.bindOptional"));
   const watchFamily = <A>(
     headers: Readonly<Record<string, string>>,
     family: string,

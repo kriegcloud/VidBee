@@ -2,6 +2,7 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { PathResult, SharePayload, Validation } from "../../shared/Downloads.model.js";
+import type { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/Files.service");
@@ -49,39 +50,46 @@ export interface SaveMarkdownOptions {
 export class Files extends Context.Service<
   Files,
   {
-    readonly readClipboardFilePaths: Effect.Effect<ReadonlyArray<string>, MainFailure>;
-    readonly selectDirectory: Effect.Effect<string | null, MainFailure>;
-    readonly selectFile: Effect.Effect<string | null, MainFailure>;
-    readonly selectMediaFiles: Effect.Effect<ReadonlyArray<string>, MainFailure>;
-    readonly saveTextFile: (options: SaveTextOptions) => Effect.Effect<PathResult | null, MainFailure>;
-    readonly saveMarkdownPdf: (options: SaveMarkdownOptions) => Effect.Effect<PathResult | null, MainFailure>;
+    readonly readClipboardFilePaths: Effect.Effect<ReadonlyArray<string>, MainFailure | LegacyOwnerRejection>;
+    readonly selectDirectory: Effect.Effect<string | null, MainFailure | LegacyOwnerRejection>;
+    readonly selectFile: Effect.Effect<string | null, MainFailure | LegacyOwnerRejection>;
+    readonly selectMediaFiles: Effect.Effect<ReadonlyArray<string>, MainFailure | LegacyOwnerRejection>;
+    readonly saveTextFile: (
+      options: SaveTextOptions
+    ) => Effect.Effect<PathResult | null, MainFailure | LegacyOwnerRejection>;
+    readonly saveMarkdownPdf: (
+      options: SaveMarkdownOptions
+    ) => Effect.Effect<PathResult | null, MainFailure | LegacyOwnerRejection>;
     readonly saveBinaryFile: (options: {
       readonly data: Uint8Array;
       readonly defaultFileName: string;
-    }) => Effect.Effect<PathResult | null, MainFailure>;
+    }) => Effect.Effect<PathResult | null, MainFailure | LegacyOwnerRejection>;
     readonly saveSplitShareImage: (options: {
       readonly payload: SharePayload;
       readonly defaultFileName: string;
       readonly imageCount?: number | undefined;
-    }) => Effect.Effect<{ readonly path: string; readonly count: number } | null, MainFailure>;
+    }) => Effect.Effect<{ readonly path: string; readonly count: number } | null, MainFailure | LegacyOwnerRejection>;
     readonly shareFile: (options: {
       readonly data: Uint8Array;
       readonly fileName: string;
-    }) => Effect.Effect<boolean, MainFailure>;
-    readonly validateCookiesFile: (filePath: string) => Effect.Effect<Validation, MainFailure>;
-    readonly getDefaultDownloadPath: Effect.Effect<string, MainFailure>;
-    readonly openFileLocation: (filePath: string) => Effect.Effect<boolean, MainFailure>;
-    readonly openFile: (filePath: string) => Effect.Effect<boolean, MainFailure>;
-    readonly copyFileToClipboard: (filePath: string) => Effect.Effect<boolean, MainFailure>;
-    readonly openExternal: (url: string) => Effect.Effect<boolean, MainFailure>;
-    readonly openMacFilesAndFoldersSettings: Effect.Effect<boolean, MainFailure>;
+    }) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly validateCookiesFile: (filePath: string) => Effect.Effect<Validation, MainFailure | LegacyOwnerRejection>;
+    readonly getDefaultDownloadPath: Effect.Effect<string, MainFailure | LegacyOwnerRejection>;
+    readonly openFileLocation: (filePath: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly openFile: (filePath: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly copyFileToClipboard: (filePath: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly openExternal: (url: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly openMacFilesAndFoldersSettings: Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
     readonly showDownloadCompletedNotification: (input: {
       readonly title: string;
       readonly body: string;
       readonly filePaths: ReadonlyArray<string>;
       readonly downloadPath: string;
-    }) => Effect.Effect<boolean, MainFailure>;
-    readonly fileExists: (filePath: string) => Effect.Effect<boolean, MainFailure>;
-    readonly deleteFile: (filePath: string, allowMissing?: boolean) => Effect.Effect<boolean, MainFailure>;
+    }) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly fileExists: (filePath: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly deleteFile: (
+      filePath: string,
+      allowMissing?: boolean
+    ) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
   }
 >()($I`Files`) {}

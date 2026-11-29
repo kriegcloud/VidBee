@@ -1,20 +1,23 @@
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as O from "effect/Option";
-import * as Result from "effect/Result";
+import * as Str from "effect/String";
+import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
+import { measureValue } from "../../renderer/src/transport/ElectronRpc.model.js";
 import { DownloadsFailure } from "../../shared/Downloads.model.js";
 import { DownloadsRpcs, procedureDependencies } from "../../shared/Downloads.rpc.js";
+import { RendererTraceSelection, traceRendererCall } from "../../shared/RendererTracePolicy.service.js";
 import { makeDownloadsStreams } from "../DownloadsStreams.service.js";
 import { socialRequestFromWire } from "../lib/Downloads.layer.js";
 import { Downloads } from "../lib/Downloads.service.js";
 import { DownloadsDeeplinkHost } from "../lib/DownloadsDeeplinkHost.service.js";
+import { ApplicationOperations, OperationCohortSelection } from "../runtime/ApplicationOperations.service.js";
 import { ElectronRpcServer } from "./ElectronRpcServer.layer.js";
+import { observeLegacyOwner } from "./LegacyRejectionBoundary.layer.js";
 import { DownloadsFamily } from "./RegistrationPolicy.model.js";
 import type { Coalesce } from "../DownloadsStreams.service.js";
+import type { LegacyOwnerRejection } from "../lib/LegacyOwnerRejection.model.js";
 import type { MainFailure } from "../lib/MainFailure.errors.js";
-
-const adaptDownloadsFailure = (error: MainFailure): DownloadsFailure =>
-  DownloadsFailure.make({ operation: error.operation, message: error.legacyMessage, kind: "process" });
 
 /**
  * Mounts download RPC handlers over the legacy facade bridge until admission is strict.
@@ -43,111 +46,201 @@ export const makeDownloadsHandlers = ({
     const downloads = yield* Downloads;
     const deeplinkHost = yield* DownloadsDeeplinkHost;
     const streams = sharedStreams ?? makeDownloadsStreams({ server, epoch, coalesce });
-    const complete = Effect.fn("Downloads.complete")(function* <A, E>(
-      effect: Effect.Effect<A, E>,
-      bound: {
-        readonly capture: import("effect/Effect").Effect<
-          ReadonlyArray<import("../../renderer/src/transport/DocumentDelivery.model.js").Cut>,
-          import("../../renderer/src/transport/DocumentDelivery.errors.js").DeliveryError
-        >;
-      }
-    ) {
-      const result = yield* Effect.result(effect);
-      return {
-        exit: Result.isSuccess(result)
-          ? ({ _tag: "Success", value: result.success } satisfies { readonly _tag: "Success"; readonly value: A })
-          : ({ _tag: "Failure", error: result.failure } satisfies { readonly _tag: "Failure"; readonly error: E }),
-        cuts: yield* bound.capture,
-      };
-    });
-    const run = Effect.fn("Downloads.run")(function* <A>(
+    const operations = yield* ApplicationOperations;
+    const cohort = yield* OperationCohortSelection;
+    const run = Effect.fnUntraced(function* <A>(
       procedure: string,
+      channel: string,
       headers: Readonly<Record<string, string>>,
-      body: () => Effect.Effect<A, MainFailure>
+      body: () => Effect.Effect<A, MainFailure | LegacyOwnerRejection>
     ) {
       const declaration = O.getOrUndefined(A.findFirst(procedureDependencies, (row) => row.procedure === procedure));
       const bound = yield* streams.bindOptional(headers, declaration?.families ?? []);
-      return yield* complete(body().pipe(Effect.mapError(adaptDownloadsFailure)), bound);
-    });
+      const execute = Effect.fnUntraced(function* () {
+        const exit = yield* observeLegacyOwner({
+          operation: channel,
+          kind: "process",
+          boundary: { channel, kind: "registrar" },
+          body,
+        }).pipe(
+          Effect.catch((error) =>
+            Effect.succeed({
+              _tag: "Failure",
+              error: DownloadsFailure.make({
+                operation: error.operation,
+                message: error._tag === "MainFailure" ? error.legacyMessage : "Legacy handler rejection",
+                kind: "process",
+              }),
+            } satisfies { readonly _tag: "Failure"; readonly error: DownloadsFailure })
+          )
+        );
+        return { exit, cuts: yield* bound.capture };
+      }, traceRendererCall("Downloads.complete"));
+      const selection = yield* Effect.serviceOption(RendererTraceSelection);
+      if (O.getOrElse(selection, () => "Foundation") === "Foundation") return yield* execute();
+      const lease = yield* server.requestLease(headers);
+      const operation = yield* operations.accept<
+        Effect.Success<ReturnType<typeof execute>>,
+        Effect.Error<ReturnType<typeof execute>>
+      >({
+        cohort,
+        originAccount: Str.split(lease.request.session, "/")[0] ?? "",
+        reserveBytes: 4096,
+        run: Effect.fnUntraced(function* (handle) {
+          const exit = yield* Effect.exit(
+            execute().pipe(
+              Effect.tap((reply) => {
+                const bytes = measureValue(reply);
+                return bytes === undefined
+                  ? Effect.fail(failure("ObservationCapacity"))
+                  : bytes > 4096
+                    ? handle.grow(bytes - 4096)
+                    : Effect.void;
+              })
+            )
+          );
+          yield* handle.complete(exit).pipe(Effect.orDie);
+        }),
+      });
+      return yield* Effect.flatten(operation.logical);
+    }, traceRendererCall("Downloads.run"));
     return DownloadsRpcs.of({
       "Downloads.WatchDeeplink": (_payload, options) => streams.watchDeeplink(options.headers, deeplinkHost.listen),
       "Downloads.FanslyProfileCommand": ({ input }, options) =>
-        run("Downloads.FanslyProfileCommand", options.headers, () => downloads.fanslyProfileCommand(input)),
+        run("Downloads.FanslyProfileCommand", "download.fanslyProfileCommand", options.headers, () =>
+          downloads.fanslyProfileCommand(input)
+        ),
       "Downloads.ListFanslyProfiles": (_payload, options) =>
-        run("Downloads.ListFanslyProfiles", options.headers, () => downloads.listFanslyProfiles),
+        run(
+          "Downloads.ListFanslyProfiles",
+          "download.listFanslyProfiles",
+          options.headers,
+          () => downloads.listFanslyProfiles
+        ),
       "Downloads.DownloadFanslyProfile": ({ input }, options) =>
-        run("Downloads.DownloadFanslyProfile", options.headers, () => downloads.downloadFanslyProfile(input)),
+        run("Downloads.DownloadFanslyProfile", "download.downloadFanslyProfile", options.headers, () =>
+          downloads.downloadFanslyProfile(input)
+        ),
       "Downloads.OnlyFansProfileCommand": ({ input }, options) =>
-        run("Downloads.OnlyFansProfileCommand", options.headers, () => downloads.onlyFansProfileCommand(input)),
+        run("Downloads.OnlyFansProfileCommand", "download.onlyFansProfileCommand", options.headers, () =>
+          downloads.onlyFansProfileCommand(input)
+        ),
       "Downloads.ListOnlyFansProfiles": (_payload, options) =>
-        run("Downloads.ListOnlyFansProfiles", options.headers, () => downloads.listOnlyFansProfiles),
+        run(
+          "Downloads.ListOnlyFansProfiles",
+          "download.listOnlyFansProfiles",
+          options.headers,
+          () => downloads.listOnlyFansProfiles
+        ),
       "Downloads.DownloadOnlyFansProfile": ({ input }, options) =>
-        run("Downloads.DownloadOnlyFansProfile", options.headers, () => downloads.downloadOnlyFansProfile(input)),
+        run("Downloads.DownloadOnlyFansProfile", "download.downloadOnlyFansProfile", options.headers, () =>
+          downloads.downloadOnlyFansProfile(input)
+        ),
       "Downloads.InspectSocialMedia": ({ url }, options) =>
-        run("Downloads.InspectSocialMedia", options.headers, () => downloads.inspectSocialMedia(url)),
+        run("Downloads.InspectSocialMedia", "download.inspectSocialMedia", options.headers, () =>
+          downloads.inspectSocialMedia(url)
+        ),
       "Downloads.OpenSocialProfileLogin": ({ url }, options) =>
-        run("Downloads.OpenSocialProfileLogin", options.headers, () => downloads.openSocialProfileLogin(url)),
+        run("Downloads.OpenSocialProfileLogin", "download.openSocialProfileLogin", options.headers, () =>
+          downloads.openSocialProfileLogin(url)
+        ),
       "Downloads.GetSocialProfile": ({ url }, options) =>
-        run("Downloads.GetSocialProfile", options.headers, () => downloads.getSocialProfile(url)),
+        run("Downloads.GetSocialProfile", "download.getSocialProfile", options.headers, () =>
+          downloads.getSocialProfile(url)
+        ),
       "Downloads.StopSocialProfile": ({ url }, options) =>
-        run("Downloads.StopSocialProfile", options.headers, () => downloads.stopSocialProfile(url)),
+        run("Downloads.StopSocialProfile", "download.stopSocialProfile", options.headers, () =>
+          downloads.stopSocialProfile(url)
+        ),
       "Downloads.ResolveUrl": ({ url }, options) =>
-        run("Downloads.ResolveUrl", options.headers, () => downloads.resolveUrl(url)),
+        run("Downloads.ResolveUrl", "download.resolveUrl", options.headers, () => downloads.resolveUrl(url)),
       "Downloads.GetVideoInfo": ({ url }, options) =>
-        run("Downloads.GetVideoInfo", options.headers, () => downloads.getVideoInfo(url)),
+        run("Downloads.GetVideoInfo", "download.getVideoInfo", options.headers, () => downloads.getVideoInfo(url)),
       "Downloads.GetVideoInfoWithCommand": ({ url }, options) =>
-        run("Downloads.GetVideoInfoWithCommand", options.headers, () => downloads.getVideoInfoWithCommand(url)),
+        run("Downloads.GetVideoInfoWithCommand", "download.getVideoInfoWithCommand", options.headers, () =>
+          downloads.getVideoInfoWithCommand(url)
+        ),
       "Downloads.GetPlaylistInfo": ({ url }, options) =>
-        run("Downloads.GetPlaylistInfo", options.headers, () => downloads.getPlaylistInfo(url)),
+        run("Downloads.GetPlaylistInfo", "download.getPlaylistInfo", options.headers, () =>
+          downloads.getPlaylistInfo(url)
+        ),
       "Downloads.CancelInstagramProfileMapping": ({ url }, options) =>
-        run("Downloads.CancelInstagramProfileMapping", options.headers, () =>
+        run("Downloads.CancelInstagramProfileMapping", "download.cancelInstagramProfileMapping", options.headers, () =>
           downloads.cancelInstagramProfileMapping(url)
         ),
       "Downloads.ListSocialProfiles": (_payload, options) =>
-        run("Downloads.ListSocialProfiles", options.headers, () => downloads.listSocialProfiles),
+        run(
+          "Downloads.ListSocialProfiles",
+          "download.listSocialProfiles",
+          options.headers,
+          () => downloads.listSocialProfiles
+        ),
       "Downloads.MapSocialProfile": ({ url, category }, options) =>
-        run("Downloads.MapSocialProfile", options.headers, () => downloads.mapSocialProfile(url, category)),
+        run("Downloads.MapSocialProfile", "download.mapSocialProfile", options.headers, () =>
+          downloads.mapSocialProfile(url, category)
+        ),
       "Downloads.DownloadSocialProfileItems": ({ url, category, ids, destination }, options) =>
-        run("Downloads.DownloadSocialProfileItems", options.headers, () =>
+        run("Downloads.DownloadSocialProfileItems", "download.downloadSocialProfileItems", options.headers, () =>
           downloads.downloadSocialProfileItems(
             destination === undefined ? { url, category, ids } : { url, category, ids, destination }
           )
         ),
       "Downloads.DownloadSocialMedia": ({ request }, options) =>
-        run("Downloads.DownloadSocialMedia", options.headers, () =>
+        run("Downloads.DownloadSocialMedia", "download.downloadSocialMedia", options.headers, () =>
           downloads.downloadSocialMedia(socialRequestFromWire(request))
         ),
       "Downloads.ListInstagramProfiles": (_payload, options) =>
-        run("Downloads.ListInstagramProfiles", options.headers, () => downloads.listInstagramProfiles),
+        run(
+          "Downloads.ListInstagramProfiles",
+          "download.listInstagramProfiles",
+          options.headers,
+          () => downloads.listInstagramProfiles
+        ),
       "Downloads.InspectInstagramProfile": ({ url, categories }, options) =>
-        run("Downloads.InspectInstagramProfile", options.headers, () =>
+        run("Downloads.InspectInstagramProfile", "download.inspectInstagramProfile", options.headers, () =>
           downloads.inspectInstagramProfile(url, categories)
         ),
       "Downloads.StartDownload": ({ id, options }, invocation) =>
-        run("Downloads.StartDownload", invocation.headers, () => downloads.startDownload(id, options)),
+        run("Downloads.StartDownload", "download.startDownload", invocation.headers, () =>
+          downloads.startDownload(id, options)
+        ),
       "Downloads.CancelDownload": ({ id }, options) =>
-        run("Downloads.CancelDownload", options.headers, () => downloads.cancelDownload(id)),
+        run("Downloads.CancelDownload", "download.cancelDownload", options.headers, () => downloads.cancelDownload(id)),
       "Downloads.PauseDownload": ({ id }, options) =>
-        run("Downloads.PauseDownload", options.headers, () => downloads.pauseDownload(id)),
+        run("Downloads.PauseDownload", "download.pauseDownload", options.headers, () => downloads.pauseDownload(id)),
       "Downloads.ResumeDownload": ({ id }, options) =>
-        run("Downloads.ResumeDownload", options.headers, () => downloads.resumeDownload(id)),
+        run("Downloads.ResumeDownload", "download.resumeDownload", options.headers, () => downloads.resumeDownload(id)),
       "Downloads.RetryDownload": ({ id }, options) =>
-        run("Downloads.RetryDownload", options.headers, () => downloads.retryDownload(id)),
+        run("Downloads.RetryDownload", "download.retryDownload", options.headers, () => downloads.retryDownload(id)),
       "Downloads.CancelAllDownloads": (_payload, options) =>
-        run("Downloads.CancelAllDownloads", options.headers, () => downloads.cancelAllDownloads),
+        run(
+          "Downloads.CancelAllDownloads",
+          "download.cancelAllDownloads",
+          options.headers,
+          () => downloads.cancelAllDownloads
+        ),
       "Downloads.GetQueueStatus": (_payload, options) =>
-        run("Downloads.GetQueueStatus", options.headers, () => downloads.getQueueStatus),
-      "Downloads.GetActiveDownloads": Effect.fn("Downloads.GetActiveDownloads")(function* ({ token }, options) {
+        run("Downloads.GetQueueStatus", "download.getQueueStatus", options.headers, () => downloads.getQueueStatus),
+      "Downloads.GetActiveDownloads": Effect.fnUntraced(function* ({ token }, options) {
         const subscriptions = yield* streams.owner(options.headers);
         yield* subscriptions.requireFamily(token, DownloadsFamily);
-        return yield* run("Downloads.GetActiveDownloads", options.headers, () => downloads.getActiveDownloads);
-      }),
+        return yield* run(
+          "Downloads.GetActiveDownloads",
+          "download.getActiveDownloads",
+          options.headers,
+          () => downloads.getActiveDownloads
+        );
+      }, traceRendererCall("Downloads.GetActiveDownloads")),
       "Downloads.UpdateDownloadInfo": ({ id, updates }, options) =>
-        run("Downloads.UpdateDownloadInfo", options.headers, () => downloads.updateDownloadInfo(id, updates)),
+        run("Downloads.UpdateDownloadInfo", "download.updateDownloadInfo", options.headers, () =>
+          downloads.updateDownloadInfo(id, updates)
+        ),
       "Downloads.StartPlaylistDownload": ({ options }, invocation) =>
-        run("Downloads.StartPlaylistDownload", invocation.headers, () => downloads.startPlaylistDownload(options)),
+        run("Downloads.StartPlaylistDownload", "download.startPlaylistDownload", invocation.headers, () =>
+          downloads.startPlaylistDownload(options)
+        ),
       "Downloads.StartInstagramProfileDownload": ({ input }, options) =>
-        run("Downloads.StartInstagramProfileDownload", options.headers, () =>
+        run("Downloads.StartInstagramProfileDownload", "download.startInstagramProfileDownload", options.headers, () =>
           downloads.startInstagramProfileDownload(input)
         ),
       "Downloads.Watch": (_payload, options) => streams.watch(options.headers, downloads.registerRaw),

@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { execFileSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { it } from '@effect/vitest'
@@ -10,9 +11,37 @@ import { AccountRpcs, McpRpcs } from '../../src/renderer/src/transport/census/In
 import { SubscriptionRpcs } from '../../src/renderer/src/transport/census/Subscription.rpc.js'
 import { TranscriptRpcs } from '../../src/renderer/src/transport/census/Transcript.rpc.js'
 
-const digest = (schema) =>
+const representation = (schema, original) => {
+  const value = S.toRepresentation(schema)
+  const failure = value.references['vidbee/shared/Downloads.model/DownloadsFailureEncoded']
+  if (failure !== undefined) {
+    const properties = failure.propertySignatures
+    assert.deepEqual(
+      properties.map((field) => field.name),
+      ['_tag', 'operation', 'message', 'kind', 'legacyRejection']
+    )
+    const appended = properties.at(-1)
+    assert.equal(appended.isOptional, true)
+    assert.equal(appended.isMutable, false)
+    assert.deepEqual(
+      appended.type,
+      S.toRepresentation(Downloads.LegacyRejectionObservation).representation
+    )
+    if (original) {
+      failure.propertySignatures = properties.slice(0, -1)
+      for (const key of Object.keys(
+        S.toRepresentation(Downloads.LegacyRejectionObservation).references
+      )) {
+        assert.ok(key.startsWith('vidbee/shared/LegacyRejection.model/'))
+        delete value.references[key]
+      }
+    }
+  }
+  return value
+}
+const digest = (schema, original = false) =>
   createHash('sha256')
-    .update(JSON.stringify(S.toRepresentation(schema)))
+    .update(JSON.stringify(representation(schema, original)))
     .digest('hex')
 export const declarations = () => {
   const result = []
@@ -31,8 +60,10 @@ export const declarations = () => {
           tag,
           stream: stream._tag === 'Some',
           payload: digest(rpc.payloadSchema),
-          success: digest(rpc.successSchema),
-          error: digest(rpc.errorSchema)
+          success: digest(rpc.successSchema, true),
+          error: digest(rpc.errorSchema, true),
+          successWithLegacyRejection: digest(rpc.successSchema),
+          errorWithLegacyRejection: digest(rpc.errorSchema)
         })
       }
     }
@@ -41,6 +72,17 @@ export const declarations = () => {
 }
 it('frozen five-capability exact declaration census: 181 procedures, 166 unary and 15 streams', () => {
   const frozen = JSON.parse(readFileSync(new URL('./declarations.json', import.meta.url), 'utf8'))
+  const baseline = JSON.parse(
+    execFileSync('git', ['show', '4a112008:apps/desktop/test/transport-corpus/declarations.json'], {
+      encoding: 'utf8'
+    })
+  )
+  assert.deepEqual(
+    frozen.declarations.map(
+      ({ successWithLegacyRejection, errorWithLegacyRejection, ...original }) => original
+    ),
+    baseline.declarations
+  )
   const actual = declarations()
   assert.deepEqual(actual, frozen.declarations)
   assert.equal(actual.length, 181)

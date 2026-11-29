@@ -84,6 +84,7 @@
   "files": {
     "ignoreUnknown": false,
     "includes": [
+
       "**/*.ts",
       "**/*.tsx",
       "**/*.js",
@@ -505,7 +506,25 @@
       "!**/test/renderer-transcript-playback.spec.ts",
       "!**/test/renderer-transcript-playback-ui.spec.ts",
       "!**/test/renderer-transcript-playback-hooks.spec.ts",
-      "!**/test/transcript-playback-bundle.ts"
+      "!**/test/transcript-playback-bundle.ts",
+      "!**/src/main/ipc/LegacyRejectionBoundary.layer.ts",
+      "!**/src/main/lib/LegacyOwnerRejection.model.ts",
+      "!**/src/main/lib/LegacyRejection.driver.ts",
+      "!**/src/renderer/src/runtime/LegacyCapabilityInvocation.entry.ts",
+      "!**/src/renderer/src/runtime/RendererCapabilities.entry.ts",
+      "!**/src/shared/types/CapabilityIpc.model.ts",
+      "!**/src/renderer/src/runtime/RendererBinding.driver.ts",
+      "!**/src/renderer/src/runtime/RendererCapabilities.layer.ts",
+      "!**/src/renderer/src/runtime/RendererCapabilities.model.ts",
+      "!**/src/renderer/src/runtime/RendererCapabilities.service.ts",
+      "!**/src/shared/LegacyRejection.model.ts",
+      "!**/src/shared/RendererTracePolicy.model.ts",
+      "!**/src/shared/RendererTracePolicy.service.ts",
+      "!**/test/LegacyBoundaryOracle.driver.ts",
+      "!**/test/LegacyRejectionTest.driver.ts",
+      "!**/test/legacy-rejection.spec.ts",
+      "!**/test/renderer-capability-facade.spec.ts",
+      "!**/test/LegacyRejectionTest.entry.ts"
     ]
   },
   "vcs": {

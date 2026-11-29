@@ -1,7 +1,9 @@
 import { execFileSync } from 'node:child_process'
+import { EventEmitter } from 'node:events'
 import { readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
+import * as NodeServices from '@effect/platform-node/NodeServices'
 import { expect, it } from '@effect/vitest'
 import * as Cause from 'effect/Cause'
 import * as Context from 'effect/Context'
@@ -13,7 +15,24 @@ import * as Scheduler from 'effect/Scheduler'
 import * as Stream from 'effect/Stream'
 import * as Tracer from 'effect/Tracer'
 import { transformSync } from 'esbuild'
+import { createStore } from 'jotai'
 import { makeDownloadsStreams } from '../src/main/DownloadsStreams.service.ts'
+import { makeBoundRendererDownloadClients } from '../src/renderer/src/hooks/renderer-download-clients.ts'
+import {
+  makeCaptureRendererBinding,
+  makeVisibleRendererBinding
+} from '../src/renderer/src/legacy/RendererBinding.entry.ts'
+import { makeRendererListeners } from '../src/renderer/src/runtime/RendererBinding.driver.ts'
+import {
+  bindRendererDownloads,
+  ledgerIfBridged
+} from '../src/renderer/src/store/download-ledger-bridge.ts'
+import {
+  cookiesIfBridged,
+  metadataIfBridged
+} from '../src/renderer/src/store/RendererBinding.atoms.ts'
+import { makeThumbnailSupplierOracle } from './LegacyBoundaryOracle.driver.ts'
+import { holdDocumentTasks } from './LegacyRejectionTest.driver.ts'
 
 const names = [
   'download-removed',
@@ -80,6 +99,7 @@ for (let failAt = 0; failAt <= names.length; failAt++) {
 import { CapabilityRpcs } from '../src/main/ipc/CapabilityRpc.layer.ts'
 import { allowsCaptureProcedure } from '../src/main/ipc/RegistrationPolicy.model.ts'
 import { DesktopRpcs } from '../src/shared/Desktop.rpc.ts'
+import { DownloadsFailure } from '../src/shared/Downloads.model.ts'
 import { DownloadsRpcs } from '../src/shared/Downloads.rpc.ts'
 import { FoundationRpcs } from '../src/shared/Foundation.rpc.ts'
 
@@ -448,7 +468,10 @@ const bootedServer =
   (options) =>
     Effect.scoped(
       Effect.gen(function* () {
-        const owner = ManagedRuntime.make(services)
+        const tracer = yield* Effect.tracer
+        const owner = ManagedRuntime.make(
+          Layer.merge(services, Layer.succeed(Tracer.Tracer, tracer))
+        )
         owner.runSync(owner.contextEffect)
         let warmedReads = 0
         let disposals = 0
@@ -540,9 +563,13 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
     const rawListeners = new Map()
     let rawReleased = () => {}
     const spans = []
+    const serverRequestSpans = []
     const tracer = Tracer.make({
       span(options) {
         spans.push(options.name)
+        if (options.kind === 'server') {
+          serverRequestSpans.push(options.name)
+        }
         return new Tracer.NativeSpan(options)
       }
     })
@@ -746,6 +773,7 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
           const foundationReply = yield* client['App.GetPlatform']()
           replies.push(foundationReply)
           expect(foundationReply).toEqual({ exit: { _tag: 'Success', value: 'fixture' }, cuts: [] })
+          expect(serverRequestSpans).toContain('App.GetPlatform')
           if (extra === 'foundation-only') {
             expect(observedServerGroups).toHaveLength(1)
             expect([...observedServerGroups[0].requests.keys()]).toEqual([
@@ -1146,7 +1174,11 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
               yield* Fiber.interrupt(watcher)
             }
           }
-          if (extra !== true && !booted) {
+          if (extra === true || booted) {
+            expect(classified).toContain('Files.FileExists')
+            expect(serverRequestSpans).not.toContain('Files.FileExists')
+            expect(serverRequestSpans).not.toContain('Downloads.GetQueueStatus')
+          } else {
             for (const name of [
               'DownloadsStreams.owner',
               'DownloadsStreams.bindOptional',
@@ -1161,7 +1193,38 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
             baselineReplies = replies
           }
           if (extra === false) {
-            expect(replies).toEqual(baselineReplies)
+            expect(replies).toEqual(
+              baselineReplies.map((entry) => {
+                if (!Array.isArray(entry)) {
+                  return entry
+                }
+                const [tag, reply] = entry
+                if (
+                  !tag.startsWith('Downloads.') ||
+                  reply._tag !== 'Success' ||
+                  reply.value.exit._tag !== 'Failure'
+                ) {
+                  return entry
+                }
+                const error = reply.value.exit.error
+                // Only the authorized additive observation differs from the frozen native reply.
+                return [
+                  tag,
+                  Exit.succeed({
+                    ...reply.value,
+                    exit: {
+                      _tag: 'Failure',
+                      error: DownloadsFailure.make({
+                        operation: error.operation,
+                        message: error.message,
+                        kind: error.kind,
+                        legacyRejection: { _tag: 'Text', text: 'Error: fixture failure' }
+                      })
+                    }
+                  })
+                ]
+              })
+            )
           }
           if (extra === 'native') {
             expect(acceptedCohorts.length).toBeGreaterThan(0)
@@ -1177,6 +1240,10 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
 }
 
 import { makeElectronWire } from '../src/main/ipc/ElectronRpcServer.driver.ts'
+import { LegacyOwnerRejection } from '../src/main/lib/LegacyOwnerRejection.model.ts'
+import { makePreloadBridge } from '../src/preload/DesktopRpcBridge.driver.ts'
+import { makeDesktopDocument } from '../src/renderer/src/runtime/DesktopAtomRuntime.entry.ts'
+import { makeCapabilityFacade } from '../src/renderer/src/runtime/RendererCapabilities.entry.ts'
 import { channels } from '../src/renderer/src/transport/ElectronRpc.model.ts'
 
 it('the Electron authority authenticates the role before applying the entire procedure matrix', async () => {
@@ -1426,9 +1493,10 @@ it('booted serialized capture joins authenticated documents, both tokens, native
   const callbacks = { card: [], mermaid: [], player: [] }
   const releases = []
   let allReleased
+  let rendererReleased
   const readies = []
   const receivers = new Map()
-  const documents = [17, 23, 31].map((id) => {
+  const documents = [17, 23, 31, 47].map((id) => {
     const frame = {
       url: 'vidbee://renderer/index.html#/share-capture',
       send(channel, packet) {
@@ -1454,6 +1522,9 @@ it('booted serialized capture joins authenticated documents, both tokens, native
       releases.push(kind)
       if (releases.length === 6) {
         Deferred.doneUnsafe(allReleased, Exit.void)
+      }
+      if (releases.length === 8) {
+        Deferred.doneUnsafe(rendererReleased, Exit.void)
       }
     }
   }
@@ -1645,11 +1716,829 @@ it('booted serialized capture joins authenticated documents, both tokens, native
           Exit.isFailure(yield* accept(reconnected, [replacement.token, firstMermaid.token]))
         ).toBe(true)
         expect(readies).toHaveLength(3)
+
+        const sender = documents[3].webContents
+        const event = { sender, senderFrame: sender.mainFrame }
+        rendererReleased = yield* Deferred.make()
+        const captured = yield* Deferred.make()
+        const hold = new Map()
+        const requests = new Map()
+        const sentReady = []
+        const bridge = makePreloadBridge({
+          invoke: async (channel) => handlers.get(channel)(event),
+          send: (channel, raw) => {
+            if (channel === channels.message) {
+              const packet = JSON.parse(raw)
+              if (packet.message._tag === 'Request') {
+                if (packet.message.tag === 'ShareCapture.Ready') {
+                  sentReady.push(packet.client)
+                } else {
+                  requests.set(packet.message.id, packet.message.tag)
+                }
+              }
+            }
+            handlers.get(channel)(event, raw)
+          },
+          on: (channel, receive) => {
+            expect(channel).toBe(channels.message)
+            receivers.set(sender.id, (raw) => {
+              const packet = JSON.parse(raw)
+              const tag = requests.get(packet.message.requestId)
+              if (packet.message._tag === 'Chunk' && tag !== undefined && !hold.has(tag)) {
+                hold.set(tag, () => receive({}, raw))
+                if (hold.size === 2) {
+                  Deferred.doneUnsafe(captured, Exit.void)
+                }
+              } else {
+                receive({}, raw)
+              }
+            })
+          },
+          removeListener: () => receivers.delete(sender.id)
+        })
+        const document = makeDesktopDocument({ bridge, sendLog: () => {} })
+        yield* Effect.addFinalizer(() => Effect.promise(() => Promise.resolve(document.close())))
+        const binding = yield* Effect.promise(() => makeCaptureRendererBinding(document))
+        const ports = { card: () => {}, mermaid: () => {} }
+        const setup = binding.acquireCaptureBinding(ports)
+        const earlierReady = setup.ready({ requestId: 0, width: 0, height: 0 })
+        setup.release()
+        const replay = binding.acquireCaptureBinding(ports)
+        const laterReady = replay.ready({ requestId: 0, width: 0, height: 0 })
+        const readyAll = Promise.allSettled([earlierReady, laterReady])
+        yield* Deferred.await(captured)
+        expect(sentReady).toEqual([])
+        expect(document.owner.pending()).toBe(2)
+        hold.get('ShareCapture.Watch')()
+        yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)))
+        expect(sentReady).toEqual([])
+        hold.get('ShareCapture.WatchMermaid')()
+        expect((yield* Effect.promise(() => readyAll)).map(({ status }) => status)).toEqual([
+          'fulfilled',
+          'fulfilled'
+        ])
+        expect(new Set(sentReady).size).toBe(1)
+        expect(sentReady).toHaveLength(2)
+        expect(readies.slice(3)).toEqual([
+          [sender, { requestId: 0, width: 0, height: 0 }],
+          [sender, { requestId: 0, width: 0, height: 0 }]
+        ])
+        expect(callbacks.card.filter(({ active }) => active)).toHaveLength(1)
+        expect(callbacks.mermaid.filter(({ active }) => active)).toHaveLength(1)
+        yield* Effect.promise(() => document.close())
+        yield* Deferred.await(rendererReleased)
+        expect(document.owner.pending()).toBe(0)
+        expect(document.retentionStats()).toMatchObject({ data: 0, control: 0, leases: 0 })
       })
     ).pipe(Effect.timeout('10 seconds'))
   )
   expect(handlers.size).toBe(0)
 })
+
+it('binding dispatch preserves the git-base preload wrapper and reentrant listener order', () => {
+  const source = execFileSync('git', ['show', '4a112008:apps/desktop/src/preload/index.ts'], {
+    encoding: 'utf8'
+  })
+  const emitter = new EventEmitter()
+  const exports = {}
+  let api
+  const modules = {
+    '@better-auth/electron/preload': { setupRenderer() {} },
+    '@electron-toolkit/preload': { electronAPI: {} },
+    '@vidbee/logger/legacy/client': {
+      logger: {
+        error: (error) => {
+          throw error
+        }
+      }
+    },
+    electron: {
+      ipcRenderer: emitter,
+      contextBridge: {
+        exposeInMainWorld: (name, value) => {
+          if (name === 'api') {
+            api = value
+          }
+        }
+      }
+    },
+    'electron-ipc-decorator/client': { createIpcProxy: () => ({}) },
+    '../shared/logging/DesktopLog.model': { DesktopLogChannel: 'log' },
+    './DesktopRpcBridge.driver': { makePreloadBridge: () => ({}) },
+    './logging/PreloadLogger.entry': { createPreloadLogger: () => ({}) }
+  }
+  new Function(
+    'module',
+    'exports',
+    'require',
+    'process',
+    transformSync(source, { loader: 'ts', format: 'cjs' }).code
+  )(
+    { exports },
+    exports,
+    (name) => {
+      if (!Object.hasOwn(modules, name)) {
+        throw new Error(`Unexpected preload import: ${name}`)
+      }
+      return modules[name]
+    },
+    { contextIsolated: true }
+  )
+  expect(api?.on).toBeTypeOf('function')
+  const observe = (listeners) => {
+    const events = []
+    const twice = function (value, type) {
+      events.push(['duplicate', value, type, this])
+    }
+    const first = listeners.on('links', twice)
+    const second = listeners.on('links', twice)
+    listeners.removeListener('links', twice)
+    let tail
+    const head = listeners.on('links', (value) => {
+      events.push(['head', value])
+      if (value === 'outer') {
+        listeners.removeListener('links', tail)
+        listeners.on('links', (next) => events.push(['new', next]))
+        listeners.dispatch('links', 'nested', 'playlist')
+      }
+    })
+    tail = listeners.on('links', (value) => events.push(['tail', value]))
+    listeners.dispatch('links', 'outer', 'single')
+    listeners.removeListener('wrong', first)
+    listeners.removeListener('links', second)
+    listeners.removeListener('links', head)
+    listeners.dispatch('links', 'later', 'single')
+    expect(first).not.toBe(second)
+    return events
+  }
+  const legacy = observe({
+    on: api.on,
+    removeListener: api.removeListener,
+    dispatch: (channel, ...args) => emitter.emit(channel, { native: true }, ...args)
+  })
+  expect(legacy).toEqual([
+    ['duplicate', 'outer', 'single', undefined],
+    ['duplicate', 'outer', 'single', undefined],
+    ['head', 'outer'],
+    ['duplicate', 'nested', 'playlist', undefined],
+    ['duplicate', 'nested', 'playlist', undefined],
+    ['head', 'nested'],
+    ['new', 'nested'],
+    ['tail', 'outer'],
+    ['duplicate', 'later', 'single', undefined],
+    ['new', 'later']
+  ])
+  expect(observe(makeRendererListeners())).toEqual(legacy)
+})
+
+it('a replaced document projection cannot clear the current ledger, metadata, or cookies', async () => {
+  const [{ makeBrowserCookieSession }, { makeDownloadLedger }, { makeMetadataSession }] =
+    await Promise.all([
+      import('../src/renderer/src/store/BrowserCookies.atoms.ts'),
+      import('../src/renderer/src/store/DownloadLedger.model.ts'),
+      import('../src/renderer/src/store/Metadata.atoms.ts')
+    ])
+  const session = () => ({
+    ledger: makeDownloadLedger(),
+    metadata: makeMetadataSession(),
+    cookies: makeBrowserCookieSession()
+  })
+  const oldRelease = bindRendererDownloads(session())
+  const current = session()
+  const release = bindRendererDownloads(current)
+  try {
+    oldRelease()
+    expect(ledgerIfBridged()).toBe(current.ledger)
+    expect(metadataIfBridged()).toBe(current.metadata)
+    expect(cookiesIfBridged()).toBe(current.cookies)
+  } finally {
+    release()
+  }
+  expect(ledgerIfBridged()).toBeUndefined()
+  expect(metadataIfBridged()).toBeUndefined()
+  expect(cookiesIfBridged()).toBeUndefined()
+})
+
+it('release of an obsolete hook registration preserves the current document adapters', async () => {
+  const { bindRendererDownloadClients, rendererDownloadClients } = await import(
+    '../src/renderer/src/hooks/renderer-download-clients.ts'
+  )
+  const clients = (id) => ({
+    loadHistory: async () => [],
+    thumbnailPath: async () => id,
+    localPoster: async () => id,
+    selectMediaFiles: async () => [id],
+    importLocal: async () => id
+  })
+  const first = clients('first')
+  const second = clients('second')
+  const releaseFirst = bindRendererDownloadClients(first)
+  const releaseSecond = bindRendererDownloadClients(second)
+  try {
+    releaseFirst()
+    expect(rendererDownloadClients()).toBe(second)
+    expect(await rendererDownloadClients().thumbnailPath()).toBe('second')
+  } finally {
+    releaseSecond()
+  }
+  expect(rendererDownloadClients()).toBeUndefined()
+})
+
+const actualDocumentDepartureCases = [
+  ...['false', 'failure', 'absent', 'null', 'undefined', 'throwing'].map((label) => `cut/${label}`),
+  ...['null', 'undefined', 'throwing'].map((label) => `task/${label}`),
+  ...['success', 'failure', 'absent', 'null', 'undefined', 'throwing'].map(
+    (label) => `frame/${label}`
+  )
+]
+it.each(actualDocumentDepartureCases)(
+  'actual document and preload keep two authenticated Downloads registration owners on one Protocol and abandon a held %s',
+  async (departurePoint) => {
+    const ipcHandlers = new Map()
+    const rendererListeners = new Set()
+    const watchRequests = []
+    const readRequests = []
+    const prefixStates = []
+    const mutationRequests = []
+    const outcomes = {
+      failure: 'cancel failure',
+      absent: '',
+      null: null,
+      undefined,
+      throwing: {
+        toString() {
+          throw new Error('coercion')
+        }
+      }
+    }
+    let heldCut
+    let heldThumbnail
+    let thumbnailRequest
+    let mutationReply
+    const activeListeners = new Map()
+    const deeplinkListeners = new Set()
+    const menuListeners = new Set()
+    const reads = []
+    let connectCount = 0
+    let disconnectCount = 0
+    let holdFirstRegistration = true
+    let firstRegistration
+    let observersSent
+    let departureStarted = false
+    let departureReleased
+    let idleReleased
+    let inactiveFamiliesReleased
+    const observeRelease = () => {
+      if (
+        inactiveFamiliesReleased !== undefined &&
+        activeListeners.size + menuListeners.size === 0
+      ) {
+        Deferred.doneUnsafe(inactiveFamiliesReleased, Exit.void)
+      }
+      if (activeListeners.size + deeplinkListeners.size + menuListeners.size !== 0) {
+        return
+      }
+      if (idleReleased !== undefined) {
+        Deferred.doneUnsafe(idleReleased, Exit.void)
+      }
+      if (departureStarted) {
+        Deferred.doneUnsafe(departureReleased, Exit.void)
+      }
+    }
+    const frame = {
+      url: 'vidbee://renderer/index.html',
+      send(channel, raw) {
+        expect(channel).toBe(channels.message)
+        const packet = JSON.parse(raw)
+        const firstWatch = watchRequests.find(({ tag }) => tag === 'Downloads.Watch')
+        const currentWatch = watchRequests.findLast(({ tag }) => tag === 'Downloads.Watch')
+        if (
+          holdFirstRegistration &&
+          firstWatch?.client === packet.client &&
+          firstWatch.id === packet.message.requestId &&
+          packet.message._tag === 'Chunk'
+        ) {
+          holdFirstRegistration = false
+          Deferred.doneUnsafe(
+            firstRegistration,
+            Exit.succeed(() => deliver(channel, raw))
+          )
+        } else if (
+          heldThumbnail !== undefined &&
+          packet.message._tag === 'Exit' &&
+          packet.message.requestId === thumbnailRequest
+        ) {
+          Deferred.doneUnsafe(
+            heldThumbnail,
+            Exit.succeed(() => deliver(channel, raw))
+          )
+        } else if (
+          heldCut !== undefined &&
+          currentWatch?.client === packet.client &&
+          currentWatch.id === packet.message.requestId &&
+          packet.message._tag === 'Chunk'
+        ) {
+          Deferred.doneUnsafe(
+            heldCut,
+            Exit.succeed(() => deliver(channel, raw))
+          )
+        } else {
+          deliver(channel, raw)
+          if (
+            packet.message._tag === 'Exit' &&
+            mutationRequests.at(-1) === packet.message.requestId
+          ) {
+            Deferred.doneUnsafe(mutationReply, Exit.void)
+          }
+        }
+      }
+    }
+    const deliver = (channel, raw) => {
+      expect(channel).toBe(channels.message)
+      for (const receive of rendererListeners) {
+        receive({}, raw)
+      }
+    }
+    const sender = {
+      id: 41,
+      mainFrame: frame,
+      on() {},
+      removeListener() {},
+      isDestroyed: () => false
+    }
+    const event = { sender, senderFrame: frame }
+    const wire = makeElectronWire({
+      ipc: {
+        handle: (channel, receive) => ipcHandlers.set(channel, receive),
+        removeHandler: (channel) => ipcHandlers.delete(channel),
+        on: (channel, receive) => ipcHandlers.set(channel, receive),
+        removeListener: (channel) => ipcHandlers.delete(channel)
+      },
+      authority: {
+        packagedRendererUrl: frame.url,
+        registeredRole: (contents) => (contents === sender ? 'visible' : undefined),
+        allowsProcedure: allowsCaptureProcedure
+      }
+    })
+    const bridge = makePreloadBridge({
+      async invoke(channel) {
+        expect(channel).toBe(channels.connect)
+        expect(rendererListeners.size).toBe(1)
+        connectCount++
+        return ipcHandlers.get(channel)(event)
+      },
+      send(channel, raw) {
+        if (channel === channels.message) {
+          const packet = JSON.parse(raw)
+          if (packet.message._tag === 'Request') {
+            const tag = packet.message.tag
+            if (tag === 'Downloads.Watch' || tag === 'Downloads.WatchDeeplink') {
+              watchRequests.push({
+                tag,
+                client: packet.client,
+                id: packet.message.id,
+                session: packet.session
+              })
+              if (watchRequests.length === 2) {
+                Deferred.doneUnsafe(observersSent, Exit.void)
+              }
+            }
+            if (tag === 'Downloads.GetActiveDownloads' || tag === 'History.GetHistory') {
+              readRequests.push({ tag, client: packet.client, session: packet.session })
+            }
+            if (tag === 'Downloads.CancelDownload') {
+              mutationRequests.push(packet.message.id)
+            }
+            if (tag === 'Thumbnail.GetThumbnailPath') {
+              thumbnailRequest = packet.message.id
+            }
+          }
+        } else {
+          expect(channel).toBe(channels.end)
+          disconnectCount++
+        }
+        ipcHandlers.get(channel)(event, raw)
+      },
+      on: (_channel, receive) => rendererListeners.add(receive),
+      removeListener: (_channel, receive) => rendererListeners.delete(receive)
+    })
+    await Effect.runPromise(
+      Effect.scoped(
+        Effect.gen(function* () {
+          firstRegistration = yield* Deferred.make()
+          observersSent = yield* Deferred.make()
+          departureReleased = yield* Deferred.make()
+          const admission = makeAdmission()
+          const operations = yield* makeOperations(admission.operationAccount)
+          const thumbnail = yield* makeThumbnailSupplierOracle({
+            thumbnail: {
+              getThumbnailUrl: async (url) => {
+                const label = new URL(url).pathname.slice(1)
+                if (label === 'success') {
+                  return 'file:///thumbnail.png'
+                }
+                throw outcomes[label]
+              }
+            },
+            poster: { getPosterUrl: async () => null }
+          }).pipe(Effect.provide(NodeServices.layer))
+          const services = Layer.mergeAll(
+            Layer.succeed(DesktopApp, { forCall: () => ({}) }),
+            Layer.succeed(DesktopSettings, { forCall: () => ({}) }),
+            Layer.succeed(DesktopWindow, { forCall: () => ({}) }),
+            Layer.succeed(ApplicationOperations, operations),
+            Layer.succeed(Downloads, {
+              registerRaw: (name, receive) => {
+                expect(activeListeners.has(name)).toBe(false)
+                activeListeners.set(name, receive)
+                return () => {
+                  expect(activeListeners.get(name)).toBe(receive)
+                  activeListeners.delete(name)
+                  observeRelease()
+                }
+              },
+              getActiveDownloads: Effect.sync(() => {
+                reads.push('active')
+                return []
+              }),
+              cancelDownload: (id) =>
+                Effect.sync(() => activeListeners.get('download-removed')(id)).pipe(
+                  Effect.andThen(
+                    id === 'false'
+                      ? Effect.succeed(false)
+                      : Effect.fail(
+                          LegacyOwnerRejection.make({
+                            operation: 'download.cancelDownload',
+                            original: outcomes[id]
+                          })
+                        )
+                  )
+                )
+            }),
+            Layer.succeed(DownloadsDeeplinkHost, {
+              listen: (receive) => {
+                deeplinkListeners.add(receive)
+                return () => {
+                  deeplinkListeners.delete(receive)
+                  observeRelease()
+                }
+              }
+            }),
+            Layer.succeed(History, {
+              getHistory: Effect.sync(() => {
+                reads.push('history')
+                return []
+              })
+            }),
+            Layer.succeed(Files, {}),
+            thumbnail.selected,
+            Layer.succeed(Player, {}),
+            Layer.succeed(BrowserCookies, {}),
+            Layer.succeed(PlayerDelivery, {
+              listen: (_account, receive) => {
+                menuListeners.add(receive)
+                return () => {
+                  menuListeners.delete(receive)
+                  observeRelease()
+                }
+              }
+            }),
+            Layer.succeed(CaptureDelivery, {
+              listenCard: () => () => {},
+              listenMermaid: () => () => {},
+              ready: () => Effect.void
+            })
+          )
+          const ready = yield* Deferred.make()
+          yield* Effect.forkScoped(
+            runFoundationServer({
+              admission,
+              wire,
+              handlers: {
+                epoch: 'visible-epoch',
+                events: makeFoundationEvents(),
+                settingsNative: () => ({})
+              },
+              capabilities: (streams) => makeCapabilityHandlers(streams),
+              coalesce: () => ({ clear() {}, flush() {}, push() {}, dispose() {} }),
+              ready: () => Deferred.doneUnsafe(ready, Exit.void)
+            }).pipe(
+              Effect.provide(services),
+              Effect.onError((cause) =>
+                Effect.sync(() => Deferred.doneUnsafe(ready, Exit.failCause(cause)))
+              )
+            )
+          )
+          yield* Deferred.await(ready)
+          const document = makeDesktopDocument({ bridge, sendLog: () => {} })
+          yield* Effect.addFinalizer(() => Effect.promise(() => Promise.resolve(document.close())))
+          const tasks = holdDocumentTasks()
+          yield* Effect.addFinalizer(() => Effect.sync(tasks.restore))
+          const first = yield* document.capabilityGraph
+          const second = yield* document.capabilityGraph
+          expect(first.capabilities).toBe(second.capabilities)
+          expect(first.downloads.ledger).toBe(second.downloads.ledger)
+          expect(first.foundation.transport.protocol).toBe(second.foundation.transport.protocol)
+          expect(watchRequests).toEqual([])
+          expect(first.foundation.transport.stats().clients).toBe(3)
+          const capabilities = first.capabilities
+          const facade = makeCapabilityFacade({
+            document: document.owner,
+            services: capabilities,
+            legacy: {
+              openExternal: () => Promise.reject(new Error('unexpected legacy openExternal')),
+              inspectCookieHealth: () =>
+                Promise.reject(new Error('unexpected legacy inspectCookieHealth')),
+              hiddenThumbnail: () => Promise.reject(new Error('unexpected legacy thumbnail'))
+            }
+          })
+          const imported = []
+          const hookClients = makeBoundRendererDownloadClients(facade, {
+            loadHistory: () =>
+              Promise.reject(new Error('The history test uses the actual registered facade')),
+            importLocal: (paths) => {
+              imported.push(paths)
+              return Promise.resolve('legacy-transcript')
+            }
+          })
+          expect(
+            yield* Effect.promise(() => hookClients.thumbnailPath('https://example.org/success'))
+          ).toBe('file:///thumbnail.png')
+          expect(watchRequests).toEqual([])
+          const localPaths = ['/media/example.mp4']
+          expect(yield* Effect.promise(() => hookClients.importLocal(localPaths))).toBe(
+            'legacy-transcript'
+          )
+          expect(imported).toEqual([localPaths])
+          expect(imported[0]).toBe(localPaths)
+          const observedLink = yield* Deferred.make()
+          const store = createStore()
+          const binding = yield* Effect.promise(() => makeVisibleRendererBinding(document, store))
+          expect(yield* Effect.promise(() => makeVisibleRendererBinding(document, store))).toBe(
+            binding
+          )
+          expect(ledgerIfBridged()).toBe(first.downloads.ledger)
+          const ports = {
+            prefix: (downloadEvent) => {
+              prefixStates.push([downloadEvent, document.owner.delivery.stats().pending])
+            },
+            iconMenu: () => {},
+            deeplink: (url, type) => Deferred.doneUnsafe(observedLink, Exit.succeed([url, type]))
+          }
+          const initialLease = binding.acquireVisibleBinding(ports)
+          initialLease.release()
+          const replayLease = binding.acquireVisibleBinding(ports)
+          initialLease.release()
+          yield* Deferred.await(observersSent)
+          const primary = watchRequests.find(({ tag }) => tag === 'Downloads.Watch')
+          const links = watchRequests.find(({ tag }) => tag === 'Downloads.WatchDeeplink')
+          expect(primary.client).not.toBe(links.client)
+          expect(primary.session).toBe(links.session)
+          const deliverRegistration = yield* Deferred.await(firstRegistration)
+          const active = facade.download.getActiveDownloads()
+          const history = facade.history.getHistory()
+          // A host task runs while the actual serialized registration remains held.
+          yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)))
+          expect(reads).toEqual([])
+          expect(readRequests).toEqual([])
+          deliverRegistration()
+          expect(yield* Effect.promise(() => Promise.all([active, history]))).toEqual([[], []])
+          expect(reads).toHaveLength(2)
+          expect(reads).toEqual(expect.arrayContaining(['active', 'history']))
+          yield* Effect.promise(() => Promise.all([initialLease.ready, replayLease.ready]))
+          expect(watchRequests).toHaveLength(2)
+          const firstToken = yield* capabilities.downloadsRegistered
+          expect(connectCount).toBe(1)
+          expect(activeListeners.size).toBe(names.length)
+          expect(deeplinkListeners.size).toBe(1)
+
+          expect(readRequests).toEqual(
+            expect.arrayContaining([
+              {
+                tag: 'Downloads.GetActiveDownloads',
+                client: primary.client,
+                session: primary.session
+              },
+              { tag: 'History.GetHistory', client: primary.client, session: primary.session }
+            ])
+          )
+          const beginHeldMutation = Effect.fnUntraced(function* (id) {
+            heldCut = yield* Deferred.make()
+            mutationReply = yield* Deferred.make()
+            const settled = []
+            const invoke = facade.download.cancelDownload(id).then(
+              (value) => settled.push(['resolved', value]),
+              (error) => settled.push(['rejected', error.message])
+            )
+            const deliverCut = yield* Deferred.await(heldCut)
+            yield* Deferred.await(mutationReply)
+            yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)))
+            expect(document.owner.delivery.stats().pending).toBe(1)
+            expect(document.owner.pending()).toBe(1)
+            expect(settled).toEqual([])
+            return { deliverCut, invoke, settled }
+          })
+          for (const [index, id] of [
+            'false',
+            'failure',
+            'absent',
+            'null',
+            'undefined',
+            'throwing'
+          ].entries()) {
+            const { deliverCut, invoke, settled } = yield* beginHeldMutation(id)
+            expect(prefixStates).toHaveLength(index)
+            expect(document.owner.taskStats()).toBe(0)
+            heldCut = undefined
+            const posted = tasks.posted
+            deliverCut()
+            if (id === 'null' || id === 'undefined' || id === 'throwing') {
+              yield* posted
+              expect(settled).toEqual([])
+              expect(document.owner.delivery.stats().pending).toBe(0)
+              expect(document.owner.taskStats()).toBe(1)
+              tasks.release()
+            }
+            yield* Effect.promise(() => invoke)
+            expect(prefixStates.at(-1)).toEqual([{ _tag: 'Removed', id }, 1])
+            const prefix = "Error invoking remote method 'download.cancelDownload': "
+            const fallback = ['reply', 'was', 'never', 'sent'].join(' ')
+            expect(settled).toEqual(
+              id === 'false'
+                ? [['resolved', false]]
+                : id === 'absent'
+                  ? [['resolved', undefined]]
+                  : [['rejected', prefix + (id === 'failure' ? 'cancel failure' : fallback)]]
+            )
+            expect(document.owner.delivery.stats().pending).toBe(0)
+            expect(document.owner.taskStats()).toBe(0)
+          }
+
+          const retainedUrls = []
+          const retained = (url) => retainedUrls.push(url)
+          const wrapper = binding.links.on('download:deeplink', retained)
+          binding.links.removeListener('download:deeplink', retained)
+          heldCut = yield* Deferred.make()
+          activeListeners.get('download-removed')('obsolete')
+          const deliverObsolete = yield* Deferred.await(heldCut)
+          heldCut = undefined
+          inactiveFamiliesReleased = yield* Deferred.make()
+          replayLease.release()
+          yield* Deferred.await(inactiveFamiliesReleased)
+          expect(activeListeners.size + menuListeners.size).toBe(0)
+          expect(deeplinkListeners.size).toBe(1)
+          expect(ledgerIfBridged()).toBe(first.downloads.ledger)
+          for (const receive of deeplinkListeners) {
+            receive({ url: 'https://example.org/retained', type: 'single' })
+          }
+          yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)))
+          expect(retainedUrls).toEqual(['https://example.org/retained'])
+          idleReleased = yield* Deferred.make()
+          binding.links.removeListener('download:deeplink', wrapper)
+          yield* Deferred.await(idleReleased)
+          expect(activeListeners.size + deeplinkListeners.size + menuListeners.size).toBe(0)
+          expect(ledgerIfBridged()).toBe(first.downloads.ledger)
+
+          const remount = binding.acquireVisibleBinding(ports)
+          yield* Effect.promise(() => remount.ready)
+          const original = yield* capabilities.downloadsRegistered
+          expect(original.client).toBe(firstToken.client)
+          expect(original).not.toEqual(firstToken)
+          deliverObsolete()
+          yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)))
+          expect(prefixStates.map(([event]) => event.id)).not.toContain('obsolete')
+          expect(watchRequests.map(({ client }) => client)).toEqual([
+            primary.client,
+            links.client,
+            primary.client,
+            links.client
+          ])
+          expect(yield* Effect.promise(() => facade.history.getHistory())).toEqual([])
+          expect(ledgerIfBridged()).toBe(first.downloads.ledger)
+
+          const watch = Effect.fnUntraced(function* (tag) {
+            const registered = yield* Deferred.make()
+            const fiber = yield* Effect.forkScoped(
+              first.foundation.transport.consume(capabilities.client[tag](), (message) =>
+                Effect.sync(() => {
+                  if (message._tag === 'Registered') {
+                    document.owner.delivery.applied({
+                      token: message.token,
+                      epoch: message.epoch,
+                      through: 0
+                    })
+                    Deferred.doneUnsafe(registered, Exit.succeed(message.token))
+                  } else {
+                    document.owner.delivery.applied({
+                      token: message.token,
+                      epoch: message.epoch,
+                      through: message.sequence
+                    })
+                  }
+                })
+              )
+            )
+            return { token: yield* Deferred.await(registered), fiber }
+          })
+          const replacementLinks = yield* watch('Downloads.WatchDeeplink')
+          expect(watchRequests.at(-1).client).toBe(primary.client)
+          expect(replacementLinks.token.client).toBe(original.client)
+          expect(replacementLinks.token).not.toEqual(original)
+          expect(activeListeners.size).toBe(0)
+          expect(deeplinkListeners.size).toBe(2)
+          const oldRead = yield* Effect.exit(
+            capabilities.client['History.GetHistory']({ token: original })
+          )
+          expect(Exit.isFailure(oldRead)).toBe(true)
+          const replacementDownloads = yield* watch('Downloads.Watch')
+          expect(Exit.isFailure(yield* Fiber.await(replacementLinks.fiber))).toBe(true)
+          expect(watchRequests.at(-1).client).toBe(primary.client)
+          expect(replacementDownloads.token.client).toBe(original.client)
+          expect(replacementDownloads.token).not.toEqual(replacementLinks.token)
+          expect(activeListeners.size).toBe(names.length)
+          expect(deeplinkListeners.size).toBe(1)
+          for (const receive of deeplinkListeners) {
+            receive({ url: 'https://example.org/late', type: 'single' })
+          }
+          expect(yield* Deferred.await(observedLink)).toEqual([
+            'https://example.org/late',
+            'single'
+          ])
+          expect(connectCount).toBe(1)
+          let abandoned
+          let deliverAfterDeparture
+          const [departureStage, outcome] = departurePoint.split('/')
+          if (departureStage === 'frame') {
+            heldThumbnail = yield* Deferred.make()
+            abandoned = []
+            const url = `https://example.org/${outcome}`
+            const [baseOutcome] = yield* Effect.promise(() =>
+              Promise.allSettled([thumbnail.base.getThumbnailPath({}, url)])
+            )
+            if (outcome === 'success') {
+              expect(baseOutcome).toEqual({ status: 'fulfilled', value: 'file:///thumbnail.png' })
+            } else {
+              expect(baseOutcome.status).toBe('rejected')
+              expect(baseOutcome.reason).toBe(outcomes[outcome])
+            }
+            facade.thumbnail.getThumbnailPath(url).then(
+              (value) => abandoned.push(['resolved', value]),
+              (error) => abandoned.push(['rejected', error])
+            )
+            deliverAfterDeparture = yield* Deferred.await(heldThumbnail)
+            yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)))
+            expect(document.owner.pending()).toBe(1)
+            expect(document.owner.delivery.stats().pending).toBe(0)
+            expect(document.owner.taskStats()).toBe(0)
+          } else {
+            const mutation = yield* beginHeldMutation(outcome)
+            abandoned = mutation.settled
+            if (departureStage === 'task') {
+              const posted = tasks.posted
+              heldCut = undefined
+              mutation.deliverCut()
+              yield* posted
+              expect(document.owner.taskStats()).toBe(1)
+            } else {
+              deliverAfterDeparture = mutation.deliverCut
+            }
+          }
+          const native = document.owner.invokePromise(Effect.never).then(
+            () => {
+              throw new Error('Native invocation unexpectedly succeeded')
+            },
+            (error) => error
+          )
+          expect(abandoned).toEqual([])
+          departureStarted = true
+          yield* Effect.promise(() => document.close())
+          yield* Deferred.await(departureReleased)
+          deliverAfterDeparture?.()
+          tasks.release()
+          yield* Effect.promise(() => new Promise((resolve) => setImmediate(resolve)))
+          expect(abandoned).toEqual([])
+          expect(yield* Effect.promise(() => native)).toMatchObject({ reason: 'DocumentClosed' })
+          const sent = mutationRequests.length
+          const late = facade.download.cancelDownload('late')
+          yield* Effect.promise(() =>
+            expect(late).rejects.toThrow('IPC method called after context was released')
+          )
+          expect(mutationRequests).toHaveLength(sent)
+          expect(tasks.portCloses()).toEqual([1, 1])
+          expect(rendererListeners.size).toBe(0)
+          expect(ledgerIfBridged()).toBeUndefined()
+          expect(disconnectCount).toBe(1)
+          expect(document.owner.pending()).toBe(0)
+          expect(document.owner.taskStats()).toBe(0)
+          expect(document.owner.delivery.stats()).toEqual({ tokens: 0, pending: 0 })
+          expect(document.retentionStats()).toMatchObject({ data: 0, control: 0, leases: 0 })
+          expect(admission.stats().appNative).toBe(0)
+        })
+      ).pipe(Effect.timeout('10 seconds'))
+    )
+    expect(ipcHandlers.size).toBe(0)
+  }
+)
 
 for (const missing of [
   'all',
@@ -1922,7 +2811,15 @@ it('connection validation preserves borrowed identity and the git-base malformed
         return media
       }
       if (id.endsWith('CompletionRpc.layer.js')) {
-        return { makeCompletionRpc: () => Effect.succeed((_headers, body) => body()) }
+        return {
+          makeCompletionRpc: () =>
+            Effect.succeed(
+              Object.assign((_headers, body) => body(), {
+                mapped: (_headers, body, _kind, project) =>
+                  Effect.flatMap(Effect.suspend(body), project)
+              })
+            )
+        }
       }
       throw new Error(`Unexpected validation dependency ${id}`)
     })

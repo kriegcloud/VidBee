@@ -19,6 +19,8 @@ import { browserCookiesOwnersLayer } from '../src/main/lib/BrowserCookies.layer.
 import { BrowserCookies } from '../src/main/lib/BrowserCookies.service.ts'
 import { layer as filesLayer } from '../src/main/lib/Files.layer.ts'
 import { Files } from '../src/main/lib/Files.service.ts'
+import { LegacyOwnerRejection } from '../src/main/lib/LegacyOwnerRejection.model.ts'
+import * as LegacyRejection from '../src/main/lib/LegacyRejection.driver.ts'
 import * as MediaFiles from '../src/main/lib/MediaFiles.driver.ts'
 import { resolvePathWithHome } from '../src/main/utils/HomePath.service.ts'
 import { ExtensionConnection } from '../src/shared/Downloads.model.ts'
@@ -370,6 +372,9 @@ const setup = (
           return options
         }
       }
+    }
+    if (id.endsWith('LegacyRejection.driver')) {
+      return LegacyRejection
     }
     if (id.endsWith('MediaFiles.driver')) {
       return MediaFiles
@@ -835,7 +840,11 @@ const nativeCookieResult = async (env, method, args) => {
   )
   return Exit.isSuccess(exit)
     ? { value: exit.value }
-    : { thrown: MediaFiles.unwrapLegacy(Cause.squash(exit.cause)) }
+    : {
+        thrown: S.is(LegacyOwnerRejection)(Cause.squash(exit.cause))
+          ? Cause.squash(exit.cause).original
+          : MediaFiles.unwrapLegacy(Cause.squash(exit.cause))
+      }
 }
 
 for (const platform of ['linux', 'darwin', 'win32']) {
