@@ -6,6 +6,7 @@ import { HistoryRpcs } from "./History.rpc.js";
 import { PlayerRpcs } from "./Player.rpc.js";
 import { SettingsRpcs } from "./Settings.rpc.js";
 import { ShareCaptureRpcs } from "./ShareCapture.rpc.js";
+import { SubscriptionRpcs } from "./subscriptions/Subscription.rpc.js";
 import { ThumbnailRpcs } from "./Thumbnail.rpc.js";
 import { WindowRpcs } from "./Window.rpc.js";
 
@@ -28,3 +29,17 @@ export const DesktopRpcs = SettingsRpcs.merge(AppRpcs, WindowRpcs).merge(
   BrowserCookiesRpcs,
   ShareCaptureRpcs
 );
+
+/** Expanded production group including subscription operations.
+ *
+ * **Example** (Inspect subscription membership)
+ *
+ * ```ts
+ * import { DesktopSubscriptionsRpcs } from "./Desktop.rpc.js"
+ * DesktopSubscriptionsRpcs.requests.has("Subscriptions.List") // => true
+ * ```
+ *
+ * @category rpc
+ * @since 0.0.0
+ */
+export const DesktopSubscriptionsRpcs = DesktopRpcs.merge(SubscriptionRpcs);

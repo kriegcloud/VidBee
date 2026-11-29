@@ -62,7 +62,13 @@ const beforeSettings = createServices([
   PlayerService
 ])
 const settingsService = new SettingsService()
-const beforeWindow = createServices([SubscriptionService, ThumbnailService, TranscriptService])
+const beforeWindow =
+  SubscriptionService.registerForwarders === undefined
+    ? createServices([SubscriptionService, ThumbnailService, TranscriptService])
+    : {
+        subscriptions: SubscriptionService.registerForwarders(),
+        ...createServices([ThumbnailService, TranscriptService])
+      }
 const windowService = new WindowService()
 export const services = {
   ...beforeApp,

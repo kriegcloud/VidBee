@@ -166,7 +166,8 @@ export const makeSubscriptions = ({
   const acquire = Effect.fn("DocumentSubscriptions.acquire")(function* <A>(
     family: string,
     install: (publish: (value: A) => void, ownRelease: (release: () => void) => void) => void,
-    snapshot: (value: A) => { readonly value: A; readonly bytes: number }
+    snapshot: (value: A) => { readonly value: A; readonly bytes: number },
+    queueCapacity = capacity
   ) {
     if (!live || serial >= Number.MAX_SAFE_INTEGER || failedReleases.length > 0)
       return yield* failure("RegistrationCapacity");
@@ -178,7 +179,7 @@ export const makeSubscriptions = ({
     const queue = yield* Queue.make<
       Registration<A>["queue"] extends Queue.Queue<infer V, DeliveryError> ? V : never,
       DeliveryError
-    >({ capacity });
+    >({ capacity: queueCapacity });
     const token: Token = { ...identity, family, serial: ++serial };
     const sub: Registration<A> = {
       token,

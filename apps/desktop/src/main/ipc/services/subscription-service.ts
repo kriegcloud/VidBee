@@ -2,6 +2,7 @@ import path from 'node:path'
 import { SUBSCRIPTION_DUPLICATE_FEED_ERROR } from '@vidbee/subscriptions-core'
 import type { SubscriptionDownloadPreferences } from '@vidbee/subscriptions-core/types'
 import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
+import { isDesktopLegacyMutation } from '../../../shared/subscriptions/Subscription.model'
 import type {
   SubscriptionResolvedFeed,
   SubscriptionRule,
@@ -9,6 +10,7 @@ import type {
 } from '../../../shared/types'
 import { DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE } from '../../../shared/types'
 import { sanitizeFilenameTemplate } from '../../download-engine/args-builder'
+import { registerLegacy } from '../../legacy/registrar'
 import {
   getDesktopSubscriptions,
   listDesktopSubscriptionsSnapshot,
@@ -33,6 +35,10 @@ interface CreateSubscriptionOptions extends SubscriptionDownloadPreferences {
 
 class SubscriptionService extends IpcService {
   static readonly groupName = 'subscriptions'
+
+  static registerForwarders() {
+    return registerSubscriptionForwarders()
+  }
 
   @IpcMethod()
   async list(_context: IpcContext): Promise<SubscriptionRule[]> {
@@ -147,3 +153,31 @@ class SubscriptionService extends IpcService {
 }
 
 export { SubscriptionService }
+
+const validateMutation = (projection: SubscriptionRule | undefined) => {
+  if (projection !== undefined && !isDesktopLegacyMutation(projection)) {
+    throw new Error('Subscription result is not a desktop projection')
+  }
+}
+
+/** Install the retained positional channels through the shared compatibility registrar. */
+export const registerSubscriptionForwarders = () => {
+  const methods = SubscriptionService.prototype
+  const subscriptions = {
+    list: methods.list.bind(methods),
+    resolve: methods.resolve.bind(methods),
+    create: methods.create.bind(methods),
+    update: methods.update.bind(methods),
+    remove: methods.remove.bind(methods),
+    refresh: methods.refresh.bind(methods),
+    queueItem: methods.queueItem.bind(methods)
+  }
+  registerLegacy('subscriptions.list', subscriptions.list)
+  registerLegacy('subscriptions.resolve', subscriptions.resolve)
+  registerLegacy('subscriptions.create', subscriptions.create, validateMutation)
+  registerLegacy('subscriptions.update', subscriptions.update, validateMutation)
+  registerLegacy('subscriptions.remove', subscriptions.remove)
+  registerLegacy('subscriptions.refresh', subscriptions.refresh)
+  registerLegacy('subscriptions.queueItem', subscriptions.queueItem)
+  return subscriptions
+}

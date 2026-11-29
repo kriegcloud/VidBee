@@ -33,9 +33,11 @@ import type { SubscriptionFeedItem, SubscriptionRule } from '../../shared/types'
 import { settingsManager } from '../settings.compatibility'
 import { scopedLoggers } from '../utils/logger'
 import { toSharedSettings } from './command-utils'
+import { DesktopSubscriptions } from './DesktopSubscriptions.service'
 import { getDatabaseConnection } from './database'
 import { hydrateDownloadMetadata } from './download-metadata'
 import { historyManager } from './history-manager'
+import type { makeDesktopSubscriptionBinding } from './legacy/SubscriptionOwner.entry'
 import {
   createDesktopProfileFetcher,
   type DesktopProfileSubscriptionDeps,
@@ -99,7 +101,34 @@ let api: SubscriptionsApi | null = null
 let started = false
 let removeTaskListener: (() => void) | null = null
 
+type SubscriptionBinding = ReturnType<typeof makeDesktopSubscriptionBinding>
+let bindOwner: typeof makeDesktopSubscriptionBinding | undefined
+let binding: SubscriptionBinding | undefined
+
+/** Install the application composition before the first subscription owner is acquired. */
+export const installDesktopSubscriptionBinding = (
+  factory: typeof makeDesktopSubscriptionBinding
+): void => {
+  if (api !== null) {
+    throw new Error('Subscription owner was already acquired')
+  }
+  bindOwner ??= factory
+}
+
+/** Borrow the application binding, preserving the old synchronous acquisition point. */
+export const desktopSubscriptionBinding = (): SubscriptionBinding | undefined => {
+  if (binding === undefined && bindOwner !== undefined) {
+    ensureSubscriptionsSchema()
+    binding = bindOwner(getDatabaseConnection().db)
+  }
+  return binding
+}
+
 export const getDesktopSubscriptions = (): SubscriptionsApi => {
+  const native = desktopSubscriptionBinding()
+  if (native !== undefined) {
+    return native.owner.legacy
+  }
   if (api) {
     return api
   }
@@ -172,7 +201,7 @@ export const stopDesktopSubscriptions = async (): Promise<void> => {
   }
   removeTaskListener?.()
   removeTaskListener = null
-  await api?.stop()
+  await (binding?.owner.legacy ?? api)?.stop()
   started = false
 }
 
@@ -320,4 +349,38 @@ export const projectSubscriptionForRenderer = (sub: SubscriptionWithItems): Subs
 export const listDesktopSubscriptionsSnapshot = async (): Promise<SubscriptionRule[]> => {
   const { items } = await getDesktopSubscriptions().list()
   return items.map(projectSubscriptionForRenderer)
+}
+
+/** Supply the existing desktop service to the expanded server. */
+export const desktopSubscriptionTransport = () =>
+  desktopSubscriptionBinding()?.runtime.runSync(DesktopSubscriptions)
+
+let disposing: Promise<void> | undefined
+
+/** Dispose once after the retained quit callback stops scheduling. */
+const disposeDesktopSubscriptionBinding = (): Promise<void> | undefined => {
+  const current = binding
+  if (current !== undefined) {
+    disposing ??= current.runtime
+      .runPromiseExit(current.owner.dispose)
+      .then((exit) => {
+        if (exit._tag === 'Failure') {
+          logger.warn('Failed to dispose desktop subscriptions:', exit.cause)
+        }
+      })
+      .finally(() => current.runtime.dispose())
+  }
+  return disposing
+}
+
+/** Keep the subscription stop acknowledgement and retire the application binding afterward. */
+export const stopDesktopSubscriptionsOnQuit = (): Promise<void> => {
+  const stopped = stopDesktopSubscriptions()
+  const dispose = () => {
+    void disposeDesktopSubscriptionBinding()?.catch((error) =>
+      logger.warn('Failed to dispose desktop subscriptions on quit:', error)
+    )
+  }
+  void stopped.then(dispose, dispose)
+  return stopped
 }

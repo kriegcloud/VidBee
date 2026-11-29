@@ -197,7 +197,8 @@ export const makeDownloadsStreams = ({
     headers: Readonly<Record<string, string>>,
     install: (publish: (value: A) => void, ownRelease: (release: () => void) => void) => void,
     snapshot: (value: A) => { readonly value: A; readonly bytes: number },
-    family: string = DownloadsFamily
+    family: string = DownloadsFamily,
+    capacity?: number
   ) {
     const lease = yield* server.requestLease(headers);
     const id = key(lease);
@@ -238,7 +239,7 @@ export const makeDownloadsStreams = ({
         }
       })
     );
-    const sub = yield* captured.owner.acquire<A>(family, install, snapshot);
+    const sub = yield* captured.owner.acquire<A>(family, install, snapshot, capacity);
     yield* server.ownSubscription(headers, {
       registered: { _tag: "Registered", token: sub.token, epoch: sub.epoch },
       close: sub.close,
@@ -352,10 +353,18 @@ export const makeDownloadsStreams = ({
       ),
     };
   });
+  const activeOwner = Effect.fnUntraced(function* (headers: Readonly<Record<string, string>>) {
+    const lease = yield* server.requestLease(headers);
+    const current = O.getOrUndefined(HashMap.get(clients, key(lease)));
+    if (current === undefined) return yield* failure("RegistrationClosed");
+    if (current.owner.stats().failedReleases > 0) return yield* failure("CleanupFailed");
+    return current.owner;
+  });
   const watchFamily = <A>(
     headers: Readonly<Record<string, string>>,
     family: string,
-    listen: (publish: (value: A) => void) => () => void
+    listen: (publish: (value: A) => void) => () => void,
+    capacity?: number
   ) =>
     Stream.unwrap(
       streamProgram<A>(
@@ -364,8 +373,9 @@ export const makeDownloadsStreams = ({
           ownRelease(listen(publish));
         },
         (value) => ({ value, bytes: 0 }),
-        family
+        family,
+        capacity
       )
     );
-  return { owner, watch, watchDeeplink, bindOptional, watchFamily };
+  return { activeOwner, owner, watch, watchDeeplink, bindOptional, watchFamily };
 };

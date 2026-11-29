@@ -378,8 +378,6 @@ const createInput = (
   enabled: options.enabled ?? true,
 });
 
-const present = <A>(value: A | undefined): value is A => value !== undefined;
-
 const fromMutation = (row: SubscriptionMutationResult): DesktopProjectionSource | undefined => {
   if (typeof row.id !== "string" || row.autoDownload === undefined || row.enabled === undefined) return undefined;
   if (row.onlyDownloadLatest === undefined || row.createdAt === undefined || row.updatedAt === undefined)
@@ -500,10 +498,10 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
   const createFrom = Effect.fn("DesktopSubscriptions.create")(function* (
     options: CreateSubscriptionOptions | CreateSubscription
   ) {
-    const settings = yield* settingsPort.snapshot.pipe(Effect.mapError((error) => fail("create", error)));
     const resolved = yield* native
       .resolve({ rawUrl: options.url })
       .pipe(Effect.mapError((error) => fail("create", error)));
+    const settings = yield* settingsPort.snapshot.pipe(Effect.mapError((error) => fail("create", error)));
     const created = yield* native
       .add(createInput(resolved, options, settings, path.join(settings.downloadPath, "Subscriptions")))
       .pipe(Effect.mapError((error) => fail("create", error)));
@@ -519,29 +517,11 @@ export const makeDesktopSubscriptions = Effect.fn("DesktopSubscriptions.make")(f
     id: string,
     updates: UpdateSubscription | SubscriptionUpdatePayload
   ) {
-    const namingTemplate =
-      typeof updates.namingTemplate === "string" ? sanitizeFilenameTemplate(updates.namingTemplate) : undefined;
-    const updated = yield* native
-      .updateDesktop({
-        id,
-        ...(present(updates.autoDownload) ? { autoDownload: updates.autoDownload } : {}),
-        ...(present(updates.categories) ? { categories: updates.categories } : {}),
-        ...(updates.checkIntervalMs !== undefined ? { checkIntervalMs: updates.checkIntervalMs } : {}),
-        ...(present(updates.downloadContainer) ? { downloadContainer: updates.downloadContainer } : {}),
-        ...(present(updates.downloadDirectory) ? { downloadDirectory: updates.downloadDirectory } : {}),
-        ...(present(updates.downloadQuality) ? { downloadQuality: updates.downloadQuality } : {}),
-        ...(present(updates.downloadType) ? { downloadType: updates.downloadType } : {}),
-        ...(present(updates.enabled) ? { enabled: updates.enabled } : {}),
-        ...(present(updates.feedUrl) ? { feedUrl: updates.feedUrl } : {}),
-        ...(present(updates.keywords) ? { keywords: updates.keywords } : {}),
-        ...(namingTemplate === undefined ? {} : { namingTemplate }),
-        ...(present(updates.onlyDownloadLatest) ? { onlyDownloadLatest: updates.onlyDownloadLatest } : {}),
-        ...(present(updates.platform) ? { platform: updates.platform } : {}),
-        ...(present(updates.sourceUrl) ? { sourceUrl: updates.sourceUrl } : {}),
-        ...(present(updates.tags) ? { tags: updates.tags } : {}),
-        ...(present(updates.title) ? { title: updates.title } : {}),
-      })
-      .pipe(Effect.result);
+    const normalized = { ...updates };
+    if (typeof normalized.namingTemplate === "string") {
+      normalized.namingTemplate = sanitizeFilenameTemplate(normalized.namingTemplate);
+    }
+    const updated = yield* native.updateDesktop({ id, ...normalized }).pipe(Effect.result);
     if (Result.isFailure(updated)) {
       if (pipe(legacyMessageOf(updated.failure), Str.startsWith("Subscription not found"))) return undefined;
       return yield* fail("update", updated.failure);

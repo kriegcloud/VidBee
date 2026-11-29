@@ -6282,6 +6282,12 @@
       "partition": "legacy",
       "capability": "9.1-downloads",
       "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/SubscriptionOwner.entry.ts",
+      "partition": "legacy",
+      "capability": "9.2-subscriptions",
+      "environments": ["node"]
     }
   ],
   "renames": [

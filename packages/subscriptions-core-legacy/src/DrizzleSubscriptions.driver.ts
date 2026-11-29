@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto'
 import { runtimeForHandle } from '@vidbee/db/legacy'
 import { DbRowDecodeError } from '@vidbee/db'
 import * as Effect from 'effect/Effect'
+import * as HashMap from 'effect/HashMap'
 import * as Cause from 'effect/Cause'
 import * as Option from 'effect/Option'
 import * as Scheduler from 'effect/Scheduler'
@@ -19,6 +20,7 @@ import * as Schema from 'effect/Schema'
 import * as Result from 'effect/Result'
 import { runLegacySync } from '@vidbee/task-queue-legacy/runtime'
 import * as Rows from '@vidbee/subscriptions-core/Rows.model'
+import type { InterpretedFeedItem, InterpretedFeedPatch, StoredSubscriptionPatch, SubscriptionMutationResult } from '@vidbee/subscriptions-core/Feed.model'
 import { HostFailure } from '@vidbee/subscriptions-core/Subscriptions.errors'
 import type Database from 'better-sqlite3'
 import type { SubscriptionsStore, CreateSqliteStoresOptions, QueueLinkSelector } from './store.js'
@@ -29,7 +31,7 @@ import {
   subscriptionsMetaTable,
   subscriptionsTable
 } from '@vidbee/db/legacy/subscriptions'
-import { and, desc, eq, inArray, isNotNull, or } from 'drizzle-orm'
+import { and, desc, eq, inArray, isNotNull, or, sql } from 'drizzle-orm'
 import type { BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { buildFeedKey } from './feed-resolver.js'
 import type { MetaStore } from './leader.js'
@@ -91,10 +93,15 @@ const decode = <S extends Schema.ConstraintDecoder<unknown, never>>(
 }
 const rowToSubscription = (row: unknown): SubscriptionRule => Rows.rowToSubscription(decode('subscriptions', Rows.SubscriptionRawRow, row)) as SubscriptionRule
 const rowToFeedItem = (row: unknown): SubscriptionFeedItem => Rows.rowToFeedItem(decode('subscription_items', Rows.SubscriptionItemRawRow, row))
-const subscriptionToInsert = (rule: SubscriptionRule, now: number): SubscriptionInsert => Rows.subscriptionToInsert(rule, now) as SubscriptionInsert
+const subscriptionToInsert = (rule: Parameters<typeof Rows.subscriptionToInsert>[0], now: number): SubscriptionInsert => Rows.subscriptionToInsert(rule, now) as SubscriptionInsert
 const sanitizeList = Rows.sanitizeList
 const LIST_PROFILE_ITEM_LIMIT = Rows.LIST_PROFILE_ITEM_LIMIT
-export type SyncSubscriptionsDriver = { [K in Exclude<keyof SubscriptionsStore,'clearOrphanedQueueLinks'>]: SubscriptionsStore[K] extends (...args: infer A) => Promise<infer B> ? (...args:A)=>B : never } & {
+export type SyncSubscriptionsDriver = { [K in Exclude<keyof SubscriptionsStore,'clearOrphanedQueueLinks' | 'update' | 'replaceItems'>]: SubscriptionsStore[K] extends (...args: infer A) => Promise<infer B> ? (...args:A)=>B : never } & {
+  update: {
+    (id: string, patch: Parameters<SubscriptionsStore['update']>[1]): SubscriptionWithItems | null
+    (id: string, patch: StoredSubscriptionPatch | InterpretedFeedPatch): SubscriptionMutationResult | null
+  }
+  replaceItems: (id: string, items: InterpretedFeedItem[]) => void
   readQueueLinks: () => Array<typeof Rows.QueueLinkRow.Type>
   clearQueueLinkRows: (at:number, taskIds:readonly string[], items:NonNullable<QueueLinkSelector['items']>)=>number
 }
@@ -148,10 +155,10 @@ export const createDrizzleSubscriptionsDriver = ({
   now = () => Date.now(),
   generateId = () => randomUUID()
 }: CreateSqliteStoresOptions): SyncSubscriptionsDriver => {
-  const attachItems = (
-    rules: SubscriptionRule[],
+  const attachItems = <Rule extends Pick<SubscriptionRule, "id" | "sourceKind">>(
+    rules: Rule[],
     profileItemLimit?: number
-  ): SubscriptionWithItems[] => {
+  ): Array<Rule & Pick<SubscriptionWithItems, "items">> => {
     if (rules.length === 0) {
       return []
     }
@@ -186,6 +193,42 @@ export const createDrizzleSubscriptionsDriver = ({
     })
   }
 
+  function update(id: string, patch: Parameters<SubscriptionsStore['update']>[1]): SubscriptionWithItems | null
+  function update(id: string, patch: StoredSubscriptionPatch | InterpretedFeedPatch): SubscriptionMutationResult | null
+  function update(id: string, patch: Parameters<SubscriptionsStore['update']>[1] | StoredSubscriptionPatch | InterpretedFeedPatch): unknown {
+    const existingRow = db
+      .select()
+      .from(subscriptionsTable)
+      .where(eq(subscriptionsTable.id, id))
+      .get()
+    if (!existingRow) {
+      return null
+    }
+    const existing = rowToSubscription(existingRow)
+    const next = {
+      ...existing,
+      ...patch,
+      onlyDownloadLatest: patch.onlyDownloadLatest ?? existing.onlyDownloadLatest,
+      autoDownload: patch.autoDownload ?? existing.autoDownload,
+      downloadType: patch.downloadType ?? existing.downloadType,
+      downloadQuality: patch.downloadQuality ?? existing.downloadQuality,
+      downloadContainer: patch.downloadContainer ?? existing.downloadContainer,
+      enabled: patch.enabled ?? existing.enabled,
+      keywords: patch.keywords ? sanitizeList(patch.keywords) : existing.keywords,
+      tags: patch.tags ? sanitizeList(patch.tags) : existing.tags,
+      categories: patch.categories ? sanitizeList(patch.categories) : existing.categories,
+      updatedAt: now()
+    }
+    if (patch.sourceUrl && !patch.title && patch.sourceUrl !== existing.sourceUrl) {
+      next.title = patch.sourceUrl
+    }
+    const payload = subscriptionToInsert(next, next.updatedAt)
+    db.insert(subscriptionsTable)
+      .values(payload)
+      .onConflictDoUpdate({ target: subscriptionsTable.id, set: payload })
+      .run()
+    return attachItems([next])[0] ?? null
+  }
   return {
     list() {
       const rows = db
@@ -256,40 +299,7 @@ export const createDrizzleSubscriptionsDriver = ({
     },
 
     /** Update a subscription while preserving boolean settings omitted by callers. */
-    update(id, patch) {
-      const existingRow = db
-        .select()
-        .from(subscriptionsTable)
-        .where(eq(subscriptionsTable.id, id))
-        .get()
-      if (!existingRow) {
-        return null
-      }
-      const existing = rowToSubscription(existingRow)
-      const next: SubscriptionRule = {
-        ...existing,
-        ...patch,
-        onlyDownloadLatest: patch.onlyDownloadLatest ?? existing.onlyDownloadLatest,
-        autoDownload: patch.autoDownload ?? existing.autoDownload,
-        downloadType: patch.downloadType ?? existing.downloadType,
-        downloadQuality: patch.downloadQuality ?? existing.downloadQuality,
-        downloadContainer: patch.downloadContainer ?? existing.downloadContainer,
-        enabled: patch.enabled ?? existing.enabled,
-        keywords: patch.keywords ? sanitizeList(patch.keywords) : existing.keywords,
-        tags: patch.tags ? sanitizeList(patch.tags) : existing.tags,
-        categories: patch.categories ? sanitizeList(patch.categories) : existing.categories,
-        updatedAt: now()
-      }
-      if (patch.sourceUrl && !patch.title && patch.sourceUrl !== existing.sourceUrl) {
-        next.title = patch.sourceUrl
-      }
-      const payload = subscriptionToInsert(next, next.updatedAt)
-      db.insert(subscriptionsTable)
-        .values(payload)
-        .onConflictDoUpdate({ target: subscriptionsTable.id, set: payload })
-        .run()
-      return attachItems([next])[0] ?? null
-    },
+    update,
 
     remove(id) {
       const result = db.delete(subscriptionsTable).where(eq(subscriptionsTable.id, id)).run()
@@ -308,27 +318,23 @@ export const createDrizzleSubscriptionsDriver = ({
           .from(subscriptionItemsTable)
           .where(eq(subscriptionItemsTable.subscriptionId, subscriptionId))
           .all().map(row=>decode('subscription_items',Rows.SubscriptionItemRawRow,row))
-        const previous = new Map(existing.map((row) => [row.itemId, row]))
+        const previous = HashMap.fromIterable<unknown, (typeof existing)[number]>(existing.map((row) => [row.itemId, row]))
         tx.delete(subscriptionItemsTable)
           .where(eq(subscriptionItemsTable.subscriptionId, subscriptionId))
           .run()
         for (const item of items) {
-          const prev = previous.get(item.id)
-          const insert: SubscriptionItemInsert = {
+          const prev = Option.getOrUndefined(HashMap.get(previous, item.id))
+          const insert = {
             subscriptionId,
-            itemId: item.id,
-            title: item.title,
-            url: item.url,
+            itemId: sql`${item.id}`,
+            title: sql`${item.title}`,
+            url: sql`${item.url}`,
             publishedAt: item.publishedAt,
             added: prev?.added ?? 0,
             createdAt: prev?.createdAt ?? item.publishedAt,
-            updatedAt: ts
-          }
-          if (item.thumbnail) {
-            insert.thumbnail = item.thumbnail
-          }
-          if (prev?.taskId) {
-            insert.taskId = prev.taskId
+            updatedAt: ts,
+            ...(item.thumbnail ? { thumbnail: sql`${item.thumbnail}` } : {}),
+            ...(prev?.taskId ? { taskId: prev.taskId } : {})
           }
           tx.insert(subscriptionItemsTable).values(insert).run()
         }

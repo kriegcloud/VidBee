@@ -38304,6 +38304,20 @@
       "classification": "active",
       "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/SubscriptionOwner.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription compatibility composition over existing application owners.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionIntegration.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 shared owner, positional compatibility, and typed registration integration proof.",
+      "executable": true
     }
   ]
 }

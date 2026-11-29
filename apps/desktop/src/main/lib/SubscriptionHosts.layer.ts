@@ -87,7 +87,7 @@ const checkInstagram = Effect.fn("SubscriptionProfile.checkInstagram")(function*
   const result: ProfileCheckResult = {
     title:
       inspection.profile.displayName === undefined ? `@${inspection.profile.username}` : inspection.profile.displayName,
-    ...(inspection.profile.avatarUrl === undefined ? {} : { avatarUrl: inspection.profile.avatarUrl }),
+    avatarUrl: inspection.profile.avatarUrl,
     items: [],
     categoryErrors: {},
   };
@@ -97,7 +97,7 @@ const checkInstagram = Effect.fn("SubscriptionProfile.checkInstagram")(function*
       result.categoryErrors[summary.category] =
         summary.errorCode === "rate-limited" || summary.errorCode === "auth-required" ? summary.errorCode : "error";
       if (result.error === undefined) result.error = `Instagram ${summary.category}: ${summary.errorCode}`;
-      if (summary.retryAfter !== undefined) {
+      if (summary.retryAfter !== undefined && summary.retryAfter !== 0) {
         result.retryAfter = Math.max(result.retryAfter ?? 0, summary.retryAfter);
       }
     }
@@ -108,7 +108,7 @@ const checkInstagram = Effect.fn("SubscriptionProfile.checkInstagram")(function*
         category: summary.category,
         url: item.url,
         title: itemTitle(inspection.profile.username, summary.category, item.title),
-        ...(version.length > 0 ? { versioned: true } : {}),
+        versioned: version.length > 0,
       });
     }
   }
@@ -119,7 +119,7 @@ const checkSocial = Effect.fn("SubscriptionProfile.checkSocial")(function* (
   ports: SubscriptionProfilePorts["Service"],
   subscription: StoredSubscriptionRule,
   token: CheckToken,
-  settings: SubscriptionTaskSettings
+  settings: SubscriptionSettings["Service"]
 ) {
   return yield* Effect.scoped(
     Effect.gen(function* () {
@@ -128,17 +128,17 @@ const checkSocial = Effect.fn("SubscriptionProfile.checkSocial")(function* (
         emit: () => Effect.sync(() => abort.abort()),
       });
       yield* Effect.addFinalizer(() => Effect.asVoid(unsubscribe));
-      const now = yield* ports.now;
       const owner = subscription.profileOwner ?? subscription.title;
       const result: ProfileCheckResult = { title: `@${owner}`, items: [], categoryErrors: {} };
       for (const category of subscription.categories) {
         const snapshot = yield* token.cancellation.snapshot;
         if (snapshot.aborted === true) break;
         const key = mapperCategory(subscription.platform, category);
+        const snapshotSettings = yield* settings.snapshot;
         const profile = yield* ports.mapAndWait({
           sourceUrl: subscription.sourceUrl,
           category: key,
-          settings,
+          settings: snapshotSettings,
           signal: abort.signal,
         });
         const mapped = profile.categories[key];
@@ -150,7 +150,10 @@ const checkSocial = Effect.fn("SubscriptionProfile.checkSocial")(function* (
           const error = mapped.state === "auth-required" ? "auth-required" : classifyProfileMapError(mapped.error);
           result.categoryErrors[category] = error;
           if (result.error === undefined) result.error = mapped.error ?? `${category} mapping did not finish`;
-          if (error === "rate-limited") result.retryAfter = now + RATE_LIMIT_RETRY_MS;
+          if (error === "rate-limited") {
+            const now = yield* ports.now;
+            result.retryAfter = now + RATE_LIMIT_RETRY_MS;
+          }
         }
         for (const item of mapped.items) {
           const entry: ProfileFeedItem = {
@@ -177,8 +180,7 @@ const enqueueProfile = Effect.fn("SubscriptionAdmission.enqueueProfile")(functio
   const snapshot = yield* settings.snapshot;
   const directory = context.subscription.downloadDirectory;
   const destinationSource = directory === undefined ? "" : Str.trim(directory);
-  const fallback = yield* ports.defaultDownloadDirectory;
-  const destination = destinationSource.length > 0 ? destinationSource : fallback;
+  const destination = destinationSource.length > 0 ? destinationSource : yield* ports.defaultDownloadDirectory;
   const category = S.is(SubscriptionPlatform)(context.subscription.platform)
     ? profileItemCategory(context.subscription.platform, String(context.item.id))
     : undefined;
@@ -286,10 +288,11 @@ export const makeSubscriptionHosts = Effect.fn("SubscriptionHosts.make")(functio
     subscription: StoredSubscriptionRule,
     token: CheckToken
   ) {
-    const settings = yield* settingsPort.snapshot;
-    return subscription.platform === "instagram"
-      ? yield* checkInstagram(ports, subscription, settings)
-      : yield* checkSocial(ports, subscription, token, settings);
+    if (subscription.platform === "instagram") {
+      const settings = yield* settingsPort.snapshot;
+      return yield* checkInstagram(ports, subscription, settings);
+    }
+    return yield* checkSocial(ports, subscription, token, settingsPort);
   });
   const enqueue = Effect.fn("SubscriptionAdmission.enqueue")(function* (context: StoredEnqueueItemContext) {
     if (context.subscription.sourceKind === "profile") {
