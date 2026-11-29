@@ -42,7 +42,11 @@ test('generated identity aliases stay visible within each document', () => {
 
 test('only ffmpeg-muxed file sizes are replaced, with every other media fact kept', () => {
   const muxed = {
-    output: { filePath: '<run>/downloads/loopback-remux/loopback-remux.mkv', size: 34_565, formatId: 'mp4' },
+    output: {
+      filePath: '<run>/downloads/loopback-remux/loopback-remux.mkv',
+      size: 34_565,
+      formatId: 'mp4'
+    },
     history: { savedFileName: 'loopback-remux.mkv', fileSize: 34_565 },
     file: {
       size: 34_565,
@@ -51,12 +55,18 @@ test('only ffmpeg-muxed file sizes are replaced, with every other media fact kep
     }
   }
   assert.deepEqual(normalize(muxed), {
-    output: { filePath: '<run>/downloads/loopback-remux/loopback-remux.mkv', size: '<ffmpeg-muxed-size>', formatId: 'mp4' },
+    output: {
+      filePath: '<run>/downloads/loopback-remux/loopback-remux.mkv',
+      size: '<ffmpeg-muxed-size>',
+      formatId: 'mp4'
+    },
     history: { savedFileName: 'loopback-remux.mkv', fileSize: '<ffmpeg-muxed-size>' },
     file: {
       size: '<ffmpeg-muxed-size>',
       name: 'loopback-remux.mkv',
-      probe: { format: { format_name: 'matroska,webm', duration: '2.112000', size: '<ffmpeg-muxed-size>' } }
+      probe: {
+        format: { format_name: 'matroska,webm', duration: '2.112000', size: '<ffmpeg-muxed-size>' }
+      }
     }
   })
   const served = { filePath: '<run>/downloads/loopback-video/loopback-video.mp4', size: 35_476 }
