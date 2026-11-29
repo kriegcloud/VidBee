@@ -49,7 +49,12 @@ export async function openObservedEventStream(url, headers) {
 }
 
 export function automationLifecycle(frames, id, state) {
-  const lifecycle = frames.filter(({ event, data }) => {
+  const [connected, ...events] = frames
+  const connectionMessage = 'Automation SSE requires one leading connected frame'
+  assert.equal(connected?.event, 'connected', connectionMessage)
+  const lifecycle = events.filter(({ event, data }) => {
+    assert.notEqual(event, 'connected', connectionMessage)
+    assert.equal(event, data.type, 'Automation SSE event name must match payload type')
     return data.taskId === id && event !== 'log' && event !== 'progress'
   })
   const sequence = lifecycle.map(({ event, data }) => [
@@ -69,10 +74,27 @@ export function automationLifecycle(frames, id, state) {
     ],
     'ordered Automation SSE lifecycle'
   )
-  const [, , { data: running }, , { data: cancelled }, { data: final }] = lifecycle
+  const [
+    { data: queued },
+    { data: queuedSnapshot },
+    { data: running },
+    { data: runningSnapshot },
+    { data: cancelled },
+    { data: final }
+  ] = lifecycle
+  assert.equal(queued.from, null, 'Automation SSE queued predecessor')
+  for (const snapshot of [queuedSnapshot, runningSnapshot, final]) {
+    assert.equal(snapshot.task.id, snapshot.taskId, 'Automation SSE snapshot task ID')
+    assert.equal(snapshot.projection?.id, snapshot.taskId, 'Automation SSE snapshot projection ID')
+    assert.equal(
+      snapshot.projection.internalStatus,
+      snapshot.task.status,
+      'Automation SSE snapshot internal status'
+    )
+  }
   const transition = ({ type, from, to, taskId }) => ({ type, from, to, taskId })
   return {
-    connected: frames[0],
+    connected,
     running: transition(running),
     cancelled: transition(cancelled),
     finalSnapshot: { type: final.type, ...state({ body: final }) }

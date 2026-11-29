@@ -96,6 +96,13 @@ it('rejects missing, duplicate and extra observations in the Downloads worker', 
       'mcp--download_batch--mixed-admission.json'
     ])
     expect((await testWorker('')).stdout).toMatch(/Compared 81 downloads cases; 0 failures/)
+    const expected = (await readdir(path.join(dir, 'actual')))
+      .filter((name) => name.replaceAll('--', '/').includes('-'))
+      .sort()
+    await rm(path.join(dir, 'actual'), { recursive: true })
+    const hyphenated = await testWorker('', '--subset', '-')
+    expect((await readdir(path.join(dir, 'actual'))).sort()).toEqual(expected)
+    expect(hyphenated.stdout).toContain(`Compared ${expected.length} downloads cases; 0 failures`)
   } finally {
     await rm(dir, { force: true, recursive: true })
   }
@@ -128,17 +135,27 @@ it('rejects unchecked Downloads recording before scratch setup or expectation wr
   }
 }, 30_000)
 
-it('rejects duplicate lifecycle transitions and snapshots delivered before their transition', () => {
+function lifecycleFixture() {
   const id = 'fixture-task'
   const frame = (event, data) => ({ event, data: { type: event, taskId: id, ...data } })
   const frames = [{ event: 'connected', data: { ok: true } }]
-  let from
+  let from = null
   for (const status of ['queued', 'running', 'cancelled']) {
     frames.push(frame('transition', { from, to: status }))
-    frames.push(frame('snapshot-changed', { task: { id, status } }))
+    frames.push(
+      frame('snapshot-changed', {
+        task: { id, status },
+        projection: { id, internalStatus: status }
+      })
+    )
     from = status
   }
   const snapshot = ({ body }) => ({ task: body.task })
+  return { id, frames, snapshot }
+}
+
+it('rejects duplicate lifecycle transitions and snapshots delivered before their transition', () => {
+  const { id, frames, snapshot } = lifecycleFixture()
   expect(automationLifecycle(frames, id, snapshot).finalSnapshot.task.status).toBe('cancelled')
   const cancelled = frames[5]
   expect(() => automationLifecycle([...frames, cancelled], id, snapshot)).toThrow(
@@ -147,6 +164,53 @@ it('rejects duplicate lifecycle transitions and snapshots delivered before their
   expect(() =>
     automationLifecycle([...frames.slice(0, 5), frames[6], cancelled], id, snapshot)
   ).toThrow('ordered Automation SSE lifecycle')
+})
+
+it.each([
+  [
+    'duplicate connection',
+    (frames) => frames.splice(1, 0, structuredClone(frames[0])),
+    /connected frame/
+  ],
+  ['late connection', (frames) => frames.push(frames.shift()), /connected frame/],
+  [
+    'queued predecessor',
+    (frames) => {
+      frames[1].data.from = 'completed'
+    },
+    /queued predecessor/
+  ],
+  [
+    'running snapshot task ID',
+    (frames) => {
+      frames[4].data.task.id = 'unrelated'
+    },
+    /snapshot task ID/
+  ],
+  [
+    'queued snapshot projection ID',
+    (frames) => {
+      frames[2].data.projection.id = 'unrelated'
+    },
+    /snapshot projection ID/
+  ],
+  [
+    'running projection status',
+    (frames) => {
+      frames[4].data.projection.internalStatus = 'queued'
+    },
+    /snapshot internal status/
+  ],
+  [
+    'cancelled transition disguised as progress',
+    (frames) => frames.push({ ...frames[5], event: 'progress' }),
+    /event name/
+  ]
+])('rejects Automation SSE corruption in %s', (_label, mutate, message) => {
+  const { id, frames, snapshot } = lifecycleFixture()
+  expect(() => automationLifecycle(frames, id, snapshot)).not.toThrow()
+  mutate(frames)
+  expect(() => automationLifecycle(frames, id, snapshot)).toThrow(message)
 })
 
 it('observes both endpoints closing a dedicated SSE transport', async () => {

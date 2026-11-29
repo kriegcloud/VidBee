@@ -97,7 +97,8 @@ export function valuedOption(args, name) {
     return undefined
   }
   const value = args[index + 1]
-  if (!value?.trim() || value.startsWith('-') || args.lastIndexOf(name) !== index) {
+  const flag = value?.startsWith('-') && !(name === '--subset' && value === '-')
+  if (!value?.trim() || flag || args.lastIndexOf(name) !== index) {
     throw new Error(`${name} requires one non-empty value`)
   }
   return value
