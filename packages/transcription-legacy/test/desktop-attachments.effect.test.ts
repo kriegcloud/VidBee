@@ -392,7 +392,13 @@ layer(attempt)("desktop package attachment ownership", (it) => {
         const time = runtime.runSync(TranscriptionTime);
         runtime.runSync(runtime.runSync(Effect.withTracer(time.after(90, Effect.void, { keepAlive: false }), tracer)));
         runtime.runSync(runtime.runSync(Effect.withTracer(time.every(120, Effect.void, { keepAlive: true }), tracer)));
-        runtime.runSync(Effect.withTracer(time.microtask(Effect.void), tracer));
+        const microtasks: string[] = [];
+        runtime.runSync(Effect.withTracer(time.microtask(Effect.sync(() => {
+          microtasks.push("ran");
+        })), tracer));
+        expect(microtasks).toEqual([]);
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        expect(microtasks).toEqual(["ran"]);
         return names;
       } finally {
         await runtime.dispose();

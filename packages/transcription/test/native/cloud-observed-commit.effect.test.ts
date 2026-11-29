@@ -1,6 +1,7 @@
 import { expect, layer } from "@effect/vitest";
 import { BetterSqliteClient } from "@vidbee/db";
 import { TaskExecutor } from "@vidbee/task-queue/TaskExecutor.service";
+import { ExecutorHooks } from "@vidbee/transcription";
 import Database from "better-sqlite3";
 import * as Arr from "effect/Array";
 import * as Context from "effect/Context";
@@ -23,12 +24,34 @@ import { manifestWorkKey } from "../../src/chunk-manifest.js";
 import { cloudClipWav } from "../../src/cloud-runner.js";
 import { HostFailure } from "../../src/Transcription.errors.js";
 import { commitLayer, layer as executorLayer } from "../../src/TranscriptionExecutor.layer.js";
-import { ExecutorCommit, ExecutorHooks } from "../../src/TranscriptionExecutor.service.js";
+import { ExecutorCommit } from "../../src/TranscriptionExecutor.service.js";
 import { make as makeStore } from "../../src/TranscriptStore.layer.js";
 import { TranscriptStore } from "../../src/TranscriptStore.service.js";
 import { binaryLayer } from "../../src/WaveReader.layer.js";
 import { attempt } from "../fixtures/executor-layers.js";
 import type { ExecutorEvent } from "@vidbee/task-queue/TaskExecutor.service";
+import type { ExecutionResult } from "@vidbee/transcription/TranscriptionExecutor.service";
+import type { CloudRunResult } from "../../src/CloudTranscription.service.js";
+
+class GetterCloudRunResult implements CloudRunResult {
+  private readonly output: CloudRunResult;
+
+  constructor(output: CloudRunResult) {
+    this.output = output;
+  }
+
+  get result() {
+    return this.output.result;
+  }
+
+  get durationMs() {
+    return this.output.durationMs;
+  }
+
+  get cleanup() {
+    return this.output.cleanup;
+  }
+}
 
 const failure = (cause: unknown) =>
   HostFailure.make({
@@ -80,33 +103,37 @@ layer(attempt)("observed cloud storage", (it) => {
         path.join(root, "vidbee-transcript", manifestWorkKey(taskId, "fingerprint", "cloud-v1:model"), "cloud.json")
       );
       const traces: string[] = [];
+      const runnerResults: CloudRunResult["result"][] = [];
+      const committedResults: CloudRunResult["result"][] = [];
+      const commitCloudObserved = store.commitCloudObserved;
+      if (commitCloudObserved === undefined) return yield* Effect.die("missing observed SQL commit");
       const hookConfig = ExecutorHooks.of({
         ffmpegPath: Effect.succeed("/ffmpeg"),
         gpuKinds: Effect.succeed([]),
         inProcess: undefined,
-        cloud: {
-          runObserved: Effect.fnUntraced(function* (input, sink) {
-            const output = yield* cloud
-              .run(
-                { ...input, accountId: "acct", ffmpegPath: "/ffmpeg", workRoot: root },
-                {
-                  checkAbort: Effect.void,
-                  progress: sink.progress,
-                  partial: sink.partial,
-                  failureInfo: () => Effect.succeed({ failedReservation: false, conflict: false }),
-                  transcribe: (_bytes, requestId) =>
-                    Effect.sync(() => {
-                      traces.push(`upload:${input.taskId}`);
-                      const fields = { requestId, modelId: input.modelId, text: "paid", credits: 0 };
-                      return input.taskId === "nullish" ? fields : { ...fields, language: uncommon };
-                    }),
-                }
-              )
-              .pipe(Effect.mapError(failure));
-            expect(Rec.keys(output)).toEqual(["cleanup", "durationMs", "result"]);
-            return output;
-          }),
-        },
+        cloud: undefined,
+        cloudObserved: Effect.fnUntraced(function* (input, sink) {
+          const output = yield* cloud
+            .run(
+              { ...input, accountId: "acct", ffmpegPath: "/ffmpeg", workRoot: root },
+              {
+                checkAbort: Effect.void,
+                progress: sink.progress,
+                partial: sink.partial,
+                failureInfo: () => Effect.succeed({ failedReservation: false, conflict: false }),
+                transcribe: (_bytes, requestId) =>
+                  Effect.sync(() => {
+                    traces.push(`upload:${input.taskId}`);
+                    const fields = { requestId, modelId: input.modelId, text: "paid", credits: 0 };
+                    return input.taskId === "nullish" ? fields : { ...fields, language: uncommon };
+                  }),
+              }
+            )
+            .pipe(Effect.mapError(failure));
+          expect(Rec.keys(output)).toEqual(["cleanup", "durationMs", "result"]);
+          runnerResults.push(output.result);
+          return new GetterCloudRunResult(output);
+        }),
         onStage: Effect.fnUntraced(function* () {
           yield* Effect.void;
         }),
@@ -128,13 +155,22 @@ layer(attempt)("observed cloud storage", (it) => {
       const executorContext = yield* Layer.buildWithScope(
         executorLayer({ workerScript: "/unused", modelsDir: "/models" }).pipe(
           Layer.provide(commitLayer),
-          Layer.provide(Layer.succeed(TranscriptStore, store)),
+          Layer.provide(
+            Layer.succeed(TranscriptStore, {
+              ...store,
+              commitCloudObserved: Effect.fnUntraced(function* (input) {
+                committedResults.push(input.result);
+                return yield* commitCloudObserved(input);
+              }),
+            })
+          ),
           Layer.provide(Layer.succeed(ExecutorHooks, hookConfig))
         ),
         scope
       );
       const executor = Context.get(executorContext, TaskExecutor);
       const finishTypes: string[] = [];
+      const finishDurations: Array<number | null> = [];
       for (const { taskId, downloadTaskId } of requests) {
         const done = yield* Deferred.make<ExecutorEvent>();
         yield* executor.run(
@@ -156,14 +192,18 @@ layer(attempt)("observed cloud storage", (it) => {
         const finish = yield* Deferred.await(done);
         if (finish.type !== "finish") return yield* Effect.die("missing finish");
         finishTypes.push(finish.result.type);
+        if (finish.result.type === "success") finishDurations.push(finish.result.output.durationMs);
       }
       expect(traces).toEqual(["upload:nullish", "partial:nullish", "upload:unusual", "partial:unusual"]);
+      expect(committedResults).toHaveLength(2);
+      expect(committedResults[0]).toBe(runnerResults[0]);
+      expect(committedResults[1]).toBe(runnerResults[1]);
       expect(finishTypes).toEqual(["success", "error"]);
+      expect(finishDurations).toEqual([100]);
       const saved = yield* store.getByTranscriptionTaskId("nullish");
       expect(saved?.language).toBeNull();
       expect(Arr.map(saved?.segments ?? [], (segment) => segment.text)).toEqual(["paid"]);
-      if (store.commitCloudObserved === undefined) return yield* Effect.die("missing observed SQL commit");
-      const inactive = yield* store.commitCloudObserved({
+      const inactive = yield* commitCloudObserved({
         downloadTaskId: "download-nullish",
         transcriptionTaskId: "inactive",
         sourceFilePath: "/source",
@@ -190,7 +230,7 @@ layer(attempt)("observed cloud storage", (it) => {
       expect(inactiveRow?.supersededAt).toBe(inactive.createdAt);
       expect(current?.supersededAt).toBeNull();
       const bindingFailure = yield* Effect.result(
-        store.commitCloudObserved({
+        commitCloudObserved({
           downloadTaskId: "probe",
           transcriptionTaskId: "probe",
           sourceFilePath: "/source",
@@ -284,22 +324,36 @@ layer(attempt)("observed cloud storage", (it) => {
       expect(traces).toEqual(["upload:nullish", "partial:nullish", "upload:unusual", "partial:unusual"]);
 
       for (const [index, _tag] of [undefined, null, "decorated", "CloudObserved"].entries()) {
-        const inlineRun: () => Effect.Effect<
-          import("../../src/TranscriptionExecutor.service.js").InlineRunResult & { _tag: unknown }
-        > = () =>
-          Effect.succeed({
-            _tag,
-            durationMs: 42,
-            result: {
-              resultKind: "no-speech",
-              language: "en",
-              modelVersion: "ordinary",
-              asrTier: null,
-              speakers: [],
-              segments: [],
-            },
-          });
-        const ordinary = yield* buildExecutor({ ...hookConfig, cloud: inlineRun, inProcess: inlineRun });
+        const inline: ExecutionResult & { _tag: unknown } = {
+          _tag,
+          durationMs: 42,
+          result: {
+            resultKind: "no-speech",
+            language: "en",
+            modelVersion: "ordinary",
+            asrTier: null,
+            speakers: [],
+            segments: [],
+          },
+        };
+        const receivers: unknown[] = [];
+        const ordinaryHooks: typeof ExecutorHooks.Service = {
+          ...hookConfig,
+          cloudObserved: undefined,
+          cloud() {
+            receivers.push(this);
+            return Effect.succeed(inline);
+          },
+          inProcess: () => Effect.succeed(inline),
+        };
+        if (ordinaryHooks.cloud !== undefined) {
+          const direct: ExecutionResult = yield* ordinaryHooks.cloud(
+            { taskId: "direct", sourceFilePath: "/source", modelId: "model", signal },
+            { partial: () => Effect.void, progress: () => Effect.void }
+          );
+          expect(direct).toBe(inline);
+        }
+        const ordinary = yield* buildExecutor(ordinaryHooks);
         const providers: ReadonlyArray<"cloud" | "local"> = ["cloud", "local"];
         for (const provider of providers) {
           const id = `${provider}-${index}`;
@@ -308,6 +362,9 @@ layer(attempt)("observed cloud storage", (it) => {
           expect(completion.type).toBe("success");
           expect(row?.language).toBe("en");
         }
+        expect(receivers).toHaveLength(2);
+        expect(receivers[0]).toBe(ordinaryHooks);
+        expect(receivers[1]).toBe(ordinaryHooks);
       }
     })
   );

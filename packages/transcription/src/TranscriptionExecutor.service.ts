@@ -15,13 +15,10 @@ export interface InlineExecutionSink {
   readonly partial: (segment: PipelineSegment) => Effect.Effect<void, HostFailure>;
   readonly progress: (stage: TranscriptionStage, percent: number | null) => Effect.Effect<void, HostFailure>;
 }
-interface ExecutionCleanup {
+export interface ExecutionResult extends InlineExecutionResult {
   readonly cleanup?: Effect.Effect<void, HostFailure> | undefined;
 }
-export type InlineRunResult = InlineExecutionResult & ExecutionCleanup;
-export type ExecutionResult =
-  | { readonly _tag: "Inline"; readonly output: InlineRunResult }
-  | (CloudExecutionResult & ExecutionCleanup);
+export type ObservedExecutionResult = Omit<CloudExecutionResult, "_tag"> & Pick<ExecutionResult, "cleanup">;
 type CloudHookInput = Pick<InlineExecutionInput, "taskId" | "sourceFilePath" | "modelId" | "signal">;
 export class ExecutorHooks extends Context.Service<
   ExecutorHooks,
@@ -29,16 +26,13 @@ export class ExecutorHooks extends Context.Service<
     readonly ffmpegPath: Effect.Effect<string, HostFailure>;
     readonly gpuKinds: Effect.Effect<readonly GpuKind[], HostFailure>;
     readonly cloud:
-      | ((input: CloudHookInput, sink: InlineExecutionSink) => Effect.Effect<InlineRunResult, HostFailure>)
-      | {
-          readonly runObserved: (
-            input: CloudHookInput,
-            sink: InlineExecutionSink
-          ) => Effect.Effect<Omit<CloudExecutionResult, "_tag"> & ExecutionCleanup, HostFailure>;
-        }
+      | ((input: CloudHookInput, sink: InlineExecutionSink) => Effect.Effect<ExecutionResult, HostFailure>)
+      | undefined;
+    readonly cloudObserved?:
+      | ((input: CloudHookInput, sink: InlineExecutionSink) => Effect.Effect<ObservedExecutionResult, HostFailure>)
       | undefined;
     readonly inProcess:
-      | ((input: InlineExecutionInput, sink: InlineExecutionSink) => Effect.Effect<InlineRunResult, HostFailure>)
+      | ((input: InlineExecutionInput, sink: InlineExecutionSink) => Effect.Effect<ExecutionResult, HostFailure>)
       | undefined;
     readonly onPartial: (input: {
       taskId: string;
