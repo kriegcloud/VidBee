@@ -519,7 +519,8 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     sourceMediaKind: ObservedValue.pipe(RpcOptional),
     collectionSummary: ObservedValue.pipe(RpcOptional),
     id: S.String.pipe(S.mutableKey),
-    url: S.UndefinedOr(historyJson).pipe(RpcObserved, S.mutableKey),
+    // Prefer the frozen wire forms before encoding retained Automation input.
+    url: S.Union([S.String, S.UndefinedOr(historyJson).pipe(RpcObserved)]).pipe(S.mutableKey),
     title: S.Unknown.pipe(S.mutableKey),
     type: D.DownloadType.pipe(S.mutableKey),
     status: DownloadStatus.pipe(S.mutableKey),
@@ -563,7 +564,9 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     agentConversation: Q.TaskCreationMetadata.fields.agentConversation.pipe(RpcOptional),
     parentId: S.String.pipe(RpcOptional),
     // History keeps the value passed through queue admission and persisted by the producer.
-    taskKind: S.Union([S.String, historyNumber, S.Array(historyJson)]).pipe(RpcObserved, RpcOptional),
+    taskKind: S.Union([Q.TaskKind, S.Union([S.String, historyNumber, S.Array(historyJson)]).pipe(RpcObserved)]).pipe(
+      RpcOptional
+    ),
     subscriptionId: ObservedValue.pipe(RpcOptional),
     selectedFormat: ObservedValue.pipe(RpcOptional),
     ytDlpCommand: S.String.pipe(RpcOptional),
@@ -572,7 +575,22 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     downloadedAt: S.Unknown.pipe(S.mutableKey),
     downloadPath: ObservedValue.pipe(RpcOptional),
   }).pipe(annotateHistoryItem)
-) {}
+) {
+  static writeCodec(schema: HistoryWriteFields): HistoryWriteCodec {
+    return S.Opaque<DownloadHistoryItemInput, HistoryItemBrand>()(schema);
+  }
+}
+
+const makeHistoryWriteFields = () =>
+  DownloadHistoryItem.mapFields((fields) => ({
+    ...fields,
+    url: S.String.pipe(S.mutableKey),
+    taskKind: Q.TaskKind.pipe(RpcOptional),
+  }));
+type HistoryWriteFields = ReturnType<typeof makeHistoryWriteFields>;
+type HistoryItemBrand = Pick<DownloadHistoryItem, "brand">;
+type HistoryWriteCodec = S.Opaque<DownloadHistoryItemInput, HistoryWriteFields, HistoryItemBrand> &
+  Omit<HistoryWriteFields, keyof S.Top>;
 
 /**
  * Retains the original write-only history command payload.
@@ -587,19 +605,9 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
  * @category schemas
  * @since 0.0.0
  */
-export const DownloadHistoryItemInput = DownloadHistoryItem.mapFields((fields) => ({
-  ...fields,
-  url: S.String.pipe(S.mutableKey),
-  taskKind: Q.TaskKind.pipe(RpcOptional),
-})).pipe(annotateHistoryItem);
-
-/**
- * Decoded metadata submitted to the add-history command.
- *
- * @category type-level
- * @since 0.0.0
- */
-export type DownloadHistoryItemInput = typeof DownloadHistoryItemInput.Type;
+export class DownloadHistoryItemInput extends DownloadHistoryItem.writeCodec(
+  makeHistoryWriteFields().pipe(annotateHistoryItem)
+) {}
 
 /**
  * Returns extracted video information together with the yt-dlp command or extraction error.

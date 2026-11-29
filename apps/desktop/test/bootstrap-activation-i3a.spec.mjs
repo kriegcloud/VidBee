@@ -3668,7 +3668,7 @@ for (const teardown of ['direct', 'main-quit']) {
         const cases = [
           ['absent URL', { kind: 'unknown' }],
           ['explicit undefined URL', { kind: 'unknown', url: undefined }],
-          ...[null, '', 17, false, [inputUrl], { href: inputUrl }].map((url) => [
+          ...[null, '', 17, -17, false, true, [inputUrl], { href: inputUrl }].map((url) => [
             `URL ${JSON.stringify(url)}`,
             { kind: 'unknown', url }
           ]),
@@ -3692,6 +3692,7 @@ for (const teardown of ['direct', 'main-quit']) {
             '',
             17,
             ['video'],
+            [17],
             ['video', { retained: true }],
             null,
             false,

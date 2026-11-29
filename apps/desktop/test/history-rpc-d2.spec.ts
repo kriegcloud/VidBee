@@ -44,6 +44,7 @@ import type { Token } from "../src/renderer/src/transport/DocumentDelivery.model
 import type { DownloadsFailure } from "../src/shared/Downloads.model.js";
 
 it("requires the full native add-history write payload", () => {
+  expectTypeOf<DownloadHistoryItemInput["brand"]>().toEqualTypeOf<DownloadHistoryItem["brand"]>();
   expectTypeOf<Context.Service.Shape<typeof History>["addHistoryItem"]>()
     .parameter(0)
     .toEqualTypeOf<DownloadHistoryItemInput>();
