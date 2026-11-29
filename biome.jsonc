@@ -441,7 +441,15 @@
       "apps/desktop/src/main/ipc/CapabilityDelivery.service.ts",
       "apps/desktop/src/main/ipc/PlayerRpc.layer.ts",
       "apps/desktop/src/main/ipc/ShareCaptureRpc.layer.ts",
-      "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts"
+      "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts",
+      "apps/desktop/test/RendererI4SupplierOracle.driver.ts",
+      "apps/desktop/test/renderer-i4-supplier-parity.spec.ts",
+      "apps/desktop/test/RendererI4FacadeConformance.test-fixture.ts",
+      "apps/desktop/test/RendererI4MergedTransportTest.entry.ts",
+      "apps/desktop/test/renderer-i4-merged-transport.spec.ts",
+      "apps/desktop/test/renderer-i4-tracing-parity.spec.ts",
+      "apps/desktop/test/RendererI4TracingOracle.driver.ts",
+      "apps/desktop/test/RendererI4TracingTest.entry.ts"
     ]
   },
   "css": {

@@ -25,6 +25,69 @@ const scratch = resolve('.cache/i3a/bootstrap')
 mkdirSync(scratch, { recursive: true })
 let serial = 0
 
+// Load the immutable trees once per revision. Candidate reads, provider hooks,
+// bundles and module instances still belong to each graph.
+const frozenTrees = new Map()
+
+const frozenTree = (revision) => {
+  const cached = frozenTrees.get(revision)
+  if (cached !== undefined) {
+    return cached
+  }
+  const listing = execFileSync(
+    'git',
+    ['ls-tree', '-r', '-z', revision, '--', 'apps/desktop/src', 'apps/cli-legacy/src', 'skills'],
+    { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }
+  )
+  const files = listing
+    .split('\0')
+    .filter(Boolean)
+    .flatMap((entry) => {
+      const separator = entry.indexOf('\t')
+      const [, type, oid] = entry.slice(0, separator).split(' ')
+      return type === 'blob' ? [[entry.slice(separator + 1), oid]] : []
+    })
+  const oids = [...new Set(files.map(([, oid]) => oid))]
+  const contents = execFileSync('git', ['cat-file', '--batch'], {
+    input: `${oids.join('\n')}\n`,
+    maxBuffer: 32 * 1024 * 1024
+  })
+  const blobs = new Map()
+  let offset = 0
+  for (const oid of oids) {
+    const headerEnd = contents.indexOf(10, offset)
+    const [actualOid, type, size] = contents.toString('ascii', offset, headerEnd).split(' ')
+    const length = Number(size)
+    const begin = headerEnd + 1
+    const end = begin + length
+    if (
+      headerEnd < offset ||
+      actualOid !== oid ||
+      type !== 'blob' ||
+      !Number.isSafeInteger(length) ||
+      length < 0 ||
+      contents[end] !== 10
+    ) {
+      throw new Error(`Invalid frozen Git blob for ${revision}:${oid}`)
+    }
+    blobs.set(oid, contents.toString('utf8', begin, end))
+    offset = end + 1
+  }
+  if (offset !== contents.length) {
+    throw new Error(`Unexpected frozen Git data for ${revision}`)
+  }
+  const tree = new Map(files.map(([file, oid]) => [file, blobs.get(oid)]))
+  frozenTrees.set(revision, tree)
+  return tree
+}
+
+const frozenBlob = (revision, file) =>
+  frozenTree(revision).get(file) ??
+  execFileSync('git', ['show', `${revision}:${file}`], { encoding: 'utf8' })
+
+const frozenSkillPaths = (revision) =>
+  [...frozenTree(revision).keys()].filter((file) => /^skills\/[^/]+\/SKILL\.md$/.test(file))
+
 // These services are outside step a. Keep the real History service/decorator and
 // the complete installer/five-family graph; replace unrelated app capabilities.
 const unrelated = {
@@ -452,19 +515,10 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
           // No application parser or prompt policy is replaced by the harness.
           builder.onLoad({ filter: /\/shared\/builtin-skills\.ts$/ }, (args) => {
             const source = revision
-              ? execFileSync(
-                  'git',
-                  ['show', `${revision}:apps/desktop/src/shared/builtin-skills.ts`],
-                  { encoding: 'utf8' }
-                )
+              ? frozenBlob(revision, 'apps/desktop/src/shared/builtin-skills.ts')
               : readFileSync(args.path, 'utf8')
             const paths = revision
-              ? execFileSync('git', ['ls-tree', '-r', '--name-only', revision, 'skills'], {
-                  encoding: 'utf8'
-                })
-                  .trim()
-                  .split('\n')
-                  .filter((file) => /^skills\/[^/]+\/SKILL\.md$/.test(file))
+              ? frozenSkillPaths(revision)
               : readdirSync('skills', { withFileTypes: true })
                   .filter((entry) => entry.isDirectory())
                   .map((entry) => `skills/${entry.name}/SKILL.md`)
@@ -472,9 +526,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
             const raw = Object.fromEntries(
               paths.map((file) => [
                 `../../../../${file}`,
-                revision
-                  ? execFileSync('git', ['show', `${revision}:${file}`], { encoding: 'utf8' })
-                  : readFileSync(file, 'utf8')
+                revision ? frozenBlob(revision, file) : readFileSync(file, 'utf8')
               ])
             )
             return {
@@ -495,11 +547,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
           ) {
             builder.onLoad({ filter: /\/apps\/desktop\/src\/.*\.ts$/ }, (args) => {
               let source = revision
-                ? execFileSync(
-                    'git',
-                    ['show', `${revision}:${args.path.slice(process.cwd().length + 1)}`],
-                    { encoding: 'utf8' }
-                  )
+                ? frozenBlob(revision, args.path.slice(process.cwd().length + 1))
                 : readFileSync(args.path, 'utf8')
               if (
                 !revision &&
@@ -3271,9 +3319,7 @@ for (const mode of ['normal', 'deferred', 'unresponsive', 'unavailable']) {
       try {
         const q = f.queue.getDesktopTaskQueue()
         const source = revision
-          ? execFileSync('git', ['show', `${revision}:apps/desktop/src/main/index.ts`], {
-              encoding: 'utf8'
-            })
+          ? frozenBlob(revision, 'apps/desktop/src/main/index.ts')
           : readFileSync(resolve(root, 'index.ts'), 'utf8')
         const start = source.indexOf("app.on('before-quit'")
         const end = source.indexOf('// In this file you can include', start)
@@ -3376,9 +3422,7 @@ for (const platform of ['linux', 'darwin']) {
         const f = await graph(revision)
         try {
           const source = revision
-            ? execFileSync('git', ['show', `${revision}:apps/desktop/src/main/index.ts`], {
-                encoding: 'utf8'
-              })
+            ? frozenBlob(revision, 'apps/desktop/src/main/index.ts')
             : readFileSync(resolve(root, 'index.ts'), 'utf8')
           const start = source.indexOf("app.on('window-all-closed'")
           const end = source.indexOf('// Cleanup tray on quit', start)
@@ -3632,9 +3676,7 @@ for (const teardown of ['direct', 'main-quit']) {
             return foundation.promise
           })
           const source = revision
-            ? execFileSync('git', ['show', `${revision}:apps/desktop/src/main/index.ts`], {
-                encoding: 'utf8'
-              })
+            ? frozenBlob(revision, 'apps/desktop/src/main/index.ts')
             : readFileSync(resolve(root, 'index.ts'), 'utf8')
           const start = source.indexOf("app.on('before-quit'")
           const end = source.indexOf('// In this file you can include', start)
@@ -5708,9 +5750,7 @@ for (const [migrated, settingsMode, emittedChunks] of [
               return documents.get(file)
             }
             const relative = `skills/${file.split('/').slice(-2).join('/')}`
-            return revision
-              ? execFileSync('git', ['show', `${revision}:${relative}`], { encoding: 'utf8' })
-              : readFileSync(relative, 'utf8')
+            return revision ? frozenBlob(revision, relative) : readFileSync(relative, 'utf8')
           }
           providers.fs.watch = (file, options, callback) => {
             calls.push(['watch', file, options])
@@ -6319,9 +6359,7 @@ test('activated desktop retains an independent real standalone CLI queue and shu
     try {
       const file = resolve('apps/cli-legacy/src/local-client.ts')
       const source = revision
-        ? execFileSync('git', ['show', `${revision}:apps/cli-legacy/src/local-client.ts`], {
-            encoding: 'utf8'
-          })
+        ? frozenBlob(revision, 'apps/cli-legacy/src/local-client.ts')
         : readFileSync(file, 'utf8')
       const module = { exports: {} }
       const compiled = transformSync(
@@ -6550,9 +6588,7 @@ test('activated cold media and cookie graph retains lazy player, capture, cache 
 test('compiled ipc reevaluation retains every installed owner and replaces registered handlers without acquisition', async () => {
   const run = async (revision) => {
     const file = 'apps/desktop/src/main/ipc/index.ts'
-    const source = revision
-      ? execFileSync('git', ['show', `${revision}:${file}`], { encoding: 'utf8' })
-      : readFileSync(file, 'utf8')
+    const source = revision ? frozenBlob(revision, file) : readFileSync(file, 'utf8')
     const imports = [
       ...new Set([...source.matchAll(/(?:from\s+|import\s*)'([^']+)'/g)].map((match) => match[1]))
     ]

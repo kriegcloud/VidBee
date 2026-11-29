@@ -27,26 +27,33 @@ import { ExtensionConnection } from '../src/shared/Downloads.model.ts'
 
 const nativeRequire = createRequire(import.meta.url)
 const root = 'apps/desktop/src/main/'
-const source = (file, base) =>
-  base
-    ? execFileSync(
-        'git',
-        ['show', `${typeof base === 'string' ? base : 'f28d553c'}:${root}${file}`],
-        { encoding: 'utf8' }
-      )
-    : readFileSync(`${root}${file}`, 'utf8')
+const frozenSources = new Map()
+const source = (file, base) => {
+  if (!base) {
+    return readFileSync(`${root}${file}`, 'utf8')
+  }
+  const revision = typeof base === 'string' ? base : 'f28d553c'
+  const ref = `${revision}:${root}${file}`
+  let contents = frozenSources.get(ref)
+  if (contents === undefined) {
+    contents = execFileSync('git', ['show', ref], { encoding: 'utf8' })
+    frozenSources.set(ref, contents)
+  }
+  return contents
+}
+const transformedSources = new Map()
 const load = (code, resolve) => {
-  const module = { exports: {} }
-  new Function(
-    'module',
-    'exports',
-    'require',
-    transformSync(code, {
+  let transformed = transformedSources.get(code)
+  if (transformed === undefined) {
+    transformed = transformSync(code, {
       loader: 'ts',
       format: 'cjs',
       tsconfigRaw: { compilerOptions: { experimentalDecorators: true } }
     }).code
-  )(module, module.exports, resolve)
+    transformedSources.set(code, transformed)
+  }
+  const module = { exports: {} }
+  new Function('module', 'exports', 'require', transformed)(module, module.exports, resolve)
   return module.exports
 }
 const unavailable = () => assert.fail('Unexpected dependency acquisition')
