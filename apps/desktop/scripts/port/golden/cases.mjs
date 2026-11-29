@@ -24,7 +24,11 @@ export const MCP_READ_TOOLS = [
   'get_agent_message',
   'get_agent_events',
   'get_ai_prompt_run',
-  'list_skill_results'
+  'list_skill_results',
+  'list_social_profiles',
+  'list_instagram_profiles',
+  'list_browser_profiles',
+  'inspect_social_media'
 ]
 
 export const AUTOMATION_OPERATIONS = [
@@ -92,6 +96,12 @@ export async function runCases({ mcp, http, profileDir, record }) {
     await record(`http/${label}`, result)
     return result
   }
+  await call('default', 'list_social_profiles')
+  await call('default', 'list_instagram_profiles')
+  for (const platform of ['onlyfans', 'fansly']) {
+    await call(platform, 'list_browser_profiles', { platform })
+  }
+  await call('invalid-url', 'inspect_social_media', { url: 'file:///private' })
   const unknown = 'golden-unknown'
   const transcript = { downloadId: ids.completed }
   const thread = { threadId: ids.thread }
