@@ -4,13 +4,13 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as S from "effect/Schema";
 import { HistoryRpcs } from "../../../shared/History.rpc.js";
+import { traceRendererCall } from "../../../shared/RendererTracePolicy.service.js";
 import { DesktopRpcClient } from "../transport/ElectronRpcClient.layer.js";
 import { acknowledgeCommand, acknowledgementFailure } from "./Downloads.atoms.js";
 import type { Token } from "../transport/DocumentDelivery.model.js";
 import type { AcknowledgementFailure, CompletionPolicy, DownloadCompletion } from "./Downloads.atoms.js";
 
 const $History = $DesktopId.create("renderer/src/store/History.atoms");
-
 /**
  * Names the history list read. Hydration waits for that reply's own cuts and does not join an event watermark.
  *
@@ -94,7 +94,7 @@ export class HydrationPolicy extends S.Class<HydrationPolicy, { readonly brand: 
  * @category effects
  * @since 0.0.0
  */
-export const removeHistorySerial = Effect.fn("History.removeSerial")(function* (
+export const removeHistorySerial = Effect.fnUntraced(function* (
   steps: ReadonlyArray<Effect.Effect<DownloadCompletion, AcknowledgementFailure>>,
   policy?: CompletionPolicy
 ) {
@@ -106,7 +106,7 @@ export const removeHistorySerial = Effect.fn("History.removeSerial")(function* (
     yield* Effect.yieldNow;
   }
   return value;
-});
+}, traceRendererCall("History.removeSerial"));
 
 /**
  * Forks history reads and records the order their own completions are exposed. A shared watermark is not joined unless the policy says so.
@@ -122,14 +122,14 @@ export const removeHistorySerial = Effect.fn("History.removeSerial")(function* (
  * @category effects
  * @since 0.0.0
  */
-export const hydrateHistory = Effect.fn("History.hydrate")(function* (
+export const hydrateHistory = Effect.fnUntraced(function* (
   reads: ReadonlyArray<Effect.Effect<DownloadCompletion, AcknowledgementFailure>>,
   policy?: HydrationPolicy,
   watermark?: Effect.Effect<void, AcknowledgementFailure>
 ) {
   const order: number[] = [];
   const values: unknown[] = [];
-  const exposeOne = Effect.fn("History.hydrateOne")(function* (
+  const exposeOne = Effect.fnUntraced(function* (
     read: Effect.Effect<DownloadCompletion, AcknowledgementFailure>,
     current: number
   ) {
@@ -137,7 +137,7 @@ export const hydrateHistory = Effect.fn("History.hydrate")(function* (
     order.push(current);
     values.push(value);
     return value;
-  });
+  }, traceRendererCall("History.hydrateOne"));
   if (policy?.joinWatermark === true) {
     for (let index = 0; index < reads.length; index += 1) {
       const read = reads[index];
@@ -156,7 +156,7 @@ export const hydrateHistory = Effect.fn("History.hydrate")(function* (
   }
   for (const fiber of fibers) yield* Fiber.join(fiber);
   return { order, values };
-});
+}, traceRendererCall("History.hydrate"));
 
 /**
  * Reads the history list through the document client.
@@ -173,13 +173,13 @@ export const hydrateHistory = Effect.fn("History.hydrate")(function* (
  * @category effects
  * @since 0.0.0
  */
-export const readHistory = Effect.fn("History.readHistory")(function* (token: Token) {
+export const readHistory = Effect.fnUntraced(function* (token: Token) {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(HistoryRpcs);
   return yield* acknowledgeCommand(
     client["History.GetHistory"]({ token }).pipe(Effect.mapError((error) => acknowledgementFailure(error)))
   );
-});
+}, traceRendererCall("History.readHistory"));
 
 /**
  * Reads one history row through the document client.
@@ -196,10 +196,10 @@ export const readHistory = Effect.fn("History.readHistory")(function* (token: To
  * @category effects
  * @since 0.0.0
  */
-export const readHistoryById = Effect.fn("History.readHistoryById")(function* (id: string) {
+export const readHistoryById = Effect.fnUntraced(function* (id: string) {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(HistoryRpcs);
   return yield* acknowledgeCommand(
     client["History.GetHistoryById"]({ id }).pipe(Effect.mapError((error) => acknowledgementFailure(error)))
   );
-});
+}, traceRendererCall("History.readHistoryById"));
