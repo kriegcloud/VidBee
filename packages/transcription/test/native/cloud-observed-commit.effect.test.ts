@@ -30,14 +30,17 @@ import { TranscriptStore } from "../../src/TranscriptStore.service.js";
 import { binaryLayer } from "../../src/WaveReader.layer.js";
 import { attempt } from "../fixtures/executor-layers.js";
 import type { ExecutorEvent } from "@vidbee/task-queue/TaskExecutor.service";
-import type { ExecutionResult } from "@vidbee/transcription/TranscriptionExecutor.service";
-import type { CloudRunResult } from "../../src/CloudTranscription.service.js";
+import type { ExecutionResult, InlineExecutionSink } from "@vidbee/transcription/TranscriptionExecutor.service";
+import type { CloudRunInput } from "../../src/CloudRun.model.js";
+import type { CloudRunResult, CloudRunSink } from "../../src/CloudTranscription.service.js";
 
 class GetterCloudRunResult implements CloudRunResult {
   private readonly output: CloudRunResult;
+  private readonly record: (event: string) => void;
 
-  constructor(output: CloudRunResult) {
+  constructor(output: CloudRunResult, record: (event: string) => void) {
     this.output = output;
+    this.record = record;
   }
 
   get result() {
@@ -45,11 +48,12 @@ class GetterCloudRunResult implements CloudRunResult {
   }
 
   get durationMs() {
+    this.record("duration");
     return this.output.durationMs;
   }
 
   get cleanup() {
-    return this.output.cleanup;
+    return this.output.cleanup.pipe(Effect.tap(() => Effect.sync(() => this.record("cleanup"))));
   }
 }
 
@@ -61,6 +65,126 @@ const failure = (cause: unknown) =>
   });
 
 layer(attempt)("observed cloud storage", (it) => {
+  const routes: ReadonlyArray<"cloud" | "cloudObserved"> = ["cloud", "cloudObserved"];
+  for (const route of routes) {
+    it.effect(`cancels a held upload through ${route} before committing`, () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const tmp = path.resolve(".cache", "cloud-observed");
+        yield* fs.makeDirectory(tmp, { recursive: true });
+        const root = yield* fs.makeTempDirectoryScoped({ directory: tmp });
+        const wav = path.join(root, "audio.wav");
+        yield* fs.writeFile(wav, cloudClipWav(new Uint8Array(3200)));
+        const scope = yield* Scope.Scope;
+        const cloudContext = yield* Layer.buildWithScope(
+          cloudLayer.pipe(
+            Layer.provide(cloudFiles(() => Effect.succeed("fingerprint"))),
+            Layer.provide(binaryLayer),
+            Layer.provide(
+              Layer.succeed(Audio, {
+                extract: Effect.fnUntraced(function* () {
+                  return { wavPath: wav, durationMs: 100 };
+                }),
+                readPcm: Effect.fnUntraced(function* () {
+                  return yield* Effect.die("unused");
+                }),
+              })
+            )
+          ),
+          scope
+        );
+        const cloud = Context.get(cloudContext, CloudTranscription);
+        const started = yield* Deferred.make<void>();
+        const done = yield* Deferred.make<ExecutorEvent>();
+        const uploadEvents: string[] = [];
+        let commits = 0;
+        const transcribe: CloudRunSink["transcribe"] = (_bytes, _requestId, signal) =>
+          Effect.callback((resume) => {
+            const abort = () => {
+              uploadEvents.push(`upload-abort:${signal.aborted}`);
+              resume(Effect.fail(failure(new Error("upload aborted"))));
+            };
+            signal.addEventListener("abort", abort, { once: true });
+            uploadEvents.push("upload-start");
+            Deferred.doneUnsafe(started, Effect.void);
+            return Effect.sync(() => signal.removeEventListener("abort", abort));
+          });
+        const runCloud = (
+          input: Pick<CloudRunInput, "taskId" | "sourceFilePath" | "modelId" | "signal">,
+          sink: InlineExecutionSink
+        ) =>
+          cloud
+            .run(
+              { ...input, accountId: "acct", ffmpegPath: "/ffmpeg", workRoot: root },
+              {
+                checkAbort: Effect.void,
+                progress: sink.progress,
+                partial: sink.partial,
+                failureInfo: () => Effect.succeed({ failedReservation: false, conflict: false }),
+                transcribe,
+              }
+            )
+            .pipe(Effect.mapError(failure));
+        const commit = Effect.fnUntraced(function* () {
+          commits++;
+          return yield* Effect.die("unexpected commit");
+        });
+        const executorContext = yield* Layer.buildWithScope(
+          executorLayer({ workerScript: "/unused", modelsDir: "/models" }).pipe(
+            Layer.provide(Layer.succeed(ExecutorCommit, { commit, commitCloudObserved: commit })),
+            Layer.provide(
+              Layer.succeed(ExecutorHooks, {
+                ffmpegPath: Effect.succeed("/ffmpeg"),
+                gpuKinds: Effect.succeed([]),
+                inProcess: undefined,
+                cloud:
+                  route === "cloud"
+                    ? (input, sink) => runCloud(input, sink).pipe(Effect.andThen(Effect.die("held upload returned")))
+                    : undefined,
+                cloudObserved: route === "cloudObserved" ? runCloud : undefined,
+                onStage: Effect.fnUntraced(function* () {
+                  yield* Effect.void;
+                }),
+                onPartial: Effect.fnUntraced(function* () {
+                  yield* Effect.void;
+                }),
+                removeScratch: Effect.fnUntraced(function* () {
+                  yield* Effect.void;
+                }),
+              })
+            )
+          ),
+          scope
+        );
+        const executor = Context.get(executorContext, TaskExecutor);
+        const handle = yield* executor.run(
+          {
+            taskId: "held",
+            attemptId: "attempt",
+            attemptNumber: 1,
+            input: {
+              kind: "transcription",
+              url: "vidbee://download/held",
+              options: { sourceFilePath: "/source", downloadTaskId: "held", provider: "cloud", cloudModelId: "model" },
+            },
+          },
+          {
+            emit: (event) =>
+              event.type === "finish" ? Deferred.succeed(done, event).pipe(Effect.asVoid) : Effect.void,
+          }
+        );
+        yield* Deferred.await(started);
+        expect(uploadEvents).toEqual(["upload-start"]);
+        yield* handle.cancel();
+        expect(uploadEvents).toEqual(["upload-start", "upload-abort:true"]);
+        const finish = yield* Deferred.await(done);
+        expect(finish).toMatchObject({ type: "finish", result: { type: "cancelled" } });
+        expect(commits).toBe(0);
+      })
+    );
+  }
+
   it.effect("runs paid clips through the real executor into the borrowed SQL binding", () =>
     Effect.gen(function* () {
       const fs = yield* FileSystem.FileSystem;
@@ -78,12 +202,22 @@ layer(attempt)("observed cloud storage", (it) => {
       const sqlContext = yield* Layer.buildWithScope(BetterSqliteClient.layerFromHandle(sql), scope);
       const store = yield* makeStore().pipe(Effect.provideService(SqlClient, Context.get(sqlContext, SqlClient)));
       yield* store.applySchema;
+      const sourceFilePath = path.join(root, "download.mp4");
+      const sourceReads: Array<readonly [string, string]> = [];
       const services = cloudLayer.pipe(
-        Layer.provide(cloudFiles(() => Effect.succeed("fingerprint"))),
+        Layer.provide(
+          cloudFiles((file) =>
+            Effect.sync(() => {
+              sourceReads.push(["fingerprint", file]);
+              return "fingerprint";
+            })
+          )
+        ),
         Layer.provide(binaryLayer),
         Layer.provide(
           Layer.succeed(Audio, {
-            extract: Effect.fnUntraced(function* () {
+            extract: Effect.fnUntraced(function* (input) {
+              sourceReads.push(["extract", input.sourceFilePath]);
               return { wavPath: wav, durationMs: 100 };
             }),
             readPcm: Effect.fnUntraced(function* () {
@@ -103,6 +237,7 @@ layer(attempt)("observed cloud storage", (it) => {
         path.join(root, "vidbee-transcript", manifestWorkKey(taskId, "fingerprint", "cloud-v1:model"), "cloud.json")
       );
       const traces: string[] = [];
+      const commitOrder: string[] = [];
       const runnerResults: CloudRunResult["result"][] = [];
       const committedResults: CloudRunResult["result"][] = [];
       const commitCloudObserved = store.commitCloudObserved;
@@ -111,7 +246,9 @@ layer(attempt)("observed cloud storage", (it) => {
         ffmpegPath: Effect.succeed("/ffmpeg"),
         gpuKinds: Effect.succeed([]),
         inProcess: undefined,
-        cloud: undefined,
+        cloud: Effect.fnUntraced(function* () {
+          return yield* Effect.die("ordinary cloud hook selected despite the observed hook");
+        }),
         cloudObserved: Effect.fnUntraced(function* (input, sink) {
           const output = yield* cloud
             .run(
@@ -132,7 +269,7 @@ layer(attempt)("observed cloud storage", (it) => {
             .pipe(Effect.mapError(failure));
           expect(Rec.keys(output)).toEqual(["cleanup", "durationMs", "result"]);
           runnerResults.push(output.result);
-          return new GetterCloudRunResult(output);
+          return new GetterCloudRunResult(output, (event) => commitOrder.push(`${event}:${input.taskId}`));
         }),
         onStage: Effect.fnUntraced(function* () {
           yield* Effect.void;
@@ -160,7 +297,9 @@ layer(attempt)("observed cloud storage", (it) => {
               ...store,
               commitCloudObserved: Effect.fnUntraced(function* (input) {
                 committedResults.push(input.result);
-                return yield* commitCloudObserved(input);
+                const committed = yield* commitCloudObserved(input);
+                commitOrder.push(`commit:${input.transcriptionTaskId}`);
+                return committed;
               }),
             })
           ),
@@ -180,8 +319,8 @@ layer(attempt)("observed cloud storage", (it) => {
             attemptNumber: 1,
             input: {
               kind: "transcription",
-              url: "/source",
-              options: { downloadTaskId, provider: "cloud", cloudModelId: "model" },
+              url: `vidbee://download/${downloadTaskId}`,
+              options: { sourceFilePath, downloadTaskId, provider: "cloud", cloudModelId: "model" },
             },
           },
           {
@@ -195,12 +334,20 @@ layer(attempt)("observed cloud storage", (it) => {
         if (finish.result.type === "success") finishDurations.push(finish.result.output.durationMs);
       }
       expect(traces).toEqual(["upload:nullish", "partial:nullish", "upload:unusual", "partial:unusual"]);
+      expect(sourceReads).toEqual([
+        ["fingerprint", sourceFilePath],
+        ["extract", sourceFilePath],
+        ["fingerprint", sourceFilePath],
+        ["extract", sourceFilePath],
+      ]);
       expect(committedResults).toHaveLength(2);
       expect(committedResults[0]).toBe(runnerResults[0]);
       expect(committedResults[1]).toBe(runnerResults[1]);
       expect(finishTypes).toEqual(["success", "error"]);
       expect(finishDurations).toEqual([100]);
+      expect(commitOrder).toEqual(["commit:nullish", "cleanup:nullish", "duration:nullish"]);
       const saved = yield* store.getByTranscriptionTaskId("nullish");
+      expect(saved?.sourceFilePath).toBe(sourceFilePath);
       expect(saved?.language).toBeNull();
       expect(Arr.map(saved?.segments ?? [], (segment) => segment.text)).toEqual(["paid"]);
       const inactive = yield* commitCloudObserved({
@@ -259,7 +406,7 @@ layer(attempt)("observed cloud storage", (it) => {
         .run(
           {
             taskId: "unusual",
-            sourceFilePath: "/source",
+            sourceFilePath,
             modelId: "model",
             accountId: "acct",
             ffmpegPath: "/ffmpeg",
@@ -291,7 +438,8 @@ layer(attempt)("observed cloud storage", (it) => {
       const finish = Effect.fnUntraced(function* (
         executor: typeof TaskExecutor.Service,
         taskId: string,
-        provider: "cloud" | "local"
+        provider: "cloud" | "local",
+        rediarize = false
       ) {
         const done = yield* Deferred.make<ExecutorEvent>();
         yield* executor.run(
@@ -302,7 +450,7 @@ layer(attempt)("observed cloud storage", (it) => {
             input: {
               kind: "transcription",
               url: "/source",
-              options: { downloadTaskId: taskId, provider, cloudModelId: "model" },
+              options: { downloadTaskId: taskId, provider, cloudModelId: "model", rediarize },
             },
           },
           {
@@ -337,6 +485,7 @@ layer(attempt)("observed cloud storage", (it) => {
           },
         };
         const receivers: unknown[] = [];
+        const inProcessTasks: string[] = [];
         const ordinaryHooks: typeof ExecutorHooks.Service = {
           ...hookConfig,
           cloudObserved: undefined,
@@ -344,7 +493,10 @@ layer(attempt)("observed cloud storage", (it) => {
             receivers.push(this);
             return Effect.succeed(inline);
           },
-          inProcess: () => Effect.succeed(inline),
+          inProcess: Effect.fnUntraced(function* ({ taskId }) {
+            inProcessTasks.push(taskId);
+            return inline;
+          }),
         };
         if (ordinaryHooks.cloud !== undefined) {
           const direct: ExecutionResult = yield* ordinaryHooks.cloud(
@@ -362,6 +514,9 @@ layer(attempt)("observed cloud storage", (it) => {
           expect(completion.type).toBe("success");
           expect(row?.language).toBe("en");
         }
+        const rediarized = yield* finish(ordinary, `rediarize-${index}`, "cloud", true);
+        expect(rediarized.type).toBe("success");
+        expect(inProcessTasks).toEqual([`local-${index}`, `rediarize-${index}`]);
         expect(receivers).toHaveLength(2);
         expect(receivers[0]).toBe(ordinaryHooks);
         expect(receivers[1]).toBe(ordinaryHooks);
