@@ -1,0 +1,85 @@
+{
+  "revision": "4a11200866e690235999e54f6a966bf2e594bcf8",
+  "node": "v22.23.4",
+  "input": {
+    "vidbee": "ee2102cb45937a2ea67082e0212be8807c1c8615e601f7f5505fc997a488a6cf",
+    "resources/app.asar": "fa109f132a5e3cbad9fc74f00c77c941d6f390f1c776a4ab4a358a8b8af78ca1",
+    "resources/resources/yt-dlp_linux": "3df1f1e7a0aacd8201b2bfc0038fb224d9f3a3d1e74bc66ab63daff3509f579b"
+  },
+  "observed": {
+    "legacyDetail": {
+      "segments": 3,
+      "sourceKind": "asr"
+    },
+    "exports": [
+      {
+        "mode": "soft",
+        "tracks": [
+          {
+            "codec_name": "h264",
+            "codec_type": "video"
+          },
+          {
+            "codec_name": "subrip",
+            "codec_type": "subtitle"
+          }
+        ],
+        "frameChanged": false
+      },
+      {
+        "mode": "hard",
+        "tracks": [
+          {
+            "codec_name": "h264",
+            "codec_type": "video"
+          }
+        ],
+        "frameChanged": true
+      }
+    ],
+    "legacyEdit": [
+      {
+        "event": "updated",
+        "bodyPresent": false,
+        "sourceCount": 1
+      },
+      {
+        "event": "reply",
+        "text": "Synthetic edit for export"
+      }
+    ],
+    "http": {
+      "status": 200,
+      "taskStatus": "completed",
+      "unauthorized": {
+        "status": 401,
+        "body": {
+          "error": "Unauthorized"
+        }
+      }
+    },
+    "cli": {
+      "ok": true,
+      "code": 0,
+      "stderr": ""
+    },
+    "extension": {
+      "preflight": {
+        "status": 204,
+        "body": null
+      },
+      "start": {
+        "status": 401,
+        "body": {
+          "error": "Invalid start token"
+        }
+      },
+      "unknown": {
+        "status": 401,
+        "body": {
+          "error": "Transcript session expired"
+        }
+      }
+    }
+  }
+}

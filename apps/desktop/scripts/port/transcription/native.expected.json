@@ -1,0 +1,55 @@
+{
+  "revision": "4a11200866e690235999e54f6a966bf2e594bcf8",
+  "node": "v22.23.4",
+  "input": {
+    "vidbee": "ee2102cb45937a2ea67082e0212be8807c1c8615e601f7f5505fc997a488a6cf",
+    "resources/app.asar": "fa109f132a5e3cbad9fc74f00c77c941d6f390f1c776a4ab4a358a8b8af78ca1",
+    "resources/resources/yt-dlp_linux": "3df1f1e7a0aacd8201b2bfc0038fb224d9f3a3d1e74bc66ab63daff3509f579b"
+  },
+  "observed": {
+    "model": {
+      "startedStatus": "retry-scheduled",
+      "afterReload": "retry-scheduled",
+      "finalStatus": "cancelled",
+      "reply": {
+        "state": "rejected",
+        "message": "Error invoking remote method 'transcript.ensureTier': AbortError: ASR model download cancelled or paused"
+      }
+    },
+    "chooser": {
+      "cases": [
+        {
+          "name": "cancel",
+          "dialog": "Save File",
+          "outcome": "canceled"
+        },
+        {
+          "name": "save",
+          "dialog": "Save File",
+          "outcome": "saved"
+        },
+        {
+          "name": "reload-and-cancel",
+          "dialog": "Save File",
+          "outcome": "closed without a file"
+        }
+      ],
+      "savedTracks": [
+        {
+          "codec_name": "h264",
+          "codec_type": "video"
+        },
+        {
+          "codec_name": "subrip",
+          "codec_type": "subtitle"
+        }
+      ]
+    },
+    "visual": {
+      "transcriptRoute": true,
+      "videoPlayer": true,
+      "bilingualCaption": true,
+      "exportPreview": true
+    }
+  }
+}
