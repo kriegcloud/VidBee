@@ -1703,7 +1703,28 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/scripts/port/golden/downloads-harness.test.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-registration.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/scripts/port/golden/downloads-renderer-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-sse.mjs",
       "package": "vidbee",
       "classification": "plan-exclusion",
       "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",

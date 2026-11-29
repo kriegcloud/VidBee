@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { openObservedEventStream } from './downloads-sse.mjs'
 export const goldenExtensionOrigin = 'chrome-extension://kpelcaehdkgleenlldpipjpoopnacehk'
 export function createClient(runDir) {
   const config = JSON.parse(readFileSync(`${runDir}/mcp.json`, 'utf8'))
@@ -126,11 +127,13 @@ export function createClient(runDir) {
       clearTimeout(timeout)
     }
   }
-  const eventStream = async (route, token, headers = {}) => {
-    const response = await fetch(`${base}${route}`, {
-      headers: { ...headers, authorization: `Bearer ${token}` }
-    })
-    if (!response.ok) {
+  const eventStream = async (route, token, headers = {}, observeDisconnect = false) => {
+    const url = `${base}${route}`
+    const requestHeaders = { ...headers, authorization: `Bearer ${token}` }
+    const response = observeDisconnect
+      ? await openObservedEventStream(url, requestHeaders)
+      : await fetch(url, { headers: requestHeaders })
+    if (!(observeDisconnect || response.ok)) {
       throw new Error(`Event stream failed: ${response.status}`)
     }
     const reader = response.body.getReader()
@@ -164,15 +167,16 @@ export function createClient(runDir) {
     return {
       values,
       frames,
+      ...(observeDisconnect ? { observedDisconnect: response.observedDisconnect } : {}),
       close: async () => {
         await reader.cancel()
         await consuming
       }
     }
   }
-  const events = async () => {
+  const events = async (observeDisconnect = false) => {
     const handshake = await http('POST', '/automation/v1/handshake', {})
-    return eventStream('/automation/v1/events', handshake.body.token)
+    return eventStream('/automation/v1/events', handshake.body.token, {}, observeDisconnect)
   }
   return {
     rpc,

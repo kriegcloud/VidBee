@@ -11,6 +11,12 @@ import { MCP_READ_TOOLS, runCases } from './cases.mjs'
 import { runCliCases } from './cli.mjs'
 import { createClient } from './client.mjs'
 import { runDownloadsCases } from './downloads-cases.mjs'
+import {
+  collectDownloadsCases,
+  selectDownloadsCases,
+  valuedOption,
+  verifyDownloadsRecordingBuild
+} from './downloads-registration.mjs'
 import { runExtensionBrowser } from './extension-browser.mjs'
 import { extensionBrowserFixture } from './extension-browser-fixture.mjs'
 import { compareBrowserRecordings } from './extension-browser-recordings.mjs'
@@ -37,6 +43,13 @@ const runDir = args[probe ? 1 : 0]
 const build = args[1]
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../../../../..')
+const subset = valuedOption(args, '--subset')
+const selectedDownloads = args.includes('--downloads-only')
+  ? selectDownloadsCases(subset, args.includes('--update'))
+  : undefined
+if (selectedDownloads && args.includes('--update')) {
+  await verifyDownloadsRecordingBuild(build)
+}
 const client = createClient(runDir)
 await client.rpc('initialize', {
   protocolVersion: '2025-06-18',
@@ -126,8 +139,6 @@ if (args.includes('--extension-browser-only')) {
   await new Promise((resolve) => process.stdout.write('', resolve))
   process.exit(failed ? 1 : 0)
 }
-const subsetIndex = args.indexOf('--subset')
-const subset = subsetIndex < 0 ? '' : args[subsetIndex + 1]
 const output = path.join(root, 'apps/desktop/test/golden')
 const actualDir = path.join(runDir, 'actual')
 await mkdir(actualDir, { recursive: true })
@@ -178,8 +189,13 @@ const record = async (name, value) => {
     process.stdout.write(`FAIL ${name}\n${changes.slice(0, 30).join('\n')}\n`)
   }
 }
-if (args.includes('--downloads-only')) {
-  await runDownloadsCases({ client, runDir, build, record, roots, command: capture })
+if (selectedDownloads) {
+  await collectDownloadsCases(
+    selectedDownloads,
+    (collect) =>
+      runDownloadsCases({ client, runDir, build, record: collect, roots, command: capture }),
+    record
+  )
   process.stdout.write(
     `${args.includes('--update') ? 'Recorded' : 'Compared'} ${count} downloads cases; ${failures} failures\n`
   )

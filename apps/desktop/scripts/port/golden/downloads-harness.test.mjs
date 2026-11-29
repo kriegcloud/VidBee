@@ -1,0 +1,180 @@
+import { execFile } from 'node:child_process'
+import { once } from 'node:events'
+import { existsSync, realpathSync } from 'node:fs'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:http'
+import path from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
+import { expect, it } from '@effect/vitest'
+import { automationLifecycle, openObservedEventStream } from './downloads-sse.mjs'
+
+const exec = promisify(execFile)
+// bunx --bun puts a "node" symlink to Bun ahead of the installed Node.
+// The packaged runner and its loader are executed by native Node.
+const node = process.versions.bun
+  ? process.env.PATH.split(path.delimiter)
+      .map((directory) => path.join(directory, 'node'))
+      .find((file) => existsSync(file) && realpathSync(file) !== realpathSync(process.execPath))
+  : process.execPath
+if (!node) {
+  throw new Error('Native Node is required for Downloads harness tests')
+}
+const worker = fileURLToPath(new URL('./worker.mjs', import.meta.url))
+const runner = fileURLToPath(new URL('./run.mjs', import.meta.url))
+const loader = `
+  export async function load(url, context, next) {
+    if (url.endsWith('/client.mjs')) {
+      return { shortCircuit: true, format: 'module', source:
+        'export const goldenExtensionOrigin = ""; export const createClient = () => ({rpc: async () => {}})' }
+    }
+    if (url.endsWith('/downloads-cases.mjs')) {
+      return { shortCircuit: true, format: 'module', source: \`
+        import { readFile } from 'node:fs/promises'
+        import { selectDownloadsCases } from './downloads-registration.mjs'
+        const target = 'renderer/share-capture/abort'
+        export async function runDownloadsCases({ record }) {
+          for (const name of selectDownloadsCases(undefined, false)) {
+            if (process.env.GOLDEN_PLANT === 'missing' && name === target) continue
+            const value = JSON.parse(await readFile(new URL(
+              '../../../test/golden/' + name.replaceAll('/', '--') + '.json', import.meta.url
+            )))
+            await record(name, value)
+            if (process.env.GOLDEN_PLANT === 'duplicate' && name === target) await record(name, value)
+          }
+          if (process.env.GOLDEN_PLANT === 'extra') await record('unexpected/case', {})
+        }
+      \` }
+    }
+    return next(url, context)
+  }
+  export async function resolve(specifier, context, next) {
+    if (specifier === 'node:fs/promises' && context.parentURL?.endsWith('/golden/worker.mjs')) {
+      const source = \`
+        import { writeFile as write } from 'node:fs/promises'
+        export * from 'node:fs/promises'
+        export function writeFile(file, ...args) {
+          if (file.includes('/test/golden/')) throw new Error('ATTEMPTED EXPECTATION WRITE')
+          return write(file, ...args)
+        }
+      \`
+      return { shortCircuit: true, url: 'data:text/javascript,' + encodeURIComponent(source) }
+    }
+    return next(specifier, context)
+  }
+`
+
+it('rejects missing, duplicate and extra observations in the Downloads worker', async () => {
+  const dir = await mkdtemp(path.join(process.cwd(), '.downloads-worker-'))
+  try {
+    await writeFile(path.join(dir, 'tmp-root'), path.join(dir, 'tmp'))
+    const loaderFile = path.join(dir, 'replay-loader.mjs')
+    await writeFile(loaderFile, loader)
+    const testWorker = (plant, ...selector) =>
+      exec(
+        node,
+        ['--experimental-loader', loaderFile, worker, dir, dir, '--downloads-only', ...selector],
+        { env: { ...process.env, GOLDEN_PLANT: plant }, timeout: 20_000 }
+      )
+    for (const [plant, message] of [
+      ['missing', 'Missing Downloads cases: renderer/share-capture/abort'],
+      ['duplicate', 'Duplicate Downloads case: renderer/share-capture/abort'],
+      ['extra', 'Unregistered Downloads case: unexpected/case']
+    ]) {
+      await expect(testWorker(plant)).rejects.toThrow(message)
+    }
+    expect(await readdir(path.join(dir, 'actual'))).toEqual([])
+    await expect(testWorker('missing', '--subset', 'renderer/share-capture')).rejects.toThrow(
+      'Missing Downloads cases: renderer/share-capture/abort'
+    )
+    expect(await readdir(path.join(dir, 'actual'))).toEqual([])
+    expect((await testWorker('missing', '--subset', 'mcp/download_batch')).stdout).toMatch(
+      /Compared 2 downloads cases; 0 failures/
+    )
+    expect((await readdir(path.join(dir, 'actual'))).sort()).toEqual([
+      'mcp--download_batch--invalid-empty.json',
+      'mcp--download_batch--mixed-admission.json'
+    ])
+    expect((await testWorker('')).stdout).toMatch(/Compared 81 downloads cases; 0 failures/)
+  } finally {
+    await rm(dir, { force: true, recursive: true })
+  }
+}, 30_000)
+
+it('rejects unchecked Downloads recording before scratch setup or expectation writes', async () => {
+  const dir = await mkdtemp(path.join(process.cwd(), '.downloads-recording-'))
+  try {
+    for (const [selector, message] of [
+      [[], 'Downloads recording requires an explicit --subset'],
+      [['--subset'], '--subset requires one non-empty value'],
+      [['--subset', ''], '--subset requires one non-empty value'],
+      [['--subset', '--update'], '--subset requires one non-empty value'],
+      [
+        ['--subset', 'renderer/share-capture/abort', '--subset', 'mcp/download_batch'],
+        '--subset requires one non-empty value'
+      ],
+      [['--subset', 'wrong-no-match'], 'No registered Downloads cases match'],
+      [['--subset', 'renderer/share-capture/abort'], 'requires the admitted phase-start build']
+    ]) {
+      const flags = ['--downloads-only', '--update', ...selector]
+      await expect(
+        exec(node, [runner, '--build', dir, '--scratch', path.join(dir, 'scratch'), ...flags])
+      ).rejects.toThrow(message)
+      await expect(exec(node, [worker, dir, dir, ...flags])).rejects.toThrow(message)
+      expect(await readdir(dir)).toEqual([])
+    }
+  } finally {
+    await rm(dir, { force: true, recursive: true })
+  }
+}, 30_000)
+
+it('rejects duplicate lifecycle transitions and snapshots delivered before their transition', () => {
+  const id = 'fixture-task'
+  const frame = (event, data) => ({ event, data: { type: event, taskId: id, ...data } })
+  const frames = [{ event: 'connected', data: { ok: true } }]
+  let from
+  for (const status of ['queued', 'running', 'cancelled']) {
+    frames.push(frame('transition', { from, to: status }))
+    frames.push(frame('snapshot-changed', { task: { id, status } }))
+    from = status
+  }
+  const snapshot = ({ body }) => ({ task: body.task })
+  expect(automationLifecycle(frames, id, snapshot).finalSnapshot.task.status).toBe('cancelled')
+  const cancelled = frames[5]
+  expect(() => automationLifecycle([...frames, cancelled], id, snapshot)).toThrow(
+    'ordered Automation SSE lifecycle'
+  )
+  expect(() =>
+    automationLifecycle([...frames.slice(0, 5), frames[6], cancelled], id, snapshot)
+  ).toThrow('ordered Automation SSE lifecycle')
+})
+
+it('observes both endpoints closing a dedicated SSE transport', async () => {
+  let released = false
+  const server = createServer((req, res) => {
+    req.once('close', () => {
+      released = true
+    })
+    res.writeHead(200, { 'content-type': 'text/event-stream' })
+    res.write('event: connected\ndata: {"ok":true}\n\n')
+  })
+  server.listen(0, '127.0.0.1')
+  await once(server, 'listening')
+  try {
+    const response = await openObservedEventStream(
+      `http://127.0.0.1:${server.address().port}/events`,
+      {}
+    )
+    const reader = response.body.getReader()
+    expect((await reader.read()).done).toBe(false)
+    // A close routine that merely resolves leaves the accepted response live.
+    await expect(response.observedDisconnect()).rejects.toThrow('accepted server peer closed')
+    expect(released).toBe(false)
+    await reader.cancel()
+    await expect(response.observedDisconnect()).resolves.toBe(true)
+    expect(released).toBe(true)
+  } finally {
+    server.closeAllConnections()
+    await promisify(server.close.bind(server))()
+  }
+}, 15_000)

@@ -69,9 +69,12 @@ narrow the comparisons, for example:
 bun run test:golden --build apps/desktop/dist/linux-unpacked --scratch .cache/goldens --downloads-only --subset mcp/download_batch
 ```
 
-To record Downloads expectations, add `--update` to a `--downloads-only` run on
-the admitted pre-port package. Use `--models` with the full suite, which also
-compares the Downloads expectations.
+To record Downloads expectations, provide both `--update` and an explicit
+`--subset` to a `--downloads-only` run on the admitted phase-start package. The
+runner verifies the complete package manifest and the worker verifies the
+disposable copy. The worker checks the registered case IDs before writing any
+expectations. Use `--models` with the full suite, which also compares the
+Downloads expectations.
 
 Measured full-suite runtime and five-run stability evidence belong in
 [the phase 1b report](reports/1b.md). Local full runs on the pre-port baseline took about 23–35 seconds, including

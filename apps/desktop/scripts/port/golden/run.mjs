@@ -9,6 +9,11 @@ import { buildFixture, buildLoopbackFixture } from './build-fixture.mjs'
 import { capture } from './capture.mjs'
 import { auditDns } from './dns-audit.mjs'
 import { buildDownloadsFixture } from './downloads-fixture.mjs'
+import {
+  selectDownloadsCases,
+  valuedOption,
+  verifyDownloadsRecordingBuild
+} from './downloads-registration.mjs'
 import { buildPhase8Fixture } from './phase8-fixture.mjs'
 import { phase8Prerequisites } from './phase8-prerequisites.mjs'
 import {
@@ -23,10 +28,10 @@ import { runTranscriptionSuite } from './transcription-run.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../../../../..')
 const args = process.argv.slice(2)
-const option = (name) => {
-  const index = args.indexOf(name)
-  return index < 0 ? undefined : args[index + 1]
-}
+const options = new Map(
+  ['--build', '--scratch', '--models', '--subset'].map((name) => [name, valuedOption(args, name)])
+)
+const option = (name) => options.get(name)
 const downloadsOnly = args.includes('--downloads-only')
 const otherScenario = args.find((arg) =>
   [
@@ -49,6 +54,12 @@ const build = path.resolve(
     args.find((arg, i) => !arg.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--'))) ??
     path.join(root, 'apps/desktop/dist/linux-unpacked')
 )
+if (downloadsOnly) {
+  selectDownloadsCases(option('--subset'), args.includes('--update'))
+  if (args.includes('--update')) {
+    await verifyDownloadsRecordingBuild(build)
+  }
+}
 const scratch = path.resolve(
   option('--scratch') ??
     process.env.VIDBEE_GOLDEN_SCRATCH ??

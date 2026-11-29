@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict'
 import { outputBytes, taskState, until } from './downloads-case-support.mjs'
+import { automationLifecycle } from './downloads-sse.mjs'
 
 export async function runDownloadsAutomationCases({ client, record, server, alias, runDir, raw }) {
   const post = async (operation, input) => {
@@ -48,11 +49,12 @@ export async function runDownloadsAutomationCases({ client, record, server, alia
       filePath: body.projection.filePath
     }
   })
-  const stream = await client.events()
-  let lifecycle
+  const stream = await client.events(true)
+  let taskId
   try {
     const admitted = await add('slow-automation-cancel.mp4')
     const { id } = admitted.body
+    taskId = id
     const running = await live(id, 'slow-automation-cancel.mp4')
     await record('http/automation/add/loopback-reply', { ...admitted, get: state(running) })
     const cancel = await post('cancel', { id })
@@ -60,41 +62,20 @@ export async function runDownloadsAutomationCases({ client, record, server, alia
       ...cancel,
       get: state(await wait(id, 'cancelled'))
     })
-    const frames = await until(
+    await until(
       async () => stream.values,
       (values) =>
         values.some((event) => event.task?.id === id && event.task.status === 'cancelled'),
       'cancelled SSE projection'
     )
-    const transition = (to) => frames.find((event) => event.taskId === id && event.to === to)
-    const cancelled = frames.find(
-      (event) => event.task?.id === id && event.task.status === 'cancelled'
-    )
-    const runningFrame = transition('running')
-    const cancelledFrame = transition('cancelled')
-    assert.ok(runningFrame && cancelledFrame)
-    assert.ok(frames.indexOf(runningFrame) < frames.indexOf(cancelledFrame))
-    lifecycle = {
-      connected: stream.frames[0],
-      running: {
-        type: runningFrame.type,
-        from: runningFrame.from,
-        to: runningFrame.to,
-        taskId: runningFrame.taskId
-      },
-      cancelled: {
-        type: cancelledFrame.type,
-        from: cancelledFrame.from,
-        to: cancelledFrame.to,
-        taskId: cancelledFrame.taskId
-      },
-      finalSnapshot: { type: cancelled.type, ...state({ body: cancelled }) }
-    }
-    raw.push({ sse: frames })
   } finally {
     await stream.close()
   }
-  await record('http/automation/events/task-lifecycle', { ...lifecycle, disconnected: true })
+  const disconnected = await stream.observedDisconnect()
+  assert.equal(disconnected, true, 'Automation SSE transport still open')
+  raw.push({ sse: stream.values })
+  const lifecycle = automationLifecycle(stream.frames, taskId, state)
+  await record('http/automation/events/task-lifecycle', { ...lifecycle, disconnected })
 
   const {
     body: { id }
