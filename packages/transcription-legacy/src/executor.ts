@@ -59,7 +59,7 @@ export interface TranscriptionExecutorOptions {
   onStage?: (input: { taskId: string; downloadTaskId: string; stage: TranscriptionStage }) => void
 }
 
-export const TranscriptionExecutor = class TranscriptionExecutor implements Executor {
+export class TranscriptionExecutor implements Executor {
  private readonly runtime:ReturnType<typeof makeExecutorRuntime>
  constructor(options:TranscriptionExecutorOptions){this.runtime=makeExecutorRuntime(options)}
  run(ctx:ExecutorContext,events:ExecutorEvents):ExecutorRun {
@@ -68,5 +68,3 @@ export const TranscriptionExecutor = class TranscriptionExecutor implements Exec
   return {cancel:()=>runLegacyPromise(this.runtime,handle.cancel(),executorCause),pause:()=>runLegacyPromise(this.runtime,handle.pause,executorCause)}
  }
 }
-
-export type TranscriptionExecutor = Pick<InstanceType<typeof TranscriptionExecutor>, keyof InstanceType<typeof TranscriptionExecutor>>

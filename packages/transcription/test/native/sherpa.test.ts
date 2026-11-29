@@ -2,7 +2,8 @@ import { expect, layer } from "@effect/vitest";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as Result from "effect/Result";
-import { SherpaLive } from "../../src/Sherpa.driver.js";
+import { vi } from "vitest";
+import { makeQualifiedSherpaNativeLoader, SherpaLive } from "../../src/Sherpa.driver.js";
 import { Sherpa, SherpaLoader } from "../../src/Sherpa.service.js";
 import { TranscriptionTime } from "../../src/TranscriptionTime.service.js";
 import type { HostFailure } from "../../src/Transcription.errors.js";
@@ -108,6 +109,60 @@ layer(SherpaLive.pipe(Layer.provide(Layer.mergeAll(loader, time))))((it) => {
       thrown = undefined;
       expect(Result.isFailure(failed)).toBe(true);
       if (Result.isFailure(failed)) expect(failed.failure.cause).toBe(issue);
+    })
+  );
+});
+
+const abiFixture = vi.hoisted(() => ({ raw: "", handles: [] as unknown[] }));
+vi.mock("sherpa-onnx-node", () => ({
+  default: {
+    OfflineRecognizer: class extends FakeRecognizer {
+      override createStream() {
+        return { ...super.createStream(), handle: "fixture stream" };
+      }
+    },
+    Vad: FakeVad,
+    OfflineSpeakerDiarization: FakeDiarizer,
+  },
+}));
+vi.mock("sherpa-onnx-node/addon.js", () => ({
+  default: {
+    getOfflineStreamResultAsJson: (handle: unknown) => {
+      abiFixture.handles.push(handle);
+      return abiFixture.raw;
+    },
+  },
+}));
+
+const broken = '{"text":"two\nlines","extra":true}';
+const repaired = '{"text":"two\\nlines","extra":true}';
+const invalid = '{"text":';
+const syntaxFailure = new SyntaxError("Unexpected end of JSON input");
+const parseInputs: string[] = [];
+const qualifiedLoader = makeQualifiedSherpaNativeLoader((input) => {
+  parseInputs.push(input);
+  if (input === broken) throw new SyntaxError("Bad control character in string literal in JSON");
+  if (input === repaired) return { text: "two\nlines", extra: true };
+  throw syntaxFailure;
+});
+
+layer(SherpaLive.pipe(Layer.provide(Layer.mergeAll(qualifiedLoader, time))))((it) => {
+  it.effect("uses the injected parser for actual raw ABI output in the qualified loader", () =>
+    Effect.gen(function* () {
+      const sherpa = yield* Sherpa;
+      const session = yield* sherpa.recognizer({});
+      abiFixture.raw = broken;
+      const wave = { sampleRate: 16000, samples: new Float32Array(1) };
+      const decoded = yield* session.decode(wave);
+      expect(decoded).toEqual({ text: "two\nlines", extra: true });
+      expect(parseInputs).toEqual([broken, repaired]);
+      abiFixture.raw = invalid;
+      const failed = yield* session.decode(wave).pipe(Effect.result);
+      expect(Result.isFailure(failed) && failed.failure._tag === "HostFailure" && failed.failure.cause).toBe(
+        syntaxFailure
+      );
+      expect(parseInputs).toEqual([broken, repaired, invalid]);
+      expect(abiFixture.handles).toEqual(["fixture stream", "fixture stream"]);
     })
   );
 });

@@ -1,10 +1,9 @@
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
-import type { CloudAccepted, CloudRunInput, CloudSavedClip } from "./CloudRun.model.js";
+import type { CloudAccepted, CloudObservedPipeline, CloudRunInput, CloudSavedClip } from "./CloudRun.model.js";
 import type { TranscriptionStage } from "./Literal.model.js";
 import type { PipelineSegment } from "./Pipeline.model.js";
 import type { HostFailure, TranscriptionError } from "./Transcription.errors.js";
-import type { CloudExecutionResult } from "./TranscriptionExecutor.model.js";
 export interface CloudCheckpointDocument {
   readonly accountId: Effect.Effect<unknown, TranscriptionError>;
   readonly append: (clip: CloudSavedClip) => Effect.Effect<void, TranscriptionError>;
@@ -40,8 +39,10 @@ export interface CloudRunSink {
     HostFailure
   >;
 }
-export interface CloudRunResult extends CloudExecutionResult {
+export interface CloudRunResult {
   readonly cleanup: Effect.Effect<void>;
+  readonly durationMs: number;
+  readonly result: CloudObservedPipeline;
 }
 export class CloudTranscription extends Context.Service<
   CloudTranscription,

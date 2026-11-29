@@ -81,7 +81,7 @@ export const modelsLayerFor = (manager:ModelManager,runSink:(action:Effect.Effec
  })
 }
 
-export const ModelManager = class ModelManager {
+export class ModelManager {
  readonly modelsDir:string
  private readonly runtime:ManagedRuntime.ManagedRuntime<Models,TranscriptionError>
  private readonly models:typeof Models.Service
@@ -133,5 +133,3 @@ export const ModelManager = class ModelManager {
  removeTier(tier:AsrTierId):ModelStatus{return runLegacySync(this.runtime,this.models.removeTier(tier),modelCause)}
  cancelDownload(tier:AsrTierId):ModelStatus{return runLegacySync(this.runtime,this.models.cancelDownload(tier),modelCause)}
 }
-
-export type ModelManager = Pick<InstanceType<typeof ModelManager>, keyof InstanceType<typeof ModelManager>>

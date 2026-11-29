@@ -79,11 +79,15 @@ export const makeOwnedTranscriptionTimeLayer = (host: {
             Effect.sync(host.arm(ms, () => resume(Effect.void), { keepAlive: true }, false))
           );
         }),
-        after: Effect.fn("TranscriptionTime.after")((ms, action, options) => schedule(ms, action, options, false)),
-        every: Effect.fn("TranscriptionTime.every")((ms, action, options) => schedule(ms, action, options, true)),
-        microtask: Effect.fn("TranscriptionTime.microtask")((action) =>
-          Effect.sync(() => queueMicrotask(() => host.runSink(action)))
-        ),
+        after: Effect.fnUntraced(function* (ms, action, options) {
+          return yield* schedule(ms, action, options, false);
+        }),
+        every: Effect.fnUntraced(function* (ms, action, options) {
+          return yield* schedule(ms, action, options, true);
+        }),
+        microtask: Effect.fnUntraced(function* (action) {
+          yield* Effect.sync(() => queueMicrotask(() => host.runSink(action)));
+        }),
       });
     })
   );

@@ -45,7 +45,7 @@ import type { PipelineSegment } from "./Pipeline.model.js";
 import type { WorkerRuntime as RuntimeValue } from "./Runtime.model.js";
 import type { TranscriptionError } from "./Transcription.errors.js";
 import type { TranscriptionExecutorConfig } from "./TranscriptionExecutor.model.js";
-import type { ExecutionResult } from "./TranscriptionExecutor.service.js";
+import type { ExecutionResult, InlineRunResult } from "./TranscriptionExecutor.service.js";
 import type { WorkerProcessRun } from "./TranscriptionProcess.service.js";
 import type { StoreError } from "./TranscriptStore.service.js";
 
@@ -358,7 +358,7 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
           existingTranscript: existing ?? undefined,
           signal,
         };
-        let output: ExecutionResult;
+        let execution: ExecutionResult;
         if (parsed.provider === "cloud" && parsed.rediarize !== true) {
           yield* partials.clear(ctx.taskId);
           if (hooks.cloud === undefined)
@@ -366,12 +366,26 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
               operation: "executor",
               legacyMessage: "Cloud transcription is unavailable in this application",
             });
-          output = yield* hooks.cloud(
-            { taskId: inline.taskId, sourceFilePath: inline.sourceFilePath, modelId: inline.modelId, signal },
-            inlineSink
-          );
-        } else if (hooks.inProcess !== undefined) output = yield* hooks.inProcess(inline, inlineSink);
-        else {
+          const input = {
+            taskId: inline.taskId,
+            sourceFilePath: inline.sourceFilePath,
+            modelId: inline.modelId,
+            signal,
+          };
+          if (typeof hooks.cloud === "function") {
+            execution = { _tag: "Inline", output: yield* hooks.cloud(input, inlineSink) };
+          } else {
+            if (store.commitCloudObserved === undefined)
+              return yield* WorkerFailure.make({
+                operation: "executor",
+                legacyMessage: "Cloud transcript store is unavailable",
+              });
+            const observed = yield* hooks.cloud.runObserved(input, inlineSink);
+            execution = { ...observed, _tag: "CloudObserved" };
+          }
+        } else if (hooks.inProcess !== undefined) {
+          execution = { _tag: "Inline", output: yield* hooks.inProcess(inline, inlineSink) };
+        } else {
           const fingerprint = yield* checkpoints.sourceFingerprint(parsed.sourceFilePath);
           const version = `${modelVersion}:${asrTier}:spk-${speakerCount}`;
           const workDir = path.join(
@@ -462,7 +476,7 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
                 }
               );
             });
-            let result: ExecutionResult | undefined;
+            let result: InlineRunResult | undefined;
             if (selected.selection.provider !== "cpu")
               result = yield* awaitAt(run(selected.selection.provider), "executor.worker.accelerator").pipe(
                 Effect.catch(
@@ -527,7 +541,7 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
               },
             };
           }
-          output = workerExit.value;
+          execution = { _tag: "Inline", output: workerExit.value };
         }
         if (signal.aborted) return { result: { type: "cancelled" as const }, tails };
         const target = {
@@ -535,10 +549,11 @@ export const make = Effect.fnUntraced(function* (config: TranscriptionExecutorCo
           transcriptionTaskId: ctx.taskId,
           sourceFilePath: parsed.sourceFilePath,
         };
-        const committed = yield* "_tag" in output
-          ? (store.commitCloudObserved?.({ ...target, result: output.result }) ??
+        const committed = yield* execution._tag === "CloudObserved"
+          ? (store.commitCloudObserved?.({ ...target, result: execution.result }) ??
             WorkerFailure.make({ operation: "executor", legacyMessage: "Cloud transcript store is unavailable" }))
-          : store.commit({ ...target, result: output.result });
+          : store.commit({ ...target, result: execution.output.result });
+        const output = execution._tag === "CloudObserved" ? execution : execution.output;
         // The queue's original produced-result declaration is narrower than
         // persisted rows. Copy the stored read value unchanged, as the old host
         // did, while keeping the queue's existing public declaration intact.

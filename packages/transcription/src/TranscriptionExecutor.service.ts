@@ -18,18 +18,24 @@ export interface InlineExecutionSink {
 interface ExecutionCleanup {
   readonly cleanup?: Effect.Effect<void, HostFailure> | undefined;
 }
-type InlineRunResult = InlineExecutionResult & ExecutionCleanup;
-export type ExecutionResult = InlineRunResult | (CloudExecutionResult & ExecutionCleanup);
+export type InlineRunResult = InlineExecutionResult & ExecutionCleanup;
+export type ExecutionResult =
+  | { readonly _tag: "Inline"; readonly output: InlineRunResult }
+  | (CloudExecutionResult & ExecutionCleanup);
+type CloudHookInput = Pick<InlineExecutionInput, "taskId" | "sourceFilePath" | "modelId" | "signal">;
 export class ExecutorHooks extends Context.Service<
   ExecutorHooks,
   {
     readonly ffmpegPath: Effect.Effect<string, HostFailure>;
     readonly gpuKinds: Effect.Effect<readonly GpuKind[], HostFailure>;
     readonly cloud:
-      | ((
-          input: Pick<InlineExecutionInput, "taskId" | "sourceFilePath" | "modelId" | "signal">,
-          sink: InlineExecutionSink
-        ) => Effect.Effect<ExecutionResult, HostFailure>)
+      | ((input: CloudHookInput, sink: InlineExecutionSink) => Effect.Effect<InlineRunResult, HostFailure>)
+      | {
+          readonly runObserved: (
+            input: CloudHookInput,
+            sink: InlineExecutionSink
+          ) => Effect.Effect<Omit<CloudExecutionResult, "_tag"> & ExecutionCleanup, HostFailure>;
+        }
       | undefined;
     readonly inProcess:
       | ((input: InlineExecutionInput, sink: InlineExecutionSink) => Effect.Effect<InlineRunResult, HostFailure>)

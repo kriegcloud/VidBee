@@ -22,6 +22,10 @@ import type {TranscriptHead} from './transcript-sources'
 import type {TranscriptStore} from './transcript-store'
 import type {ModelStatus, PipelineResult, PipelineSegment, TranscriptRecord, TranscriptionStage} from './types'
 
+export type AttachedTranscriptionCoordinator = Pick<AutoTranscriptionCoordinator, keyof AutoTranscriptionCoordinator>
+export type AttachedTranscriptionExecutor = Pick<TranscriptionExecutor, keyof TranscriptionExecutor>
+export type AttachedModelManager = Pick<ModelManager, keyof ModelManager>
+export type AttachedTranscriptStore = Pick<TranscriptStore, keyof TranscriptStore>
 type SyncRunner = <A, E>(effect: Effect.Effect<A, E>) => A
 type PromiseRunner = <A, E>(effect: Effect.Effect<A, E>) => Promise<A>
 const failure = (operation: string) => (cause: unknown) =>
@@ -33,7 +37,7 @@ export function attachModelManager(
   runSync: <A, E>(effect: Effect.Effect<A, E>) => A,
   runPromise: <A, E>(effect: Effect.Effect<A, E>) => Promise<A>,
   runSink: (action: Effect.Effect<void, HostFailure>) => void,
-): ModelManager {
+): AttachedModelManager {
   // One sink per legacy listener keeps registration and removal idempotent.
   let listeners: Array<{ listener: (status: ModelStatus) => void; remove: Effect.Effect<void> }> = []
   return {
@@ -89,7 +93,7 @@ export function attachTranscriptStore(
   store: typeof StoreService.Service,
   sqlContext: Context.Context<SqlClient>,
   runSync: <A, E>(effect: Effect.Effect<A, E, SqlClient>, context: Context.Context<SqlClient>) => A,
-): TranscriptStore {
+): AttachedTranscriptStore {
   const run = <A, E>(effect: Effect.Effect<A, E>) => runSync(effect, sqlContext)
   return {
     applySchema: () => run(store.applySchema),
@@ -160,7 +164,7 @@ export function attachTranscriptionExecutor(
   executor: typeof TaskExecutor.Service,
   runSync: SyncRunner,
   runPromise: PromiseRunner,
-): TranscriptionExecutor {
+): AttachedTranscriptionExecutor {
   return {
     run(ctx, events) {
       const handle = runSync(executor.run(ctx, {
@@ -175,7 +179,7 @@ export function attachTranscriptionCoordinator(
   coordinator: typeof Coordinator.Service,
   runSync: SyncRunner,
   runPromise: PromiseRunner,
-): AutoTranscriptionCoordinator {
+): AttachedTranscriptionCoordinator {
   return {
     start: () => runSync(coordinator.start),
     stop: () => runSync(coordinator.stop),
@@ -226,4 +230,3 @@ export function attachCloudRunner(
     result: output.result,
   }))))
 }
-

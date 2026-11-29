@@ -186,7 +186,6 @@ export const layer = Layer.effect(
               segments,
             };
             const output: CloudRunResult = {
-              _tag: "CloudObserved",
               cleanup: files.remove(directory, true, true).pipe(Effect.ignore),
               durationMs: Math.round((payload.samples / SAMPLE_RATE) * 1000),
               result,

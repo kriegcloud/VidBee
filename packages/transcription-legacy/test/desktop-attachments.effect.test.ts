@@ -17,6 +17,11 @@ import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
 import * as Path from "effect/Path";
 import * as Scope from "effect/Scope";
+import * as Tracer from "effect/Tracer";
+import { AutoTranscriptionCoordinator, ModelManager, TranscriptStore as LegacyStore, TranscriptionExecutor } from "../src/index.js";
+import { legacyTimeLayer } from "../src/host/time.js";
+import { makeOwnedTranscriptionTimeLayer } from "../../transcription/src/TranscriptionTime.layer.js";
+import { TranscriptionTime } from "../../transcription/src/TranscriptionTime.service.js";
 import { SqlClient } from "effect/sql/SqlClient";
 import {
   attachModelManager,
@@ -44,6 +49,12 @@ import { NODE, TSX } from "./fixtures/process-runtime.js";
 import { make as makeStore } from "../../transcription/src/TranscriptStore.layer.js";
 import { TranscriptStore } from "../../transcription/src/TranscriptStore.service.js";
 import { attempt } from "../../transcription/test/fixtures/executor-layers.js";
+
+type HasPrivateIdentity<T> = Pick<T, keyof T> extends T ? false : true;
+const nominalDeclarations: [
+  HasPrivateIdentity<ModelManager>, HasPrivateIdentity<LegacyStore>,
+  HasPrivateIdentity<TranscriptionExecutor>, HasPrivateIdentity<AutoTranscriptionCoordinator>
+] = [true, true, true, true];
 
 const makeController = () => new AbortController();
 
@@ -84,6 +95,14 @@ layer(attempt)("desktop package attachment ownership", (it) => {
           fileName: "fixture.onnx",
           url: "https://fixture.invalid/model",
           sha256: "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+        }, {
+          id: "second-tier",
+          group: "asr",
+          role: "asr-model",
+          tier: "whisper-base",
+          required: true,
+          fileName: "missing.onnx",
+          url: "https://fixture.invalid/second",
         }],
       }).pipe(
         Layer.provide(ModelFilesLive),
@@ -200,6 +219,9 @@ layer(attempt)("desktop package attachment ownership", (it) => {
       expect(modelFacade.pathByRole("asr-model", "minimal")).toBe(path.join(modelPath, "fixture.onnx"));
       expect(modelFacade.pathById("fixture")).toBe(path.join(modelPath, "fixture.onnx"));
       expect((yield* models.status(modelOptions.groups, modelOptions.tiers)).ready).toBe(true);
+      expect(modelFacade.status(["asr"], ["minimal"]).ready).toBe(true);
+      expect(modelFacade.status(["asr"], ["whisper-base"]).ready).toBe(false);
+      expect(modelFacade.status(["asr"], ["minimal", "whisper-base"]).ready).toBe(false);
       expect(disposed).toBe(0);
       yield* Scope.close(owner, Exit.void);
       yield* Scope.close(owner, Exit.void);
@@ -319,6 +341,69 @@ layer(attempt)("desktop package attachment ownership", (it) => {
       expect(tags).toEqual(["rawSpawn", "stdout", "stdoutEnd", "rawExit", "complete"]);
     })
   );
+  it("preserves nominal legacy classes and incidental result tags through the public executor", async () => {
+    expect(nominalDeclarations).toEqual([true, true, true, true]);
+    const db = new Database(":memory:");
+    try {
+      const store = new LegacyStore({ db });
+      store.applySchema();
+      const result: import("../src/types.js").PipelineResult = {
+        resultKind: "no-speech", language: null, modelVersion: "cloud:model", asrTier: null, speakers: [], segments: [],
+      };
+      for (const [taskId, tag] of ["decorated", undefined, "CloudObserved"].entries()) {
+        const id = String(taskId);
+        const executor = new TranscriptionExecutor({
+          store, workerScript: "/unused", modelsDir: "/unused", resolveFfmpegPath: () => "/ffmpeg",
+          runCloud: async () => ({ result, durationMs: 42, _tag: tag }),
+        });
+        const finished = await new Promise<Parameters<import("@vidbee/task-queue-legacy").ExecutorEvents["onFinish"]>[0]>((resolve) => {
+          executor.run({
+            taskId: id, attemptId: "attempt", attemptNumber: 1,
+            input: { kind: "transcription", url: "/source", options: { downloadTaskId: id, provider: "cloud", cloudModelId: "model" } },
+          }, { onSpawn() {}, onProgress() {}, onStd() {}, onFinish: resolve });
+        });
+        expect(finished.result.type).toBe("success");
+        expect(store.getByTranscriptionTaskId(id)?.language).toBeNull();
+      }
+    } finally {
+      db.close();
+    }
+  });
+
+  it("preserves the shipping timer span trace and sends both repeat modes to the host", async () => {
+    const arms: Array<[number, boolean, boolean]> = [];
+    const qualified = makeOwnedTranscriptionTimeLayer({
+      arm: (ms, _callback, options, repeat) => {
+        arms.push([ms, options.keepAlive, repeat]);
+        return () => {};
+      },
+      runSink: Effect.runSync,
+    });
+    const trace = async (selected: typeof qualified) => {
+      const runtime = ManagedRuntime.make(selected);
+      const names: string[] = [];
+      const tracer = Tracer.make({
+        span(options) {
+          names.push(options.name);
+          return Tracer.nativeTracer.span(options);
+        },
+      });
+      try {
+        const time = runtime.runSync(TranscriptionTime);
+        runtime.runSync(runtime.runSync(Effect.withTracer(time.after(90, Effect.void, { keepAlive: false }), tracer)));
+        runtime.runSync(runtime.runSync(Effect.withTracer(time.every(120, Effect.void, { keepAlive: true }), tracer)));
+        runtime.runSync(Effect.withTracer(time.microtask(Effect.void), tracer));
+        return names;
+      } finally {
+        await runtime.dispose();
+      }
+    };
+    const shipping = await trace(legacyTimeLayer(Effect.runSync));
+    expect(shipping).toEqual([]);
+    expect(await trace(qualified)).toEqual(shipping);
+    expect(arms).toEqual([[90, false, false], [120, true, true]]);
+  });
+
   it("keeps referenced timers alive and lets an otherwise idle pinned Node exit for unreferenced timers", () => {
     const layerURL = new URL("../../transcription/src/TranscriptionTime.layer.ts", import.meta.url).href;
     const serviceURL = new URL("../../transcription/src/TranscriptionTime.service.ts", import.meta.url).href;
@@ -372,11 +457,13 @@ layer(attempt)("desktop package attachment ownership", (it) => {
   }, 10000);
   it("dispatches old executor receivers, optional callbacks and Promise handles over one acquired service", async () => {
     const trace: unknown[] = [];
+    const progress = { percent: 25, bytesDownloaded: null, bytesTotal: null, speedBps: null, etaMs: null, ticks: 1 };
     const finish: import("@vidbee/task-queue/TaskExecutor.service").ExecutorEvent = { type: "finish", taskId: "task", attemptId: "attempt", closedAt: 4, stdoutTail: "out", stderrTail: "", result: { type: "cancelled" } };
     const executor = attachTranscriptionExecutor({
       run: (ctx, sink) => Effect.gen(function* () {
         trace.push(["native input", ctx]);
         yield* sink.emit({ type: "processing", taskId: ctx.taskId, attemptId: ctx.attemptId });
+        yield* sink.emit({ type: "progress", taskId: ctx.taskId, attemptId: ctx.attemptId, progress, enteredProcessing: true });
         yield* sink.emit(finish);
         return {
           cancel: (timeout) => Effect.sync(() => { trace.push(["cancel", timeout]); }),
@@ -390,11 +477,13 @@ layer(attempt)("desktop package attachment ownership", (it) => {
         trace.push(["finish", this === callback, payload]);
       },
       onStd() {},
-      onProgress() {},
+      onProgress(payload: Parameters<import("@vidbee/task-queue-legacy").ExecutorEvents["onProgress"]>[0]) {
+        trace.push(["progress", this === callback, payload]);
+      },
       onSpawn() {},
     };
     const run = executor.run(ctx, callback);
-    expect(trace).toEqual([["native input", ctx], ["finish", true, { taskId: "task", attemptId: "attempt", closedAt: 4, stdoutTail: "out", stderrTail: "", result: { type: "cancelled" } }]]);
+    expect(trace).toEqual([["native input", ctx], ["progress", true, { taskId: "task", attemptId: "attempt", progress, enteredProcessing: true }], ["finish", true, { taskId: "task", attemptId: "attempt", closedAt: 4, stdoutTail: "out", stderrTail: "", result: { type: "cancelled" } }]]);
     await run.cancel();
     await run.pause?.();
     const coordinator = attachTranscriptionCoordinator({
@@ -405,7 +494,7 @@ layer(attempt)("desktop package attachment ownership", (it) => {
     coordinator.start();
     await coordinator.flushPending();
     coordinator.stop();
-    expect(trace.slice(2)).toEqual([["cancel", undefined], "pause", "start", "flush", "stop"]);
+    expect(trace.slice(3)).toEqual([["cancel", undefined], "pause", "start", "flush", "stop"]);
   });
 
   it("does not yield to the worker watchdog while a large frame waits on the actual stdout pipe", async () => {
