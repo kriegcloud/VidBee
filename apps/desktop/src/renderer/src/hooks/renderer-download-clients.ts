@@ -3,6 +3,7 @@ import type { RendererCapabilityShape } from '@shared/types/CapabilityIpc.model'
 import * as Effect from 'effect/Effect'
 import type { Scope } from 'effect/Scope'
 import { getDesktopDocument } from '../legacy/document'
+import { makeHookSuppliers } from '../runtime/RendererBinding.driver'
 import type { DesktopRpcClient } from '../transport/ElectronRpcClient.layer'
 import {
   importLocalMedia,
@@ -17,8 +18,8 @@ import {
  * Production never calls that registration, and this module does not read
  * `window.vidbeeRpc`. Lane I's service bind is the caller once it lands.
  */
-export interface RendererDownloadClients {
-  readonly loadHistory: () => Promise<DownloadHistoryItem[]>
+export interface RendererDownloadClients<HistoryRow = DownloadHistoryItem> {
+  readonly loadHistory: () => Promise<HistoryRow[]>
   readonly thumbnailPath: (url: string | null | undefined) => Promise<string | null>
   readonly localPoster: (input: {
     readonly directory: string | null
@@ -124,13 +125,7 @@ export const documentRendererDownloadClients = (): RendererDownloadClients => ({
 })
 
 /** Map hook calls to the existing capability facade and explicit history and transcript ports. */
-export const makeBoundRendererDownloadClients = (
+export const makeBoundRendererDownloadClients = <HistoryRow>(
   facade: Pick<RendererCapabilityShape, 'thumbnail' | 'fs'>,
-  ports: Pick<RendererDownloadClients, 'loadHistory' | 'importLocal'>
-): RendererDownloadClients => ({
-  loadHistory: ports.loadHistory,
-  thumbnailPath: facade.thumbnail.getThumbnailPath,
-  localPoster: facade.thumbnail.getLocalPoster,
-  selectMediaFiles: facade.fs.selectMediaFiles,
-  importLocal: ports.importLocal
-})
+  ports: Pick<RendererDownloadClients<HistoryRow>, 'loadHistory' | 'importLocal'>
+): RendererDownloadClients<HistoryRow> => makeHookSuppliers({ facade, ...ports })

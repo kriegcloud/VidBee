@@ -419,9 +419,33 @@ export type LegacyCapabilityShape = {
 };
 
 type FormatObservation = typeof import("../../renderer/src/transport/RpcObservation.model.js").ObservedValue.Type;
-type WithPersistedFormat<Row> = Omit<Row, "selectedFormat"> & { selectedFormat?: FormatObservation };
-type ActiveObservation = import("../Downloads.model.js").DownloadItem;
-type HistoryObservation = import("../Downloads.model.js").DownloadHistoryItem;
+type PersistedRowFields =
+  | "selectedFormat"
+  | "description"
+  | "sourceMediaKind"
+  | "channel"
+  | "uploader"
+  | "viewCount"
+  | "tags"
+  | "duration"
+  | "playlistTitle"
+  | "playlistSize"
+  | "mediaKind"
+  | "batchId"
+  | "batchKind"
+  | "batchTitle"
+  | "batchCategory"
+  | "batchOrder"
+  | "batchSourceCount"
+  | "batchAssetCount"
+  | "fileSize"
+  | "startedAt"
+  | "completedAt";
+type ActiveObservation = Omit<DownloadItem, PersistedRowFields> &
+  Pick<import("../Downloads.model.js").DownloadItem, PersistedRowFields>;
+type PersistedHistoryFields = PersistedRowFields | "downloadPath" | "downloadedAt";
+type HistoryObservation = Omit<DownloadHistoryItem, PersistedHistoryFields> &
+  Pick<import("../Downloads.model.js").DownloadHistoryItem, PersistedHistoryFields>;
 
 /**
  * Positional bindings preserve the actual wire observations for video metadata,
@@ -455,7 +479,7 @@ export type RendererCapabilityShape = Omit<LegacyCapabilityShape, "download" | "
 
 /**
  * Describes the legacy assignment target under the accepted exceptions for the
- * two video metadata methods and the persisted format property.
+ * two video metadata methods and the proven persisted row fields.
  * @category type-level
  * @since 0.0.0
  */
@@ -464,12 +488,12 @@ export type LegacyBridgeableCapabilityShape = Omit<LegacyCapabilityShape, "downl
     LegacyCapabilityShape["download"],
     "getVideoInfo" | "getVideoInfoWithCommand" | "getActiveDownloads"
   > & {
-    getActiveDownloads(): Promise<WithPersistedFormat<DownloadItem>[]>;
+    getActiveDownloads(): Promise<ActiveObservation[]>;
   };
   history: Omit<LegacyCapabilityShape["history"], "getHistory" | "getHistoryById"> & {
-    getHistory(): Promise<WithPersistedFormat<DownloadHistoryItem>[]>;
+    getHistory(): Promise<HistoryObservation[]>;
     getHistoryById(
       ...args: Parameters<LegacyCapabilityShape["history"]["getHistoryById"]>
-    ): Promise<WithPersistedFormat<DownloadHistoryItem> | undefined>;
+    ): Promise<HistoryObservation | undefined>;
   };
 };
