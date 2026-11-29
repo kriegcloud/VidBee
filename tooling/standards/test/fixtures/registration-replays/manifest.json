@@ -1,0 +1,52 @@
+{
+  "88b25e7c": {
+    "revisions": {
+      "base": "4a11200866e690235999e54f6a966bf2e594bcf8",
+      "ours": "e22010723526d232f9bc73efff0d898e0958d408",
+      "theirs": "f7c96faa06e938cfd3919de7d91182857265b63f",
+      "merged": "88b25e7c555dab6a05119c7211430f4840b8ff7a"
+    },
+    "files": {
+      "standards/scope.json": {
+        "base": "78d8761be55fcf85dab9d34d381a11efc907bf7a",
+        "ours": "044d30a4c4340710004331ecff1f029abaad3795",
+        "theirs": "63faa6c53068e641a7844e3d74a0d2a77aaa84af",
+        "merged": "b4a878df68c62a1c16f2f985f152f9916f29bb9f"
+      }
+    }
+  },
+  "fac1b204": {
+    "revisions": {
+      "base": "4a11200866e690235999e54f6a966bf2e594bcf8",
+      "ours": "a25dab15c99aea017beb4d9c850650d83c881169",
+      "theirs": "74cc6c6649b0a4e20573a898125c3b43b8742be3",
+      "merged": "fac1b204a4cfac7d67e1393899626d991e249cd8"
+    },
+    "files": {
+      "standards/scope.json": {
+        "base": "78d8761be55fcf85dab9d34d381a11efc907bf7a",
+        "ours": "b32ef9ebe69291a3eaf1f882a52f1c966b53f6c8",
+        "theirs": "377e388d57d00d87b2552f4b4d84514fa0265169",
+        "merged": "ec532e8663f9671b67dc13cccba3b6270acf8221"
+      },
+      "biome.jsonc": {
+        "base": "06ed233e82f00d5c2b4d19f18ec661f24afe1780",
+        "ours": "b9045bb439d5e9aa658018a268467beaa0c54f9e",
+        "theirs": "87deca55461b7e8617e183e9b33e8af3145bbc1f",
+        "merged": "2e245fe3e14a86a16690ffded8cde490b236aa08"
+      },
+      "biome.legacy.jsonc": {
+        "base": "6676d5d6e68bc902e9c5a1ecd1d419ef881fa4a4",
+        "ours": "8171ca85a0a5235ab38caf83825eace117eef4ed",
+        "theirs": "2a995256f4a7d8ac8f831d110b0c6172ca0a9a6a",
+        "merged": "8f967ac901b289c97e111d7b63d2c66a69e9a39a"
+      },
+      "package.json": {
+        "base": "119fa414e0fb33341e93399dcdfa175f26c5ae34",
+        "ours": "2c1ea06886eae8a764d242f63ff0ee22c2a86cdc",
+        "theirs": "b54f072d6e4ac04fef712fac2e1eb6265ae309f6",
+        "merged": "14ccb2ead78137bb0a521ded6e9b9ea37fb51e17"
+      }
+    }
+  }
+}
