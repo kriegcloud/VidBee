@@ -199,7 +199,7 @@ old lowercase Config constructors are incompatible. Reference-only alternatives
 are the owner's `~/YeeBois/projects/beep-effect/.repos/effect` and
 `.patterns/effect-module-paths.md`.
 
-The copied tsgo matrix currently has 150 entries: 145 errors and five deliberately
+The copied tsgo matrix currently has 154 entries: 149 errors and five deliberately
 off upstream settings (stability checks and import preferences). Preserve that
 exact reference matrix; the master plan's earlier count of 187 all-error entries
 is stale. A future reference update is a separate change.
