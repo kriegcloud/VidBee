@@ -902,7 +902,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "bcccda3eaf56d819ce60a14a9757a2cbb9b67d3c0d16d429732518e5afff9c0a"
+      "digest": "0ad8775057322c478dba0adeead1ac3cb115b9f2e411ad0b028b9207a8025792"
     },
     {
       "file": "apps/desktop/src/shared/ai-presets.ts",
@@ -911,7 +911,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "bcccda3eaf56d819ce60a14a9757a2cbb9b67d3c0d16d429732518e5afff9c0a"
+      "digest": "0ad8775057322c478dba0adeead1ac3cb115b9f2e411ad0b028b9207a8025792"
     },
     {
       "file": "apps/desktop/src/shared/ai-prompts.ts",
