@@ -16,12 +16,12 @@ const current = sourceLoader(options)
 const adapters = new Set(['agent-errors','agent-history','agent-markdown','ai-prompts','ai-presets','ai-run','live-log','media-transform','overview-result','source-media-kind','transcript-export','tts-models','agent-thread-patch','extension-chat-state','extension-overview-reuse','extension-transcript','utils/download-file','utils/pending-download','types/share-card'])
 const modulePair = file => [old(fixture+file+'.ts'),current((adapters.has(file)?compat:shared)+file+'.ts')]
 const outcome = (fn,args) => {try { return {value:fn(...args)} }catch(error) {return {error:error.name,message:error.message}}}
-const compare = (file,symbol,rows) => {
+const compare = (file,symbol,rows,intended=value=>value) => {
  const [before,after]=modulePair(file)
  expect(typeof before[symbol],`${file}.${symbol} original export`).toBe('function')
  expect(typeof after[symbol],`${file}.${symbol} current export`).toBe('function')
  for(const args of rows) {
- const actual=outcome(after[symbol],args), expected=outcome(before[symbol],args)
+ const actual=outcome(after[symbol],args), original=outcome(before[symbol],args), expected='value' in original?{value:intended(original.value)}:original
  // PORT-GUIDE permits failure-only comparison for out-of-type JavaScript engine errors.
  // Application errors, codec errors, and all successful values retain exact comparison.
  if(expected.error === 'TypeError') expect(actual.error,`${file}.${symbol}`).toBe('TypeError')
@@ -43,9 +43,13 @@ test('complete shared port: thinking parsing, headings and equality',()=>{
  compare('ai-thinking','parseThinkingSteps',[...strange,'# First\nbody\n\n## Second','1. One\n2. Two','a'.repeat(100),'**Heading**:\nBody','\n\n'].map(x=>[x]))
  compare('ai-thinking','isThinkingSameAsAnswer',[[' a ','a'],['',''],['A','a'],[null,null],['one','two']])
 })
+// Intentional post-freeze change (2026-11-29, GPT-6.2 generation): the CLIProxyAPI
+// preset default moved from gpt-6.1-sol to gpt-6.2-sol. The frozen fixture keeps the
+// original value; only that one field of the original output is rewritten.
+const gpt62Default = preset => preset?.id==='cliproxy' ? {...preset,defaultModel:'gpt-6.2-sol'} : preset
 test('complete shared port: provider catalog order and lookup',()=>{
- const [a,b]=modulePair('ai-presets');expect(b.AI_PROVIDER_PRESETS).toEqual(a.AI_PROVIDER_PRESETS)
- for(const fn of ['getAiProviderPreset','aiProviderRequiresBaseUrl','aiProviderNeedsApiKey']) compare('ai-presets',fn,[...strange,...['cliproxy','custom','alibaba','anthropic','openai','google','deepseek','xai','zhipu']].map(x=>[x]))
+ const [a,b]=modulePair('ai-presets');expect(b.AI_PROVIDER_PRESETS).toEqual(a.AI_PROVIDER_PRESETS.map(gpt62Default))
+ for(const fn of ['getAiProviderPreset','aiProviderRequiresBaseUrl','aiProviderNeedsApiKey']) compare('ai-presets',fn,[...strange,...['cliproxy','custom','alibaba','anthropic','openai','google','deepseek','xai','zhipu']].map(x=>[x]),fn==='getAiProviderPreset'?gpt62Default:undefined)
  compare('ai-presets','resolveAiProviderBaseUrl',[['custom',' x '],['openai',''],['constructor'],['cliproxy','override'],['custom',null]])
  compare('ai-presets','isAiProviderModelBlocked',[['cliproxy','Claude Sonnet'],['custom','claude'],['cliproxy','gpt-6.1-sol']])
 })

@@ -307,6 +307,7 @@
       "!apps/extension/test/**/*.mjs",
       "!apps/extension/test/__snapshots__",
       "packages/logger/**",
+      "packages/differential-kit/**",
       "packages/db/**",
       "packages/task-queue/**",
       "packages/downloader-core/**",
