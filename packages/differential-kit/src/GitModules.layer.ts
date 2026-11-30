@@ -56,8 +56,9 @@ export const gitModulesLayer = (input: typeof GitWorkspace.Encoded & { readonly 
           return yield* DifferentialError.make({ operation: "git", detail: "Git metadata cannot be a source path" });
         }
       }
-      yield* fs.makeDirectory(workspace.scratch, { recursive: true });
-      const directory = yield* fs.makeTempDirectoryScoped({ directory: workspace.scratch, prefix: "git-" });
+      const scratch = path.resolve(workspace.scratch);
+      yield* fs.makeDirectory(scratch, { recursive: true });
+      const directory = yield* fs.makeTempDirectoryScoped({ directory: scratch, prefix: "git-" });
       const trees = MutableHashMap.empty<string, string>();
       const lock = yield* Semaphore.make(1);
       const options = input.options ?? {};
@@ -69,7 +70,10 @@ export const gitModulesLayer = (input: typeof GitWorkspace.Encoded & { readonly 
         }
         return yield* Effect.acquireUseRelease(
           fs.makeTempDirectory({ directory, prefix: `${commit}-` }),
-          Effect.fnUntraced(function* (snapshot) {
+          Effect.fnUntraced(function* (container) {
+            // Terminate esbuild's package scope search outside the tracked snapshot.
+            yield* fs.writeFileString(path.join(container, "package.json"), "{}");
+            const snapshot = path.join(container, "tree");
             yield* materialize(GitWorkspace.make({ ...workspace, root }), commit, snapshot);
             MutableHashMap.set(trees, commit, snapshot);
             return snapshot;

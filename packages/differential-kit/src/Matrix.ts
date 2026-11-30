@@ -12,24 +12,28 @@ const replaceAt = (input: unknown, path: ReadonlyArray<string>, replacement: unk
   if (key === undefined) {
     return replacement;
   }
-  if (
-    typeof input !== "object" ||
-    input === null ||
-    A.isArray(input) ||
-    Object.getOwnPropertyDescriptor(input, key) === undefined
-  ) {
+  if (typeof input !== "object" || input === null || A.isArray(input)) {
     throw new Error(`Input matrix path is missing or is not a record: ${key}`);
   }
-  const copy = { ...input };
-  if (omit && rest.length === 0) {
-    Reflect.deleteProperty(copy, key);
-  } else {
-    Object.defineProperty(copy, key, {
-      value: replaceAt(Reflect.get(input, key), rest, replacement, omit),
-      writable: true,
-      enumerable: true,
-      configurable: true,
-    });
+  const selected = Object.getOwnPropertyDescriptor(input, key);
+  if (selected === undefined) {
+    throw new Error(`Input matrix path is missing or is not a record: ${key}`);
+  }
+  const prototype: object | null = Object.getPrototypeOf(input);
+  const copy: object = Object.create(prototype);
+  for (const property of Reflect.ownKeys(input)) {
+    if (property === key) {
+      if (omit && rest.length === 0) continue;
+      Object.defineProperty(copy, key, {
+        value: rest.length === 0 ? replacement : replaceAt(Reflect.get(input, key), rest, replacement, omit),
+        writable: selected.writable ?? true,
+        enumerable: selected.enumerable === true,
+        configurable: selected.configurable === true,
+      });
+    } else {
+      const descriptor = Object.getOwnPropertyDescriptor(input, property);
+      if (descriptor !== undefined) Object.defineProperty(copy, property, descriptor);
+    }
   }
   return copy;
 };

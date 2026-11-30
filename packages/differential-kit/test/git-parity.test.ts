@@ -1,5 +1,6 @@
+import { fileURLToPath as fixturePath, pathToFileURL } from "node:url";
 import * as NodeServices from "@effect/platform-node/NodeServices";
-import { expect, it } from "@effect/vitest";
+import { expect, it, vi } from "@effect/vitest";
 import * as A from "effect/Array";
 import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
@@ -14,9 +15,9 @@ import * as Str from "effect/String";
 import { DifferentialKit, differentialKitLayer, GitModules, gitModulesLayer, InputVector } from "../src/index.js";
 import { processOutput, git as runGit } from "../src/Workspace.js";
 
-const sourceRoot = new URL("../../../", import.meta.url).pathname;
+const sourceRoot = fixturePath(new URL("../../../", import.meta.url));
 const entry = "apps/desktop/src/renderer/src/lib/transcript-playlist.ts";
-const project = new URL("../../../.cache/differential-kit-tests/", import.meta.url).pathname;
+const project = fixturePath(new URL("../../../.cache/differential-kit-tests/", import.meta.url));
 const fixtureEntry = "graph.cjs";
 const workspaceManifest = "packages/feature/package.json";
 const workspaceIndex = "packages/feature/index.js";
@@ -40,9 +41,10 @@ module.exports = () => {
   try { return require.resolve(id); }
   catch { return "fallback"; }
 };`;
+const resolverDependency = "review-process-resolver";
 const resolverEntry = "process-resolver.cjs";
 const resolverGraph = `const create = process.getBuiltinModule("module").createRequire(__filename);
-try { module.exports = create("review-feature"); } catch { module.exports = "fallback"; }`;
+try { module.exports = create("${resolverDependency}"); } catch { module.exports = "fallback"; }`;
 const inertEntry = "inert-keys.cjs";
 const inertGraph = `const baseName = require("node:path").basename;
 const settings = { module: "esm", require: false };
@@ -76,6 +78,12 @@ const runtimeEntries = [
 const httpEntry = "apps/desktop/src/main/lib/agent-cloud-budget.ts";
 const httpBudget = "apps/desktop/src/main/lib/agent-budget.ts";
 const httpEncoder = "apps/desktop/src/compatibility/shared/agent-errors.ts";
+const importMapEntry = "imports-test.mjs";
+const scopedManifest = "scoped/package.json";
+const scopedEntry = "scoped/value.mjs";
+const metaEntry = "import-meta.mjs";
+const unnamedManifest = "packages/unnamed/package.json";
+const unnamedEntry = "packages/unnamed/value.js";
 const graphPaths = [fixtureEntry, workspaceManifest, workspaceIndex] as const;
 const httpPaths = [httpEntry, httpBudget, httpEncoder] as const;
 
@@ -92,12 +100,18 @@ const makeHistory = Effect.fnUntraced(function* () {
     yield* fs.writeFileString(target, text);
   });
   yield* runGit(root, ["init", "-q", "--initial-branch=fixture"]);
-  const original = yield* fs.readFileString(new URL("./fixtures/r3-playlist.txt", import.meta.url).pathname);
+  const original = yield* fs.readFileString(fixturePath(new URL("./fixtures/r3-playlist.txt", import.meta.url)));
   const candidate = yield* fs.readFileString(path.join(sourceRoot, entry));
   const httpSource = yield* fs.readFileString(path.join(sourceRoot, httpEntry));
   const budgetSource = yield* fs.readFileString(path.join(sourceRoot, httpBudget));
   const files = [
     [entry, original],
+    [importMapEntry, 'import path from "#fixture"; export const separator = path.sep;'],
+    [scopedManifest, '{"imports":{"#fixture":"path"}}'],
+    [scopedEntry, 'import path from "#fixture"; export const separator = path.sep;'],
+    [metaEntry, "export const hasUrl = Boolean(import.meta.url);"],
+    [unnamedManifest, '{"type":"module"}'],
+    [unnamedEntry, "export const value = 42;"],
     [fixtureEntry, graph],
     [optionalEntry, optionalGraph],
     [computedEntry, computedGraph],
@@ -129,6 +143,11 @@ const makeHistory = Effect.fnUntraced(function* () {
 data ${new TextEncoder().encode(text).length}
 ${text}`
       ),
+      'M 100644 inline "raw-names/bad\\377.cjs"\ndata 20\nmodule.exports = 1;\n',
+      'M 100644 inline "raw-names/bad\\357\\277\\275.cjs"\ndata 20\nmodule.exports = 2;\n',
+      'M 100644 inline "tabbed/one\\tfile \\303\\251.cjs"\ndata 20\nmodule.exports = 3;\n',
+      'M 100644 inline "linked/value.cjs"\ndata 20\nmodule.exports = 4;\n',
+      'M 120000 inline "linked/symlink.cjs"\ndata 9\nvalue.cjs',
       "",
       "commit refs/heads/fixture",
       committer,
@@ -198,9 +217,147 @@ const playlistInputs = [
 
 const encodeRows = S.encodeEffect(S.Json.pipe(S.fromJsonString));
 
+it("decodes fixture file URLs containing spaces and literal percent signs", () => {
+  const url = pathToFileURL("VidBee Review/100%.ts");
+  expect(fixturePath(url)).toMatch(/[/\\]VidBee Review[/\\]100%\.ts$/);
+});
+
 it.layer(testLayer)((it) => {
   it.effect(
-    "matches the R3 base parser on its four persisted playlist rows and kills the drop-invalid-tail plant",
+    "keeps candidate imports metadata out of a nested historical snapshot",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const path = yield* Path.Path;
+      yield* history.write("package.json", '{"imports":{"#fixture":"path"}}');
+      const context = yield* Layer.build(
+        gitModulesLayer({
+          root: history.root,
+          scratch: path.join(history.root, ".cache"),
+          paths: [importMapEntry],
+        })
+      );
+      const git = Context.get(context, GitModules);
+      const candidate = yield* processOutput(history.root, [
+        "node",
+        "--input-type=module",
+        "-e",
+        `import("./${importMapEntry}").then(m => console.log(m.separator))`,
+      ]);
+      expect([candidate.exit, Str.trim(candidate.stdout.toString())]).toEqual([0, "/"]);
+      const loaded = yield* Effect.result(git.loadPair({ revision: history.base, entry: importMapEntry }));
+      expect(loaded).toMatchObject({ _tag: "Failure", failure: { _tag: "DifferentialError", operation: "load" } });
+      const declared = yield* withGit(history, [scopedManifest, scopedEntry]);
+      const pair = yield* declared.loadPair({ revision: history.base, entry: scopedEntry });
+      expect([pair.base, pair.head]).toEqual([{ separator: "/" }, { separator: "/" }]);
+    })
+  );
+
+  it.effect(
+    "rejects import meta lost in either CommonJS bundle",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(history, [metaEntry, inertEntry]);
+      yield* history.write(metaEntry, "export const hasUrl = false;");
+      const base = yield* Effect.result(git.loadPair({ revision: history.base, entry: metaEntry }));
+      yield* history.write(metaEntry, "export const hasUrl = Boolean(import.meta.url);");
+      const native = yield* processOutput(history.root, [
+        "node",
+        "--input-type=module",
+        "-e",
+        `import("./${metaEntry}").then(m => console.log(m.hasUrl))`,
+      ]);
+      expect([native.exit, Str.trim(native.stdout.toString())]).toEqual([0, "true"]);
+      const head = yield* Effect.result(
+        git.loadPair({ revision: history.base, entry: inertEntry, headEntry: metaEntry })
+      );
+      for (const outcome of [base, head]) {
+        expect(outcome).toMatchObject({ _tag: "Failure", failure: { _tag: "DifferentialError", operation: "load" } });
+      }
+    })
+  );
+
+  it.effect(
+    "resolves relative Git scratch from the caller working directory",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const path = yield* Path.Path;
+      const scratch = path.relative(process.cwd(), history.scratch);
+      const git = yield* withGit({ ...history, scratch }, [inertEntry]);
+      const result = yield* Effect.result(git.loadPair({ revision: history.base, entry: inertEntry }));
+      expect(result).toMatchObject({
+        _tag: "Success",
+        success: { base: { builtin: "value" }, head: { builtin: "value" } },
+      });
+    })
+  );
+
+  it.effect(
+    "rejects lossy Git path decoding and accepts valid UTF-8 with tabs",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const entry = "tabbed/one\tfile é.cjs";
+      yield* history.write(entry, "module.exports = 3;");
+      yield* history.write("raw-names/bad�.cjs", "module.exports = 2;");
+      const git = yield* withGit(history, ["tabbed"]);
+      const valid = yield* git.loadPair({ revision: history.base, entry });
+      expect([valid.base, valid.head]).toEqual([3, 3]);
+      const raw = yield* withGit(history, ["raw-names"]);
+      const outcome = yield* Effect.result(raw.loadPair({ revision: history.base, entry: "raw-names/bad�.cjs" }));
+      expect(outcome).toMatchObject({ _tag: "Failure", failure: { _tag: "DifferentialError", operation: "load" } });
+    })
+  );
+
+  it.effect(
+    "keeps unnamed workspace manifests as historical metadata",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(history, [unnamedManifest, unnamedEntry]);
+      const result = yield* Effect.result(git.loadPair({ revision: history.base, entry: unnamedEntry }));
+      expect(result).toMatchObject({ _tag: "Success", success: { base: { value: 42 }, head: { value: 42 } } });
+    })
+  );
+
+  it.effect(
+    "accepts regular Git entries and refuses a directory containing a symlink",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const entry = "linked/value.cjs";
+      yield* history.write(entry, "module.exports = 4;");
+      const scoped = yield* withGit(history, [entry]);
+      const regular = yield* scoped.loadPair({ revision: history.base, entry });
+      expect([regular.base, regular.head]).toEqual([4, 4]);
+      const broad = yield* withGit(history, ["linked"]);
+      const refusal = yield* Effect.exit(broad.loadPair({ revision: history.base, entry }));
+      expect(Exit.isFailure(refusal) && refusal.cause.toString()).toContain("Expected a regular Git blob");
+    })
+  );
+
+  it.effect(
+    "ignores inherited Git repository overrides while loading the configured worktree",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const other = yield* makeHistory();
+      const path = yield* Path.Path;
+      const gitDir = path.join(other.root, ".git");
+      // Use a revision that exists in the other repository only.
+      const external = yield* runGit(other.root, ["update-ref", "refs/heads/other-only", other.base]);
+      expect(external.byteLength).toBe(0);
+      yield* Effect.acquireRelease(
+        Effect.sync(() => vi.stubEnv("GIT_DIR", gitDir)),
+        () => Effect.sync(() => vi.unstubAllEnvs())
+      );
+      const git = yield* withGit(history, [inertEntry]);
+      const wrong = yield* Effect.result(git.loadPair({ revision: "other-only", entry: inertEntry }));
+      expect(wrong).toMatchObject({ _tag: "Failure", failure: { _tag: "DifferentialError", operation: "load" } });
+      const correct = yield* git.loadPair({ revision: history.base, entry: inertEntry });
+      expect(correct.base).toMatchObject({ builtin: "value" });
+    })
+  );
+});
+
+it.layer(testLayer)((it) => {
+  it.effect(
+    "matches the R3 base parser on its four persisted playlist rows and detects a changed output",
     Effect.fnUntraced(function* () {
       const kit = yield* DifferentialKit;
       const history = yield* History;
@@ -228,7 +385,9 @@ it.layer(testLayer)((it) => {
       expect(kit.compare(rows)).toEqual({ differences: [], productionReachable: 0, exoticOnly: 0 });
       const first = A.headNonEmpty(rows);
       const dropped = yield* kit.observe({ invoke: () => ["a"] });
-      expect(kit.compare([{ ...first, head: dropped }]).differences).toMatchObject([{ field: "value" }]);
+      const difference = kit.compare([{ ...first, head: dropped }]);
+      expect(difference.productionReachable).toBe(1);
+      expect(difference.differences).toMatchObject([{ field: "value", vector: { tag: "production-reachable" } }]);
     })
   );
 
@@ -303,6 +462,8 @@ it.layer(testLayer)((it) => {
       const history = yield* History;
       const git = yield* withGit(history, [optionalEntry]);
       const nativeCommand = ["node", "-p", 'require("./optional.cjs")'];
+      // The resolver fixture may already have run in a shuffled suite.
+      yield* history.write(`node_modules/${resolverDependency}/index.js`, 'module.exports = "candidate installation";');
       const beforeInstall = yield* processOutput(history.root, nativeCommand);
       expect([beforeInstall.exit, Str.trim(beforeInstall.stdout.toString())]).toEqual([0, "base fallback"]);
       const unverified = yield* Effect.exit(git.loadPair({ revision: history.base, entry: optionalEntry }));
@@ -368,7 +529,7 @@ it.layer(testLayer)((it) => {
       const path = yield* Path.Path;
       const historical = yield* fs.makeTempDirectoryScoped({ directory: history.scratch, prefix: "native-resolver-" });
       yield* fs.writeFileString(path.join(historical, resolverEntry), resolverGraph);
-      yield* history.write("node_modules/review-feature/index.js", 'module.exports = "candidate installation";');
+      yield* history.write(`node_modules/${resolverDependency}/index.js`, 'module.exports = "candidate installation";');
       const command = ["node", "-p", `require("./${resolverEntry}")`];
       const nativeBase = yield* processOutput(historical, command);
       const nativeHead = yield* processOutput(history.root, command);

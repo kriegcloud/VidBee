@@ -51,6 +51,7 @@ export default class PlantReporter implements Reporter {
             body.value.failureCount === result.errors.length &&
             A.isReadonlyArrayNonEmpty(result.errors) &&
             A.every(result.errors, (error) => error.name === "AssertionError"),
+          project: test.project.name,
         };
       });
     });

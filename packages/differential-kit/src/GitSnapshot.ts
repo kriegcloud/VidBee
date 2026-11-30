@@ -85,7 +85,7 @@ const readBlobs = Effect.fnUntraced(function* (root: string, oids: ReadonlyArray
 const PackageName = S.String.check(S.isPattern(/^(?:@[\w.-]+\/)?[\w.-]+$/)).pipe(
   $I.annoteSchema("PackageName", { description: "Package name eligible for a snapshot workspace link." })
 );
-const decodeManifest = S.decodeEffect(S.Struct({ name: PackageName }).pipe(S.fromJsonString));
+const decodeManifest = S.decodeEffect(S.Struct({ name: S.optionalKey(PackageName) }).pipe(S.fromJsonString));
 
 export const materialize = Effect.fnUntraced(function* (workspace: GitWorkspace, commit: string, tree: string) {
   const fs = yield* FileSystem.FileSystem;
@@ -99,7 +99,11 @@ export const materialize = Effect.fnUntraced(function* (workspace: GitWorkspace,
     "--",
     ...workspace.paths,
   ]);
-  const files = yield* parseListing(listing.toString());
+  const decoded = yield* Effect.try({
+    try: () => new TextDecoder("utf-8", { fatal: true }).decode(listing),
+    catch: (cause) => DifferentialError.make({ operation: "git", detail: "Git tree path is not valid UTF-8", cause }),
+  });
+  const files = yield* parseListing(decoded);
   if (files.length === 0) {
     return yield* DifferentialError.make({
       operation: "git",
@@ -121,6 +125,7 @@ export const materialize = Effect.fnUntraced(function* (workspace: GitWorkspace,
       const manifest = yield* paths.member(tree, file);
       const text = yield* fs.readFileString(manifest);
       const { name } = yield* decodeManifest(text);
+      if (name === undefined) continue;
       const link = yield* paths.member(path.join(tree, "node_modules"), name);
       yield* fs.makeDirectory(path.dirname(link), { recursive: true });
       yield* fs.symlink(path.dirname(manifest), link);

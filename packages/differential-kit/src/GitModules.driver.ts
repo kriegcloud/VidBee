@@ -157,6 +157,7 @@ export const loadBundle = Effect.fnUntraced(function* ({ path, root, tree, entry
         nodePaths: [dependencies],
         plugins: [...(historical ? [guard] : []), ...(options.plugins ?? [])],
         logLevel: "silent",
+        logOverride: { "empty-import-meta": "error" },
         tsconfigRaw: { compilerOptions: { experimentalDecorators: true } },
       }),
     catch: (cause) => DifferentialError.make({ operation: "load", detail: file, cause }),

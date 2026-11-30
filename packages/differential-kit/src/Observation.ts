@@ -9,18 +9,54 @@ import type { DifferentialKit } from "./Differential.service.js";
 
 const isError = (value: unknown): value is Error => types.isNativeError(value) || value instanceof Error;
 
-const captureValue = (value: unknown, ancestors: ReadonlyArray<object>): Snapshot => {
+const typedArrayPrototype: object = Object.getPrototypeOf(Uint8Array.prototype);
+const typedArrayBrand = Object.getOwnPropertyDescriptor(typedArrayPrototype, Symbol.toStringTag)?.get;
+const viewPrototypes: Readonly<Record<string, object>> = {
+  Int8Array: Int8Array.prototype,
+  Uint8Array: Uint8Array.prototype,
+  Uint8ClampedArray: Uint8ClampedArray.prototype,
+  Int16Array: Int16Array.prototype,
+  Uint16Array: Uint16Array.prototype,
+  Int32Array: Int32Array.prototype,
+  Uint32Array: Uint32Array.prototype,
+  BigInt64Array: BigInt64Array.prototype,
+  BigUint64Array: BigUint64Array.prototype,
+  ...(typeof Float16Array === "undefined" ? {} : { Float16Array: Float16Array.prototype }),
+  Float32Array: Float32Array.prototype,
+  Float64Array: Float64Array.prototype,
+};
+
+const expectNativePrototype = (valid: boolean): void => {
+  if (!valid) throw new TypeError("Project custom built-in instances to observable data before recording them");
+};
+
+const nativeViewBrand = (value: ArrayBufferView, prototype: unknown): string => {
+  if (Buffer.isBuffer(value)) {
+    expectNativePrototype(prototype === Buffer.prototype);
+    return "Buffer";
+  }
+  if (types.isDataView(value)) {
+    expectNativePrototype(prototype === DataView.prototype);
+    return "[object DataView]";
+  }
+  const brand: unknown = typedArrayBrand?.call(value);
+  if (typeof brand !== "string") throw new TypeError("Missing native typed array brand");
+  expectNativePrototype(prototype === viewPrototypes[brand]);
+  return `[object ${brand}]`;
+};
+
+const captureValue = (value: unknown, references: Array<object>): Snapshot => {
   if ((typeof value !== "object" && typeof value !== "function") || value === null) {
     return [typeof value, value];
   }
   if (typeof value === "function" || types.isProxy(value)) {
     throw new TypeError("Project opaque functions or proxies to observable data before recording them");
   }
-  const ancestor = ancestors.indexOf(value);
-  if (ancestor >= 0) {
-    return ["ancestor", ancestor];
+  const seen = references.indexOf(value);
+  if (seen >= 0) {
+    return ["reference", seen];
   }
-  const next = [...ancestors, value];
+  references.push(value);
   const error = isError(value);
   const entries = A.flatMap(Reflect.ownKeys(value), (key) => {
     if (error && key === "stack") {
@@ -34,47 +70,55 @@ const captureValue = (value: unknown, ancestors: ReadonlyArray<object>): Snapsho
       throw new TypeError("Project opaque accessor properties to observable data before recording them");
     }
     return [
-      [key, descriptor.enumerable, descriptor.configurable, descriptor.writable, captureValue(descriptor.value, next)],
+      [
+        key,
+        descriptor.enumerable,
+        descriptor.configurable,
+        descriptor.writable,
+        captureValue(descriptor.value, references),
+      ],
     ];
   });
   if (error) {
     return ["error", errorClass(value), value.name, value.message, entries];
   }
+  const prototype: unknown = Object.getPrototypeOf(value);
   if (types.isDate(value)) {
+    expectNativePrototype(prototype === Date.prototype);
     return ["date", Date.prototype.getTime.call(value), entries];
   }
   if (types.isArrayBufferView(value)) {
+    const brand = nativeViewBrand(value, prototype);
     const bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-    return [
-      "bytes",
-      Buffer.isBuffer(value) ? "Buffer" : Object.prototype.toString.call(value),
-      Array.from(bytes),
-      entries,
-    ];
+    return ["bytes", brand, Array.from(bytes), entries];
   }
   if (types.isArrayBuffer(value)) {
+    expectNativePrototype(prototype === ArrayBuffer.prototype);
     return ["array-buffer", Array.from(new Uint8Array(value)), entries];
   }
   if (types.isMap(value)) {
+    expectNativePrototype(prototype === Map.prototype);
     return [
       "map",
       A.map(A.fromIterable<readonly [unknown, unknown]>(value), ([key, item]) => [
-        captureValue(key, next),
-        captureValue(item, next),
+        captureValue(key, references),
+        captureValue(item, references),
       ]),
       entries,
     ];
   }
   if (types.isSet(value)) {
-    return ["set", A.map(A.fromIterable<unknown>(value), (item) => captureValue(item, next)), entries];
+    expectNativePrototype(prototype === Set.prototype);
+    return ["set", A.map(A.fromIterable<unknown>(value), (item) => captureValue(item, references)), entries];
   }
   if (types.isRegExp(value)) {
+    expectNativePrototype(prototype === RegExp.prototype);
     return ["regexp", value.source, value.flags, entries];
   }
   if (A.isArray(value)) {
+    expectNativePrototype(prototype === Array.prototype);
     return ["array", value.length, entries];
   }
-  const prototype: unknown = Object.getPrototypeOf(value);
   if (prototype === null || prototype === Object.prototype) {
     return ["record", prototype === null ? "null-prototype" : "object-prototype", entries];
   }

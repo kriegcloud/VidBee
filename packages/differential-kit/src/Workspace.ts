@@ -24,7 +24,8 @@ export const workspacePaths = (path: Path.Path) => ({
 export const processOutput = Effect.fnUntraced(function* (
   cwd: string,
   command: ReadonlyArray<string>,
-  input?: Uint8Array
+  input?: Uint8Array,
+  options?: Pick<ChildProcess.CommandOptions, "env" | "forceKillAfter">
 ) {
   const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
   const [executable, ...args] = command;
@@ -33,6 +34,7 @@ export const processOutput = Effect.fnUntraced(function* (
   }
   const handle = yield* spawner.spawn(
     ChildProcess.make(executable, args, {
+      ...options,
       cwd,
       extendEnv: true,
       stdin: input === undefined ? "ignore" : Stream.make(input),
@@ -56,11 +58,31 @@ export const processOutput = Effect.fnUntraced(function* (
   };
 }, Effect.scoped);
 
+// The repository-local overrides listed by Git's rev-parse --local-env-vars.
+const gitEnvironment = {
+  GIT_ALTERNATE_OBJECT_DIRECTORIES: undefined,
+  GIT_CONFIG: undefined,
+  GIT_CONFIG_PARAMETERS: undefined,
+  GIT_CONFIG_COUNT: undefined,
+  GIT_OBJECT_DIRECTORY: undefined,
+  GIT_DIR: undefined,
+  GIT_WORK_TREE: undefined,
+  GIT_IMPLICIT_WORK_TREE: undefined,
+  GIT_GRAFT_FILE: undefined,
+  GIT_INDEX_FILE: undefined,
+  GIT_NO_REPLACE_OBJECTS: undefined,
+  GIT_REPLACE_REF_BASE: undefined,
+  GIT_PREFIX: undefined,
+  GIT_SHALLOW_FILE: undefined,
+  GIT_COMMON_DIR: undefined,
+};
+
 export const git = Effect.fnUntraced(function* (cwd: string, args: ReadonlyArray<string>, input?: string) {
   const { stdout, stderr, exit } = yield* processOutput(
     cwd,
     ["git", ...args],
-    input === undefined ? undefined : new TextEncoder().encode(input)
+    input === undefined ? undefined : new TextEncoder().encode(input),
+    { env: gitEnvironment }
   );
   if (exit !== 0) {
     return yield* DifferentialError.make({ operation: "git", detail: `git ${args[0]} exited ${exit}: ${stderr}` });

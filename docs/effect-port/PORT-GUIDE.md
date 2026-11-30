@@ -53,8 +53,9 @@ case name and passing controls.
 
 The kit's [R3 playlist test](../../packages/differential-kit/test/git-parity.test.ts)
 runs the actual pre-port parser and today's parser on the four existing
-persisted inputs. Its comparison reports zero differences. Dropping a valid
-ID that follows a malformed value produces a production-reachable difference.
+persisted inputs. Its comparison reports zero differences. An additional
+comparator check substitutes an output missing the valid ID after a malformed
+value and reports one production-reachable value difference.
 
 ## Logger worked example
 

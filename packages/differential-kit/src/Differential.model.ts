@@ -490,6 +490,7 @@ export class PlantRequest extends S.Opaque<PlantRequest, { readonly brand: uniqu
     ...GitWorkspace.fields,
     log: S.NonEmptyString,
     command: S.NonEmptyArray(S.NonEmptyString),
+    timeoutMs: S.optionalKey(S.Int.check(S.isGreaterThan(0), S.isLessThanOrEqualTo(2_147_483_647))),
     plants: S.Array(Plant),
   }).pipe(
     $I.annoteSchema("PlantRequest", {

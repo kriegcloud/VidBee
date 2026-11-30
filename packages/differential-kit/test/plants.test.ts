@@ -23,10 +23,10 @@ const cases = [];
 function test(name, run) {
   try {
     run();
-    cases.push({ file: "suite.cjs", name, state: "passed", bodyRan: true, assertion: false });
+    cases.push({ file: "suite.cjs", name, state: "passed", bodyRan: true, assertion: false, project: "" });
   } catch (error) {
     const assertion = error.code === "ERR_ASSERTION";
-    cases.push({ file: "suite.cjs", name, state: "failed", bodyRan: true, assertion });
+    cases.push({ file: "suite.cjs", name, state: "failed", bodyRan: true, assertion, project: "" });
     console.error(error);
   }
 }
@@ -245,11 +245,15 @@ it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
       const evidence = A.findFirst(lines, Str.startsWith(plantEvidencePrefix));
       const line = Option.getOrThrow(evidence);
       const report = yield* S.decodeEffect(PlantEvidence)(Str.slice(plantEvidencePrefix.length)(line));
-      expect(report).toMatchObject({
-        cleanRun: true,
-        cases: expect.arrayContaining([
-          { file: markerFile, name: markerName, state: "failed", bodyRan: true, assertion: false },
-        ]),
+      const witness = Option.getOrThrow(A.findFirst(report.cases, (test) => test.name === markerName));
+      expect(report.cleanRun).toBe(true);
+      expect(witness).toEqual({
+        file: markerFile,
+        name: markerName,
+        state: "failed",
+        bodyRan: true,
+        assertion: false,
+        project: "",
       });
     }),
     { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
@@ -412,4 +416,140 @@ ${source}`
       { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
     );
   }
+});
+
+const plantTestLayer = Layer.merge(differentialKitLayer, NodeServices.layer);
+
+const plantFixture = Effect.fnUntraced(function* () {
+  const fs = yield* FileSystem.FileSystem;
+  const path = yield* Path.Path;
+  const project = yield* path.fromFileUrl(new URL("../../../.cache/differential-kit-tests/", import.meta.url));
+  yield* fs.makeDirectory(project, { recursive: true });
+  const directory = yield* fs.makeTempDirectoryScoped({ directory: project, prefix: "plant-input-" });
+  const root = path.join(directory, "root");
+  const scratch = path.join(directory, "scratch");
+  const log = path.join(directory, "plants.log");
+  yield* fs.makeDirectory(root);
+  return { fs, path, directory, root, scratch, log };
+});
+
+it.layer(plantTestLayer)((it) => {
+  it.effect(
+    "bounds a hung planted process and runs the restored control",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const { fs, path, root, scratch, log } = yield* plantFixture();
+      const file = "suite.cjs";
+      const text = Str.replace(
+        'const signal = readFileSync("signal.txt", "utf8") === "yes";',
+        "const signal = false;"
+      )(fixture);
+      yield* fs.writeFileString(path.join(root, file), text);
+      const command = [process.execPath, file] as const;
+      const request = {
+        root,
+        scratch,
+        paths: [file] as const,
+        command,
+        log,
+        timeoutMs: 700,
+        plants: [
+          {
+            id: "hung-plant",
+            file,
+            before: 'const value = "original";',
+            after: 'process.on("SIGTERM", () => {}); setTimeout(() => process.exit(17), 2200); return;',
+            failure: "diffkit-plant-guard",
+            failureFile: file,
+          },
+        ],
+      };
+      const rows = yield* kit.plants(request);
+      expect(rows).toEqual([{ id: "hung-plant", status: "inconclusive", exit: null }]);
+      const receipt = yield* fs.readFileString(log);
+      expect(receipt).toContain("Suite command timed out after 700 ms");
+      expect(receipt).toContain("restored_exit: 0");
+      const remaining = yield* fs.readDirectory(scratch);
+      expect(remaining).toEqual([]);
+    }),
+    { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
+  );
+
+  it.effect(
+    "refuses plant log destinations overlapping the copied file or directory",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const { fs, path, directory, root, scratch, log } = yield* plantFixture();
+      const nested = path.join(root, "input");
+      const file = path.join(nested, "value.txt");
+      yield* fs.makeDirectory(nested);
+      yield* fs.writeFileString(file, "original");
+      const parentAlias = path.join(directory, "symlink");
+      const fileAlias = path.join(directory, "alias.log");
+      const hardLink = path.join(directory, "hard-link.log");
+      yield* fs.symlink(nested, parentAlias);
+      yield* fs.symlink(file, fileAlias);
+      yield* fs.link(file, hardLink);
+      const request = { root, scratch, command: [process.execPath, "-e", "void 0", "--"], plants: [] } as const;
+      for (const [paths, log] of [
+        [["input/value.txt"], file],
+        [["input"], path.join(nested, "fresh/log.txt")],
+        [["input"], path.join(parentAlias, "other/log.txt")],
+        [["input/value.txt"], fileAlias],
+        [["input"], hardLink],
+      ] as const) {
+        const outcome = yield* Effect.result(kit.plants({ ...request, paths, log }));
+        expect(outcome._tag).toBe("Failure");
+        const original = yield* fs.readFileString(file);
+        expect(original).toBe("original");
+      }
+      const separate = yield* kit.plants({ ...request, paths: ["input"], log });
+      expect(separate).toEqual([]);
+      const logExists = yield* fs.exists(log);
+      expect(logExists).toBe(true);
+    })
+  );
+
+  it.effect(
+    "requires the same Vitest project across both controls and the planted run",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const { fs, path, root, scratch, log } = yield* plantFixture();
+      const config = "vitest.config.ts";
+      yield* fs.writeFileString(
+        path.join(root, config),
+        `const name = "baseline-project";
+export default { test: { name, env: { PLANT_PROJECT: name } } };`
+      );
+      yield* fs.writeFileString(
+        path.join(root, markerFile),
+        `import { it, expect } from "vitest";
+it("${markerName}", () => expect(process.env.PLANT_PROJECT).toBe("baseline-project"));`
+      );
+      const cli = yield* path.fromFileUrl(vitestCli);
+      const rows = yield* kit.plants({
+        root,
+        scratch,
+        paths: [config, markerFile],
+        log,
+        command: [process.execPath, cli, "run", "--maxWorkers=1", markerFile],
+        plants: [
+          {
+            id: "renamed-project",
+            file: config,
+            before: '"baseline-project"',
+            after: '"planted-project"',
+            failure: markerName,
+            failureFile: markerFile,
+          },
+        ],
+      });
+      expect(rows).toEqual([{ id: "renamed-project", status: "inconclusive", exit: 1 }]);
+      const receipt = yield* fs.readFileString(log);
+      expect(receipt).toContain('"project":"baseline-project"');
+      expect(receipt).toContain('"project":"planted-project"');
+      expect(receipt).toContain("restored_exit: 0");
+    }),
+    { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
+  );
 });

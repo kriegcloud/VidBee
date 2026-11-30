@@ -6,7 +6,7 @@ import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as S from "effect/Schema";
-import { DifferentialKit, differentialKitLayer, InputVector, TraceItem } from "../src/index.js";
+import { DifferentialKit, differentialKitLayer, InputVector, snapshot, TraceItem } from "../src/index.js";
 import type { Observations } from "../src/index.js";
 
 const production = {
@@ -17,6 +17,67 @@ const exotic = { tag: "exotic-only", reason: "Only the fixture installs a custom
 const vector = InputVector.make({ id: "case", input: undefined, ...production });
 
 it.layer(differentialKitLayer)((it) => {
+  it.effect(
+    "matrix changes only the selected property of a null-prototype record",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const hidden = Symbol("hidden");
+      const input = { label: "live" };
+      Object.setPrototypeOf(input, null);
+      Object.defineProperty(input, hidden, { value: 7 });
+      const cases = kit.matrix({ kind: "string", valid: input, path: ["label"], classify: () => production });
+      for (const id of ["omitted-key", "explicit-undefined"]) {
+        const candidate = A.findFirst(cases, (row) => row.id === id);
+        if (candidate._tag !== "Some" || typeof candidate.value.input !== "object" || candidate.value.input === null) {
+          throw new Error("Missing matrix candidate");
+        }
+        const output = candidate.value.input;
+        expect(Object.getPrototypeOf(output)).toBeNull();
+        expect(Object.getOwnPropertyDescriptor(output, hidden)).toEqual(Object.getOwnPropertyDescriptor(input, hidden));
+        expect(Object.getOwnPropertyDescriptor(output, "label") !== undefined).toBe(id === "explicit-undefined");
+      }
+    })
+  );
+
+  it.effect(
+    "compares sibling aliases and cycles with independent reference numbering",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const create = (shared: boolean) => {
+        const child = { n: 1 };
+        const graph = { a: child, b: shared ? child : { n: 1 }, cycle: {} };
+        graph.cycle = graph;
+        return graph;
+      };
+      const base = yield* kit.observe({ invoke: () => create(true) });
+      const equivalent = yield* kit.observe({ invoke: () => create(true) });
+      const split = yield* kit.observe({ invoke: () => create(false) });
+      expect(kit.compare([{ vector, base, head: equivalent }]).productionReachable).toBe(0);
+      expect(kit.compare([{ vector, base, head: split }]).differences).toMatchObject([{ field: "value" }]);
+    })
+  );
+
+  it("requires a projection for custom array prototypes", () => {
+    class CustomArray extends Array<number> {}
+    expect(snapshot([1, 2])[0]).toBe("array");
+    expect(() => snapshot(new CustomArray(1, 2))).toThrow(TypeError);
+  });
+
+  it("requires projections for custom Date, collection and byte view prototypes", () => {
+    class CustomDate extends Date {}
+    class CustomSet extends Set<number> {}
+    class CustomBytes extends Uint8Array {}
+    for (const value of [new CustomDate(0), new CustomSet([1]), new CustomBytes([1])]) {
+      expect(() => snapshot(value)).toThrow(TypeError);
+    }
+    const signed = Int8Array.of(1);
+    const unsigned = Uint8Array.of(1);
+    for (const value of [signed, unsigned]) {
+      Object.defineProperty(value, Symbol.toStringTag, { value: "same tag" });
+    }
+    expect(snapshot(signed)).not.toEqual(snapshot(unsigned));
+  });
+
   it.effect(
     "generates the one-field matrix with evidence and distinct own-undefined and omission",
     Effect.fnUntraced(function* () {

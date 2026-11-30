@@ -9,7 +9,11 @@ is intended for trusted test fixtures only, and is not a sandbox.
    `differentialKitLayer` to an `it.layer` suite. Give the loader the worktree
    root and a scratch directory on disk. Include the entry, its transitive local
    sources, and the manifests and sources of any imported workspace packages
-   in `paths`. These are repo-relative Git pathspecs interpreted literally.
+   in `paths` for package resolution. These are repo-relative Git pathspecs
+   interpreted literally. The snapshot accepts regular Git blobs, including
+   executable files. If a directory contains a tracked symlink or submodule,
+   select the individual files or a narrower directory. Relative `scratch`
+   paths resolve from the process working directory.
    `loadPair({ revision, entry, headEntry? })` resolves the revision to a commit,
    batches its source blobs once per layer and resolved commit, and evaluates
    a fresh CommonJS bundle for each side on each call. The head reads the working
@@ -24,8 +28,8 @@ is intended for trusted test fixtures only, and is not a sandbox.
    checks emitted historical code before evaluation, including lazy function
    bodies. Use bundleable imports for dependencies. Runtime resolver access
    (including computed or optional requires, `require.resolve`, and residual
-   dynamic imports) and ESM entrypoints with top-level await require a separate
-   harness. Historical fixtures that need host globals such as `process` or
+   dynamic imports) and ESM entrypoints that use top-level await or
+   `import.meta` require a separate harness. Historical fixtures that need host globals such as `process` or
    `globalThis`, dynamic code evaluation, or `this` also need
    a separate harness.
 2. Use `kit.matrix({ kind, valid, path, boundaryLengths, classify })` for an
@@ -39,7 +43,7 @@ is intended for trusted test fixtures only, and is not a sandbox.
    Route fake producer events and logger methods through the supplied `emit`
    and `log` callbacks. The recorder snapshots arguments and results immediately.
    It keeps own-key order, property flags, present undefined, holes, special
-   numbers, branded byte views, dates and collections. For opaque values such as
+   numbers, repeated object references, branded byte views, dates and collections. For opaque values such as
    a Fetch `Response` or a custom class, return or emit a plain observation of
    the public data the caller uses. For an HTTP response that may include status,
    headers, and body bytes. Observe synchronous status or event timing separately
@@ -69,14 +73,17 @@ is intended for trusted test fixtures only, and is not a sandbox.
    Each plant specifies a file, a unique source fragment, its replacement,
    and its witness case. Set `failureFile` to the test file relative to the
    copy root and `failure` to its Vitest full name, including parent suites
-   separated by ` > ` when applicable. The runner logs `unplanted_exit`,
+   separated by ` > ` when applicable. Both controls and the planted run
+   must identify the same Vitest project. Give `log` a destination outside
+   the copied files and directories. Each process has a 60-second deadline.
+   Set `timeoutMs` to change it. The runner logs `unplanted_exit`,
    `planted_exit`, `killed_by`, and `restored_exit` in `plants.log`.
    Both controls must report the specified case executing and passing exactly
    once. Exit 0 with the case executing and passing gives a survival. Exit 1
    gives a kill when the case is the sole failure and its callback produced
    all recorded errors in one attempt, each a Vitest assertion. Setup or
    teardown failures, custom runners that provide no body evidence, missing,
-   skipped or ambiguous cases, signals, and suite, collection, or unhandled
+   skipped or ambiguous cases, deadlines, signals, and suite, collection, or unhandled
    failures are inconclusive. Copy cleanup runs when each test process ends.
 
 ## Worked example from R3
@@ -108,8 +115,8 @@ expect(kit.compare([{ vector, base: before, head: after }]).productionReachable)
 
 Here `fixtureBase` is the commit created by the test, `entry` is its source path,
 and `parser` is the checked export adapter.
-Dropping the valid ID after `null` changes the recorded value for the
-production-reachable row. The original storage fixture remains in the R3 suite.
+The comparison also tests a substituted output with the valid ID after
+`null` removed. It reports one production-reachable value difference. The original storage fixture remains in the R3 suite.
 
 Run `bun run --cwd packages/differential-kit test` for the worked example,
 the I4a ordered output control, Promise and error plants, and the plant runner

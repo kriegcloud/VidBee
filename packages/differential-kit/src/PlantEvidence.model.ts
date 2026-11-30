@@ -19,6 +19,7 @@ export const PlantEvidence = S.fromJsonString(
         state: LiteralKit(["passed", "failed", "skipped", "pending"]),
         bodyRan: S.Boolean,
         assertion: S.Boolean,
+        project: S.String,
       })
     ),
   }).pipe(
