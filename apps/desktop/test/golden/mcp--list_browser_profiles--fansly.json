@@ -1,0 +1,44 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "items": [
+                {
+                  "username": "synthetic_creator",
+                  "profileUrl": "https://fansly.com/synthetic_creator",
+                  "state": "partial",
+                  "updatedAt": 1735689600000,
+                  "pages": 3,
+                  "total": 3
+                }
+              ],
+              "total": 1,
+              "nextOffset": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "items": [
+          {
+            "username": "synthetic_creator",
+            "profileUrl": "https://fansly.com/synthetic_creator",
+            "state": "partial",
+            "updatedAt": 1735689600000,
+            "pages": 3,
+            "total": 3
+          }
+        ],
+        "total": 1,
+        "nextOffset": null
+      }
+    }
+  }
+}

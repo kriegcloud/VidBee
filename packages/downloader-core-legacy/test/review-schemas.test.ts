@@ -101,4 +101,5 @@ it("every strict schema exported in main matches pinned-Node zod decoded values"
   expect(R.isSuccess(decoded),fixture.name+JSON.stringify(fixture.input)).toBe(fixture.accepted);
   if(R.isSuccess(decoded))expect(decoded.success).toEqual(fixture.decoded);
  }
-});
+// 15,708 oracle fixtures decode in about 1 s alone but exceed Vitest's 5 s default on a loaded two-core runner.
+},60_000);

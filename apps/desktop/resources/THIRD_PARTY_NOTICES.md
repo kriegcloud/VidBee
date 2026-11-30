@@ -6,8 +6,8 @@ VidBee builds and bundles a customized yt-dlp executable from the source
 snapshot tracked in `vendor/yt-dlp`.
 
 - Project: <https://github.com/yt-dlp/yt-dlp>
-- Upstream ref: `2026.10.21`
-- Upstream commit: `6ccd977303412151ee23352c6257dd658ffc1987`
+- Upstream ref: `2026.11.23`
+- Upstream commit: `6f73a8d1664a58cdef8c25f01ffb5ab9cf730408`
 - License: The Unlicense (`vendor/yt-dlp/LICENSE`)
 - Bundled dependency licenses:
   `vendor/yt-dlp/THIRD_PARTY_LICENSES.txt`

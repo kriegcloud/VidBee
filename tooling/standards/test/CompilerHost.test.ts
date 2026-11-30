@@ -13,35 +13,42 @@ import * as Str from "effect/String";
 import { SourcePosition, SourceRange } from "../src/Standards.model.js";
 import { CoverageProbeReport, ProbeReport } from "./Probe.model.js";
 
+// The probe spawns Node and type-checks fixture projects with the TypeScript compiler, which can
+// take longer than Vitest's 5 s default on a two-core runner.
+const COMPILER_PROBE_TIMEOUT_MS = 60_000;
+
 it.layer(NodeServices.layer)("Node compiler runtime", (it) => {
-  it.effect("checks real wrapped semantics, closure, failure cleanup and reacquisition", () =>
-    Effect.gen(function* () {
-      const path = yield* Path.Path;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const fs = yield* FileSystem.FileSystem;
-      const home = yield* Config.String("HOME");
-      const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
-      const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
-      const text = yield* spawner.string(
-        ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CompilerProbe.entry.ts")]),
-        { includeStderr: true }
-      );
-      expect(text).toContain("files");
-      const report = yield* S.decodeEffect(S.fromJsonString(ProbeReport))(text);
-      expect(report).toEqual({
-        files: true,
-        shadow: true,
-        exportsResolved: true,
-        wrapped: true,
-        intersection: true,
-        union: true,
-        diagnosticCount: 0,
-        closed: true,
-        failed: true,
-        reacquired: true,
-        interrupted: true,
-      });
-    })
+  it.effect(
+    "checks real wrapped semantics, closure, failure cleanup and reacquisition",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const fs = yield* FileSystem.FileSystem;
+        const home = yield* Config.String("HOME");
+        const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
+        const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
+        const text = yield* spawner.string(
+          ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CompilerProbe.entry.ts")]),
+          { includeStderr: true }
+        );
+        expect(text).toContain("files");
+        const report = yield* S.decodeEffect(S.fromJsonString(ProbeReport))(text);
+        expect(report).toEqual({
+          files: true,
+          shadow: true,
+          exportsResolved: true,
+          wrapped: true,
+          intersection: true,
+          union: true,
+          diagnosticCount: 0,
+          closed: true,
+          failed: true,
+          reacquired: true,
+          interrupted: true,
+        });
+      }),
+    { timeout: COMPILER_PROBE_TIMEOUT_MS }
   );
 });
 describe("source coordinates", () => {
@@ -74,29 +81,32 @@ it.layer(NodeServices.layer)("identity source freeze", (it) => {
 });
 
 it.layer(NodeServices.layer)("compiler coverage", (it) => {
-  it.effect("executes supplemental JavaScript and declaration projects without directory-name exclusions", () =>
-    Effect.gen(function* () {
-      const path = yield* Path.Path;
-      const fs = yield* FileSystem.FileSystem;
-      const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
-      const home = yield* Config.String("HOME");
-      const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
-      const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
-      const text = yield* spawner.string(
-        ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CoverageProbe.entry.ts")]),
-        { includeStderr: true }
-      );
-      expect(text).toContain("complete");
-      const report = yield* S.decodeEffect(S.fromJsonString(CoverageProbeReport))(text);
-      expect(report).toEqual({
-        complete: true,
-        javascript: true,
-        declaration: true,
-        passed: true,
-        supplemental: true,
-        cleaned: true,
-        unchanged: true,
-      });
-    })
+  it.effect(
+    "executes supplemental JavaScript and declaration projects without directory-name exclusions",
+    () =>
+      Effect.gen(function* () {
+        const path = yield* Path.Path;
+        const fs = yield* FileSystem.FileSystem;
+        const spawner = yield* ChildProcessSpawner.ChildProcessSpawner;
+        const home = yield* Config.String("HOME");
+        const version = yield* fs.readFileString(path.resolve(import.meta.dirname, "../../../.node-version"));
+        const node = path.join(home, ".local/share/mise/installs/node", Str.trim(version), "bin/node");
+        const text = yield* spawner.string(
+          ChildProcess.make(node, ["--import", "tsx", path.resolve(import.meta.dirname, "CoverageProbe.entry.ts")]),
+          { includeStderr: true }
+        );
+        expect(text).toContain("complete");
+        const report = yield* S.decodeEffect(S.fromJsonString(CoverageProbeReport))(text);
+        expect(report).toEqual({
+          complete: true,
+          javascript: true,
+          declaration: true,
+          passed: true,
+          supplemental: true,
+          cleaned: true,
+          unchanged: true,
+        });
+      }),
+    { timeout: COMPILER_PROBE_TIMEOUT_MS }
   );
 });

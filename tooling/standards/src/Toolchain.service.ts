@@ -81,8 +81,8 @@ export const ToolchainLive = Layer.effect(
         for (const [name, version] of [
           ["effect", "4.1.4"],
           ["typescript", "7.0.2"],
-          ["@effect/tsgo", "0.70.0"],
-          ["tsrs", "0.25.0-ts7.1.0-beta"],
+          ["@effect/tsgo", "0.74.1"],
+          ["tsrs", "7.1.0-beta.tsrs5"],
           ["vitest", "5.1.0"],
           ["@effect/doctest", "4.1.4"],
         ]) {

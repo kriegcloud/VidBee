@@ -29,6 +29,8 @@ export const binaryHost = (overrides: Partial<typeof BinaryRuntime.Service> = {}
     cookieArgs: () => null,
     galleryArgs: () => Effect.succeed([]),
     moduleSources: (directory) => JSON.stringify([directory, null]),
+    sourceMetadataPostprocessors: (hook) =>
+      JSON.stringify([{ name: 'python', event: 'after', function: hook }]),
     info: (message, ...args) => scopedLoggers.engine.info(message, ...args),
     warn: (message, ...args) => scopedLoggers.engine.warn(message, ...args),
     turn: Effect.callback<void>((resume) => {

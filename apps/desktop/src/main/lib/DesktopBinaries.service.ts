@@ -32,6 +32,7 @@ export class BinaryRuntime extends Context.Service<
     readonly cookieArgs: (url: string) => ReadonlyArray<string> | null;
     readonly galleryArgs: (settings?: DownloadRuntimeSettings) => Effect.Effect<ReadonlyArray<string>>;
     readonly moduleSources: (directory: string) => string;
+    readonly sourceMetadataPostprocessors: (hook: string) => string;
     readonly info: (message: string, ...args: ReadonlyArray<unknown>) => void;
     readonly warn: (message: string, ...args: ReadonlyArray<unknown>) => void;
     readonly turn: Effect.Effect<void>;

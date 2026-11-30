@@ -51,7 +51,7 @@ Import a reviewed upstream tag as a plain source snapshot (without a nested
 ordinary repository commits so they remain visible and reviewable when the
 next snapshot is imported.
 
-The practical recipe (used for 2026.08.19 -> 2026.10.21):
+The practical recipe (used for 2026.08.19 -> 2026.10.21 and 2026.10.21 -> 2026.11.23):
 
 1. Clone upstream (`git clone --filter=blob:none --no-checkout`) and extract the
    current `VENDOR.json` ref and the target tag with `git archive` into two

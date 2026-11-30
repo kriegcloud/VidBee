@@ -4238,6 +4238,18 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/mcp/social-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-social.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/bundled-resources-path.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
