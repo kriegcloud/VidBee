@@ -42,7 +42,35 @@ const externalMatches = (pattern: string, id: string): boolean => {
 
 const isRelative = (id: string) => id === "." || id === ".." || Str.startsWith("./")(id) || Str.startsWith("../")(id);
 
-const isSharedBuiltin = (id: string) => isBuiltin(id) && id !== "module" && id !== "node:module";
+const resolverBuiltins = [
+  "process",
+  "vm",
+  "repl",
+  "worker_threads",
+  "child_process",
+  "cluster",
+  "inspector",
+  "inspector/promises",
+];
+
+const isSharedBuiltin = (id: string) =>
+  isBuiltin(id) && id !== "module" && id !== "node:module" && !resolverBuiltins.includes(Str.replace(/^node:/, "")(id));
+
+const requireReference = "__vidbeeHistoricalRequire";
+const moduleReference = "__vidbeeHistoricalModule";
+const ambientReference = "__vidbeeHistoricalAmbient";
+const resolverReferences = {
+  require: requireReference,
+  module: moduleReference,
+  process: ambientReference,
+  global: ambientReference,
+  globalThis: ambientReference,
+  Bun: ambientReference,
+  Worker: ambientReference,
+  arguments: ambientReference,
+  eval: ambientReference,
+  Function: ambientReference,
+};
 
 const isIdentifier = (value: unknown, name: string) =>
   Predicate.isObject(value) && value.type === "Identifier" && value.name === name;
@@ -53,8 +81,18 @@ const hasUnverifiedResolution = (node: unknown, externalIds: ReadonlyArray<strin
   const visit = (child: unknown) => hasUnverifiedResolution(child, externalIds);
   if (A.isArray(node)) return A.some(node, visit);
   if (!Predicate.isObject(node)) return false;
-  if (node.type === "ImportExpression" || isIdentifier(node, "require") || isIdentifier(node, "module")) return true;
-  if (node.type === "CallExpression" && isIdentifier(node.callee, "require")) {
+  if (node.type === "Property" && node.computed === false) return visit(node.value);
+  if (
+    node.type === "ImportExpression" ||
+    node.type === "ThisExpression" ||
+    node.type === "WithStatement" ||
+    isIdentifier(node, ambientReference) ||
+    isIdentifier(node, requireReference) ||
+    isIdentifier(node, moduleReference)
+  ) {
+    return true;
+  }
+  if (node.type === "CallExpression" && isIdentifier(node.callee, requireReference)) {
     if (node.optional !== false || !A.isArray(node.arguments) || node.arguments.length !== 1) return true;
     const argument = node.arguments[0];
     return (
@@ -65,10 +103,10 @@ const hasUnverifiedResolution = (node: unknown, externalIds: ReadonlyArray<strin
     );
   }
   if (node.type === "UnaryExpression" && node.operator === "typeof") {
-    if (isIdentifier(node.argument, "require") || isIdentifier(node.argument, "module")) return false;
+    if (isIdentifier(node.argument, requireReference) || isIdentifier(node.argument, moduleReference)) return false;
   }
   if (node.type === "MemberExpression") {
-    if (isIdentifier(node.object, "module")) {
+    if (isIdentifier(node.object, moduleReference)) {
       return node.computed === false
         ? !isIdentifier(node.property, "exports")
         : !Predicate.isObject(node.property) || node.property.type !== "Literal" || node.property.value !== "exports";
@@ -147,14 +185,21 @@ export const loadBundle = Effect.fnUntraced(function* ({ path, root, tree, entry
     return yield* DifferentialError.make({ operation: "load", detail: `No bundle emitted for ${entry}` });
   }
   if (historical) {
+    const inspectionError = (cause: unknown) =>
+      DifferentialError.make({ operation: "load", detail: `Could not inspect historical bundle: ${entry}`, cause });
+    // Esbuild marks free references without rewriting local bindings or inert property names.
+    // Only inspect this marked copy. Evaluate the original emitted code.
+    const marked = yield* Effect.tryPromise({
+      try: () => Esbuild.transform(output.value.text, { loader: "js", define: resolverReferences }),
+      catch: inspectionError,
+    });
     const unverified = yield* Effect.try({
       try: () =>
         hasUnverifiedResolution(
-          parse(output.value.text, { ecmaVersion: "latest", sourceType: "script", allowReturnOutsideFunction: true }),
+          parse(marked.code, { ecmaVersion: "latest", sourceType: "script", allowReturnOutsideFunction: true }),
           externalIds
         ),
-      catch: (cause) =>
-        DifferentialError.make({ operation: "load", detail: `Could not inspect historical bundle: ${entry}`, cause }),
+      catch: inspectionError,
     });
     if (unverified) {
       return yield* DifferentialError.make({

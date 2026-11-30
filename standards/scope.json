@@ -12952,6 +12952,13 @@
       "executable": true
     },
     {
+      "file": "packages/differential-kit/src/PlantRunner.entry.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
       "file": "packages/differential-kit/src/Plants.ts",
       "package": "@vidbee/differential-kit",
       "classification": "active",

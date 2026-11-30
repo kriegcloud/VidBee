@@ -40,6 +40,39 @@ module.exports = () => {
   try { return require.resolve(id); }
   catch { return "fallback"; }
 };`;
+const resolverEntry = "process-resolver.cjs";
+const resolverGraph = `const create = process.getBuiltinModule("module").createRequire(__filename);
+try { module.exports = create("review-feature"); } catch { module.exports = "fallback"; }`;
+const inertEntry = "inert-keys.cjs";
+const inertGraph = `const baseName = require("node:path").basename;
+const settings = { module: "esm", require: false };
+function summarize({ module, require }, process) {
+  return { module, require, process, member: settings.require, builtin: baseName("fixture/value") };
+}
+module.exports = summarize(settings, "local");`;
+const externalEntry = "explicit-external.cjs";
+const externalGraph =
+  'try { module.exports = require("./external-value.cjs"); } catch { module.exports = "fallback"; }';
+const optionalCallEntry = "optional-call.cjs";
+const optionalCallGraph = 'module.exports = () => require?.("node:path"); require("node:path");';
+const builtinEntry = "resolver-builtin.mjs";
+const runtimeEntries = [
+  ["ambient-global.cjs", 'module.exports = () => global["process"];'],
+  ["ambient-global-this.cjs", 'module.exports = () => globalThis["process"];'],
+  ["ambient-process-import.mjs", 'import process from "node:process"; export default () => process;'],
+  ["ambient-require-cache.cjs", 'module.exports = () => require["cache"];'],
+  ["ambient-module-method.cjs", 'module.exports = () => module["require"];'],
+  ["ambient-dynamic-import.cjs", 'module.exports = () => import(["node:", "module"].join(""));'],
+  ["ambient-bun.cjs", "module.exports = () => Bun;"],
+  ["ambient-receiver.cjs", 'module.exports = function () { return this["process"]; };'],
+  ["ambient-cjs-arguments.cjs", "module.exports = () => arguments[0].resolve;"],
+  ["ambient-eval.cjs", 'module.exports = () => eval("process");'],
+  ["ambient-inspector.mjs", 'import inspector from "node:inspector/promises"; export default inspector;'],
+  [
+    "ambient-before-evaluation.cjs",
+    'module.exports = () => process.getBuiltinModule("module"); throw new Error("unexpected evaluation");',
+  ],
+] as const;
 const httpEntry = "apps/desktop/src/main/lib/agent-cloud-budget.ts";
 const httpBudget = "apps/desktop/src/main/lib/agent-budget.ts";
 const httpEncoder = "apps/desktop/src/compatibility/shared/agent-errors.ts";
@@ -69,6 +102,14 @@ const makeHistory = Effect.fnUntraced(function* () {
     [optionalEntry, optionalGraph],
     [computedEntry, computedGraph],
     [lazyEntry, lazyGraph],
+    [resolverEntry, resolverGraph],
+    [inertEntry, inertGraph],
+    [externalEntry, externalGraph],
+    [optionalCallEntry, optionalCallGraph],
+    ["external-value.cjs", 'module.exports = "tracked local";'],
+    [builtinEntry, 'import * as resolver from "node:module"; export default () => resolver;'],
+    ["resolver-builtin.cjs", 'module.exports = () => require("module");'],
+    ...runtimeEntries,
     [workspaceManifest, '{"name":"@fixture/feature","main":"index.js"}'],
     [workspaceIndex, 'module.exports = "historical workspace";'],
     [httpEntry, httpSource],
@@ -316,6 +357,129 @@ it.layer(testLayer)((it) => {
           cause: { detail: expect.stringContaining("runtime dependency resolution is unverified") },
         },
       });
+    })
+  );
+
+  it.effect(
+    "refuses the process resolver when native base and candidate installations disagree",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const historical = yield* fs.makeTempDirectoryScoped({ directory: history.scratch, prefix: "native-resolver-" });
+      yield* fs.writeFileString(path.join(historical, resolverEntry), resolverGraph);
+      yield* history.write("node_modules/review-feature/index.js", 'module.exports = "candidate installation";');
+      const command = ["node", "-p", `require("./${resolverEntry}")`];
+      const nativeBase = yield* processOutput(historical, command);
+      const nativeHead = yield* processOutput(history.root, command);
+      expect([nativeBase.exit, Str.trim(nativeBase.stdout.toString())]).toEqual([0, "fallback"]);
+      expect([nativeHead.exit, Str.trim(nativeHead.stdout.toString())]).toEqual([0, "candidate installation"]);
+      const git = yield* withGit(history, [resolverEntry]);
+      const failure = yield* Effect.result(git.loadPair({ revision: history.base, entry: resolverEntry }));
+      expect(failure).toMatchObject({
+        _tag: "Failure",
+        failure: {
+          _tag: "DifferentialError",
+          operation: "load",
+          cause: { detail: expect.stringContaining("runtime dependency resolution is unverified") },
+        },
+      });
+    })
+  );
+
+  it.effect(
+    "round-trips inert resolver keys, member names, and local bindings",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(history, [inertEntry]);
+      const native = yield* processOutput(history.root, ["node", "-p", `JSON.stringify(require("./${inertEntry}"))`]);
+      expect([native.exit, Str.trim(native.stdout.toString())]).toEqual([
+        0,
+        '{"module":"esm","require":false,"process":"local","member":false,"builtin":"value"}',
+      ]);
+      const pair = yield* git.loadPair({ revision: history.base, entry: inertEntry });
+      const value = { module: "esm", require: false, process: "local", member: false, builtin: "value" };
+      expect(pair.base).toEqual(value);
+      expect(pair.head).toEqual(value);
+    })
+  );
+
+  it.effect(
+    "refuses explicitly externalized historical relative imports",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(history, [externalEntry, "external-value.cjs"], {
+        external: ["./external-value.cjs"],
+      });
+      const failure = yield* Effect.result(git.loadPair({ revision: history.base, entry: externalEntry }));
+      expect(failure).toMatchObject({
+        _tag: "Failure",
+        failure: {
+          _tag: "DifferentialError",
+          cause: { detail: "Historical installed dependency is unverified: ./external-value.cjs" },
+        },
+      });
+    })
+  );
+
+  it.effect(
+    "refuses both module resolver builtin specifiers before evaluating the bundle",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(history, [builtinEntry, "resolver-builtin.cjs"]);
+      for (const [entry, specifier] of [
+        [builtinEntry, "node:module"],
+        ["resolver-builtin.cjs", "module"],
+      ] as const) {
+        const failure = yield* Effect.result(git.loadPair({ revision: history.base, entry }));
+        expect(failure).toMatchObject({
+          _tag: "Failure",
+          failure: {
+            _tag: "DifferentialError",
+            cause: { detail: `Historical installed dependency is unverified: ${specifier}` },
+          },
+        });
+      }
+    })
+  );
+
+  it.effect(
+    "refuses an optional historical require call even for a verified static builtin",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(history, [optionalCallEntry]);
+      const failure = yield* Effect.result(git.loadPair({ revision: history.base, entry: optionalCallEntry }));
+      expect(failure).toMatchObject({
+        _tag: "Failure",
+        failure: {
+          _tag: "DifferentialError",
+          cause: { detail: expect.stringContaining("runtime dependency resolution is unverified") },
+        },
+      });
+    })
+  );
+
+  it.effect(
+    "refuses ambient, module, and computed resolver references in lazy bodies",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(
+        history,
+        A.map(runtimeEntries, ([entry]) => entry)
+      );
+      for (const [entry] of runtimeEntries) {
+        const failure = yield* Effect.result(git.loadPair({ revision: history.base, entry }));
+        expect(failure).toMatchObject({
+          _tag: "Failure",
+          failure: {
+            _tag: "DifferentialError",
+            operation: "load",
+            cause: {
+              detail: expect.stringMatching(/(?:installed dependency|runtime dependency resolution) is unverified/),
+            },
+          },
+        });
+      }
     })
   );
 

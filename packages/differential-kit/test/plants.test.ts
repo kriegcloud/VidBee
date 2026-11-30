@@ -20,10 +20,10 @@ const cases = [];
 function test(name, run) {
   try {
     run();
-    cases.push({ file: "suite.cjs", name, state: "passed", assertion: false });
+    cases.push({ file: "suite.cjs", name, state: "passed", bodyRan: true, assertion: false });
   } catch (error) {
     const assertion = error.code === "ERR_ASSERTION";
-    cases.push({ file: "suite.cjs", name, state: "failed", assertion });
+    cases.push({ file: "suite.cjs", name, state: "failed", bodyRan: true, assertion });
     console.error(error);
   }
 }
@@ -136,7 +136,7 @@ it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
         expect(receipt).toContain(`unplanted_exit: 0\nplanted_exit: ${expectedExit}\nkilled_by:`);
         expect(receipt).toContain(`restored_exit: 0\nresult: ${expectedStatus}`);
         if (plant.id === "signal-exit") {
-          expect(receipt).toContain('"name":"diffkit-plant-guard","state":"failed","assertion":true');
+          expect(receipt).toContain('"name":"diffkit-plant-guard","state":"failed","bodyRan":true,"assertion":true');
         }
       })
     );
@@ -243,7 +243,9 @@ it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
       const report = yield* S.decodeEffect(PlantEvidence)(Str.slice(plantEvidencePrefix.length)(line));
       expect(report).toMatchObject({
         cleanRun: true,
-        cases: expect.arrayContaining([{ file: markerFile, name: markerName, state: "failed", assertion: false }]),
+        cases: expect.arrayContaining([
+          { file: markerFile, name: markerName, state: "failed", bodyRan: true, assertion: false },
+        ]),
       });
     })
   );
@@ -287,6 +289,119 @@ it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
         expect(rows).toEqual([{ id, status, exit }]);
         const controlExit = id === "no-collected-target" ? 1 : 0;
         expect(receipt).toContain(`restored_exit: ${controlExit}\nresult: ${status}`);
+      })
+    );
+  }
+});
+
+const lifecycleCases = [
+  {
+    id: "hook-failure",
+    source: `beforeEach(() => { expect(actual).toBe(1); });
+it("${markerName}", () => { console.log("TARGET_BODY_RAN"); expect(1).toBe(1); });`,
+    failure: markerName,
+  },
+  {
+    id: "teardown-failure",
+    source: `afterEach(() => { expect(actual).toBe(1); });
+it("${markerName}", () => { console.log("TARGET_BODY_RAN"); expect(1).toBe(1); });`,
+    failure: markerName,
+  },
+  {
+    id: "nested-suite-failure",
+    source: `describe("outer", () => {
+  describe("inner", () => {
+    afterAll(() => { expect(actual).toBe(1); });
+    it("${markerName}", () => { expect(actual).toBe(1); });
+  });
+});`,
+    failure: `outer > inner > ${markerName}`,
+  },
+  {
+    id: "other-case-failure",
+    source: `it("${markerName}", () => { expect(actual).toBe(1); });
+it("other witness", () => { expect(actual).toBe(1); });`,
+    failure: markerName,
+  },
+  {
+    id: "missing-restored-witness",
+    source: `const count = Number(readFileSync(counter, "utf8")) + 1;
+writeFileSync(counter, String(count));
+it.skipIf(count === 3)("${markerName}", () => { expect(actual).toBe(1); });
+it("keeps the restored control passing", () => {});`,
+    failure: markerName,
+  },
+  {
+    id: "body-assertion-with-hooks",
+    source: `beforeEach(() => { expect(1).toBe(1); });
+afterEach(() => { expect(1).toBe(1); });
+it("${markerName}", async () => { await Promise.resolve(); expect(actual).toBe(1); });`,
+    failure: markerName,
+  },
+  {
+    id: "cleanup-failure",
+    source: `beforeEach(() => () => { expect(actual).toBe(1); });
+it("${markerName}", () => { expect(1).toBe(1); });`,
+    failure: markerName,
+  },
+  {
+    id: "body-and-teardown-failure",
+    source: `afterEach(() => { expect(actual).toBe(1); });
+it("${markerName}", () => { expect(actual).toBe(1); });`,
+    failure: markerName,
+  },
+] as const;
+
+it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
+  for (const { id, source, failure } of lifecycleCases) {
+    it.effect(
+      `classifies real Vitest lifecycle evidence for ${id}`,
+      Effect.fnUntraced(function* () {
+        const kit = yield* DifferentialKit;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const project = yield* path.fromFileUrl(new URL("../../../.cache/differential-kit-tests/", import.meta.url));
+        yield* fs.makeDirectory(project, { recursive: true });
+        const directory = yield* fs.makeTempDirectoryScoped({ directory: project, prefix: "reporter-lifecycle-" });
+        const root = path.join(directory, "root");
+        const counter = path.join(directory, "invocations.txt");
+        const counterLiteral = yield* S.encodeEffect(S.String.pipe(S.fromJsonString))(counter);
+        const log = path.join(directory, "plants.log");
+        const valueFile = "value.ts";
+        yield* fs.makeDirectory(root);
+        yield* fs.writeFileString(counter, "0");
+        yield* fs.writeFileString(path.join(root, valueFile), "export const actual = 1;");
+        yield* fs.writeFileString(
+          path.join(root, markerFile),
+          `import { readFileSync, writeFileSync } from "node:fs";
+import { afterAll, afterEach, beforeEach, describe, expect, it } from "vitest";
+import { actual } from "./value";
+const counter = ${counterLiteral};
+${source}`
+        );
+        const cli = yield* path.fromFileUrl(vitestCli);
+        const rows = yield* kit.plants({
+          root,
+          scratch: path.join(directory, "scratch"),
+          paths: [markerFile, valueFile],
+          log,
+          command: [process.execPath, cli, "run", "--maxWorkers=1", markerFile],
+          plants: [
+            { id, file: valueFile, before: "actual = 1", after: "actual = 2", failure, failureFile: markerFile },
+          ],
+        });
+        const expected = id === "body-assertion-with-hooks" ? "killed" : "inconclusive";
+        expect(rows).toEqual([{ id, status: expected, exit: 1 }]);
+        const receipt = yield* fs.readFileString(log);
+        const planted = Str.split(receipt, `## ${id}\n`)[1] ?? "";
+        expect(planted).toContain(`restored_exit: 0\nresult: ${expected}`);
+        if (id === "hook-failure") {
+          const [baseline, restored] = Str.split(Str.split(receipt, `## ${id}\n`)[0] ?? "", "## Restored control");
+          expect(baseline).toContain("TARGET_BODY_RAN");
+          expect(restored).toContain("TARGET_BODY_RAN");
+          expect(planted).toContain('"state":"failed","bodyRan":false,"assertion":false');
+          expect(planted).not.toContain("TARGET_BODY_RAN");
+        }
       })
     );
   }

@@ -2,6 +2,8 @@
 
 Use `@vidbee/differential-kit` in port tests to run the Git base and working
 tree through the same scenario. The package is private and test-only.
+The historical loader evaluates code from this repository's own Git history,
+is intended for trusted test fixtures only, and is not a sandbox.
 
 1. Provide `gitModulesLayer({ root, scratch, paths })` and
    `differentialKitLayer` to an `it.layer` suite. Give the loader the worktree
@@ -21,8 +23,11 @@ tree through the same scenario. The package is private and test-only.
    use the shared host runtime when they do not expose a resolver. The loader
    checks emitted historical code before evaluation, including lazy function
    bodies. Use bundleable imports for dependencies. Runtime resolver access
-   (including computed requires, `require.resolve`, and residual dynamic
-   imports) and ESM entrypoints with top-level await require a separate harness.
+   (including computed or optional requires, `require.resolve`, and residual
+   dynamic imports) and ESM entrypoints with top-level await require a separate
+   harness. Historical fixtures that need host globals such as `process` or
+   `globalThis`, dynamic code evaluation, or `this` also need
+   a separate harness.
 2. Use `kit.matrix({ kind, valid, path, boundaryLengths, classify })` for an
    input or a single field in a plain record. Use an empty path for the whole
    argument. Supply limits and their neighbors from the actual caller or
@@ -56,7 +61,8 @@ tree through the same scenario. The package is private and test-only.
    records for identity checks since JSON cannot represent an object reference.
 5. Use `kit.plants({ root, scratch, paths, command, log, plants })` with a
    focused Vitest run command and arguments, without a shell. The runner adds
-   its reporters. Declare regular
+   its reporters and uses its Vitest worker runner to record callback execution.
+   Declare regular
    files or directories to copy. Commands run in a fresh disposable copy
    from these sources. Use scratch under the worktree when the suite needs
    to resolve dependencies through an ancestor's `node_modules`.
@@ -65,10 +71,12 @@ tree through the same scenario. The package is private and test-only.
    copy root and `failure` to its Vitest full name, including parent suites
    separated by ` > ` when applicable. The runner logs `unplanted_exit`,
    `planted_exit`, `killed_by`, and `restored_exit` in `plants.log`.
-   Both controls must report the specified case passing exactly once.
-   Exit 0 with the case passing gives a survival. Exit 1 with the case as
-   the sole failure, with only assertion errors, gives a kill. Missing,
-   skipped, or ambiguous cases, signals, and suite, collection, or unhandled
+   Both controls must report the specified case executing and passing exactly
+   once. Exit 0 with the case executing and passing gives a survival. Exit 1
+   gives a kill when the case is the sole failure and its callback produced
+   all recorded errors in one attempt, each a Vitest assertion. Setup or
+   teardown failures, custom runners that provide no body evidence, missing,
+   skipped or ambiguous cases, signals, and suite, collection, or unhandled
    failures are inconclusive. Copy cleanup runs when each test process ends.
 
 ## Worked example from R3

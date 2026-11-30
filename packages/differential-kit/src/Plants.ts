@@ -30,7 +30,8 @@ const failedCases = (evidence: Evidence) => A.filter(evidence.cases, (test) => t
 const targetCase = (evidence: Evidence | undefined, file: string, name: string) => {
   if (evidence?.cleanRun !== true) return undefined;
   const matches = A.filter(evidence.cases, (test) => test.file === file && test.name === name);
-  return matches.length === 1 ? matches[0] : undefined;
+  const target = matches.length === 1 ? matches[0] : undefined;
+  return target?.bodyRan === true ? target : undefined;
 };
 
 const decodeRequest = S.decodeEffect(PlantRequest);
