@@ -1,0 +1,112 @@
+{
+  "firstPage": {
+    "count": 500,
+    "last": "golden-pagination-500"
+  },
+  "nextPage": {
+    "status": 200,
+    "body": {
+      "result": {
+        "videos": [
+          {
+            "id": "golden-pagination-501",
+            "title": "Pagination fixture 501"
+          },
+          {
+            "id": "golden-pagination-502",
+            "title": "Pagination fixture 502"
+          },
+          {
+            "id": "golden-pagination-503",
+            "title": "Pagination fixture 503"
+          },
+          {
+            "id": "golden-pagination-504",
+            "title": "Pagination fixture 504"
+          },
+          {
+            "id": "golden-pagination-505",
+            "title": "Pagination fixture 505"
+          },
+          {
+            "id": "golden-pagination-506",
+            "title": "Pagination fixture 506"
+          },
+          {
+            "id": "golden-pagination-507",
+            "title": "Pagination fixture 507"
+          },
+          {
+            "id": "golden-pagination-508",
+            "title": "Pagination fixture 508"
+          },
+          {
+            "id": "golden-pagination-509",
+            "title": "Pagination fixture 509"
+          },
+          {
+            "id": "golden-pagination-510",
+            "title": "Pagination fixture 510"
+          },
+          {
+            "id": "golden-completed",
+            "title": "Golden completed field notes"
+          },
+          {
+            "id": "golden-paused",
+            "title": "Golden paused field notes"
+          },
+          {
+            "id": "golden-failed",
+            "title": "Golden failed field notes"
+          },
+          {
+            "id": "golden-cancelled",
+            "title": "Golden cancelled field notes"
+          },
+          {
+            "id": "golden-queued",
+            "title": "Golden queued field notes"
+          },
+          {
+            "id": "golden-running",
+            "title": "Golden running field notes"
+          },
+          {
+            "id": "golden-processing",
+            "title": "Golden processing field notes"
+          },
+          {
+            "id": "golden-retry",
+            "title": "Golden retry-scheduled field notes"
+          },
+          {
+            "id": "<id:1>",
+            "title": "raw-create"
+          },
+          {
+            "id": "<id:2>",
+            "title": "recover-raw-mcp.mp4"
+          },
+          {
+            "id": "<id:3>",
+            "title": "slow-raw-batch"
+          },
+          {
+            "id": "<id:4>",
+            "title": "slow-automation-cancel.mp4"
+          },
+          {
+            "id": "<id:5>",
+            "title": "recover-automation.mp4"
+          },
+          {
+            "id": "extension-9107d5ff1d309f2eef63d4f87a55c6a91f0b3be0f082a6afdd2e75aacd127124",
+            "title": "Inline captions fixture"
+          }
+        ],
+        "nextCursor": null
+      }
+    }
+  }
+}

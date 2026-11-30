@@ -1,0 +1,50 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "created": true,
+              "task": {
+                "id": "<id:1>",
+                "kind": "video",
+                "parentId": null,
+                "title": "raw-create",
+                "url": "http://127.0.0.1:<port>/raw-create.mp4",
+                "status": "running",
+                "progress": null,
+                "attempt": 1,
+                "maxAttempts": 5,
+                "nextRetryAt": null,
+                "error": null,
+                "filename": null
+              }
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "created": true,
+        "task": {
+          "id": "<id:1>",
+          "kind": "video",
+          "parentId": null,
+          "title": "raw-create",
+          "url": "http://127.0.0.1:<port>/raw-create.mp4",
+          "status": "running",
+          "progress": null,
+          "attempt": 1,
+          "maxAttempts": 5,
+          "nextRetryAt": null,
+          "error": null,
+          "filename": null
+        }
+      }
+    }
+  }
+}

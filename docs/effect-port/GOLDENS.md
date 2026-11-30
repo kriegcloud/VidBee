@@ -21,8 +21,8 @@ records and the separate browser-capture-unavailable host configuration. Build
 the current extension first with `bun run build:extension`. Set
 `VIDBEE_REQUIRE_REAL_BROWSER=1` to require actual unpacked-load/action-popup
 capability; a capability skip then fails the command. With supplied models and
-all local prerequisites, the complete suite compares all 506 committed documents:
-480 primary, four restart, 21 transcription and one unavailable-host document.
+all local prerequisites, the complete suite compares 587 committed documents:
+480 primary, four restart, 81 Downloads, 21 transcription and one unavailable-host document.
 The extended CLI SQLite case establishes its own CLI namespace; callers need no
 outer isolation wrapper. Paired old/new browser characterization and its reviewed
 unstable observations remain available through `--extension-browser-only`.
@@ -30,7 +30,8 @@ unstable observations remain available through `--extension-browser-only`.
 The default build is `apps/desktop/dist/linux-unpacked`. An existing unpacked
 baseline can be supplied read-only. Node must support `node:sqlite`; the host also
 needs Linux user and network namespaces, `unshare`, `nsenter`, Python, and the
-display facilities used by the offline launcher. Namespace setup failures are
+display facilities used by the offline launcher. The Downloads PDF cases also
+require Poppler's `pdfinfo` and `pdftotext`. Namespace setup failures are
 failures of the gate, not permission to launch the app online.
 
 Each invocation creates a fresh `suite-*` evidence directory. It first launches
@@ -56,6 +57,24 @@ bun run test:golden --subset transcript
 still execute in their defined order so mutations and later reads see the same
 state; this option filters comparisons rather than creating an independent
 scenario. A subset with no matching cases fails.
+
+Run the Downloads cases on their own with `--downloads-only`. They use a fresh
+profile and a disposable copy of the package for the offline media-engine
+update and repair cases. The artifact and poster fixtures retain the exact
+synthetic media bytes from the base recording so the file-serving checks do not
+depend on the package's FFmpeg encoder. Combine the selector with `--subset` to
+narrow the comparisons, for example:
+
+```sh
+bun run test:golden --build apps/desktop/dist/linux-unpacked --scratch .cache/goldens --downloads-only --subset mcp/download_batch
+```
+
+To record Downloads expectations, provide both `--update` and an explicit
+`--subset` to a `--downloads-only` run on the admitted phase-start package. The
+runner verifies the complete package manifest and the worker verifies the
+disposable copy. The worker checks the registered case IDs before writing any
+expectations. Use `--models` with the full suite, which also compares the
+Downloads expectations.
 
 Measured full-suite runtime and five-run stability evidence belong in
 [the phase 1b report](reports/1b.md). Local full runs on the pre-port baseline took about 23–35 seconds, including

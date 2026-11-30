@@ -1,0 +1,23 @@
+{
+  "status": 200,
+  "body": {
+    "ok": true
+  },
+  "get": {
+    "task": {
+      "id": "<id:1>",
+      "parentId": null,
+      "kind": "video",
+      "status": "cancelled",
+      "statusReason": "user",
+      "attempt": 1,
+      "output": null
+    },
+    "projection": {
+      "id": "<id:1>",
+      "status": "cancelled",
+      "internalStatus": "cancelled",
+      "statusReason": "user"
+    }
+  }
+}

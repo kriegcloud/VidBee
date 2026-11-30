@@ -1661,6 +1661,76 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/scripts/port/golden/downloads-automation-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-case-support.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-export-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-extension-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-fixture.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-harness.test.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-registration.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-renderer-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-sse.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/scripts/port/golden/extension-api-cases.mjs",
       "package": "vidbee",
       "classification": "plan-exclusion",
@@ -1708,6 +1778,20 @@
       "classification": "plan-exclusion",
       "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/fixtures/downloads-artifact-poster.png",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/fixtures/downloads-artifact.mp4",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
     },
     {
       "file": "apps/desktop/scripts/port/golden/loopback-cases.mjs",
@@ -9228,6 +9312,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/extension-api--metadata-loopback-error.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/extension-api--metadata-success.json",
       "package": "vidbee",
       "classification": "data",
@@ -9277,6 +9368,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--automation--add--loopback-reply.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--automation--add--none.json",
       "package": "vidbee",
       "classification": "data",
@@ -9305,6 +9403,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--automation--cancel--running.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--automation--cancel--unknown.json",
       "package": "vidbee",
       "classification": "data",
@@ -9320,6 +9425,13 @@
     },
     {
       "file": "apps/desktop/test/golden/http--automation--events--none.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--automation--events--task-lifecycle.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -9473,6 +9585,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--automation--pause--running.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--automation--pause--unknown.json",
       "package": "vidbee",
       "classification": "data",
@@ -9481,6 +9600,13 @@
     },
     {
       "file": "apps/desktop/test/golden/http--automation--removeFromHistory--bad.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--automation--removeFromHistory--completed.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -9522,6 +9648,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--automation--resume--paused.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--automation--resume--unknown.json",
       "package": "vidbee",
       "classification": "data",
@@ -9530,6 +9663,13 @@
     },
     {
       "file": "apps/desktop/test/golden/http--automation--retry--bad.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--automation--retry--failed.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -9662,6 +9802,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--events-task-update.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--events.json",
       "package": "vidbee",
       "classification": "data",
@@ -9676,6 +9823,27 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--export--reply-md.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--export--reply-pdf.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--export--reply-png-pages.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--feedback--invalid.json",
       "package": "vidbee",
       "classification": "data",
@@ -9683,7 +9851,21 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--images--fixture-upload.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--images--invalid.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--import-captions.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -9698,6 +9880,27 @@
     },
     {
       "file": "apps/desktop/test/golden/http--extension--chat--invalid-input.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--media--artifact-poster.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--media--artifact-unknown.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--media--artifact.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -9753,6 +9956,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--tasks--referenced-download.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--unknown-route.json",
       "package": "vidbee",
       "classification": "data",
@@ -9767,7 +9977,21 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--videos--next-page.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--wrong-method.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--connect--reconnect.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -9788,6 +10012,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--cookies--fulfilled.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--cookies--invalid-input.json",
       "package": "vidbee",
       "classification": "data",
@@ -9795,7 +10026,35 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--cookies--out-of-scope.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--cookies--unknown-request.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--overview--fixture-cancel.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--overview--fixture-start.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--overview--fixture-state.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -10201,6 +10460,27 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--transcript--fixture-cancel.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--transcript--fixture-start.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--transcript--fixture-state.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--transcript--invalid-input.json",
       "package": "vidbee",
       "classification": "data",
@@ -10216,6 +10496,20 @@
     },
     {
       "file": "apps/desktop/test/golden/http--extension--video-info--missing-url.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--wait--idle.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--wait--pending-cookie-request.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -10789,6 +11083,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--create_agent_thread--unknown-download.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--create_subscription--invalid-create.json",
       "package": "vidbee",
       "classification": "data",
@@ -10796,7 +11097,168 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--create_task--convert-clip.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--create_task--loopback-admission.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--create_task--unknown-parent.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--delete_transcript_segments--delete-inserted.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--download_batch--invalid-empty.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--download_batch--mixed-admission.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--download_media--invalid-options.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--download_media--loopback-admission.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_caption_share_image--fixture-pages.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_caption_share_image--fixture-poster.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_caption_share_image--unknown-transcript.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--reply-jpg.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--reply-mmd.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--reply-png.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--reply-svg.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--unknown-index.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--reply-md.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--reply-pdf.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--reply-png-pages.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--reply-png.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--unknown-reply.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_subtitled_video--burn-fixture.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_subtitled_video--missing-source.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_subtitled_video--soft-fixture.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -11377,6 +11839,20 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--formats-loopback-error.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--formats-loopback.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--inspect_media_engine--missing-playlist-url.json",
       "package": "vidbee",
       "classification": "data",
@@ -11391,7 +11867,28 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--playlist-loopback.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--playlist-offset.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--inspect_media_engine--probe.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--repair-offline.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -11406,6 +11903,13 @@
     },
     {
       "file": "apps/desktop/test/golden/mcp--inspect_media_engine--unknown-probe.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--update-offline.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -11860,6 +12364,27 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--manage_task--pause-running.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--manage_task--remove-completed.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--manage_task--rename-file.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--manage_task--rename.json",
       "package": "vidbee",
       "classification": "data",
@@ -11867,7 +12392,70 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--manage_task--resume-paused.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--manage_task--retry-failed.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--remove_subscription--remove.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--settings.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--status.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--task-detail.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--task-unknown.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--tasks.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--start_ai_prompt--fixture-offline-provider.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--start_ai_prompt--missing-transcript.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -11889,6 +12477,13 @@
     },
     {
       "file": "apps/desktop/test/golden/mcp--tools-list.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--update_settings--download-preferences.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -11924,6 +12519,62 @@
     },
     {
       "file": "apps/desktop/test/golden/mcp--update_transcript_segment--unknown-segment.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--downloads--metadata-audio-clip.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--downloads--selection-file-actions.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--downloads--terminal-remount.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--abort.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--agent.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--caption.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--mermaid.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--prompt.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",

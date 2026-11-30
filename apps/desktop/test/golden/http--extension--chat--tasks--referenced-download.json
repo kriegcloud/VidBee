@@ -1,0 +1,23 @@
+{
+  "tasks": {
+    "status": 200,
+    "body": {
+      "result": [
+        {
+          "id": "golden-completed",
+          "kind": "video",
+          "title": "Golden completed field notes",
+          "status": "completed",
+          "progress": 100,
+          "selectable": true
+        }
+      ]
+    }
+  },
+  "foreign": {
+    "status": 400,
+    "body": {
+      "error": "Task is not referenced by this conversation"
+    }
+  }
+}

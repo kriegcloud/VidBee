@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "body": {
+    "ok": true
+  },
+  "get": {
+    "status": 200,
+    "body": null
+  },
+  "retained": {
+    "name": "slow-automat.mp4.mp4",
+    "bytes": 35625,
+    "sameBytes": true
+  }
+}

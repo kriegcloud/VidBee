@@ -90,6 +90,7 @@
       "**/*.js",
       "**/*.jsx",
       "**/*.json",
+      "**/scripts/port/golden/downloads-*.mjs",
       "**/test/downloads-activation-i3a.spec.mjs",
       "**/test/history-activation-i3a.spec.mjs",
       "**/test/local-import-activation-i3a.spec.mjs",

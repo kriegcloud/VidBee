@@ -1,0 +1,68 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "format": "png",
+              "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>-<pages>",
+              "count": 2,
+              "files": [
+                {
+                  "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>-<pages>/Golden completed field notes captions-<id:1>-1.png",
+                  "bytes": 40075,
+                  "width": 1080,
+                  "height": 609
+                },
+                {
+                  "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>-<pages>/Golden completed field notes captions-<id:1>-2.png",
+                  "bytes": 34376,
+                  "width": 1080,
+                  "height": 622
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "format": "png",
+        "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>-<pages>",
+        "count": 2,
+        "files": [
+          {
+            "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>-<pages>/Golden completed field notes captions-<id:1>-1.png",
+            "bytes": 40075,
+            "width": 1080,
+            "height": 609
+          },
+          {
+            "path": "<run>/files/Exports/Golden completed field notes captions-<id:1>-<pages>/Golden completed field notes captions-<id:1>-2.png",
+            "bytes": 34376,
+            "width": 1080,
+            "height": 622
+          }
+        ]
+      }
+    }
+  },
+  "evidence": [
+    {
+      "bytes": 40075,
+      "sha256": "1cc814d71f583bbe872b21a8f977a8d68bac092d5d1192ab928532b83b025be0",
+      "width": 1080,
+      "height": 609
+    },
+    {
+      "bytes": 34376,
+      "sha256": "5625859a9b01cb65219253b5fc5b93605f869851559ea07a2a6e27a34e93a1d5",
+      "width": 1080,
+      "height": 622
+    }
+  ]
+}

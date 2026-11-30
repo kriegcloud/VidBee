@@ -3637,13 +3637,13 @@ for (const teardown of ['direct', 'main-quit']) {
           }
         }
         const frames = []
-        const stream = new EventEmitter()
-        Object.assign(stream, {
+        const streamRequest = {
           method: 'GET',
           url: '/automation/v1/events',
           headers: { host: '127.0.0.1:27100', authorization: bearer },
           socket: { remoteAddress: '127.0.0.1' }
-        })
+        }
+        const stream = Object.assign(new EventEmitter(), streamRequest)
         let streamEnded = false
         dispatch(stream, {
           writeHead: (code) => expect(code).toBe(200),
@@ -3654,11 +3654,23 @@ for (const teardown of ['direct', 'main-quit']) {
         })
         expect(subscriptions).toBe(1)
         expect(frames).toEqual(['event: connected\ndata: {"ok":true}\n\n'])
+        const disconnected = Object.assign(new EventEmitter(), streamRequest)
+        const disconnectedFrames = []
+        dispatch(disconnected, {
+          writeHead: (code) => expect(code).toBe(200),
+          write: (frame) => disconnectedFrames.push(frame),
+          end() {}
+        })
+        expect(disconnectedFrames).toEqual(['event: connected\ndata: {"ok":true}\n\n'])
+        disconnected.emit('close')
         await q.importCompleted({
           id: 'movie',
           input: { kind: 'video', url: 'https://example.com/movie', title: 'IPC media' },
           output: { filePath: '/fixture/movie.mp4' }
         })
+        // The live peer receives the new snapshot. The disconnected response has
+        // been removed from the actual local API's subscriber set.
+        expect(disconnectedFrames).toEqual(['event: connected\ndata: {"ok":true}\n\n'])
         const detail = await request('POST', '/automation/v1/get', { id: 'movie' }, bearer)
         expect(detail.status).toBe(200)
         expect(detail.body.task).toEqual(JSON.parse(JSON.stringify(q.get('movie'))))

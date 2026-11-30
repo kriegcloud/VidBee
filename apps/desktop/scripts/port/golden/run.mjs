@@ -8,6 +8,12 @@ import { buildBrowserCaptureFixture } from './browser-capture-fixture.mjs'
 import { buildFixture, buildLoopbackFixture } from './build-fixture.mjs'
 import { capture } from './capture.mjs'
 import { auditDns } from './dns-audit.mjs'
+import { buildDownloadsFixture } from './downloads-fixture.mjs'
+import {
+  selectDownloadsCases,
+  valuedOption,
+  verifyDownloadsRecordingBuild
+} from './downloads-registration.mjs'
 import { buildPhase8Fixture } from './phase8-fixture.mjs'
 import { phase8Prerequisites } from './phase8-prerequisites.mjs'
 import {
@@ -22,15 +28,38 @@ import { runTranscriptionSuite } from './transcription-run.mjs'
 const here = path.dirname(fileURLToPath(import.meta.url))
 const root = path.resolve(here, '../../../../..')
 const args = process.argv.slice(2)
-const option = (name) => {
-  const index = args.indexOf(name)
-  return index < 0 ? undefined : args[index + 1]
+const options = new Map(
+  ['--build', '--scratch', '--models', '--subset'].map((name) => [name, valuedOption(args, name)])
+)
+const option = (name) => options.get(name)
+const downloadsOnly = args.includes('--downloads-only')
+const otherScenario = args.find((arg) =>
+  [
+    '--models',
+    '--loopback-only',
+    '--browser-capture-only',
+    '--extension-browser-only',
+    '--phase8-only',
+    '--extension-api-only',
+    '--cli-additions-only',
+    '--subscriptions-only',
+    '--transcription-contract-only'
+  ].includes(arg)
+)
+if (downloadsOnly && otherScenario) {
+  throw new Error(`--downloads-only cannot be combined with ${otherScenario}`)
 }
 const build = path.resolve(
   option('--build') ??
     args.find((arg, i) => !arg.startsWith('--') && (i === 0 || !args[i - 1].startsWith('--'))) ??
     path.join(root, 'apps/desktop/dist/linux-unpacked')
 )
+if (downloadsOnly) {
+  selectDownloadsCases(option('--subset'), args.includes('--update'))
+  if (args.includes('--update')) {
+    await verifyDownloadsRecordingBuild(build)
+  }
+}
 const scratch = path.resolve(
   option('--scratch') ??
     process.env.VIDBEE_GOLDEN_SCRATCH ??
@@ -84,12 +113,12 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
     process.exit(1)
   })
 }
-const launch = async (runDir, seed, profile) => {
+const launch = async (runDir, seed, profile, packagePath = build) => {
   active = spawn(
     'bash',
     [
       launchScript,
-      build,
+      packagePath,
       runDir,
       '900',
       seed ?? '',
@@ -162,6 +191,61 @@ try {
   process.stdout.write(`Bootstrapping real schema (${work})\n`)
   await launch(bootstrap)
   await stop()
+  const runDownloads = async () => {
+    const seed = path.join(work, 'downloads-seed')
+    const runDir = path.join(work, 'downloads')
+    const disposableBuild = path.join(work, 'downloads-package')
+    try {
+      await command('cp', ['-a', '--reflink=auto', build, disposableBuild])
+      await cp(path.join(bootstrap, 'userdata'), seed, { recursive: true })
+      await rm(path.join(seed, 'logs'), { recursive: true, force: true })
+      await buildFixture(seed, { pathRoot: path.join(runDir, 'userdata') })
+      await buildLoopbackFixture(seed, build, command)
+      await buildDownloadsFixture(seed, path.join(runDir, 'userdata'), build, command)
+      const pid = await launch(runDir, seed, undefined, disposableBuild)
+      try {
+        const output = await command(
+          'nsenter',
+          [
+            '-t',
+            pid,
+            '-U',
+            '-n',
+            '--preserve-credentials',
+            process.execPath,
+            path.join(here, 'worker.mjs'),
+            runDir,
+            disposableBuild,
+            '--downloads-only',
+            ...(downloadsOnly && args.includes('--update') ? ['--update'] : []),
+            ...(downloadsOnly && option('--subset') ? ['--subset', option('--subset')] : [])
+          ],
+          { timeoutMs: 720_000 }
+        )
+        process.stdout.write(output)
+        if (active.exitCode !== null || active.signalCode !== null) {
+          throw new Error('Offline launcher exited unexpectedly before Downloads suite completion')
+        }
+      } catch (error) {
+        await stop()
+        try {
+          await auditDns(work, ['bootstrap', 'downloads'])
+        } catch (auditError) {
+          throw new AggregateError([error, auditError], 'Downloads suite and DNS audit failed')
+        }
+        throw error
+      }
+    } finally {
+      await stop()
+      await rm(disposableBuild, { force: true, recursive: true })
+    }
+  }
+  if (downloadsOnly) {
+    await runDownloads()
+    await auditDns(work, ['bootstrap', 'downloads'])
+    process.stdout.write(`Downloads goldens passed; evidence ${work}\n`)
+    process.exit(0)
+  }
   const seed = path.join(work, 'seed')
   await cp(path.join(bootstrap, 'userdata'), seed, { recursive: true })
   await rm(path.join(seed, 'logs'), { recursive: true, force: true })
@@ -246,9 +330,15 @@ try {
     throw new Error('Offline launcher exited unexpectedly before suite completion')
   }
   await stop()
+  const full = !(loopbackOnly || option('--subset') || args.includes('--subscriptions-only'))
+  if (full) {
+    await runDownloads()
+  }
   await auditDns(
     work,
-    phase8Only || extensionBrowserOnly ? ['bootstrap', 'run'] : ['bootstrap', 'run', 'restart']
+    phase8Only || extensionBrowserOnly
+      ? ['bootstrap', 'run']
+      : ['bootstrap', 'run', 'restart', ...(full ? ['downloads'] : [])]
   )
   const result = { elapsedSeconds: (Date.now() - start) / 1000, build, work, status: 'passed' }
   await writeFile(path.join(work, 'result.json'), JSON.stringify(result, null, 2))

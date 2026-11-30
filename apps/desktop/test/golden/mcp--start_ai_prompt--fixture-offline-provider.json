@@ -1,0 +1,41 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "downloadId": "golden-completed",
+              "promptId": "golden-summary",
+              "status": "running",
+              "error": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "downloadId": "golden-completed",
+        "promptId": "golden-summary",
+        "status": "running",
+        "error": null
+      }
+    }
+  },
+  "terminal": {
+    "providerType": "cloud",
+    "downloadId": "golden-completed",
+    "promptId": "golden-summary",
+    "status": "error",
+    "thinkingMs": 0,
+    "error": "424 \"Could not reach VidBee Cloud: fetch failed\\nconnect ECONNREFUSED 127.0.0.1:443\"",
+    "errorCode": "network",
+    "updatedAt": "<timestamp>",
+    "text": "",
+    "totalCharacters": 0,
+    "nextOffset": null
+  }
+}

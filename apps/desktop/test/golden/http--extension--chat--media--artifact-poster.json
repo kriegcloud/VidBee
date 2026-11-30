@@ -1,0 +1,11 @@
+{
+  "status": 200,
+  "body": {
+    "name": "artifact-poster",
+    "mime": "image/png",
+    "bytes": 103,
+    "sha256": "16527ee6591acb91419c0b164345837abd1fcc802fd6d389d6566e733337f0fc",
+    "width": 16,
+    "height": 16
+  }
+}

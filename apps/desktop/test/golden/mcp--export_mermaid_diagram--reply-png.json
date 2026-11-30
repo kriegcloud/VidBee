@@ -1,0 +1,48 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "threadId": "<id:1>",
+              "messageId": "<id:2>",
+              "diagramIndex": 1,
+              "diagramCount": 2,
+              "format": "png",
+              "path": "<run>/files/Exports/Golden completed field notes diagram 2-<id:3>.png",
+              "bytes": 53176,
+              "width": 1160,
+              "height": 560,
+              "theme": "light"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "threadId": "<id:1>",
+        "messageId": "<id:2>",
+        "diagramIndex": 1,
+        "diagramCount": 2,
+        "format": "png",
+        "path": "<run>/files/Exports/Golden completed field notes diagram 2-<id:3>.png",
+        "bytes": 53176,
+        "width": 1160,
+        "height": 560,
+        "theme": "light"
+      }
+    }
+  },
+  "evidence": [
+    {
+      "bytes": 53176,
+      "sha256": "f91bd9dfabc433430fab29805bf74d5ed3b664c84d8be39ce146f4424daf4d09",
+      "width": 1160,
+      "height": 560
+    }
+  ]
+}

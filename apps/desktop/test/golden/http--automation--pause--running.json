@@ -1,0 +1,23 @@
+{
+  "status": 200,
+  "body": {
+    "ok": true
+  },
+  "get": {
+    "task": {
+      "id": "<id:1>",
+      "parentId": null,
+      "kind": "video",
+      "status": "paused",
+      "statusReason": "fixture pause",
+      "attempt": 1,
+      "output": null
+    },
+    "projection": {
+      "id": "<id:1>",
+      "status": "pending",
+      "internalStatus": "paused",
+      "statusReason": "fixture pause"
+    }
+  }
+}

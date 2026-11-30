@@ -1,0 +1,36 @@
+{
+  "first": {
+    "status": 200,
+    "body": {
+      "session": "<token>",
+      "expiresInMs": 45000
+    }
+  },
+  "next": {
+    "status": 200,
+    "body": {
+      "session": "<token>",
+      "expiresInMs": 45000
+    }
+  },
+  "replaced": {
+    "status": 401,
+    "body": {
+      "error": "Extension session expired"
+    }
+  },
+  "sources": [
+    {
+      "id": "<id:1>",
+      "browser": "chrome",
+      "variant": "store",
+      "lastConnectedAt": "<timestamp>"
+    },
+    {
+      "id": "<id:2>",
+      "browser": "firefox",
+      "variant": "store",
+      "lastConnectedAt": "<timestamp>"
+    }
+  ]
+}
