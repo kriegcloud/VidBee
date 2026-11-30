@@ -13,6 +13,7 @@ import * as S from "effect/Schema";
 import * as Getter from "effect/SchemaGetter";
 import * as Issue from "effect/SchemaIssue";
 import * as Str from "effect/String";
+import { RendererTraceSelection } from "../../../shared/RendererTracePolicy.service.js";
 import { Counter, Registered } from "./DocumentDelivery.model.js";
 
 const $TransportId = $DesktopId.create("renderer/src/transport/ElectronRpc.model");
@@ -743,11 +744,14 @@ export const makeCodecOwnership = ({
     pending = HashMap.remove(pending, id);
   };
   const release = () => releaseFor(Fiber.getCurrent()?.id ?? -1);
-  const codecFor: RpcSerialization.CodecFor = <Schema extends S.Top>(schema: Schema) => {
+  const codecFor = <Schema extends S.Top>(
+    schema: Schema,
+    constructedPolicy?: typeof RendererTraceSelection.Service
+  ) => {
     const codec = RpcSerialization.json
       .codecFor(schema)
       .pipe($TransportId.annoteSchema("codec", { description: "codec boundary in the desktop transport contract." }));
-    const transform = Effect.fn("ElectronRpc.codec")(function* <A, R>(
+    const transformCore = Effect.fnUntraced(function* <A, R>(
       input: unknown,
       run: () => Effect.Effect<A, S.SchemaError, R>,
       decode: boolean
@@ -786,6 +790,18 @@ export const makeCodecOwnership = ({
             if (!transferred) lease.release();
           })
         )
+      );
+    });
+    const transformNamed = Effect.fn("ElectronRpc.codec")(transformCore);
+    const transform = Effect.fnUntraced(function* <A, R>(
+      input: unknown,
+      run: () => Effect.Effect<A, S.SchemaError, R>,
+      decode: boolean
+    ) {
+      const selection = yield* Effect.serviceOption(RendererTraceSelection);
+      const policy = constructedPolicy ?? O.getOrElse(selection, () => "Foundation");
+      return yield* (policy === "Foundation" ? transformNamed : transformCore)(input, run, decode).pipe(
+        Effect.provideService(RendererTraceSelection, policy)
       );
     });
     return S.Unknown.pipe(

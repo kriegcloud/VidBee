@@ -12,6 +12,7 @@ import {
   removeExtensionCookieSource,
   setExtensionCookieSourceOrder
 } from '../../lib/extension-cookies'
+import { tryLegacySync } from '../../lib/LegacyRejection.driver'
 import { carry } from '../../lib/MediaFiles.driver'
 
 const sync = <A>(operation: string, body: () => A) =>
@@ -87,15 +88,25 @@ export const browserCookiesSupplierFiles: BrowserCookieFiles = {
 export const browserCookiesSupplierLayer = browserCookiesOwnersLayer({
   files: browserCookiesSupplierFiles,
   connection: {
-    connection: sync('getExtensionConnection', () => getExtensionCookieConnection()),
+    connection: tryLegacySync({
+      operation: 'getExtensionConnection',
+      body: () => getExtensionCookieConnection()
+    }),
     setOrder: (ids) =>
-      sync('setExtensionSourceOrder', () => {
-        if (!isSourceOrder(ids)) {
-          throw new Error('Invalid extension cookie source order')
+      tryLegacySync({
+        operation: 'setExtensionSourceOrder',
+        body: () => {
+          if (!isSourceOrder(ids)) {
+            throw new Error('Invalid extension cookie source order')
+          }
+          return setExtensionCookieSourceOrder(ids)
         }
-        return setExtensionCookieSourceOrder(ids)
       }),
-    remove: (id) => sync('removeExtensionSource', () => removeExtensionCookieSource(id)),
+    remove: (id) =>
+      tryLegacySync({
+        operation: 'removeExtensionSource',
+        body: () => removeExtensionCookieSource(id)
+      }),
     health: sync('extensionCookieHealth', extensionCookieHealth)
   }
 })

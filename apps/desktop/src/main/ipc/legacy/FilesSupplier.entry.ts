@@ -21,6 +21,7 @@ import {
   sharePopupOptions,
   shareTempName
 } from '../../lib/FilesPolicy.model'
+import { LegacyOwnerRejection } from '../../lib/LegacyOwnerRejection.model'
 import { unwrapLegacy } from '../../lib/MediaFiles.driver'
 import { markdownWithEmbeddedImages, writeMarkdownPdf } from '../../lib/markdown-export'
 import { withVidBeeExportAttribution, withVideoSourceLink } from '../../lib/markdown-pdf'
@@ -155,7 +156,13 @@ export const filesSupplierHosts: FilesHosts<Buffer[]> = {
       supported,
       onClick: (handle) => {
         notification?.on('click', () => {
-          void Effect.runPromise(handle.pipe(Effect.mapError(unwrapLegacy)))
+          void Effect.runPromise(
+            handle.pipe(
+              Effect.mapError((error) =>
+                S.is(LegacyOwnerRejection)(error) ? error.original : unwrapLegacy(error)
+              )
+            )
+          )
         })
       },
       show: () => notification?.show()

@@ -1158,3 +1158,9 @@ import type { DesktopLogLevel } from '../../apps/desktop/src/shared/logging/Desk
 export const forwardLoggingLevel=(value:NativeLogLevel):DesktopLogLevel=>value;
 export const reverseLoggingLevel=(value:DesktopLogLevel):NativeLogLevel=>value;
 export type ExactLoggingLevel=Assert<Equal<DesktopLogLevel,NativeLogLevel>>;
+
+import type { LegacyCapabilityShape as CapabilityShape } from '../../apps/desktop/src/shared/types/CapabilityIpc.model.ts';
+import type { IpcServices as CompleteIpcServices } from '../../apps/desktop/src/shared/types/ipc.ts';
+type OriginalCapabilities = Pick<CompleteIpcServices, 'download' | 'history' | 'fs' | 'thumbnail' | 'player' | 'browserCookies'>;
+export const supplementalForwardCapabilitySignatures = (value: OriginalCapabilities): CapabilityShape => value;
+export const supplementalReverseCapabilitySignatures = (value: CapabilityShape): OriginalCapabilities => value;

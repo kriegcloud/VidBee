@@ -10,12 +10,14 @@ import * as Result from "effect/Result";
 import * as Atom from "effect/reactivity/Atom";
 import { failure } from "../transport/DocumentDelivery.errors.js";
 import { makeDeliveryGate } from "../transport/DocumentDelivery.service.js";
+import { makeDocumentTaskQueue } from "./RendererBinding.driver.js";
 import { makeRecovery } from "./StreamRecovery.atoms.js";
 import type * as Fiber from "effect/Fiber";
 import type * as ManagedRuntime from "effect/ManagedRuntime";
 import type * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import type { DeliveryError, TransportFailure } from "../transport/DocumentDelivery.errors.js";
 import type { ResourceBudget, RetentionLease } from "../transport/ElectronRpc.model.js";
+import type { InvocationDeparturePolicy } from "./RendererCapabilities.model.js";
 
 /**
  * Owns invocation fibers and callbacks for one renderer document; departure settles callers before registry disposal and client retirement cancels only that client’s work.
@@ -44,6 +46,7 @@ export const makeInvocationOwner = ({
   readonly runtime: ManagedRuntime.ManagedRuntime<never, never>;
   readonly resources?: import("../transport/ElectronRpc.model.js").ResourceBudget;
 }) => {
+  const fallbackTasks = makeDocumentTaskQueue(resources);
   let closed = false;
   let retiredClients = HashSet.empty<number>();
   let serial = 0;
@@ -71,11 +74,17 @@ export const makeInvocationOwner = ({
     effect,
     settle,
     client = 0,
+    departurePolicy = "FailDocumentClosed",
   }: {
+    readonly departurePolicy?: typeof InvocationDeparturePolicy.Type;
     readonly client?: number;
     readonly effect: Effect.Effect<A, E>;
     readonly settle: (exit: Exit.Exit<A, E | DeliveryError>) => void;
   }) => {
+    if (closed && departurePolicy === "AbandonLegacyInvoke") {
+      settle(Exit.die(new Error("IPC method called after context was released")));
+      return;
+    }
     const retention = resources?.claim("invocation", 256);
     const clientPending = A.filter(HashMap.values(pendingClients), (value) => value === client).length;
     if (
@@ -94,6 +103,7 @@ export const makeInvocationOwner = ({
     pendingClients = HashMap.set(pendingClients, id, client);
     if (retention !== undefined) reservations = HashMap.set(reservations, id, retention);
     let fiber: Fiber.Fiber<A, E> | undefined;
+    let abandoning = false;
     let finished = false;
     const finish = (exit: Exit.Exit<A, E | DeliveryError>) => {
       if (finished) return;
@@ -103,9 +113,11 @@ export const makeInvocationOwner = ({
       const retained = HashMap.get(reservations, id);
       if (retained._tag === "Some") retained.value.release();
       reservations = HashMap.remove(reservations, id);
+      if (abandoning) return;
       settle(exit);
     };
     pending = HashMap.set(pending, id, () => {
+      abandoning = closed && departurePolicy === "AbandonLegacyInvoke";
       finish(failure("DocumentClosed").pipe(Exit.fail));
       fiber?.interruptUnsafe();
     });
@@ -118,6 +130,7 @@ export const makeInvocationOwner = ({
   const close = (disposeRegistry: () => void) => {
     if (closed) return;
     closed = true;
+    fallbackTasks.close();
     const callers = pending;
     // Settle all callers before disposing the registry that may clear atom listeners.
     for (const cancel of HashMap.values(callers)) cancel();
@@ -172,6 +185,8 @@ export const makeInvocationOwner = ({
   return {
     invoke,
     invokePromise,
+    fallbackTask: fallbackTasks.wait,
+    taskStats: fallbackTasks.pending,
     retireClient: (client: number) => {
       if (HashSet.has(retiredClients, client)) return;
       if (HashSet.size(retiredClients) >= 64) {
@@ -317,6 +332,8 @@ export const makeRendererDocumentOwner = ({
   return {
     invoke: invocation.invoke,
     invokePromise: invocation.invokePromise,
+    fallbackTask: invocation.fallbackTask,
+    taskStats: invocation.taskStats,
     registerAuth: invocation.registerAuth,
     emitAuth: invocation.emitAuth,
     pending: invocation.pending,

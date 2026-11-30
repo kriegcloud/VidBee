@@ -16,6 +16,7 @@ import { layer as exportLayer } from "../src/main/lib/DesktopExport.layer.js";
 import { DesktopExport } from "../src/main/lib/DesktopExport.service.js";
 import { layer as filesLayer, sanitizePath } from "../src/main/lib/Files.layer.js";
 import { Files } from "../src/main/lib/Files.service.js";
+import { LegacyOwnerRejection } from "../src/main/lib/LegacyOwnerRejection.model.js";
 import { layer as posterLayer } from "../src/main/lib/LocalPoster.layer.js";
 import { LocalPoster } from "../src/main/lib/LocalPoster.service.js";
 import { MainFailure } from "../src/main/lib/MainFailure.errors.js";
@@ -92,7 +93,7 @@ const hosts = (overrides: Partial<FilesHosts> = {}): FilesHosts => ({
   ...overrides,
 });
 
-const failureError = (exit: Exit.Exit<unknown, MainFailure>): MainFailure | undefined => {
+const failureError = (exit: Exit.Exit<unknown, MainFailure | LegacyOwnerRejection>): MainFailure | undefined => {
   if (!Exit.isFailure(exit)) return undefined;
   const error = Cause.squash(exit.cause);
   return S.is(MainFailure)(error) ? error : undefined;
@@ -145,9 +146,9 @@ it.layer(
     Effect.gen(function* () {
       const files = yield* Files;
       const exit = yield* Effect.exit(files.saveTextFile({ content: "hello", defaultFileName: "note.txt" }));
-      const failure = failureError(exit);
-      expect(failure?.original).toBe(writeOriginal);
-      expect(failure?.legacyMessage).toBe("filesystem");
+      const failure = Exit.isFailure(exit) ? Cause.squash(exit.cause) : undefined;
+      expect(S.is(LegacyOwnerRejection)(failure)).toBe(true);
+      expect(S.is(LegacyOwnerRejection)(failure) ? failure.original : failure).toBe(writeOriginal);
     })
   );
 });
@@ -345,8 +346,12 @@ it.layer(
       if (!Result.isSuccess(decoded)) return;
       const player = yield* Player;
       const attachedExit = yield* Effect.exit(player.attach(decoded.success));
-      const attached = failureError(attachedExit);
-      expect(unwrapLegacy(attached)).toBe(missing);
+      expect(Exit.isFailure(attachedExit)).toBe(true);
+      if (Exit.isFailure(attachedExit)) {
+        const attached = Cause.squash(attachedExit.cause);
+        expect(S.is(LegacyOwnerRejection)(attached)).toBe(true);
+        if (S.is(LegacyOwnerRejection)(attached)) expect(attached.original).toBe(missing);
+      }
     })
   );
 });
@@ -531,7 +536,7 @@ it.effect("files dialogs, cookies, delete and notification follow the legacy bou
     expect(located).toBe(true);
     expect(opened).toEqual(["/fixture"]);
 
-    let click: Effect.Effect<void, MainFailure> | undefined;
+    let click: Effect.Effect<void, MainFailure | LegacyOwnerRejection> | undefined;
     const targets: Array<string> = [];
     const shown = yield* Files.pipe(
       Effect.flatMap((files) =>
@@ -571,7 +576,7 @@ it.effect("files dialogs, cookies, delete and notification follow the legacy bou
     expect(targets).toEqual(["/fixture/b.mp4"]);
 
     const directoryTargets: Array<string> = [];
-    let directoryClick: Effect.Effect<void, MainFailure> | undefined;
+    let directoryClick: Effect.Effect<void, MainFailure | LegacyOwnerRejection> | undefined;
     yield* Files.pipe(
       Effect.flatMap((files) =>
         files.showDownloadCompletedNotification({

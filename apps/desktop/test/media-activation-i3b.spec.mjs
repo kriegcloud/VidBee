@@ -10,6 +10,7 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
+import * as S from 'effect/Schema'
 import { transformSync } from 'esbuild'
 import { makePlayerEntry } from '../src/main/ipc/legacy/PlayerActivation.entry.ts'
 import { makeThumbnailEntry } from '../src/main/ipc/legacy/ThumbnailActivation.entry.ts'
@@ -18,6 +19,8 @@ import {
   listInstalledBrowsers,
   validateBrowserProfile
 } from '../src/main/lib/BrowserCookieFiles.driver.ts'
+import { LegacyOwnerRejection } from '../src/main/lib/LegacyOwnerRejection.model.ts'
+import * as LegacyRejection from '../src/main/lib/LegacyRejection.driver.ts'
 import { LocalPoster } from '../src/main/lib/LocalPoster.service.ts'
 import * as MediaFiles from '../src/main/lib/MediaFiles.driver.ts'
 import { layer as playerLayer } from '../src/main/lib/Player.layer.ts'
@@ -687,6 +690,20 @@ for (const mode of ['file', 'directory', 'empty', 'file-throw', 'directory-throw
   })
 }
 
+const thumbnailThrown = (cause) => {
+  assert.equal(cause.reasons.length, 1)
+  const reason = cause.reasons[0]
+  if (Cause.isDieReason(reason)) {
+    return reason.defect
+  }
+  assert.ok(Cause.isFailReason(reason))
+  assert.ok(
+    S.is(LegacyOwnerRejection)(reason.error),
+    'selected Thumbnail failures use the raw carrier'
+  )
+  return reason.error.original
+}
+
 const thumbnailSupplier = (thumbnail, poster) =>
   load(source('ipc/legacy/ThumbnailSupplier.entry.ts'), (id) => {
     if (id === 'effect/Layer') {
@@ -709,6 +726,9 @@ const thumbnailSupplier = (thumbnail, poster) =>
     }
     if (id.endsWith('thumbnail-cache')) {
       return { thumbnailCache: thumbnail }
+    }
+    if (id.endsWith('LegacyRejection.driver')) {
+      return LegacyRejection
     }
     throw new Error(`Unexpected thumbnail supplier dependency ${id}`)
   }).thumbnailSupplierLayer
@@ -774,9 +794,7 @@ for (const method of ['getThumbnailPath', 'getLocalPoster']) {
               )
             )
             values.push(
-              Exit.isSuccess(exit)
-                ? { value: exit.value }
-                : { thrown: MediaFiles.unwrapLegacy(Cause.squash(exit.cause)) }
+              Exit.isSuccess(exit) ? { value: exit.value } : { thrown: thumbnailThrown(exit.cause) }
             )
           }
         }
@@ -1013,7 +1031,17 @@ it('Player native supplier retains raw host observations, failures and detach re
           Effect.runSync(native[method])
         }
         invoke = () =>
-          Effect.runPromise(native.attach(input).pipe(Effect.mapError(MediaFiles.unwrapLegacy)))
+          Effect.runPromise(
+            native
+              .attach(input)
+              .pipe(
+                Effect.mapError((error) =>
+                  S.is(LegacyOwnerRejection)(error)
+                    ? error.original
+                    : MediaFiles.unwrapLegacy(error)
+                )
+              )
+          )
       }
       try {
         results.push({ value: await invoke() })
@@ -1180,9 +1208,7 @@ for (const method of ['getThumbnailPath', 'getLocalPoster']) {
             )
           )
           results.push(
-            Exit.isSuccess(exit)
-              ? { value: exit.value }
-              : { thrown: MediaFiles.unwrapLegacy(Cause.squash(exit.cause)) }
+            Exit.isSuccess(exit) ? { value: exit.value } : { thrown: thumbnailThrown(exit.cause) }
           )
         }
       }
@@ -1274,7 +1300,15 @@ for (const replacement of ['native', 'legacy']) {
       const attach = (filePath) =>
         native
           ? Effect.runPromise(
-              native.attach({ filePath }).pipe(Effect.mapError(MediaFiles.unwrapLegacy))
+              native
+                .attach({ filePath })
+                .pipe(
+                  Effect.mapError((error) =>
+                    S.is(LegacyOwnerRejection)(error)
+                      ? error.original
+                      : MediaFiles.unwrapLegacy(error)
+                  )
+                )
             )
           : host.getPlayerHost().attach({ filePath })
       const first = attach('/first')

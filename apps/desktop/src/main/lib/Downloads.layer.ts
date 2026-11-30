@@ -4,38 +4,72 @@ import { isLibraryTaskKind, PRIORITY_USER } from "@vidbee/task-queue/types";
 import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
+import * as O from "effect/Option";
 import { CountResult, PlaylistDownloadEntry, PlaylistDownloadResult } from "../../shared/Downloads.model.js";
+import { RendererTraceSelection, traceRendererCall } from "../../shared/RendererTracePolicy.service.js";
 import { toSharedSettings } from "../download-engine/args-builder.js";
 import { DesktopMetadata } from "./DesktopMetadata.service.js";
 import { Downloads } from "./Downloads.service.js";
 import {
-  admitProfileDownload,
+  admitProfileDownload as admitNativeProfileDownload,
+  admitProfileDownloadRaw,
   buildDownloadTaskInput,
-  cancelAllDownloadTasks,
+  cancelAllDownloadTasksRaw,
+  cancelAllDownloadTasks as cancelAllNativeDownloadTasks,
   cancelDownloadTask,
+  cancelDownloadTaskRaw,
   controlTurn,
-  downloadSavedProfileTasks,
+  downloadSavedProfileTasks as downloadNativeSavedProfileTasks,
+  downloadSavedProfileTasksRaw,
   makeDownloadReads,
   makeProfileCommand,
   makeProfileInspection,
   makeProfileMapping,
   pauseOrResumeDownload,
   retryDownloadTask,
+  retryDownloadTaskRaw,
   startInteractiveDownload,
-  startPlaylistDownloadTask,
+  startPlaylistDownloadTask as startNativePlaylistDownloadTask,
+  startPlaylistDownloadTaskRaw,
 } from "./DownloadsControl.driver.js";
 import { DownloadsFacadeHost } from "./DownloadsFacadeHost.service.js";
-import { carry, tryHost, unwrapLegacy } from "./MediaFiles.driver.js";
+import { tryLegacyHost, tryLegacySync } from "./LegacyRejection.driver.js";
+import { carry, tryHost as tryNativeHost, unwrapLegacy } from "./MediaFiles.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
 import type { DownloadItem } from "../../shared/Downloads.model.js";
 import type { SocialRequest } from "./Downloads.service.js";
+import type { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
-const fromSync = <A>(operation: string, run: () => A): Effect.Effect<A, MainFailure> =>
+const fromNativeSync = <A>(operation: string, run: () => A): Effect.Effect<A, MainFailure> =>
   Effect.try({
     try: () => run(),
     catch: (error) => carry(operation, unwrapLegacy(error)),
   });
+
+const nativeAdoption = Effect.map(Effect.serviceOption(RendererTraceSelection), (policy) =>
+  O.contains(policy, "Foundation")
+);
+
+const chooseAdoption = <A>(
+  native: () => Effect.Effect<A, MainFailure>,
+  legacy: () => Effect.Effect<A, LegacyOwnerRejection>
+) =>
+  Effect.flatMap(
+    nativeAdoption,
+    (useNative): Effect.Effect<A, MainFailure | LegacyOwnerRejection> => (useNative ? native() : legacy())
+  );
+
+const fromSync = <A>(operation: string, body: () => A) =>
+  chooseAdoption(
+    () => fromNativeSync(operation, body),
+    () => tryLegacySync({ operation, body })
+  );
+const tryHost = <A>(operation: string, body: () => Promise<A>) =>
+  chooseAdoption(
+    () => tryNativeHost(operation, body),
+    () => tryLegacyHost({ operation, body })
+  );
 
 /**
  * Forward the decoded RPC social request without reading fields or copying retained arrays.
@@ -93,29 +127,37 @@ const compose = Effect.fn("Downloads.compose")(function* () {
     cancel: (id: string, reason: string) => host.cancelTask(id, reason),
     error: (message: string, original: unknown) => host.error(message, original),
   };
-  const cancelDownload = Effect.fn("Downloads.cancelDownload")((id: string) => cancelDownloadTask(id, cancellation));
-  const cancelAllDownloads = cancelAllDownloadTasks(
-    {
-      active: reads.getActiveDownloads,
-      pendingIds: () => host.pendingStartIds(),
-      getTask: (id) => host.getTask(id),
-    },
-    Effect.fn("Downloads.awaitCancellation")(function* (id) {
-      const accepted = yield* cancelDownload(id);
-      yield* controlTurn;
-      return accepted;
-    })
+  const traceCancellation = traceRendererCall("Downloads.cancelDownload");
+  const cancelDownload = (id: string) =>
+    traceCancellation(
+      chooseAdoption(
+        () => cancelDownloadTask(id, cancellation),
+        () => cancelDownloadTaskRaw(id, cancellation)
+      )
+    );
+  const cancellationReads = {
+    active: reads.getActiveDownloads,
+    pendingIds: () => host.pendingStartIds(),
+    getTask: (id: string) => host.getTask(id),
+  };
+  const awaitCancellation = Effect.fnUntraced(function* (id: string) {
+    const accepted = yield* cancelDownload(id);
+    yield* controlTurn;
+    return accepted;
+  }, traceRendererCall("Downloads.awaitCancellation"));
+  const cancelAllDownloads = Effect.flatMap(nativeAdoption, (useNative) =>
+    (useNative ? cancelAllNativeDownloadTasks : cancelAllDownloadTasksRaw)(cancellationReads, awaitCancellation)
   );
   return Downloads.of({
     prepare: Effect.fn("Downloads.prepare")(function* (options) {
       return yield* metadata.hydrateDownloadMetadata(options);
     }),
-    restoreActive: fromSync("Downloads.restoreActive", () => {
+    restoreActive: fromNativeSync("Downloads.restoreActive", () => {
       host.restoreActiveDownloads();
     }),
     flushSession: Effect.void,
     updateMaxConcurrent: Effect.fn("Downloads.updateMaxConcurrent")(function* (max) {
-      return yield* fromSync("Downloads.updateMaxConcurrent", () => {
+      return yield* fromNativeSync("Downloads.updateMaxConcurrent", () => {
         reads.updateMaxConcurrent(max);
       });
     }),
@@ -125,16 +167,16 @@ const compose = Effect.fn("Downloads.compose")(function* () {
         host.off(event, listener);
       };
     },
-    openSocialProfileLogin: Effect.fn("Downloads.openSocialProfileLogin")(function* (url) {
+    openSocialProfileLogin: Effect.fnUntraced(function* (url) {
       return yield* tryHost("Downloads.openSocialProfileLogin", () =>
         Promise.resolve(host.openSocialProfileLogin(url))
       );
-    }),
-    getSocialProfile: Effect.fn("Downloads.getSocialProfile")(function* (url) {
+    }, traceRendererCall("Downloads.openSocialProfileLogin")),
+    getSocialProfile: Effect.fnUntraced(function* (url) {
       return yield* fromSync("Downloads.getSocialProfile", () => host.getSocialProfile(url));
-    }),
+    }, traceRendererCall("Downloads.getSocialProfile")),
     listSocialProfiles: fromSync("Downloads.listSocialProfiles", () => host.listSocialProfiles()),
-    mapSocialProfile: Effect.fn("Downloads.mapSocialProfile")(function* (url, category) {
+    mapSocialProfile: Effect.fnUntraced(function* (url, category) {
       return yield* fromSync("Downloads.mapSocialProfile", () =>
         makeProfileMapping({
           readSettings: () => host.readSettings(),
@@ -142,11 +184,14 @@ const compose = Effect.fn("Downloads.compose")(function* () {
           acquire: () => host.acquireSocialMapper(),
         }).run(url, category)
       );
-    }),
-    stopSocialProfile: Effect.fn("Downloads.stopSocialProfile")(function* (url) {
+    }, traceRendererCall("Downloads.mapSocialProfile")),
+    stopSocialProfile: Effect.fnUntraced(function* (url) {
       return yield* tryHost("Downloads.stopSocialProfile", () => Promise.resolve(host.stopSocialProfile(url)));
-    }),
-    downloadSocialProfileItems: Effect.fn("Downloads.downloadSocialProfileItems")(function* (input) {
+    }, traceRendererCall("Downloads.stopSocialProfile")),
+    downloadSocialProfileItems: Effect.fnUntraced(function* (input) {
+      const useNative = yield* nativeAdoption;
+      const downloadSavedProfileTasks = useNative ? downloadNativeSavedProfileTasks : downloadSavedProfileTasksRaw;
+      const admitProfileDownload = useNative ? admitNativeProfileDownload : admitProfileDownloadRaw;
       const result = yield* downloadSavedProfileTasks(
         input,
         {
@@ -167,7 +212,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
           priority: PRIORITY_USER,
         },
         () =>
-          Effect.fn("Downloads.enqueueSavedSocial")(function* (request, batch) {
+          Effect.fnUntraced(function* (request, batch) {
             const pending = yield* admitProfileDownload(
               "Downloads.downloadSocialProfileItems",
               () => host.restoreActiveDownloads(),
@@ -175,14 +220,16 @@ const compose = Effect.fn("Downloads.compose")(function* () {
               () => host.acquireSocialEnqueue()({ ...request, settings: toSharedSettings(host.readSettings()) }, batch)
             );
             return yield* tryHost("Downloads.downloadSocialProfileItems", () => pending.pending);
-          })
+          }, traceRendererCall("Downloads.enqueueSavedSocial"))
       );
       return CountResult.make(result);
-    }),
-    inspectSocialMedia: Effect.fn("Downloads.inspectSocialMedia")(function* (url) {
+    }, traceRendererCall("Downloads.downloadSocialProfileItems")),
+    inspectSocialMedia: Effect.fnUntraced(function* (url) {
       return yield* tryHost("Downloads.inspectSocialMedia", () => host.inspectSocialMedia(url));
-    }),
-    downloadSocialMedia: Effect.fn("Downloads.downloadSocialMedia")(function* (request) {
+    }, traceRendererCall("Downloads.inspectSocialMedia")),
+    downloadSocialMedia: Effect.fnUntraced(function* (request) {
+      const useNative = yield* nativeAdoption;
+      const admitProfileDownload = useNative ? admitNativeProfileDownload : admitProfileDownloadRaw;
       const pending = yield* admitProfileDownload(
         "Downloads.downloadSocialMedia",
         () => host.restoreActiveDownloads(),
@@ -193,20 +240,29 @@ const compose = Effect.fn("Downloads.compose")(function* () {
         }
       );
       return yield* tryHost("Downloads.downloadSocialMedia", () => pending.pending);
-    }),
-    resolveUrl: Effect.fn("Downloads.resolveUrl")(function* (url) {
+    }, traceRendererCall("Downloads.downloadSocialMedia")),
+    resolveUrl: Effect.fnUntraced(function* (url) {
       return yield* tryHost("Downloads.resolveUrl", () => host.resolveUrl(url));
-    }),
-    getVideoInfo: Effect.fn("Downloads.getVideoInfo")(function* (url) {
-      return yield* metadata.fetchVideoInfo(url);
-    }),
-    getVideoInfoWithCommand: Effect.fn("Downloads.getVideoInfoWithCommand")(function* (url) {
-      return yield* metadata.fetchVideoInfoWithCommand(url);
-    }),
-    getPlaylistInfo: Effect.fn("Downloads.getPlaylistInfo")(function* (url) {
-      return yield* metadata.fetchPlaylistInfo(url);
-    }),
-    fanslyProfileCommand: Effect.fn("Downloads.fanslyProfileCommand")(function* (input) {
+    }, traceRendererCall("Downloads.resolveUrl")),
+    getVideoInfo: Effect.fnUntraced(function* (url) {
+      return yield* chooseAdoption(
+        () => metadata.fetchVideoInfo(url),
+        () => metadata.fetchVideoInfoRaw(url)
+      );
+    }, traceRendererCall("Downloads.getVideoInfo")),
+    getVideoInfoWithCommand: Effect.fnUntraced(function* (url) {
+      return yield* chooseAdoption(
+        () => metadata.fetchVideoInfoWithCommand(url),
+        () => metadata.fetchVideoInfoWithCommandRaw(url)
+      );
+    }, traceRendererCall("Downloads.getVideoInfoWithCommand")),
+    getPlaylistInfo: Effect.fnUntraced(function* (url) {
+      return yield* chooseAdoption(
+        () => metadata.fetchPlaylistInfo(url),
+        () => metadata.fetchPlaylistInfoRaw(url)
+      );
+    }, traceRendererCall("Downloads.getPlaylistInfo")),
+    fanslyProfileCommand: Effect.fnUntraced(function* (input) {
       return yield* tryHost("Downloads.fanslyProfileCommand", () =>
         Promise.resolve(
           makeProfileCommand({
@@ -215,9 +271,11 @@ const compose = Effect.fn("Downloads.compose")(function* () {
           }).run(input)
         )
       );
-    }),
+    }, traceRendererCall("Downloads.fanslyProfileCommand")),
     listFanslyProfiles: fromSync("Downloads.listFanslyProfiles", () => host.listFanslyProfiles()),
-    downloadFanslyProfile: Effect.fn("Downloads.downloadFanslyProfile")(function* (input) {
+    downloadFanslyProfile: Effect.fnUntraced(function* (input) {
+      const useNative = yield* nativeAdoption;
+      const admitProfileDownload = useNative ? admitNativeProfileDownload : admitProfileDownloadRaw;
       const pending = yield* admitProfileDownload(
         "Downloads.downloadFanslyProfile",
         () => host.restoreActiveDownloads(),
@@ -225,8 +283,8 @@ const compose = Effect.fn("Downloads.compose")(function* () {
         () => host.enqueueFanslyProfile(input)
       );
       return yield* tryHost("Downloads.downloadFanslyProfile", () => pending.pending);
-    }),
-    onlyFansProfileCommand: Effect.fn("Downloads.onlyFansProfileCommand")(function* (input) {
+    }, traceRendererCall("Downloads.downloadFanslyProfile")),
+    onlyFansProfileCommand: Effect.fnUntraced(function* (input) {
       return yield* tryHost("Downloads.onlyFansProfileCommand", () =>
         Promise.resolve(
           makeProfileCommand({
@@ -235,9 +293,11 @@ const compose = Effect.fn("Downloads.compose")(function* () {
           }).run(input)
         )
       );
-    }),
+    }, traceRendererCall("Downloads.onlyFansProfileCommand")),
     listOnlyFansProfiles: fromSync("Downloads.listOnlyFansProfiles", () => host.listOnlyFansProfiles()),
-    downloadOnlyFansProfile: Effect.fn("Downloads.downloadOnlyFansProfile")(function* (input) {
+    downloadOnlyFansProfile: Effect.fnUntraced(function* (input) {
+      const useNative = yield* nativeAdoption;
+      const admitProfileDownload = useNative ? admitNativeProfileDownload : admitProfileDownloadRaw;
       const pending = yield* admitProfileDownload(
         "Downloads.downloadOnlyFansProfile",
         () => host.restoreActiveDownloads(),
@@ -245,12 +305,12 @@ const compose = Effect.fn("Downloads.compose")(function* () {
         () => host.enqueueOnlyFansProfile(input)
       );
       return yield* tryHost("Downloads.downloadOnlyFansProfile", () => pending.pending);
-    }),
+    }, traceRendererCall("Downloads.downloadOnlyFansProfile")),
     listInstagramProfiles: fromSync("Downloads.listInstagramProfiles", () => host.listInstagramProfiles()),
-    cancelInstagramProfileMapping: Effect.fn("Downloads.cancelInstagramProfileMapping")(function* (url) {
+    cancelInstagramProfileMapping: Effect.fnUntraced(function* (url) {
       return yield* fromSync("Downloads.cancelInstagramProfileMapping", () => host.cancelInstagramProfileMapping(url));
-    }),
-    inspectInstagramProfile: Effect.fn("Downloads.inspectInstagramProfile")(function* (url, categories) {
+    }, traceRendererCall("Downloads.cancelInstagramProfileMapping")),
+    inspectInstagramProfile: Effect.fnUntraced(function* (url, categories) {
       return yield* tryHost("Downloads.inspectInstagramProfile", () =>
         Promise.resolve(
           makeProfileInspection({
@@ -260,29 +320,36 @@ const compose = Effect.fn("Downloads.compose")(function* () {
           }).run(url, categories)
         )
       );
-    }),
-    startDownload: Effect.fn("Downloads.startDownload")(function* (id, options) {
+    }, traceRendererCall("Downloads.inspectInstagramProfile")),
+    startDownload: Effect.fnUntraced(function* (id, options) {
       return yield* fromSync("Downloads.startDownload", () =>
         startInteractiveDownload(id, options, host.interactiveStartHost())
       );
-    }),
+    }, traceRendererCall("Downloads.startDownload")),
     cancelDownload,
     cancelAllDownloads,
-    pauseDownload: Effect.fn("Downloads.pauseDownload")((id) =>
-      fromSync("Downloads.pauseDownload", () => pauseOrResumeDownload(id, true, controls))
-    ),
-    resumeDownload: Effect.fn("Downloads.resumeDownload")((id) =>
-      fromSync("Downloads.resumeDownload", () => pauseOrResumeDownload(id, false, controls))
-    ),
-    retryDownload: Effect.fn("Downloads.retryDownload")((id) => retryDownloadTask(id, controls)),
+    pauseDownload: Effect.fnUntraced(function* (id) {
+      return yield* fromSync("Downloads.pauseDownload", () => pauseOrResumeDownload(id, true, controls));
+    }, traceRendererCall("Downloads.pauseDownload")),
+    resumeDownload: Effect.fnUntraced(function* (id) {
+      return yield* fromSync("Downloads.resumeDownload", () => pauseOrResumeDownload(id, false, controls));
+    }, traceRendererCall("Downloads.resumeDownload")),
+    retryDownload: Effect.fnUntraced(function* (id) {
+      return yield* chooseAdoption(
+        () => retryDownloadTask(id, controls),
+        () => retryDownloadTaskRaw(id, controls)
+      );
+    }, traceRendererCall("Downloads.retryDownload")),
     getQueueStatus: fromSync("Downloads.getQueueStatus", reads.getQueueStatus),
     getActiveDownloads: activeDownloads,
-    updateDownloadInfo: Effect.fn("Downloads.updateDownloadInfo")(function* (id, updates) {
+    updateDownloadInfo: Effect.fnUntraced(function* (id, updates) {
       return yield* fromSync("Downloads.updateDownloadInfo", () => {
         reads.updateDownloadInfo(id, updates);
       });
-    }),
-    startPlaylistDownload: Effect.fn("Downloads.startPlaylistDownload")(function* (options) {
+    }, traceRendererCall("Downloads.updateDownloadInfo")),
+    startPlaylistDownload: Effect.fnUntraced(function* (options) {
+      const useNative = yield* nativeAdoption;
+      const startPlaylistDownloadTask = useNative ? startNativePlaylistDownloadTask : startPlaylistDownloadTaskRaw;
       const result = yield* startPlaylistDownloadTask(
         options,
         {
@@ -299,14 +366,20 @@ const compose = Effect.fn("Downloads.compose")(function* () {
           runtimeSettings: toSharedSettings,
           priority: PRIORITY_USER,
         },
-        () => (url) => metadata.fetchPlaylistInfo(url)
+        () => (url) =>
+          chooseAdoption(
+            () => metadata.fetchPlaylistInfo(url),
+            () => metadata.fetchPlaylistInfoRaw(url)
+          )
       );
       return PlaylistDownloadResult.make({
         ...result,
         entries: Arr.map(result.entries, (entry) => PlaylistDownloadEntry.make(entry)),
       });
-    }),
-    startInstagramProfileDownload: Effect.fn("Downloads.startInstagramProfileDownload")(function* (input) {
+    }, traceRendererCall("Downloads.startPlaylistDownload")),
+    startInstagramProfileDownload: Effect.fnUntraced(function* (input) {
+      const useNative = yield* nativeAdoption;
+      const admitProfileDownload = useNative ? admitNativeProfileDownload : admitProfileDownloadRaw;
       const pending = yield* admitProfileDownload(
         "Downloads.startInstagramProfileDownload",
         () => host.restoreActiveDownloads(),
@@ -314,7 +387,7 @@ const compose = Effect.fn("Downloads.compose")(function* () {
         () => host.enqueueInstagramProfile({ ...input, settings: toSharedSettings(host.readSettings()) })
       );
       return yield* tryHost("Downloads.startInstagramProfileDownload", () => pending.pending);
-    }),
+    }, traceRendererCall("Downloads.startInstagramProfileDownload")),
   });
 });
 

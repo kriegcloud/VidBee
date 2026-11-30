@@ -14,6 +14,7 @@ import { makeFilesEntry } from '../src/main/ipc/legacy/FilesActivation.entry.ts'
 import { layer as filesLayer } from '../src/main/lib/Files.layer.ts'
 import { Files } from '../src/main/lib/Files.service.ts'
 import * as FilesPolicy from '../src/main/lib/FilesPolicy.model.ts'
+import { LegacyOwnerRejection } from '../src/main/lib/LegacyOwnerRejection.model.ts'
 import { mediaFileDialogFilters } from '../src/main/lib/LocalMediaDialog.model.ts'
 import * as MediaFiles from '../src/main/lib/MediaFiles.driver.ts'
 import * as ShareCardTypes from '../src/shared/types/share-card.ts'
@@ -45,6 +46,8 @@ const load = (code, resolve, process, clock, output = console) => {
   )(module, module.exports, resolve, process, clock, output)
   return module.exports
 }
+const unwrapFileFailure = (error) =>
+  S.is(LegacyOwnerRejection)(error) ? error.original : MediaFiles.unwrapLegacy(error)
 const unavailable = () => assert.fail('Unexpected application dependency')
 const observe = async (invoke, trace) => {
   let result
@@ -961,6 +964,9 @@ const nativeFiles = (hosts, effectApi = Effect) =>
       if (id.endsWith('Files.layer')) {
         return { layer: filesLayer }
       }
+      if (id.endsWith('LegacyOwnerRejection.model')) {
+        return { LegacyOwnerRejection }
+      }
       if (id.endsWith('MediaFiles.driver')) {
         return MediaFiles
       }
@@ -986,7 +992,7 @@ const runNativeFile = (hosts, method, args) =>
       method === 'readClipboardFilePaths'
         ? service.readClipboardFilePaths
         : service[method](...args)
-    ).pipe(Effect.provide(nativeFiles(hosts)), Effect.mapError(MediaFiles.unwrapLegacy))
+    ).pipe(Effect.provide(nativeFiles(hosts)), Effect.mapError(unwrapFileFailure))
   ).catch((thrown) => {
     assert.deepEqual(
       { rejected: true, thrown },
@@ -1548,7 +1554,7 @@ for (const method of [
           results.push(
             Exit.isSuccess(exit)
               ? { value: exit.value }
-              : { thrown: MediaFiles.unwrapLegacy(Cause.squash(exit.cause)) }
+              : { thrown: unwrapFileFailure(Cause.squash(exit.cause)) }
           )
         }
       }
@@ -1595,7 +1601,7 @@ it('Files native share preserves temp-path acquisition failure before the write 
         results.push(
           Exit.isSuccess(exit)
             ? { value: exit.value }
-            : { thrown: MediaFiles.unwrapLegacy(Cause.squash(exit.cause)) }
+            : { thrown: unwrapFileFailure(Cause.squash(exit.cause)) }
         )
       }
     }
@@ -1681,7 +1687,7 @@ for (const method of ['selectDirectory', 'selectFile', 'selectMediaFiles']) {
               results.push(
                 Exit.isSuccess(exit)
                   ? { value: exit.value }
-                  : { thrown: MediaFiles.unwrapLegacy(Cause.squash(exit.cause)) }
+                  : { thrown: unwrapFileFailure(Cause.squash(exit.cause)) }
               )
             }
           }
@@ -1802,7 +1808,7 @@ it('Files native cookie validation retains resource cleanup and failure observat
         results.push(
           Exit.isSuccess(exit)
             ? { value: exit.value }
-            : { thrown: MediaFiles.unwrapLegacy(Cause.squash(exit.cause)) }
+            : { thrown: unwrapFileFailure(Cause.squash(exit.cause)) }
         )
       }
     }

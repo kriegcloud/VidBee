@@ -2,6 +2,7 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { LocalPosterRequest } from "../../shared/Downloads.model.js";
+import type { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/LocalPoster.service");
@@ -27,6 +28,6 @@ const $I = $DesktopId.create("main/lib/LocalPoster.service");
 export class LocalPoster extends Context.Service<
   LocalPoster,
   {
-    readonly pathFor: (request: LocalPosterRequest) => Effect.Effect<string | null, MainFailure>;
+    readonly pathFor: (request: LocalPosterRequest) => Effect.Effect<string | null, MainFailure | LegacyOwnerRejection>;
   }
 >()($I`LocalPoster`) {}

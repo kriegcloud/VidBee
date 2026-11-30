@@ -2,6 +2,7 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type { AppIconMenuState, PlayerAttachInput, PlayerAttachResult } from "../../shared/Downloads.model.js";
+import type { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/Player.service");
@@ -29,9 +30,11 @@ export type PlayerPreparedResult = (typeof PlayerAttachResult)["~type.make.in"];
 export class Player extends Context.Service<
   Player,
   {
-    readonly attach: (input: PlayerAttachInput) => Effect.Effect<PlayerPreparedResult, MainFailure>;
-    readonly detach: Effect.Effect<void, MainFailure>;
-    readonly dispose: Effect.Effect<void, MainFailure>;
-    readonly syncIconMenu: (state: AppIconMenuState) => Effect.Effect<void, MainFailure>;
+    readonly attach: (
+      input: PlayerAttachInput
+    ) => Effect.Effect<PlayerPreparedResult, MainFailure | LegacyOwnerRejection>;
+    readonly detach: Effect.Effect<void, MainFailure | LegacyOwnerRejection>;
+    readonly dispose: Effect.Effect<void, MainFailure | LegacyOwnerRejection>;
+    readonly syncIconMenu: (state: AppIconMenuState) => Effect.Effect<void, MainFailure | LegacyOwnerRejection>;
   }
 >()($I`Player`) {}

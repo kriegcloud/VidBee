@@ -121,6 +121,7 @@ const loadBase = (entry, mocks, globals = {}) => {
   return load(entry)
 }
 const loadEntry = (file, mocks, globals = {}) => {
+  const localRequire = createRequire(path.resolve(file))
   const source = readFileSync(file, 'utf8')
   const code = transformSync(source, {
     loader: 'ts',
@@ -137,7 +138,7 @@ const loadEntry = (file, mocks, globals = {}) => {
       process,
       Promise,
       ...globals,
-      require: (id) => (Object.hasOwn(mocks, id) ? mocks[id] : require(id))
+      require: (id) => (Object.hasOwn(mocks, id) ? mocks[id] : localRequire(id))
     },
     { filename: file }
   )
@@ -951,7 +952,7 @@ for (const mode of [
           service.saveMarkdownPdf(pdfOptions)
         ).pipe(
           Effect.provide(filesSupplierLayer),
-          Effect.mapError(require('../src/main/lib/MediaFiles.driver.ts').unwrapLegacy)
+          Effect.mapError((error) => error.original)
         )
       )
     )

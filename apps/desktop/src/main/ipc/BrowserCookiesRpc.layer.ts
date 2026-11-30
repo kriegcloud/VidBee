@@ -6,9 +6,8 @@ import { BrowserCookies } from "../lib/BrowserCookies.service.js";
 import { carry } from "../lib/MediaFiles.driver.js";
 import { makeCompletionRpc } from "./CompletionRpc.layer.js";
 import type { ExtensionConnectionObservation } from "../lib/ExtensionCookies.service.js";
-import type { MainFailure } from "../lib/MainFailure.errors.js";
 
-const connectionReply = <R>(operation: string, effect: Effect.Effect<ExtensionConnectionObservation, MainFailure, R>) =>
+const connectionReply = <E, R>(operation: string, effect: Effect.Effect<ExtensionConnectionObservation, E, R>) =>
   effect.pipe(
     Effect.flatMap((value) =>
       S.decodeUnknownEffect(S.toType(ExtensionConnection))(value).pipe(
@@ -43,24 +42,33 @@ export const makeBrowserCookiesHandlers = BrowserCookiesRpcs.toLayer(
     const complete = yield* makeCompletionRpc();
     return BrowserCookiesRpcs.of({
       "BrowserCookies.ListInstalledBrowsers": (_payload, invocation) =>
-        complete(invocation.headers, () => service.listInstalledBrowsers, "cookie"),
+        complete(invocation.headers, () => service.listInstalledBrowsers, "cookie", {
+          channel: "browserCookies.listInstalledBrowsers",
+          kind: "decorator",
+        }),
       "BrowserCookies.GetExtensionConnection": (_payload, invocation) =>
-        complete(
+        complete.mapped(
           invocation.headers,
-          () => connectionReply("getExtensionConnection", service.getExtensionConnection),
-          "cookie"
+          () => service.getExtensionConnection,
+          "cookie",
+          (value) => connectionReply("getExtensionConnection", Effect.succeed(value)),
+          { channel: "browserCookies.getExtensionConnection", kind: "decorator" }
         ),
       "BrowserCookies.SetExtensionSourceOrder": ({ sourceIds }, invocation) =>
-        complete(
+        complete.mapped(
           invocation.headers,
-          () => connectionReply("setExtensionSourceOrder", service.setExtensionSourceOrder(sourceIds)),
-          "cookie"
+          () => service.setExtensionSourceOrder(sourceIds),
+          "cookie",
+          (value) => connectionReply("setExtensionSourceOrder", Effect.succeed(value)),
+          { channel: "browserCookies.setExtensionSourceOrder", kind: "decorator" }
         ),
       "BrowserCookies.RemoveExtensionSource": ({ sourceId }, invocation) =>
-        complete(
+        complete.mapped(
           invocation.headers,
-          () => connectionReply("removeExtensionSource", service.removeExtensionSource(sourceId)),
-          "cookie"
+          () => service.removeExtensionSource(sourceId),
+          "cookie",
+          (value) => connectionReply("removeExtensionSource", Effect.succeed(value)),
+          { channel: "browserCookies.removeExtensionSource", kind: "decorator" }
         ),
       "BrowserCookies.InspectCookieHealth": ({ input }, invocation) =>
         complete(invocation.headers, () => service.inspectCookieHealth(input), "cookie"),
@@ -68,13 +76,15 @@ export const makeBrowserCookiesHandlers = BrowserCookiesRpcs.toLayer(
         complete(
           invocation.headers,
           () => service.getBrowserProfilePath(typeof browser === "string" ? browser : ""),
-          "cookie"
+          "cookie",
+          { channel: "browserCookies.getBrowserProfilePath", kind: "decorator" }
         ),
       "BrowserCookies.ValidateBrowserProfilePath": ({ browser, profilePath }, invocation) =>
         complete(
           invocation.headers,
           () => service.validateBrowserProfilePath(typeof browser === "string" ? browser : "", profilePath),
-          "cookie"
+          "cookie",
+          { channel: "browserCookies.validateBrowserProfilePath", kind: "decorator" }
         ),
     });
   })

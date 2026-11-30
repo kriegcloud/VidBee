@@ -1,7 +1,9 @@
 import type { DownloadHistoryItem } from '@shared/types'
+import type { RendererCapabilityShape } from '@shared/types/CapabilityIpc.model'
 import * as Effect from 'effect/Effect'
 import type { Scope } from 'effect/Scope'
 import { getDesktopDocument } from '../legacy/document'
+import { makeHookSuppliers } from '../runtime/RendererBinding.driver'
 import type { DesktopRpcClient } from '../transport/ElectronRpcClient.layer'
 import {
   importLocalMedia,
@@ -16,8 +18,8 @@ import {
  * Production never calls that registration, and this module does not read
  * `window.vidbeeRpc`. Lane I's service bind is the caller once it lands.
  */
-export interface RendererDownloadClients {
-  readonly loadHistory: () => Promise<DownloadHistoryItem[]>
+export interface RendererDownloadClients<HistoryRow = DownloadHistoryItem> {
+  readonly loadHistory: () => Promise<HistoryRow[]>
   readonly thumbnailPath: (url: string | null | undefined) => Promise<string | null>
   readonly localPoster: (input: {
     readonly directory: string | null
@@ -27,28 +29,43 @@ export interface RendererDownloadClients {
   readonly importLocal: (paths: readonly string[]) => Promise<unknown>
 }
 
-const isRegistrationSlot = (value: unknown): value is { current?: RendererDownloadClients } =>
+interface RegistrationSlot {
+  current?: RendererDownloadClients | undefined
+  owner?: symbol | undefined
+}
+
+const isRegistrationSlot = (value: unknown): value is RegistrationSlot =>
   typeof value === 'object' && value !== null
 
-const registrationSlot = (): { current?: RendererDownloadClients } => {
+const registrationSlot = (): RegistrationSlot => {
   const key = '__vidbeeRendererDownloadClients'
   const slot = Reflect.get(globalThis, key)
   if (!isRegistrationSlot(slot)) {
-    const next: { current?: RendererDownloadClients } = {}
+    const next: RegistrationSlot = {}
     Reflect.set(globalThis, key, next)
     return next
   }
   return slot
 }
 
-/** Register the document adapters. Production does not call this. */
-export const bindRendererDownloadClients = (clients: RendererDownloadClients): void => {
-  registrationSlot().current = clients
+/** Register the document adapters and return the release for this registration. */
+export const bindRendererDownloadClients = (clients: RendererDownloadClients): (() => void) => {
+  const slot = registrationSlot()
+  const owner = Symbol('renderer download clients')
+  slot.current = clients
+  slot.owner = owner
+  return () => {
+    if (slot.owner === owner) {
+      releaseRendererDownloadClients()
+    }
+  }
 }
 
 /** Drop the document adapters. The hooks return to the IPC calls. */
 export const releaseRendererDownloadClients = (): void => {
-  registrationSlot().current = undefined
+  const slot = registrationSlot()
+  slot.current = undefined
+  slot.owner = undefined
 }
 
 /** The explicit registration, or `undefined` while the hooks stay on IPC. */
@@ -106,3 +123,10 @@ export const documentRendererDownloadClients = (): RendererDownloadClients => ({
   selectMediaFiles: () => selectMediaFilesForHook(),
   importLocal: (paths) => importLocalPathsForHook(paths)
 })
+
+/** Map hook calls to the existing capability facade and explicit history and transcript ports. */
+export const makeBoundRendererDownloadClients = <HistoryRow>(
+  facade: Pick<RendererCapabilityShape, 'thumbnail' | 'fs'>,
+  ports: Pick<RendererDownloadClients<HistoryRow>, 'loadHistory' | 'importLocal'>
+): RendererDownloadClients<HistoryRow> =>
+  makeHookSuppliers({ facade, loadHistory: ports.loadHistory, importLocal: ports.importLocal })

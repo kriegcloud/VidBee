@@ -1,12 +1,15 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as O from "effect/Option";
 import * as P from "effect/Predicate";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
 import * as Getter from "effect/SchemaGetter";
 import * as Issue from "effect/SchemaIssue";
+import { RendererTraceSelection } from "../../../shared/RendererTracePolicy.service.js";
 import { failure } from "./DocumentDelivery.errors.js";
+import type { RendererTracePolicy } from "../../../shared/RendererTracePolicy.model.js";
 
 const $TransportId = $DesktopId.create("renderer/src/transport/RpcObservation.model");
 
@@ -89,9 +92,11 @@ const makeBudget = () => {
  * @category utilities
  * @since 0.0.0
  */
-export const pack = Effect.fn("RpcObservation.pack")(function* (input: unknown) {
+const packCore = Effect.fnUntraced(function* (input: unknown) {
+  const selection = yield* Effect.serviceOption(RendererTraceSelection);
+  const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
   const budget = makeBudget();
-  const visit = Effect.fn("RpcObservation.packNode")(function* (
+  const visitCore = Effect.fnUntraced(function* (
     value: unknown,
     ancestors: ReadonlyArray<object>,
     depth: number
@@ -130,7 +135,24 @@ export const pack = Effect.fn("RpcObservation.pack")(function* (input: unknown) 
     }
     return { t: "o", v: entries };
   });
+  const visitNamed = Effect.fn("RpcObservation.packNode")(visitCore);
+  const visit = tracePolicy === "Foundation" ? visitNamed : visitCore;
   return yield* visit(input, [], 0);
+});
+const packNamed = Effect.fn("RpcObservation.pack")(packCore);
+/** @since 0.0.0
+ * Applies the locally captured tracing selection to observation packing.
+ *
+ * **Example** (Use the policy-selected packer)
+ * ```ts
+ * pack(undefined);
+ * ```
+ * @category codecs
+ */
+export const pack = Effect.fnUntraced(function* (input: unknown) {
+  const selection = yield* Effect.serviceOption(RendererTraceSelection);
+  const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
+  return yield* tracePolicy === "Foundation" ? packNamed(input) : packCore(input);
 });
 /**
  * Reconstructs a native observation from its bounded tagged tree without JSON normalization of undefined or exceptional numeric values.
@@ -146,9 +168,11 @@ export const pack = Effect.fn("RpcObservation.pack")(function* (input: unknown) 
  * @category utilities
  * @since 0.0.0
  */
-export const unpack = Effect.fn("RpcObservation.unpack")(function* (input: WireValue) {
+const unpackCore = Effect.fnUntraced(function* (input: WireValue) {
+  const selection = yield* Effect.serviceOption(RendererTraceSelection);
+  const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
   const budget = makeBudget();
-  const visit = Effect.fn("RpcObservation.unpackNode")(function* (
+  const visitCore = Effect.fnUntraced(function* (
     node: WireValue,
     depth: number
   ): Effect.fn.Return<unknown, import("./DocumentDelivery.errors.ts").DeliveryError> {
@@ -175,7 +199,7 @@ export const unpack = Effect.fn("RpcObservation.unpack")(function* (input: WireV
     if (A.dedupe(keys).length !== keys.length) return yield* failure("DuplicateObservationKey");
     const entries = yield* Effect.forEach(
       node.v,
-      Effect.fn("RpcObservation.entry")(function* ([key, child]) {
+      (tracePolicy === "Foundation" ? Effect.fn("RpcObservation.entry") : Effect.fnUntraced)(function* ([key, child]) {
         if (!budget(depth, key.length * 6)) return yield* failure("ObservationCapacity");
         const value = yield* visit(child, depth + 1);
         const entry: readonly [string, unknown] = [key, value];
@@ -185,7 +209,24 @@ export const unpack = Effect.fn("RpcObservation.unpack")(function* (input: WireV
     );
     return R.fromEntries(entries);
   });
+  const visitNamed = Effect.fn("RpcObservation.unpackNode")(visitCore);
+  const visit = tracePolicy === "Foundation" ? visitNamed : visitCore;
   return yield* visit(input, 0);
+});
+const unpackNamed = Effect.fn("RpcObservation.unpack")(unpackCore);
+/** @since 0.0.0
+ * Applies the locally captured tracing selection to observation unpacking.
+ *
+ * **Example** (Use the policy-selected unpacker)
+ * ```ts
+ * unpack({ t: "u" });
+ * ```
+ * @category codecs
+ */
+export const unpack = Effect.fnUntraced(function* (input: WireValue) {
+  const selection = yield* Effect.serviceOption(RendererTraceSelection);
+  const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
+  return yield* tracePolicy === "Foundation" ? unpackNamed(input) : unpackCore(input);
 });
 /**
  * Converts a bounded tagged observation tree to its native JavaScript value and back; packing rejects cycles, accessors and unsupported objects instead of silently normalizing them.

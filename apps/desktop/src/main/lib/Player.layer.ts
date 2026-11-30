@@ -3,8 +3,10 @@ import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
 import * as S from "effect/Schema";
+import { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
+import { tryLegacyHost, tryLegacySync } from "./LegacyRejection.driver.js";
 import { MainFailure } from "./MainFailure.errors.js";
-import { carry, tryHost } from "./MediaFiles.driver.js";
+import { carry } from "./MediaFiles.driver.js";
 import { Player } from "./Player.service.js";
 import type { AppIconMenuState, PlayerAttachInput } from "../../shared/Downloads.model.js";
 import type { PlayerPreparedResult } from "./Player.service.js";
@@ -34,8 +36,8 @@ export interface PlayerHostPort {
   readonly syncIconMenu: (state: AppIconMenuState) => void;
 }
 
-const attempt = <A>(operation: string, run: () => A): Effect.Effect<A, MainFailure> =>
-  Effect.try({ try: run, catch: (original) => carry(operation, original) });
+const attempt = <A>(operation: string, run: () => A): Effect.Effect<A, LegacyOwnerRejection> =>
+  tryLegacySync({ operation, body: run });
 
 /**
  * Native player service. A detach during prepare still resolves the in-flight attach to its path.
@@ -74,7 +76,7 @@ export const layer = (host: PlayerHostPort) => {
   };
   const attach = Effect.fnUntraced(function* (
     input: PlayerAttachInput
-  ): Effect.fn.Return<PlayerPreparedResult, MainFailure> {
+  ): Effect.fn.Return<PlayerPreparedResult, MainFailure | LegacyOwnerRejection> {
     const owner = yield* attempt("attach", borrowGeneration);
     const current = yield* attempt("attach", () => (owner === undefined ? ++generation : owner.advance()));
     if (!(yield* attempt("attach", () => host.exists(input.filePath)))) {
@@ -86,14 +88,15 @@ export const layer = (host: PlayerHostPort) => {
       const result = yield* attempt("attach", () => ({ playablePath: input.filePath }));
       return result;
     }
-    if (host.initialize !== undefined) yield* tryHost("attach", host.initialize);
-    const initializedPath = host.getPath === undefined ? yield* tryHost("attach", () => host.ffmpegPath()) : "";
+    if (host.initialize !== undefined) yield* tryLegacyHost({ operation: "attach", body: host.initialize });
+    const initializedPath =
+      host.getPath === undefined ? yield* tryLegacyHost({ operation: "attach", body: () => host.ffmpegPath() }) : "";
     const currentGeneration = () => (owner === undefined ? generation : owner.current());
     const preparation = Effect.fnUntraced(function* () {
       const ffmpeg = host.getPath === undefined ? initializedPath : yield* attempt("attach", host.getPath);
       const filePath = yield* attempt("attach", () => input.filePath);
       const cacheDir = yield* attempt("attach", host.cacheDir);
-      const value = yield* tryHost("attach", () => host.prepare(ffmpeg, filePath, cacheDir));
+      const value = yield* tryLegacyHost({ operation: "attach", body: () => host.prepare(ffmpeg, filePath, cacheDir) });
       if (current === (yield* attempt("attach", currentGeneration))) {
         yield* attempt("attach", () => host.logInfo("Prepared in-page media:", value.mode, value.playablePath));
       }
@@ -106,7 +109,7 @@ export const layer = (host: PlayerHostPort) => {
         host.logWarn(
           "Failed to prepare in-page media:",
           input.filePath,
-          S.is(MainFailure)(failure) ? failure.original : failure
+          S.is(MainFailure)(failure) || S.is(LegacyOwnerRejection)(failure) ? failure.original : failure
         )
       );
       return yield* Effect.failCause(prepared.cause);
@@ -120,7 +123,9 @@ export const layer = (host: PlayerHostPort) => {
       dispose: attempt("dispose", () => {
         advanceGeneration();
       }),
-      syncIconMenu: Effect.fnUntraced(function* (state: AppIconMenuState): Effect.fn.Return<void, MainFailure> {
+      syncIconMenu: Effect.fnUntraced(function* (
+        state: AppIconMenuState
+      ): Effect.fn.Return<void, MainFailure | LegacyOwnerRejection> {
         yield* attempt("syncIconMenu", () => host.syncIconMenu(state));
       }),
     })

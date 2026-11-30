@@ -16,6 +16,7 @@ import * as RpcServer from "effect/rpc/RpcServer";
 import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Str from "effect/String";
+import * as Tracer from "effect/Tracer";
 import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import {
   Input,
@@ -25,6 +26,8 @@ import {
   Output,
   ResponseExit,
 } from "../../renderer/src/transport/ElectronRpc.model.js";
+import { FoundationRpcs } from "../../shared/Foundation.rpc.js";
+import { RendererTraceSelection } from "../../shared/RendererTracePolicy.service.js";
 import { ElectronRpcAdmission } from "./ElectronRpcAdmission.service.js";
 import type * as Rpc from "effect/rpc/Rpc";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
@@ -67,6 +70,7 @@ interface RequestState {
   admission: string;
   readonly id: string | number;
   readonly lease: Lease;
+  readonly policy: typeof RendererTraceSelection.Service;
   readonly retained: import("../../renderer/src/transport/ElectronRpc.model.js").RetentionLease;
   started: boolean;
   subscription?: {
@@ -89,6 +93,7 @@ interface ClientState {
   readonly id: number;
   readonly local: number;
   readonly outbound: import("../../renderer/src/transport/ElectronRpc.model.js").RetentionLease;
+  readonly policy: typeof RendererTraceSelection.Service;
   requests: HashMap.HashMap<string | number, RequestState>;
   readonly session: string;
   storage: HashMap.HashMap<number, import("../../renderer/src/transport/ElectronRpc.model.js").RetentionLease>;
@@ -111,9 +116,11 @@ interface ClientState {
 export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* ({
   encodeFailure,
   isStream,
+  tracePolicy = () => "Foundation",
 }: {
   readonly encodeFailure: (tag: string, error: DeliveryError) => Effect.Effect<unknown, DeliveryError>;
   readonly isStream: (tag: string) => boolean;
+  readonly tracePolicy?: (tag: string) => typeof RendererTraceSelection.Service;
 }) {
   const wire = yield* ElectronRpcWire;
   const admissionOwner = yield* ElectronRpcAdmission;
@@ -179,7 +186,7 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
   let closingDocuments = HashSet.empty<string>();
   let closePhysical: (session: string) => Effect.Effect<void> = () => Effect.void;
   const key = (session: string, client: number) => `${session.length}:${session}/${client}`;
-  const drop = Effect.fn("ElectronRpcServer.drop")(function* (client: ClientState) {
+  const dropCore = Effect.fnUntraced(function* (client: ClientState) {
     const id = key(client.session, client.local);
     if (client.closed) return;
     client.closed = true;
@@ -210,7 +217,12 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
     ).pipe(Effect.orDie);
     yield* send(client, { _tag: "Defect", defect }).pipe(Effect.ignoreCause);
   });
-  const send = Effect.fn("ElectronRpcServer.send")(function* (
+  const dropNamed = Effect.fn("ElectronRpcServer.drop")(dropCore);
+  const drop = (client: ClientState) =>
+    (client.policy === "Foundation" ? dropNamed : dropCore)(client).pipe(
+      Effect.provideService(RendererTraceSelection, client.policy)
+    );
+  const sendCore = Effect.fnUntraced(function* (
     client: Pick<ClientState, "session" | "local"> & { storage?: ClientState["storage"] },
     message: Output["message"]
   ) {
@@ -251,7 +263,13 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
       )
     );
   });
-  const reject = Effect.fn("ElectronRpcServer.reject")(function* (session: string, local: number) {
+  const sendNamed = Effect.fn("ElectronRpcServer.send")(sendCore);
+  const send = Effect.fnUntraced(function* (client: Parameters<typeof sendCore>[0], message: Output["message"]) {
+    const selection = yield* Effect.serviceOption(RendererTraceSelection);
+    const policy = O.getOrElse(selection, () => "Foundation");
+    return yield* (policy === "Foundation" ? sendNamed : sendCore)(client, message);
+  });
+  const rejectCore = Effect.fnUntraced(function* (session: string, local: number) {
     const history = O.getOrElse(HashMap.get(dead, session), HashSet.empty<number>);
     const live = A.filter(HashMap.values(clients), (entry) => entry.session === session).length;
     if (live + HashSet.size(history) >= 64) return yield* Effect.die(failure("ClientCapacity"));
@@ -261,11 +279,19 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
     ).pipe(Effect.orDie);
     yield* send({ session, local }, { _tag: "Defect", defect }).pipe(Effect.ignoreCause);
   });
+  const rejectNamed = Effect.fn("ElectronRpcServer.reject")(rejectCore);
+  const reject = Effect.fnUntraced(function* (session: string, local: number) {
+    const selection = yield* Effect.serviceOption(RendererTraceSelection);
+    return yield* (O.getOrElse(selection, () => "Foundation") === "Foundation" ? rejectNamed : rejectCore)(
+      session,
+      local
+    );
+  });
   let protocolInput: (id: number, message: RpcMessage.FromClientEncoded) => Effect.Effect<void> = () => Effect.void;
   const parts = yield* ((write: (id: number, message: RpcMessage.FromClientEncoded) => Effect.Effect<void>) =>
     Effect.gen(function* () {
       protocolInput = write;
-      const closeDocument = Effect.fn("ElectronRpcServer.closeDocument")(function* (session: string) {
+      const closeDocumentNamed = Effect.fn("ElectronRpcServer.closeDocument")(function* (session: string) {
         if (HashSet.has(closingDocuments, session)) return;
         closingDocuments = HashSet.add(closingDocuments, session);
         const queue = HashMap.get(documents, session);
@@ -288,6 +314,8 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
         dead = HashMap.remove(dead, session);
         closingDocuments = HashSet.remove(closingDocuments, session);
       });
+      const closeDocument = (session: string) =>
+        closeDocumentNamed(session).pipe(Effect.provideService(RendererTraceSelection, "Foundation"));
       closePhysical = closeDocument;
       const drainDocument = Effect.fn("ElectronRpcServer.document")(
         function* (queue: Queue.Queue<Ingress>, session: string) {
@@ -300,6 +328,34 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
             }
             const parsed = decoded.value;
             let transferred = false;
+            let authorized = true;
+            if (parsed.message._tag === "Request") {
+              const history = O.getOrElse(HashMap.get(dead, session), HashSet.empty<number>);
+              if (!packet.lease.control && !HashSet.has(history, parsed.client)) {
+                authorized = yield* wire.authorize(session, parsed.message.tag).pipe(
+                  Effect.onError(() =>
+                    Effect.sync(() => {
+                      packet.lease.release();
+                      completedFrames = Math.min(Number.MAX_SAFE_INTEGER, completedFrames + 1);
+                    })
+                  )
+                );
+              }
+            }
+            const associated = HashMap.get(clients, key(parsed.session, parsed.client));
+            let framePolicy: typeof RendererTraceSelection.Service = O.isSome(associated)
+              ? associated.value.policy
+              : "Foundation";
+            if (parsed.message._tag === "Request") {
+              if (authorized && !packet.lease.control) framePolicy = tracePolicy(parsed.message.tag);
+            } else if (O.isSome(associated) && "requestId" in parsed.message) {
+              const request = HashMap.get(associated.value.requests, parsed.message.requestId);
+              if (O.isSome(request)) {
+                framePolicy = request.value.policy;
+              }
+            }
+            // The drain span owns the physical document. Its individual frames
+            // borrow that parent while selecting their own request/client policy.
             yield* Effect.gen(function* () {
               const k = key(parsed.session, parsed.client);
               const history = O.getOrElse(HashMap.get(dead, parsed.session), HashSet.empty<number>);
@@ -322,7 +378,7 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
                 return;
               }
               if (message._tag === "Request") {
-                if (!(yield* wire.authorize(session, message.tag))) {
+                if (!authorized) {
                   if (client !== undefined) yield* drop(client);
                   else yield* reject(session, parsed.client);
                   return;
@@ -385,6 +441,7 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
                   }
                   const controls = yield* Queue.bounded<Command>(4);
                   client = {
+                    policy: framePolicy,
                     closed: false,
                     controls,
                     controlLease,
@@ -416,6 +473,7 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
                 }
                 const admission = (++requestSerial).toString();
                 const state: RequestState = {
+                  policy: framePolicy,
                   retained: packet.lease,
                   id: message.id,
                   tag: message.tag,
@@ -455,12 +513,17 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
                   if (!transferred) packet.lease.release();
                   completedFrames = Math.min(Number.MAX_SAFE_INTEGER, completedFrames + 1);
                 })
-              )
+              ),
+              Effect.provideService(RendererTraceSelection, framePolicy)
             );
             yield* Effect.yieldNow;
           }
         },
-        (effect, _, session) => effect.pipe(Effect.ensuring(closeDocument(session)))
+        (effect, _, session) =>
+          effect.pipe(
+            Effect.ensuring(closeDocument(session)),
+            Effect.provideService(RendererTraceSelection, "Foundation")
+          )
       );
       const drain = Effect.gen(function* () {
         const write = yield* Deferred.await(ready);
@@ -495,34 +558,51 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
           )
         )
       );
+      const responseCore = Effect.fnUntraced(function* (id: number, response: RpcMessage.FromServerEncoded) {
+        const client = A.findFirst(HashMap.values(clients), (entry) => entry.id === id);
+        if (O.isNone(client)) return;
+        if (response._tag === "Chunk" || response._tag === "Exit") {
+          const state = HashMap.get(client.value.requests, response.requestId);
+          if (O.isNone(state) || state.value.terminal) return;
+          if (response._tag === "Exit") {
+            state.value.terminal = true;
+            yield* state.value.lease.terminal;
+          }
+        }
+        if (response._tag === "ClientProtocolError" || response._tag === "Request") {
+          yield* drop(client.value);
+          return;
+        }
+        yield* send(client.value, response).pipe(Effect.catchCause(() => drop(client.value)));
+        if (response._tag === "Exit") {
+          const state = HashMap.get(client.value.requests, response.requestId);
+          if (O.isSome(state) && !state.value.started) {
+            yield* state.value.lease.finalized;
+            state.value.retained.release();
+            executions = HashMap.remove(executions, state.value.admission);
+            client.value.requests = HashMap.remove(client.value.requests, response.requestId);
+          }
+        }
+      });
+      const responseNamed = Effect.fn("ElectronRpcServer.response")(responseCore);
       return {
         disconnects,
-        send: Effect.fn("ElectronRpcServer.response")(function* (id: number, response: RpcMessage.FromServerEncoded) {
-          const client = A.findFirst(HashMap.values(clients), (entry) => entry.id === id);
-          if (O.isNone(client)) return;
-          if (response._tag === "Chunk" || response._tag === "Exit") {
-            const state = HashMap.get(client.value.requests, response.requestId);
-            if (O.isNone(state) || state.value.terminal) return;
-            if (response._tag === "Exit") {
-              state.value.terminal = true;
-              yield* state.value.lease.terminal;
+        send: (id: number, response: RpcMessage.FromServerEncoded) =>
+          Effect.flatMap(Effect.serviceOption(RendererTraceSelection), (selection) => {
+            const client = A.findFirst(HashMap.values(clients), (entry) => entry.id === id);
+            // An in-flight response can arrive after client retirement. The
+            // request fiber still owns its authenticated policy in that case.
+            let policy: typeof RendererTraceSelection.Service = O.isSome(client)
+              ? client.value.policy
+              : O.getOrElse(selection, () => "Foundation");
+            if (O.isSome(client) && (response._tag === "Chunk" || response._tag === "Exit")) {
+              const state = HashMap.get(client.value.requests, response.requestId);
+              if (O.isSome(state)) policy = state.value.policy;
             }
-          }
-          if (response._tag === "ClientProtocolError" || response._tag === "Request") {
-            yield* drop(client.value);
-            return;
-          }
-          yield* send(client.value, response).pipe(Effect.catchCause(() => drop(client.value)));
-          if (response._tag === "Exit") {
-            const state = HashMap.get(client.value.requests, response.requestId);
-            if (O.isSome(state) && !state.value.started) {
-              yield* state.value.lease.finalized;
-              state.value.retained.release();
-              executions = HashMap.remove(executions, state.value.admission);
-              client.value.requests = HashMap.remove(client.value.requests, response.requestId);
-            }
-          }
-        }),
+            return (policy === "Foundation" ? responseNamed : responseCore)(id, response).pipe(
+              Effect.provideService(RendererTraceSelection, policy)
+            );
+          }),
         end: (id: number) =>
           Effect.forEach(
             A.filter(HashMap.values(clients), (client) => client.id === id),
@@ -592,7 +672,7 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
       closedDocuments = HashSet.remove(closedDocuments, session);
     }
   );
-  const force = Effect.fn("ElectronRpcServer.force")(function* (client: ClientState, input: Command) {
+  const forceCore = Effect.fnUntraced(function* (client: ClientState, input: Command) {
     const state = HashMap.get(client.requests, input.requestId);
     if (client.closed || O.isNone(state) || state.value.terminal) return;
     state.value.terminal = true;
@@ -627,6 +707,15 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
       Effect.ensuring(Effect.sync(encoding.release))
     );
   });
+  const forceNamed = Effect.fn("ElectronRpcServer.force")(forceCore);
+  const force = (client: ClientState, input: Command) =>
+    Effect.suspend(() => {
+      const state = HashMap.get(client.requests, input.requestId);
+      const policy = O.isSome(state) ? state.value.policy : client.policy;
+      return (policy === "Foundation" ? forceNamed : forceCore)(client, input).pipe(
+        Effect.provideService(RendererTraceSelection, policy)
+      );
+    });
   const submitTermination = (
     input: {
       readonly session: string;
@@ -645,12 +734,20 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
     }
     return true;
   };
-  const terminate = Effect.fn("ElectronRpcServer.terminate")(function* (
-    input: Parameters<typeof submitTermination>[0]
-  ) {
+  const terminateCore = Effect.fnUntraced(function* (input: Parameters<typeof submitTermination>[0]) {
     const done = Deferred.makeUnsafe<void>();
     if (submitTermination(input, done)) yield* Deferred.await(done);
   });
+  const terminateNamed = Effect.fn("ElectronRpcServer.terminate")(terminateCore);
+  const terminate = (input: Parameters<typeof submitTermination>[0]) =>
+    Effect.suspend(() => {
+      const client = HashMap.get(clients, key(input.session, input.client));
+      const state = O.isSome(client) ? HashMap.get(client.value.requests, input.requestId) : O.none();
+      const policy = O.isSome(state) ? state.value.policy : O.isSome(client) ? client.value.policy : "Foundation";
+      return (policy === "Foundation" ? terminateNamed : terminateCore)(input).pipe(
+        Effect.provideService(RendererTraceSelection, policy)
+      );
+    });
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
       codecs.close();
@@ -670,6 +767,7 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
     const { client, state } = entry.value;
     state.started = true;
     return withCodecs(effect, client.session, undefined, client).pipe(
+      Effect.provideService(RendererTraceSelection, state.policy),
       Effect.ensuring(
         Effect.andThen(
           state.lease.finalized,
@@ -682,7 +780,43 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
       )
     );
   };
+  const traceRequest = <A, E, R>(
+    effect: Effect.Effect<A, E, R>,
+    request: {
+      readonly headers: Readonly<Record<string, string>>;
+      readonly tag: string;
+      readonly spanId?: string;
+      readonly traceId?: string;
+      readonly sampled?: boolean;
+    }
+  ): Effect.Effect<A, E, R> => {
+    const fiber = Fiber.getCurrent();
+    const parentSpan = fiber === undefined ? undefined : Context.getOrUndefined(fiber.context, Tracer.ParentSpan);
+    const accepted = onRequest(effect, request);
+    if (!FoundationRpcs.requests.has(request.tag)) return accepted;
+    // RpcServer.make uses span propagation by default. A malformed context
+    // still starts a root and keeps its document link.
+    const spanId = request.spanId === "" ? undefined : request.spanId;
+    const missingTraceId = spanId !== undefined && request.traceId === undefined;
+    return Effect.withSpan(accepted, request.tag, {
+      captureStackTrace: false,
+      kind: "server",
+      attributes: { "rpc.system.name": "effect_rpc", "rpc.method": request.tag },
+      root: missingTraceId,
+      sampled: missingTraceId && request.sampled === false ? false : undefined,
+      parent:
+        spanId === undefined || request.traceId === undefined
+          ? undefined
+          : Tracer.externalSpan({
+              traceId: request.traceId,
+              spanId,
+              sampled: request.sampled ?? true,
+            }),
+      links: parentSpan === undefined ? undefined : [{ span: parentSpan, attributes: {} }],
+    });
+  };
   return {
+    traceRequest,
     protocol,
     terminate,
     submitTermination,

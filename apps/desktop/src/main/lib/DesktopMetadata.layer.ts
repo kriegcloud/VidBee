@@ -7,6 +7,213 @@ import * as Str from "effect/String";
 import { carry, tryHost } from "./MediaFiles.driver.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
+type MetadataFailure = { readonly original: unknown };
+/**
+ * Shares metadata algorithms while fixing the native or selected failure carrier at construction.
+ *
+ * **Example** (Construct the native programs)
+ * ```ts
+ * import { makeMetadataPrograms } from "./DesktopMetadata.layer.js";
+ * import { carry, tryHost } from "./MediaFiles.driver.js";
+ * const programs = makeMetadataPrograms({ failure: carry, adopt: tryHost });
+ * void programs;
+ * ```
+ * @category programs
+ * @since 0.0.0
+ */
+export const makeMetadataPrograms = <Failure extends MetadataFailure>(options: {
+  readonly failure: (operation: string, original: unknown) => Failure;
+  readonly adopt: <Value>(operation: string, run: () => Promise<Value>) => Effect.Effect<Value, Failure>;
+}) => {
+  const failureMapper = options.failure;
+  const adopt = options.adopt;
+  const metadataSettingsForUrl = Effect.fn("DesktopMetadata.settingsForUrl")(function* <
+    Settings extends { readonly browserForCookies?: string | undefined; readonly cookiesPath?: string | undefined },
+  >(
+    url: string,
+    host: {
+      readonly read: () => Settings;
+      readonly overlay: (
+        url: string,
+        settings: Pick<Settings, "browserForCookies" | "cookiesPath">
+      ) => Promise<Partial<Settings> | undefined>;
+    }
+  ) {
+    const settings = yield* Effect.try({
+      try: host.read,
+      catch: (original) => failureMapper("DesktopMetadata.settingsForUrl", original),
+    });
+    const overlay = yield* adopt("DesktopMetadata.settingsForUrl", () =>
+      Promise.resolve(
+        host.overlay(url, {
+          browserForCookies: settings.browserForCookies,
+          cookiesPath: settings.cookiesPath,
+        })
+      )
+    );
+    const hasOverlay = Boolean(overlay);
+    return hasOverlay ? { ...settings, ...overlay } : settings;
+  });
+  const captureMetadata = Effect.fn("DesktopMetadata.execMetadata")(function* (
+    url: string,
+    args: string[],
+    signal: AbortSignal | undefined,
+    host: {
+      readonly executable: () => string;
+      readonly run: (
+        executable: string,
+        args: string[],
+        signal: AbortSignal | undefined
+      ) => Effect.Effect<string, Failure>;
+      readonly error: (url: string, original: unknown) => void;
+    }
+  ) {
+    const sync = <A>(run: () => A) =>
+      Effect.try({
+        try: run,
+        catch: (original) => failureMapper("DesktopMetadata.execMetadata", original),
+      });
+    return yield* sync(host.executable).pipe(
+      Effect.flatMap((executable) => host.run(executable, args, signal)),
+      Effect.tapError((failure) => sync(() => host.error(url, failure.original)))
+    );
+  });
+  const parseMetadataPayload = Effect.fn("DesktopMetadata.parseMetadataPayload")(function* <Value>(
+    stdout: string,
+    parse: (text: string) => Effect.Effect<Value, Failure>
+  ) {
+    return yield* parse(stdout).pipe(
+      Effect.catch((failure) => {
+        const first = A.findFirst(
+          A.map(Str.split(stdout, /\r?\n/), Str.trim),
+          (line) => Str.startsWith("{")(line) || Str.startsWith("[")(line)
+        );
+        return O.isNone(first) ? Effect.fail(failure) : parse(first.value);
+      })
+    );
+  });
+  const interpretVideoMetadata = Effect.fn("DesktopMetadata.interpretVideoMetadata")(function* <Value>(
+    stdout: string,
+    host: {
+      readonly parse: (text: string) => Effect.Effect<Value, Failure>;
+      readonly inflate: (value: Value) => Value;
+    }
+  ) {
+    return yield* host.parse(stdout).pipe(
+      Effect.flatMap((value) =>
+        Effect.try({
+          try: () => host.inflate(value),
+          catch: (original) => failureMapper("DesktopMetadata.inflate", original),
+        })
+      ),
+      Effect.mapError((failure) =>
+        failureMapper(
+          "DesktopMetadata.parseVideo",
+          new Error(`Failed to parse video info: ${String(failure.original)}`)
+        )
+      )
+    );
+  });
+  const interpretPlaylistMetadata = Effect.fn("DesktopMetadata.interpretPlaylistMetadata")(function* <Value, Result>(
+    stdout: string,
+    url: string,
+    host: {
+      readonly parse: (text: string) => Effect.Effect<Value, Failure>;
+      readonly map: (value: Value, url: string) => Result;
+    }
+  ) {
+    return yield* host.parse(stdout).pipe(
+      Effect.flatMap((value) =>
+        Effect.try({
+          try: () => host.map(value, url),
+          catch: (original) => failureMapper("DesktopMetadata.mapPlaylist", original),
+        })
+      ),
+      Effect.mapError((failure) =>
+        failureMapper(
+          "DesktopMetadata.parsePlaylist",
+          new Error(`Failed to parse playlist info: ${String(failure.original)}`)
+        )
+      )
+    );
+  });
+  const interpretCapturedMetadata = Effect.fn("DesktopMetadata.interpretCapturedMetadata")(function* <Result>(host: {
+    readonly capture: () => Effect.Effect<string, Failure>;
+    readonly interpret: (stdout: string) => Effect.Effect<Result, Failure>;
+  }) {
+    const stdout = yield* Effect.suspend(host.capture);
+    return yield* host.interpret(stdout);
+  });
+  const fetchMetadata = Effect.fn("DesktopMetadata.fetchMetadata")(function* <
+    Settings extends { readonly browserForCookies?: string | undefined },
+    Result,
+  >(host: {
+    readonly settings: () => Effect.Effect<Settings, Failure>;
+    readonly cookieError: () => string | null;
+    readonly args: (settings: Settings) => string[];
+    readonly run: (args: string[]) => Effect.Effect<Result, Failure>;
+  }) {
+    const sync = <A>(run: () => A) =>
+      Effect.try({
+        try: run,
+        catch: (original) => failureMapper("DesktopMetadata.fetch", original),
+      });
+    const settings = yield* Effect.suspend(host.settings);
+    yield* sync(() => {
+      const configured = Boolean(settings.browserForCookies);
+      if (configured && settings.browserForCookies !== "none") {
+        const blocked = host.cookieError();
+        if (isBlocked(blocked)) throw new Error(blocked ?? "");
+      }
+    });
+    const args = yield* sync(() => host.args(settings));
+    return yield* host.run(args);
+  });
+  const fetchMetadataWithCommand = Effect.fn("DesktopMetadata.fetchMetadataWithCommand")(function* <
+    Settings extends { readonly browserForCookies?: string | undefined },
+    Result,
+  >(host: {
+    readonly settings: () => Effect.Effect<Settings, Failure>;
+    readonly args: (settings: Settings) => string[];
+    readonly command: (args: string[]) => string;
+    readonly cookieError: () => string | null;
+    readonly run: (args: string[]) => Effect.Effect<Result, Failure>;
+  }) {
+    const sync = <A>(run: () => A) =>
+      Effect.try({
+        try: run,
+        catch: (original) => failureMapper("DesktopMetadata.fetchWithCommand", original),
+      });
+    const settings = yield* Effect.suspend(host.settings);
+    const args = yield* sync(() => host.args(settings));
+    const ytDlpCommand = yield* sync(() => host.command(args));
+    const blocked = yield* sync(() => {
+      const configured = Boolean(settings.browserForCookies);
+      return configured && settings.browserForCookies !== "none" ? host.cookieError() : null;
+    });
+    if (isBlocked(blocked)) return { error: blocked ?? "", ytDlpCommand };
+    return yield* Effect.suspend(() => host.run(args)).pipe(
+      Effect.map((info) => ({ info, ytDlpCommand })),
+      Effect.catch((failure) =>
+        Effect.succeed({
+          ytDlpCommand,
+          error: failure.original instanceof Error ? failure.original.message : "Failed to fetch video info",
+        })
+      )
+    );
+  });
+  return {
+    metadataSettingsForUrl,
+    captureMetadata,
+    parseMetadataPayload,
+    interpretVideoMetadata,
+    interpretPlaylistMetadata,
+    interpretCapturedMetadata,
+    fetchMetadata,
+    fetchMetadataWithCommand,
+  };
+};
+const nativeMetadataPrograms = makeMetadataPrograms({ failure: carry, adopt: tryHost });
 const TrimMethod = S.declare<(this: unknown) => unknown>(
   (value): value is (this: unknown) => unknown => typeof value === "function"
 );
@@ -107,33 +314,7 @@ export const hydrateMetadata = Effect.fn("DesktopMetadata.hydrateMetadata")(func
  * @category programs
  * @since 0.0.0
  */
-export const metadataSettingsForUrl = Effect.fn("DesktopMetadata.settingsForUrl")(function* <
-  Settings extends { readonly browserForCookies?: string | undefined; readonly cookiesPath?: string | undefined },
->(
-  url: string,
-  host: {
-    readonly read: () => Settings;
-    readonly overlay: (
-      url: string,
-      settings: Pick<Settings, "browserForCookies" | "cookiesPath">
-    ) => Promise<Partial<Settings> | undefined>;
-  }
-) {
-  const settings = yield* Effect.try({
-    try: host.read,
-    catch: (original) => carry("DesktopMetadata.settingsForUrl", original),
-  });
-  const overlay = yield* tryHost("DesktopMetadata.settingsForUrl", () =>
-    Promise.resolve(
-      host.overlay(url, {
-        browserForCookies: settings.browserForCookies,
-        cookiesPath: settings.cookiesPath,
-      })
-    )
-  );
-  const hasOverlay = Boolean(overlay);
-  return hasOverlay ? { ...settings, ...overlay } : settings;
-});
+export const metadataSettingsForUrl = nativeMetadataPrograms.metadataSettingsForUrl;
 
 /**
  * Acquire the binary inside the diagnostic boundary and await its complete captured output.
@@ -148,30 +329,7 @@ export const metadataSettingsForUrl = Effect.fn("DesktopMetadata.settingsForUrl"
  * @category programs
  * @since 0.0.0
  */
-export const captureMetadata = Effect.fn("DesktopMetadata.execMetadata")(function* (
-  url: string,
-  args: string[],
-  signal: AbortSignal | undefined,
-  host: {
-    readonly executable: () => string;
-    readonly run: (
-      executable: string,
-      args: string[],
-      signal: AbortSignal | undefined
-    ) => Effect.Effect<string, MainFailure>;
-    readonly error: (url: string, original: unknown) => void;
-  }
-) {
-  const sync = <A>(run: () => A) =>
-    Effect.try({
-      try: run,
-      catch: (original) => carry("DesktopMetadata.execMetadata", original),
-    });
-  return yield* sync(host.executable).pipe(
-    Effect.flatMap((executable) => host.run(executable, args, signal)),
-    Effect.tapError((failure) => sync(() => host.error(url, failure.original)))
-  );
-});
+export const captureMetadata = nativeMetadataPrograms.captureMetadata;
 
 // An optional unknown field accepts the original object without reading it.
 // Native assignment then preserves accessors, proxy traps and strict-mode failures.
@@ -242,20 +400,7 @@ export const inflateMetadataSizes = <Value>(value: Value): Value => {
  * @category programs
  * @since 0.0.0
  */
-export const parseMetadataPayload = Effect.fn("DesktopMetadata.parseMetadataPayload")(function* <Value>(
-  stdout: string,
-  parse: (text: string) => Effect.Effect<Value, MainFailure>
-) {
-  return yield* parse(stdout).pipe(
-    Effect.catch((failure) => {
-      const first = A.findFirst(
-        A.map(Str.split(stdout, /\r?\n/), Str.trim),
-        (line) => Str.startsWith("{")(line) || Str.startsWith("[")(line)
-      );
-      return O.isNone(first) ? Effect.fail(failure) : parse(first.value);
-    })
-  );
-});
+export const parseMetadataPayload = nativeMetadataPrograms.parseMetadataPayload;
 
 /**
  * Interpret video metadata and inflate only its missing size estimates.
@@ -270,25 +415,7 @@ export const parseMetadataPayload = Effect.fn("DesktopMetadata.parseMetadataPayl
  * @category programs
  * @since 0.0.0
  */
-export const interpretVideoMetadata = Effect.fn("DesktopMetadata.interpretVideoMetadata")(function* <Value>(
-  stdout: string,
-  host: {
-    readonly parse: (text: string) => Effect.Effect<Value, MainFailure>;
-    readonly inflate: (value: Value) => Value;
-  }
-) {
-  return yield* host.parse(stdout).pipe(
-    Effect.flatMap((value) =>
-      Effect.try({
-        try: () => host.inflate(value),
-        catch: (original) => carry("DesktopMetadata.inflate", original),
-      })
-    ),
-    Effect.mapError((failure) =>
-      carry("DesktopMetadata.parseVideo", new Error(`Failed to parse video info: ${String(failure.original)}`))
-    )
-  );
-});
+export const interpretVideoMetadata = nativeMetadataPrograms.interpretVideoMetadata;
 
 /**
  * Interpret playlist JSON separately from video's first-line recovery and preserve parser/mapping failures.
@@ -303,29 +430,7 @@ export const interpretVideoMetadata = Effect.fn("DesktopMetadata.interpretVideoM
  * @category programs
  * @since 0.0.0
  */
-export const interpretPlaylistMetadata = Effect.fn("DesktopMetadata.interpretPlaylistMetadata")(function* <
-  Value,
-  Result,
->(
-  stdout: string,
-  url: string,
-  host: {
-    readonly parse: (text: string) => Effect.Effect<Value, MainFailure>;
-    readonly map: (value: Value, url: string) => Result;
-  }
-) {
-  return yield* host.parse(stdout).pipe(
-    Effect.flatMap((value) =>
-      Effect.try({
-        try: () => host.map(value, url),
-        catch: (original) => carry("DesktopMetadata.mapPlaylist", original),
-      })
-    ),
-    Effect.mapError((failure) =>
-      carry("DesktopMetadata.parsePlaylist", new Error(`Failed to parse playlist info: ${String(failure.original)}`))
-    )
-  );
-});
+export const interpretPlaylistMetadata = nativeMetadataPrograms.interpretPlaylistMetadata;
 
 /**
  * Await complete process output before interpreting it, leaving capture failures outside parser diagnostics.
@@ -340,15 +445,7 @@ export const interpretPlaylistMetadata = Effect.fn("DesktopMetadata.interpretPla
  * @category programs
  * @since 0.0.0
  */
-export const interpretCapturedMetadata = Effect.fn("DesktopMetadata.interpretCapturedMetadata")(function* <
-  Result,
->(host: {
-  readonly capture: () => Effect.Effect<string, MainFailure>;
-  readonly interpret: (stdout: string) => Effect.Effect<Result, MainFailure>;
-}) {
-  const stdout = yield* Effect.suspend(host.capture);
-  return yield* host.interpret(stdout);
-});
+export const interpretCapturedMetadata = nativeMetadataPrograms.interpretCapturedMetadata;
 
 const isBlocked = (message: string | null): boolean => Boolean(message);
 
@@ -365,31 +462,7 @@ const isBlocked = (message: string | null): boolean => Boolean(message);
  * @category programs
  * @since 0.0.0
  */
-export const fetchMetadata = Effect.fn("DesktopMetadata.fetchMetadata")(function* <
-  Settings extends { readonly browserForCookies?: string | undefined },
-  Result,
->(host: {
-  readonly settings: () => Effect.Effect<Settings, MainFailure>;
-  readonly cookieError: () => string | null;
-  readonly args: (settings: Settings) => string[];
-  readonly run: (args: string[]) => Effect.Effect<Result, MainFailure>;
-}) {
-  const sync = <A>(run: () => A) =>
-    Effect.try({
-      try: run,
-      catch: (original) => carry("DesktopMetadata.fetch", original),
-    });
-  const settings = yield* Effect.suspend(host.settings);
-  yield* sync(() => {
-    const configured = Boolean(settings.browserForCookies);
-    if (configured && settings.browserForCookies !== "none") {
-      const blocked = host.cookieError();
-      if (isBlocked(blocked)) throw new Error(blocked ?? "");
-    }
-  });
-  const args = yield* sync(() => host.args(settings));
-  return yield* host.run(args);
-});
+export const fetchMetadata = nativeMetadataPrograms.fetchMetadata;
 
 /**
  * Prepare the displayed command before cookie gating and catch only failures from the retried probe.
@@ -404,36 +477,4 @@ export const fetchMetadata = Effect.fn("DesktopMetadata.fetchMetadata")(function
  * @category programs
  * @since 0.0.0
  */
-export const fetchMetadataWithCommand = Effect.fn("DesktopMetadata.fetchMetadataWithCommand")(function* <
-  Settings extends { readonly browserForCookies?: string | undefined },
-  Result,
->(host: {
-  readonly settings: () => Effect.Effect<Settings, MainFailure>;
-  readonly args: (settings: Settings) => string[];
-  readonly command: (args: string[]) => string;
-  readonly cookieError: () => string | null;
-  readonly run: (args: string[]) => Effect.Effect<Result, MainFailure>;
-}) {
-  const sync = <A>(run: () => A) =>
-    Effect.try({
-      try: run,
-      catch: (original) => carry("DesktopMetadata.fetchWithCommand", original),
-    });
-  const settings = yield* Effect.suspend(host.settings);
-  const args = yield* sync(() => host.args(settings));
-  const ytDlpCommand = yield* sync(() => host.command(args));
-  const blocked = yield* sync(() => {
-    const configured = Boolean(settings.browserForCookies);
-    return configured && settings.browserForCookies !== "none" ? host.cookieError() : null;
-  });
-  if (isBlocked(blocked)) return { error: blocked ?? "", ytDlpCommand };
-  return yield* Effect.suspend(() => host.run(args)).pipe(
-    Effect.map((info) => ({ info, ytDlpCommand })),
-    Effect.catch((failure) =>
-      Effect.succeed({
-        ytDlpCommand,
-        error: failure.original instanceof Error ? failure.original.message : "Failed to fetch video info",
-      })
-    )
-  );
-});
+export const fetchMetadataWithCommand = nativeMetadataPrograms.fetchMetadataWithCommand;
