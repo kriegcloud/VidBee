@@ -12847,6 +12847,181 @@
       "executable": false
     },
     {
+      "file": "packages/differential-kit/README.md",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Package guidance or configuration; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "packages/differential-kit/package.json",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Package guidance or configuration; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "packages/differential-kit/src/Differential.errors.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Differential.layer.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Differential.model.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Differential.service.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/GitModules.driver.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/GitModules.layer.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/GitModules.service.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/GitSnapshot.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Matrix.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Observation.driver.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Observation.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/PlantEvidence.model.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/PlantReporter.entry.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/PlantRunner.entry.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Plants.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Workspace.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/index.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/test/fixtures/r3-playlist.txt",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Captured historical source consumed as fixture data by the Git parity suite.",
+      "executable": false
+    },
+    {
+      "file": "packages/differential-kit/test/git-parity.test.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/test/observations.test.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/test/plants.test.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/tsconfig.json",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Package guidance or configuration; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "packages/differential-kit/tsconfig.test.json",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Package guidance or configuration; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "packages/downloader-core-legacy/package.json",
       "package": "@vidbee/downloader-core-legacy",
       "classification": "data",
