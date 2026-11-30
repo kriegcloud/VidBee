@@ -14,9 +14,8 @@ import {
 } from './RendererDownload.program'
 
 /**
- * Document adapters the hooks use only after `bindRendererDownloadClients`.
- * Production never calls that registration, and this module does not read
- * `window.vidbeeRpc`. Lane I's service bind is the caller once it lands.
+ * The visible AppLayout registers these adapters when it publishes its document
+ * binding. Hooks outside that layout can still use their positional IPC ports.
  */
 export interface RendererDownloadClients<HistoryRow = DownloadHistoryItem> {
   readonly loadHistory: () => Promise<HistoryRow[]>
@@ -29,8 +28,12 @@ export interface RendererDownloadClients<HistoryRow = DownloadHistoryItem> {
   readonly importLocal: (paths: readonly string[]) => Promise<unknown>
 }
 
+type RegisteredDownloadClients = Omit<RendererDownloadClients, 'importLocal'> & {
+  readonly importLocal: (paths: string[]) => Promise<unknown>
+}
+
 interface RegistrationSlot {
-  current?: RendererDownloadClients | undefined
+  current?: RegisteredDownloadClients | undefined
   owner?: symbol | undefined
 }
 
@@ -49,7 +52,7 @@ const registrationSlot = (): RegistrationSlot => {
 }
 
 /** Register the document adapters and return the release for this registration. */
-export const bindRendererDownloadClients = (clients: RendererDownloadClients): (() => void) => {
+export const bindRendererDownloadClients = (clients: RegisteredDownloadClients): (() => void) => {
   const slot = registrationSlot()
   const owner = Symbol('renderer download clients')
   slot.current = clients
@@ -69,7 +72,7 @@ export const releaseRendererDownloadClients = (): void => {
 }
 
 /** The explicit registration, or `undefined` while the hooks stay on IPC. */
-export const rendererDownloadClients = (): RendererDownloadClients | undefined =>
+export const rendererDownloadClients = (): RegisteredDownloadClients | undefined =>
   registrationSlot().current
 
 /**

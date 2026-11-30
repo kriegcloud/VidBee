@@ -5,28 +5,42 @@ import {
   RemoteImageProvider as SharedRemoteImageProvider
 } from '@vidbee/ui/components/ui/remote-image'
 import * as Effect from 'effect/Effect'
-import { type ReactNode, useCallback, useMemo } from 'react'
-import { ipcServices } from '../../lib/ipc'
+import { createContext, type ReactNode, useCallback, useContext, useMemo } from 'react'
+import { ipcServices, visibleLegacyPorts } from '../../lib/ipc'
 import { buildDesktopLocalImagePrefixes, thumbnailCachePath } from './RemoteImage.model'
 
 type RemoteImageProps = Omit<SharedRemoteImageProps, 'cacheResolver' | 'localUrlPrefixes'>
+const VisibleImageCache = createContext(false)
 
 /**
  * Resolve a remote image URL to a CSP-safe local thumbnail path.
  */
 function useDesktopImageCache() {
+  const visible = useContext(VisibleImageCache)
   return useCallback(
     async (url: string): Promise<string | undefined> =>
       Effect.runPromise(
         thumbnailCachePath(url, {
           getThumbnailPath: (url) =>
             Effect.tryPromise({
-              try: () => ipcServices.thumbnail.getThumbnailPath(url),
+              try: () =>
+                visible
+                  ? ipcServices.thumbnail.getThumbnailPath(url)
+                  : visibleLegacyPorts.hiddenThumbnail(url),
               catch: (error) => error
             }).pipe(Effect.orDie)
         })
       ),
-    []
+    [visible]
+  )
+}
+
+/** Use the visible document's selected resolver only inside the mounted app layout. */
+export function VisibleRemoteImageProvider({ children }: { children: ReactNode }) {
+  return (
+    <VisibleImageCache.Provider value={true}>
+      <RemoteImageProvider>{children}</RemoteImageProvider>
+    </VisibleImageCache.Provider>
   )
 }
 

@@ -154,7 +154,10 @@ const Provenance = S.Struct({ side: LiteralKit(["base", "candidate"]), revision:
  * @category testing
  * @since 0.0.0
  */
-export const makeRendererFixture = Effect.fnUntraced(function* (side: "base" | "candidate") {
+export const makeRendererFixture = Effect.fnUntraced(function* (
+  side: "base" | "candidate",
+  options: { readonly overlay?: boolean; readonly revision?: string } = {}
+) {
   const fs = yield* FileSystem;
   const path = yield* Path;
   const repository = yield* path.fromFileUrl(new URL("../../..", import.meta.url));
@@ -163,11 +166,12 @@ export const makeRendererFixture = Effect.fnUntraced(function* (side: "base" | "
   const executable = yield* pinnedNode(repository, home);
   const parent = path.join(repository, ".cache/i4-binding");
   yield* fs.makeDirectory(parent, { recursive: true });
-  const options = { directory: parent, prefix: `${side}-` };
-  const directory = yield* keep === "1" ? fs.makeTempDirectory(options) : fs.makeTempDirectoryScoped(options);
+  const scratch = { directory: parent, prefix: `${side}-` };
+  const directory = yield* keep === "1" ? fs.makeTempDirectory(scratch) : fs.makeTempDirectoryScoped(scratch);
   const stdout = (command: ChildProcess.Command) => runCommand(command).pipe(Effect.map(({ stdout }) => stdout));
   const git = (args: ReadonlyArray<string>) => stdout(ChildProcess.make("git", args, { cwd: repository }));
-  const revision = side === "base" ? baseline : yield* git(["rev-parse", "HEAD"]).pipe(Effect.map(Str.trim));
+  const revision =
+    options.revision ?? (side === "base" ? baseline : yield* git(["rev-parse", "HEAD"]).pipe(Effect.map(Str.trim)));
   const archive = path.join(directory, "source.tar");
   yield* git(["archive", "--format=tar", `--output=${archive}`, revision]);
   // Keep source, assets and configuration without enrolling archived tests
@@ -184,7 +188,7 @@ export const makeRendererFixture = Effect.fnUntraced(function* (side: "base" | "
     ])
   );
   yield* fs.remove(archive);
-  if (side === "candidate") {
+  if (side === "candidate" && options.overlay !== false) {
     // The working-tree overlay must preserve the archive's discovery isolation.
     const diff = yield* git([
       "diff",

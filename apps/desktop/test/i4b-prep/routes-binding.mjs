@@ -5,19 +5,26 @@ import * as Effect from 'effect/Effect'
 import * as Layer from 'effect/Layer'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
 import { createIpcProxy } from 'electron-ipc-decorator/client'
+import { vi } from 'vitest'
 
-// Keep the old proxy functional during the I4b port. Replace the candidate construction with
-// the actual selector, preserving the legacy invoke and capability endpoint observations.
+let invokeLegacy = () => {
+  throw new Error('No legacy route fixture owns the transport')
+}
+vi.stubGlobal('window', {
+  electron: { ipcRenderer: { invoke: (...args) => invokeLegacy(...args) } }
+})
+const { ipcServices, publishVisibleIpc, visibleLegacyPorts } = await import('@renderer/lib/ipc')
+vi.unstubAllGlobals()
+
 export const bindRoutes = ({ legacyChannels, handlers, unexpected }) => {
   const legacyCalls = []
   const selectedCalls = []
-  const legacy = createIpcProxy({
-    async invoke(channel, ...args) {
-      legacyCalls.push([channel, ...args])
-      const run = legacyChannels[channel] ?? unexpected
-      return run(...args)
-    }
-  })
+  invokeLegacy = async (channel, ...args) => {
+    legacyCalls.push([channel, ...args])
+    const run = legacyChannels[channel] ?? unexpected
+    return run(...args)
+  }
+  const legacy = createIpcProxy({ invoke: (...args) => invokeLegacy(...args) })
   const runtime = ManagedRuntime.make(Layer.empty)
   const ledger = makeRetentionLedger()
   ledger.connect('i4b-fixture', 'i4b-window')
@@ -33,18 +40,16 @@ export const bindRoutes = ({ legacyChannels, handlers, unexpected }) => {
         })
     ])
   )
-  const selected = makeCapabilityFacade({
+  const facade = makeCapabilityFacade({
     document,
     services: { client },
-    legacy: {
-      openExternal: legacy.fs.openExternal,
-      inspectCookieHealth: legacy.browserCookies.inspectCookieHealth,
-      hiddenThumbnail: legacy.thumbnail.getThumbnailPath
-    }
+    legacy: visibleLegacyPorts
   })
+  const release = publishVisibleIpc(facade, () => undefined)
   const close = async () => {
+    release()
     document.close()
     await runtime.dispose()
   }
-  return { legacy, selected, legacyCalls, selectedCalls, close }
+  return { legacy, selected: ipcServices, legacyCalls, selectedCalls, close }
 }

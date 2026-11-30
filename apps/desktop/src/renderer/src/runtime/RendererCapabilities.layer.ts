@@ -46,7 +46,8 @@ const make = Effect.fnUntraced(function* () {
         },
       CapabilityCallError
     >,
-    apply: (value: A) => void
+    apply: (value: A) => void,
+    inline = false
   ) => {
     const replaced = BindingFailure.make({ operation, reason: "Replaced", message: "Observer generation ended" });
     const missing = BindingFailure.make({ operation, reason: "NotRegistered", message: "Observer did not register" });
@@ -100,7 +101,8 @@ const make = Effect.fnUntraced(function* () {
                   transport.delivery.applied({ token: event.token, epoch: event.epoch, through: event.sequence });
               });
             }
-          })
+          }),
+          inline
         )
         .pipe(
           Effect.andThen(Effect.fail(missing)),
@@ -138,17 +140,20 @@ const make = Effect.fnUntraced(function* () {
   const watch = makeObserver(
     "Downloads.Watch",
     () => client["Downloads.Watch"](),
-    (value) => visible?.prefix(value)
+    (value) => visible?.prefix(value),
+    true
   );
   const links = makeObserver(
     "Downloads.WatchDeeplink",
     () => deeplink["Downloads.WatchDeeplink"](),
-    (value) => visible?.deeplink(value.url, value.type)
+    (value) => visible?.deeplink(value.url, value.type),
+    true
   );
   const menus = makeObserver(
     "Player.WatchIconMenu",
     () => client["Player.WatchIconMenu"](),
-    (value) => visible?.iconMenu(value)
+    (value) => visible?.iconMenu(value),
+    true
   );
   let capture: CaptureApplicationPorts | undefined;
   const cards = makeObserver(

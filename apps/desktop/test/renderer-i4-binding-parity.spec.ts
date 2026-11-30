@@ -1,5 +1,6 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import { observe } from "./RendererI4BindingOutput.model.js";
@@ -59,9 +60,10 @@ it.layer(NodeServices.layer)((it) => {
       const expectedCapture = yield* baseline.run("capture");
       const captureAdmission = yield* baseline.run("capture");
       expect(captureAdmission).toEqual(expectedCapture);
-      const candidate = yield* makeRendererFixture("candidate");
-      const actual = yield* candidate.run("app");
+      const checkpoint = yield* makeRendererFixture("candidate", { overlay: false, revision: "bc2af9bb" });
+      const actual = yield* checkpoint.run("app");
       expect(actual).toEqual(expected);
+      const candidate = yield* makeRendererFixture("candidate");
       const actualCapture = yield* candidate.run("capture");
       expect(actualCapture).toEqual(expectedCapture);
       for (const scenario of [
@@ -77,6 +79,147 @@ it.layer(NodeServices.layer)((it) => {
       }
     }),
     240_000
+  );
+
+  const compareMountedApp = Effect.fnUntraced(function* () {
+    const base = yield* makeRendererFixture("base", { revision: "4fadbb4a" });
+    const expected = yield* base.run("app-selection-base");
+    const candidate = yield* makeRendererFixture("candidate");
+    const actual = yield* candidate.run("app-selection");
+    const observations = (rows: typeof actual) =>
+      A.filter(rows, (row) => A.isArray(row) && row[0] === "mounted-observation");
+    expect(A.some(actual, (row) => A.isArray(row) && row[0] === "selected-traffic")).toBe(true);
+    expect(observations(expected)).toHaveLength(27);
+    expect(observations(actual)).toHaveLength(27);
+    return { expected: observations(expected), actual: observations(actual) };
+  });
+
+  it.effect(
+    "selects the mounted playlist preview and preserves detached hydration and exact exception routing",
+    Effect.fnUntraced(function* () {
+      const { actual, expected } = yield* compareMountedApp();
+      expect(actual.slice(1)).toEqual(expected.slice(1));
+    }),
+    120_000
+  );
+
+  it.effect(
+    "preserves the mounted download and transcript application prefix order",
+    Effect.fnUntraced(function* () {
+      const { actual, expected } = yield* compareMountedApp();
+      expect(actual[0]).toEqual(expected[0]);
+    }),
+    120_000
+  );
+
+  it.effect(
+    "delivers the legacy deeplink object to the mounted layout and playlist dialog without replay",
+    Effect.fnUntraced(function* () {
+      const base = yield* makeRendererFixture("base", { revision: "4fadbb4a" });
+      const expected = yield* base.run("app-deeplink-base");
+      const candidate = yield* makeRendererFixture("candidate");
+      const actual = yield* candidate.run("app-deeplink");
+      const observations = (rows: typeof actual) =>
+        A.filter(rows, (row) => A.isArray(row) && row[0] === "deeplink-observation");
+      expect(observations(expected)).toHaveLength(2);
+      expect(observations(actual)).toEqual(observations(expected));
+    }),
+    120_000
+  );
+
+  it.effect(
+    "retains raw single-video metadata and selects the mounted starts and profile workflows",
+    Effect.fnUntraced(function* () {
+      const base = yield* makeRendererFixture("base", { revision: "4fadbb4a" });
+      const expected = yield* base.run("app-video-base");
+      const candidate = yield* makeRendererFixture("candidate");
+      const actual = yield* candidate.run("app-video");
+      const observations = (rows: typeof actual) =>
+        A.filter(rows, (row) => A.isArray(row) && row[0] === "video-observation");
+      expect(observations(expected)).toHaveLength(8);
+      expect(observations(actual)).toEqual(observations(expected));
+    }),
+    120_000
+  );
+
+  it.effect(
+    "preserves mounted row file fallback, deletion order and serial history retries",
+    Effect.fnUntraced(function* () {
+      const base = yield* makeRendererFixture("base", { revision: "4fadbb4a" });
+      const expected = yield* base.run("app-files-base");
+      const candidate = yield* makeRendererFixture("candidate");
+      const actual = yield* candidate.run("app-files");
+      const observations = (rows: typeof actual) =>
+        A.filter(rows, (row) => A.isArray(row) && row[0] === "file-observation");
+      expect(observations(expected)).toHaveLength(13);
+      expect(observations(actual)).toEqual(observations(expected));
+    }),
+    120_000
+  );
+
+  it.effect(
+    "keeps wrong-kind thumbnail scalars out of the cache and reaches the mounted error boundary",
+    Effect.fnUntraced(function* () {
+      const base = yield* makeRendererFixture("base", { revision: "4fadbb4a" });
+      const candidate = yield* makeRendererFixture("candidate");
+      for (const kind of ["false", "zero", "nan"]) {
+        const scenario = `app-thumbnail-${kind}`;
+        const expected = yield* base.run(`${scenario}-base`);
+        const actual = yield* candidate.run(scenario);
+        const observations = (rows: typeof actual) =>
+          A.filter(rows, (row) => A.isArray(row) && row[0] === "thumbnail-classification");
+        expect(observations(expected)).toHaveLength(1);
+        expect(observations(actual)).toEqual(observations(expected));
+      }
+    }),
+    120_000
+  );
+
+  it.effect(
+    "preserves mounted account pricing, skill export and agent file actions",
+    Effect.fnUntraced(function* () {
+      const base = yield* makeRendererFixture("base", { revision: "4fadbb4a" });
+      const expected = yield* base.run("app-settings-base");
+      const candidate = yield* makeRendererFixture("candidate");
+      const actual = yield* candidate.run("app-settings");
+      const observations = (rows: typeof actual) =>
+        A.filter(rows, (row) => A.isArray(row) && row[0] === "settings-observation");
+      expect(observations(expected)).toHaveLength(6);
+      expect(observations(actual)).toEqual(observations(expected));
+    }),
+    120_000
+  );
+
+  it.effect(
+    "routes the mounted TikTok collection to the mapper without collection callbacks",
+    Effect.fnUntraced(function* () {
+      const base = yield* makeRendererFixture("base", { revision: "4fadbb4a" });
+      const candidate = yield* makeRendererFixture("candidate");
+      const dispatch = (rows: ReadonlyArray<ReturnType<typeof observe>>) =>
+        A.filter(rows, (row) => A.isArray(row) && row[0] === "tiktok-collection-dispatch");
+      const baseRows = yield* base.run("app-social-base");
+      const candidateRows = yield* candidate.run("app-social");
+      const expected = dispatch(baseRows);
+      const actual = dispatch(candidateRows);
+      expect(expected).toHaveLength(1);
+      expect(actual).toEqual(expected);
+    }),
+    120_000
+  );
+
+  it.effect(
+    "preserves mounted social mapping, gated enqueues and subscription controls",
+    Effect.fnUntraced(function* () {
+      const base = yield* makeRendererFixture("base", { revision: "4fadbb4a" });
+      const expected = yield* base.run("app-social-base");
+      const candidate = yield* makeRendererFixture("candidate");
+      const actual = yield* candidate.run("app-social");
+      const observations = (rows: typeof actual) =>
+        A.filter(rows, (row) => A.isArray(row) && row[0] === "social-observation");
+      expect(observations(expected)).toHaveLength(4);
+      expect(observations(actual)).toEqual(observations(expected));
+    }),
+    120_000
   );
 
   for (const family of ["card", "mermaid"]) {

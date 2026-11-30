@@ -21,6 +21,108 @@
 import type { IpcServices } from '@shared/types/ipc'
 
 import { createIpcProxy } from 'electron-ipc-decorator/client'
+import type { makeVisibleRendererBinding } from '../legacy/RendererBinding.entry'
+
+type VisibleBinding = Awaited<ReturnType<typeof makeVisibleRendererBinding>>
+type VisibleSuppliers = ReturnType<VisibleBinding['makeSuppliers']>
+type CapabilityGroups = Pick<
+  IpcServices,
+  'download' | 'history' | 'fs' | 'thumbnail' | 'player' | 'browserCookies'
+>
+
+// The installed decorator client only calls invoke. The toolkit preload exposes
+// this port without exposing an Electron EventEmitter to the page.
+declare module 'electron-ipc-decorator/client' {
+  function createIpcProxy<Services extends Record<string, unknown>>(ipc: {
+    invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
+  }): Services | null
+}
+
+const nativeIpcRenderer = globalThis.window.electron.ipcRenderer
+const rawServices = createIpcProxy<IpcServices>(nativeIpcRenderer)
+if (!rawServices) {
+  throw new Error('Renderer IPC bridge is unavailable')
+}
+
+/** Positional legacy methods captured directly from the decorator proxy. */
+export const visibleLegacyPorts = {
+  openExternal: rawServices.fs.openExternal,
+  inspectCookieHealth: rawServices.browserCookies.inspectCookieHealth,
+  hiddenThumbnail: rawServices.thumbnail.getThumbnailPath,
+  importLocal: rawServices.transcript.importLocal,
+  loadHistory: rawServices.history.getHistory
+}
+
+const legacyDownload = {
+  downloadFanslyProfile: rawServices.download.downloadFanslyProfile,
+  getVideoInfo: rawServices.download.getVideoInfo,
+  getVideoInfoWithCommand: rawServices.download.getVideoInfoWithCommand,
+  getActiveDownloads: rawServices.download.getActiveDownloads
+}
+const legacyHistory = {
+  getHistory: visibleLegacyPorts.loadHistory,
+  getHistoryById: rawServices.history.getHistoryById
+}
+
+type Invocation = (...args: never[]) => Promise<unknown>
+let visible:
+  | {
+      invocations: Readonly<Record<string, Invocation>>
+      events: VisibleBinding['events']
+    }
+  | undefined
+
+/** Publish all visible capability groups and event routes for this document together. */
+export const publishVisibleIpc = (
+  facade: VisibleSuppliers['facade'],
+  events: VisibleBinding['events']
+): (() => void) => {
+  const groups = {
+    download: { ...facade.download, ...legacyDownload },
+    history: { ...facade.history, ...legacyHistory },
+    fs: { ...facade.fs, openExternal: visibleLegacyPorts.openExternal },
+    browserCookies: {
+      ...facade.browserCookies,
+      inspectCookieHealth: visibleLegacyPorts.inspectCookieHealth
+    },
+    player: facade.player,
+    thumbnail: facade.thumbnail
+  } satisfies CapabilityGroups
+  const invocations = Object.fromEntries(
+    Object.entries(groups).flatMap(([group, methods]) =>
+      Object.entries<Invocation>(methods).map(([method, invoke]) => [`${group}.${method}`, invoke])
+    )
+  )
+  const selection = { invocations, events }
+  visible = selection
+  return () => {
+    if (visible === selection) {
+      visible = undefined
+    }
+  }
+}
+
+// The decorator reads only invoke from this bridge. The unwrapped bridge remains
+// the receiver of every fallback and of the raw positional methods above.
+const selectVisibleInvoker = (ipc: typeof nativeIpcRenderer) => ({
+  ...ipc,
+  invoke: (channel: string, ...args: unknown[]) => {
+    const invocations = visible?.invocations
+    if (invocations && Object.hasOwn(invocations, channel)) {
+      return Reflect.apply(invocations[channel], undefined, args)
+    }
+    return ipc.invoke(channel, ...args)
+  }
+})
+
+// The module gives the decorator its selected invocation view. Legacy event
+// methods still read the live preload API from the renderer window.
+const window = {
+  electron: { ipcRenderer: selectVisibleInvoker(nativeIpcRenderer) },
+  get api() {
+    return globalThis.window.api
+  }
+}
 
 // ipcRenderer should be exposed through electron's context bridge
 // Create type-safe IPC proxy for renderer process
@@ -31,9 +133,18 @@ export const ipcServices = createIpcProxy<IpcServices>(
 // Export event listening utilities
 export const ipcEvents = {
   on: (channel: string, callback: (...args: unknown[]) => void) => {
+    const listeners = visible?.events(channel)
+    if (listeners) {
+      return listeners.on(channel, callback)
+    }
     return window.api.on(channel, callback)
   },
   removeListener: (channel: string, callback: (...args: unknown[]) => void) => {
+    const listeners = visible?.events(channel)
+    if (listeners) {
+      listeners.removeListener(channel, callback)
+      return
+    }
     window.api.removeListener(channel, callback)
   },
   send: (channel: string, ...args: unknown[]) => {

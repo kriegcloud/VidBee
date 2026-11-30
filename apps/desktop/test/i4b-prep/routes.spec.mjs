@@ -81,6 +81,12 @@ const makeScenario = ({ shellReplies = [] } = {}) => {
     legacyChannels: {
       'fs.fileExists': (value) => files.fileExists(context, value),
       'fs.openExternal': (url) => files.openExternal(context, url),
+      'download.downloadFanslyProfile': () => ({ count: 2 }),
+      'download.getVideoInfo': () => false,
+      'download.getVideoInfoWithCommand': () => ({
+        info: { formats: false },
+        ytDlpCommand: 'fixture'
+      }),
       'fs.validateCookiesFile': (value) => files.validateCookiesFile(context, value),
       'browserCookies.inspectCookieHealth': (input) => cookies.inspectCookieHealth(context, input),
       'browserCookies.getBrowserProfilePath': (browser) =>
@@ -92,6 +98,11 @@ const makeScenario = ({ shellReplies = [] } = {}) => {
     },
     handlers: {
       'Files.FileExists': ({ filePath }) => files.fileExists(context, filePath),
+      'Files.OpenExternal': () => true,
+      'BrowserCookies.InspectCookieHealth': () => ({ status: 'unconfigured' }),
+      'Downloads.DownloadFanslyProfile': () => ({ count: 1 }),
+      'Downloads.GetVideoInfo': () => null,
+      'Downloads.GetVideoInfoWithCommand': () => ({}),
       'Files.ValidateCookiesFile': ({ filePath }) => files.validateCookiesFile(context, filePath),
       'BrowserCookies.GetBrowserProfilePath': ({ browser }) =>
         cookies.getBrowserProfilePath(context, browser),
@@ -110,6 +121,31 @@ const makeScenario = ({ shellReplies = [] } = {}) => {
     }
   }
 }
+
+it('keeps both video metadata methods and Fansly enqueue on each exact old route', async () => {
+  const { selected, selectedCalls, legacyCalls, close } = makeScenario()
+  const url = 'https://fansly.com/fixture'
+  const mediaRequest = { url, category: 'media' }
+  const photosRequest = { url, category: 'photos' }
+  try {
+    assert.deepEqual(await selected.download.downloadFanslyProfile(mediaRequest), { count: 2 })
+    assert.deepEqual(await selected.download.downloadFanslyProfile(photosRequest), { count: 2 })
+    assert.equal(await selected.download.getVideoInfo(url), false)
+    assert.deepEqual(await selected.download.getVideoInfoWithCommand(url), {
+      info: { formats: false },
+      ytDlpCommand: 'fixture'
+    })
+    assert.deepEqual(legacyCalls, [
+      ['download.downloadFanslyProfile', mediaRequest],
+      ['download.downloadFanslyProfile', photosRequest],
+      ['download.getVideoInfo', url],
+      ['download.getVideoInfoWithCommand', url]
+    ])
+    assert.deepEqual(selectedCalls, [])
+  } finally {
+    await close()
+  }
+})
 
 it('matches legacy weak outcomes with no selected traffic and keeps unknown-browser branch order', async () => {
   const { legacy, selected, selectedCalls, trace, profile, close } = makeScenario()
