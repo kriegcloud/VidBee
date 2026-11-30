@@ -12,6 +12,9 @@ import { DifferentialKit, differentialKitLayer } from "../src/index.js";
 import { PlantEvidence, plantEvidencePrefix } from "../src/PlantEvidence.model.js";
 import { processOutput } from "../src/Workspace.js";
 
+// Each case runs the plant runner, which starts real Vitest or Node subprocesses; the 2-core CI replay runs every package suite on the same two cores.
+const SUBPROCESS_TEST_TIMEOUT_MS = 60_000;
+
 const fixture = `const assert = require("node:assert/strict");
 const { readFileSync, writeSync } = require("node:fs");
 const signal = readFileSync("signal.txt", "utf8") === "yes";
@@ -138,7 +141,8 @@ it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
         if (plant.id === "signal-exit") {
           expect(receipt).toContain('"name":"diffkit-plant-guard","state":"failed","bodyRan":true,"assertion":true');
         }
-      })
+      }),
+      { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
     );
   }
 });
@@ -247,7 +251,8 @@ it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
           { file: markerFile, name: markerName, state: "failed", bodyRan: true, assertion: false },
         ]),
       });
-    })
+    }),
+    { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
   );
 
   for (const {
@@ -289,7 +294,8 @@ it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
         expect(rows).toEqual([{ id, status, exit }]);
         const controlExit = id === "no-collected-target" ? 1 : 0;
         expect(receipt).toContain(`restored_exit: ${controlExit}\nresult: ${status}`);
-      })
+      }),
+      { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
     );
   }
 });
@@ -402,7 +408,8 @@ ${source}`
           expect(planted).toContain('"state":"failed","bodyRan":false,"assertion":false');
           expect(planted).not.toContain("TARGET_BODY_RAN");
         }
-      })
+      }),
+      { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
     );
   }
 });
