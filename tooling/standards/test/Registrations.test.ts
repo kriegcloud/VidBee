@@ -14,6 +14,8 @@ import { resolveRegistration } from "../src/registrations/Merge.js";
 import { RegistrationFile } from "../src/registrations/Merge.model.js";
 import type { StageTexts } from "../src/registrations/Merge.model.js";
 
+// These cases run git and Bun subprocesses; the 2-core CI replay runs every package suite on the same two cores.
+const SUBPROCESS_TEST_TIMEOUT_MS = 60_000;
 const Oid = S.String.check(S.isPattern(/^[a-f0-9]{40}$/u));
 const BlobIds = S.Struct({ base: Oid, ours: Oid, theirs: Oid, merged: Oid });
 const Replay = S.Struct({ revisions: BlobIds, files: S.Record(S.String, BlobIds) });
@@ -71,57 +73,60 @@ const biome = (patterns: string) =>
 const emptyPortUnits = '{"version":1,"files":[],"renames":[]}\n';
 
 it.layer(NodeServices.layer)("shared registration resolver", (it) => {
-  it.effect("replays the 88b25e7c and fac1b204 parent blobs byte for byte", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* init();
-      const fixtures = path.join(import.meta.dirname, "fixtures/registration-replays");
-      const pack = yield* fs.readFile(path.join(fixtures, "blobs.pack"));
-      yield* git(root, ["index-pack", "--strict", "--stdin"], pack);
-      const manifest = yield* fs.readFileString(path.join(fixtures, "manifest.json"));
-      const replays = yield* S.decodeEffect(S.fromJsonString(Replays))(manifest);
-      for (const [commit, replay] of Rec.toEntries(replays)) {
-        for (const [file, ids] of Rec.toEntries(replay.files)) {
-          if (!S.is(RegistrationFile)(file)) throw new Error(`Invalid fixture path: ${file}`);
-          const blob = (oid: string) => git(root, ["cat-file", "blob", oid]);
-          const base = yield* blob(ids.base);
-          const ours = yield* blob(ids.ours);
-          const theirs = yield* blob(ids.theirs);
-          const expected = yield* blob(ids.merged);
-          const result = resolveRegistration(file, { base, ours, theirs });
-          if (result._tag === "Unresolved") throw result.conflict;
-          expect(result.text === expected, `${commit} ${file}`).toBe(true);
-          if (commit === "fac1b204" && file === "package.json") {
-            const decoded = yield* S.decodeEffect(
-              S.fromJsonString(
-                S.Struct({
-                  scripts: S.Record(S.String, S.String),
-                })
-              )
-            )(result.text);
-            const steps = Str.split(" && ")(decoded.scripts.test ?? "");
-            expect(A.takeRight(steps, 2)).toEqual([
-              "bun run test:desktop:ai-contracts",
-              "bun run test:agent-ui-authoring",
-            ]);
-            expect(decoded.scripts["test:desktop:ai-contracts"]).toContain("Ai.rpc.spec.ts");
-            expect(decoded.scripts["test:agent-ui-authoring"]).toContain("agent-ui-authoring.spec.ts");
-          }
-          if (commit === "fac1b204" && file === "standards/scope.json") {
-            const decoded = yield* S.decodeEffect(
-              S.fromJsonString(
-                S.Struct({
-                  files: S.Array(S.Struct({ file: S.String, classification: S.String })),
-                })
-              )
-            )(result.text);
-            const promotion = A.findFirst(decoded.files, (row) => row.file === "apps/desktop/src/shared/ai-types.ts");
-            expect(promotion).toMatchObject({ value: { classification: "active" } });
+  it.effect(
+    "replays the 88b25e7c and fac1b204 parent blobs byte for byte",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* init();
+        const fixtures = path.join(import.meta.dirname, "fixtures/registration-replays");
+        const pack = yield* fs.readFile(path.join(fixtures, "blobs.pack"));
+        yield* git(root, ["index-pack", "--strict", "--stdin"], pack);
+        const manifest = yield* fs.readFileString(path.join(fixtures, "manifest.json"));
+        const replays = yield* S.decodeEffect(S.fromJsonString(Replays))(manifest);
+        for (const [commit, replay] of Rec.toEntries(replays)) {
+          for (const [file, ids] of Rec.toEntries(replay.files)) {
+            if (!S.is(RegistrationFile)(file)) throw new Error(`Invalid fixture path: ${file}`);
+            const blob = (oid: string) => git(root, ["cat-file", "blob", oid]);
+            const base = yield* blob(ids.base);
+            const ours = yield* blob(ids.ours);
+            const theirs = yield* blob(ids.theirs);
+            const expected = yield* blob(ids.merged);
+            const result = resolveRegistration(file, { base, ours, theirs });
+            if (result._tag === "Unresolved") throw result.conflict;
+            expect(result.text === expected, `${commit} ${file}`).toBe(true);
+            if (commit === "fac1b204" && file === "package.json") {
+              const decoded = yield* S.decodeEffect(
+                S.fromJsonString(
+                  S.Struct({
+                    scripts: S.Record(S.String, S.String),
+                  })
+                )
+              )(result.text);
+              const steps = Str.split(" && ")(decoded.scripts.test ?? "");
+              expect(A.takeRight(steps, 2)).toEqual([
+                "bun run test:desktop:ai-contracts",
+                "bun run test:agent-ui-authoring",
+              ]);
+              expect(decoded.scripts["test:desktop:ai-contracts"]).toContain("Ai.rpc.spec.ts");
+              expect(decoded.scripts["test:agent-ui-authoring"]).toContain("agent-ui-authoring.spec.ts");
+            }
+            if (commit === "fac1b204" && file === "standards/scope.json") {
+              const decoded = yield* S.decodeEffect(
+                S.fromJsonString(
+                  S.Struct({
+                    files: S.Array(S.Struct({ file: S.String, classification: S.String })),
+                  })
+                )
+              )(result.text);
+              const promotion = A.findFirst(decoded.files, (row) => row.file === "apps/desktop/src/shared/ai-types.ts");
+              expect(promotion).toMatchObject({ value: { classification: "active" } });
+            }
           }
         }
-      }
-    })
+      }),
+    { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
   );
 
   it("merges one-sided promotion, deletions and ordered insertions", () => {
@@ -223,98 +228,106 @@ it.layer(NodeServices.layer)("shared registration resolver", (it) => {
     ).toMatchObject({ _tag: "Unresolved", conflict: { message: "Referenced root script does not exist: absent" } });
   });
 
-  it.effect("leaves all unresolved files and index stages byte-identical", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* init();
-      const cli = path.resolve(import.meta.dirname, "../src/registrations/cli.ts");
-      const head = yield* git(import.meta.dirname, ["rev-parse", "HEAD"]);
-      yield* fs.writeFileString(path.join(root, ".git", "MERGE_HEAD"), head);
-      yield* fs.makeDirectory(path.join(root, "standards"));
-      const conflictText = "<<<<<<< ours\nunresolved\n>>>>>>> theirs\n";
-      const scopeFile = "standards/scope.json";
-      const files = [scopeFile, "biome.jsonc", "package.json"];
-      for (const file of files) yield* fs.writeFileString(path.join(root, file), conflictText);
-      yield* stage(root, scopeFile, { base: scope("pending-port"), ours: scope("active"), theirs: scope("data") });
-      yield* stage(root, "biome.jsonc", { base: biome('"a","b"'), ours: biome('"b","a"'), theirs: biome('"a","b"') });
-      yield* stage(root, "package.json", {
-        base: scripts("vitest"),
-        ours: scripts("bun run one"),
-        theirs: scripts("bun run two"),
-      });
-      const before = yield* git(root, ["ls-files", "--unmerged", "-z"]);
-      const all = yield* run("bun", [cli, "--", ...files], root);
-      expect(all.code, all.text).toBe(1);
-      for (const file of files) {
-        expect(all.text).toContain(`UNRESOLVED ${file}`);
-        const contents = yield* fs.readFileString(path.join(root, file));
-        expect(contents).toBe(conflictText);
-      }
-      expect(all.text).toContain("[apps/desktop/src/shared/ai-types.ts]");
-      expect(all.text).toContain('"classification":"active"');
-      expect(all.text).toContain('"classification":"data"');
-      const after = yield* git(root, ["ls-files", "--unmerged", "-z"]);
-      expect(after).toBe(before);
+  it.effect(
+    "leaves all unresolved files and index stages byte-identical",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* init();
+        const cli = path.resolve(import.meta.dirname, "../src/registrations/cli.ts");
+        const head = yield* git(import.meta.dirname, ["rev-parse", "HEAD"]);
+        yield* fs.writeFileString(path.join(root, ".git", "MERGE_HEAD"), head);
+        yield* fs.makeDirectory(path.join(root, "standards"));
+        const conflictText = "<<<<<<< ours\nunresolved\n>>>>>>> theirs\n";
+        const scopeFile = "standards/scope.json";
+        const files = [scopeFile, "biome.jsonc", "package.json"];
+        for (const file of files) yield* fs.writeFileString(path.join(root, file), conflictText);
+        yield* stage(root, scopeFile, { base: scope("pending-port"), ours: scope("active"), theirs: scope("data") });
+        yield* stage(root, "biome.jsonc", { base: biome('"a","b"'), ours: biome('"b","a"'), theirs: biome('"a","b"') });
+        yield* stage(root, "package.json", {
+          base: scripts("vitest"),
+          ours: scripts("bun run one"),
+          theirs: scripts("bun run two"),
+        });
+        const before = yield* git(root, ["ls-files", "--unmerged", "-z"]);
+        const all = yield* run("bun", [cli, "--", ...files], root);
+        expect(all.code, all.text).toBe(1);
+        for (const file of files) {
+          expect(all.text).toContain(`UNRESOLVED ${file}`);
+          const contents = yield* fs.readFileString(path.join(root, file));
+          expect(contents).toBe(conflictText);
+        }
+        expect(all.text).toContain("[apps/desktop/src/shared/ai-types.ts]");
+        expect(all.text).toContain('"classification":"active"');
+        expect(all.text).toContain('"classification":"data"');
+        const after = yield* git(root, ["ls-files", "--unmerged", "-z"]);
+        expect(after).toBe(before);
 
-      yield* stage(root, scopeFile, { base: scope("pending-port"), ours: emptyScope, theirs: scope("active") });
-      const deletion = yield* run("bun", [cli, scopeFile], root);
-      expect(deletion.code, deletion.text).toBe(1);
-      expect(deletion.text).toContain("ours: <deleted>");
-      expect(deletion.text).toContain('"classification":"active"');
-      const contents = yield* fs.readFileString(path.join(root, scopeFile));
-      expect(contents).toBe(conflictText);
-    })
+        yield* stage(root, scopeFile, { base: scope("pending-port"), ours: emptyScope, theirs: scope("active") });
+        const deletion = yield* run("bun", [cli, scopeFile], root);
+        expect(deletion.code, deletion.text).toBe(1);
+        expect(deletion.text).toContain("ours: <deleted>");
+        expect(deletion.text).toContain('"classification":"active"');
+        const contents = yield* fs.readFileString(path.join(root, scopeFile));
+        expect(contents).toBe(conflictText);
+      }),
+    { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
   );
 
-  it.effect("runs through the Bun alias, recovers a conflict-marked manifest and reruns without rewriting", () =>
-    Effect.gen(function* () {
-      const fs = yield* FileSystem.FileSystem;
-      const path = yield* Path.Path;
-      const root = yield* init();
-      const cli = path.resolve(import.meta.dirname, "../src/registrations/cli.ts");
-      const head = yield* git(import.meta.dirname, ["rev-parse", "HEAD"]);
-      yield* fs.writeFileString(path.join(root, ".git", "MERGE_HEAD"), head);
-      const subdir = path.join(root, "standards");
-      yield* fs.makeDirectory(subdir);
-      const scopePath = "standards/scope.json";
-      const destination = path.join(root, scopePath);
-      yield* fs.writeFileString(destination, "<<<<<<< scope conflict");
-      yield* stage(root, scopePath, {
-        base: scope("pending-port"),
-        ours: scope("active"),
-        theirs: scope("pending-port"),
-      });
+  it.effect(
+    "runs through the Bun alias, recovers a conflict-marked manifest and reruns without rewriting",
+    () =>
+      Effect.gen(function* () {
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const root = yield* init();
+        const cli = path.resolve(import.meta.dirname, "../src/registrations/cli.ts");
+        const head = yield* git(import.meta.dirname, ["rev-parse", "HEAD"]);
+        yield* fs.writeFileString(path.join(root, ".git", "MERGE_HEAD"), head);
+        const subdir = path.join(root, "standards");
+        yield* fs.makeDirectory(subdir);
+        const scopePath = "standards/scope.json";
+        const destination = path.join(root, scopePath);
+        yield* fs.writeFileString(destination, "<<<<<<< scope conflict");
+        yield* stage(root, scopePath, {
+          base: scope("pending-port"),
+          ours: scope("active"),
+          theirs: scope("pending-port"),
+        });
 
-      const manifest = path.join(root, "package.json");
-      const packageText = yield* S.encodeEffect(S.fromJsonString(S.Struct({ scripts: S.Record(S.String, S.String) })))({
-        scripts: { "registrations:merge": `bun "${cli}"` },
-      });
-      yield* fs.writeFileString(manifest, packageText);
-      const clean = yield* run("bun", ["run", "registrations:merge", "--", scopePath], root);
-      expect(clean.code, clean.text).toBe(0);
-      const resolvedScope = yield* fs.readFileString(destination);
-      expect(resolvedScope).toBe(scope("active"));
-      const firstInfo = yield* fs.stat(destination);
+        const manifest = path.join(root, "package.json");
+        const packageText = yield* S.encodeEffect(
+          S.fromJsonString(S.Struct({ scripts: S.Record(S.String, S.String) }))
+        )({
+          scripts: { "registrations:merge": `bun "${cli}"` },
+        });
+        yield* fs.writeFileString(manifest, packageText);
+        const clean = yield* run("bun", ["run", "registrations:merge", "--", scopePath], root);
+        expect(clean.code, clean.text).toBe(0);
+        const resolvedScope = yield* fs.readFileString(destination);
+        expect(resolvedScope).toBe(scope("active"));
+        const firstInfo = yield* fs.stat(destination);
 
-      yield* fs.writeFileString(manifest, "<<<<<<< package conflict");
-      yield* stage(root, "package.json", {
-        base: scripts("vitest"),
-        ours: scripts("vitest && bun run one"),
-        theirs: scripts("vitest && bun run two"),
-      });
-      const before = yield* git(root, ["ls-files", "--unmerged", "-z"]);
-      const direct = yield* run("bun", [cli, "package.json", scopePath], subdir);
-      expect(direct.code, direct.text).toBe(0);
-      const resolvedManifest = yield* fs.readFileString(manifest);
-      expect(resolvedManifest).toBe(scripts("vitest && bun run one && bun run two"));
-      const rerunScope = yield* fs.readFileString(destination);
-      expect(rerunScope).toBe(scope("active"));
-      const secondInfo = yield* fs.stat(destination);
-      expect(secondInfo.ino).toEqual(firstInfo.ino);
-      expect(secondInfo.mtime).toEqual(firstInfo.mtime);
-      const after = yield* git(root, ["ls-files", "--unmerged", "-z"]);
-      expect(after).toBe(before);
-    })
+        yield* fs.writeFileString(manifest, "<<<<<<< package conflict");
+        yield* stage(root, "package.json", {
+          base: scripts("vitest"),
+          ours: scripts("vitest && bun run one"),
+          theirs: scripts("vitest && bun run two"),
+        });
+        const before = yield* git(root, ["ls-files", "--unmerged", "-z"]);
+        const direct = yield* run("bun", [cli, "package.json", scopePath], subdir);
+        expect(direct.code, direct.text).toBe(0);
+        const resolvedManifest = yield* fs.readFileString(manifest);
+        expect(resolvedManifest).toBe(scripts("vitest && bun run one && bun run two"));
+        const rerunScope = yield* fs.readFileString(destination);
+        expect(rerunScope).toBe(scope("active"));
+        const secondInfo = yield* fs.stat(destination);
+        expect(secondInfo.ino).toEqual(firstInfo.ino);
+        expect(secondInfo.mtime).toEqual(firstInfo.mtime);
+        const after = yield* git(root, ["ls-files", "--unmerged", "-z"]);
+        expect(after).toBe(before);
+      }),
+    { timeout: SUBPROCESS_TEST_TIMEOUT_MS }
   );
 });
