@@ -27,6 +27,19 @@ module.exports = { feature, local };`;
 const optionalEntry = "optional.cjs";
 const optionalGraph = `try { module.exports = require("review-feature"); }
 catch { module.exports = "base fallback"; }`;
+const computedEntry = "computed.cjs";
+const computedGraph = `const id = ["review", "historical"].join("-");
+function load() {
+  try { return require(id); }
+  catch { return "fallback"; }
+}
+module.exports = { immediate: load(), load };`;
+const lazyEntry = "lazy.cjs";
+const lazyGraph = `const id = ["review", "historical"].join("-");
+module.exports = () => {
+  try { return require.resolve(id); }
+  catch { return "fallback"; }
+};`;
 const httpEntry = "apps/desktop/src/main/lib/agent-cloud-budget.ts";
 const httpBudget = "apps/desktop/src/main/lib/agent-budget.ts";
 const httpEncoder = "apps/desktop/src/compatibility/shared/agent-errors.ts";
@@ -54,6 +67,8 @@ const makeHistory = Effect.fnUntraced(function* () {
     [entry, original],
     [fixtureEntry, graph],
     [optionalEntry, optionalGraph],
+    [computedEntry, computedGraph],
+    [lazyEntry, lazyGraph],
     [workspaceManifest, '{"name":"@fixture/feature","main":"index.js"}'],
     [workspaceIndex, 'module.exports = "historical workspace";'],
     [httpEntry, httpSource],
@@ -259,6 +274,48 @@ it.layer(testLayer)((it) => {
           "Historical installed dependency is unverified"
         );
       }
+    })
+  );
+
+  it.effect(
+    "refuses computed historical requires and lazy resolution before evaluation",
+    Effect.fnUntraced(function* () {
+      const history = yield* History;
+      const git = yield* withGit(history, [computedEntry, lazyEntry]);
+      const command = ["node", "-p", 'require("./computed.cjs").immediate'];
+      const head = yield* processOutput(history.root, command);
+      expect([head.exit, Str.trim(head.stdout.toString())]).toEqual([0, "fallback"]);
+      const path = yield* Path.Path;
+      const fs = yield* FileSystem.FileSystem;
+      const historical = yield* fs.makeTempDirectoryScoped({ directory: history.scratch, prefix: "native-history-" });
+      const dependency = path.join(historical, "node_modules/review-historical");
+      yield* fs.makeDirectory(dependency, { recursive: true });
+      yield* fs.writeFileString(path.join(historical, computedEntry), computedGraph);
+      yield* fs.writeFileString(path.join(dependency, "index.js"), 'module.exports = "historical installation";');
+      const base = yield* processOutput(historical, command);
+      expect([base.exit, Str.trim(base.stdout.toString())]).toEqual([0, "historical installation"]);
+
+      for (const entry of [computedEntry, lazyEntry]) {
+        const failure = yield* Effect.result(git.loadPair({ revision: history.base, entry }));
+        expect(failure).toMatchObject({
+          _tag: "Failure",
+          failure: {
+            _tag: "DifferentialError",
+            operation: "load",
+            cause: { detail: expect.stringContaining("runtime dependency resolution is unverified") },
+          },
+        });
+      }
+      yield* history.write("node_modules/review-historical/index.js", 'module.exports = "candidate installation";');
+      const found = yield* Effect.result(git.loadPair({ revision: history.base, entry: computedEntry }));
+      expect(found).toMatchObject({
+        _tag: "Failure",
+        failure: {
+          _tag: "DifferentialError",
+          operation: "load",
+          cause: { detail: expect.stringContaining("runtime dependency resolution is unverified") },
+        },
+      });
     })
   );
 

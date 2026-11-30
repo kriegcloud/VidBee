@@ -3,6 +3,7 @@ import * as Effect from "effect/Effect";
 import * as Option from "effect/Option";
 import * as ChildProcess from "effect/process/ChildProcess";
 import * as ChildProcessSpawner from "effect/process/ChildProcessSpawner";
+import * as Result from "effect/Result";
 import * as Stream from "effect/Stream";
 import { DifferentialError } from "./Differential.errors.js";
 import type * as Path from "effect/Path";
@@ -38,13 +39,20 @@ export const processOutput = Effect.fnUntraced(function* (
     })
   );
   const outputs = yield* Effect.all(
-    { stdout: Stream.runCollect(handle.stdout), stderr: Stream.runCollect(handle.stderr), exit: handle.exitCode },
+    {
+      stdout: Stream.runCollect(handle.stdout),
+      stderr: Stream.runCollect(handle.stderr),
+      // Preserve a completed child receipt on signal, while still failing fast on input stream errors.
+      exit: input === undefined ? Effect.result(handle.exitCode) : Effect.map(handle.exitCode, Result.succeed),
+    },
     { concurrency: "unbounded" }
   );
   return {
     stdout: Buffer.concat(outputs.stdout),
-    stderr: Buffer.concat(outputs.stderr).toString(),
-    exit: outputs.exit,
+    stderr:
+      Buffer.concat(outputs.stderr).toString() +
+      (Result.isFailure(outputs.exit) ? `\n${outputs.exit.failure.message}` : ""),
+    exit: Result.isSuccess(outputs.exit) ? outputs.exit.success : null,
   };
 }, Effect.scoped);
 

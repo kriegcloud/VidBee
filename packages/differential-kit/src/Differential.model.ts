@@ -189,7 +189,7 @@ export type Snapshot = typeof Snapshot.Type;
  */
 export class TraceItem extends S.Opaque<TraceItem, { readonly brand: unique symbol }>()(
   S.Struct({
-    kind: S.Literals(["event", "log", "settlement"]),
+    kind: LiteralKit(["event", "log", "settlement"]),
     name: S.String,
     turn: NonNegativeInt,
     args: Snapshot,
@@ -445,13 +445,13 @@ export class ModulePair extends S.Opaque<ModulePair, { readonly brand: unique sy
 ) {}
 
 /**
- * Defines a unique source replacement and the exact Vitest test expected to fail.
+ * Defines a unique source replacement and the exact Vitest file and case expected to fail.
  *
  * **Example** (Construct Plant)
  *
  * ```ts
  * import { Plant } from "@vidbee/differential-kit"
- * const example = Plant.make({ id: "drop-null", file: "src/parser.ts", before: "return null", after: "return 0", failure: "preserves null" })
+ * const example = Plant.make({ id: "drop-null", file: "src/parser.ts", before: "return null", after: "return 0", failureFile: "test/parser.test.ts", failure: "preserves null" })
  * ```
  *
  * @category schemas
@@ -463,10 +463,11 @@ export class Plant extends S.Opaque<Plant, { readonly brand: unique symbol }>()(
     file: S.NonEmptyString,
     before: S.NonEmptyString,
     after: S.String,
+    failureFile: S.NonEmptyString,
     failure: S.NonEmptyString,
   }).pipe(
     $I.annoteSchema("Plant", {
-      description: "Defines a unique source replacement and the exact Vitest test expected to fail.",
+      description: "Defines a unique source replacement and the exact Vitest file and case expected to fail.",
     })
   )
 ) {}
@@ -513,7 +514,7 @@ export class PlantRequest extends S.Opaque<PlantRequest, { readonly brand: uniqu
 export class PlantResult extends S.Opaque<PlantResult, { readonly brand: unique symbol }>()(
   S.Struct({
     id: S.NonEmptyString,
-    status: S.Literals(["killed", "survived", "inconclusive"]),
+    status: LiteralKit(["killed", "survived", "inconclusive"]),
     exit: S.NullOr(S.Int),
   }).pipe(
     $I.annoteSchema("PlantResult", {

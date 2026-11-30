@@ -13,7 +13,7 @@ import { processOutput, workspacePaths } from "./Workspace.js";
 import type { Plant } from "./Differential.model.js";
 
 const decodeEvidence = S.decodeUnknownOption(PlantEvidence);
-const reporter = new URL("./PlantReporter.driver.ts", import.meta.url);
+const reporter = new URL("./PlantReporter.entry.ts", import.meta.url);
 
 const evidenceFrom = (stdout: string) => {
   const lines = A.filter(Str.split(stdout, "\n"), Str.startsWith(plantEvidencePrefix));
@@ -21,6 +21,16 @@ const evidenceFrom = (stdout: string) => {
     return Option.none();
   }
   return Option.flatMap(A.head(lines), (line) => decodeEvidence(Str.slice(plantEvidencePrefix.length)(line)));
+};
+
+type Evidence = typeof PlantEvidence.Type;
+
+const failedCases = (evidence: Evidence) => A.filter(evidence.cases, (test) => test.state === "failed");
+
+const targetCase = (evidence: Evidence | undefined, file: string, name: string) => {
+  if (evidence?.cleanRun !== true) return undefined;
+  const matches = A.filter(evidence.cases, (test) => test.file === file && test.name === name);
+  return matches.length === 1 ? matches[0] : undefined;
 };
 
 const decodeRequest = S.decodeEffect(PlantRequest);
@@ -115,15 +125,15 @@ export const plants = Effect.fnUntraced(
         result.stderr,
       ]);
       const evidence = Option.getOrUndefined(evidenceFrom(result.stdout.toString()));
-      if (result.exit !== 0 || evidence?.cleanRun !== true || evidence.failures.length !== 0) {
-        return yield* DifferentialError.make({ operation: "plant", detail: `${name} exited ${result.exit}` });
-      }
-      return result.exit;
+      const valid = result.exit === 0 && evidence?.cleanRun === true && failedCases(evidence).length === 0;
+      return { exit: result.exit, evidence: valid ? evidence : undefined };
     }, Effect.scoped);
 
     const baseline = yield* control("Unplanted control");
     const results: Array<PlantResult> = [];
     for (const plant of request.plants) {
+      const targetPath = yield* workspacePaths(path).member(path.resolve(request.root), plant.failureFile);
+      const targetFile = path.relative(path.resolve(request.root), targetPath);
       const before = yield* quote(plant.before);
       const after = yield* quote(plant.after);
       const edit = `edit: ${plant.file}: ${before} → ${after}`;
@@ -135,10 +145,10 @@ export const plants = Effect.fnUntraced(
           `## ${plant.id}`,
           edit,
           `command: ${command}`,
-          `unplanted_exit: ${baseline}`,
+          `unplanted_exit: ${baseline.exit}`,
           "planted_exit: null",
           "killed_by: —",
-          `restored_exit: ${restored}`,
+          `restored_exit: ${restored.exit}`,
           "result: inconclusive",
           attempt.failure.message,
         ]);
@@ -146,24 +156,24 @@ export const plants = Effect.fnUntraced(
       }
       const result = attempt.success;
       const evidence = Option.getOrUndefined(evidenceFrom(result.stdout.toString()));
-      const failed = evidence?.failures[0];
+      const target = targetCase(evidence, targetFile, plant.failure);
+      const witnessed =
+        targetCase(baseline.evidence, targetFile, plant.failure)?.state === "passed" &&
+        targetCase(restored.evidence, targetFile, plant.failure)?.state === "passed";
+      const failures = evidence === undefined ? [] : failedCases(evidence);
       const killed =
-        result.exit === 1 &&
-        evidence?.cleanRun === true &&
-        evidence.failures.length === 1 &&
-        failed?.assertion === true &&
-        failed.name === plant.failure;
-      const survived = result.exit === 0 && evidence?.cleanRun === true && evidence.failures.length === 0;
+        result.exit === 1 && witnessed && failures.length === 1 && target?.state === "failed" && target.assertion;
+      const survived = result.exit === 0 && witnessed && failures.length === 0 && target?.state === "passed";
       const status = killed ? "killed" : survived ? "survived" : "inconclusive";
       results.push(PlantResult.make({ id: plant.id, status, exit: result.exit }));
       yield* record([
         `## ${plant.id}`,
         edit,
         `command: ${command}`,
-        `unplanted_exit: ${baseline}`,
+        `unplanted_exit: ${baseline.exit}`,
         `planted_exit: ${result.exit}`,
-        `killed_by: ${killed ? failed.name : "—"}`,
-        `restored_exit: ${restored}`,
+        `killed_by: ${killed ? `${targetFile} > ${plant.failure}` : "—"}`,
+        `restored_exit: ${restored.exit}`,
         `result: ${status}`,
         result.stdout.toString(),
         result.stderr,

@@ -1,32 +1,41 @@
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { expect, it } from "@effect/vitest";
+import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as FileSystem from "effect/FileSystem";
 import * as Layer from "effect/Layer";
+import * as Option from "effect/Option";
 import * as Path from "effect/Path";
+import * as S from "effect/Schema";
+import * as Str from "effect/String";
 import { DifferentialKit, differentialKitLayer } from "../src/index.js";
+import { PlantEvidence, plantEvidencePrefix } from "../src/PlantEvidence.model.js";
+import { processOutput } from "../src/Workspace.js";
 
 const fixture = `const assert = require("node:assert/strict");
-const { readFileSync } = require("node:fs");
-if (readFileSync("signal.txt", "utf8") === "yes") process.kill(process.pid, "SIGTERM");
+const { readFileSync, writeSync } = require("node:fs");
+const signal = readFileSync("signal.txt", "utf8") === "yes";
 const value = "original";
-const failures = [];
+const cases = [];
 function test(name, run) {
   try {
     run();
+    cases.push({ file: "suite.cjs", name, state: "passed", assertion: false });
   } catch (error) {
-    failures.push({ name, assertion: error.code === "ERR_ASSERTION" });
+    const assertion = error.code === "ERR_ASSERTION";
+    cases.push({ file: "suite.cjs", name, state: "failed", assertion });
     console.error(error);
   }
 }
 test("diffkit-plant-guard", () => {
-  assert.equal(value, "original");
+  assert.equal(signal ? "signaled" : value, "original");
 });
 test("unrelated", () => {
   assert.equal(true, true);
 });
-console.log("VIDBEE_PLANT_EVIDENCE " + JSON.stringify({ cleanRun: true, failures }));
-process.exitCode = failures.length > 0 ? 1 : 0;
+writeSync(1, "VIDBEE_PLANT_EVIDENCE " + JSON.stringify({ cleanRun: true, cases }) + "\\n");
+if (signal) process.kill(process.pid, "SIGTERM");
+process.exitCode = cases.some((test) => test.state === "failed") ? 1 : 0;
 `;
 
 const cases = [
@@ -74,7 +83,7 @@ const cases = [
     id: "unexpected-error-in-expected-test",
     expected: ["inconclusive", 1],
     file: "suite.cjs",
-    before: 'assert.equal(value, "original");',
+    before: 'assert.equal(signal ? "signaled" : value, "original");',
     after: 'throw new Error("diffkit-plant-guard");',
     failure: "diffkit-plant-guard",
   },
@@ -116,7 +125,7 @@ it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
           paths: [file, "signal.txt"],
           log,
           command: ["node", file],
-          plants: [plant],
+          plants: [{ ...plant, failureFile: file }],
         });
         expect(rows).toEqual([{ id: plant.id, status: expectedStatus, exit: expectedExit }]);
         const original = yield* fs.readFileString(path.join(root, file));
@@ -126,6 +135,158 @@ it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
         const receipt = yield* fs.readFileString(log);
         expect(receipt).toContain(`unplanted_exit: 0\nplanted_exit: ${expectedExit}\nkilled_by:`);
         expect(receipt).toContain(`restored_exit: 0\nresult: ${expectedStatus}`);
+        if (plant.id === "signal-exit") {
+          expect(receipt).toContain('"name":"diffkit-plant-guard","state":"failed","assertion":true');
+        }
+      })
+    );
+  }
+});
+
+const vitestCli = new URL("./vitest.mjs", import.meta.resolve("vitest/package.json"));
+const markerFile = "marker.test.ts";
+const otherFile = "other.test.ts";
+const markerName = "preserve-parser-error-reference";
+const vitestFixture = `import { expect, it } from "vitest";
+it("${markerName}", () => {
+  expect(1).toBe(1);
+});
+it("keeps the suite running", () => {});
+`;
+
+const reporterCases = [
+  {
+    id: "named-assertion",
+    target: markerFile,
+    changed: markerFile,
+    before: "expect(1).toBe(1);",
+    after: "expect(1).toBe(2);",
+    expected: ["killed", 1],
+  },
+  {
+    id: "wrong-file",
+    target: markerFile,
+    changed: otherFile,
+    before: "expect(1).toBe(1);",
+    after: "expect(1).toBe(2);",
+    expected: ["inconclusive", 1],
+  },
+  {
+    id: "skip-target",
+    target: markerFile,
+    changed: markerFile,
+    before: `it("${markerName}"`,
+    after: `it.skip("${markerName}"`,
+    expected: ["inconclusive", 0],
+  },
+  {
+    id: "missing-target",
+    target: markerFile,
+    changed: markerFile,
+    before: `it("${markerName}"`,
+    after: 'it("renamed case"',
+    expected: ["inconclusive", 0],
+  },
+  {
+    id: "ambiguous-target",
+    target: markerFile,
+    changed: markerFile,
+    before: 'it("keeps the suite running"',
+    after: `it("${markerName}"`,
+    expected: ["inconclusive", 0],
+  },
+  {
+    id: "no-collected-target",
+    target: markerFile,
+    changed: markerFile,
+    before: "expect(1).toBe(1);",
+    after: "expect(1).toBe(2);",
+    expected: ["inconclusive", 1],
+  },
+  {
+    id: "missing-control",
+    target: "missing.test.ts",
+    changed: markerFile,
+    before: "expect(1).toBe(1);",
+    after: "expect(1).toBe(2);",
+    expected: ["inconclusive", 1],
+  },
+] as const;
+
+it.layer(Layer.merge(differentialKitLayer, NodeServices.layer))((it) => {
+  it.effect(
+    "classifies real Vitest evidence for ordinary-exception",
+    Effect.fnUntraced(function* () {
+      const fs = yield* FileSystem.FileSystem;
+      const path = yield* Path.Path;
+      const project = yield* path.fromFileUrl(new URL("../../../.cache/differential-kit-tests/", import.meta.url));
+      yield* fs.makeDirectory(project, { recursive: true });
+      const root = yield* fs.makeTempDirectoryScoped({ directory: project, prefix: "reporter-exception-" });
+      const cli = yield* path.fromFileUrl(vitestCli);
+      const reporter = yield* path.fromFileUrl(new URL("../src/PlantReporter.entry.ts", import.meta.url));
+      yield* fs.writeFileString(
+        path.join(root, markerFile),
+        Str.replace("expect(1).toBe(1);", 'throw new Error("ordinary exception");')(vitestFixture)
+      );
+      const result = yield* processOutput(root, [
+        process.execPath,
+        cli,
+        "run",
+        "--maxWorkers=1",
+        `--reporter=${reporter}`,
+        markerFile,
+      ]);
+      expect(result.exit).toBe(1);
+      const lines = Str.split(result.stdout.toString(), "\n");
+      const evidence = A.findFirst(lines, Str.startsWith(plantEvidencePrefix));
+      const line = Option.getOrThrow(evidence);
+      const report = yield* S.decodeEffect(PlantEvidence)(Str.slice(plantEvidencePrefix.length)(line));
+      expect(report).toMatchObject({
+        cleanRun: true,
+        cases: expect.arrayContaining([{ file: markerFile, name: markerName, state: "failed", assertion: false }]),
+      });
+    })
+  );
+
+  for (const {
+    id,
+    target,
+    changed,
+    before,
+    after,
+    expected: [status, exit],
+  } of reporterCases) {
+    it.effect(
+      `classifies real Vitest evidence for ${id}`,
+      Effect.fnUntraced(function* () {
+        const kit = yield* DifferentialKit;
+        const fs = yield* FileSystem.FileSystem;
+        const path = yield* Path.Path;
+        const project = yield* path.fromFileUrl(new URL("../../../.cache/differential-kit-tests/", import.meta.url));
+        yield* fs.makeDirectory(project, { recursive: true });
+        const directory = yield* fs.makeTempDirectoryScoped({ directory: project, prefix: "reporter-test-" });
+        const root = path.join(directory, "root");
+        const scratch = path.join(directory, "scratch");
+        const log = path.join(directory, "plants.log");
+        yield* fs.makeDirectory(root);
+        const files = changed === otherFile ? ([markerFile, otherFile] as const) : ([markerFile] as const);
+        for (const file of files) {
+          yield* fs.writeFileString(path.join(root, file), vitestFixture);
+        }
+        const cli = yield* path.fromFileUrl(vitestCli);
+        const selected = id === "no-collected-target" ? ["uncollected.test.ts"] : files;
+        const rows = yield* kit.plants({
+          root,
+          scratch,
+          paths: files,
+          log,
+          command: [process.execPath, cli, "run", "--maxWorkers=1", "--no-isolate", ...selected],
+          plants: [{ id, file: changed, before, after, failure: markerName, failureFile: target }],
+        });
+        const receipt = yield* fs.readFileString(log);
+        expect(rows).toEqual([{ id, status, exit }]);
+        const controlExit = id === "no-collected-target" ? 1 : 0;
+        expect(receipt).toContain(`restored_exit: ${controlExit}\nresult: ${status}`);
       })
     );
   }

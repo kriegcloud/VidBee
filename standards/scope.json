@@ -12945,7 +12945,7 @@
       "executable": true
     },
     {
-      "file": "packages/differential-kit/src/PlantReporter.driver.ts",
+      "file": "packages/differential-kit/src/PlantReporter.entry.ts",
       "package": "@vidbee/differential-kit",
       "classification": "active",
       "reason": "Executable differential test tooling subject to compiler and standards stages.",

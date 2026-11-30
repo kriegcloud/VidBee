@@ -13,6 +13,7 @@
     "build": "tsrs -p tsconfig.json"
   },
   "dependencies": {
+    "acorn": "catalog:",
     "@vidbee/identity": "workspace:^",
     "@vidbee/schema": "workspace:^",
     "effect": "catalog:",

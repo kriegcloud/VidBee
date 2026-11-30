@@ -18,9 +18,11 @@ tree through the same scenario. The package is private and test-only.
    that resolve only in the candidate and explicitly externalized third-party
    imports. For a dependency-heavy graph, supply a hermetic fixture on both sides
    or run each revision in its independently installed environment. Built-ins
-   use the shared host runtime. Use static local imports so the graph is bundled.
-   Runtime local requires, nonliteral dynamic imports and ESM entrypoints with
-   top-level await require a separate harness.
+   use the shared host runtime when they do not expose a resolver. The loader
+   checks emitted historical code before evaluation, including lazy function
+   bodies. Use bundleable imports for dependencies. Runtime resolver access
+   (including computed requires, `require.resolve`, and residual dynamic
+   imports) and ESM entrypoints with top-level await require a separate harness.
 2. Use `kit.matrix({ kind, valid, path, boundaryLengths, classify })` for an
    input or a single field in a plain record. Use an empty path for the whole
    argument. Supply limits and their neighbors from the actual caller or
@@ -59,13 +61,15 @@ tree through the same scenario. The package is private and test-only.
    from these sources. Use scratch under the worktree when the suite needs
    to resolve dependencies through an ancestor's `node_modules`.
    Each plant specifies a file, a unique source fragment, its replacement,
-   and the exact Vitest test name, including parent suites separated by
-   ` > ` when applicable. The runner logs `unplanted_exit`, `planted_exit`, `killed_by` and
-   `restored_exit` in `plants.log`. A clean exit means the plant survived.
-   Exit 1 qualifies as a kill when the completed Vitest run reports a
-   single failing test with the expected name and only assertion errors.
-   Suite, collection, and unhandled failures are inconclusive. Copy cleanup
-   runs when each test process ends.
+   and its witness case. Set `failureFile` to the test file relative to the
+   copy root and `failure` to its Vitest full name, including parent suites
+   separated by ` > ` when applicable. The runner logs `unplanted_exit`,
+   `planted_exit`, `killed_by`, and `restored_exit` in `plants.log`.
+   Both controls must report the specified case passing exactly once.
+   Exit 0 with the case passing gives a survival. Exit 1 with the case as
+   the sole failure, with only assertion errors, gives a kill. Missing,
+   skipped, or ambiguous cases, signals, and suite, collection, or unhandled
+   failures are inconclusive. Copy cleanup runs when each test process ends.
 
 ## Worked example from R3
 

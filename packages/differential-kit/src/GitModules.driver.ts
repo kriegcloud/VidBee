@@ -1,8 +1,11 @@
 import { createRequire, isBuiltin } from "node:module";
 import { compileFunction } from "node:vm";
+import { parse } from "acorn";
 import * as A from "effect/Array";
 import * as Effect from "effect/Effect";
+import * as Predicate from "effect/Predicate";
 import * as R from "effect/Record";
+import * as Result from "effect/Result";
 import * as Str from "effect/String";
 import * as Esbuild from "esbuild";
 import { DifferentialError } from "./Differential.errors.js";
@@ -35,6 +38,44 @@ const externalMatches = (pattern: string, id: string): boolean => {
     return id === pattern || Str.startsWith(`${pattern}/`)(id);
   }
   return Str.startsWith(Str.slice(0, star.value)(pattern))(id) && Str.endsWith(Str.slice(star.value + 1)(pattern))(id);
+};
+
+const isRelative = (id: string) => id === "." || id === ".." || Str.startsWith("./")(id) || Str.startsWith("../")(id);
+
+const isSharedBuiltin = (id: string) => isBuiltin(id) && id !== "module" && id !== "node:module";
+
+const isIdentifier = (value: unknown, name: string) =>
+  Predicate.isObject(value) && value.type === "Identifier" && value.name === name;
+
+// Esbuild's metafile lists static dependencies only. Inspect the emitted code, including lazy
+// function bodies, before evaluating it. A refusal inside require could be caught as a fallback.
+const hasUnverifiedResolution = (node: unknown, externalIds: ReadonlyArray<string>): boolean => {
+  const visit = (child: unknown) => hasUnverifiedResolution(child, externalIds);
+  if (A.isArray(node)) return A.some(node, visit);
+  if (!Predicate.isObject(node)) return false;
+  if (node.type === "ImportExpression" || isIdentifier(node, "require") || isIdentifier(node, "module")) return true;
+  if (node.type === "CallExpression" && isIdentifier(node.callee, "require")) {
+    if (node.optional !== false || !A.isArray(node.arguments) || node.arguments.length !== 1) return true;
+    const argument = node.arguments[0];
+    return (
+      !Predicate.isObject(argument) ||
+      argument.type !== "Literal" ||
+      !Predicate.isString(argument.value) ||
+      !externalIds.includes(argument.value)
+    );
+  }
+  if (node.type === "UnaryExpression" && node.operator === "typeof") {
+    if (isIdentifier(node.argument, "require") || isIdentifier(node.argument, "module")) return false;
+  }
+  if (node.type === "MemberExpression") {
+    if (isIdentifier(node.object, "module")) {
+      return node.computed === false
+        ? !isIdentifier(node.property, "exports")
+        : !Predicate.isObject(node.property) || node.property.type !== "Literal" || node.property.value !== "exports";
+    }
+    if (node.computed === false) return visit(node.object);
+  }
+  return A.some(R.values(node), visit);
 };
 
 export const loadBundle = Effect.fnUntraced(function* ({ path, root, tree, entry, options }: BundleInput) {
@@ -82,21 +123,22 @@ export const loadBundle = Effect.fnUntraced(function* ({ path, root, tree, entry
       }),
     catch: (cause) => DifferentialError.make({ operation: "load", detail: file, cause }),
   });
+  const externalIds = A.flatMap(R.values(bundle.metafile.outputs), (emitted) =>
+    A.filterMap(emitted.imports, (imported) =>
+      imported.external === true ? Result.succeed(imported.path) : Result.failVoid
+    )
+  );
   if (historical) {
-    for (const emitted of R.values(bundle.metafile.outputs)) {
-      for (const imported of emitted.imports) {
-        const id = imported.path;
-        if (
-          imported.external === true &&
-          !isBuiltin(id) &&
-          (!Str.startsWith(".")(id) || A.some(options.external ?? [], (pattern) => externalMatches(pattern, id)))
-        ) {
-          // An unresolved bare import does not prove that the package was absent in the historical installation.
-          return yield* DifferentialError.make({
-            operation: "load",
-            detail: `Historical installed dependency is unverified: ${id}`,
-          });
-        }
+    for (const id of externalIds) {
+      if (
+        !isSharedBuiltin(id) &&
+        (!isRelative(id) || A.some(options.external ?? [], (pattern) => externalMatches(pattern, id)))
+      ) {
+        // An unresolved bare import does not prove that the package was absent in the historical installation.
+        return yield* DifferentialError.make({
+          operation: "load",
+          detail: `Historical installed dependency is unverified: ${id}`,
+        });
       }
     }
   }
@@ -104,18 +146,35 @@ export const loadBundle = Effect.fnUntraced(function* ({ path, root, tree, entry
   if (output._tag === "None") {
     return yield* DifferentialError.make({ operation: "load", detail: `No bundle emitted for ${entry}` });
   }
+  if (historical) {
+    const unverified = yield* Effect.try({
+      try: () =>
+        hasUnverifiedResolution(
+          parse(output.value.text, { ecmaVersion: "latest", sourceType: "script", allowReturnOutsideFunction: true }),
+          externalIds
+        ),
+      catch: (cause) =>
+        DifferentialError.make({ operation: "load", detail: `Could not inspect historical bundle: ${entry}`, cause }),
+    });
+    if (unverified) {
+      return yield* DifferentialError.make({
+        operation: "load",
+        detail: `Dynamic workspace require must be bundled; historical runtime dependency resolution is unverified: ${entry}`,
+      });
+    }
+  }
   return yield* Effect.try({
     try: (): unknown => {
       const resolveExternal = (id: string) => {
         if (Str.startsWith(".")(id) || path.isAbsolute(id)) {
           throw new Error(`Dynamic local require must be bundled: ${id}`);
         }
+        if (historical && !isSharedBuiltin(id)) {
+          throw new Error(`Historical installed dependency is unverified: ${id}`);
+        }
         const resolved = nativeRequire.resolve(id);
         if (path.isAbsolute(resolved) && !workspace.contains(dependencies, resolved)) {
           throw new Error(`Dynamic workspace require must be bundled: ${id}`);
-        }
-        if (historical && !isBuiltin(resolved)) {
-          throw new Error(`Historical installed dependency is unverified: ${id}`);
         }
         return resolved;
       };

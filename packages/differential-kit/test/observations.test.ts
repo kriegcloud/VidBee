@@ -5,7 +5,8 @@ import * as Cause from "effect/Cause";
 import * as DateTime from "effect/DateTime";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
-import { DifferentialKit, differentialKitLayer, InputVector } from "../src/index.js";
+import * as S from "effect/Schema";
+import { DifferentialKit, differentialKitLayer, InputVector, TraceItem } from "../src/index.js";
 import type { Observations } from "../src/index.js";
 
 const production = {
@@ -155,6 +156,39 @@ it.layer(differentialKitLayer)((it) => {
       ] as const) {
         expect(kit.compare([{ vector, base, head }]).differences).toMatchObject([{ field: "value" }]);
       }
+    })
+  );
+
+  it.effect(
+    "encodes the original trace kinds through LiteralKit",
+    Effect.fnUntraced(function* () {
+      const kind = TraceItem.fields.kind;
+      expect(kind).toHaveProperty("Enum", { event: "event", log: "log", settlement: "settlement" });
+      for (const value of ["event", "log", "settlement"] as const) {
+        const encoded = yield* S.encodeEffect(kind)(value);
+        expect(encoded).toBe(value);
+      }
+    })
+  );
+
+  it.effect(
+    "distinguishes configurable and writable property descriptors independently",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const base = yield* kit.observe({ invoke: () => ({ key: 1 }) });
+      for (const flags of [{ configurable: false }, { writable: false }]) {
+        const head = yield* kit.observe({ invoke: () => Object.defineProperty({ key: 1 }, "key", flags) });
+        expect(kit.compare([{ vector, base, head }]).differences).toMatchObject([{ field: "value" }]);
+      }
+    })
+  );
+
+  it.effect(
+    "requires a projection for opaque functions",
+    Effect.fnUntraced(function* () {
+      const kit = yield* DifferentialKit;
+      const result = yield* Effect.exit(kit.observe({ invoke: () => () => 1 }));
+      expect(Exit.isFailure(result) && result.cause.toString()).toContain("Project opaque functions");
     })
   );
 
