@@ -118,6 +118,18 @@ export async function runLoopbackCases({ client, runDir, build, record, roots, c
           probe: JSON.parse(probe.stdout)
         }
       }
+      // normalize.mjs replaces ffmpeg-muxed byte sizes, so require them to agree here first.
+      if (file) {
+        const sizes = [
+          task.output.size,
+          file.size,
+          Number(file.probe.format?.size),
+          ...ownHistory.map((item) => item.fileSize)
+        ]
+        if (sizes.some((size) => size !== file.size)) {
+          throw new Error(`Inconsistent ${label} file sizes: ${JSON.stringify(sizes)}`)
+        }
+      }
       await record(`loopback/${label}`, {
         task: snapshot(task),
         statuses: statuses(task.id),
