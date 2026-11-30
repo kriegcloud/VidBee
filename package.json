@@ -44,6 +44,7 @@
     "test:audit:shared": "tsx --test apps/desktop/test/*.test.ts packages/task-queue-legacy/test/*.test.ts packages/downloader-core-legacy/test/*.node.ts packages/subscriptions-core/test/*.test.ts packages/ui/test/*.test.ts",
     "test:foundation": "node scripts/desktop-foundation/source-runner.mjs",
     "test:foundation:packaged": "node scripts/desktop-foundation/packaged.mjs",
+    "registrations:merge": "bun tooling/standards/src/registrations/cli.ts",
     "standards:check": "node --import tsx tooling/standards/src/cli.ts check",
     "docs:check": "node --import tsx tooling/standards/src/cli.ts docs",
     "standards:baseline": "node --import tsx tooling/standards/src/cli.ts baseline",
