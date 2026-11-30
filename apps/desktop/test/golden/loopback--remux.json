@@ -19,7 +19,7 @@
     "updatedAt": "<timestamp>",
     "output": {
       "filePath": "<run>/downloads/loopback-remux/loopback-remux.mkv",
-      "size": 34565,
+      "size": "<ffmpeg-muxed-size>",
       "durationMs": null,
       "sha256": null,
       "formatId": "mp4",
@@ -46,7 +46,7 @@
       "startedAt": "<timestamp>",
       "downloadedAt": "<timestamp>",
       "completedAt": "<timestamp>",
-      "fileSize": 34565,
+      "fileSize": "<ffmpeg-muxed-size>",
       "downloadPath": "<run>/downloads/loopback-remux",
       "savedFileName": "loopback-remux.mkv",
       "filePath": "<run>/downloads/loopback-remux/loopback-remux.mkv",
@@ -59,7 +59,7 @@
     }
   ],
   "file": {
-    "size": 34565,
+    "size": "<ffmpeg-muxed-size>",
     "name": "loopback-remux.mkv",
     "probe": {
       "streams": [
@@ -79,7 +79,7 @@
       "format": {
         "format_name": "matroska,webm",
         "duration": "2.112000",
-        "size": "34565"
+        "size": "<ffmpeg-muxed-size>"
       }
     }
   },
