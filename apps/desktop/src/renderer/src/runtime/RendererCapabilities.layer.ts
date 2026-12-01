@@ -1,7 +1,9 @@
+import * as Cause from "effect/Cause";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
+import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
 import { DesktopRpcs } from "../../../shared/Desktop.rpc.js";
@@ -19,6 +21,33 @@ import type {
   CaptureApplicationPorts,
   VisibleApplicationPorts,
 } from "./RendererCapabilities.service.js";
+
+/**
+ * Visible ports with an optional notice that a Downloads.Watch generation ended on its own (after Registered, or with a real failure before it), so the legacy binding can return to positional download events, and an optional resync the binding runs once after that switch.
+ *
+ * **Example** (Return to positional events when the Watch ends)
+ * ```ts
+ * import type { VisibleBindingPorts } from "./RendererCapabilities.layer.js";
+ * export const ports: VisibleBindingPorts = {
+ *   prefix: () => {},
+ *   deeplink: () => {},
+ *   iconMenu: () => {},
+ *   downloadsEnded: () => {},
+ * };
+ * ```
+ * @category models
+ * @since 0.0.0
+ */
+export interface VisibleBindingPorts extends VisibleApplicationPorts {
+  readonly downloadsEnded?: () => void;
+  /** Reloads history and active downloads into the store once the positional listeners are attached. */
+  readonly downloadsResync?: () => void;
+}
+
+// A stop, rollback or close detaches with Replaced or DocumentClosed and interrupts the stream.
+const endedByOwner = (cause: Cause.Cause<unknown>) =>
+  Cause.hasInterruptsOnly(cause) ||
+  O.exists(Cause.findErrorOption(cause), (error) => S.is(BindingFailure)(error) && error.reason === "Replaced");
 
 const make = Effect.fnUntraced(function* () {
   const foundation = yield* FoundationClient;
@@ -46,12 +75,16 @@ const make = Effect.fnUntraced(function* () {
         },
       CapabilityCallError
     >,
-    apply: (value: A) => void
+    apply: (value: A) => void,
+    inline = false,
+    ended?: () => void
   ) => {
     const replaced = BindingFailure.make({ operation, reason: "Replaced", message: "Observer generation ended" });
     const missing = BindingFailure.make({ operation, reason: "NotRegistered", message: "Observer did not register" });
     const gate = () => Deferred.makeUnsafe<Token, CapabilityCallError>();
     let next = gate();
+    // After a detach no gate is owed until another start; a fresh start clears this.
+    let detached = false;
     interface Generation {
       ended: boolean;
       readonly registration: Deferred.Deferred<Token, CapabilityCallError>;
@@ -63,12 +96,14 @@ const make = Effect.fnUntraced(function* () {
     const detach = (generation: Generation, error: BindingFailure) => {
       if (current !== generation) return Effect.void;
       current = undefined;
+      detached = true;
       next = gate();
       return Deferred.fail(generation.registration, error).pipe(
         Effect.andThen(Deferred.fail(generation.retirement, error)),
         Effect.andThen(Scope.close(generation.scope, Exit.fail(error)))
       );
     };
+    const awaitLive = () => (current?.ended === true ? Effect.fail(replaced) : Deferred.await(next));
     const start = Effect.gen(function* () {
       const existing = current;
       if (existing !== undefined) {
@@ -85,6 +120,8 @@ const make = Effect.fnUntraced(function* () {
         ended: false,
       };
       current = generation;
+      detached = false;
+      let registered = false;
       const observe = transport
         .consume(
           stream(),
@@ -92,6 +129,7 @@ const make = Effect.fnUntraced(function* () {
             if (current !== generation) return;
             if (event._tag === "Registered") {
               transport.delivery.applied({ ...event, through: 0 });
+              registered = true;
               yield* Deferred.succeed(generation.registration, event.token);
             } else {
               yield* Effect.sync(() => {
@@ -100,13 +138,19 @@ const make = Effect.fnUntraced(function* () {
                   transport.delivery.applied({ token: event.token, epoch: event.epoch, through: event.sequence });
               });
             }
-          })
+          }),
+          inline
         )
         .pipe(
           Effect.andThen(Effect.fail(missing)),
-          Effect.ensuring(
+          Effect.onExit((exit) =>
             Effect.sync(() => {
               generation.ended = true;
+              // A stop, rollback or close detaches first; only an end of the
+              // registered stream itself is announced.
+              if (registered && current === generation) ended?.();
+              // A real failure before Registered is announced as well.
+              else if (current === generation && Exit.isFailure(exit) && !endedByOwner(exit.cause)) ended?.();
             })
           ),
           Effect.catchCause((cause) =>
@@ -125,7 +169,14 @@ const make = Effect.fnUntraced(function* () {
     });
     return {
       start,
-      registered: Effect.suspend(() => (current?.ended === true ? Effect.fail(replaced) : Deferred.await(next))),
+      registered: Effect.suspend(() =>
+        current === undefined && detached
+          ? // A start in the same turn still owns the gate; otherwise no generation will complete it.
+            Effect.yieldNow.pipe(
+              Effect.andThen(Effect.suspend(() => (current === undefined ? Effect.fail(missing) : awaitLive())))
+            )
+          : awaitLive()
+      ),
       stop: () => (current === undefined ? Effect.void : detach(current, replaced)),
       close: Effect.gen(function* () {
         if (current !== undefined) yield* detach(current, closedError);
@@ -134,21 +185,25 @@ const make = Effect.fnUntraced(function* () {
     };
   };
 
-  let visible: VisibleApplicationPorts | undefined;
+  let visible: VisibleBindingPorts | undefined;
   const watch = makeObserver(
     "Downloads.Watch",
     () => client["Downloads.Watch"](),
-    (value) => visible?.prefix(value)
+    (value) => visible?.prefix(value),
+    true,
+    () => visible?.downloadsEnded?.()
   );
   const links = makeObserver(
     "Downloads.WatchDeeplink",
     () => deeplink["Downloads.WatchDeeplink"](),
-    (value) => visible?.deeplink(value.url, value.type)
+    (value) => visible?.deeplink(value.url, value.type),
+    true
   );
   const menus = makeObserver(
     "Player.WatchIconMenu",
     () => client["Player.WatchIconMenu"](),
-    (value) => visible?.iconMenu(value)
+    (value) => visible?.iconMenu(value),
+    true
   );
   let capture: CaptureApplicationPorts | undefined;
   const cards = makeObserver(
@@ -172,7 +227,7 @@ const make = Effect.fnUntraced(function* () {
       });
     })
   );
-  const startVisible = (ports: VisibleApplicationPorts) =>
+  const startVisible = (ports: VisibleBindingPorts) =>
     Effect.uninterruptibleMask((restore) =>
       Effect.gen(function* () {
         if (closed) return yield* closedError;

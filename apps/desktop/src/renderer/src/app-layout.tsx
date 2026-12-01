@@ -11,7 +11,7 @@ import { AGENT_NOTIFICATION_OPEN_CHANNEL } from '@shared/agent-notifications'
 import { APP_ICON_SHOW_HOME_CHANNEL } from '@shared/app-icon-menu'
 import type { SubscriptionRule } from '@shared/types'
 import { Outlet, useNavigate, useRouteContext, useRouterState } from '@tanstack/react-router'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useTheme } from 'next-themes'
 import {
   type CSSProperties,
@@ -22,14 +22,20 @@ import {
   useRef,
   useState
 } from 'react'
+import { VisibleRemoteImageProvider } from './components/ui/remote-image'
 import { DesktopChromeContext } from './desktop-chrome'
+import { bindRendererDownloadClients } from './hooks/renderer-download-clients'
 import { useAgentTaskEvents } from './hooks/use-agent-task-events'
 import { useAppIconPlaybackMenu } from './hooks/use-app-icon-playback-menu'
 import { useDownloadEvents } from './hooks/use-download-events'
 import { useHistorySync } from './hooks/use-history-sync'
 import { useImportLocalMedia } from './hooks/use-import-local-media'
+import {
+  getVisibleRendererDocument,
+  makeVisibleRendererBinding
+} from './legacy/RendererBinding.entry'
 import { foundationClients, foundationEvents } from './lib/foundation'
-import { ipcEvents, ipcServices } from './lib/ipc'
+import { ipcEvents, ipcServices, publishVisibleIpc, visibleLegacyPorts } from './lib/ipc'
 import { logger } from './lib/logger'
 import { continueDesktopSignIn, openSettingsTab } from './lib/settings-navigation'
 import { isInProgressTranscript } from './lib/transcript-library'
@@ -41,6 +47,13 @@ import {
   shouldShowPlaybackBar
 } from './lib/transcript-playback'
 import { withDesktopUtm } from './lib/url'
+import { BindingFailure } from './runtime/RendererCapabilities.model'
+import {
+  activeDownloadsArrayAtom,
+  addDownloadAtom,
+  removeDownloadAtom,
+  replaceHistoryRecordsAtom
+} from './store/downloads'
 import { loadSettingsAtom, settingsAtom } from './store/settings'
 import { loadSubscriptionsAtom, setSubscriptionsAtom } from './store/subscriptions'
 import { playbackSessionAtom } from './store/transcript-playback'
@@ -53,6 +66,78 @@ import {
 } from './store/transcripts'
 
 type Page = 'about' | 'chat' | 'home' | 'settings' | 'subscriptions'
+type LayoutStore = ReturnType<typeof useStore>
+type VisibleBinding = Awaited<ReturnType<typeof makeVisibleRendererBinding>>
+
+const selections = new WeakMap<
+  ReturnType<typeof getVisibleRendererDocument>,
+  { store: LayoutStore; binding: Promise<VisibleBinding> }
+>()
+
+// After the Watch falls back, the raw reads replace the history and active rows
+// that the observations lost on the dead Watch would have changed.
+const resyncDownloads = async (
+  store: LayoutStore,
+  loadHistory: ReturnType<typeof visibleLegacyPorts>['loadHistory']
+) => {
+  try {
+    store.set(replaceHistoryRecordsAtom, await loadHistory())
+    const active = await ipcServices.download.getActiveDownloads()
+    for (const record of store.get(activeDownloadsArrayAtom)) {
+      if (!active.some((item) => item.id === record.id)) {
+        store.set(removeDownloadAtom, record.id)
+      }
+    }
+    for (const item of active) {
+      store.set(addDownloadAtom, item)
+    }
+  } catch (error) {
+    logger.error('Failed to resync downloads after the Watch ended:', error)
+  }
+}
+
+const selectVisibleDocument = (store: LayoutStore) => {
+  const document = getVisibleRendererDocument()
+  const existing = selections.get(document)
+  if (existing) {
+    if (existing.store !== store) {
+      return Promise.reject(new Error('The visible renderer already owns a Jotai store'))
+    }
+    return existing.binding
+  }
+  const binding = makeVisibleRendererBinding(document, store).then(async (owner) => {
+    const legacy = visibleLegacyPorts()
+    const { facade, hookClients } = owner.makeSuppliers(legacy, {
+      downloadsResync: () => {
+        void resyncDownloads(store, legacy.loadHistory)
+      }
+    })
+    let departed = false
+    let release: (() => void) | undefined
+    await owner.onDeparture(() => {
+      departed = true
+      release?.()
+    })
+    if (departed) {
+      throw new Error('The visible renderer document has departed')
+    }
+    const releaseHooks = bindRendererDownloadClients({
+      ...hookClients,
+      loadHistory: async () => {
+        await owner.downloadsReady()
+        return legacy.loadHistory()
+      }
+    })
+    const releaseIpc = publishVisibleIpc(facade, owner.events, owner.downloadsReady)
+    release = () => {
+      releaseIpc()
+      releaseHooks()
+    }
+    return owner
+  })
+  selections.set(document, { store, binding })
+  return binding
+}
 
 const pageToPath: Record<Page, string> = {
   about: '/about',
@@ -102,6 +187,38 @@ const pathToPage = (pathname: string): Page => {
  * Render the desktop chrome and the active page outlet.
  */
 export function AppLayout() {
+  const store = useStore()
+  const [binding, setBinding] = useState<VisibleBinding>()
+  const [failure, setFailure] = useState<{ error: unknown }>()
+  useEffect(() => {
+    let mounted = true
+    void selectVisibleDocument(store).then(
+      (value) => {
+        if (mounted) {
+          setBinding(value)
+        }
+      },
+      (error: unknown) => {
+        if (mounted) {
+          setFailure({ error })
+        }
+      }
+    )
+    return () => {
+      mounted = false
+    }
+  }, [store])
+  if (failure) {
+    throw failure.error
+  }
+  return binding ? (
+    <VisibleRemoteImageProvider>
+      <VisibleLayout binding={binding} />
+    </VisibleRemoteImageProvider>
+  ) : null
+}
+
+function VisibleLayout({ binding }: { binding: VisibleBinding }) {
   const { platform } = useRouteContext({ from: '__root__' })
   const [appVersion, setAppVersion] = useState<string>('')
   const [titleBarContent, setTitleBarContent] = useState<ReactNode>(null)
@@ -314,6 +431,19 @@ export function AppLayout() {
 
     void getRuntimeInfo()
   }, [])
+
+  useEffect(() => {
+    // Child effects and the layout listener effects above install their wrappers
+    // before these streams can deliver their first application observation.
+    const lease = binding.acquireVisibleBinding()
+    void lease.ready.catch((error: unknown) => {
+      if (error instanceof BindingFailure && error.reason === 'Replaced') {
+        return
+      }
+      logger.error('Failed to start visible download observers:', error)
+    })
+    return lease.release
+  }, [binding])
 
   const chrome = useMemo(
     () => ({

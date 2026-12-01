@@ -250,7 +250,10 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
         settingsEffects = factory
       }
     },
-    foundationEvents: { publishFoundationSettings: () => {} },
+    foundationEvents: {
+      publishFoundationSettings: () => {},
+      publishFoundationKernel: () => {}
+    },
     autoLaunch: { applyAutoLaunchSetting: () => {} },
     dock: { applyDockVisibility: () => {} },
     icon: { refreshAppIconMenus: () => {} },
@@ -4525,7 +4528,12 @@ const protocolClient = () => {
   return module.exports.makeClientProtocol()
 }
 
-test('activated default foundation and Downloads protocol shares the installed queue through serialized calls and five streams', async () => {
+// Boots the real foundation and drives five streams; on its own it takes 3-5 s, so shared-host load pushes it past the 5 s default.
+const FIVE_STREAMS_TEST_TIMEOUT_MS = 60_000
+
+test('activated default foundation and Downloads protocol shares the installed queue through serialized calls and five streams', {
+  timeout: FIVE_STREAMS_TEST_TIMEOUT_MS
+}, async () => {
   const Deferred = await import('effect/Deferred')
   const Exit = await import('effect/Exit')
   const Fiber = await import('effect/Fiber')

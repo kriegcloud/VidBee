@@ -81,7 +81,7 @@ export const makeSubscriptions = ({
   identity,
   resources,
   onTerminal,
-  capacity = 256,
+  capacity = 1024,
   byteLimit = 128 * 1024 * 1024,
 }: {
   readonly identity: {

@@ -90,7 +90,7 @@ export const makeDocumentTaskQueue = (resources?: ResourceBudget) => {
  */
 export const makeRendererListeners = <Args extends ReadonlyArray<unknown>>(onRemoval?: () => void) => {
   type Callback = (...args: Args) => void;
-  type Wrapper = (event: object, ...args: Args) => void;
+  type Wrapper = (event: unknown, ...args: Args) => void;
   const ignoredEvent = {};
   let channels = HashMap.empty<string, ReadonlyArray<Wrapper>>();
   let closed = false;

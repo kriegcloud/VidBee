@@ -3,7 +3,8 @@ import * as Effect from 'effect/Effect'
 import { dual } from 'effect/Function'
 import * as Scope from 'effect/Scope'
 import type { createStore } from 'jotai'
-import { ShareReady } from '../../../shared/Downloads.model'
+import { APP_ICON_MENU_COMMAND_CHANNEL } from '../../../shared/app-icon-menu'
+import { type DownloadEvent, ShareReady } from '../../../shared/Downloads.model'
 import { MERMAID_EXPORT_CHANNEL } from '../../../shared/types/mermaid-export'
 import {
   SHARE_CAPTURE_READY_CHANNEL,
@@ -13,6 +14,7 @@ import type { makeDesktopDocument } from '../runtime/DesktopAtomRuntime.entry'
 import { invokeLegacyCapability } from '../runtime/LegacyCapabilityInvocation.entry'
 import { makeHookSuppliers, makeRendererListeners } from '../runtime/RendererBinding.driver'
 import { makeCapabilityFacade } from '../runtime/RendererCapabilities.entry'
+import type { VisibleBindingPorts } from '../runtime/RendererCapabilities.layer'
 import { BindingFailure, type CaptureTokens } from '../runtime/RendererCapabilities.model'
 import type {
   CapabilityCallError,
@@ -27,10 +29,14 @@ import {
 } from '../store/download-ledger-bridge'
 import { cookiesRevisionAtom, metadataRevisionAtom } from '../store/RendererBinding.atoms'
 
+import { getDesktopDocument } from './document'
+
+export const getVisibleRendererDocument = () => getDesktopDocument()
+
 type DesktopDocument = ReturnType<typeof makeDesktopDocument>
 type Store = ReturnType<typeof createStore>
 type LegacyHookPorts = Parameters<typeof makeCapabilityFacade>[0]['legacy'] & {
-  readonly importLocal: (input: { paths: string[] }) => Promise<unknown>
+  readonly importLocal: (input: { paths: readonly string[] }) => Promise<unknown>
 }
 
 const replacedBinding = (operation: string) =>
@@ -40,12 +46,42 @@ const replacedBinding = (operation: string) =>
     message: 'Observer generation ended before registration'
   })
 
+const deeplinkChannel = 'download:deeplink'
+const downloadEventChannels = {
+  Queued: 'download:queued',
+  Updated: 'download:updated',
+  Started: 'download:started',
+  Progress: 'download:progress',
+  Log: 'download:log',
+  Completed: 'download:completed',
+  Error: 'download:error',
+  Cancelled: 'download:cancelled',
+  Removed: 'download:removed'
+} satisfies Record<DownloadEvent['_tag'], string>
+
+const downloadEventPayload = (event: DownloadEvent): unknown => {
+  switch (event._tag) {
+    case 'Queued':
+      return event.item
+    case 'Updated':
+      return { id: event.id, updates: event.updates }
+    case 'Progress':
+      return { id: event.id, progress: event.progress }
+    case 'Log':
+      return { id: event.id, chunk: event.chunk }
+    case 'Error':
+      return { id: event.id, error: event.error }
+    default:
+      return event.id
+  }
+}
+
 const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
   document.runtime.runPromise(
-    Effect.gen(function* () {
+    Effect.fnUntraced(function* () {
       const graph = yield* document.capabilityGraph
       const { capabilities, downloads } = graph
-      let current: { ports: VisibleApplicationPorts } | undefined
+      let current: { ports: VisibleApplicationPorts | undefined } | undefined
       let idleScheduled = false
       let closed = false
       const scheduleIdle = () => {
@@ -64,9 +100,9 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
                 return Effect.void
               }
               return capabilities.stopIdleVisible({
-                downloads: !prefixes.hasListeners(),
-                deeplink: !links.hasListeners(),
-                iconMenu: !menus.hasListeners()
+                downloads: !(prefixes.hasListeners() || downloadEvents.hasListeners()),
+                deeplink: !(links.hasListeners() || deeplinkEvents.hasListeners()),
+                iconMenu: !(menus.hasListeners() || menuEvents.hasListeners())
               })
             })
           )
@@ -78,18 +114,57 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
         makeRendererListeners<Parameters<VisibleApplicationPorts['deeplink']>>(scheduleIdle)
       const menus =
         makeRendererListeners<Parameters<VisibleApplicationPorts['iconMenu']>>(scheduleIdle)
-      const dispatch: VisibleApplicationPorts = {
+      const downloadEvents = makeRendererListeners<unknown[]>(scheduleIdle)
+      const deeplinkEvents = makeRendererListeners<unknown[]>(scheduleIdle)
+      const menuEvents = makeRendererListeners<unknown[]>(scheduleIdle)
+      const downloadChannels = Object.values(downloadEventChannels)
+      const events = (channel: string) => {
+        if (channel === deeplinkChannel) {
+          return deeplinkEvents
+        }
+        if (channel === APP_ICON_MENU_COMMAND_CHANNEL) {
+          return menuEvents
+        }
+        return downloadChannels.some((candidate) => candidate === channel)
+          ? downloadEvents
+          : undefined
+      }
+      // Once a Watch ends on its own (after Registered, or failing before it),
+      // the download handlers take the positional sends that main still makes
+      // to every window, for the rest of this document.
+      let positional: { channel: string; subscription: (...args: unknown[]) => void }[] | undefined
+      let downloadsResync: VisibleBindingPorts['downloadsResync']
+      const fallBackToPositional = () => {
+        if (positional !== undefined || closed) {
+          return
+        }
+        const api = globalThis.window.api
+        positional = downloadChannels.map((channel) => ({
+          channel,
+          subscription: api.on(channel, (...args) => downloadEvents.dispatch(channel, ...args))
+        }))
+        // Observations queued on the dead Watch are gone; repair the store from the raw reads.
+        downloadsResync?.()
+      }
+      const dispatch: VisibleBindingPorts = {
         prefix: (event) => {
-          current?.ports.prefix(event)
+          current?.ports?.prefix(event)
           prefixes.dispatch(event._tag, event)
+          if (positional === undefined) {
+            downloadEvents.dispatch(downloadEventChannels[event._tag], downloadEventPayload(event))
+          }
         },
+        downloadsEnded: fallBackToPositional,
         deeplink: (url, type) => {
-          current?.ports.deeplink(url, type)
-          links.dispatch('download:deeplink', url, type)
+          current?.ports?.deeplink(url, type)
+          links.dispatch(deeplinkChannel, url, type)
+          // The legacy main-process broadcast passes one object to both App subscribers.
+          deeplinkEvents.dispatch(deeplinkChannel, { url, type })
         },
         iconMenu: (command) => {
-          current?.ports.iconMenu(command)
-          menus.dispatch('playback:icon-menu', command)
+          current?.ports?.iconMenu(command)
+          menus.dispatch(APP_ICON_MENU_COMMAND_CHANNEL, command)
+          menuEvents.dispatch(APP_ICON_MENU_COMMAND_CHANNEL, command)
         }
       }
       const publish = () => {
@@ -112,6 +187,12 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
           prefixes.close()
           links.close()
           menus.close()
+          for (const { channel, subscription } of positional ?? []) {
+            globalThis.window.api.removeListener(channel, subscription)
+          }
+          downloadEvents.close()
+          deeplinkEvents.close()
+          menuEvents.close()
           releaseProjection?.()
           if (releaseProjection !== undefined) {
             publish()
@@ -124,7 +205,29 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
       }
       return {
         capabilities,
-        makeSuppliers: (legacy: LegacyHookPorts) => {
+        // After the fallback, also one engaged while a read waits, the raw reads no longer wait for a Watch.
+        downloadsReady: () =>
+          positional === undefined
+            ? document.runtime
+                .runPromise(capabilities.downloadsRegistered)
+                .catch((error: unknown) => {
+                  if (positional === undefined) {
+                    throw error
+                  }
+                })
+            : Promise.resolve(undefined),
+        events,
+        onDeparture: (release: () => void) =>
+          document.runtime.runPromise(
+            Scope.addFinalizer(document.runtime.scope, Effect.sync(release))
+          ),
+        makeSuppliers: (
+          legacy: LegacyHookPorts,
+          ports?: Pick<VisibleBindingPorts, 'downloadsResync'>
+        ) => {
+          if (ports?.downloadsResync !== undefined) {
+            downloadsResync = ports.downloadsResync
+          }
           const facade = makeCapabilityFacade({
             document: document.owner,
             services: capabilities,
@@ -133,7 +236,7 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
           const hookClients = makeHookSuppliers({
             facade,
             loadHistory: facade.history.getHistory,
-            importLocal: (paths: string[]) => legacy.importLocal({ paths })
+            importLocal: (paths: readonly string[]) => legacy.importLocal({ paths })
           })
           return {
             facade,
@@ -147,7 +250,7 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
         prefixes,
         links,
         menus,
-        acquireVisibleBinding: (ports: VisibleApplicationPorts) => {
+        acquireVisibleBinding: (ports?: VisibleApplicationPorts) => {
           const lease = { ports }
           if (!closed) {
             current = lease
@@ -179,7 +282,7 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
           }
         }
       }
-    })
+    })()
   )
 
 const bindings = new WeakMap<

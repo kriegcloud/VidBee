@@ -14,6 +14,7 @@ import * as Queue from "effect/Queue";
 import * as Result from "effect/Result";
 import * as RpcClient from "effect/rpc/RpcClient";
 import { RpcClientDefect, RpcClientError } from "effect/rpc/RpcClientError";
+import * as Scheduler from "effect/Scheduler";
 import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
@@ -81,6 +82,7 @@ interface Lane {
   readonly client: number;
   readonly fiber: Fiber.Fiber<void>;
   readonly id: string | number;
+  readonly inline: boolean;
   readonly queue: Queue.Queue<Frame>;
   readonly retired: Deferred.Deferred<void>;
   subscription?: Registered;
@@ -124,6 +126,16 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
   const scope = yield* Scope.Scope;
   const connection = yield* DesktopRpcConnection;
   const delivery = connection.delivery ?? makeDeliveryGate();
+  const observerScheduler = new Scheduler.MixedScheduler("async");
+  const observerDispatcher = observerScheduler.makeDispatcher();
+  // The selected observers' request and stream queues share a dispatcher. The
+  // foundation and hidden capture queues continue to use their own schedulers.
+  const visibleScheduler: Scheduler.Scheduler = {
+    executionMode: observerScheduler.executionMode,
+    shouldYield: (fiber) => observerScheduler.shouldYield(fiber),
+    makeDispatcher: () => observerDispatcher,
+  };
+  let inlineObservers = 0;
   const ledger = makeRetentionLedger();
   ledger.connect(connection.session, connection.session);
   const account = connection.retention ?? ledger.document(connection.session) ?? ledger.forWindow(connection.session);
@@ -369,6 +381,7 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
             transferred = true;
             bytes += charge;
             peak = Math.max(peak, bytes);
+            if (lane.value.inline) observerDispatcher.flush();
           }).pipe(
             Effect.ensuring(
               Effect.sync(() => {
@@ -449,6 +462,7 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
         if (message._tag === "Request") {
           const id = key(client, message.id);
           if (HashMap.size(lanes) >= 1280 || HashMap.has(lanes, id)) return yield* clientError("RequestCapacity");
+          const inline = (yield* Scheduler.Scheduler) === visibleScheduler;
           const queue = yield* Queue.bounded<Frame>(4);
           const retired = Deferred.makeUnsafe<void>();
           // Worker has no request-send lifetime; it belongs to the document scope.
@@ -494,7 +508,7 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
             ),
             scope
           );
-          lanes = HashMap.set(lanes, id, { id: message.id, client, queue, fiber, terminal: false, retired });
+          lanes = HashMap.set(lanes, id, { id: message.id, client, inline, queue, fiber, terminal: false, retired });
         }
         const value = { version: 1, session: connection.session, client, message } as const;
         const amount = measureValue(value);
@@ -570,7 +584,9 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
     if (!Queue.offerUnsafe(ingress, { raw: frame, lease })) {
       lease.release();
       Queue.failCauseUnsafe(ingress, Cause.die(failure("IngressCapacity")));
+      return;
     }
+    if (inlineObservers > 0) Queue.flushUnsafe(ingress);
   });
   yield* Effect.addFinalizer(() =>
     Effect.sync(() => {
@@ -682,7 +698,11 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
           )
         );
       }),
-    consume: <A, E, R, E2, R2>(stream: Stream.Stream<A, E, R>, use: (value: A) => Effect.Effect<void, E2, R2>) =>
+    consume: <A, E, R, E2, R2>(
+      stream: Stream.Stream<A, E, R>,
+      use: (value: A) => Effect.Effect<void, E2, R2>,
+      inline = false
+    ) =>
       Effect.suspend(() => {
         let held = HashMap.empty<unknown, ReadonlyArray<() => void>>();
         const consumer = {
@@ -717,7 +737,7 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
           held = releases.length <= 1 ? HashMap.remove(held, value) : HashMap.set(held, value, A.drop(releases, 1));
           return first;
         };
-        return Stream.runForEach(stream, (value) => {
+        const consume = Stream.runForEach(stream, (value) => {
           const release = take(value);
           return use(value).pipe(Effect.ensuring(Effect.sync(() => release?.())));
         }).pipe(
@@ -726,6 +746,16 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
             Effect.sync(() => {
               for (const releases of HashMap.values(held)) for (const release of releases) release();
               held = HashMap.empty();
+            })
+          )
+        );
+        if (!inline) return consume;
+        inlineObservers++;
+        return consume.pipe(
+          Effect.provideService(Scheduler.Scheduler, visibleScheduler),
+          Effect.ensuring(
+            Effect.sync(() => {
+              inlineObservers--;
             })
           )
         );

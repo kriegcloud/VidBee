@@ -2,10 +2,13 @@ import * as Effect from "effect/Effect";
 import * as HashMap from "effect/HashMap";
 import * as O from "effect/Option";
 import * as P from "effect/Predicate";
+import * as Queue from "effect/Queue";
 import * as Stream from "effect/Stream";
+import * as Str from "effect/String";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
 import { traceRendererCall } from "../shared/RendererTracePolicy.service.js";
 import { makeSubscriptions } from "./ipc/DocumentSubscriptions.service.js";
+import { downloadRecipientDelivery } from "./ipc/DownloadsDelivery.service.js";
 import { DownloadsFamily } from "./ipc/RegistrationPolicy.model.js";
 import type { ObservedValue } from "../renderer/src/transport/RpcObservation.model.js";
 import type { DownloadEvent, DownloadProgress } from "../shared/Downloads.model.js";
@@ -156,10 +159,12 @@ export const makeDownloadsStreams = ({
   server,
   epoch,
   coalesce,
+  recipientSource = false,
 }: {
   readonly server: ElectronRpcServer["Service"];
   readonly epoch: string;
   readonly coalesce: Coalesce;
+  readonly recipientSource?: boolean;
 }) => {
   type Owner = ReturnType<typeof makeSubscriptions>;
   let generation = 0;
@@ -289,6 +294,37 @@ export const makeDownloadsStreams = ({
         }
       })
     );
+    if (recipientSource) {
+      const recipient = Str.split(lease.request.session, "/")[0];
+      const fiber = yield* Effect.fiber;
+      let wake: (() => void) | undefined;
+      let sent: ((count: number) => void) | undefined;
+      const sub = yield* captured.owner.acquire<DownloadEvent>(
+        DownloadsFamily,
+        (publish, ownRelease) => {
+          const subscription = downloadRecipientDelivery.listen(recipient, {
+            resources: lease.resources,
+            receive: (event) => {
+              publish(event);
+              wake?.();
+            },
+          });
+          sent = subscription.sent;
+          ownRelease(subscription.release);
+        },
+        (value) => ({ value, bytes: 0 })
+      );
+      wake = () => {
+        Queue.flushUnsafe(sub.queue);
+        fiber.currentDispatcher.flush();
+      };
+      yield* server.ownSubscription(headers, {
+        registered: { _tag: "Registered", token: sub.token, epoch: sub.epoch },
+        close: sub.close,
+        onChunkSent: (count) => sent?.(count),
+      });
+      return captured.owner.watch(sub);
+    }
     let publishRef: ((event: DownloadEvent) => void) | undefined;
     const progressInterval = 250;
     const progress = () =>

@@ -76,6 +76,7 @@ interface RequestState {
   subscription?: {
     readonly registered: import("../../renderer/src/transport/DocumentDelivery.model.js").Registered;
     readonly close: Effect.Effect<void>;
+    readonly onChunkSent?: (size: number) => void;
   };
   readonly tag: string;
   terminal: boolean;
@@ -574,6 +575,10 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
           return;
         }
         yield* send(client.value, response).pipe(Effect.catchCause(() => drop(client.value)));
+        if (!client.value.closed && response._tag === "Chunk") {
+          const state = HashMap.get(client.value.requests, response.requestId);
+          if (O.isSome(state)) state.value.subscription?.onChunkSent?.(response.values.length);
+        }
         if (response._tag === "Exit") {
           const state = HashMap.get(client.value.requests, response.requestId);
           if (O.isSome(state) && !state.value.started) {

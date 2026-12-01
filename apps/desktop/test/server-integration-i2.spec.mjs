@@ -17,6 +17,7 @@ import * as Tracer from 'effect/Tracer'
 import { transformSync } from 'esbuild'
 import { createStore } from 'jotai'
 import { makeDownloadsStreams } from '../src/main/DownloadsStreams.service.ts'
+import { downloadRecipientDelivery } from '../src/main/ipc/DownloadsDelivery.service.ts'
 import { makeBoundRendererDownloadClients } from '../src/renderer/src/hooks/renderer-download-clients.ts'
 import {
   makeCaptureRendererBinding,
@@ -560,7 +561,6 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
     const booted = extra === 'booted' || extra === 'native'
     const coalescers = booted ? installedCoalescers() : undefined
     const rawListeners = new Map()
-    let rawReleased = () => {}
     const spans = []
     const serverRequestSpans = []
     const tracer = Tracer.make({
@@ -667,7 +667,6 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
                         rawListeners.set(event, callback)
                         return () => {
                           rawListeners.delete(event)
-                          rawReleased(event)
                         }
                       }
                     : target[name]
@@ -1026,15 +1025,7 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
               for (let subscription = 1; subscription <= 2; subscription++) {
                 const registered = yield* Deferred.make()
                 const completed = yield* Deferred.make()
-                const released = yield* Deferred.make()
                 const events = []
-                const releaseOrder = []
-                rawReleased = (event) => {
-                  releaseOrder.push(event)
-                  if (releaseOrder.length === names.length) {
-                    Deferred.doneUnsafe(released, Exit.void)
-                  }
-                }
                 const watching = yield* Effect.forkScoped(
                   client['Downloads.Watch']().pipe(
                     Stream.runForEach((event) =>
@@ -1051,13 +1042,20 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
                   )
                 )
                 const initial = yield* Deferred.await(registered)
-                expect(coalescers.selected).toHaveLength(subscription * 2)
-                expect(rawListeners.size).toBe(names.length)
-                rawListeners.get('download-progress')('movie', { percent: 0.1 })
-                rawListeners.get('download-progress')('movie', { percent: 0.2 })
-                rawListeners.get('download-log')('movie', 'first')
-                rawListeners.get('download-log')('movie', 'second')
-                rawListeners.get('download-completed')('movie')
+                // Shipping boot feeds Watch from post-coalescer recipient sends.
+                // The in-stream coalescer is no longer acquired for that path.
+                expect(coalescers.selected).toHaveLength(0)
+                expect(rawListeners.size).toBe(0)
+                expect(subscription).toBeGreaterThan(0)
+                downloadRecipientDelivery.publish('window', 'download:progress', {
+                  id: 'movie',
+                  progress: { percent: 0.2 }
+                })
+                downloadRecipientDelivery.publish('window', 'download:log', {
+                  id: 'movie',
+                  chunk: 'firstsecond'
+                })
+                downloadRecipientDelivery.publish('window', 'download:completed', 'movie')
                 yield* Deferred.await(completed)
                 expect(events).toEqual([
                   initial,
@@ -1084,9 +1082,18 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
                   }
                 ])
                 yield* Fiber.interrupt(watching)
-                yield* Deferred.await(released)
-                expect(releaseOrder).toEqual(names)
                 expect(rawListeners.size).toBe(0)
+                // Closing the Watch removes its watcher. After a new publication,
+                // a transcript send to this recipient is synchronous again.
+                const sendsSynchronously = () => {
+                  downloadRecipientDelivery.publish('window', 'download:started', 'movie')
+                  let sent = false
+                  downloadRecipientDelivery.afterObservations('window', () => {
+                    sent = true
+                  })
+                  return sent
+                }
+                yield* Effect.promise(() => expect.poll(sendsSynchronously).toBe(true))
               }
             }
           } else {

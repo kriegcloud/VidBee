@@ -28,25 +28,52 @@ export async function lifecycleObservations(transform = source => source) {
   const on=b.ipcEvents.on.bind(b.ipcEvents);b.ipcEvents.on=(channel,fn)=>on(channel,(...args)=>{if(channel==='app:show-home')deliveries.push(pathname);return fn(...args)})
   const noop=()=>{}
   const auto=new Proxy({}, {get:(_target,key)=>key==='__esModule'?true:noop})
-  const loadLayout=(b,h,navigation)=>sourceLoader({react:h.react,'react/jsx-runtime':{jsx:(type,props)=>({type:typeof type==='function'?'<component>':String(type),props}),jsxs:()=>null},
-    '@tanstack/react-router':{useRouteContext:()=>({platform:'linux'}),useNavigate:()=>args=>{navigation.push(args);return new Promise(()=>{})},useRouterState:()=>pathname},
-    jotai:{useAtom:()=>[{theme:'system'}],useSetAtom:()=>noop,useAtomValue:()=>[]},'next-themes':{useTheme:()=>({setTheme:noop})},
-    './lib/ipc':{ipcEvents:b.ipcEvents,ipcServices:{}},'./hooks/use-import-local-media':{useImportLocalMedia:()=>({applyImportResult:noop})},
-    './lib/url':{withDesktopUtm:x=>x},'./desktop-chrome':{DesktopChromeContext:{Provider:noop}},
-    $require:(id,filename)=>filename.includes('/src/shared/')?undefined:id.startsWith('./')||id.startsWith('@renderer/')?auto:undefined
-  })('apps/desktop/src/renderer/src/app-layout.tsx')
+  const loadLayout=(b,h,navigation)=>{
+    const store = {}
+    const owner = {}
+    const binding = {
+      downloadsReady: () => Promise.resolve(),
+      makeSuppliers: () => ({facade:{},hookClients:{}}),
+      onDeparture: () => Promise.resolve(),
+      acquireVisibleBinding: () => ({ready:Promise.resolve(),release:noop})
+    }
+    const layout=sourceLoader({react:h.react,
+      'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:()=>null},
+      '@tanstack/react-router':{useRouteContext:()=>({platform:'linux'}),useNavigate:()=>args=>{navigation.push(args);return new Promise(()=>{})},useRouterState:()=>pathname},
+      jotai:{useAtom:()=>[{theme:'system'}],useSetAtom:()=>noop,useAtomValue:()=>[],useStore:()=>store},'next-themes':{useTheme:()=>({setTheme:noop})},
+      './lib/ipc':{ipcEvents:b.ipcEvents,ipcServices:{},visibleLegacyPorts:()=>({}),publishVisibleIpc:()=>noop},
+      './legacy/RendererBinding.entry':{getVisibleRendererDocument:()=>owner,makeVisibleRendererBinding:()=>Promise.resolve(binding)},
+      './hooks/renderer-download-clients':{bindRendererDownloadClients:()=>noop},
+      './hooks/use-import-local-media':{useImportLocalMedia:()=>({applyImportResult:noop})},
+      './lib/url':{withDesktopUtm:x=>x},'./desktop-chrome':{DesktopChromeContext:{Provider:noop}},
+      $require:(id,filename)=>filename.includes('/src/shared/')?undefined:id.startsWith('./')||id.startsWith('@renderer/')?auto:undefined
+    })('apps/desktop/src/renderer/src/app-layout.tsx')
+    const render=()=>h.render(()=>{
+      const tree=layout.AppLayout()
+      const selected=tree?.props?.children
+      if (typeof selected?.type === 'function') selected.type(selected.props)
+    })
+    const mount=async()=>{
+      render()
+      const releaseSelection=h.effects[0]()
+      await turns()
+      render()
+      const releaseNavigation=h.effects[1]()
+      return ()=>{releaseNavigation();releaseSelection()}
+    }
+    return {render,mount}
+  }
   const module=loadLayout(b,h,navigation)
   const emit=()=>b.ipcRenderer.emit('app:show-home',{})
-  const mount=()=>{h.render(()=>module.AppLayout());return h.effects[0]()}
-  emit();let cleanup=mount();const before=navigation.slice()
+  emit();let cleanup=await module.mount();const before=navigation.slice()
   emit();emit();emit();const slow=navigation.slice()
-  pathname='/';h.render(()=>module.AppLayout());emit();const atHome=navigation.slice()
-  pathname='/settings';h.render(()=>module.AppLayout());cleanup();const deliveriesBeforeAbsence=deliveries.length;emit();cleanup=mount();const resubscribe=navigation.slice();assert.equal(deliveries.length,deliveriesBeforeAbsence);assert.deepEqual(resubscribe,atHome)
-  pathname='/about';h.render(()=>module.AppLayout());emit();cleanup()
+  pathname='/';module.render();emit();const atHome=navigation.slice()
+  pathname='/settings';module.render();cleanup();const deliveriesBeforeAbsence=deliveries.length;emit();cleanup=await module.mount();const resubscribe=navigation.slice();assert.equal(deliveries.length,deliveriesBeforeAbsence);assert.deepEqual(resubscribe,atHome)
+  pathname='/about';module.render();emit();cleanup()
   const oldDocument=navigation.slice()
   const next=bridge();next.ipcRenderer.emit('app:show-home',{})
   const newNavigation=[],newHooks=hooks(),newModule=loadLayout(next,newHooks,newNavigation)
-  newHooks.render(()=>newModule.AppLayout());const newCleanup=newHooks.effects[0]()
+  const newCleanup=await newModule.mount()
   const afterReloadMount=newNavigation.slice()
   emit();next.ipcRenderer.emit('app:show-home',{});newCleanup()
   out.home={deliveries,deliveriesBeforeAbsence,afterReloadMount,newNavigation,before,slow,atHome,resubscribe,oldDocument,oldListeners:b.ipcRenderer.listenerCount('app:show-home'),newListeners:next.ipcRenderer.listenerCount('app:show-home')}

@@ -305,6 +305,24 @@
         "better-sqlite3": "^13.0.3",
       },
     },
+    "packages/differential-kit": {
+      "name": "@vidbee/differential-kit",
+      "version": "0.1.0",
+      "dependencies": {
+        "@effect/platform-node": "catalog:",
+        "@vidbee/identity": "workspace:^",
+        "@vidbee/schema": "workspace:^",
+        "acorn": "catalog:",
+        "effect": "catalog:",
+        "esbuild": "catalog:",
+      },
+      "devDependencies": {
+        "@effect/vitest": "catalog:",
+        "@types/node": "catalog:",
+        "typescript": "catalog:",
+        "vitest": "catalog:",
+      },
+    },
     "packages/downloader-core": {
       "name": "@vidbee/downloader-core",
       "version": "0.1.0",
@@ -720,6 +738,7 @@
     "@videojs/react": "^10.0.0-beta.32",
     "@vitejs/plugin-react": "^6.3.0",
     "@wxt-dev/module-react": "^1.2.2",
+    "acorn": "8.19.0",
     "adm-zip": "0.6.1",
     "better-auth": "1.7.25",
     "better-sqlite3": "^13.2.0",
@@ -1554,6 +1573,8 @@
     "@vidbee/cli-legacy": ["@vidbee/cli-legacy@workspace:apps/cli-legacy"],
 
     "@vidbee/db": ["@vidbee/db@workspace:packages/db"],
+
+    "@vidbee/differential-kit": ["@vidbee/differential-kit@workspace:packages/differential-kit"],
 
     "@vidbee/downloader-core": ["@vidbee/downloader-core@workspace:packages/downloader-core"],
 

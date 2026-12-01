@@ -84,7 +84,7 @@ const initialConnection = (): ExtensionCookieConnection => ({
  * @since 0.0.0
  */
 export const makeBrowserCookieAtoms = () => ({
-  request: Atom.make<CookieSetupRequest | null>(null).pipe(Atom.keepAlive),
+  request: Atom.make<Pick<CookieSetupRequest, "downloadId" | "failureKind"> | null>(null).pipe(Atom.keepAlive),
   autoPrompted: Atom.make(false).pipe(Atom.keepAlive),
   connection: Atom.make<ExtensionCookieConnection>(initialConnection()).pipe(Atom.keepAlive),
 });
@@ -117,7 +117,8 @@ export const makeBrowserCookieSession = () => {
         readonly failureKind: CookieSetupFailureKind;
       } | null
     ) => {
-      registry.set(atoms.request, next === null ? null : CookieSetupRequest.make(next));
+      if (next !== null) CookieSetupRequest.make(next);
+      registry.set(atoms.request, next);
     },
     readAutoPrompted: () => registry.get(atoms.autoPrompted),
     writeAutoPrompted: (next: boolean) => {
