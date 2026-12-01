@@ -48,6 +48,12 @@ import {
 } from './lib/transcript-playback'
 import { withDesktopUtm } from './lib/url'
 import { BindingFailure } from './runtime/RendererCapabilities.model'
+import {
+  activeDownloadsArrayAtom,
+  addDownloadAtom,
+  removeDownloadAtom,
+  replaceHistoryRecordsAtom
+} from './store/downloads'
 import { loadSettingsAtom, settingsAtom } from './store/settings'
 import { loadSubscriptionsAtom, setSubscriptionsAtom } from './store/subscriptions'
 import { playbackSessionAtom } from './store/transcript-playback'
@@ -68,6 +74,28 @@ const selections = new WeakMap<
   { store: LayoutStore; binding: Promise<VisibleBinding> }
 >()
 
+// After the Watch falls back, the raw reads replace the history and active rows
+// that the observations lost on the dead Watch would have changed.
+const resyncDownloads = async (
+  store: LayoutStore,
+  loadHistory: ReturnType<typeof visibleLegacyPorts>['loadHistory']
+) => {
+  try {
+    store.set(replaceHistoryRecordsAtom, await loadHistory())
+    const active = await ipcServices.download.getActiveDownloads()
+    for (const record of store.get(activeDownloadsArrayAtom)) {
+      if (!active.some((item) => item.id === record.id)) {
+        store.set(removeDownloadAtom, record.id)
+      }
+    }
+    for (const item of active) {
+      store.set(addDownloadAtom, item)
+    }
+  } catch (error) {
+    logger.error('Failed to resync downloads after the Watch ended:', error)
+  }
+}
+
 const selectVisibleDocument = (store: LayoutStore) => {
   const document = getVisibleRendererDocument()
   const existing = selections.get(document)
@@ -79,7 +107,11 @@ const selectVisibleDocument = (store: LayoutStore) => {
   }
   const binding = makeVisibleRendererBinding(document, store).then(async (owner) => {
     const legacy = visibleLegacyPorts()
-    const { facade, hookClients } = owner.makeSuppliers(legacy)
+    const { facade, hookClients } = owner.makeSuppliers(legacy, {
+      downloadsResync: () => {
+        void resyncDownloads(store, legacy.loadHistory)
+      }
+    })
     let departed = false
     let release: (() => void) | undefined
     await owner.onDeparture(() => {

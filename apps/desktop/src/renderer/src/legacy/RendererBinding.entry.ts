@@ -129,10 +129,11 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
           ? downloadEvents
           : undefined
       }
-      // Once a registered Watch ends on its own, the download handlers take the
-      // positional sends that main still makes to every window, for the rest
-      // of this document.
+      // Once a Watch ends on its own (after Registered, or failing before it),
+      // the download handlers take the positional sends that main still makes
+      // to every window, for the rest of this document.
       let positional: { channel: string; subscription: (...args: unknown[]) => void }[] | undefined
+      let downloadsResync: VisibleBindingPorts['downloadsResync']
       const fallBackToPositional = () => {
         if (positional !== undefined || closed) {
           return
@@ -142,6 +143,8 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
           channel,
           subscription: api.on(channel, (...args) => downloadEvents.dispatch(channel, ...args))
         }))
+        // Observations queued on the dead Watch are gone; repair the store from the raw reads.
+        downloadsResync?.()
       }
       const dispatch: VisibleBindingPorts = {
         prefix: (event) => {
@@ -202,17 +205,29 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
       }
       return {
         capabilities,
-        // After the fallback, the raw reads no longer wait for a Watch.
+        // After the fallback, also one engaged while a read waits, the raw reads no longer wait for a Watch.
         downloadsReady: () =>
           positional === undefined
-            ? document.runtime.runPromise(capabilities.downloadsRegistered)
+            ? document.runtime
+                .runPromise(capabilities.downloadsRegistered)
+                .catch((error: unknown) => {
+                  if (positional === undefined) {
+                    throw error
+                  }
+                })
             : Promise.resolve(undefined),
         events,
         onDeparture: (release: () => void) =>
           document.runtime.runPromise(
             Scope.addFinalizer(document.runtime.scope, Effect.sync(release))
           ),
-        makeSuppliers: (legacy: LegacyHookPorts) => {
+        makeSuppliers: (
+          legacy: LegacyHookPorts,
+          ports?: Pick<VisibleBindingPorts, 'downloadsResync'>
+        ) => {
+          if (ports?.downloadsResync !== undefined) {
+            downloadsResync = ports.downloadsResync
+          }
           const facade = makeCapabilityFacade({
             document: document.owner,
             services: capabilities,

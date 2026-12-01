@@ -4531,7 +4531,9 @@ const protocolClient = () => {
 // Boots the real foundation and drives five streams; on its own it takes 3-5 s, so shared-host load pushes it past the 5 s default.
 const FIVE_STREAMS_TEST_TIMEOUT_MS = 60_000
 
-test('activated default foundation and Downloads protocol shares the installed queue through serialized calls and five streams', async () => {
+test('activated default foundation and Downloads protocol shares the installed queue through serialized calls and five streams', {
+  timeout: FIVE_STREAMS_TEST_TIMEOUT_MS
+}, async () => {
   const Deferred = await import('effect/Deferred')
   const Exit = await import('effect/Exit')
   const Fiber = await import('effect/Fiber')
@@ -5696,7 +5698,7 @@ test('activated default foundation and Downloads protocol shares the installed q
   } finally {
     Date.now = originalNow
   }
-}, FIVE_STREAMS_TEST_TIMEOUT_MS)
+})
 
 for (const [migrated, settingsMode, emittedChunks] of [
   [false, null],
