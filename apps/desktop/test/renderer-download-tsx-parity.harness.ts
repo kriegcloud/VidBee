@@ -291,6 +291,10 @@ for(const [service,methods] of Object.entries(exports.ipcServices)){
   methods[method]=(...args)=>{globalThis.__downloadParity.trace.push(["ipc-call",service,method,args]);if(globalThis.__downloadParity.seed.failures?.includes(service+"."+method))return Promise.reject(new Error(service+"."+method+" sentinel"));if(Object.hasOwn(globalThis.__downloadParity.seed.results??{},service+"."+method))return Promise.resolve(globalThis.__downloadParity.seed.results[service+"."+method]);return invoke(...args);};
  }
 }
+// A RemoteImage outside the visible provider reads the raw positional thumbnail port that
+// lib/ipc captures from the decorator proxy. It is the same thumbnail.getThumbnailPath IPC
+// that the git-base RemoteImage invoked, so it shares the instrumented method and its pending seed.
+exports.visibleLegacyPorts=()=>({hiddenThumbnail:(...args)=>exports.ipcServices.thumbnail.getThumbnailPath(...args)});
 `,
   "@renderer/lib/foundation": `exports.logger={error:(...args)=>globalThis.__downloadParity.trace.push(["log-error",...args]),warn:(...args)=>globalThis.__downloadParity.trace.push(["log-warn",...args]),info:()=>{},debug:()=>{}}; exports.foundationClients={
 app:{getPlatform:()=>Promise.resolve("linux"),getVersion:()=>Promise.resolve("0.0.0"),getOsVersion:()=>Promise.resolve(""),getDownloaderStatus:()=>Promise.resolve({ready:true}),getYtDlpKernelStatus:()=>Promise.resolve({ready:true}),retryYtDlpKernelPreparation:()=>Promise.resolve(),quit:()=>Promise.resolve(),showMessageBox:()=>Promise.resolve({response:0}),getSiteIcon:()=>Promise.resolve("")},

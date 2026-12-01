@@ -978,14 +978,14 @@ const owners = [
 // Preserve every frozen anchor and compare the complete row with only the
 // explicit addition; any unlisted renderer drift still fails the comparison.
 const inertCapabilityRendererSites = [
-  { procedure: "Downloads.Watch", line: 140 },
-  { procedure: "Downloads.WatchDeeplink", line: 145 },
-  { procedure: "Player.WatchIconMenu", line: 150 },
-  { procedure: "ShareCapture.Watch", line: 156 },
-  { procedure: "ShareCapture.WatchMermaid", line: 161 },
+  { procedure: "Downloads.Watch", line: 191 },
+  { procedure: "Downloads.WatchDeeplink", line: 198 },
+  { procedure: "Player.WatchIconMenu", line: 204 },
+  { procedure: "ShareCapture.Watch", line: 211 },
+  { procedure: "ShareCapture.WatchMermaid", line: 216 },
   {
     procedure: "ShareCapture.Ready",
-    line: 297,
+    line: 400,
     path: "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
   },
 ];
