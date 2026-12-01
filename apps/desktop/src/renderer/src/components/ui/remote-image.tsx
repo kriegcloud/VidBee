@@ -26,7 +26,7 @@ function useDesktopImageCache() {
               try: () =>
                 visible
                   ? ipcServices.thumbnail.getThumbnailPath(url)
-                  : visibleLegacyPorts.hiddenThumbnail(url),
+                  : visibleLegacyPorts().hiddenThumbnail(url),
               catch: (error) => error
             }).pipe(Effect.orDie)
         })

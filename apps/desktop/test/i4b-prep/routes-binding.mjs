@@ -43,7 +43,7 @@ export const bindRoutes = ({ legacyChannels, handlers, unexpected }) => {
   const facade = makeCapabilityFacade({
     document,
     services: { client },
-    legacy: visibleLegacyPorts
+    legacy: visibleLegacyPorts()
   })
   const release = publishVisibleIpc(facade, () => undefined)
   const close = async () => {

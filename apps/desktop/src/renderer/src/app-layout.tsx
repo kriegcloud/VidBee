@@ -30,8 +30,10 @@ import { useAppIconPlaybackMenu } from './hooks/use-app-icon-playback-menu'
 import { useDownloadEvents } from './hooks/use-download-events'
 import { useHistorySync } from './hooks/use-history-sync'
 import { useImportLocalMedia } from './hooks/use-import-local-media'
-import { getDesktopDocument } from './legacy/document'
-import { makeVisibleRendererBinding } from './legacy/RendererBinding.entry'
+import {
+  getVisibleRendererDocument,
+  makeVisibleRendererBinding
+} from './legacy/RendererBinding.entry'
 import { foundationClients, foundationEvents } from './lib/foundation'
 import { ipcEvents, ipcServices, publishVisibleIpc, visibleLegacyPorts } from './lib/ipc'
 import { logger } from './lib/logger'
@@ -62,12 +64,12 @@ type LayoutStore = ReturnType<typeof useStore>
 type VisibleBinding = Awaited<ReturnType<typeof makeVisibleRendererBinding>>
 
 const selections = new WeakMap<
-  ReturnType<typeof getDesktopDocument>,
+  ReturnType<typeof getVisibleRendererDocument>,
   { store: LayoutStore; binding: Promise<VisibleBinding> }
 >()
 
 const selectVisibleDocument = (store: LayoutStore) => {
-  const document = getDesktopDocument()
+  const document = getVisibleRendererDocument()
   const existing = selections.get(document)
   if (existing) {
     if (existing.store !== store) {
@@ -76,7 +78,8 @@ const selectVisibleDocument = (store: LayoutStore) => {
     return existing.binding
   }
   const binding = makeVisibleRendererBinding(document, store).then(async (owner) => {
-    const { facade, hookClients } = owner.makeSuppliers(visibleLegacyPorts)
+    const legacy = visibleLegacyPorts()
+    const { facade, hookClients } = owner.makeSuppliers(legacy)
     let departed = false
     let release: (() => void) | undefined
     await owner.onDeparture(() => {
@@ -88,9 +91,12 @@ const selectVisibleDocument = (store: LayoutStore) => {
     }
     const releaseHooks = bindRendererDownloadClients({
       ...hookClients,
-      loadHistory: visibleLegacyPorts.loadHistory
+      loadHistory: async () => {
+        await owner.downloadsReady()
+        return legacy.loadHistory()
+      }
     })
-    const releaseIpc = publishVisibleIpc(facade, owner.events)
+    const releaseIpc = publishVisibleIpc(facade, owner.events, owner.downloadsReady)
     release = () => {
       releaseIpc()
       releaseHooks()

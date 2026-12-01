@@ -28,12 +28,8 @@ export interface RendererDownloadClients<HistoryRow = DownloadHistoryItem> {
   readonly importLocal: (paths: readonly string[]) => Promise<unknown>
 }
 
-type RegisteredDownloadClients = Omit<RendererDownloadClients, 'importLocal'> & {
-  readonly importLocal: (paths: string[]) => Promise<unknown>
-}
-
 interface RegistrationSlot {
-  current?: RegisteredDownloadClients | undefined
+  current?: RendererDownloadClients | undefined
   owner?: symbol | undefined
 }
 
@@ -52,7 +48,7 @@ const registrationSlot = (): RegistrationSlot => {
 }
 
 /** Register the document adapters and return the release for this registration. */
-export const bindRendererDownloadClients = (clients: RegisteredDownloadClients): (() => void) => {
+export const bindRendererDownloadClients = (clients: RendererDownloadClients): (() => void) => {
   const slot = registrationSlot()
   const owner = Symbol('renderer download clients')
   slot.current = clients
@@ -72,7 +68,7 @@ export const releaseRendererDownloadClients = (): void => {
 }
 
 /** The explicit registration, or `undefined` while the hooks stay on IPC. */
-export const rendererDownloadClients = (): RegisteredDownloadClients | undefined =>
+export const rendererDownloadClients = (): RendererDownloadClients | undefined =>
   registrationSlot().current
 
 /**

@@ -56,6 +56,7 @@ import {
 } from '@vidbee/transcription-legacy'
 import { preferChinaMirrors } from '@vidbee/transcription-legacy/download-mirrors'
 import { app, BrowserWindow } from 'electron'
+import { downloadRecipientDelivery } from '../ipc/DownloadsDelivery.service'
 import { settingsManager } from '../settings.compatibility'
 import { scopedLoggers } from '../utils/logger'
 import { stopPromptRunsForDownload } from './ai-prompt-runner'
@@ -1136,6 +1137,23 @@ export const insertTranscriptSegment = (
 const sendToWindows = (channel: string, payload: unknown): void => {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
+      let returned = false
+      downloadRecipientDelivery.afterObservations(String(window.webContents.id), payload, () => {
+        if (returned && window.isDestroyed()) {
+          return
+        }
+        try {
+          deliver()
+        } catch (error: unknown) {
+          if (!returned) {
+            throw error
+          }
+          logger.warn('Failed to send deferred transcript update:', error)
+        }
+      })
+      returned = true
+    }
+    function deliver(): void {
       window.webContents.send(channel, payload)
     }
   }

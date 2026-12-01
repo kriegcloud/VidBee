@@ -250,7 +250,10 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
         settingsEffects = factory
       }
     },
-    foundationEvents: { publishFoundationSettings: () => {} },
+    foundationEvents: {
+      publishFoundationSettings: () => {},
+      publishFoundationKernel: () => {}
+    },
     autoLaunch: { applyAutoLaunchSetting: () => {} },
     dock: { applyDockVisibility: () => {} },
     icon: { refreshAppIconMenus: () => {} },

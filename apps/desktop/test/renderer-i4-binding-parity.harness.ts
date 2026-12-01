@@ -98,6 +98,10 @@ const childEnvironment = (directory: string, path: Path) => ({
   PORTLESS_URL: "",
   VITEST: "",
   VITE_VIDBEE_HOME_URL: "",
+  // Node warns when both switches are set, and the text includes the process id.
+  // `undefined` removes an inherited name; an empty string still counts as set.
+  NO_COLOR: undefined,
+  FORCE_COLOR: undefined,
 });
 
 const buildSource = `

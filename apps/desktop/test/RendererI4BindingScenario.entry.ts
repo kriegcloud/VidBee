@@ -452,7 +452,8 @@ const legacyImageSaves: unknown[][] = []
 const legacySplitSaves: unknown[][] = []
 const legacyNativeShares: unknown[][] = []
 let agentRouteMounted = false
-let holdInitialDownloadsRegistration = settingsScenario
+let holdInitialDownloadWatch = settingsScenario
+let installInitialDownloadWatch: (() => void) | undefined
 let nextAgentMarkdownSave = 0
 let nextAgentPdfSave = 0
 let nextAgentFileOpen = 0
@@ -1361,29 +1362,36 @@ const wire = (raw: unknown) => {
   const browserProfile = browserProfileRoutes.find((route) => route.command === tag)
   const social = socialProcedures.find((route) => `Downloads.${route.name}` === tag)
   if (tag.includes('.Watch')) {
-    const serial = streams.length + 1
-    const stream = {
-      request,
-      token: {
-        document: session,
-        client: String(packet.client),
-        generation: 1,
-        family: family(tag),
-        serial
-      },
-      epoch: `epoch-${serial}`
-    }
-    streams.push(stream)
-    if (
-      !(holdInitialDownloadsRegistration && tag === 'Downloads.Watch') &&
-      (selectedApp ||
+    const install = () => {
+      const serial = streams.length + 1
+      const stream = {
+        request,
+        token: {
+          document: session,
+          client: String(packet.client),
+          generation: 1,
+          family: family(tag),
+          serial
+        },
+        epoch: `epoch-${serial}`
+      }
+      streams.push(stream)
+      if (
+        selectedApp ||
         !(
           tag.startsWith('ShareCapture.') ||
           tag.startsWith('Downloads.') ||
           tag.startsWith('Player.')
-        ))
-    ) {
-      register(stream)
+        )
+      ) {
+        register(stream)
+      }
+    }
+    if (holdInitialDownloadWatch && tag === 'Downloads.Watch') {
+      assert.equal(installInitialDownloadWatch, undefined)
+      installInitialDownloadWatch = install
+    } else {
+      install()
     }
     return
   }
@@ -2105,7 +2113,8 @@ const runVisibleSuppliers = async () => {
     openExternal: ipcServices.fs.openExternal,
     inspectCookieHealth: ipcServices.browserCookies.inspectCookieHealth,
     hiddenThumbnail: ipcServices.thumbnail.getThumbnailPath,
-    importLocal: ipcServices.transcript.importLocal
+    importLocal: ({ paths }: { paths: readonly string[] }) =>
+      ipcServices.transcript.importLocal({ paths: [...paths] })
   })
   assert(suppliers && typeof suppliers === 'object')
   assert('syncHistory' in suppliers && typeof suppliers.syncHistory === 'function')
@@ -2957,8 +2966,40 @@ if (
       layoutStore.get(downloadRecordsAtom).get(`active:${id}`)?.title
     const firstSnapshot = { ...activity, id: 'snapshot-first', title: 'First snapshot row' }
     const secondSnapshot = { ...activity, id: 'snapshot-second', title: 'Second snapshot row' }
+    const startupQueued = { ...activity, id: 'startup-queued', title: 'Queued during startup' }
+    const capturedWithoutWatch = legacyActiveReads.length > 0
+    if (capturedWithoutWatch) {
+      assert(!streams.some(({ request }) => request.message.tag === 'Downloads.Watch'))
+      await flush(() => emit('download:queued', startupQueued))
+      assert.equal(
+        activeTitle(startupQueued.id),
+        startupQueued.title,
+        'Queued after snapshot capture survives startup'
+      )
+    }
+    if (selectedApp) {
+      assert.equal(
+        legacyActiveReads.length,
+        0,
+        'Watch registration precedes active snapshot capture'
+      )
+      assert.equal(historyRequests.length, 0, 'Watch registration precedes history capture')
+      assert(installInitialDownloadWatch, 'The fixture holds the host Watch installation')
+      assert(!streams.some(({ request }) => request.message.tag === 'Downloads.Watch'))
+      holdInitialDownloadWatch = false
+      await flush(installInitialDownloadWatch)
+      assert.equal(historyRequests.length, 2)
+      await flush(() =>
+        notify(getStream('Downloads.Watch'), 1, { _tag: 'Queued', item: startupQueued })
+      )
+      assert.equal(
+        activeTitle(startupQueued.id),
+        startupQueued.title,
+        'Queued after snapshot capture survives startup'
+      )
+    }
     const snapshots = legacyActiveReads.map(({ args }) => args)
-    assert.deepEqual(snapshots, [[], []], 'Both legacy snapshot reads start during mount')
+    assert.deepEqual(snapshots, [[], []], 'Both no-argument legacy snapshots are captured')
     const [firstRead, secondRead] = legacyActiveReads
     assert(firstRead && secondRead)
     assert.equal(count('Downloads.GetActiveDownloads'), 0, 'No wider active rows enter the wire')
@@ -2969,23 +3010,47 @@ if (
     await flush(() => firstRead.reply.resolve([firstSnapshot]))
     assert.equal(activeTitle(firstSnapshot.id), firstSnapshot.title)
     assert.equal(activeTitle(secondSnapshot.id), secondSnapshot.title)
-    if (selectedApp) {
-      holdInitialDownloadsRegistration = false
-      await flush(() => register(getStream('Downloads.Watch')))
-      assert.equal(count('Downloads.GetActiveDownloads'), 0)
-      assert.equal(
-        legacyActiveReads.length,
-        2,
-        'Registering the observer does not retry raw snapshots'
-      )
-    }
+    assert.equal(
+      legacyActiveReads.length,
+      2,
+      'Registering the observer does not retry raw snapshots'
+    )
+    assert.equal(activeTitle(startupQueued.id), startupQueued.title)
     record(
       'settings-observation',
       'retained-active-snapshots',
+      activeTitle(startupQueued.id),
       snapshots,
       firstSnapshot.title,
       secondSnapshot.title
     )
+    const { cookieSetupRequestAtom } = await import('../src/renderer/src/store/cookie-setup.js')
+    const cookieRequest = { failureKind: 'needed' } as const
+    const promptObservations: unknown[] = []
+    const unsubscribePrompt = layoutStore.sub(cookieSetupRequestAtom, () => {
+      promptObservations.push(layoutStore.get(cookieSetupRequestAtom))
+    })
+    await flush(() => {
+      layoutStore.set(cookieSetupRequestAtom, cookieRequest)
+      assert.equal(layoutStore.get(cookieSetupRequestAtom), cookieRequest)
+      layoutStore.set(cookieSetupRequestAtom, cookieRequest)
+      assert.equal(promptObservations.length, 1, 'Repeated writes of one request notify once')
+      assert.equal(promptObservations[0], cookieRequest)
+      unsubscribePrompt()
+      layoutStore.set(cookieSetupRequestAtom, null)
+    })
+    if (selectedApp) {
+      const { rendererDownloadClients } = await import(
+        '../src/renderer/src/hooks/renderer-download-clients.js'
+      )
+      const clients = rendererDownloadClients()
+      assert(clients)
+      const paths = Object.freeze(['/fixture/readonly.mp4'])
+      const requestCount = requests.length
+      assert.deepEqual(await clients.importLocal(paths), transcriptImportResult)
+      assert.equal(Reflect.get(legacyTranscriptImports.at(-1), 'paths'), paths)
+      assert.equal(requests.length, requestCount)
+    }
     const showSettings = async (tab: 'account' | 'prompts') => {
       await act(async () => desktopRouter.navigate({ to: '/settings', search: { tab } }))
       await flush()

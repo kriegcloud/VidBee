@@ -33,36 +33,55 @@ type CapabilityGroups = Pick<
 // The installed decorator client only calls invoke. The toolkit preload exposes
 // this port without exposing an Electron EventEmitter to the page.
 declare module 'electron-ipc-decorator/client' {
-  function createIpcProxy<Services extends Record<string, unknown>>(ipc: {
-    invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
-  }): Services | null
+  function createIpcProxy<Services extends Record<string, unknown>>(
+    ipc:
+      | {
+          invoke: (channel: string, ...args: unknown[]) => Promise<unknown>
+        }
+      | null
+      | undefined
+  ): Services | null
 }
 
 const nativeIpcRenderer = globalThis.window.electron.ipcRenderer
-const rawServices = createIpcProxy<IpcServices>(nativeIpcRenderer)
-if (!rawServices) {
-  throw new Error('Renderer IPC bridge is unavailable')
+type LegacyServices = Omit<IpcServices, 'transcript'> & {
+  transcript: {
+    importLocal: (input: {
+      paths: readonly string[]
+    }) => ReturnType<IpcServices['transcript']['importLocal']>
+  }
+}
+
+const rawServices = createIpcProxy<LegacyServices>(nativeIpcRenderer)
+const captured = rawServices && {
+  ports: {
+    openExternal: rawServices.fs.openExternal,
+    inspectCookieHealth: rawServices.browserCookies.inspectCookieHealth,
+    hiddenThumbnail: rawServices.thumbnail.getThumbnailPath,
+    importLocal: rawServices.transcript.importLocal,
+    loadHistory: rawServices.history.getHistory
+  },
+  download: {
+    downloadFanslyProfile: rawServices.download.downloadFanslyProfile,
+    getVideoInfo: rawServices.download.getVideoInfo,
+    getVideoInfoWithCommand: rawServices.download.getVideoInfoWithCommand,
+    getActiveDownloads: rawServices.download.getActiveDownloads
+  },
+  history: {
+    getHistory: rawServices.history.getHistory,
+    getHistoryById: rawServices.history.getHistoryById
+  }
+}
+
+const requireLegacyIpc = () => {
+  if (!captured) {
+    throw new Error('Renderer IPC bridge is unavailable')
+  }
+  return captured
 }
 
 /** Positional legacy methods captured directly from the decorator proxy. */
-export const visibleLegacyPorts = {
-  openExternal: rawServices.fs.openExternal,
-  inspectCookieHealth: rawServices.browserCookies.inspectCookieHealth,
-  hiddenThumbnail: rawServices.thumbnail.getThumbnailPath,
-  importLocal: rawServices.transcript.importLocal,
-  loadHistory: rawServices.history.getHistory
-}
-
-const legacyDownload = {
-  downloadFanslyProfile: rawServices.download.downloadFanslyProfile,
-  getVideoInfo: rawServices.download.getVideoInfo,
-  getVideoInfoWithCommand: rawServices.download.getVideoInfoWithCommand,
-  getActiveDownloads: rawServices.download.getActiveDownloads
-}
-const legacyHistory = {
-  getHistory: visibleLegacyPorts.loadHistory,
-  getHistoryById: rawServices.history.getHistoryById
-}
+export const visibleLegacyPorts = () => requireLegacyIpc().ports
 
 type Invocation = (...args: never[]) => Promise<unknown>
 let visible:
@@ -75,15 +94,23 @@ let visible:
 /** Publish all visible capability groups and event routes for this document together. */
 export const publishVisibleIpc = (
   facade: VisibleSuppliers['facade'],
-  events: VisibleBinding['events']
+  events: VisibleBinding['events'],
+  beforeActiveSnapshot?: () => Promise<unknown>
 ): (() => void) => {
+  const { ports, download, history } = requireLegacyIpc()
   const groups = {
-    download: { ...facade.download, ...legacyDownload },
-    history: { ...facade.history, ...legacyHistory },
-    fs: { ...facade.fs, openExternal: visibleLegacyPorts.openExternal },
+    download: {
+      ...facade.download,
+      ...download,
+      getActiveDownloads: beforeActiveSnapshot
+        ? () => beforeActiveSnapshot().then(() => download.getActiveDownloads())
+        : download.getActiveDownloads
+    },
+    history: { ...facade.history, ...history },
+    fs: { ...facade.fs, openExternal: ports.openExternal },
     browserCookies: {
       ...facade.browserCookies,
-      inspectCookieHealth: visibleLegacyPorts.inspectCookieHealth
+      inspectCookieHealth: ports.inspectCookieHealth
     },
     player: facade.player,
     thumbnail: facade.thumbnail
@@ -104,7 +131,7 @@ export const publishVisibleIpc = (
 
 // The decorator reads only invoke from this bridge. The unwrapped bridge remains
 // the receiver of every fallback and of the raw positional methods above.
-const selectVisibleInvoker = (ipc: typeof nativeIpcRenderer) => ({
+const selectVisibleInvoker = (ipc: NonNullable<typeof nativeIpcRenderer>) => ({
   ...ipc,
   invoke: (channel: string, ...args: unknown[]) => {
     const invocations = visible?.invocations
@@ -118,7 +145,7 @@ const selectVisibleInvoker = (ipc: typeof nativeIpcRenderer) => ({
 // The module gives the decorator its selected invocation view. Legacy event
 // methods still read the live preload API from the renderer window.
 const window = {
-  electron: { ipcRenderer: selectVisibleInvoker(nativeIpcRenderer) },
+  electron: { ipcRenderer: nativeIpcRenderer && selectVisibleInvoker(nativeIpcRenderer) },
   get api() {
     return globalThis.window.api
   }

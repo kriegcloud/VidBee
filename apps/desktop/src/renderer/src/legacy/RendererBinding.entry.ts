@@ -28,10 +28,14 @@ import {
 } from '../store/download-ledger-bridge'
 import { cookiesRevisionAtom, metadataRevisionAtom } from '../store/RendererBinding.atoms'
 
+import { getDesktopDocument } from './document'
+
+export const getVisibleRendererDocument = () => getDesktopDocument()
+
 type DesktopDocument = ReturnType<typeof makeDesktopDocument>
 type Store = ReturnType<typeof createStore>
 type LegacyHookPorts = Parameters<typeof makeCapabilityFacade>[0]['legacy'] & {
-  readonly importLocal: (input: { paths: string[] }) => Promise<unknown>
+  readonly importLocal: (input: { paths: readonly string[] }) => Promise<unknown>
 }
 
 const replacedBinding = (operation: string) =>
@@ -177,6 +181,7 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
       }
       return {
         capabilities,
+        downloadsReady: () => document.runtime.runPromise(capabilities.downloadsRegistered),
         events,
         onDeparture: (release: () => void) =>
           document.runtime.runPromise(
@@ -191,7 +196,7 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
           const hookClients = makeHookSuppliers({
             facade,
             loadHistory: facade.history.getHistory,
-            importLocal: (paths: string[]) => legacy.importLocal({ paths })
+            importLocal: (paths: readonly string[]) => legacy.importLocal({ paths })
           })
           return {
             facade,

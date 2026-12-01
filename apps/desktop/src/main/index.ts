@@ -241,6 +241,9 @@ const sendToRenderer = (channel: string, ...args: unknown[]): void => {
   }
   try {
     window.webContents.send(channel, ...args)
+    if (channel.startsWith('download:')) {
+      publishFoundationKernel(window.webContents, args[0], channel)
+    }
     if (channel === 'ytdlp-kernel:status') {
       publishFoundationKernel(window.webContents, args[0])
     }

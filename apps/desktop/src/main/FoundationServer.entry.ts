@@ -45,6 +45,7 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
   readonly admission: ElectronRpcAdmission["Service"];
   readonly handlers: Parameters<typeof makeFoundationHandlers>[0];
   readonly mountDownloads?: boolean;
+  readonly recipientDownloads?: boolean;
   readonly capabilities?: (
     streams: ReturnType<typeof makeDownloadsStreams>
   ) => Layer.Layer<
@@ -102,6 +103,7 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
           server,
           epoch: options.handlers.epoch,
           coalesce: options.coalesce,
+          recipientSource: options.recipientDownloads === true,
         });
         const expandedDownloads = yield* Layer.build(
           makeDownloadsHandlers({

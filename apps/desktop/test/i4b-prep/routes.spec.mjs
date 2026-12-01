@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import * as path from 'node:path'
 import { it } from '@effect/vitest'
 import { isBrowserOpenableUrl } from '@vidbee/ui/lib/url-kind'
+import { createIpcProxy } from 'electron-ipc-decorator/client'
+import { transformSync } from 'esbuild'
 import { makeBrowserCookiesEntry } from '../../src/main/ipc/legacy/BrowserCookiesActivation.entry'
 import { makeFilesEntry } from '../../src/main/ipc/legacy/FilesActivation.entry'
 import { makeThumbnailEntry } from '../../src/main/ipc/legacy/ThumbnailActivation.entry'
@@ -342,5 +345,41 @@ it('lets the extension win before weak cookie fields are interpreted and keeps t
     assert.deepEqual(selectedCalls, [])
   } finally {
     await close()
+  }
+})
+
+it('allows event-only preload access with a null or omitted invoke bridge', () => {
+  const source = readFileSync('apps/desktop/src/renderer/src/lib/ipc.ts', 'utf8')
+  const { code } = transformSync(source, { loader: 'ts', format: 'cjs' })
+  for (const electron of [{ ipcRenderer: null }, {}]) {
+    const calls = []
+    const callback = () => {}
+    const wrapper = () => {}
+    const module = { exports: {} }
+    const api = {
+      on: (...args) => {
+        calls.push(['on', ...args])
+        return wrapper
+      },
+      removeListener: (...args) => calls.push(['remove', ...args]),
+      send: (...args) => calls.push(['send', ...args])
+    }
+    new Function('module', 'exports', 'require', 'globalThis', code)(
+      module,
+      module.exports,
+      () => ({ createIpcProxy }),
+      { window: { electron, api } }
+    )
+    const { ipcEvents, ipcServices, visibleLegacyPorts } = module.exports
+    assert.equal(ipcServices, null)
+    assert.equal(ipcEvents.on('transcript:updated', callback), wrapper)
+    ipcEvents.removeListener('transcript:updated', wrapper)
+    ipcEvents.send('app:ready')
+    assert.deepEqual(calls, [
+      ['on', 'transcript:updated', callback],
+      ['remove', 'transcript:updated', wrapper],
+      ['send', 'app:ready']
+    ])
+    assert.throws(() => visibleLegacyPorts(), /IPC bridge is unavailable/)
   }
 })
