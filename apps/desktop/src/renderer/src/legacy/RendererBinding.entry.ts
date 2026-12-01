@@ -14,6 +14,7 @@ import type { makeDesktopDocument } from '../runtime/DesktopAtomRuntime.entry'
 import { invokeLegacyCapability } from '../runtime/LegacyCapabilityInvocation.entry'
 import { makeHookSuppliers, makeRendererListeners } from '../runtime/RendererBinding.driver'
 import { makeCapabilityFacade } from '../runtime/RendererCapabilities.entry'
+import type { VisibleBindingPorts } from '../runtime/RendererCapabilities.layer'
 import { BindingFailure, type CaptureTokens } from '../runtime/RendererCapabilities.model'
 import type {
   CapabilityCallError,
@@ -128,12 +129,29 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
           ? downloadEvents
           : undefined
       }
-      const dispatch: VisibleApplicationPorts = {
+      // Once a registered Watch ends on its own, the download handlers take the
+      // positional sends that main still makes to every window, for the rest
+      // of this document.
+      let positional: { channel: string; subscription: (...args: unknown[]) => void }[] | undefined
+      const fallBackToPositional = () => {
+        if (positional !== undefined || closed) {
+          return
+        }
+        const api = globalThis.window.api
+        positional = downloadChannels.map((channel) => ({
+          channel,
+          subscription: api.on(channel, (...args) => downloadEvents.dispatch(channel, ...args))
+        }))
+      }
+      const dispatch: VisibleBindingPorts = {
         prefix: (event) => {
           current?.ports?.prefix(event)
           prefixes.dispatch(event._tag, event)
-          downloadEvents.dispatch(downloadEventChannels[event._tag], downloadEventPayload(event))
+          if (positional === undefined) {
+            downloadEvents.dispatch(downloadEventChannels[event._tag], downloadEventPayload(event))
+          }
         },
+        downloadsEnded: fallBackToPositional,
         deeplink: (url, type) => {
           current?.ports?.deeplink(url, type)
           links.dispatch(deeplinkChannel, url, type)
@@ -166,6 +184,9 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
           prefixes.close()
           links.close()
           menus.close()
+          for (const { channel, subscription } of positional ?? []) {
+            globalThis.window.api.removeListener(channel, subscription)
+          }
           downloadEvents.close()
           deeplinkEvents.close()
           menuEvents.close()
@@ -181,7 +202,11 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
       }
       return {
         capabilities,
-        downloadsReady: () => document.runtime.runPromise(capabilities.downloadsRegistered),
+        // After the fallback, the raw reads no longer wait for a Watch.
+        downloadsReady: () =>
+          positional === undefined
+            ? document.runtime.runPromise(capabilities.downloadsRegistered)
+            : Promise.resolve(undefined),
         events,
         onDeparture: (release: () => void) =>
           document.runtime.runPromise(

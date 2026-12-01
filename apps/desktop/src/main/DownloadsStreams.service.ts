@@ -308,14 +308,6 @@ export const makeDownloadsStreams = ({
               publish(event);
               wake?.();
             },
-            overflow: () => {
-              server.submitTermination({
-                session: lease.request.session,
-                client: lease.request.client,
-                requestId: lease.request.id,
-                error: failure("StreamOverflow"),
-              });
-            },
           });
           sent = subscription.sent;
           ownRelease(subscription.release);

@@ -1137,8 +1137,14 @@ export const insertTranscriptSegment = (
 const sendToWindows = (channel: string, payload: unknown): void => {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
+      // Only full updates wait for the window's pending Watch observations.
+      // Each partial replaces the last one, so it is sent at once.
+      if (channel !== 'transcript:updated') {
+        deliver()
+        continue
+      }
       let returned = false
-      downloadRecipientDelivery.afterObservations(String(window.webContents.id), payload, () => {
+      downloadRecipientDelivery.afterObservations(String(window.webContents.id), () => {
         if (returned && window.isDestroyed()) {
           return
         }

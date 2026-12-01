@@ -561,7 +561,6 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
     const booted = extra === 'booted' || extra === 'native'
     const coalescers = booted ? installedCoalescers() : undefined
     const rawListeners = new Map()
-    let rawReleased = () => {}
     const spans = []
     const serverRequestSpans = []
     const tracer = Tracer.make({
@@ -668,7 +667,6 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
                         rawListeners.set(event, callback)
                         return () => {
                           rawListeners.delete(event)
-                          rawReleased(event)
                         }
                       }
                     : target[name]
@@ -1027,15 +1025,7 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
               for (let subscription = 1; subscription <= 2; subscription++) {
                 const registered = yield* Deferred.make()
                 const completed = yield* Deferred.make()
-                const released = yield* Deferred.make()
                 const events = []
-                const releaseOrder = []
-                rawReleased = (event) => {
-                  releaseOrder.push(event)
-                  if (releaseOrder.length === names.length) {
-                    Deferred.doneUnsafe(released, Exit.void)
-                  }
-                }
                 const watching = yield* Effect.forkScoped(
                   client['Downloads.Watch']().pipe(
                     Stream.runForEach((event) =>
@@ -1093,6 +1083,17 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
                 ])
                 yield* Fiber.interrupt(watching)
                 expect(rawListeners.size).toBe(0)
+                // Closing the Watch removes its watcher. After a new publication,
+                // a transcript send to this recipient is synchronous again.
+                const sendsSynchronously = () => {
+                  downloadRecipientDelivery.publish('window', 'download:started', 'movie')
+                  let sent = false
+                  downloadRecipientDelivery.afterObservations('window', () => {
+                    sent = true
+                  })
+                  return sent
+                }
+                yield* Effect.promise(() => expect.poll(sendsSynchronously).toBe(true))
               }
             }
           } else {

@@ -5,7 +5,6 @@ import * as HashMap from "effect/HashMap";
 import * as O from "effect/Option";
 import * as R from "effect/Record";
 import * as S from "effect/Schema";
-import { measureValue } from "../../renderer/src/transport/ElectronRpc.model.js";
 import { DownloadEvent } from "../../shared/Downloads.model.js";
 import type { ResourceBudget, RetentionLease } from "../../renderer/src/transport/ElectronRpc.model.js";
 import type { procedureDependencies, streamDependencies } from "../../shared/Downloads.rpc.js";
@@ -62,7 +61,6 @@ const projectEvent: Readonly<Record<string, (payload: unknown) => unknown>> = {
 };
 interface Watcher {
   active: boolean;
-  readonly overflow: () => void;
   published: number;
   readonly receive: (event: DownloadEvent) => void;
   readonly resources: ResourceBudget;
@@ -80,10 +78,10 @@ interface Recipient {
 
 const delivery = (() => {
   let recipients = HashMap.empty<string, Recipient>();
-  const flush = (state: Recipient): void => {
+  const flush = (state: Recipient, all = false): void => {
     while (true) {
       const next = state.pending[0];
-      if (next === undefined || !next.ready()) return;
+      if (next === undefined || !(all || next.ready())) return;
       state.pending.shift();
       try {
         next.send();
@@ -93,7 +91,7 @@ const delivery = (() => {
     }
   };
   return {
-    listen: (recipient: string, services: Pick<Watcher, "resources" | "overflow" | "receive">) => {
+    listen: (recipient: string, services: Pick<Watcher, "resources" | "receive">) => {
       const state = O.getOrElse(
         HashMap.get(recipients, recipient),
         (): Recipient => ({
@@ -131,28 +129,19 @@ const delivery = (() => {
         watcher.receive(event);
       }
     },
-    afterObservations: (recipient: string, payload: unknown, send: () => void) => {
+    afterObservations: (recipient: string, send: () => void) => {
       const state = O.getOrUndefined(HashMap.get(recipients, recipient));
       if (state === undefined) {
         send();
         return;
       }
       const pending = A.filter(state.watchers, (watcher) => watcher.active && watcher.sent < watcher.published);
-      const first = pending[0];
-      if (first === undefined && state.pending.length === 0) {
-        send();
-        return;
-      }
-      const amount = measureValue(payload);
-      const lease = amount === undefined ? undefined : first?.resources.claim("cut", amount + 256);
+      const lease = pending[0]?.resources.claim("cut", 0);
       if (lease === undefined) {
-        // Native transcript sends remain usable if a stalled Watch fills the
-        // budget. Terminate that Watch rather than advancing its watermark.
-        for (const watcher of pending) {
-          watcher.active = false;
-          watcher.overflow();
-        }
-        flush(state);
+        // No Watch is behind, or the held queue has used every cut slot. The
+        // queue is bounded by count, never by payload size: send every held
+        // send in order, then this one. No transcript send ends a Watch.
+        flush(state, true);
         send();
         return;
       }

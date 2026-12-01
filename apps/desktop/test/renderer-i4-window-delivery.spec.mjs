@@ -5,14 +5,18 @@ import { expect, it } from '@effect/vitest'
 import { layer as taskEventsLayer } from '@vidbee/task-queue/TaskEvents.layer'
 import { TaskEvents } from '@vidbee/task-queue/TaskEvents.service'
 import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
 import * as Fiber from 'effect/Fiber'
 import * as ManagedRuntime from 'effect/ManagedRuntime'
+import * as Rpc from 'effect/rpc/Rpc'
 import * as RpcGroup from 'effect/rpc/RpcGroup'
 import * as RpcSerialization from 'effect/rpc/RpcSerialization'
 import * as RpcServer from 'effect/rpc/RpcServer'
 import * as Scheduler from 'effect/Scheduler'
 import * as S from 'effect/Schema'
 import { transformSync } from 'esbuild'
+import { createStore } from 'jotai/vanilla'
+import { vi } from 'vitest'
 import { makeDownloadsStreams } from '../src/main/DownloadsStreams.service.ts'
 import { downloadRecipientDelivery } from '../src/main/ipc/DownloadsDelivery.service.ts'
 import {
@@ -27,7 +31,17 @@ import {
   LOG_IPC_INTERVAL_MS,
   PROGRESS_IPC_INTERVAL_MS
 } from '../src/main/lib/ipc-coalescer.ts'
-import { Input, Output } from '../src/renderer/src/transport/ElectronRpc.model.ts'
+import { makeVisibleRendererBinding } from '../src/renderer/src/legacy/RendererBinding.entry.ts'
+import { makeDesktopDocument } from '../src/renderer/src/runtime/DesktopAtomRuntime.entry.ts'
+import { failure } from '../src/renderer/src/transport/DocumentDelivery.errors.ts'
+import { Registered } from '../src/renderer/src/transport/DocumentDelivery.model.ts'
+import {
+  Input,
+  makeResourceBudget,
+  makeRetentionLedger,
+  Output
+} from '../src/renderer/src/transport/ElectronRpc.model.ts'
+import { DesktopRpcs } from '../src/shared/Desktop.rpc.ts'
 import { DownloadsRpcs } from '../src/shared/Downloads.rpc.ts'
 
 const index = 'apps/desktop/src/main/index.ts'
@@ -366,4 +380,249 @@ it('preserves both Error sends to the recreated window and none to the retired w
   } finally {
     await client.stop()
   }
+})
+
+// Fix round 2: transcript sends are held behind Watch acknowledgement by count
+// only, and a renderer whose Watch ends returns to positional download sends.
+const hostWindow = (id) => {
+  const raw = []
+  const warned = []
+  let destroyed = false
+  const window = {
+    isDestroyed: () => destroyed,
+    webContents: {
+      id,
+      send: (channel, payload) => {
+        if (destroyed) {
+          throw new Error('Object has been destroyed')
+        }
+        raw.push([channel, payload])
+      }
+    }
+  }
+  const host = source(transcript, false)
+  const broadcast = evaluate(
+    host.slice(host.indexOf('const sendToWindows ='), host.indexOf('// Each partial carries')),
+    'sendToWindows',
+    {
+      BrowserWindow: { getAllWindows: () => [window] },
+      downloadRecipientDelivery,
+      logger: { warn: (...args) => warned.push(args) }
+    }
+  )
+  return {
+    raw,
+    warned,
+    broadcast,
+    destroy: () => {
+      destroyed = true
+    }
+  }
+}
+
+const heldWatch = (recipient) => {
+  const received = []
+  const subscription = downloadRecipientDelivery.listen(recipient, {
+    resources: makeResourceBudget(makeRetentionLedger().forWindow(recipient)),
+    receive: (event) => received.push(event)
+  })
+  // The Registered chunk, then one unacknowledged Started observation.
+  subscription.sent(1)
+  downloadRecipientDelivery.publish(recipient, 'download:started', 'held')
+  return {
+    received,
+    ...subscription,
+    alive: () => {
+      const before = received.length
+      downloadRecipientDelivery.publish(recipient, 'download:started', 'alive')
+      return received.length === before + 1
+    }
+  }
+}
+
+// Larger than the 4 MiB cut byte ceiling the old lease charged.
+const oversized = { downloadTaskId: 'task', text: 'x'.repeat(5 * 1024 * 1024) }
+
+it('holds a transcript:updated over 4 MiB behind one unacked observation without ending the Watch', () => {
+  const watcher = heldWatch('931')
+  const window = hostWindow(931)
+  try {
+    window.broadcast('transcript:updated', oversized)
+    expect(window.raw).toEqual([])
+    expect(watcher.alive()).toBe(true)
+    watcher.sent(1)
+    expect(window.raw).toEqual([['transcript:updated', oversized]])
+    expect(watcher.received.map(({ id }) => id)).toEqual(['held', 'alive'])
+  } finally {
+    watcher.release()
+  }
+})
+
+it('sends a transcript:partial over 4 MiB at once while an observation is unacked and keeps the Watch', () => {
+  const watcher = heldWatch('932')
+  const window = hostWindow(932)
+  try {
+    window.broadcast('transcript:partial', oversized)
+    expect(window.raw).toEqual([['transcript:partial', oversized]])
+    expect(watcher.alive()).toBe(true)
+  } finally {
+    watcher.release()
+  }
+})
+
+it('sends every held transcript update in order before the one that exceeds the 1024 held sends', () => {
+  const watcher = heldWatch('933')
+  const window = hostWindow(933)
+  try {
+    for (let held = 0; held < 1024; held++) {
+      window.broadcast('transcript:updated', held)
+    }
+    expect(window.raw).toEqual([])
+    window.broadcast('transcript:updated', 1024)
+    expect(window.raw).toEqual(
+      Array.from({ length: 1025 }, (_, held) => ['transcript:updated', held])
+    )
+    expect(watcher.alive()).toBe(true)
+    watcher.sent(2)
+    expect(window.raw).toHaveLength(1025)
+  } finally {
+    watcher.release()
+  }
+})
+
+it('skips a held transcript update to a window destroyed before release, with no send and no warning', () => {
+  const watcher = heldWatch('934')
+  const window = hostWindow(934)
+  try {
+    window.broadcast('transcript:updated', 'held')
+    window.destroy()
+    watcher.sent(1)
+    expect(window.raw).toEqual([])
+    expect(window.warned).toEqual([])
+  } finally {
+    watcher.release()
+  }
+})
+
+it('returns the renderer to positional download sends when its registered Watch ends', async () => {
+  const session = 'fallback-document'
+  const invoked = []
+  const positional = []
+  vi.stubGlobal('window', {
+    electron: {
+      ipcRenderer: {
+        invoke: async (channel, ...args) => {
+          invoked.push([channel, ...args])
+          return [{ id: 'active' }]
+        }
+      }
+    },
+    api: {
+      on: (channel, callback) => {
+        positional.push([channel, callback])
+        return callback
+      },
+      removeListener: (channel, callback) => {
+        const index = positional.findIndex((entry) => entry[0] === channel && entry[1] === callback)
+        if (index !== -1) {
+          positional.splice(index, 1)
+        }
+      }
+    }
+  })
+  let receive
+  let endWatch
+  const watchRpc = DesktopRpcs.requests.get('Downloads.Watch')
+  const decodeInput = S.decodeUnknownSync(S.fromJsonString(Input))
+  const encodeOutput = S.encodeUnknownSync(S.fromJsonString(Output))
+  const document = makeDesktopDocument({
+    sendLog: () => {},
+    bridge: {
+      connect: () => Promise.resolve({ version: 1, session, generation: 1 }),
+      subscribe: (next) => {
+        receive = next
+        return () => {
+          receive = undefined
+        }
+      },
+      disconnect: () => {},
+      send: (raw) => {
+        const { client, message } = decodeInput(raw)
+        if (message._tag !== 'Request') {
+          return
+        }
+        const menu = message.tag === 'Player.WatchIconMenu'
+        const registered = Registered.make({
+          token: {
+            document: session,
+            client: String(client),
+            generation: 1,
+            family: menu ? 'player' : 'downloads',
+            serial: client + (menu ? 100 : 0)
+          },
+          epoch: 'fallback-epoch'
+        })
+        receive?.(
+          encodeOutput({
+            session,
+            client,
+            message: {
+              _tag: 'Chunk',
+              requestId: message.id,
+              values: [S.encodeSync(Registered)(registered)]
+            }
+          })
+        )
+        if (message.tag === 'Downloads.Watch') {
+          endWatch = () =>
+            receive?.(
+              encodeOutput({
+                session,
+                client,
+                message: {
+                  _tag: 'Exit',
+                  requestId: message.id,
+                  exit: S.encodeSync(RpcSerialization.json.codecFor(Rpc.exitSchema(watchRpc)))(
+                    Exit.fail(failure('StreamOverflow'))
+                  )
+                }
+              })
+            )
+        }
+      }
+    }
+  })
+  try {
+    const { ipcEvents, ipcServices, publishVisibleIpc, visibleLegacyPorts } = await import(
+      '../src/renderer/src/lib/ipc.ts'
+    )
+    const binding = await makeVisibleRendererBinding(document, createStore())
+    const { facade } = binding.makeSuppliers(visibleLegacyPorts())
+    const releaseIpc = publishVisibleIpc(facade, binding.events, binding.downloadsReady)
+    const started = []
+    const handler = ipcEvents.on('download:started', (id) => started.push(id))
+    const lease = binding.acquireVisibleBinding()
+    await lease.ready
+    expect(positional).toEqual([])
+    endWatch()
+    await expect.poll(() => positional.map(([channel]) => channel)).toContain('download:started')
+    for (const [channel, callback] of positional) {
+      if (channel === 'download:started') {
+        callback('task')
+      }
+    }
+    expect(started).toEqual(['task'])
+    await expect(binding.downloadsReady()).resolves.toBeUndefined()
+    await expect(ipcServices.download.getActiveDownloads()).resolves.toEqual([{ id: 'active' }])
+    expect(invoked.map(([channel]) => channel)).toEqual([
+      expect.stringContaining('getActiveDownloads')
+    ])
+    ipcEvents.removeListener('download:started', handler)
+    lease.release()
+    releaseIpc()
+  } finally {
+    await document.close()
+    vi.unstubAllGlobals()
+  }
+  expect(positional).toEqual([])
 })
