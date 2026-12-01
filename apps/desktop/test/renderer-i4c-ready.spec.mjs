@@ -1,4 +1,5 @@
 import { expect, it } from '@effect/vitest'
+import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
@@ -197,6 +198,26 @@ it.effect(
           visibleClient['ShareCapture.Ready']({ message: zero, tokens: [card, token] })
         )
         expect(Exit.isFailure(refused)).toBe(true)
+        // A fresh visible client, so the Ready is its first request and meets the role check
+        // itself, not a client the denied Watches already closed. Role denial is the server's
+        // unauthorized-request rejection (a TransportClosed defect), not the owner's typed
+        // RegistrationClosed refusal of a foreign token pair.
+        const fresh = yield* makeMergedTransport('visible')
+        const firstRefusal = yield* Effect.exit(
+          fresh.graph.capabilities.client['ShareCapture.Ready']({
+            message: zero,
+            tokens: [card, token]
+          })
+        )
+        expect(Exit.isFailure(firstRefusal)).toBe(true)
+        const denial = Cause.squash(firstRefusal.cause)
+        expect({
+          dies: Cause.hasDies(firstRefusal.cause),
+          fails: Cause.hasFails(firstRefusal.cause),
+          name: denial.name,
+          message: denial.message
+        }).toEqual({ dies: true, fails: false, name: 'DeliveryError', message: 'TransportClosed' })
+        expect(fresh.trace).toEqual([])
         expect(visible.trace).toEqual([])
         expect((yield* call([card, token])).cuts).toEqual([])
         expect(hidden.trace.filter((row) => row[1] === 'ready')).toEqual([

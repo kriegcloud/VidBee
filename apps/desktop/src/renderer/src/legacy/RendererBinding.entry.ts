@@ -452,6 +452,21 @@ const ignoreSettlement = () => {}
  * Ready from this setup is bound to that lease's original pair. Ready is
  * fire-and-observe: a send lost to document departure settles nothing, is never
  * retried and never falls back to the legacy channel.
+ *
+ * **Example** (Open one capture-page effect setup)
+ *
+ * ```ts
+ * import { openShareCaptureSetup } from "./RendererBinding.entry";
+ * const capture = openShareCaptureSetup();
+ * const onCard = (..._args: unknown[]) => {};
+ * capture.onCard(onCard);
+ * capture.ready({ requestId: 0, width: 0, height: 0 }); // => sent once both families are Registered
+ * capture.removeCard(onCard);
+ * capture.release();
+ * ```
+ *
+ * @category legacy
+ * @since 0.0.0
  */
 export const openShareCaptureSetup = (document: DesktopDocument = getDesktopDocument()) => {
   let binding: CaptureBinding | undefined

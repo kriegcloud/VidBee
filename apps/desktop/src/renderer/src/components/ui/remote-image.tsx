@@ -15,13 +15,43 @@ const VisibleImageCache = createContext(false)
 /**
  * The one positional legacy thumbnail method a hidden capture tree may use.
  * The capture shell takes it from the raw legacy proxy; it carries no other authority.
+ *
+ * **Example** (Read a cached thumbnail path through the port)
+ *
+ * ```ts
+ * import type { HiddenThumbnailPort } from "./remote-image";
+ * const port: HiddenThumbnailPort = {
+ *   getThumbnailPath: (url) => Promise.resolve(url.length > 0 ? "file:///cache/a.png" : null),
+ * };
+ * void port.getThumbnailPath("https://example.test/a"); // => Promise<"file:///cache/a.png">
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
  */
 export interface HiddenThumbnailPort {
   readonly getThumbnailPath: (url: string) => Promise<string | null>
 }
 const HiddenThumbnail = createContext<HiddenThumbnailPort | undefined>(undefined)
 
-/** Supply the capture shell's legacy thumbnail method to both desktop image entry points. */
+/**
+ * Supply the capture shell's legacy thumbnail method to both desktop image entry points.
+ *
+ * **Example** (Wrap a hidden capture tree)
+ *
+ * ```ts
+ * import { createElement } from "react";
+ * import { HiddenThumbnailProvider, RemoteImageProvider } from "./remote-image";
+ * const port = { getThumbnailPath: (_url: string) => Promise.resolve(null) };
+ * export const tree = createElement(HiddenThumbnailProvider, {
+ *   port,
+ *   children: createElement(RemoteImageProvider, null),
+ * }); // => provider element whose images resolve only through `port`
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
+ */
 export function HiddenThumbnailProvider({
   children,
   port

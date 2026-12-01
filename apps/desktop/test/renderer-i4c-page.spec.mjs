@@ -23,7 +23,9 @@ const host = vi.hoisted(() => ({
   geometry: [],
   document: undefined,
   mermaidImport: undefined,
-  images: undefined
+  mermaidHold: undefined,
+  images: undefined,
+  thumbnailPorts: []
 }))
 vi.mock('electron', () => ({
   ipcRenderer: {
@@ -80,7 +82,17 @@ vi.mock('@renderer/components/ui/remote-image', async (load) => {
   return {
     ...actual,
     RemoteImageProvider: (props) =>
-      host.images === undefined ? props.children : createElement(actual.RemoteImageProvider, props)
+      host.images === undefined ? props.children : createElement(actual.RemoteImageProvider, props),
+    // Record the port each mounted provider carries; StrictMode replays the effect once.
+    HiddenThumbnailProvider: (props) => {
+      useEffect(() => {
+        host.thumbnailPorts.push(props.port)
+        return () => {
+          host.thumbnailPorts.splice(host.thumbnailPorts.indexOf(props.port), 1)
+        }
+      }, [props.port])
+      return createElement(actual.HiddenThumbnailProvider, props)
+    }
   }
 })
 vi.mock('next-themes', () => ({ ThemeProvider: ({ children }) => children }))
@@ -100,6 +112,9 @@ vi.mock('@renderer/lib/mermaid-export', () => {
   return {
     renderMermaidExport: (payload) => {
       host.geometry.push(payload.source)
+      if (host.mermaidHold !== undefined) {
+        return host.mermaidHold.promise
+      }
       if (payload.source === 'throw') {
         throw new Error('diagram render failed')
       }
@@ -455,8 +470,9 @@ for (const family of ['card', 'mermaid']) {
       Effect.gen(function* () {
         fixture.fail(family)
         const rejections = []
-        const onRejection = (event) => rejections.push(event)
-        window.addEventListener('unhandledrejection', onRejection)
+        // Node-level rejections never reach happy-dom's window event; record them on the process.
+        const onRejection = (reason) => rejections.push(reason)
+        process.on('unhandledRejection', onRejection)
         const page = mountControls(ShareCapturePage)
         try {
           yield* Effect.promise(page.mount)
@@ -473,7 +489,7 @@ for (const family of ['card', 'mermaid']) {
           expect(legacy).toEqual([])
           expect(rejections).toEqual([])
         } finally {
-          window.removeEventListener('unhandledrejection', onRejection)
+          process.off('unhandledRejection', onRejection)
           yield* Effect.promise(page.close)
         }
       })
@@ -525,6 +541,49 @@ for (const first of watchTags) {
   })
 }
 
+// A Mermaid export still rendering when the page unmounts keeps its Ready on the setup's original pair.
+it('a Mermaid export settling after unmount still sends its Ready on the original token pair', async () => {
+  await selected(({ fixture, legacy }) =>
+    Effect.gen(function* () {
+      let settle
+      host.mermaidHold = {
+        promise: new Promise((resolve) => {
+          settle = resolve
+        })
+      }
+      const page = mountControls(ShareCapturePage)
+      let open = true
+      try {
+        yield* Effect.promise(page.mount)
+        yield* Effect.promise(() => waitFor(() => applicationReadies(fixture).length === 2))
+        const [{ tokens: pair }] = readies(fixture)
+        expect(readies(fixture).map(({ tokens }) => tokens)).toEqual([pair, pair])
+        fixture.emit.mermaid(mermaid(8, 'graph TD; A-->B'))
+        yield* Effect.promise(() => waitFor(() => host.geometry.includes('graph TD; A-->B')))
+        open = false
+        yield* Effect.promise(page.close)
+        expect(readies(fixture)).toHaveLength(2)
+        settle({ width: 10, height: 11, data: new Uint8Array([1, 2]) })
+        yield* Effect.promise(() => waitFor(() => applicationReadies(fixture).length === 3))
+        expect(applicationReadies(fixture)[2]).toMatchObject({
+          requestId: 8,
+          width: 10,
+          height: 11
+        })
+        const late = readies(fixture)
+        expect(late).toHaveLength(3)
+        expect(late[2].tokens).toEqual(pair)
+        expect(legacy).toEqual([])
+      } finally {
+        host.mermaidHold = undefined
+        if (open) {
+          yield* Effect.promise(page.close)
+        }
+      }
+    })
+  )
+})
+
 // Both hidden image entry paths inside the mounted capture page use the one raw legacy method.
 for (const result of ['path', null, 'rejection']) {
   it(`hidden capture images resolve only through the raw legacy thumbnail method (${result})`, async () => {
@@ -558,6 +617,24 @@ for (const result of ['path', null, 'rejection']) {
             }
             const { calls, errors, provider, direct } = host.images
             expect(calls.every(([owner]) => owner === 'rawLegacy')).toBe(true)
+            // Exactly one hidden provider is mounted inside the page, and its port is the raw method.
+            expect(host.thumbnailPorts).toHaveLength(1)
+            const [port] = host.thumbnailPorts
+            const probe = `${source}/port`
+            const before = calls.length
+            const resolved = yield* Effect.promise(() =>
+              port.getThumbnailPath(probe).then(
+                (path) => ({ path }),
+                (error) => ({ error: error.message })
+              )
+            )
+            expect(calls.slice(before)).toEqual([['rawLegacy', probe]])
+            expect(resolved).toEqual(
+              result === 'rejection'
+                ? { error: 'cache unavailable' }
+                : { path: result === null ? null : 'file:///cache/port.png' }
+            )
+            calls.splice(before)
             // StrictMode replays each image's lookup effect; every lookup names one of the two URLs.
             expect(calls.filter(([, url]) => url === provider).length).toBeGreaterThan(0)
             expect(calls.filter(([, url]) => url === direct).length).toBeGreaterThan(0)

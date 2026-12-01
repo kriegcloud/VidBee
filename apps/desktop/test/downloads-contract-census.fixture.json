@@ -2529,7 +2529,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/ui/remote-image.tsx",
-          "line": 50,
+          "line": 80,
           "kind": "invoke"
         },
         {
@@ -4052,7 +4052,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
-          "line": 492,
+          "line": 507,
           "kind": "subscribe"
         }
       ],
@@ -4091,7 +4091,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
-          "line": 511,
+          "line": 526,
           "kind": "subscribe"
         }
       ],
