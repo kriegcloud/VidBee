@@ -63,9 +63,12 @@ it.layer(NodeServices.layer)((it) => {
       const checkpoint = yield* makeRendererFixture("candidate", { overlay: false, revision: "bc2af9bb" });
       const actual = yield* checkpoint.run("app");
       expect(actual).toEqual(expected);
-      const candidate = yield* makeRendererFixture("candidate");
-      const actualCapture = yield* candidate.run("capture");
+      // I4c selects the capture page; this legacy-channel witness stays on the pre-selection tree,
+      // and renderer-i4c-mounted.spec.mjs compares the selected page with the same base run.
+      const captureCheckpoint = yield* makeRendererFixture("candidate", { overlay: false, revision: "a3f3a90c" });
+      const actualCapture = yield* captureCheckpoint.run("capture");
       expect(actualCapture).toEqual(expectedCapture);
+      const candidate = yield* makeRendererFixture("candidate");
       for (const scenario of [
         "capture-success",
         "capture-card-first",

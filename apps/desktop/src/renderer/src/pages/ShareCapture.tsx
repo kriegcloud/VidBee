@@ -1,21 +1,30 @@
 import { AgentResponseShareCard } from "@renderer/components/transcript/AgentResponseShareCard";
 import { SHARE_CARD_WASH } from "@renderer/components/transcript/TranscriptShareCardChrome";
-import { RemoteImageProvider } from "@renderer/components/ui/remote-image";
+import { HiddenThumbnailProvider, RemoteImageProvider } from "@renderer/components/ui/remote-image";
+import { openShareCaptureSetup } from "@renderer/legacy/RendererBinding.entry";
 import { waitForShareCard } from "@renderer/lib/capture-prompt-share";
+import { visibleLegacyPorts } from "@renderer/lib/ipc";
 import { measureShareImageLayout } from "@renderer/lib/share-image-layout";
 import { buildShareCaptureReady } from "@renderer/pages/ShareCapture.program.js";
-import { MERMAID_EXPORT_CHANNEL } from "@shared/types/mermaid-export";
-import { SHARE_CAPTURE_READY_CHANNEL, SHARE_CAPTURE_RENDER_CHANNEL } from "@shared/types/share-card";
 import { ThemeProvider } from "next-themes";
 import { useEffect, useRef, useState } from "react";
+import type { HiddenThumbnailPort } from "@renderer/components/ui/remote-image";
 import type { MermaidExportPayload } from "@shared/types/mermaid-export";
 import type { ShareCaptureReadyMessage, ShareCaptureRenderMessage, ShareCardPayload } from "@shared/types/share-card";
+
+/**
+ * The hidden tree's single legacy image method, read from the raw legacy proxy at lookup time.
+ */
+const hiddenThumbnailPort: HiddenThumbnailPort = {
+  getThumbnailPath: (url) => visibleLegacyPorts().hiddenThumbnail(url),
+};
 
 /**
  * Hidden-window page that paints one share card and reports its box to main.
  */
 export function ShareCapturePage() {
   const cardRef = useRef<HTMLDivElement>(null);
+  const captureRef = useRef<ReturnType<typeof openShareCaptureSetup> | null>(null);
   const [requestId, setRequestId] = useState<number | null>(null);
   const [payload, setPayload] = useState<ShareCardPayload | null>(null);
 
@@ -27,6 +36,8 @@ export function ShareCapturePage() {
   }, []);
 
   useEffect(() => {
+    const capture = openShareCaptureSetup();
+    captureRef.current = capture;
     /**
      * Replace the painted card when main asks for a new snapshot.
      *
@@ -37,14 +48,14 @@ export function ShareCapturePage() {
       setRequestId(message.requestId);
       setPayload(message.payload);
     };
-    window.api.on(SHARE_CAPTURE_RENDER_CHANNEL, onRender);
+    capture.onCard(onRender);
     /** Export diagram bytes through the same private window without creating a share card. */
     const onMermaidExport = (...args: unknown[]): void => {
       const message = args[0] as { payload: MermaidExportPayload; requestId: number };
       void import("@renderer/lib/mermaid-export")
         .then(({ renderMermaidExport }) => renderMermaidExport(message.payload))
         .then((diagram) => {
-          window.api.send(SHARE_CAPTURE_READY_CHANNEL, {
+          capture.ready({
             requestId: message.requestId,
             width: diagram.width,
             height: diagram.height,
@@ -52,7 +63,7 @@ export function ShareCapturePage() {
           } satisfies ShareCaptureReadyMessage);
         })
         .catch((error: unknown) => {
-          window.api.send(SHARE_CAPTURE_READY_CHANNEL, {
+          capture.ready({
             requestId: message.requestId,
             width: 0,
             height: 0,
@@ -60,11 +71,13 @@ export function ShareCapturePage() {
           } satisfies ShareCaptureReadyMessage);
         });
     };
-    const mermaidSubscription = window.api.on(MERMAID_EXPORT_CHANNEL, onMermaidExport);
-    window.api.send(SHARE_CAPTURE_READY_CHANNEL, { requestId: 0, width: 0, height: 0 });
+    const mermaidSubscription = capture.onMermaid(onMermaidExport);
+    capture.ready({ requestId: 0, width: 0, height: 0 });
     return () => {
-      window.api.removeListener(SHARE_CAPTURE_RENDER_CHANNEL, onRender);
-      window.api.removeListener(MERMAID_EXPORT_CHANNEL, mermaidSubscription);
+      // As before, the card removal names the raw callback and leaves its wrapper installed.
+      capture.removeCard(onRender);
+      capture.removeMermaid(mermaidSubscription);
+      capture.release();
     };
   }, []);
 
@@ -89,7 +102,7 @@ export function ShareCapturePage() {
         requestId,
         width: rect.width,
       });
-      window.api.send(SHARE_CAPTURE_READY_CHANNEL, ready);
+      captureRef.current?.ready(ready);
     })();
     return () => {
       cancelled = true;
@@ -98,14 +111,16 @@ export function ShareCapturePage() {
 
   return (
     <ThemeProvider attribute="class" defaultTheme="dark" enableSystem={false}>
-      <RemoteImageProvider>
-        <div data-share-capture-stage="" style={{ overflow: "hidden" }}>
-          {/* Offscreen windows use a 1x display scale; retain a sharp 2x export locally. */}
-          <div style={{ zoom: 2 }}>
-            {payload ? <AgentResponseShareCard cardRef={cardRef} payload={payload} /> : null}
+      <HiddenThumbnailProvider port={hiddenThumbnailPort}>
+        <RemoteImageProvider>
+          <div data-share-capture-stage="" style={{ overflow: "hidden" }}>
+            {/* Offscreen windows use a 1x display scale; retain a sharp 2x export locally. */}
+            <div style={{ zoom: 2 }}>
+              {payload ? <AgentResponseShareCard cardRef={cardRef} payload={payload} /> : null}
+            </div>
           </div>
-        </div>
-      </RemoteImageProvider>
+        </RemoteImageProvider>
+      </HiddenThumbnailProvider>
     </ThemeProvider>
   );
 }
