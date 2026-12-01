@@ -2529,7 +2529,7 @@
       "renderer": [
         {
           "path": "apps/desktop/src/renderer/src/components/ui/remote-image.tsx",
-          "line": 28,
+          "line": 50,
           "kind": "invoke"
         },
         {
@@ -4051,8 +4051,8 @@
       ],
       "renderer": [
         {
-          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 40,
+          "path": "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
+          "line": 492,
           "kind": "subscribe"
         }
       ],
@@ -4090,8 +4090,8 @@
       ],
       "renderer": [
         {
-          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 63,
+          "path": "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
+          "line": 511,
           "kind": "subscribe"
         }
       ],
@@ -4122,31 +4122,15 @@
           "kind": "send-proxy"
         }
       ],
-      "renderer": [
-        {
-          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 47,
-          "kind": "send"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 55,
-          "kind": "send"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 64,
-          "kind": "send"
-        },
-        {
-          "path": "apps/desktop/src/renderer/src/pages/ShareCapture.tsx",
-          "line": 92,
-          "kind": "send"
-        }
-      ],
+      "renderer": [],
       "rendererGap": null,
       "channels": ["share-capture:ready"],
-      "channelGaps": []
+      "channelGaps": [
+        {
+          "channel": "share-capture:ready",
+          "missing": "renderer"
+        }
+      ]
     }
   ]
 }

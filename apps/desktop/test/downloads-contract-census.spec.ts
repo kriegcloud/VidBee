@@ -985,7 +985,7 @@ const inertCapabilityRendererSites = [
   { procedure: "ShareCapture.WatchMermaid", line: 216 },
   {
     procedure: "ShareCapture.Ready",
-    line: 400,
+    line: 392,
     path: "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
   },
 ];
