@@ -5,8 +5,13 @@ import * as Layer from 'effect/Layer'
 import * as Stream from 'effect/Stream'
 import { vi } from 'vitest'
 import { CaptureDelivery } from '../src/main/ipc/CapabilityDelivery.service.js'
+import { allowsCaptureProcedure } from '../src/main/ipc/RegistrationPolicy.model.ts'
 import { createShareCaptureHost } from '../src/main/lib/share-capture-window.ts'
-import { makeCaptureRendererBinding } from '../src/renderer/src/legacy/RendererBinding.entry.ts'
+import {
+  makeCaptureRendererBinding,
+  openShareCaptureSetup
+} from '../src/renderer/src/legacy/RendererBinding.entry.ts'
+import { DesktopRpcs } from '../src/shared/Desktop.rpc.ts'
 import { MERMAID_EXPORT_CHANNEL } from '../src/shared/types/mermaid-export.ts'
 import { SHARE_CAPTURE_READY_CHANNEL } from '../src/shared/types/share-card.ts'
 import { makeMergedTransport } from './RendererI4MergedTransportTest.entry.js'
@@ -280,6 +285,201 @@ it.effect(
         yield* Effect.promise(nextTask)
         expect(readies()).toHaveLength(2)
         expect(settlements).toEqual([])
+      })
+    )
+)
+
+const captureReadies = (fixture) =>
+  fixture.inputs.filter(
+    ({ message }) => message._tag === 'Request' && message.tag === 'ShareCapture.Ready'
+  )
+const hostReadies = (fixture) => fixture.trace.filter((row) => row[1] === 'ready')
+
+/** A legacy window API that records every use; the selected route must never reach it. */
+function stubLegacyWindow() {
+  const legacy = []
+  vi.stubGlobal('window', {
+    api: {
+      on: (...args) => legacy.push(['on', ...args]),
+      removeListener: (...args) => legacy.push(['removeListener', ...args]),
+      send: (...args) => legacy.push(['send', ...args])
+    }
+  })
+  return legacy
+}
+
+it.effect(
+  'a selected Ready on a replaced pair is refused before the owner and is neither retried nor sent legacy',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const legacy = stubLegacyWindow()
+        yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()))
+        const fixture = yield* makeMergedTransport('capture')
+        const setup = openShareCaptureSetup(fixture.document)
+        setup.ready(zero)
+        yield* Effect.promise(() => waitFor(() => hostReadies(fixture).length === 1))
+        const [first] = captureReadies(fixture)
+        const original = first.message.payload.tokens
+        // A true replacement retires this setup's generation; its Ready keeps its own tokens.
+        yield* fixture.graph.capabilities.stopCapture
+        const replacement = yield* fixture.graph.capabilities.startCapture(fixture.ports)
+        expect(replacement.card).not.toEqual(original[0])
+        setup.ready({ requestId: 3, width: 4, height: 5 })
+        yield* Effect.promise(() => waitFor(() => captureReadies(fixture).length === 2))
+        for (let turn = 0; turn < 10; turn++) {
+          yield* Effect.promise(nextTask)
+        }
+        const [, stale] = captureReadies(fixture)
+        expect(stale.message.payload.tokens).toEqual(original)
+        // Refused at admission: no second owner entry, no resend, no legacy fallback.
+        expect(hostReadies(fixture)).toEqual([['host', 'ready', fixture.session, zero]])
+        expect(captureReadies(fixture)).toHaveLength(2)
+        expect(legacy).toEqual([])
+      })
+    )
+)
+
+it.effect(
+  'the selected page setup loses its export Ready to native destruction with zero retry and no fallback',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const legacy = stubLegacyWindow()
+        yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()))
+        const fixture = yield* makeMergedTransport('capture')
+        const { document } = fixture
+        const order = []
+        let close
+        const native = nativeCapture(createShareCaptureHost, () => {
+          order.push('destroy')
+          close = document.close()
+        })
+        const exporting = native.host.exportMermaidDiagram(mermaid, new AbortController().signal)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            hostBoundary.onReady = undefined
+            native.host.destroyShareCaptureWindow()
+          })
+        )
+        const observed = exporting.catch((error) => error)
+        yield* Effect.promise(() => waitFor(() => native.current() !== undefined))
+        hostBoundary.onReady = (message) => {
+          order.push(`ready:${message.requestId}`)
+          native.host.rpcDelivery.ready(native.current().webContents, message)
+        }
+        const setup = openShareCaptureSetup(document)
+        const received = []
+        setup.onMermaid((message) => {
+          received.push(message.requestId)
+          setup.ready(ready(message.requestId, 31))
+        })
+        setup.ready(zero)
+        yield* Effect.promise(() => waitFor(() => native.sends.length === 1))
+        const { requestId } = native.sends[0].message
+        fixture.hold(({ message }) => {
+          const exportReady = captureReadies(fixture)[1]?.message
+          const replyId = message._tag === 'Exit' ? message.requestId : message.response?.requestId
+          if (replyId === undefined || String(replyId) !== String(exportReady?.id)) {
+            return false
+          }
+          order.push('reply-at-wire')
+          return true
+        })
+        // Main's legacy export travels as a raw window send; the binding carries the RPC copy.
+        fixture.emit.mermaid({ requestId, payload: mermaid })
+        expect(yield* Effect.promise(() => observed)).toEqual(diagram(31))
+        yield* Effect.promise(() => Promise.resolve(close))
+        expect(received).toEqual([requestId])
+        expect(captureReadies(fixture)).toHaveLength(2)
+        expect(order).toEqual(['ready:0', `ready:${requestId}`, 'reply-at-wire', 'destroy'])
+        expect(fixture.held).toHaveLength(1)
+        expect(native.current().isDestroyed()).toBe(true)
+        const releases = () => fixture.trace.filter(([action]) => action === 'release')
+        yield* Effect.promise(() => waitFor(() => releases().length === 2))
+        expect(document.owner.pending()).toBe(0)
+        expect(document.retentionStats()).toMatchObject({ data: 0, control: 0, leases: 0 })
+        expect(fixture.graph.foundation.transport.delivery.stats()).toEqual({
+          tokens: 0,
+          pending: 0
+        })
+        for (const { deliver } of fixture.held) {
+          deliver()
+        }
+        for (let turn = 0; turn < 10; turn++) {
+          yield* Effect.promise(nextTask)
+        }
+        // Main produced the reply; the departed renderer neither resends nor falls back.
+        expect(captureReadies(fixture)).toHaveLength(2)
+        expect(legacy).toEqual([])
+      })
+    )
+)
+
+it.effect(
+  'hidden documents keep the exact git-base Foundation allowlist and no Thumbnail RPC',
+  () =>
+    Effect.gen(function* () {
+      const { allowsCaptureProcedure: baseAllows } = yield* Effect.promise(() =>
+        loadBase(`${main}/ipc/RegistrationPolicy.model.ts`)
+      )
+      const tags = Array.from(DesktopRpcs.requests.keys())
+      for (const role of ['capture', 'visible']) {
+        expect(tags.filter((tag) => allowsCaptureProcedure(role, tag))).toEqual(
+          tags.filter((tag) => baseAllows(role, tag))
+        )
+      }
+      expect(tags.filter((tag) => allowsCaptureProcedure('capture', tag)).sort()).toEqual(
+        [
+          'App.GetPlatform',
+          'App.GetVersion',
+          'Settings.Get',
+          'Settings.GetAll',
+          'Settings.WatchChanged',
+          'ShareCapture.Ready',
+          'ShareCapture.Watch',
+          'ShareCapture.WatchMermaid'
+        ].sort()
+      )
+      const hidden = yield* makeMergedTransport('capture')
+      const { client } = hidden.graph.capabilities
+      for (const [tag, payload] of [
+        ['Thumbnail.GetThumbnailPath', { url: 'https://fixture.test/a' }],
+        ['Thumbnail.GetLocalPoster', { request: { filePath: '/fixture/a.mp4' } }]
+      ]) {
+        expect(Exit.isFailure(yield* Effect.exit(client[tag](payload))), tag).toBe(true)
+      }
+      expect(hidden.trace.filter(([action]) => action === 'host')).toEqual([])
+    }).pipe(Effect.scoped)
+)
+
+it.effect(
+  'a setup opened after a true replacement sends with the replacement pair, never a cached one',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const legacy = stubLegacyWindow()
+        yield* Effect.addFinalizer(() => Effect.sync(() => vi.unstubAllGlobals()))
+        const fixture = yield* makeMergedTransport('capture')
+        const first = openShareCaptureSetup(fixture.document)
+        first.ready(zero)
+        yield* Effect.promise(() => waitFor(() => hostReadies(fixture).length === 1))
+        const original = captureReadies(fixture)[0].message.payload.tokens
+        first.release()
+        yield* fixture.graph.capabilities.stopCapture
+        const second = openShareCaptureSetup(fixture.document)
+        second.ready({ requestId: 6, width: 7, height: 8 })
+        yield* Effect.promise(() => waitFor(() => hostReadies(fixture).length === 2))
+        const replacement = captureReadies(fixture)[1].message.payload.tokens
+        expect(replacement[0]).not.toEqual(original[0])
+        expect(replacement[1]).not.toEqual(original[1])
+        expect(hostReadies(fixture)[1]).toEqual([
+          'host',
+          'ready',
+          fixture.session,
+          { requestId: 6, width: 7, height: 8 }
+        ])
+        expect(legacy).toEqual([])
       })
     )
 )

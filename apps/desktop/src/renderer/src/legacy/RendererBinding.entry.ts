@@ -316,9 +316,6 @@ const buildCaptureRendererBinding = (document: DesktopDocument) =>
       let closed = false
       let queued = false
       let current: { readonly ports: CaptureApplicationPorts } | undefined
-      let registration:
-        | Deferred.Deferred<typeof CaptureTokens.Type, CapabilityCallError>
-        | undefined
       const scheduleIdle = () => {
         if (closed || queued) {
           return
@@ -339,7 +336,6 @@ const buildCaptureRendererBinding = (document: DesktopDocument) =>
               ) {
                 return Effect.void
               }
-              registration = undefined
               return capabilities.stopCapture
             })
           )
@@ -364,7 +360,6 @@ const buildCaptureRendererBinding = (document: DesktopDocument) =>
           closed = true
           captureBindings.delete(document)
           current = undefined
-          registration = undefined
           cards.close()
           mermaids.close()
         })
@@ -377,18 +372,15 @@ const buildCaptureRendererBinding = (document: DesktopDocument) =>
           if (!closed) {
             current = lease
           }
-          const tokens =
-            registration ?? Deferred.makeUnsafe<typeof CaptureTokens.Type, CapabilityCallError>()
-          if (registration === undefined && !closed) {
-            registration = tokens
-            document.runtime.runFork(
-              Effect.suspend(() =>
-                registration === tokens && !closed
-                  ? capabilities.startCapture(dispatch)
-                  : Effect.fail(replacedBinding('capture'))
-              ).pipe(Effect.onExit((exit) => Deferred.done(tokens, exit)))
-            )
-          }
+          // Every lease qualifies its pair through the layer: a live generation hands
+          // back the same Registered pair, while a retired one fails instead of
+          // authorizing Ready with a token main has already withdrawn.
+          const tokens = Deferred.makeUnsafe<typeof CaptureTokens.Type, CapabilityCallError>()
+          document.runtime.runFork(
+            Effect.suspend(() =>
+              closed ? Effect.fail(replacedBinding('capture')) : capabilities.startCapture(dispatch)
+            ).pipe(Effect.onExit((exit) => Deferred.done(tokens, exit)))
+          )
           return {
             ready: (message: Parameters<typeof ShareReady.make>[0]) =>
               invokeLegacyCapability({
@@ -422,7 +414,7 @@ const captureBindings = new WeakMap<
   ReturnType<typeof buildCaptureRendererBinding>
 >()
 
-/** Creates the hidden document's paired observer entry without a production selection. */
+/** Creates the hidden document's paired observer entry; the capture page selects it per effect setup. */
 export const makeCaptureRendererBinding = (document: DesktopDocument) => {
   const existing = captureBindings.get(document)
   if (existing !== undefined) {
@@ -434,4 +426,113 @@ export const makeCaptureRendererBinding = (document: DesktopDocument) => {
   })
   captureBindings.set(document, binding)
   return binding
+}
+
+type CaptureBinding = Awaited<ReturnType<typeof buildCaptureRendererBinding>>
+type CaptureLease = ReturnType<CaptureBinding['acquireCaptureBinding']>
+type CardCallback = Parameters<CaptureBinding['cards']['on']>[1]
+type MermaidCallback = Parameters<CaptureBinding['mermaids']['on']>[1]
+type CardWrapper = ReturnType<CaptureBinding['cards']['on']>
+type MermaidWrapper = ReturnType<CaptureBinding['mermaids']['on']>
+type CaptureReady = Parameters<CaptureLease['ready']>[0]
+interface BoundWrapper<Wrapper> {
+  readonly local: Wrapper
+  readonly bound: Wrapper
+}
+
+// The page's callbacks reach main only through these listener registries, so the lease's own ports stay inert.
+const inertCapturePorts: CaptureApplicationPorts = { card: () => {}, mermaid: () => {} }
+const ignoreSettlement = () => {}
+
+/**
+ * One capture-page effect setup on the existing desktop document. Callback installs,
+ * removals and Ready intents keep their call order across the asynchronous binding
+ * acquisition and StrictMode replay. The first Ready acquires this setup's
+ * registration lease after the page has installed both callbacks, and every later
+ * Ready from this setup is bound to that lease's original pair. Ready is
+ * fire-and-observe: a send lost to document departure settles nothing, is never
+ * retried and never falls back to the legacy channel.
+ */
+export const openShareCaptureSetup = (document: DesktopDocument = getDesktopDocument()) => {
+  let binding: CaptureBinding | undefined
+  let abandoned = false
+  let lease: CaptureLease | undefined
+  let queued: ((binding: CaptureBinding) => void)[] = []
+  let cardWrappers: BoundWrapper<CardWrapper>[] = []
+  let mermaidWrappers: BoundWrapper<MermaidWrapper>[] = []
+  const whenBound = (operation: (binding: CaptureBinding) => void) => {
+    if (binding !== undefined) {
+      operation(binding)
+    } else if (!abandoned) {
+      queued.push(operation)
+    }
+  }
+  void makeCaptureRendererBinding(document).then(
+    (resolved) => {
+      binding = resolved
+      const operations = queued
+      queued = []
+      for (const operation of operations) {
+        operation(resolved)
+      }
+    },
+    () => {
+      // The document departed before the binding existed: unsent intents are released.
+      abandoned = true
+      queued = []
+    }
+  )
+  return {
+    /** Install a card callback; the returned wrapper mirrors the preload `on` wrapper. */
+    onCard: (callback: CardCallback): CardWrapper => {
+      const local: CardWrapper = (_event, message) => callback(message)
+      whenBound(({ cards }) => {
+        cardWrappers = [
+          ...cardWrappers,
+          { local, bound: cards.on(SHARE_CAPTURE_RENDER_CHANNEL, callback) }
+        ]
+      })
+      return local
+    },
+    /** Remove a card callback; a raw callback matches no installed wrapper, as with preload. */
+    removeCard: (supplied: CardCallback | CardWrapper) => {
+      whenBound(({ cards }) => {
+        const entry = cardWrappers.find(({ local }) => local === supplied)
+        cardWrappers = cardWrappers.filter((candidate) => candidate !== entry)
+        cards.removeListener(SHARE_CAPTURE_RENDER_CHANNEL, entry?.bound ?? supplied)
+      })
+    },
+    /** Install a Mermaid export callback and return its removable wrapper. */
+    onMermaid: (callback: MermaidCallback): MermaidWrapper => {
+      const local: MermaidWrapper = (_event, message) => callback(message)
+      whenBound(({ mermaids }) => {
+        mermaidWrappers = [
+          ...mermaidWrappers,
+          { local, bound: mermaids.on(MERMAID_EXPORT_CHANNEL, callback) }
+        ]
+      })
+      return local
+    },
+    /** Remove a Mermaid export callback by the wrapper `onMermaid` returned. */
+    removeMermaid: (supplied: MermaidCallback | MermaidWrapper) => {
+      whenBound(({ mermaids }) => {
+        const entry = mermaidWrappers.find(({ local }) => local === supplied)
+        mermaidWrappers = mermaidWrappers.filter((candidate) => candidate !== entry)
+        mermaids.removeListener(MERMAID_EXPORT_CHANNEL, entry?.bound ?? supplied)
+      })
+    },
+    /** Send one Ready through this setup's registration pair, observing its outcome without retry. */
+    ready: (message: CaptureReady) => {
+      whenBound((resolved) => {
+        lease ??= resolved.acquireCaptureBinding(inertCapturePorts)
+        lease.ready(message).then(ignoreSettlement, ignoreSettlement)
+      })
+    },
+    /** End this setup's ownership of the registration lease; issued Ready intents still go out. */
+    release: () => {
+      whenBound(() => {
+        lease?.release()
+      })
+    }
+  }
 }

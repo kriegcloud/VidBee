@@ -33,6 +33,8 @@ const socialScenario = scenario === 'app-social' || scenario === 'app-social-bas
 const filesScenario = scenario === 'app-files' || scenario === 'app-files-base'
 const videoScenario = scenario === 'app-video' || scenario === 'app-video-base'
 const selectionScenario = scenario === 'app-selection' || scenario === 'app-selection-base'
+// The selected capture page mounted through the whole renderer graph (lane I4c).
+const captureSelected = scenario === 'capture-selected'
 const deeplinkScenario = scenario === 'app-deeplink' || scenario === 'app-deeplink-base'
 const outputPath = process.argv[3]
 assert(outputPath)
@@ -1378,6 +1380,7 @@ const wire = (raw: unknown) => {
       streams.push(stream)
       if (
         selectedApp ||
+        captureSelected ||
         !(
           tag.startsWith('ShareCapture.') ||
           tag.startsWith('Downloads.') ||
@@ -2264,6 +2267,7 @@ const runVisibleSuppliers = async () => {
 if (
   scenario === 'app' ||
   scenario === 'capture' ||
+  captureSelected ||
   selectionScenario ||
   deeplinkScenario ||
   videoScenario ||
@@ -2279,7 +2283,7 @@ if (
   const i18n = (await import('../src/renderer/src/i18n.js')).default
   const owner = getDesktopDocument()
   const page =
-    scenario === 'capture'
+    scenario === 'capture' || captureSelected
       ? (await import('../src/renderer/src/pages/ShareCapture.js')).ShareCapturePage
       : (await import('../src/renderer/src/App.js')).default
   const linkChannel = 'download:deeplink'
@@ -5998,6 +6002,40 @@ if (
     snapshot('transcript-export')
     stopDownloads()
     stopTranscripts()
+  } else if (captureSelected) {
+    await flush(() => undefined)
+    const sends = trace.filter((item) => Array.isArray(item) && item[0] === 'send')
+    assert.deepEqual(sends, [], 'The selected capture page sends nothing on the legacy channel')
+    assert.equal(count('ShareCapture.Watch'), 1, 'StrictMode replay shares one card watch')
+    assert.equal(
+      count('ShareCapture.WatchMermaid'),
+      1,
+      'StrictMode replay shares one Mermaid watch'
+    )
+    const card = getStream('ShareCapture.Watch')
+    const mermaid = getStream('ShareCapture.WatchMermaid')
+    const procedure = DesktopRpcs.requests.get('ShareCapture.Ready')
+    assert(procedure)
+    const startup = requests.filter(({ message }) => message.tag === 'ShareCapture.Ready')
+    assert.equal(startup.length, 2, 'Both replayed setups keep their Ready-0')
+    for (const request of startup) {
+      assert.equal(request.client, card.request.client, 'Ready uses the primary capture client')
+      assert.deepEqual(
+        S.decodeUnknownSync(RpcSerialization.json.codecFor(procedure.payloadSchema))(
+          request.message.payload
+        ),
+        { message: { requestId: 0, width: 0, height: 0 }, tokens: [card.token, mermaid.token] },
+        'Ready-0 carries exactly the Registered card and Mermaid tokens'
+      )
+    }
+    for (const channel of [
+      'share-capture:render',
+      'share-capture:mermaid',
+      'share-capture:ready'
+    ]) {
+      assert.equal(native.listenerCount(channel), 0, `No raw ${channel} listener`)
+    }
+    record('capture-selection', startup.map(decodePayload))
   } else {
     const sends = trace.filter((item) => Array.isArray(item) && item[0] === 'send')
     assert.deepEqual(
@@ -6021,6 +6059,14 @@ if (
       'Raw card callbacks remain after cleanup'
     )
     assert.equal(native.listenerCount('share-capture:mermaid'), 0, 'Mermaid wrapper is released')
+  }
+  if (captureSelected) {
+    const card = getStream('ShareCapture.Watch')
+    const mermaid = getStream('ShareCapture.WatchMermaid')
+    // The leaked raw card callback keeps both registrations alive until the document departs.
+    assert(!retiredStreams.has(card), 'Raw card callbacks keep the card watch after cleanup')
+    assert(!retiredStreams.has(mermaid), 'The paired Mermaid watch stays with the card watch')
+    assert.equal(native.listenerCount('share-capture:render'), 0)
   }
   await owner.close()
   assert.equal(native.listenerCount(channels.message), 0, 'Document released the preload wire')
