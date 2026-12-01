@@ -26,11 +26,16 @@ import type { ShareImageLayout } from "../src/shared/types/share-card.js";
 
 const root = process.cwd();
 const base = "f28d553c";
+// I4c selects ShareCapture.tsx onto the RPC capture binding. The legacy-channel witnesses below keep
+// comparing base with the last port tree whose page still spoke the legacy channel; the selected page's
+// Ready, payload and cancellation are compared with git base in renderer-i4c-page.spec.mjs.
+const captureCheckpoint = "a3f3a90c";
 const reactRuntime = require("react") as typeof import("react");
 const reactAct = reactRuntime.act.bind(reactRuntime);
 
 let bundleShareCaptureLive = false;
 let bundleShareCaptureSlowWait = false;
+let bundleRevision = base;
 
 const lane = new Set([
   "apps/desktop/src/renderer/src/lib/share-card-fill.ts",
@@ -53,8 +58,8 @@ const lane = new Set([
   "apps/desktop/src/renderer/src/components/transcript/share-card-logo.ts",
 ]);
 
-const gitText = (relativePath: string): string =>
-  execFileSync("git", ["show", `${base}:${relativePath}`], { cwd: root, encoding: "utf8" });
+const gitText = (relativePath: string, revision: string = base): string =>
+  execFileSync("git", ["show", `${revision}:${relativePath}`], { cwd: root, encoding: "utf8" });
 
 const stubFor = (absolutePath: string, bundleEntry: string, importer?: string): string | undefined => {
   const relative = path.relative(root, absolutePath).replaceAll(path.sep, "/");
@@ -258,6 +263,8 @@ const stubs: Record<string, string> = {
 type BundleOptions = {
   readonly shareCaptureLive?: boolean;
   readonly shareCaptureSlowWait?: boolean;
+  /** Bundle the port side from this commit instead of the working tree. */
+  readonly revision?: string;
 };
 
 const bundle = async (
@@ -269,10 +276,15 @@ const bundle = async (
 ): Promise<string> => {
   bundleShareCaptureLive = options.shareCaptureLive === true;
   bundleShareCaptureSlowWait = options.shareCaptureSlowWait === true;
+  const pinned = era === "port" ? options.revision : undefined;
+  bundleRevision = pinned ?? base;
   const built = await esbuild.build({
     absWorkingDir: root,
     stdin: {
-      contents: era === "legacy" ? gitText(entry) : readFileSync(path.join(root, entry), "utf8"),
+      contents:
+        era === "legacy" || pinned !== undefined
+          ? gitText(entry, bundleRevision)
+          : readFileSync(path.join(root, entry), "utf8"),
       resolveDir: path.join(root, path.dirname(entry)),
       sourcefile: entry,
       loader: extension,
@@ -282,6 +294,7 @@ const bundle = async (
     platform: "node",
     external,
     write: false,
+    metafile: pinned !== undefined,
     logLevel: "silent",
     jsx: extension === "tsx" ? "automatic" : undefined,
     alias: {
@@ -328,7 +341,9 @@ const bundle = async (
             if (relativePath.endsWith("share-card-fill.ts") && path.basename(entry) !== "share-card-fill.ts") {
               return { path: "share-card-fill-hooks", namespace: "stub" };
             }
-            if (era === "legacy" && lane.has(relativePath)) return { path: relativePath, namespace: "git" };
+            if ((era === "legacy" || pinned !== undefined) && lane.has(relativePath)) {
+              return { path: relativePath, namespace: "git" };
+            }
             return null;
           });
           build.onLoad({ filter: /.*/, namespace: "stub" }, (args) => ({
@@ -337,7 +352,7 @@ const bundle = async (
             resolveDir: root,
           }));
           build.onLoad({ filter: /.*/, namespace: "git" }, (args) => ({
-            contents: gitText(args.path),
+            contents: gitText(args.path, bundleRevision),
             loader: args.path.endsWith(".tsx") ? "tsx" : "ts",
             resolveDir: path.join(root, path.dirname(args.path)),
           }));
@@ -347,6 +362,18 @@ const bundle = async (
   });
   const output = built.outputFiles[0]?.text;
   if (output === undefined) throw new Error(`no bundle for ${entry}`);
+  if (pinned !== undefined) {
+    // A pinned bundle is the pinned tree: every workspace source it read from disk has the pinned bytes.
+    // esbuild names the stdin entry by its sourcefile under resolveDir; its text came from git above.
+    const stdinEntry = path.join(path.dirname(entry), entry);
+    const sources = Object.keys(built.metafile?.inputs ?? {}).filter(
+      (input) => input !== stdinEntry && (input.startsWith("apps/") || input.startsWith("packages/"))
+    );
+    assert.equal(sources.length > 0, true);
+    for (const input of sources) {
+      assert.equal(readFileSync(path.join(root, input), "utf8"), gitText(input, pinned), input);
+    }
+  }
   return output;
 };
 
@@ -1251,7 +1278,9 @@ it("share capture IPC matches legacy pings and render flow", async () => {
 
   for (const era of ["legacy", "port"] as const) {
     dom.document.body.replaceChildren();
-    const { sends, listeners, flushReact, dispatchRender } = await mountShareCapture(era);
+    const { sends, listeners, flushReact, dispatchRender } = await mountShareCapture(era, {
+      revision: captureCheckpoint,
+    });
     assert.equal(sends.length >= 1, true);
     const initial = sends[0];
     assert.equal(initial !== undefined, true);
@@ -1281,6 +1310,7 @@ it("share capture ready payload matches legacy after render", async () => {
     dom.document.body.replaceChildren();
     const { sends, unmount, flushReact, dispatchRender } = await mountShareCapture(era, {
       shareCaptureLive: true,
+      revision: captureCheckpoint,
     });
     assert.equal(sends[0]?.channel, SHARE_CAPTURE_READY_CHANNEL);
     const initial = sends[0]?.message as { requestId: number; width: number; height: number };
@@ -1307,7 +1337,7 @@ it("share capture ready payload matches legacy after render", async () => {
     unmount();
 
     dom.document.body.replaceChildren();
-    const stubbed = await mountShareCapture(era, { shareCaptureLive: false });
+    const stubbed = await mountShareCapture(era, { shareCaptureLive: false, revision: captureCheckpoint });
     const stubBaseline = stubbed.sends.length;
     await stubbed.dispatchRender({ requestId: 5, payload: shareCapturePayload });
     const stubMeasured = await waitForShareCaptureReady(stubbed.sends, stubBaseline, 5, stubbed.flushReact);
@@ -1330,6 +1360,7 @@ it("ShareCapture cancels the in-flight ready ping without a late send", async ()
     Object.assign(dom.window, { __resolveShareCaptureWait: undefined });
     const { sends, dispatchRender, flushReact, context } = await mountShareCapture(era, {
       shareCaptureSlowWait: true,
+      revision: captureCheckpoint,
     });
     const baseline = sends.length;
     (dom.window as { __shareRenderMessage?: { requestId: number; payload: unknown } }).__shareRenderMessage = {

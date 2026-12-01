@@ -8,6 +8,7 @@ import { act, createElement, StrictMode, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
 import { makeCaptureRendererBinding } from '../src/renderer/src/legacy/RendererBinding.entry.ts'
+import { buildShareCaptureReady } from '../src/renderer/src/pages/ShareCapture.program.ts'
 import { ShareCapturePage } from '../src/renderer/src/pages/ShareCapture.tsx'
 import { MERMAID_EXPORT_CHANNEL } from '../src/shared/types/mermaid-export.ts'
 import {
@@ -25,7 +26,8 @@ const host = vi.hoisted(() => ({
   mermaidImport: undefined,
   mermaidHold: undefined,
   images: undefined,
-  thumbnailPorts: []
+  thumbnailPorts: [],
+  liveLayout: false
 }))
 vi.mock('electron', () => ({
   ipcRenderer: {
@@ -99,12 +101,16 @@ vi.mock('next-themes', () => ({ ThemeProvider: ({ children }) => children }))
 vi.mock('@renderer/lib/capture-prompt-share', () => ({
   waitForShareCard: (node) => new Promise((resolve) => host.paints.push({ node, resolve }))
 }))
-vi.mock('@renderer/lib/share-image-layout', () => ({
-  measureShareImageLayout: (node) => {
-    host.geometry.push(node.textContent)
-    return undefined
+// Layout is undefined unless a case asks for the real measurement of the painted card.
+vi.mock('@renderer/lib/share-image-layout', async (load) => {
+  const actual = await load()
+  return {
+    measureShareImageLayout: (node) => {
+      host.geometry.push(node.textContent)
+      return host.liveLayout ? actual.measureShareImageLayout(node) : undefined
+    }
   }
-}))
+})
 vi.mock('@renderer/lib/mermaid-export', () => {
   if (host.mermaidImport !== undefined) {
     throw host.mermaidImport
@@ -284,6 +290,30 @@ async function baseRun() {
   }
   expect(departed).toEqual({ card: 2, mermaid: 0 })
   return { baseline, departed }
+}
+
+/** Mount the git-base page on the legacy channel and run one scenario against its Ready log. */
+async function baseScenario(body) {
+  const { ShareCapturePage: BasePage } = await loadBase(`${renderer}/pages/ShareCapture.tsx`)
+  const baseline = []
+  host.ipc = new EventEmitter()
+  host.ipc.on('send', (channel, message) => {
+    expect(channel).toBe(SHARE_CAPTURE_READY_CHANNEL)
+    baseline.push(message)
+  })
+  await loadBase('apps/desktop/src/preload/index.ts')
+  const page = mountControls(BasePage)
+  const state = { open: true }
+  try {
+    await page.mount()
+    expect(baseline).toEqual([zero, zero])
+    await body({ page, baseline, state })
+  } finally {
+    if (state.open) {
+      await page.close()
+    }
+  }
+  return baseline
 }
 
 /** Run one scoped selected-page scenario on a fresh merged transport. */
@@ -667,3 +697,86 @@ for (const result of ['path', null, 'rejection']) {
     }
   })
 }
+
+// The selected page's card Ready carries the real measured layout, value for value with git base.
+it('a painted card Ready carries the live measured layout exactly as git base sends it', async () => {
+  host.liveLayout = true
+  try {
+    const baseline = await baseScenario(async ({ page, baseline: sent }) => {
+      await act(async () => host.ipc.emit(SHARE_CAPTURE_RENDER_CHANNEL, {}, card))
+      await page.paint()
+      await waitFor(() => sent.length === 3)
+    })
+    expect(baseline).toHaveLength(3)
+    const expected = baseline[2]
+    expect(expected).toMatchObject(
+      buildShareCaptureReady({ requestId: 7, width: 180.8, height: 96.3 })
+    )
+    expect(expected.layout).toBeDefined()
+    expect(expected.layout.width).toBe(180.8)
+    expect(expected.layout.padding).toBe((36 / 540) * 180.8)
+    expect(Array.isArray(expected.layout.safeBreaks)).toBe(true)
+    await selected(({ fixture, legacy }) =>
+      Effect.gen(function* () {
+        const page = mountControls(ShareCapturePage)
+        try {
+          yield* Effect.promise(page.mount)
+          yield* Effect.promise(() => waitFor(() => applicationReadies(fixture).length === 2))
+          const [{ tokens: pair }] = readies(fixture)
+          yield* Effect.promise(() => act(async () => fixture.emit.card(card)))
+          yield* Effect.promise(() => page.paint())
+          yield* Effect.promise(() => waitFor(() => applicationReadies(fixture).length === 3))
+          expect(applicationReadies(fixture)).toEqual(baseline)
+          expect(readies(fixture).map(({ tokens }) => tokens)).toEqual([pair, pair, pair])
+          expect(host.geometry).toEqual([payload.promptTitle])
+          expect(legacy).toEqual([])
+        } finally {
+          yield* Effect.promise(page.close)
+        }
+      })
+    )
+  } finally {
+    host.liveLayout = false
+  }
+})
+
+// A card paint that settles after the page unmounts sends no Ready, as at git base.
+it('a card paint settling after unmount sends no late Ready, as at git base', async () => {
+  const unmounted = async (paint, close) => {
+    await close()
+    await paint()
+    for (let turn = 0; turn < 5; turn++) {
+      await nextTask()
+    }
+  }
+  const baseline = await baseScenario(async ({ page, state }) => {
+    await act(async () => host.ipc.emit(SHARE_CAPTURE_RENDER_CHANNEL, {}, card))
+    expect(host.paints).toHaveLength(1)
+    state.open = false
+    await unmounted(page.paint, page.close)
+  })
+  expect(baseline).toEqual([zero, zero])
+  expect(host.geometry).toEqual([])
+  await selected(({ fixture, legacy }) =>
+    Effect.gen(function* () {
+      const page = mountControls(ShareCapturePage)
+      let open = true
+      try {
+        yield* Effect.promise(page.mount)
+        yield* Effect.promise(() => waitFor(() => applicationReadies(fixture).length === 2))
+        yield* Effect.promise(() => act(async () => fixture.emit.card(card)))
+        yield* Effect.promise(() => waitFor(() => host.paints.length === 1))
+        open = false
+        yield* Effect.promise(() => unmounted(page.paint, page.close))
+        expect(applicationReadies(fixture)).toEqual(baseline)
+        expect(readies(fixture)).toHaveLength(baseline.length)
+        expect(host.geometry).toEqual([])
+        expect(legacy).toEqual([])
+      } finally {
+        if (open) {
+          yield* Effect.promise(page.close)
+        }
+      }
+    })
+  )
+})
