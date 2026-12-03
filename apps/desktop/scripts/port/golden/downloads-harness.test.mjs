@@ -1,13 +1,15 @@
 import { execFile } from 'node:child_process'
 import { once } from 'node:events'
 import { existsSync, realpathSync } from 'node:fs'
-import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import path from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { promisify } from 'node:util'
 import { expect, it } from '@effect/vitest'
+import { transform } from 'esbuild'
 import { runDownloadsAutomationCases } from './downloads-automation-cases.mjs'
+import { phaseStartProjection } from './downloads-phase-start-projection.mjs'
 import { automationLifecycle, openObservedEventStream } from './downloads-sse.mjs'
 
 const exec = promisify(execFile)
@@ -147,7 +149,8 @@ function lifecycleFixture() {
     ['running', 'downloading', 1, 20],
     ['cancelled', 'cancelled', 1, 30]
   ]) {
-    frames.push(frame('transition', { from, to: status, at }))
+    const reason = status === 'cancelled' ? 'user' : null
+    frames.push(frame('transition', { from, to: status, reason, attempt, at }))
     frames.push(
       frame('snapshot-changed', {
         at,
@@ -155,6 +158,7 @@ function lifecycleFixture() {
           id,
           kind: 'video',
           status,
+          prevStatus: from,
           statusReason: status === 'cancelled' ? 'user' : null,
           createdAt: 10,
           enteredStatusAt: at,
@@ -188,7 +192,7 @@ function lifecycleFixture() {
     from = status
   }
   const snapshot = ({ body }) => ({ task: body.task })
-  return { id, frames, input, snapshot }
+  return { id, frames, input: { maxAttempts: 1, input }, snapshot }
 }
 
 it('rejects duplicate lifecycle transitions and snapshots delivered before their transition', () => {
@@ -332,6 +336,57 @@ it.each([
     /cancelled snapshot payload/
   ],
   [
+    'queued raw task kind with matching projection type',
+    (frames) => {
+      frames[2].data.task.kind = 'audio'
+      frames[2].data.projection.type = 'audio'
+    },
+    /Automation SSE raw task kind/
+  ],
+  [
+    'running raw and projected attempt limit',
+    (frames) => {
+      frames[4].data.task.maxAttempts = 2
+      frames[4].data.projection.maxAttempts = 2
+    },
+    /Automation SSE raw task maxAttempts/
+  ],
+  [
+    'missing queued raw previous status',
+    (frames) => {
+      Reflect.deleteProperty(frames[2].data.task, 'prevStatus')
+    },
+    /Automation SSE raw task previous status/
+  ],
+  [
+    'missing running transition attempt',
+    (frames) => {
+      Reflect.deleteProperty(frames[3].data, 'attempt')
+    },
+    /Automation SSE running transition payload/
+  ],
+  [
+    'cancelled transition reason',
+    (frames) => {
+      frames[5].data.reason = null
+    },
+    /Automation SSE cancelled transition payload/
+  ],
+  [
+    'queued transition timestamp',
+    (frames) => {
+      frames[1].data.at += 1234
+    },
+    /Automation SSE queued transition payload/
+  ],
+  [
+    'extra cancelled transition key',
+    (frames) => {
+      frames[5].data.unexpected = true
+    },
+    /Automation SSE cancelled transition payload/
+  ],
+  [
     'cancelled transition disguised as progress',
     (frames) => frames.push({ ...frames[5], event: 'progress' }),
     /event name/
@@ -404,6 +459,69 @@ it('compares the lifecycle against the cancellation admission', async () => {
 })
 
 it.each([
+  [
+    'queued raw kind',
+    (frames) => {
+      frames[2].data.task.kind = 'audio'
+      frames[2].data.projection.type = 'audio'
+    },
+    'Automation SSE raw task kind'
+  ],
+  [
+    'running attempt limit',
+    (frames) => {
+      frames[4].data.task.maxAttempts = 2
+      frames[4].data.projection.maxAttempts = 2
+    },
+    'Automation SSE raw task maxAttempts'
+  ],
+  [
+    'queued previous status',
+    (frames) => {
+      Reflect.deleteProperty(frames[2].data.task, 'prevStatus')
+    },
+    'Automation SSE raw task previous status'
+  ],
+  [
+    'running transition attempt',
+    (frames) => {
+      Reflect.deleteProperty(frames[3].data, 'attempt')
+    },
+    'Automation SSE running transition payload'
+  ],
+  [
+    'cancelled transition reason',
+    (frames) => {
+      frames[5].data.reason = null
+    },
+    'Automation SSE cancelled transition payload'
+  ],
+  [
+    'queued transition timestamp',
+    (frames) => {
+      frames[1].data.at += 1234
+    },
+    'Automation SSE queued transition payload'
+  ],
+  [
+    'cancelled transition key',
+    (frames) => {
+      frames[5].data.unexpected = true
+    },
+    'Automation SSE cancelled transition payload'
+  ]
+])(
+  'rejects a corrupt raw task or transition in the Automation case: %s',
+  async (_label, mutate, message) => {
+    const { id, frames } = lifecycleFixture()
+    mutate(frames)
+    await expect(replayCancellation(frames, id, new Error('Reached comparison'))).rejects.toThrow(
+      message
+    )
+  }
+)
+
+it.each([
   [2, 'url', 'http://127.0.0.1/unrelated.mp4'],
   [4, 'attempt', 0]
 ])('rejects a corrupt projection in Automation frame %i at %s', async (index, key, value) => {
@@ -444,3 +562,117 @@ it('observes both endpoints closing a dedicated SSE transport', async () => {
     await promisify(server.close.bind(server))()
   }
 }, 15_000)
+
+const projectionBase = '01458e78'
+const projectionSource = 'packages/task-queue/src/projection/index.ts'
+
+// The archived phase-start projector, executed from Git rather than from the working tree.
+async function archivedProjector() {
+  const repoRoot = fileURLToPath(new URL('../../../../../', import.meta.url))
+  const source = (
+    await exec('git', ['show', `${projectionBase}:${projectionSource}`], { cwd: repoRoot })
+  ).stdout
+  const terminal = (
+    await exec('git', ['show', `${projectionBase}:packages/task-queue/src/types.ts`], {
+      cwd: repoRoot
+    })
+  ).stdout.match(/export const TERMINAL_STATUSES = .+;/)?.[0]
+  expect(terminal).toBeDefined()
+  const { code } = await transform(source, { loader: 'ts', format: 'esm' })
+  const imported = 'import { TERMINAL_STATUSES } from "../types.js";'
+  expect(code).toContain(imported)
+  const located = code.replace(imported, terminal.replace(/<TaskStatus>/, ''))
+  const cache = path.join(repoRoot, '.cache')
+  await mkdir(cache, { recursive: true })
+  const directory = await mkdtemp(path.join(cache, 'projection-base-'))
+  const target = path.join(directory, 'projection.mjs')
+  await writeFile(target, located)
+  try {
+    return (await import(pathToFileURL(target).href)).projectTaskToLegacy
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+}
+
+function projectionOutcome(project, task) {
+  try {
+    return ['return', JSON.parse(JSON.stringify(project(task)))]
+  } catch (error) {
+    // Engine messages name local variables, so the failure class is the compared outcome.
+    return [error.constructor.name]
+  }
+}
+
+it('matches the archived phase-start projector on malformed and clean tasks', async () => {
+  const project = await archivedProjector()
+  const { frames } = lifecycleFixture()
+  const seed = frames[6].data.task
+  const cases = [
+    ['clean cancelled task', () => {}],
+    [
+      'explicit output directory with null file',
+      (task) => {
+        task.output = { filePath: null, outputDirectory: '/scratch' }
+      }
+    ],
+    [
+      'explicit output directory with omitted file',
+      (task) => {
+        task.output = { outputDirectory: '/scratch' }
+      }
+    ],
+    [
+      'social output directory with null file',
+      (task) => {
+        task.kind = 'social-media'
+        task.output = { filePath: null, outputDirectory: '/scratch' }
+      }
+    ],
+    [
+      'social output directory with omitted file',
+      (task) => {
+        task.kind = 'social-media'
+        task.output = { outputDirectory: '/scratch' }
+      }
+    ],
+    [
+      'social manifest output',
+      (task) => {
+        task.kind = 'social-media'
+        task.progress = { collectionSummary: { images: 1, videos: 0, manifestPath: '/a/b/m.json' } }
+        task.output = { filePath: '/a/b/m.json', outputDirectory: '/a' }
+      }
+    ],
+    [
+      'Windows output file',
+      (task) => {
+        task.output = { filePath: 'C:\\scratch\\file.mp4', size: 3 }
+      }
+    ],
+    [
+      'inherited status name',
+      (task) => {
+        task.status = 'constructor'
+      }
+    ],
+    [
+      'inherited status method',
+      (task) => {
+        task.status = 'toString'
+      }
+    ]
+  ]
+  for (const [label, change] of cases) {
+    const task = structuredClone(seed)
+    change(task)
+    expect(projectionOutcome(phaseStartProjection, task), label).toStrictEqual(
+      projectionOutcome(project, task)
+    )
+  }
+  const malformed = structuredClone(seed)
+  malformed.output = { outputDirectory: '/scratch' }
+  expect(projectionOutcome(project, malformed)).toStrictEqual(['TypeError'])
+  const inherited = structuredClone(seed)
+  inherited.status = 'constructor'
+  expect(projectionOutcome(project, inherited)[1].status).toBe('constructor')
+})

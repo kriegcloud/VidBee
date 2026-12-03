@@ -51,6 +51,11 @@ function lastSeparator(path) {
   return Math.max(path.lastIndexOf('/'), path.lastIndexOf('\\'))
 }
 
+function basename(path) {
+  const separator = lastSeparator(path)
+  return path.slice(separator + 1)
+}
+
 function dirname(path) {
   return path.slice(0, Math.max(0, lastSeparator(path)))
 }
@@ -88,7 +93,7 @@ export function phaseStartProjection(task) {
     thumbnail: input.thumbnail,
     type:
       kind === 'audio' || (kind === 'conversion' && options.type === 'audio') ? 'audio' : 'video',
-    status: publicStatuses[status] ?? status,
+    status: Object.hasOwn(publicStatuses, status) ? publicStatuses[status] : status,
     internalStatus: status,
     statusReason: task.statusReason,
     createdAt: task.createdAt,
@@ -133,8 +138,12 @@ export function phaseStartProjection(task) {
         ? output.filePath
         : undefined
     projection.filePath = mediaFilePath
-    const savedPath = kind === 'social-media' ? mediaFilePath : output.filePath
-    projection.savedFileName = savedPath?.slice(lastSeparator(savedPath) + 1)
+    // Base requires a path for non-social output and permits an absent social media file.
+    if (kind === 'social-media') {
+      projection.savedFileName = mediaFilePath === undefined ? undefined : basename(mediaFilePath)
+    } else {
+      projection.savedFileName = basename(output.filePath)
+    }
     projection.fileSize = output.size
     projection.downloadPath = output.outputDirectory ?? dirname(output.filePath)
     for (const key of [

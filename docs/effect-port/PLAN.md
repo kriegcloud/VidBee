@@ -198,14 +198,14 @@ Modules this plan relies on, confirmed present in effect 4.1.4: `effect/rpc` (`R
 | 6a | `subscriptions-core` | 4.1k | yes | unit | 6b, 6c | merged ([report](reports/6a.md), [design](design/subscriptions-core.md)) |
 | 6b | `browser-capture` | 4.8k | | | 6a, 6c | merged ([report](reports/6b.md), [design](design/browser-capture.md)) |
 | 6c | `transcription` | 13.2k | yes | unit | 6a, 6b | merged ([report](reports/6c.md), [design](design/transcription.md)) |
-| 7 | `ui` | 28.2k | | | 8 | not started |
+| 7 | `ui` | 28.2k | | | 8 | in progress (baseline UI characterization; not merged, `packages/ui` unported) |
 | 8 | `cli`, `extension` | 3.2k, 1k | | | 7 | merged ([report](reports/8.md), [CLI report](reports/8-cli.md), [extension report](reports/8-extension.md), [browser proof](reports/8-extension-browser.md)) |
-| 9.0 | Desktop foundation | | yes | goldens | | not started |
-| 9.1 | Desktop: downloads | | | goldens | | not started |
-| 9.2 | Desktop: subscriptions | | | goldens | 9.3 | not started |
-| 9.3 | Desktop: transcription | | | goldens | 9.2 | not started |
-| 9.4 | Desktop: AI chat | | | goldens | | not started |
-| 9.5 | Desktop: MCP, local API, account | | | goldens | | not started |
+| 9.0 | Desktop foundation | | yes | goldens | | merged ([report](reports/9.0.md), fork PR #15, `379b8ab0`) |
+| 9.1 | Desktop: downloads | | | goldens | | in progress ([draft report](reports/9.1.md), [allocation](reports/9.1-allocation.md)) |
+| 9.2 | Desktop: subscriptions | | | goldens | 9.3 | in progress (not merged) |
+| 9.3 | Desktop: transcription | | | goldens | 9.2 | in progress (not merged) |
+| 9.4 | Desktop: AI chat | | | goldens | | in progress (not merged) |
+| 9.5 | Desktop: MCP, local API, account | | | goldens | | in progress (not merged) |
 | 10 | Closeout | | | | | not started |
 | 11 | Architecture session | | | | | separate |
 

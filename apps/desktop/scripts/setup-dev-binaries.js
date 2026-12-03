@@ -89,18 +89,20 @@ const PLATFORM_CONFIG = {
   linux: {
     ytdlp: YTDLP_PLATFORM_ASSETS.linux,
     gallerydl: GALLERY_DL_PLATFORM_ASSETS.linux,
+    // Pinned to the admitted build: the phase-start package and the golden expectations were
+    // recorded with it, and newer FFmpeg builds change muxed container sizes.
+    // The fork release is a byte-identical mirror of yt-dlp/FFmpeg-Builds
+    // autobuild-2026-11-16-23-35, which upstream prunes.
     ffmpeg: {
-      url: 'https://github.com/yt-dlp/FFmpeg-Builds/releases/latest/download/ffmpeg-master-latest-linux64-gpl.tar.xz',
-      innerPath: 'ffmpeg-master-latest-linux64-gpl/bin/ffmpeg',
-      ffprobeInnerPath: 'ffmpeg-master-latest-linux64-gpl/bin/ffprobe',
+      url: 'https://github.com/kriegcloud/VidBee/releases/download/ffmpeg-N-128970-g11337618b2/ffmpeg-N-128970-g11337618b2-linux64-gpl.tar.xz',
+      sha256: '49d74477584a7a5d786003d7ef67e1e42304c022239ee1186ade87eefb480687',
+      innerPath: 'ffmpeg-N-128970-g11337618b2-linux64-gpl/bin/ffmpeg',
+      ffprobeInnerPath: 'ffmpeg-N-128970-g11337618b2-linux64-gpl/bin/ffprobe',
+      ffmpegSha256: '96d7075106273038302ee7e099935fda6d67f5d795eb470ab6406aab2a3e3609',
+      ffprobeSha256: 'fa6f480c80a1665157696d3c34ad60b606855dfef857e1eea9c6933d60568a63',
       output: 'ffmpeg',
       ffprobeOutput: 'ffprobe',
-      extract: 'tar',
-      release: {
-        repos: ['yt-dlp/FFmpeg-Builds', 'yt-dlp/FFmpeg-Builds'],
-        assetPattern: /ffmpeg-master-latest-linux64-gpl\.tar\.xz$/i,
-        binaryName: 'ffmpeg'
-      }
+      extract: 'tar'
     }
   }
 }
@@ -935,69 +937,53 @@ async function downloadFfmpegMac(config) {
   }
 }
 
-async function downloadFfmpegLinux(config) {
+function verifyDigest(filePath, label, expected) {
+  const actual = sha256File(filePath)
+  if (actual !== expected) {
+    throw new Error(`SHA-256 mismatch for ${label}: expected ${expected}, received ${actual}`)
+  }
+}
+
+async function downloadFfmpegLinux(
+  config,
+  { resourcesDir = RESOURCES_DIR, ffmpegDir = FFMPEG_DIR } = {}
+) {
   const {
-    url: fallbackUrl,
-    innerPath: fallbackInnerPath,
-    ffprobeInnerPath: fallbackFfprobeInnerPath,
+    url,
+    sha256,
+    innerPath,
+    ffprobeInnerPath,
+    ffmpegSha256,
+    ffprobeSha256,
     output,
-    ffprobeOutput,
-    release
+    ffprobeOutput
   } = config.ffmpeg
-  const outputPath = path.join(FFMPEG_DIR, output)
-  const ffprobeOutputPath = ffprobeOutput ? path.join(FFMPEG_DIR, ffprobeOutput) : null
+  const outputPath = path.join(ffmpegDir, output)
+  const ffprobeOutputPath = path.join(ffmpegDir, ffprobeOutput)
 
-  const ffmpegExists = fileExists(outputPath)
-  const ffprobeExists = ffprobeOutputPath ? fileExists(ffprobeOutputPath) : true
-
-  if (ffmpegExists && ffprobeExists) {
+  if (fileExists(outputPath) && fileExists(ffprobeOutputPath)) {
+    const pinned =
+      sha256File(outputPath) === ffmpegSha256 && sha256File(ffprobeOutputPath) === ffprobeSha256
     const validation = checkBinary(outputPath, ['-version'], 'ffmpeg')
-    const ffprobeValidation = ffprobeOutputPath
-      ? checkBinary(ffprobeOutputPath, ['-version'], 'ffprobe')
-      : { ok: true }
-    if (validation.ok && ffprobeValidation.ok) {
+    const ffprobeValidation = checkBinary(ffprobeOutputPath, ['-version'], 'ffprobe')
+    if (pinned && validation.ok && ffprobeValidation.ok) {
       logBinaryVersion('ffmpeg', validation)
-      if (ffprobeOutputPath) {
-        logBinaryVersion('ffprobe', ffprobeValidation)
-      }
-      log('ffmpeg and ffprobe already exist, skipping download', 'info')
+      logBinaryVersion('ffprobe', ffprobeValidation)
+      log('ffmpeg and ffprobe already exist and match the pinned digests', 'info')
       return
     }
-    log(
-      `Existing ffmpeg/ffprobe failed version check: ${validation.message || ffprobeValidation.message}`,
-      'warn'
-    )
+    log('Existing ffmpeg/ffprobe do not match the pinned, working build; replacing them', 'warn')
   }
 
-  log('Downloading ffmpeg for Linux...', 'download')
-  ensureDir(FFMPEG_DIR)
-  const tempTar = path.join(RESOURCES_DIR, 'ffmpeg-temp.tar.xz')
-  const extractDir = path.join(RESOURCES_DIR, 'ffmpeg-temp')
-  let downloadUrl = fallbackUrl
-  let innerPath = fallbackInnerPath
-  let ffprobeInnerPath = fallbackFfprobeInnerPath
-
-  if (release) {
-    try {
-      const resolved = await resolveReleaseAsset(release)
-      if (resolved) {
-        downloadUrl = resolved.url
-        const inferred = inferFfmpegInnerPath(resolved.name, release.binaryName ?? 'ffmpeg')
-        if (inferred) {
-          innerPath = inferred
-        }
-        const inferredFfprobe = inferFfmpegInnerPath(resolved.name, 'ffprobe')
-        if (inferredFfprobe) {
-          ffprobeInnerPath = inferredFfprobe
-        }
-      }
-    } catch (error) {
-      log(`Failed to resolve latest ffmpeg asset: ${error.message}`, 'warn')
-    }
-  }
+  log('Downloading the pinned ffmpeg build for Linux...', 'download')
+  ensureDir(ffmpegDir)
+  const tempTar = path.join(resourcesDir, 'ffmpeg-temp.tar.xz')
+  const extractDir = path.join(resourcesDir, 'ffmpeg-temp')
+  const archiveName = url.slice(url.lastIndexOf('/') + 1)
 
   try {
-    await downloadFileWithRetry(downloadUrl, tempTar)
+    await downloadFileWithRetry(url, tempTar)
+    verifyDigest(tempTar, archiveName, sha256)
     log('Extracting ffmpeg...', 'info')
     extractTarXz(tempTar, extractDir)
 
@@ -1005,40 +991,34 @@ async function downloadFfmpegLinux(config) {
     if (!fileExists(sourcePath)) {
       throw new Error(`ffmpeg binary not found at ${sourcePath}`)
     }
+    const ffprobeSourcePath = path.join(extractDir, ffprobeInnerPath)
+    if (!fileExists(ffprobeSourcePath)) {
+      throw new Error(`ffprobe binary not found at ${ffprobeSourcePath}`)
+    }
+    verifyDigest(sourcePath, output, ffmpegSha256)
+    verifyDigest(ffprobeSourcePath, ffprobeOutput, ffprobeSha256)
 
+    safeUnlink(outputPath)
+    safeUnlink(ffprobeOutputPath)
     fs.copyFileSync(sourcePath, outputPath)
     setExecutable(outputPath)
-    if (ffprobeInnerPath && ffprobeOutputPath) {
-      const ffprobeSourcePath = path.join(extractDir, ffprobeInnerPath)
-      if (!fileExists(ffprobeSourcePath)) {
-        throw new Error(`ffprobe binary not found at ${ffprobeSourcePath}`)
-      }
-      fs.copyFileSync(ffprobeSourcePath, ffprobeOutputPath)
-      setExecutable(ffprobeOutputPath)
-    }
+    fs.copyFileSync(ffprobeSourcePath, ffprobeOutputPath)
+    setExecutable(ffprobeOutputPath)
     const validation = checkBinary(outputPath, ['-version'], 'ffmpeg')
-    if (!validation.ok) {
+    const ffprobeValidation = checkBinary(ffprobeOutputPath, ['-version'], 'ffprobe')
+    if (!(validation.ok && ffprobeValidation.ok)) {
       safeUnlink(outputPath)
-      throw new Error(`Downloaded ${output} failed version check: ${validation.message}`)
+      safeUnlink(ffprobeOutputPath)
+      throw new Error(
+        `Downloaded ffmpeg/ffprobe failed version check: ${validation.message || ffprobeValidation.message}`
+      )
     }
     logBinaryVersion('ffmpeg', validation)
-    if (ffprobeOutputPath) {
-      const ffprobeValidation = checkBinary(ffprobeOutputPath, ['-version'], 'ffprobe')
-      logBinaryVersion('ffprobe', ffprobeValidation)
-    }
-    log(`Downloaded ${output} successfully`, 'success')
-
-    // Cleanup
-    fs.unlinkSync(tempTar)
+    logBinaryVersion('ffprobe', ffprobeValidation)
+    log(`Downloaded pinned ${output} and ${ffprobeOutput} successfully`, 'success')
+  } finally {
+    safeUnlink(tempTar)
     fs.rmSync(extractDir, { recursive: true, force: true })
-  } catch (error) {
-    if (fs.existsSync(tempTar)) {
-      fs.unlinkSync(tempTar)
-    }
-    if (fs.existsSync(extractDir)) {
-      fs.rmSync(extractDir, { recursive: true, force: true })
-    }
-    throw error
   }
 }
 
@@ -1089,4 +1069,4 @@ if (isDirectExecution) {
   setup()
 }
 
-export { checkYtDlpBinary, setup }
+export { checkYtDlpBinary, downloadFfmpegLinux, PLATFORM_CONFIG, setup }
