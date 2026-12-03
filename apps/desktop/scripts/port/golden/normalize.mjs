@@ -1,9 +1,9 @@
 // build-fixture.mjs deliberately schedules its fixed retry task in 2100.
 const FIXTURE_NEXT_RETRY_AT = 4_102_444_800_000
 
-// Files the bundled ffmpeg muxes itself. setup-dev-binaries.js downloads the latest FFmpeg-Builds
-// master, and its container byte count drifts between builds while every probed stream and the
-// duration stay fixed, so only these byte sizes are replaced. loopback-cases.mjs checks that the
+// Files the bundled ffmpeg muxes itself. setup-dev-binaries.js pins the admitted Linux build, but
+// other platforms and any later pin mux a different container byte count while every probed stream
+// and the duration stay fixed, so only these byte sizes are replaced. loopback-cases.mjs checks that the
 // task, History and on-disk sizes agree before a snapshot is normalized.
 const FFMPEG_MUXED_FILES = new Set(['loopback-remux.mkv'])
 const FFMPEG_MUXED_SIZE = '<ffmpeg-muxed-size>'
