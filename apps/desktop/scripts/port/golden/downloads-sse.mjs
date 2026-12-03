@@ -49,7 +49,8 @@ export async function openObservedEventStream(url, headers) {
   }
 }
 
-export function automationLifecycle(frames, id, input, state) {
+export function automationLifecycle(frames, id, request, state) {
+  const { input } = request
   const [connected, ...events] = frames
   const connectionMessage = 'Automation SSE requires one leading connected frame'
   assert.equal(connected?.event, 'connected', connectionMessage)
@@ -103,6 +104,33 @@ export function automationLifecycle(frames, id, input, state) {
       snapshot,
       { type: 'snapshot-changed', taskId: id, task, at: task.updatedAt, projection },
       `Automation SSE ${task.status} snapshot payload`
+    )
+  }
+  // Phase start initializes the raw task from the admitted request and emits every
+  // transition with the update time of the snapshot that follows it.
+  for (const [frame, snapshot, from, attempt, reason] of [
+    [queued, queuedSnapshot, null, 0, null],
+    [running, runningSnapshot, 'queued', 1, null],
+    [cancelled, final, 'running', 1, 'user']
+  ]) {
+    const { task } = snapshot
+    assert.equal(task.kind, input.kind, 'Automation SSE raw task kind')
+    assert.equal(task.maxAttempts, request.maxAttempts, 'Automation SSE raw task maxAttempts')
+    assert.ok(Object.hasOwn(task, 'prevStatus'), 'Automation SSE raw task previous status')
+    assert.equal(task.prevStatus, from, 'Automation SSE raw task previous status')
+    assert.ok(Number.isFinite(task.updatedAt), 'Automation SSE task update time')
+    assert.deepEqual(
+      frame,
+      {
+        type: 'transition',
+        taskId: id,
+        from,
+        to: task.status,
+        reason,
+        attempt,
+        at: task.updatedAt
+      },
+      `Automation SSE ${task.status} transition payload`
     )
   }
   const transition = ({ type, from, to, taskId }) => ({ type, from, to, taskId })

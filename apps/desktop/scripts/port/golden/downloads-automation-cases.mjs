@@ -76,7 +76,7 @@ export async function runDownloadsAutomationCases({ client, record, server, alia
   const disconnected = await stream.observedDisconnect()
   assert.equal(disconnected, true, 'Automation SSE transport still open')
   raw.push({ sse: stream.values })
-  const lifecycle = automationLifecycle(stream.frames, taskId, cancelRequest.input, state)
+  const lifecycle = automationLifecycle(stream.frames, taskId, cancelRequest, state)
   await record('http/automation/events/task-lifecycle', { ...lifecycle, disconnected })
 
   const {
