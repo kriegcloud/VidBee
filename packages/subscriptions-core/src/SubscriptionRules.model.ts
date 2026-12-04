@@ -145,7 +145,7 @@ export const SubscriptionCreateNormalization = S.Union([
     legacyMessage: CategoryRequiredMessage,
   }),
   S.TaggedStruct("Normalized", {
-    input: M.SubscriptionCreateInput,
+    input: M.DesktopSubscriptionCreateInput,
   }),
 ]).pipe(
   $Rules.annoteSchema("SubscriptionCreateNormalization", {
@@ -159,6 +159,13 @@ export const SubscriptionCreateNormalization = S.Union([
  * @since 0.0.0
  */
 export type SubscriptionCreateNormalization = typeof SubscriptionCreateNormalization.Type;
+
+type NormalizedCreate<Quality extends string, Container extends string> =
+  | Extract<SubscriptionCreateNormalization, { readonly _tag: "InvalidCategorySelection" }>
+  | {
+      readonly _tag: "Normalized";
+      readonly input: M.DesktopSubscriptionCreateInput<Quality, Container>;
+    };
 
 /**
  * Update patch after interval and category interpretation.
@@ -280,7 +287,7 @@ class CategorySelectionInterrupt {
 
 const categoriesAfterSpread = (
   platform: string,
-  input: M.SubscriptionCreateInput,
+  input: M.DesktopSubscriptionCreateInput,
   catalog: ProfileCategoryCatalog
 ): Array<string> => {
   const selected = selectProfileCategories(platform, input.categories ?? spreadOffered(catalog[platform]), catalog);
@@ -322,30 +329,43 @@ const categoriesAfterSpread = (
  * @since 0.0.0
  */
 export const normalizeSubscriptionCreate: {
-  (catalog: ProfileCategoryCatalog): (input: M.SubscriptionCreateInput) => SubscriptionCreateNormalization;
-  (input: M.SubscriptionCreateInput, catalog: ProfileCategoryCatalog): SubscriptionCreateNormalization;
-} = dual(2, (input: M.SubscriptionCreateInput, catalog: ProfileCategoryCatalog): SubscriptionCreateNormalization => {
-  const platform = input.platform;
-  if (catalogPlatform(catalog, platform)) {
-    try {
-      return {
-        _tag: "Normalized",
-        input: {
-          ...input,
-          sourceKind: "profile",
-          categories: categoriesAfterSpread(platform, input, catalog),
-          onlyDownloadLatest: false,
-          keywords: [],
-        },
-      };
-    } catch (error) {
-      if (error instanceof CategorySelectionInterrupt)
-        return { _tag: "InvalidCategorySelection", legacyMessage: CATEGORY_REQUIRED_MESSAGE };
-      throw error;
+  (
+    catalog: ProfileCategoryCatalog
+  ): <Quality extends string, Container extends string>(
+    input: M.DesktopSubscriptionCreateInput<Quality, Container>
+  ) => NormalizedCreate<Quality, Container>;
+  <Quality extends string, Container extends string>(
+    input: M.DesktopSubscriptionCreateInput<Quality, Container>,
+    catalog: ProfileCategoryCatalog
+  ): NormalizedCreate<Quality, Container>;
+} = dual(
+  2,
+  <Quality extends string, Container extends string>(
+    input: M.DesktopSubscriptionCreateInput<Quality, Container>,
+    catalog: ProfileCategoryCatalog
+  ): NormalizedCreate<Quality, Container> => {
+    const platform = input.platform;
+    if (catalogPlatform(catalog, platform)) {
+      try {
+        return {
+          _tag: "Normalized",
+          input: {
+            ...input,
+            sourceKind: "profile",
+            categories: categoriesAfterSpread(platform, input, catalog),
+            onlyDownloadLatest: false,
+            keywords: [],
+          },
+        };
+      } catch (error) {
+        if (error instanceof CategorySelectionInterrupt)
+          return { _tag: "InvalidCategorySelection", legacyMessage: CATEGORY_REQUIRED_MESSAGE };
+        throw error;
+      }
     }
+    return { _tag: "Normalized", input: { ...input, sourceKind: "feed", categories: [] } };
   }
-  return { _tag: "Normalized", input: { ...input, sourceKind: "feed", categories: [] } };
-});
+);
 
 /**
  * Applies the desktop update interpretation for categories, check interval, and the next-check reset.

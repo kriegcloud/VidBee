@@ -17,6 +17,8 @@ export class Subscriptions extends Context.Service<
     readonly list: Operation<{ items: F.StoredSubscriptionWithItems[]; total: number }>;
     readonly get: (input: { id: string }) => Operation<F.StoredSubscriptionWithItems>;
     readonly add: (input: M.SubscriptionCreateInput) => Operation<F.StoredSubscriptionWithItems>;
+    /** Creates through the common body while admitting retained desktop preference strings. */
+    readonly addDesktop: (input: M.DesktopSubscriptionCreateInput) => Operation<F.StoredSubscriptionWithItems>;
     readonly update: (input: { id: string } & M.SubscriptionUpdateInput) => Operation<F.SubscriptionMutationResult>;
     /** Updates through the common body while admitting persisted preference strings. */
     readonly updateDesktop: (

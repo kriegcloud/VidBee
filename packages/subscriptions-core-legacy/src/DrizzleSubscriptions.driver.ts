@@ -20,7 +20,8 @@ import * as Schema from 'effect/Schema'
 import * as Result from 'effect/Result'
 import { runLegacySync } from '@vidbee/task-queue-legacy/runtime'
 import * as Rows from '@vidbee/subscriptions-core/Rows.model'
-import type { InterpretedFeedItem, InterpretedFeedPatch, StoredSubscriptionPatch, SubscriptionMutationResult } from '@vidbee/subscriptions-core/Feed.model'
+import type { InterpretedFeedItem, InterpretedFeedPatch, StoredSubscriptionWithItems, StoredSubscriptionRule, StoredSubscriptionPatch, SubscriptionMutationResult } from '@vidbee/subscriptions-core/Feed.model'
+import type { DesktopSubscriptionCreateInput } from '@vidbee/subscriptions-core/Subscription.model'
 import { HostFailure } from '@vidbee/subscriptions-core/Subscriptions.errors'
 import type Database from 'better-sqlite3'
 import type { SubscriptionsStore, CreateSqliteStoresOptions, QueueLinkSelector } from './store.js'
@@ -37,6 +38,7 @@ import { buildFeedKey } from './feed-resolver.js'
 import type { MetaStore } from './leader.js'
 import type {
   LeaderKind,
+  SubscriptionCreateInput,
   SubscriptionFeedItem,
   SubscriptionRule,
   SubscriptionWithItems
@@ -117,6 +119,7 @@ const subscriptionToInsert = (rule: Parameters<typeof Rows.subscriptionToInsert>
 const sanitizeList = Rows.sanitizeList
 const LIST_PROFILE_ITEM_LIMIT = Rows.LIST_PROFILE_ITEM_LIMIT
 export type SyncSubscriptionsDriver = { [K in Exclude<keyof SubscriptionsStore,'clearOrphanedQueueLinks' | 'update' | 'replaceItems'>]: SubscriptionsStore[K] extends (...args: infer A) => Promise<infer B> ? (...args:A)=>B : never } & {
+  addDesktop: (input: DesktopSubscriptionCreateInput) => StoredSubscriptionWithItems
   update: {
     (id: string, patch: Parameters<SubscriptionsStore['update']>[1]): SubscriptionWithItems | null
     (id: string, patch: StoredSubscriptionPatch | InterpretedFeedPatch): SubscriptionMutationResult | null
@@ -249,6 +252,46 @@ export const createDrizzleSubscriptionsDriver = ({
       .run()
     return attachItems([next])[0] ?? null
   }
+  function add(input: SubscriptionCreateInput): SubscriptionWithItems
+  function add(input: DesktopSubscriptionCreateInput): StoredSubscriptionWithItems
+  function add(input: DesktopSubscriptionCreateInput): StoredSubscriptionWithItems {
+    const ts = now()
+    const rule: StoredSubscriptionRule = {
+      id: generateId(),
+      title: input.title?.trim() || input.sourceUrl,
+      sourceUrl: input.sourceUrl,
+      feedUrl: input.feedUrl,
+      platform: input.platform,
+      keywords: sanitizeList(input.keywords),
+      tags: sanitizeList(input.tags),
+      onlyDownloadLatest: input.onlyDownloadLatest ?? true,
+      autoDownload: input.autoDownload ?? true,
+      downloadType: input.downloadType,
+      downloadQuality: input.downloadQuality,
+      downloadContainer: input.downloadContainer,
+      enabled: input.enabled ?? true,
+      status: 'idle',
+      createdAt: ts,
+      updatedAt: ts,
+      sourceKind: input.sourceKind ?? 'feed',
+      categories: sanitizeList(input.categories)
+    }
+    if (input.profileOwner) {
+      rule.profileOwner = input.profileOwner
+    }
+    if (input.checkIntervalMs !== undefined) {
+      rule.checkIntervalMs = input.checkIntervalMs
+    }
+    if (input.downloadDirectory) {
+      rule.downloadDirectory = input.downloadDirectory
+    }
+    if (input.namingTemplate) {
+      rule.namingTemplate = input.namingTemplate
+    }
+    db.insert(subscriptionsTable).values(subscriptionToInsert(rule, ts)).run()
+    return { ...rule, items: [] }
+  }
+
   return {
     list() {
       const rows = db
@@ -280,43 +323,8 @@ export const createDrizzleSubscriptionsDriver = ({
       return hit?.id ?? null
     },
 
-    add(input) {
-      const ts = now()
-      const rule: SubscriptionRule = {
-        id: generateId(),
-        title: input.title?.trim() || input.sourceUrl,
-        sourceUrl: input.sourceUrl,
-        feedUrl: input.feedUrl,
-        platform: input.platform,
-        keywords: sanitizeList(input.keywords),
-        tags: sanitizeList(input.tags),
-        onlyDownloadLatest: input.onlyDownloadLatest ?? true,
-        autoDownload: input.autoDownload ?? true,
-        downloadType: input.downloadType,
-        downloadQuality: input.downloadQuality,
-        downloadContainer: input.downloadContainer,
-        enabled: input.enabled ?? true,
-        status: 'idle',
-        createdAt: ts,
-        updatedAt: ts,
-        sourceKind: input.sourceKind ?? 'feed',
-        categories: sanitizeList(input.categories)
-      }
-      if (input.profileOwner) {
-        rule.profileOwner = input.profileOwner
-      }
-      if (input.checkIntervalMs !== undefined) {
-        rule.checkIntervalMs = input.checkIntervalMs
-      }
-      if (input.downloadDirectory) {
-        rule.downloadDirectory = input.downloadDirectory
-      }
-      if (input.namingTemplate) {
-        rule.namingTemplate = input.namingTemplate
-      }
-      db.insert(subscriptionsTable).values(subscriptionToInsert(rule, ts)).run()
-      return { ...rule, items: [] }
-    },
+    add,
+    addDesktop: add,
 
     /** Update a subscription while preserving boolean settings omitted by callers. */
     update,

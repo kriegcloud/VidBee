@@ -8,6 +8,7 @@ import type { SubscriptionsError } from "./Subscriptions.errors.js";
 export type StoreEffect<A> = Effect.Effect<A, SqlError | DbRowDecodeError | SubscriptionsError>;
 export interface SubscriptionStoreShape {
   readonly add: (input: M.SubscriptionCreateInput) => StoreEffect<F.StoredSubscriptionWithItems>;
+  readonly addDesktop?: (input: M.DesktopSubscriptionCreateInput) => StoreEffect<F.StoredSubscriptionWithItems>;
   readonly clearOrphanedQueueLinks: (isLive: (taskId: string) => StoreEffect<boolean>) => StoreEffect<number>;
   readonly clearQueueLinks: (selector: M.QueueLinkSelector) => StoreEffect<number>;
   readonly findDuplicateFeed: (feedUrl: string, ignoreId?: string) => StoreEffect<string | null>;
