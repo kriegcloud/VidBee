@@ -270,13 +270,9 @@ export function Subscriptions() {
   const [selectedTab, setSelectedTab] = useState<string | null>(null)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
 
-  const initialSubscriptionLoad = useRef(false)
   useEffect(() => {
-    // Keep one mount read through StrictMode replay and poll for updates from other hosts.
-    if (!initialSubscriptionLoad.current) {
-      initialSubscriptionLoad.current = true
-      void loadSubscriptions()
-    }
+    // Another host can update the shared database without a local IPC event.
+    void loadSubscriptions()
     const timer = window.setInterval(() => {
       void loadSubscriptions()
     }, POLL_INTERVAL_MS)
