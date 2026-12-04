@@ -14219,6 +14219,20 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/subscriptions/SubscriptionCompatibilityEdges.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Exercises the production subscription compatibility boundaries and checks the legacy behavior.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionOwnerParity.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Compares the subscription owner with the phase-start implementation.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/subscriptions/SubscriptionConsumers.test.ts",
       "package": "vidbee",
       "classification": "active",

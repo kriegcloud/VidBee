@@ -322,9 +322,35 @@ const authenticatedLayer = ({ streams, listen }: AuthenticatedSubscriptionDelive
  * @since 0.0.0
  */
 export function subscriptionDeliveryLayer(options: SubscriptionDeliveryOptions): ReturnType<typeof standaloneLayer>;
+/** Bind production handlers to the requesting logical client's subscription and download registrations.
+ *
+ * **Example** (Use the stream owner shared with the download handlers)
+ *
+ * ```ts
+ * import { subscriptionDeliveryLayer, type AuthenticatedSubscriptionDeliveryOptions } from "./SubscriptionDelivery.layer.js"
+ * export const attach = (streams: AuthenticatedSubscriptionDeliveryOptions["streams"], listen: AuthenticatedSubscriptionDeliveryOptions["listen"]) =>
+ *   subscriptionDeliveryLayer({ streams, listen })
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
 export function subscriptionDeliveryLayer(
   options: AuthenticatedSubscriptionDeliveryOptions
 ): ReturnType<typeof authenticatedLayer>;
+/** Select handlers for an injected document registry or for authenticated Electron requests.
+ *
+ * **Example** (Install handlers for an isolated document registry)
+ *
+ * ```ts
+ * import { subscriptionDeliveryLayer, type SubscriptionDeliveryOptions } from "./SubscriptionDelivery.layer.js"
+ * export const attach = (documents: SubscriptionDeliveryOptions["documents"], install: NonNullable<SubscriptionDeliveryOptions["install"]>) =>
+ *   subscriptionDeliveryLayer({ documents, install })
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
 export function subscriptionDeliveryLayer(
   options: SubscriptionDeliveryOptions | AuthenticatedSubscriptionDeliveryOptions
 ) {
