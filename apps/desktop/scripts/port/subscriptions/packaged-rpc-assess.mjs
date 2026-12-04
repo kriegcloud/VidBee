@@ -290,9 +290,30 @@ export function assessSubscriptionJourney(trace, fixture) {
       (event) => event.frame.procedure === list && event.seq > page.seq && event.seq < leaves.seq
     )
     require(pageReads.length >= 2, `${doc.session}: missing periodic page List`)
-    for (let index = 1; index < pageReads.length; index++) {
-      require(pageReads[index].at - pageReads[index - 1].at >=
-        4500, `${doc.session}: duplicate List inside the page polling interval`)
+    const clocks = doc === first ? fixture.firstPoll : fixture.secondPoll
+    require(clocks?.length === 1, `${doc.session}: expected one five-second page timer`)
+    const clock = clocks?.[0]
+    if (clock) {
+      const ticks = clock.ticks.filter((tick) => tick <= leaves.at)
+      require(clock.delay === 5000 &&
+        clock.start >= page.at &&
+        clock.start <= leaves.at, `${doc.session}: invalid page polling interval`)
+      require(pageReads.length ===
+        ticks.length + 1, `${doc.session}: missing or duplicate List for page tick`)
+      for (const [index, tick] of ticks.entries()) {
+        require(tick >=
+          clock.start +
+            (index + 1) * 5000 -
+            500, `${doc.session}: page timer ahead of its five-second schedule`)
+        const read = pageReads[index + 1]
+        require(read &&
+          read.at >= tick &&
+          (ticks[index + 1] === undefined ||
+            read.at < ticks[index + 1]), `${doc.session}: poll List outside its renderer tick`)
+      }
+      require(pageReads[0] &&
+        (ticks.length === 0 ||
+          pageReads[0].at < ticks[0]), `${doc.session}: missing independent page mount List`)
     }
   }
 

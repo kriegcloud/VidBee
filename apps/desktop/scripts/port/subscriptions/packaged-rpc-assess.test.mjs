@@ -8,6 +8,8 @@ import { assessSubscriptionJourney } from './packaged-rpc-assess.mjs'
 
 const url = 'vidbee://renderer/index.html#/'
 const fixture = {
+  firstPoll: [{ start: 0, delay: 5000, ticks: [5000] }],
+  secondPoll: [{ start: 5000, delay: 5000, ticks: [10000] }],
   feedUrl: 'http://127.0.0.1:1234/rpc-feed.xml',
   profileUrl: 'https://www.tiktok.com/@fixture',
   id: 'synthetic-feed',
@@ -180,6 +182,15 @@ const insertBefore = (trace, before, event) => {
 describe('packaged selected subscription RPC assessment', () => {
   it('accepts the expected wire and lifecycle with real RPC frame summaries', () => {
     expect(assessSubscriptionJourney(replay(), fixture)).toEqual([])
+  })
+
+  it('rejects a poll without a renderer tick and two timers on one page', () => {
+    const missing = { ...fixture, secondPoll: [{ ...fixture.secondPoll[0], ticks: [] }] }
+    expect(assessSubscriptionJourney(replay(), missing).join(' ')).toContain('duplicate List')
+    const doubled = { ...fixture, firstPoll: [...fixture.firstPoll, ...fixture.firstPoll] }
+    expect(assessSubscriptionJourney(replay(), doubled).join(' ')).toContain(
+      'expected one five-second'
+    )
   })
 
   it.each([

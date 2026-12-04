@@ -141,6 +141,30 @@ export async function observeSubscriptionRpcJourney(runDir, build) {
     assert(Number.isSafeInteger(result.result?.value))
     return result.result.value
   }
+  // Observe the renderer timer itself. IPC arrival times can bunch after a stall.
+  const startPollClock = () =>
+    view(`(() => {
+    const original = window.setInterval
+    const timers = []
+    window.setInterval = function (callback, delay, ...args) {
+      if (delay !== 5000 || typeof callback !== 'function') {
+        return original.call(this, callback, delay, ...args)
+      }
+      const timer = { start: Date.now(), delay, ticks: [] }
+      timers.push(timer)
+      return original.call(this, function (...values) {
+        timer.ticks.push(Date.now())
+        return callback.apply(this, values)
+      }, delay, ...args)
+    }
+    window.__finishPollClock = () => {
+      window.setInterval = original
+      delete window.__finishPollClock
+      return timers
+    }
+    return true
+  })()`)
+  const finishPollClock = () => view('window.__finishPollClock()')
   const dialog = `[...document.querySelectorAll('[role="dialog"]')].filter(n=>n.getClientRects().length).at(-1)`
   const node = (selector, label, root = 'document') =>
     `[...${root}?.querySelectorAll(${JSON.stringify(selector)})??[]].find(n=>n.getClientRects().length&&(n.innerText.trim()===${JSON.stringify(label)}||n.getAttribute('aria-label')===${JSON.stringify(label)}))`
@@ -239,6 +263,7 @@ export async function observeSubscriptionRpcJourney(runDir, build) {
     await reload()
     await readCount(beforeBoot, 1)
     await until(`Boolean(${node('button', 'Add URL')})`, 'Downloads home after reload')
+    await startPollClock()
     const firstPage = await mark('first-page')
     await click('button', 'Subscribe')
     await readCount(firstPage, 2)
@@ -305,6 +330,7 @@ export async function observeSubscriptionRpcJourney(runDir, build) {
     await click('button', 'Home')
     await until(`Boolean(${node('button', 'Add URL')})`, 'Downloads page')
     await mark('home')
+    fixture.firstPoll = await finishPollClock()
     await view(
       `(()=>{const data=new DataTransfer();data.setData('text/plain',${JSON.stringify(profileUrl)});window.dispatchEvent(new DragEvent('drop',{bubbles:true,cancelable:true,dataTransfer:data}));return true})()`
     )
@@ -330,6 +356,7 @@ export async function observeSubscriptionRpcJourney(runDir, build) {
     const beforeReload = await mark('second-boot')
     await reload()
     await readCount(beforeReload, 1)
+    await startPollClock()
     const secondPage = await mark('second-page')
     await click('button', 'Subscribe')
     await showItem(firstItem)
@@ -374,6 +401,7 @@ export async function observeSubscriptionRpcJourney(runDir, build) {
     await observe(removing, (rows) => rows?.length === 0, 'native removal')
     await until(`!(${node('button[aria-pressed]', feedTitle)})`, 'feed removed from the page')
     await mark('done')
+    fixture.secondPoll = await finishPollClock()
   } catch (error) {
     failure = String(error?.stack ?? error)
     if (cdp) {
