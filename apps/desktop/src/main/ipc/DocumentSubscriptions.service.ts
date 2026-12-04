@@ -44,7 +44,7 @@ export interface Registration<A> extends Lifecycle {
   bytes: number;
   charges: HashMap.HashMap<number, number>;
   readonly epoch: string;
-  onOverflow?: () => void;
+  onOverflow?: (reason: "StreamOverflow" | "Capacity" | "ObservationEncodingFailed") => void;
   readonly queue: Queue.Queue<
     {
       readonly _tag: "Observation";
@@ -137,7 +137,8 @@ export const makeSubscriptions = ({
     // All transitions happen even if terminal publication or a release defects.
     const terminal = yield* Effect.exit(
       Effect.sync(() => {
-        if (reason === "StreamOverflow") sub.onOverflow?.();
+        if (reason === "StreamOverflow" || reason === "Capacity" || reason === "ObservationEncodingFailed")
+          sub.onOverflow?.(reason);
         onTerminal(sub.token, failure(reason));
       })
     );
@@ -235,26 +236,19 @@ export const makeSubscriptions = ({
                 const staging = account.reserve(
                   estimate === undefined ? 64 * 1024 * 1024 : Math.min(64 * 1024 * 1024, estimate * 4 + 4096)
                 );
-                if (staging === undefined)
-                  return Result.getOrThrowWith(Result.fail(failure("ObservationCapacity")), (error) => error);
+                if (staging === undefined) return Result.fail(failure("Capacity"));
                 const projected = Result.try({
-                  try: () => snapshot(value),
+                  try: () => snapshotPublication({ value: snapshot(value).value, account, staging }),
                   catch: () => failure("ObservationEncodingFailed"),
                 });
-                if (Result.isFailure(projected)) {
-                  staging.release();
-                  return Result.getOrThrowWith(Result.fail(projected.failure), (error) => error);
-                }
-                return Result.getOrThrowWith(
-                  snapshotPublication({ value: projected.success.value, account, staging }),
-                  (error) => error
-                );
+                if (Result.isFailure(projected)) staging.release();
+                return Result.isFailure(projected) ? Result.fail(projected.failure) : projected.success;
               },
               catch: () => failure("ObservationEncodingFailed"),
-            });
+            }).pipe(Result.flatMap((result) => result));
             if (Result.isFailure(captured)) {
               overflow = true;
-              Queue.offerUnsafe(terminals, "ObservationEncodingFailed");
+              Queue.offerUnsafe(terminals, captured.failure.reason);
               return;
             }
             const retained = captured.success;
@@ -263,12 +257,17 @@ export const makeSubscriptions = ({
               retained.bytes < 0 ||
               sub.sequence >= Number.MAX_SAFE_INTEGER ||
               sub.bytes + retained.bytes > byteLimit ||
-              bytes + retained.bytes > byteLimit ||
-              !retain(sub, retained.bytes)
+              bytes + retained.bytes > byteLimit
             ) {
               retained.release();
               overflow = true;
               Queue.offerUnsafe(terminals, "StreamOverflow");
+              return;
+            }
+            if (!retain(sub, retained.bytes)) {
+              retained.release();
+              overflow = true;
+              Queue.offerUnsafe(terminals, "Capacity");
               return;
             }
             const sequence = sub.sequence + 1;

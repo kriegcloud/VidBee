@@ -251,13 +251,14 @@ export const makeDownloadsStreams = ({
       close: sub.close,
     });
     if (options?.terminateOnOverflow === true) {
-      sub.onOverflow = () => {
+      sub.onOverflow = (reason) => {
         // The normal stream Exit can be blocked behind an unacknowledged chunk.
         server.submitTermination({
           session: lease.request.session,
           client: lease.request.client,
           requestId: lease.request.id,
-          error: failure("StreamOverflow"),
+          error: failure(reason),
+          retireClient: reason === "Capacity",
         });
       };
     }

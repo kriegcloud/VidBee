@@ -198,6 +198,94 @@ it.effect("Changes overflow sends a reserved terminal before Ack and only retire
   )
 );
 
+it.effect("full main document account must settle pending Changes cut without chunk Ack", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let publish;
+      let released = 0;
+      const fixture = yield* makeSubscriptionTransport(
+        (next) => {
+          publish = next;
+          return () => {
+            released++;
+          };
+        },
+        {
+          update: () =>
+            Effect.sync(() => {
+              publish([row("held")]);
+              return row("immediate");
+            }),
+        }
+      );
+      const store = createStore();
+      const binding = yield* fromPromise(() => makeVisibleRendererBinding(fixture.document, store));
+      yield* fromPromise(binding.loadSubscriptions);
+      const [
+        {
+          client,
+          message: { id: changes },
+        },
+      ] = requestsFor(fixture, "Subscriptions.Changes");
+      fixture.hold(({ message }) => message._tag === "Chunk" && message.requestId === changes);
+      let settled;
+      const pending = store.set(updateSubscriptionAtom, { id: "feed", data: { enabled: false } }).then(
+        () => {
+          settled = "success";
+        },
+        (error) => {
+          settled = error.reason ?? String(error);
+        }
+      );
+      yield* waitFor(
+        () => fixture.held.length === 1 && fixture.outputs.filter(({ message }) => message._tag === "Exit").length >= 2
+      );
+      const { admission, session } = fixture;
+      const ledger = admission.ledger;
+      const budget = ledger.document(session);
+      const max = admission.bounds.windowBytes;
+      // Use the largest possible reservation, holding the actual data pool full.
+      let low = 0;
+      let high = max;
+      while (low < high) {
+        const mid = Math.ceil((low + high) / 2);
+        const probe = budget.reserve(mid);
+        if (probe) {
+          probe.release();
+          low = mid;
+        } else high = mid - 1;
+      }
+      const fill = budget.reserve(low);
+      expect(fill).toBeDefined();
+      expect(budget.reserve(1)).toBeUndefined();
+      expect(admission.stats().appBytes).toBeGreaterThan(0);
+      try {
+        publish([row("rejected by fully booked data pool")]);
+        yield* waitFor(() => released === 1 && settled !== undefined);
+        expect(settled).toBe("DeliveryLost");
+        expect(fixture.held).toHaveLength(1);
+        expect(store.get(subscriptionsAtom)[0]?.title).toBe("Initial");
+        const terminals = fixture.outputs.filter(
+          (packet) =>
+            packet.client === client &&
+            packet.message._tag === "Terminal" &&
+            packet.message.response.requestId === changes
+        );
+        expect(terminals).toHaveLength(1);
+        expect(JSON.stringify(terminals[0].message.response.exit)).toContain("Capacity");
+        yield* waitFor(() =>
+          fixture.outputs.some((packet) => packet.client === client && packet.message._tag === "Defect")
+        );
+        fixture.held.splice(0).forEach(({ deliver }) => deliver());
+        yield* fromPromise(() => pending);
+        expect(store.get(subscriptionsAtom)[0]?.title).toBe("Initial");
+      } finally {
+        fill.release();
+      }
+    })
+  )
+);
+
 it.effect("failed Changes installation retires its reservation even without a later poll", () =>
   Effect.scoped(
     Effect.gen(function* () {
