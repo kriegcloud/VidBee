@@ -6,8 +6,11 @@ import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
-import { expect } from "vitest";
+import { expect, vi } from "vitest";
 import { loadTracingFixture } from "./RendererI4TracingOracle.driver.js";
+
+// Each parity case launches isolated fixture processes. Two-core CI needs time for each process to boot.
+vi.setConfig({ testTimeout: 30_000 });
 
 const dispatchedRequests = (
   report: Effect.Success<ReturnType<Effect.Success<ReturnType<typeof loadTracingFixture>>>>
@@ -287,35 +290,32 @@ it.layer(tracingFixtures.pipe(Layer.provide(NodeServices.layer)))("construction-
     })
   );
 
-  it.effect(
-    "keeps ordered traces for selected Player and BrowserCookies commands and owner rejections",
-    () =>
-      Effect.gen(function* () {
-        const { base, candidate, instrumented } = yield* TracingFixtures;
-        const expected = yield* base("transport", "Foundation", "selected-devices");
-        const actual = yield* instrumented("transport", "LegacyCapability", "selected-devices");
-        const uninstrumented = yield* candidate("transport", "LegacyCapability", "selected-devices");
-        expect(uninstrumented).toEqual({
-          sites: [],
-          value: actual.value,
-          records: actual.records,
-        });
-        const tags = [
-          "Player.Attach",
-          "Player.Detach",
-          "Player.SyncIconMenu",
-          "BrowserCookies.GetExtensionConnection",
-          "BrowserCookies.SetExtensionSourceOrder",
-          "BrowserCookies.RemoveExtensionSource",
-          "BrowserCookies.GetBrowserProfilePath",
-          "BrowserCookies.ValidateBrowserProfilePath",
-        ];
-        expectHistoricalOwnerOutcomes(expected.value, tags);
-        expect(actual.value).toEqual(expected.value);
-        expect(actual.records).toEqual(expected.records);
-        expect(dispatchedRequests(actual)).toEqual(A.flatMap(tags, (tag) => [tag, tag]));
-      }),
-    30_000
+  it.effect("keeps ordered traces for selected Player and BrowserCookies commands and owner rejections", () =>
+    Effect.gen(function* () {
+      const { base, candidate, instrumented } = yield* TracingFixtures;
+      const expected = yield* base("transport", "Foundation", "selected-devices");
+      const actual = yield* instrumented("transport", "LegacyCapability", "selected-devices");
+      const uninstrumented = yield* candidate("transport", "LegacyCapability", "selected-devices");
+      expect(uninstrumented).toEqual({
+        sites: [],
+        value: actual.value,
+        records: actual.records,
+      });
+      const tags = [
+        "Player.Attach",
+        "Player.Detach",
+        "Player.SyncIconMenu",
+        "BrowserCookies.GetExtensionConnection",
+        "BrowserCookies.SetExtensionSourceOrder",
+        "BrowserCookies.RemoveExtensionSource",
+        "BrowserCookies.GetBrowserProfilePath",
+        "BrowserCookies.ValidateBrowserProfilePath",
+      ];
+      expectHistoricalOwnerOutcomes(expected.value, tags);
+      expect(actual.value).toEqual(expected.value);
+      expect(actual.records).toEqual(expected.records);
+      expect(dispatchedRequests(actual)).toEqual(A.flatMap(tags, (tag) => [tag, tag]));
+    })
   );
 
   it.effect("keeps ordered traces for the 17 selected Files requests at the native service boundary", () =>
