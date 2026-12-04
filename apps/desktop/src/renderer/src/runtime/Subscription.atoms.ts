@@ -241,7 +241,10 @@ export interface SubscriptionDelivery {
 const terminal = (error: WireError): boolean =>
   S.is(ElectronRpcCapacityError)(error) ||
   (S.is(DeliveryError)(error) &&
-    (error.reason === "DocumentClosed" || error.reason === "Capacity" || error.reason === "Protocol"));
+    (error.reason === "DocumentClosed" ||
+      error.reason === "Capacity" ||
+      error.reason === "Protocol" ||
+      error.reason === "StreamOverflow"));
 
 const deliveryFailure = (cause: Cause.Cause<WireError>): DeliveryError => {
   const found = Cause.findErrorOption(cause);
@@ -351,7 +354,14 @@ export const makeSubscriptionSession = ({
         publish(event.value);
         delivery.applied({ token: event.token, epoch: event.epoch, through: event.sequence });
       })
-    ).pipe(Effect.exit);
+    ).pipe(
+      Effect.ensuring(
+        Effect.sync(() => {
+          if (recovery.accept({ attempt: input.attempt, nextEpoch: input.attemptId })) recovery.retire();
+        })
+      ),
+      Effect.exit
+    );
     if (generation !== input.generationAtStart) return;
     if (Exit.isFailure(exited) && Cause.hasInterruptsOnly(exited.cause)) {
       running = false;
