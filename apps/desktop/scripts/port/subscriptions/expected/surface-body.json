@@ -1,0 +1,1958 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        ["op", "list"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"list\"}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    ["array", ["array", ["list", ["array", ["undefined"]]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "list"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"list\"}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    ["array", ["array", ["list", ["array", ["undefined"]]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "list"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "list"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "list"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "list"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"list\"}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    ["array", ["array", ["list", ["array", ["undefined"]]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "list"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "list"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"list\"}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    ["array", ["array", ["list", ["array", ["undefined"]]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "list"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"list\"}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    ["array", ["array", ["list", ["array", ["undefined"]]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "get"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"get\",\"input\":{\"id\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "get",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "get"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"get\",\"input\":{\"id\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "get",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "get"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "get"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "get"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "get"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"get\",\"input\":{\"id\":\"true\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "get",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", "true"]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "get"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "get"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"get\",\"input\":{\"id\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "get",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "get"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "500"]],
+        ["body", "{\"error\":\"Subscriptions handler failed\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "resolve"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"resolved\":{\"rawUrl\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "resolve",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["rawUrl", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "resolve"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"resolved\":{\"rawUrl\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "resolve",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["rawUrl", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "resolve"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "resolve"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "resolve"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "resolve"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"resolved\":{\"rawUrl\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "resolve",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["rawUrl", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "resolve"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "resolve"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"resolved\":{\"rawUrl\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "resolve",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["rawUrl", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "resolve"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "500"]],
+        ["body", "{\"error\":\"Subscriptions handler failed\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "add"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"add\",\"input\":{}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["add", ["array", ["object", ["array", []]]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "add"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"add\",\"input\":{}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["add", ["array", ["object", ["array", []]]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "add"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "add"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "add"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "add"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"add\",\"input\":{\"id\":true}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "add",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", true]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "add"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "add"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"add\",\"input\":0}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    ["array", ["array", ["add", ["array", ["number", "0"]]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "add"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"add\",\"input\":null}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              ["array", [["array", ["array", ["array", ["add", null]]]]]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "update"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"update\",\"input\":{}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["update", ["array", ["object", ["array", []]]]]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "update"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"update\",\"input\":{}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["update", ["array", ["object", ["array", []]]]]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "update"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "update"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "update"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "update"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"update\",\"input\":{\"id\":true}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", true]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "update"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "update"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"update\",\"input\":0}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    ["array", ["array", ["update", ["array", ["number", "0"]]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "update"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"update\",\"input\":null}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              ["array", [["array", ["array", ["array", ["update", null]]]]]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "remove"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              ["array", [["array", ["array", ["array", ["remove", ""]]]]]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "remove"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              ["array", [["array", ["array", ["array", ["remove", ""]]]]]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "remove"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "remove"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "remove"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "remove"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              ["array", [["array", ["array", ["array", ["remove", "true"]]]]]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "remove"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "remove"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              ["array", [["array", ["array", ["array", ["remove", ""]]]]]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "remove"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "500"]],
+        ["body", "{\"error\":\"Subscriptions handler failed\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "refresh"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"refresh\",\"input\":{\"id\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "refresh",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "refresh"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"refresh\",\"input\":{\"id\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "refresh",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "refresh"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "refresh"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "refresh"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "refresh"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"refresh\",\"input\":{\"id\":\"true\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "refresh",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", "true"]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "refresh"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "refresh"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"refresh\",\"input\":{\"id\":\"\"}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "refresh",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", ""]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "refresh"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "500"]],
+        ["body", "{\"error\":\"Subscriptions handler failed\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsList"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"itemsList\",\"input\":{}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["itemsList", ["array", ["object", ["array", []]]]]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsList"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"itemsList\",\"input\":{}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["itemsList", ["array", ["object", ["array", []]]]]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsList"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsList"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsList"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsList"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"itemsList\",\"input\":{\"id\":true}}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "itemsList",
+                          [
+                            "array",
+                            ["object", ["array", [["array", ["id", true]]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsList"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsList"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"itemsList\",\"input\":0}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["itemsList", ["array", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsList"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        ["body", "{\"method\":\"itemsList\",\"input\":null}"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              ["array", [["array", ["array", ["array", ["itemsList", null]]]]]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsQueue"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        [
+          "body",
+          "{\"method\":\"itemsQueue\",\"input\":{\"subscriptionId\":\"\",\"itemId\":\"\"}}"
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "itemsQueue",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["subscriptionId", ""]],
+                                  ["array", ["itemId", ""]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsQueue"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        [
+          "body",
+          "{\"method\":\"itemsQueue\",\"input\":{\"subscriptionId\":\"\",\"itemId\":\"\"}}"
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "itemsQueue",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["subscriptionId", ""]],
+                                  ["array", ["itemId", ""]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsQueue"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsQueue"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsQueue"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsQueue"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        [
+          "body",
+          "{\"method\":\"itemsQueue\",\"input\":{\"subscriptionId\":\"\",\"itemId\":\"\"}}"
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "itemsQueue",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["subscriptionId", ""]],
+                                  ["array", ["itemId", ""]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsQueue"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsQueue"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "200"]],
+        [
+          "body",
+          "{\"method\":\"itemsQueue\",\"input\":{\"subscriptionId\":\"\",\"itemId\":\"\"}}"
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "itemsQueue",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["subscriptionId", ""]],
+                                  ["array", ["itemId", ""]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "itemsQueue"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "500"]],
+        ["body", "{\"error\":\"Subscriptions handler failed\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "unknown"],
+        ["label", "no-chunks"],
+        ["destroyed", true],
+        ["status", ["number", "404"]],
+        ["body", "{\"error\":\"Unknown subscriptions op: unknown\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "unknown"],
+        ["label", "empty"],
+        ["destroyed", true],
+        ["status", ["number", "404"]],
+        ["body", "{\"error\":\"Unknown subscriptions op: unknown\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "unknown"],
+        ["label", "whitespace"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "unknown"],
+        ["label", "malformed"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "unknown"],
+        ["label", "wrong-close"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "unknown"],
+        ["label", "split"],
+        ["destroyed", true],
+        ["status", ["number", "404"]],
+        ["body", "{\"error\":\"Unknown subscriptions op: unknown\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "unknown"],
+        ["label", "byte-limit"],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Request body too large\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "unknown"],
+        ["label", "scalar"],
+        ["destroyed", true],
+        ["status", ["number", "404"]],
+        ["body", "{\"error\":\"Unknown subscriptions op: unknown\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["op", "unknown"],
+        ["label", "null"],
+        ["destroyed", true],
+        ["status", ["number", "404"]],
+        ["body", "{\"error\":\"Unknown subscriptions op: unknown\"}"],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "stream-error"],
+        ["error", ["array", ["error", "Error", "read failure", ["array", []]]]],
+        ["settled", true],
+        ["destroyed", true],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"read failure\"}"]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "stream-error"],
+        ["error", false],
+        ["settled", false],
+        ["destroyed", true],
+        ["status", ["undefined"]],
+        ["body", ["undefined"]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "literal-falsy-error-event"],
+        ["status", ["number", "400"]],
+        ["body", "{\"error\":\"Invalid request body\"}"]
+      ]
+    ]
+  ]
+]

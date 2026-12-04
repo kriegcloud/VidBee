@@ -41,6 +41,7 @@ import {
   PROGRESS_IPC_INTERVAL_MS
 } from './lib/ipc-coalescer'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
+import * as subscriptionApp from './lib/legacy/SubscriptionOwner.entry'
 import { stopPlayerHost } from './lib/player-host'
 import {
   installPrivilegedSchemeCollector,
@@ -50,12 +51,7 @@ import { deferAppQuitIfNeeded } from './lib/quit-confirmation-host'
 import { createRendererConsoleLogGate } from './lib/renderer-console-log'
 import { destroyShareCaptureWindow, isAppWindow } from './lib/share-capture-window'
 import { initializeOptionalTool } from './lib/startup-dependencies'
-import {
-  getDesktopSubscriptions,
-  listDesktopSubscriptionsSnapshot,
-  startDesktopSubscriptions,
-  stopDesktopSubscriptions
-} from './lib/subscriptions-host'
+import * as subscriptionHost from './lib/subscriptions-host'
 import { startDesktopTaskQueue } from './lib/task-queue-host'
 import { runDesktopTaskQueueMigration } from './lib/task-queue-migrate'
 import {
@@ -246,6 +242,10 @@ const sendToRenderer = (channel: string, ...args: unknown[]): void => {
     }
     if (channel === 'ytdlp-kernel:status') {
       publishFoundationKernel(window.webContents, args[0])
+    }
+    // Admit typed snapshots after the legacy send succeeds.
+    if (channel === 'subscriptions:updated' && Number.isSafeInteger(window.webContents.id)) {
+      subscriptionApp.publishDesktopSubscriptionSnapshot(window.webContents.id, args[0])
     }
   } catch (error) {
     log.warn('Failed to send message to renderer:', channel, error)
@@ -525,9 +525,9 @@ const handleMediaArgv = (argv: string[]): void => {
   }
 }
 
-// NEX-132 Phase B: bridge `SubscriptionsApi.on('changed')` → renderer's
-// legacy `subscriptions:updated` IPC event so the existing UI keeps working
-// while it migrates to task-queue-derived subscription item state.
+subscriptionHost.installDesktopSubscriptionBinding?.(subscriptionApp.makeDesktopSubscriptionBinding)
+const { getDesktopSubscriptions, listDesktopSubscriptionsSnapshot } = subscriptionHost
+
 getDesktopSubscriptions().on('changed', () => {
   void listDesktopSubscriptionsSnapshot()
     .then((snapshot) => sendToRenderer('subscriptions:updated', snapshot))
@@ -1099,7 +1099,12 @@ app.whenReady().then(async () => {
   // IPC services are automatically registered by electron-ipc-decorator when imported
   log.info('IPC services available:', Object.keys(services))
 
-  startFoundationTransport()
+  const desktopSubscriptions = subscriptionHost.desktopSubscriptionTransport?.()
+  startFoundationTransport(
+    desktopSubscriptions === undefined
+      ? undefined
+      : subscriptionApp.makeDesktopSubscriptionHandlers(desktopSubscriptions)
+  )
 
   const ffmpegInitialization = initializeOptionalTool({
     initialize: () => ffmpegManager.initialize(),
@@ -1161,7 +1166,7 @@ app.whenReady().then(async () => {
   createTray()
 
   try {
-    await startDesktopSubscriptions()
+    await subscriptionHost.startDesktopSubscriptions()
   } catch (err) {
     log.warn('Desktop subscriptions failed to start:', err)
   }
@@ -1188,6 +1193,9 @@ app.whenReady().then(async () => {
     createWindow()
   })
 })
+
+const stopDesktopSubscriptions =
+  subscriptionHost.stopDesktopSubscriptionsOnQuit ?? subscriptionHost.stopDesktopSubscriptions
 
 app.on('before-quit', (event) => {
   const rendererFailed =

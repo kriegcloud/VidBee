@@ -1,0 +1,1447 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        ["method", "get"],
+        [
+          "error",
+          [
+            "array",
+            ["error", "Error", "Subscription not found: missing", ["array", []]]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "update"],
+        [
+          "error",
+          [
+            "array",
+            ["error", "Error", "Subscription not found: missing", ["array", []]]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "refresh"],
+        [
+          "error",
+          [
+            "array",
+            ["error", "Error", "Subscription not found: missing", ["array", []]]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsList"],
+        [
+          "error",
+          [
+            "array",
+            ["error", "Error", "Subscription not found: missing", ["array", []]]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsQueue"],
+        [
+          "error",
+          [
+            "array",
+            ["error", "Error", "Subscription not found: missing", ["array", []]]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        [
+          "input",
+          ["object", [["platform", "instagram"], ["categories", ["array", []]]]]
+        ],
+        [
+          "error",
+          [
+            "array",
+            [
+              "error",
+              "Error",
+              "Choose at least one category to follow.",
+              ["array", []]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        [
+          "input",
+          [
+            "object",
+            [["platform", "instagram"], ["categories", ["array", ["posts"]]]]
+          ]
+        ],
+        [
+          "error",
+          [
+            "array",
+            [
+              "error",
+              "Error",
+              "SUBSCRIPTION_PROFILE_DESKTOP_ONLY",
+              ["array", []]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        [
+          "input",
+          [
+            "object",
+            [
+              ["platform", "custom"],
+              ["feedUrl", "https://fixture.invalid/feed"]
+            ]
+          ]
+        ],
+        [
+          "error",
+          [
+            "array",
+            [
+              "error",
+              "Error",
+              "SUBSCRIPTION_DUPLICATE_FEED_URL",
+              ["array", [["array", ["duplicateOf", "sub"]]]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "get"],
+        [
+          "original",
+          ["array", ["error", "Error", "driver failure", ["array", []]]]
+        ],
+        [
+          "caught",
+          ["array", ["error", "Error", "driver failure", ["array", []]]]
+        ],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "update"],
+        [
+          "original",
+          ["array", ["error", "Error", "driver failure", ["array", []]]]
+        ],
+        [
+          "caught",
+          ["array", ["error", "Error", "driver failure", ["array", []]]]
+        ],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsList"],
+        [
+          "original",
+          ["array", ["error", "Error", "driver failure", ["array", []]]]
+        ],
+        [
+          "caught",
+          ["array", ["error", "Error", "driver failure", ["array", []]]]
+        ],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsQueue"],
+        [
+          "original",
+          ["array", ["error", "Error", "driver failure", ["array", []]]]
+        ],
+        [
+          "caught",
+          ["array", ["error", "Error", "driver failure", ["array", []]]]
+        ],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "get"],
+        ["original", false],
+        ["caught", false],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "update"],
+        ["original", false],
+        ["caught", false],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsList"],
+        ["original", false],
+        ["caught", false],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsQueue"],
+        ["original", false],
+        ["caught", false],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "get"],
+        ["original", ["array", ["number", "0"]]],
+        ["caught", ["array", ["number", "0"]]],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "update"],
+        ["original", ["array", ["number", "0"]]],
+        ["caught", ["array", ["number", "0"]]],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsList"],
+        ["original", ["array", ["number", "0"]]],
+        ["caught", ["array", ["number", "0"]]],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsQueue"],
+        ["original", ["array", ["number", "0"]]],
+        ["caught", ["array", ["number", "0"]]],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "get"],
+        ["original", "rejected"],
+        ["caught", "rejected"],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "update"],
+        ["original", "rejected"],
+        ["caught", "rejected"],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsList"],
+        ["original", "rejected"],
+        ["caught", "rejected"],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsQueue"],
+        ["original", "rejected"],
+        ["caught", "rejected"],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [["method", "get"], ["original", null], ["caught", null], ["same", true]]
+    ],
+    [
+      "object",
+      [
+        ["method", "update"],
+        ["original", null],
+        ["caught", null],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsList"],
+        ["original", null],
+        ["caught", null],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["method", "itemsQueue"],
+        ["original", null],
+        ["caught", null],
+        ["same", true]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["kind", "feed"],
+        ["stage", "fetch"],
+        ["result", "fulfilled"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "checking"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "failed"]],
+                                  ["array", ["lastError", "fetch"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["kind", "feed"],
+        ["stage", "mark"],
+        ["result", "fulfilled"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "checking"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "replace",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      [
+                                        "array",
+                                        [
+                                          ["array", ["id", "a"]],
+                                          ["array", ["url", "url"]],
+                                          ["array", ["title", "A"]],
+                                          [
+                                            "array",
+                                            [
+                                              "publishedAt",
+                                              ["array", ["number", "1000"]]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "thumbnail",
+                                              ["array", ["undefined"]]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "enqueue",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "subscription",
+                                      [
+                                        "array",
+                                        [
+                                          "object",
+                                          [
+                                            "array",
+                                            [
+                                              ["array", ["id", "sub"]],
+                                              ["array", ["title", "Fixture"]],
+                                              [
+                                                "array",
+                                                [
+                                                  "sourceUrl",
+                                                  "https://fixture.invalid/page"
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "feedUrl",
+                                                  "https://fixture.invalid/feed"
+                                                ]
+                                              ],
+                                              ["array", ["platform", "custom"]],
+                                              [
+                                                "array",
+                                                [
+                                                  "keywords",
+                                                  [
+                                                    "array",
+                                                    ["array", ["array", []]]
+                                                  ]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "tags",
+                                                  [
+                                                    "array",
+                                                    ["array", ["array", []]]
+                                                  ]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                ["onlyDownloadLatest", false]
+                                              ],
+                                              ["array", ["autoDownload", true]],
+                                              ["array", ["enabled", true]],
+                                              ["array", ["status", "idle"]],
+                                              [
+                                                "array",
+                                                [
+                                                  "createdAt",
+                                                  ["array", ["number", "10"]]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "updatedAt",
+                                                  ["array", ["number", "10"]]
+                                                ]
+                                              ],
+                                              ["array", ["sourceKind", "feed"]],
+                                              [
+                                                "array",
+                                                [
+                                                  "categories",
+                                                  [
+                                                    "array",
+                                                    ["array", ["array", []]]
+                                                  ]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "items",
+                                                  [
+                                                    "array",
+                                                    ["array", ["array", []]]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "item",
+                                      [
+                                        "array",
+                                        [
+                                          "object",
+                                          [
+                                            "array",
+                                            [
+                                              ["array", ["id", "a"]],
+                                              ["array", ["url", "url"]],
+                                              ["array", ["title", "A"]],
+                                              [
+                                                "array",
+                                                [
+                                                  "publishedAt",
+                                                  ["array", ["number", "1000"]]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "thumbnail",
+                                                  ["array", ["undefined"]]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ],
+                                  ["array", ["trigger", "auto"]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "up-to-date"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastSuccessAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ],
+                                  ["array", ["latestVideoTitle", "A"]],
+                                  [
+                                    "array",
+                                    [
+                                      "latestVideoPublishedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["kind", "feed"],
+        ["stage", "log"],
+        ["result", ["array", ["error", "Error", "logger", ["array", []]]]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "checking"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["kind", "feed"],
+        ["stage", "final-write"],
+        ["result", ["array", ["error", "Error", "final-write", ["array", []]]]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "checking"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["replace", "sub", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["get", "sub"]]]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["kind", "profile"],
+        ["stage", "fetch"],
+        ["result", "fulfilled"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "checking"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "failed"]],
+                                  ["array", ["lastError", "fetch"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "nextCheckAt",
+                                      ["array", ["number", "10801000"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["kind", "profile"],
+        ["stage", "mark"],
+        ["result", "fulfilled"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "checking"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "merge",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      [
+                                        "array",
+                                        [
+                                          ["array", ["id", "posts:p"]],
+                                          ["array", ["url", "url"]],
+                                          ["array", ["title", "P"]],
+                                          [
+                                            "array",
+                                            [
+                                              "publishedAt",
+                                              ["array", ["number", "1000"]]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "enqueue",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "subscription",
+                                      [
+                                        "array",
+                                        [
+                                          "object",
+                                          [
+                                            "array",
+                                            [
+                                              ["array", ["id", "sub"]],
+                                              ["array", ["title", "Fixture"]],
+                                              [
+                                                "array",
+                                                [
+                                                  "sourceUrl",
+                                                  "https://fixture.invalid/page"
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "feedUrl",
+                                                  "https://fixture.invalid/feed"
+                                                ]
+                                              ],
+                                              ["array", ["platform", "custom"]],
+                                              [
+                                                "array",
+                                                [
+                                                  "keywords",
+                                                  [
+                                                    "array",
+                                                    ["array", ["array", []]]
+                                                  ]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "tags",
+                                                  [
+                                                    "array",
+                                                    ["array", ["array", []]]
+                                                  ]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                ["onlyDownloadLatest", false]
+                                              ],
+                                              ["array", ["autoDownload", true]],
+                                              ["array", ["enabled", true]],
+                                              ["array", ["status", "checking"]],
+                                              [
+                                                "array",
+                                                [
+                                                  "createdAt",
+                                                  ["array", ["number", "10"]]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "updatedAt",
+                                                  ["array", ["number", "10"]]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                ["sourceKind", "profile"]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "categories",
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "array",
+                                                      ["array", ["posts"]]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "items",
+                                                  [
+                                                    "array",
+                                                    ["array", ["array", []]]
+                                                  ]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "lastCheckedAt",
+                                                  ["array", ["number", "1000"]]
+                                                ]
+                                              ],
+                                              [
+                                                "array",
+                                                [
+                                                  "lastError",
+                                                  ["array", ["undefined"]]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "item",
+                                      [
+                                        "array",
+                                        [
+                                          "object",
+                                          [
+                                            "array",
+                                            [
+                                              ["array", ["id", "posts:p"]],
+                                              ["array", ["url", "url"]],
+                                              ["array", ["title", "P"]],
+                                              [
+                                                "array",
+                                                [
+                                                  "publishedAt",
+                                                  ["array", ["number", "1000"]]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ],
+                                  ["array", ["trigger", "auto"]],
+                                  [
+                                    "array",
+                                    [
+                                      "batch",
+                                      [
+                                        "array",
+                                        [
+                                          "object",
+                                          [
+                                            "array",
+                                            [
+                                              [
+                                                "array",
+                                                ["id", "subscription_sub_1000"]
+                                              ],
+                                              ["array", ["title", "Fixture"]]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "up-to-date"]],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "nextCheckAt",
+                                      ["array", ["number", "10801000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    [
+                                      "lastSuccessAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  ["array", ["latestVideoTitle", "P"]],
+                                  [
+                                    "array",
+                                    [
+                                      "latestVideoPublishedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["kind", "profile"],
+        ["stage", "log"],
+        ["result", ["array", ["error", "Error", "logger", ["array", []]]]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "checking"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["kind", "profile"],
+        ["stage", "final-write"],
+        ["result", ["array", ["error", "Error", "final-write", ["array", []]]]],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "update",
+                          "sub",
+                          [
+                            "array",
+                            [
+                              "object",
+                              [
+                                "array",
+                                [
+                                  ["array", ["status", "checking"]],
+                                  [
+                                    "array",
+                                    [
+                                      "lastCheckedAt",
+                                      ["array", ["number", "1000"]]
+                                    ]
+                                  ],
+                                  [
+                                    "array",
+                                    ["lastError", ["array", ["undefined"]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["get", "sub"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["merge", "sub", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["get", "sub"]]]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]

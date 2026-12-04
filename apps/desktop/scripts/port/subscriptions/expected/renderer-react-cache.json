@@ -1,0 +1,383 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        ["outcome", "success"],
+        ["first", ["array", [["array", ["a"]], ["array", ["b"]]]]],
+        [
+          "scrolled",
+          ["array", [["array", ["a"]], ["array", ["b"]], ["array", ["c"]]]]
+        ],
+        [
+          "afterWindowCleanup",
+          "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.completedcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+        ],
+        [
+          "back",
+          [
+            "object",
+            [
+              [
+                "calls",
+                [
+                  "array",
+                  [["array", ["a"]], ["array", ["b"]], ["array", ["c"]]]
+                ]
+              ],
+              [
+                "text",
+                "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.completedasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.completedbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.completedcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+              ]
+            ]
+          ]
+        ],
+        [
+          "live",
+          "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.downloadingasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.completedbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.completedcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+        ],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "item-actions"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  ["array", ["array", ["array", ["open", "url", "success"]]]],
+                  ["array", ["array", ["array", ["copy", "url", "success"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["toast", "success", "notifications.urlCopied"]]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["open", "url", "false"]]]],
+                  ["array", ["array", ["array", ["copy", "url", "false"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["toast", "success", "notifications.urlCopied"]]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["open", "url", "error"]]]],
+                  ["array", ["array", ["array", ["copy", "url", "error"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to open subscription item link:",
+                          ["array", ["error", "Error", "open", ["array", []]]]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast",
+                          "error",
+                          "subscriptions.notifications.openLinkError"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to copy subscription item link:",
+                          [
+                            "array",
+                            ["error", "Error", "clipboard", ["array", []]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["toast", "error", "notifications.copyFailed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["toast", "error", "notifications.copyFailed"]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["queue", "sub", "c", "success"]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast",
+                          "success",
+                          "subscriptions.notifications.itemQueued"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["queue", "sub", "c", "false"]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast",
+                          "info",
+                          "subscriptions.notifications.itemAlreadyQueued"
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["queue", "sub", "c", "error"]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to queue subscription item:",
+                          ["array", ["error", "Error", "queue", ["array", []]]]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "toast",
+                          "error",
+                          "subscriptions.notifications.queueError"
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["outcome", "null"],
+        ["first", ["array", [["array", ["a"]], ["array", ["b"]]]]],
+        [
+          "scrolled",
+          ["array", [["array", ["a"]], ["array", ["b"]], ["array", ["c"]]]]
+        ],
+        [
+          "afterWindowCleanup",
+          "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+        ],
+        [
+          "back",
+          [
+            "object",
+            [
+              [
+                "calls",
+                [
+                  "array",
+                  [["array", ["a"]], ["array", ["b"]], ["array", ["c"]]]
+                ]
+              ],
+              [
+                "text",
+                "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+              ]
+            ]
+          ]
+        ],
+        [
+          "live",
+          "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.downloadingasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+        ],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["outcome", "error"],
+        ["first", ["array", [["array", ["a"]], ["array", ["b"]]]]],
+        [
+          "scrolled",
+          ["array", [["array", ["a"]], ["array", ["b"]], ["array", ["c"]]]]
+        ],
+        [
+          "afterWindowCleanup",
+          "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+        ],
+        [
+          "back",
+          [
+            "object",
+            [
+              [
+                "calls",
+                [
+                  "array",
+                  [["array", ["a"]], ["array", ["b"]], ["array", ["c"]]]
+                ]
+              ],
+              [
+                "text",
+                "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+              ]
+            ]
+          ]
+        ],
+        [
+          "live",
+          "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.downloadingasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+        ],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to fetch download history entry:",
+                          [
+                            "array",
+                            ["error", "Error", "history", ["array", []]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to fetch download history entry:",
+                          [
+                            "array",
+                            ["error", "Error", "history", ["array", []]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to fetch download history entry:",
+                          [
+                            "array",
+                            ["error", "Error", "history", ["array", []]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["outcome", "unmount"],
+        ["first", ["array", [["array", ["a"]], ["array", ["b"]]]]],
+        [
+          "scrolled",
+          ["array", [["array", ["a"]], ["array", ["b"]], ["array", ["c"]]]]
+        ],
+        ["afterCleanup", ""],
+        [
+          "remounted",
+          [
+            "array",
+            [
+              ["array", ["a"]],
+              ["array", ["b"]],
+              ["array", ["c"]],
+              ["array", ["a"]],
+              ["array", ["b"]]
+            ]
+          ]
+        ],
+        [
+          "afterRemount",
+          "subscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.completedasubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadStatus:subscriptions.items.status.completedbsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrlsubscriptions.labels.noThumbnailFFixture1970-01-01 00:00subscriptions.items.status.queuedsubscriptions.items.tooltip.downloadPendingcsubscriptions.items.actions.queuesubscriptions.items.actions.opensubscriptions.items.actions.copyUrl"
+        ],
+        ["trace", ["array", ["array", ["array", []]]]]
+      ]
+    ]
+  ]
+]

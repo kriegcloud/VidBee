@@ -1,0 +1,2309 @@
+[
+  [
+    "object",
+    [
+      ["case", "dialogs"],
+      [
+        "errors",
+        [
+          "array",
+          [
+            [
+              "object",
+              [
+                ["class", "[object Error]"],
+                ["constructor", "Error"],
+                ["name", "Error"],
+                ["message", "picker"],
+                [
+                  "chain",
+                  [
+                    "array",
+                    [
+                      [
+                        "object",
+                        [
+                          ["constructor", "Error"],
+                          ["builtin", "Error"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "name",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "message",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "object",
+                        [
+                          ["constructor", "Object"],
+                          ["builtin", "Object"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "hasOwnProperty",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "isPrototypeOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "propertyIsEnumerable",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "valueOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__proto__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["kind", "accessor"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toLocaleString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "own",
+                  [
+                    "array",
+                    [
+                      [
+                        "array",
+                        [
+                          "stack",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["kind", "accessor"]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "array",
+                        [
+                          "message",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["writable", true],
+                              ["kind", "string"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                ["cause", ["array", ["absent"]]],
+                ["sameOriginal", null]
+              ]
+            ],
+            [
+              "object",
+              [
+                ["class", "[object Error]"],
+                ["constructor", "Error"],
+                ["name", "Error"],
+                ["message", "external"],
+                [
+                  "chain",
+                  [
+                    "array",
+                    [
+                      [
+                        "object",
+                        [
+                          ["constructor", "Error"],
+                          ["builtin", "Error"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "name",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "message",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "object",
+                        [
+                          ["constructor", "Object"],
+                          ["builtin", "Object"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "hasOwnProperty",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "isPrototypeOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "propertyIsEnumerable",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "valueOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__proto__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["kind", "accessor"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toLocaleString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "own",
+                  [
+                    "array",
+                    [
+                      [
+                        "array",
+                        [
+                          "stack",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["kind", "accessor"]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "array",
+                        [
+                          "message",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["writable", true],
+                              ["kind", "string"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                ["cause", ["array", ["absent"]]],
+                ["sameOriginal", null]
+              ]
+            ],
+            [
+              "object",
+              [
+                ["class", "[object Error]"],
+                ["constructor", "Error"],
+                ["name", "Error"],
+                ["message", "picker"],
+                [
+                  "chain",
+                  [
+                    "array",
+                    [
+                      [
+                        "object",
+                        [
+                          ["constructor", "Error"],
+                          ["builtin", "Error"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "name",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "message",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "object",
+                        [
+                          ["constructor", "Object"],
+                          ["builtin", "Object"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "hasOwnProperty",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "isPrototypeOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "propertyIsEnumerable",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "valueOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__proto__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["kind", "accessor"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toLocaleString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "own",
+                  [
+                    "array",
+                    [
+                      [
+                        "array",
+                        [
+                          "stack",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["kind", "accessor"]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "array",
+                        [
+                          "message",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["writable", true],
+                              ["kind", "string"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                ["cause", ["array", ["absent"]]],
+                ["sameOriginal", null]
+              ]
+            ],
+            [
+              "object",
+              [
+                ["class", "[object Error]"],
+                ["constructor", "Error"],
+                ["name", "Error"],
+                ["message", "external"],
+                [
+                  "chain",
+                  [
+                    "array",
+                    [
+                      [
+                        "object",
+                        [
+                          ["constructor", "Error"],
+                          ["builtin", "Error"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "name",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "message",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "object",
+                        [
+                          ["constructor", "Object"],
+                          ["builtin", "Object"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "hasOwnProperty",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "isPrototypeOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "propertyIsEnumerable",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "valueOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__proto__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["kind", "accessor"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toLocaleString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "own",
+                  [
+                    "array",
+                    [
+                      [
+                        "array",
+                        [
+                          "stack",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["kind", "accessor"]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "array",
+                        [
+                          "message",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["writable", true],
+                              ["kind", "string"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                ["cause", ["array", ["absent"]]],
+                ["sameOriginal", null]
+              ]
+            ],
+            [
+              "object",
+              [
+                ["class", "[object Error]"],
+                ["constructor", "Error"],
+                ["name", "Error"],
+                ["message", "picker"],
+                [
+                  "chain",
+                  [
+                    "array",
+                    [
+                      [
+                        "object",
+                        [
+                          ["constructor", "Error"],
+                          ["builtin", "Error"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "name",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "message",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "object",
+                        [
+                          ["constructor", "Object"],
+                          ["builtin", "Object"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "hasOwnProperty",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "isPrototypeOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "propertyIsEnumerable",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "valueOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__proto__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["kind", "accessor"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toLocaleString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "own",
+                  [
+                    "array",
+                    [
+                      [
+                        "array",
+                        [
+                          "stack",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["kind", "accessor"]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "array",
+                        [
+                          "message",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["writable", true],
+                              ["kind", "string"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                ["cause", ["array", ["absent"]]],
+                ["sameOriginal", null]
+              ]
+            ],
+            [
+              "object",
+              [
+                ["class", "[object Error]"],
+                ["constructor", "Error"],
+                ["name", "Error"],
+                ["message", "external"],
+                [
+                  "chain",
+                  [
+                    "array",
+                    [
+                      [
+                        "object",
+                        [
+                          ["constructor", "Error"],
+                          ["builtin", "Error"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "name",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "message",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "object",
+                        [
+                          ["constructor", "Object"],
+                          ["builtin", "Object"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "hasOwnProperty",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "isPrototypeOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "propertyIsEnumerable",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "valueOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__proto__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["kind", "accessor"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toLocaleString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "own",
+                  [
+                    "array",
+                    [
+                      [
+                        "array",
+                        [
+                          "stack",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["kind", "accessor"]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "array",
+                        [
+                          "message",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["writable", true],
+                              ["kind", "string"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                ["cause", ["array", ["absent"]]],
+                ["sameOriginal", null]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  [
+    "object",
+    [
+      ["case", "surface"],
+      [
+        "errors",
+        [
+          "array",
+          [
+            [
+              "object",
+              [
+                ["class", "[object Error]"],
+                ["constructor", "Error"],
+                ["name", "Error"],
+                ["message", "delegated"],
+                [
+                  "chain",
+                  [
+                    "array",
+                    [
+                      [
+                        "object",
+                        [
+                          ["constructor", "Error"],
+                          ["builtin", "Error"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "name",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "message",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "string"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "object",
+                        [
+                          ["constructor", "Object"],
+                          ["builtin", "Object"],
+                          [
+                            "keys",
+                            [
+                              "array",
+                              [
+                                [
+                                  "array",
+                                  [
+                                    "constructor",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__defineSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "hasOwnProperty",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupGetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__lookupSetter__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "isPrototypeOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "propertyIsEnumerable",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "valueOf",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "__proto__",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["kind", "accessor"]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "toLocaleString",
+                                    [
+                                      "object",
+                                      [
+                                        ["enumerable", false],
+                                        ["configurable", true],
+                                        ["writable", true],
+                                        ["kind", "function"]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                [
+                  "own",
+                  [
+                    "array",
+                    [
+                      [
+                        "array",
+                        [
+                          "stack",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["kind", "accessor"]
+                            ]
+                          ]
+                        ]
+                      ],
+                      [
+                        "array",
+                        [
+                          "message",
+                          [
+                            "object",
+                            [
+                              ["enumerable", false],
+                              ["configurable", true],
+                              ["writable", true],
+                              ["kind", "string"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ],
+                ["cause", ["array", ["absent"]]],
+                ["sameOriginal", null]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  ["object", [["case", "profile"], ["errors", ["array", []]]]],
+  ["object", [["case", "task-input"], ["errors", ["array", []]]]],
+  ["object", [["case", "drizzle"], ["errors", ["array", []]]]],
+  ["object", [["case", "legacy-persistence"], ["errors", ["array", []]]]]
+]

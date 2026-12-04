@@ -24,6 +24,7 @@ import {
   runGalleryJson,
 } from "./InstagramScan.service.js";
 import { INSTAGRAM_PROFILE_CATEGORIES, normalizeInstagramProfileUrl } from "./instagram-url.js";
+import { InstagramProfileCategory as Category } from "./Profile.model.js";
 import { InstagramInventory } from "./ProfilePersistence.model.js";
 import type { InstagramInspectionKeys } from "./DownloadLiterals.model.js";
 import type { GalleryDlProfileMapRuntime } from "./gallery-dl-json-run.js";
@@ -74,12 +75,12 @@ export class InstagramProfileInspector extends Context.Service<
     readonly inspect: (
       url: string,
       settings?: DownloadRuntimeSettings,
-      categories?: readonly InstagramProfileCategory[]
+      categories?: readonly string[]
     ) => Effect.Effect<InstagramProfileInspection, InspectionError>;
     readonly request: (
       url: string,
       settings?: DownloadRuntimeSettings,
-      categories?: readonly InstagramProfileCategory[]
+      categories?: readonly string[]
     ) => Effect.Effect<InspectionRequest, InspectionError>;
     readonly cancel: (url: string) => Effect.Effect<boolean, InvalidDownload>;
     readonly stop: Effect.Effect<void>;
@@ -276,7 +277,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
       const scan = Effect.fn("InstagramInspector.scan")(function* (
         url: string,
         settings?: DownloadRuntimeSettings,
-        requestedCategories?: readonly InstagramProfileCategory[],
+        requestedCategories?: readonly string[],
         signal?: AbortSignal,
         mapping?: NonNullable<InstagramProfileInspection["mapping"]>
       ) {
@@ -308,7 +309,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
           (yield* buildGalleryDlRuntimeArgs(settings).pipe(Effect.provide(dependencies)));
         for (const category of selected) {
           if (signal?.aborted ?? false) break;
-          if (!A.contains(INSTAGRAM_PROFILE_CATEGORIES, category))
+          if (!S.is(Category)(category))
             return yield* InvalidDownload.make({
               operation: "instagram.scan",
               legacyMessage: "Unsupported Instagram category.",
@@ -480,7 +481,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
       const request = Effect.fn("InstagramInspector.request")(function* (
         url: string,
         settings?: DownloadRuntimeSettings,
-        categories?: readonly InstagramProfileCategory[]
+        categories?: readonly string[]
       ) {
         const normalized = yield* normalize(url);
         if (categories?.length === 0) {
@@ -499,8 +500,9 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         const existing = HashMap.get(pending, key);
         if (Option.isSome(existing)) return { key, result: Deferred.await(existing.value), snapshot: withMapping };
         const controller = host.makeAbortController();
+        const firstCategory = categories?.[0];
         const mapping: NonNullable<InstagramProfileInspection["mapping"]> = {
-          category: categories?.[0] ?? "posts",
+          category: S.is(Category)(firstCategory) ? firstCategory : "posts",
           state: "queued",
         };
         controllers.push({ controller, url: normalized.profileUrl, mapping });
@@ -545,7 +547,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
       const inspect = Effect.fn("InstagramInspector.inspect")(function* (
         url: string,
         settings?: DownloadRuntimeSettings,
-        categories?: readonly InstagramProfileCategory[]
+        categories?: readonly string[]
       ) {
         const scheduled = yield* request(url, settings, categories);
         const inspection = yield* scheduled.result;

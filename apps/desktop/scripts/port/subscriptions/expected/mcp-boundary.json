@@ -1,0 +1,1943 @@
+[
+  "object",
+  [
+    [
+      "rows",
+      [
+        "array",
+        [
+          [
+            "object",
+            [
+              ["name", "list_subscriptions"],
+              ["value", ["array", ["undefined"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscriptions"],
+              ["value", null],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscriptions"],
+              ["value", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":false}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", false]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscriptions"],
+              ["value", ["array", ["number", "0"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":0}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      ["object", [["result", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscriptions"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    "object",
+                    [
+                      "array",
+                      [
+                        ["array", ["queued", true]],
+                        ["array", ["taskId", "task"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "{\"result\":{\"queued\":true,\"taskId\":\"task\"}}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      [
+                        "object",
+                        [
+                          [
+                            "result",
+                            ["object", [["queued", true], ["taskId", "task"]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "get_subscription"],
+              ["value", ["array", ["undefined"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "get_subscription"],
+              ["value", null],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "get_subscription"],
+              ["value", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":false}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", false]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "get_subscription"],
+              ["value", ["array", ["number", "0"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":0}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      ["object", [["result", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "get_subscription"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    "object",
+                    [
+                      "array",
+                      [
+                        ["array", ["queued", true]],
+                        ["array", ["taskId", "task"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "{\"result\":{\"queued\":true,\"taskId\":\"task\"}}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      [
+                        "object",
+                        [
+                          [
+                            "result",
+                            ["object", [["queued", true], ["taskId", "task"]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "test_subscription"],
+              ["value", ["array", ["undefined"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "test_subscription"],
+              ["value", null],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "test_subscription"],
+              ["value", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":false}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", false]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "test_subscription"],
+              ["value", ["array", ["number", "0"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":0}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      ["object", [["result", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "test_subscription"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    "object",
+                    [
+                      "array",
+                      [
+                        ["array", ["queued", true]],
+                        ["array", ["taskId", "task"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "{\"result\":{\"queued\":true,\"taskId\":\"task\"}}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      [
+                        "object",
+                        [
+                          [
+                            "result",
+                            ["object", [["queued", true], ["taskId", "task"]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "create_subscription"],
+              ["value", ["array", ["undefined"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "create_subscription"],
+              ["value", null],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "create_subscription"],
+              ["value", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":false}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", false]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "create_subscription"],
+              ["value", ["array", ["number", "0"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":0}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      ["object", [["result", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "create_subscription"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    "object",
+                    [
+                      "array",
+                      [
+                        ["array", ["queued", true]],
+                        ["array", ["taskId", "task"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "{\"result\":{\"queued\":true,\"taskId\":\"task\"}}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      [
+                        "object",
+                        [
+                          [
+                            "result",
+                            ["object", [["queued", true], ["taskId", "task"]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "update_subscription"],
+              ["value", ["array", ["undefined"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "update_subscription"],
+              ["value", null],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "update_subscription"],
+              ["value", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":false}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", false]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "update_subscription"],
+              ["value", ["array", ["number", "0"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":0}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      ["object", [["result", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "update_subscription"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    "object",
+                    [
+                      "array",
+                      [
+                        ["array", ["queued", true]],
+                        ["array", ["taskId", "task"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "{\"result\":{\"queued\":true,\"taskId\":\"task\"}}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      [
+                        "object",
+                        [
+                          [
+                            "result",
+                            ["object", [["queued", true], ["taskId", "task"]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "remove_subscription"],
+              ["value", ["array", ["undefined"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "remove_subscription"],
+              ["value", null],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "remove_subscription"],
+              ["value", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":false}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", false]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "remove_subscription"],
+              ["value", ["array", ["number", "0"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":0}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      ["object", [["result", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "remove_subscription"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    "object",
+                    [
+                      "array",
+                      [
+                        ["array", ["queued", true]],
+                        ["array", ["taskId", "task"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "{\"result\":{\"queued\":true,\"taskId\":\"task\"}}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      [
+                        "object",
+                        [
+                          [
+                            "result",
+                            ["object", [["queued", true], ["taskId", "task"]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "refresh_subscription"],
+              ["value", ["array", ["undefined"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "refresh_subscription"],
+              ["value", null],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "refresh_subscription"],
+              ["value", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":false}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", false]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "refresh_subscription"],
+              ["value", ["array", ["number", "0"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":0}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      ["object", [["result", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "refresh_subscription"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    "object",
+                    [
+                      "array",
+                      [
+                        ["array", ["queued", true]],
+                        ["array", ["taskId", "task"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "{\"result\":{\"queued\":true,\"taskId\":\"task\"}}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      [
+                        "object",
+                        [
+                          [
+                            "result",
+                            ["object", [["queued", true], ["taskId", "task"]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscription_items"],
+              ["value", ["array", ["undefined"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscription_items"],
+              ["value", null],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscription_items"],
+              ["value", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":false}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", false]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscription_items"],
+              ["value", ["array", ["number", "0"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":0}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      ["object", [["result", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscription_items"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    "object",
+                    [
+                      "array",
+                      [
+                        ["array", ["queued", true]],
+                        ["array", ["taskId", "task"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "{\"result\":{\"queued\":true,\"taskId\":\"task\"}}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      [
+                        "object",
+                        [
+                          [
+                            "result",
+                            ["object", [["queued", true], ["taskId", "task"]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "queue_subscription_item"],
+              ["value", ["array", ["undefined"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "queue_subscription_item"],
+              ["value", null],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":null}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", null]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "queue_subscription_item"],
+              ["value", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":false}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["structuredContent", ["object", [["result", false]]]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "queue_subscription_item"],
+              ["value", ["array", ["number", "0"]]],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "{\"result\":0}"]]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      ["object", [["result", ["number", "0"]]]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "queue_subscription_item"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    "object",
+                    [
+                      "array",
+                      [
+                        ["array", ["queued", true]],
+                        ["array", ["taskId", "task"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "{\"result\":{\"queued\":true,\"taskId\":\"task\"}}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "structuredContent",
+                      [
+                        "object",
+                        [
+                          [
+                            "result",
+                            ["object", [["queued", true], ["taskId", "task"]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "Error",
+                    "prefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                    ["array", []]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["isError", true],
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              [
+                                "text",
+                                "prefix xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "Error",
+                    "Authorization: Bearer abcdefghijklmnopqrstuvwxyz token=super-secret-value",
+                    ["array", []]
+                  ]
+                ]
+              ],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["isError", true],
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["type", "text"],
+                              ["text", "Authorization: <redacted>"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["error", false],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["isError", true],
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "Desktop tool failed"]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["error", "raw rejection"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["isError", true],
+                    [
+                      "content",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [["type", "text"], ["text", "Desktop tool failed"]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "resource",
+                [
+                  "object",
+                  [
+                    [
+                      "contents",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["uri", "vidbee://subscriptions"],
+                              ["mimeType", "application/json"],
+                              [
+                                "text",
+                                "{\"subscriptions\":[],\"total\":0,\"nextOffset\":null}"
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "unknown",
+                [
+                  "array",
+                  [
+                    "error",
+                    "McpError",
+                    "MCP error -32602: Unknown tool: unknown",
+                    [
+                      "array",
+                      [
+                        ["array", ["code", ["array", ["number", "-32602"]]]],
+                        ["array", ["data", ["array", ["undefined"]]]],
+                        ["array", ["name", "McpError"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "trace",
+      [
+        "array",
+        [
+          ["array", ["list_subscriptions", ["object", [["id", "sub"]]], false]],
+          ["array", ["list_subscriptions", ["object", [["id", "sub"]]], false]],
+          ["array", ["list_subscriptions", ["object", [["id", "sub"]]], false]],
+          ["array", ["list_subscriptions", ["object", [["id", "sub"]]], false]],
+          ["array", ["list_subscriptions", ["object", [["id", "sub"]]], false]],
+          ["array", ["get_subscription", ["object", [["id", "sub"]]], false]],
+          ["array", ["get_subscription", ["object", [["id", "sub"]]], false]],
+          ["array", ["get_subscription", ["object", [["id", "sub"]]], false]],
+          ["array", ["get_subscription", ["object", [["id", "sub"]]], false]],
+          ["array", ["get_subscription", ["object", [["id", "sub"]]], false]],
+          ["array", ["test_subscription", ["object", [["id", "sub"]]], false]],
+          ["array", ["test_subscription", ["object", [["id", "sub"]]], false]],
+          ["array", ["test_subscription", ["object", [["id", "sub"]]], false]],
+          ["array", ["test_subscription", ["object", [["id", "sub"]]], false]],
+          ["array", ["test_subscription", ["object", [["id", "sub"]]], false]],
+          [
+            "array",
+            ["create_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["create_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["create_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["create_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["create_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["update_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["update_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["update_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["update_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["update_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["remove_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["remove_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["remove_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["remove_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["remove_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["refresh_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["refresh_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["refresh_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["refresh_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["refresh_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["list_subscription_items", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["list_subscription_items", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["list_subscription_items", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["list_subscription_items", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["list_subscription_items", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["queue_subscription_item", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["queue_subscription_item", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["queue_subscription_item", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["queue_subscription_item", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["queue_subscription_item", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["refresh_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["refresh_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["refresh_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          [
+            "array",
+            ["refresh_subscription", ["object", [["id", "sub"]]], false]
+          ],
+          ["array", ["list_subscriptions", ["object", []], false]]
+        ]
+      ]
+    ]
+  ]
+]

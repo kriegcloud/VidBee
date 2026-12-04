@@ -25,7 +25,7 @@
   },
   "scripts": {
     "check": "tsrs -p tsconfig.json --emitDeclarationOnly && tsrs -p tsconfig.test.json && biome check .",
-    "test": "bunx --bun vitest run",
+    "test": "bunx --bun vitest run --no-file-parallelism",
     "build": "tsrs -p tsconfig.json"
   }
 }

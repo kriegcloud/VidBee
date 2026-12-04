@@ -1,0 +1,162 @@
+[
+  {
+    "missing": false,
+    "before": {
+      "settled": false,
+      "trace": [
+        "array",
+        [
+          ["array", ["migrate"]],
+          ["array", ["core-remove"]],
+          ["array", ["cancel", "linked"]]
+        ]
+      ]
+    },
+    "after": [
+      "array",
+      [
+        ["array", ["migrate"]],
+        ["array", ["core-remove"]],
+        ["array", ["cancel", "linked"]],
+        ["array", ["cancel", "linked"]],
+        [
+          "array",
+          [
+            "page",
+            [
+              "object",
+              [
+                ["groupKey", "sub"],
+                ["limit", ["number", "200"]],
+                ["cursor", null]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["cancel", "queued"]],
+        ["array", ["cancel", "running"]],
+        ["array", ["cancel", "processing"]],
+        ["array", ["cancel", "paused"]],
+        ["array", ["cancel", "retry-scheduled"]],
+        [
+          "array",
+          [
+            "page",
+            [
+              "object",
+              [
+                ["groupKey", "sub"],
+                ["limit", ["number", "200"]],
+                ["cursor", "next"]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "missing": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [
+          ["array", ["migrate"]],
+          ["array", ["core-remove"]],
+          [
+            "array",
+            [
+              "page",
+              [
+                "object",
+                [
+                  ["groupKey", "sub"],
+                  ["limit", ["number", "200"]],
+                  ["cursor", null]
+                ]
+              ]
+            ]
+          ],
+          ["array", ["cancel", "queued"]],
+          ["array", ["cancel", "running"]],
+          ["array", ["cancel", "processing"]],
+          ["array", ["cancel", "paused"]],
+          ["array", ["cancel", "retry-scheduled"]],
+          [
+            "array",
+            [
+              "page",
+              [
+                "object",
+                [
+                  ["groupKey", "sub"],
+                  ["limit", ["number", "200"]],
+                  ["cursor", "next"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    },
+    "after": [
+      "array",
+      [
+        ["array", ["migrate"]],
+        ["array", ["core-remove"]],
+        [
+          "array",
+          [
+            "page",
+            [
+              "object",
+              [
+                ["groupKey", "sub"],
+                ["limit", ["number", "200"]],
+                ["cursor", null]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["cancel", "queued"]],
+        ["array", ["cancel", "running"]],
+        ["array", ["cancel", "processing"]],
+        ["array", ["cancel", "paused"]],
+        ["array", ["cancel", "retry-scheduled"]],
+        [
+          "array",
+          [
+            "page",
+            [
+              "object",
+              [
+                ["groupKey", "sub"],
+                ["limit", ["number", "200"]],
+                ["cursor", "next"]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "concurrent-start-stop",
+    "held": ["array", [["array", ["migrate"]]]],
+    "after": [
+      "array",
+      [
+        ["array", ["migrate"]],
+        ["array", ["on", "task-removed"]],
+        ["array", ["on", "task-removed"]],
+        ["array", ["note", "removed"]],
+        ["array", ["note", "removed"]],
+        ["array", ["off", ["number", "1"]]],
+        ["array", ["stop"]]
+      ]
+    ],
+    "listenerCount": 2,
+    "sameOwner": true
+  }
+]

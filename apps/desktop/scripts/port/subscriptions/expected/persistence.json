@@ -1,0 +1,10 @@
+{
+  "$documents": [
+    "persistence/scenario.json",
+    "persistence/failureScenario.json",
+    "persistence/limitScenario.json",
+    "persistence/timingScenario.json",
+    "persistence/transactionFailureScenario.json",
+    "persistence/apiSqlFailureScenario.json"
+  ]
+}

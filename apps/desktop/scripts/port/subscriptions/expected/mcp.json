@@ -1,0 +1,3260 @@
+[
+  "object",
+  [
+    [
+      "rows",
+      [
+        "array",
+        [
+          [
+            "object",
+            [
+              ["input", ["object", [["action", "add"]]]],
+              [
+                "error",
+                ["array", ["error", "Error", "url is required", ["array", []]]]
+              ],
+              ["trace", ["array", ["array", ["array", []]]]]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["input", ["object", [["action", "unknown"], ["id", "sub"]]]],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "Error",
+                    "Unsupported subscription action",
+                    ["array", []]
+                  ]
+                ]
+              ],
+              ["trace", ["array", ["array", ["array", []]]]]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["input", ["object", [["action", "queue_item"], ["id", "sub"]]]],
+              [
+                "error",
+                [
+                  "array",
+                  ["error", "Error", "itemId is required", ["array", []]]
+                ]
+              ],
+              ["trace", ["array", ["array", ["array", []]]]]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["action", "update"],
+                    ["id", "sub"],
+                    ["downloadDirectory", "relative"]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "Error",
+                    "downloadDirectory must be an absolute path",
+                    ["array", []]
+                  ]
+                ]
+              ],
+              ["trace", ["array", ["array", ["array", []]]]]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["action", "update"],
+                    ["id", "sub"],
+                    ["downloadDirectory", "/outside"]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "Error",
+                    "downloadDirectory must stay inside the library folder unless the user approved this path.",
+                    ["array", []]
+                  ]
+                ]
+              ],
+              ["trace", ["array", ["array", ["array", []]]]]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["action", "update"],
+                    ["id", "sub"],
+                    ["downloadDirectory", "/outside"],
+                    ["approvedPath", true]
+                  ]
+                ]
+              ],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    [
+                      "subscription",
+                      [
+                        "object",
+                        [
+                          ["id", "sub"],
+                          ["title", "Fixture"],
+                          ["sourceUrl", "https://fixture.invalid/page"],
+                          ["feedUrl", "https://fixture.invalid/feed"],
+                          ["platform", "custom"],
+                          ["keywords", ["array", []]],
+                          ["tags", ["array", []]],
+                          ["onlyDownloadLatest", false],
+                          ["autoDownload", true],
+                          ["enabled", true],
+                          ["status", "idle"],
+                          ["createdAt", ["number", "10"]],
+                          ["updatedAt", ["number", "11"]],
+                          ["sourceKind", "feed"],
+                          ["categories", ["array", []]],
+                          [
+                            "items",
+                            [
+                              "array",
+                              [
+                                [
+                                  "object",
+                                  [
+                                    ["id", "item"],
+                                    ["url", "https://fixture.invalid/item"],
+                                    ["title", "Item"],
+                                    ["publishedAt", ["number", "-0"]],
+                                    ["addedToQueue", true],
+                                    ["thumbnail", ""],
+                                    ["taskId", "task"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          ["downloadDirectory", "/outside"]
+                        ]
+                      ]
+                    ],
+                    ["tested", false]
+                  ]
+                ]
+              ],
+              [
+                "trace",
+                [
+                  "array",
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "update",
+                                [
+                                  "array",
+                                  [
+                                    "object",
+                                    [
+                                      "array",
+                                      [
+                                        ["array", ["id", "sub"]],
+                                        [
+                                          "array",
+                                          ["downloadDirectory", "/outside"]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["action", "add"],
+                    ["url", "https://fixture.invalid"],
+                    ["enabled", false]
+                  ]
+                ]
+              ],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    [
+                      "subscription",
+                      [
+                        "object",
+                        [
+                          ["id", "sub"],
+                          ["title", "Feed"],
+                          ["sourceUrl", "https://fixture.invalid/"],
+                          ["feedUrl", "https://fixture.invalid//feed"],
+                          ["platform", "custom"],
+                          ["keywords", ["array", []]],
+                          ["tags", ["array", []]],
+                          ["onlyDownloadLatest", false],
+                          ["autoDownload", false],
+                          ["enabled", false],
+                          ["status", "idle"],
+                          ["createdAt", ["number", "10"]],
+                          ["updatedAt", ["number", "11"]],
+                          ["sourceKind", "feed"],
+                          ["categories", ["array", []]],
+                          [
+                            "items",
+                            [
+                              "array",
+                              [
+                                [
+                                  "object",
+                                  [
+                                    ["id", "item"],
+                                    ["url", "https://fixture.invalid/item"],
+                                    ["title", "Item"],
+                                    ["publishedAt", ["number", "-0"]],
+                                    ["addedToQueue", true],
+                                    ["thumbnail", ""],
+                                    ["taskId", "task"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          ["checkIntervalMs", ["undefined"]],
+                          ["downloadDirectory", "/library/Subscriptions"]
+                        ]
+                      ]
+                    ],
+                    ["tested", true],
+                    ["usableItems", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "trace",
+                [
+                  "array",
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              ["probe", "https://fixture.invalid//feed"]
+                            ]
+                          ]
+                        ],
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "add",
+                                [
+                                  "array",
+                                  [
+                                    "object",
+                                    [
+                                      "array",
+                                      [
+                                        ["array", ["enabled", false]],
+                                        [
+                                          "array",
+                                          [
+                                            "sourceUrl",
+                                            "https://fixture.invalid/"
+                                          ]
+                                        ],
+                                        [
+                                          "array",
+                                          [
+                                            "feedUrl",
+                                            "https://fixture.invalid//feed"
+                                          ]
+                                        ],
+                                        ["array", ["platform", "custom"]],
+                                        ["array", ["sourceKind", "feed"]],
+                                        [
+                                          "array",
+                                          [
+                                            "checkIntervalMs",
+                                            ["array", ["undefined"]]
+                                          ]
+                                        ],
+                                        ["array", ["title", "Feed"]],
+                                        ["array", ["autoDownload", false]],
+                                        [
+                                          "array",
+                                          [
+                                            "downloadDirectory",
+                                            "/library/Subscriptions"
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["action", "add"],
+                    ["url", "https://fixture.invalid"],
+                    ["enabled", true]
+                  ]
+                ]
+              ],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    [
+                      "subscription",
+                      [
+                        "object",
+                        [
+                          ["id", "sub"],
+                          ["title", "Fixture"],
+                          ["sourceUrl", "https://fixture.invalid/page"],
+                          ["feedUrl", "https://fixture.invalid/feed"],
+                          ["platform", "custom"],
+                          ["keywords", ["array", []]],
+                          ["tags", ["array", []]],
+                          ["onlyDownloadLatest", false],
+                          ["autoDownload", true],
+                          ["enabled", true],
+                          ["status", "idle"],
+                          ["createdAt", ["number", "10"]],
+                          ["updatedAt", ["number", "11"]],
+                          ["sourceKind", "feed"],
+                          ["categories", ["array", []]],
+                          [
+                            "items",
+                            [
+                              "array",
+                              [
+                                [
+                                  "object",
+                                  [
+                                    ["id", "item"],
+                                    ["url", "https://fixture.invalid/item"],
+                                    ["title", "Item"],
+                                    ["publishedAt", ["number", "-0"]],
+                                    ["addedToQueue", true],
+                                    ["thumbnail", ""],
+                                    ["taskId", "task"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["tested", true],
+                    ["usableItems", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "trace",
+                [
+                  "array",
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              ["probe", "https://fixture.invalid//feed"]
+                            ]
+                          ]
+                        ],
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "add",
+                                [
+                                  "array",
+                                  [
+                                    "object",
+                                    [
+                                      "array",
+                                      [
+                                        ["array", ["enabled", true]],
+                                        [
+                                          "array",
+                                          [
+                                            "sourceUrl",
+                                            "https://fixture.invalid/"
+                                          ]
+                                        ],
+                                        [
+                                          "array",
+                                          [
+                                            "feedUrl",
+                                            "https://fixture.invalid//feed"
+                                          ]
+                                        ],
+                                        ["array", ["platform", "custom"]],
+                                        ["array", ["sourceKind", "feed"]],
+                                        [
+                                          "array",
+                                          [
+                                            "checkIntervalMs",
+                                            ["array", ["undefined"]]
+                                          ]
+                                        ],
+                                        ["array", ["title", "Feed"]],
+                                        ["array", ["autoDownload", false]],
+                                        [
+                                          "array",
+                                          [
+                                            "downloadDirectory",
+                                            "/library/Subscriptions"
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ],
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "refresh",
+                                [
+                                  "array",
+                                  [
+                                    "object",
+                                    ["array", [["array", ["id", "sub"]]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "input",
+                [
+                  "object",
+                  [["action", "update"], ["id", "sub"], ["title", "edited"]]
+                ]
+              ],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    [
+                      "subscription",
+                      [
+                        "object",
+                        [
+                          ["id", "sub"],
+                          ["title", "edited"],
+                          ["sourceUrl", "https://fixture.invalid/page"],
+                          ["feedUrl", "https://fixture.invalid/feed"],
+                          ["platform", "custom"],
+                          ["keywords", ["array", []]],
+                          ["tags", ["array", []]],
+                          ["onlyDownloadLatest", false],
+                          ["autoDownload", true],
+                          ["enabled", true],
+                          ["status", "idle"],
+                          ["createdAt", ["number", "10"]],
+                          ["updatedAt", ["number", "11"]],
+                          ["sourceKind", "feed"],
+                          ["categories", ["array", []]],
+                          [
+                            "items",
+                            [
+                              "array",
+                              [
+                                [
+                                  "object",
+                                  [
+                                    ["id", "item"],
+                                    ["url", "https://fixture.invalid/item"],
+                                    ["title", "Item"],
+                                    ["publishedAt", ["number", "-0"]],
+                                    ["addedToQueue", true],
+                                    ["thumbnail", ""],
+                                    ["taskId", "task"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["tested", false]
+                  ]
+                ]
+              ],
+              [
+                "trace",
+                [
+                  "array",
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "update",
+                                [
+                                  "array",
+                                  [
+                                    "object",
+                                    [
+                                      "array",
+                                      [
+                                        ["array", ["id", "sub"]],
+                                        ["array", ["title", "edited"]]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["input", ["object", [["action", "remove"], ["id", "sub"]]]],
+              ["value", ["object", [["removed", true]]]],
+              [
+                "trace",
+                [
+                  "array",
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "get",
+                                [
+                                  "array",
+                                  [
+                                    "object",
+                                    ["array", [["array", ["id", "sub"]]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ],
+                        ["array", ["array", ["array", ["remove", "sub"]]]]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["input", ["object", [["action", "items"], ["id", "sub"]]]],
+              ["value", ["object", [["items", ["array", []]]]]],
+              [
+                "trace",
+                [
+                  "array",
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "itemsList",
+                                [
+                                  "array",
+                                  [
+                                    "object",
+                                    [
+                                      "array",
+                                      [
+                                        ["array", ["subscriptionId", "sub"]],
+                                        [
+                                          "array",
+                                          ["offset", ["array", ["undefined"]]]
+                                        ],
+                                        [
+                                          "array",
+                                          ["limit", ["array", ["number", "50"]]]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "input",
+                [
+                  "object",
+                  [["action", "queue_item"], ["id", "sub"], ["itemId", "item"]]
+                ]
+              ],
+              ["value", ["object", [["queued", true], ["taskId", "task"]]]],
+              [
+                "trace",
+                [
+                  "array",
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "itemsQueue",
+                                [
+                                  "array",
+                                  [
+                                    "object",
+                                    [
+                                      "array",
+                                      [
+                                        ["array", ["subscriptionId", "sub"]],
+                                        ["array", ["itemId", "item"]]
+                                      ]
+                                    ]
+                                  ]
+                                ],
+                                [
+                                  "array",
+                                  [
+                                    "object",
+                                    ["array", [["array", ["origin", "agent"]]]]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "list",
+                [
+                  "object",
+                  [
+                    [
+                      "subscriptions",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "sub-0"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-1"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-2"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-3"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-4"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-5"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-6"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-7"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-8"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-9"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-10"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-11"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-12"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-13"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-14"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-15"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-16"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-17"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-18"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-19"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["total", ["number", "23"]],
+                    ["nextOffset", ["number", "20"]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              [
+                "invalidProbe",
+                [
+                  "object",
+                  [
+                    ["valid", false],
+                    ["error", "probe failed"],
+                    ["downloadsTested", false]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "list_subscriptions"],
+              ["input", ["object", []]],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    [
+                      "subscriptions",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "sub-0"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-1"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-2"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-3"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-4"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-5"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-6"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-7"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-8"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-9"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-10"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-11"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-12"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-13"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-14"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-15"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-16"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-17"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-18"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "sub-19"],
+                              ["title", "Fixture"],
+                              ["sourceUrl", "https://fixture.invalid/page"],
+                              ["feedUrl", "https://fixture.invalid/feed"],
+                              ["platform", "custom"],
+                              ["keywords", ["array", []]],
+                              ["tags", ["array", []]],
+                              ["onlyDownloadLatest", false],
+                              ["autoDownload", true],
+                              ["enabled", true],
+                              ["status", "idle"],
+                              ["createdAt", ["number", "10"]],
+                              ["updatedAt", ["number", "11"]],
+                              ["sourceKind", "feed"],
+                              ["categories", ["array", []]],
+                              ["itemCount", ["number", "1"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["total", ["number", "23"]],
+                    ["nextOffset", ["number", "20"]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "list_subscriptions"],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["itemId", "item"],
+                    ["subscriptionId", "sub"],
+                    ["unexpected", true]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "get_subscription"],
+              ["input", ["object", []]],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "get_subscription"],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["itemId", "item"],
+                    ["subscriptionId", "sub"],
+                    ["unexpected", true]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "test_subscription"],
+              ["input", ["object", []]],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "test_subscription"],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["itemId", "item"],
+                    ["subscriptionId", "sub"],
+                    ["unexpected", true]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "create_subscription"],
+              ["input", ["object", []]],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "create_subscription"],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["itemId", "item"],
+                    ["subscriptionId", "sub"],
+                    ["unexpected", true]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"url\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "update_subscription"],
+              ["input", ["object", []]],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "update_subscription"],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["itemId", "item"],
+                    ["subscriptionId", "sub"],
+                    ["unexpected", true]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "remove_subscription"],
+              ["input", ["object", []]],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "remove_subscription"],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["itemId", "item"],
+                    ["subscriptionId", "sub"],
+                    ["unexpected", true]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "refresh_subscription"],
+              ["input", ["object", []]],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"id\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "refresh_subscription"],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["itemId", "item"],
+                    ["subscriptionId", "sub"],
+                    ["unexpected", true]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"itemId\",\n      \"subscriptionId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"itemId\\\", \\\"subscriptionId\\\", \\\"unexpected\\\"\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "list_subscription_items"],
+              ["input", ["object", []]],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"subscriptionId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"subscriptionId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "list_subscription_items"],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["itemId", "item"],
+                    ["subscriptionId", "sub"],
+                    ["unexpected", true]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"itemId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"itemId\\\", \\\"unexpected\\\"\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"itemId\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"itemId\\\", \\\"unexpected\\\"\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "queue_subscription_item"],
+              ["input", ["object", []]],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"subscriptionId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"itemId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"subscriptionId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  },\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"itemId\"\n    ],\n    \"message\": \"Invalid input: expected string, received undefined\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["tool", "queue_subscription_item"],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["itemId", "item"],
+                    ["subscriptionId", "sub"],
+                    ["unexpected", true]
+                  ]
+                ]
+              ],
+              [
+                "error",
+                [
+                  "array",
+                  [
+                    "error",
+                    "ZodError",
+                    "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"unexpected\\\"\"\n  }\n]",
+                    [
+                      "array",
+                      [
+                        ["array", ["name", "ZodError"]],
+                        [
+                          "array",
+                          [
+                            "message",
+                            "[\n  {\n    \"code\": \"unrecognized_keys\",\n    \"keys\": [\n      \"id\",\n      \"unexpected\"\n    ],\n    \"path\": [],\n    \"message\": \"Unrecognized keys: \\\"id\\\", \\\"unexpected\\\"\"\n  }\n]"
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "definitions",
+      [
+        "array",
+        [
+          [
+            "object",
+            [
+              ["name", "list_subscriptions"],
+              [
+                "description",
+                "Search subscriptions by ID/title/feed URL. Results omit item bodies and include refresh errors; follow nextOffset."
+              ],
+              [
+                "inputSchema",
+                [
+                  "object",
+                  [
+                    ["$schema", "http://json-schema.org/draft-07/schema#"],
+                    ["type", "object"],
+                    [
+                      "properties",
+                      [
+                        "object",
+                        [
+                          [
+                            "query",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ],
+                          [
+                            "offset",
+                            [
+                              "object",
+                              [
+                                ["default", ["number", "0"]],
+                                ["type", "integer"],
+                                ["minimum", ["number", "0"]],
+                                ["maximum", ["number", "9007199254740991"]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["additionalProperties", false]
+                  ]
+                ]
+              ],
+              [
+                "outputSchema",
+                [
+                  "object",
+                  [
+                    ["type", "object"],
+                    ["properties", ["object", [["result", ["object", []]]]]],
+                    ["required", ["array", ["result"]]]
+                  ]
+                ]
+              ],
+              [
+                "annotations",
+                [
+                  "object",
+                  [
+                    ["readOnlyHint", true],
+                    ["destructiveHint", false],
+                    ["idempotentHint", true],
+                    ["openWorldHint", false]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "get_subscription"],
+              [
+                "description",
+                "Read one saved subscription and its configuration."
+              ],
+              [
+                "inputSchema",
+                [
+                  "object",
+                  [
+                    ["$schema", "http://json-schema.org/draft-07/schema#"],
+                    ["type", "object"],
+                    [
+                      "properties",
+                      [
+                        "object",
+                        [
+                          [
+                            "id",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["required", ["array", ["id"]]],
+                    ["additionalProperties", false]
+                  ]
+                ]
+              ],
+              [
+                "outputSchema",
+                [
+                  "object",
+                  [
+                    ["type", "object"],
+                    ["properties", ["object", [["result", ["object", []]]]]],
+                    ["required", ["array", ["result"]]]
+                  ]
+                ]
+              ],
+              [
+                "annotations",
+                [
+                  "object",
+                  [
+                    ["readOnlyHint", true],
+                    ["destructiveHint", false],
+                    ["idempotentHint", true],
+                    ["openWorldHint", false]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "test_subscription"],
+              [
+                "description",
+                "Resolve and fetch an RSS/Atom, website or supported channel URL without saving or downloading. Returns evidence and corrected feed URLs when discovered."
+              ],
+              [
+                "inputSchema",
+                [
+                  "object",
+                  [
+                    ["$schema", "http://json-schema.org/draft-07/schema#"],
+                    ["type", "object"],
+                    [
+                      "properties",
+                      [
+                        "object",
+                        [
+                          [
+                            "url",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["maxLength", ["number", "4096"]],
+                                ["format", "uri"]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["required", ["array", ["url"]]],
+                    ["additionalProperties", false]
+                  ]
+                ]
+              ],
+              [
+                "outputSchema",
+                [
+                  "object",
+                  [
+                    ["type", "object"],
+                    ["properties", ["object", [["result", ["object", []]]]]],
+                    ["required", ["array", ["result"]]]
+                  ]
+                ]
+              ],
+              [
+                "annotations",
+                [
+                  "object",
+                  [
+                    ["readOnlyHint", true],
+                    ["destructiveHint", false],
+                    ["idempotentHint", false],
+                    ["openWorldHint", true]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "create_subscription"],
+              [
+                "description",
+                "Validate a feed then save a subscription. autoDownload defaults false; enable it explicitly for automatic downloads."
+              ],
+              [
+                "inputSchema",
+                [
+                  "object",
+                  [
+                    ["$schema", "http://json-schema.org/draft-07/schema#"],
+                    ["type", "object"],
+                    [
+                      "properties",
+                      [
+                        "object",
+                        [
+                          [
+                            "url",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["maxLength", ["number", "4096"]],
+                                ["format", "uri"]
+                              ]
+                            ]
+                          ],
+                          [
+                            "title",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ],
+                          [
+                            "downloadDirectory",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "4096"]]
+                              ]
+                            ]
+                          ],
+                          [
+                            "namingTemplate",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "300"]]
+                              ]
+                            ]
+                          ],
+                          ["enabled", ["object", [["type", "boolean"]]]],
+                          ["autoDownload", ["object", [["type", "boolean"]]]],
+                          [
+                            "onlyDownloadLatest",
+                            ["object", [["type", "boolean"]]]
+                          ],
+                          [
+                            "keywords",
+                            [
+                              "object",
+                              [
+                                ["maxItems", ["number", "30"]],
+                                ["type", "array"],
+                                [
+                                  "items",
+                                  [
+                                    "object",
+                                    [
+                                      ["type", "string"],
+                                      ["maxLength", ["number", "100"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "tags",
+                            [
+                              "object",
+                              [
+                                ["maxItems", ["number", "30"]],
+                                ["type", "array"],
+                                [
+                                  "items",
+                                  [
+                                    "object",
+                                    [
+                                      ["type", "string"],
+                                      ["maxLength", ["number", "100"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "downloadType",
+                            [
+                              "object",
+                              [
+                                [
+                                  "anyOf",
+                                  [
+                                    "array",
+                                    [
+                                      [
+                                        "object",
+                                        [
+                                          ["type", "string"],
+                                          [
+                                            "enum",
+                                            ["array", ["video", "audio"]]
+                                          ]
+                                        ]
+                                      ],
+                                      [
+                                        "object",
+                                        [
+                                          ["type", "string"],
+                                          ["const", "subtitles"]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "downloadQuality",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                [
+                                  "enum",
+                                  [
+                                    "array",
+                                    ["best", "good", "normal", "bad", "worst"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "downloadContainer",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                [
+                                  "enum",
+                                  [
+                                    "array",
+                                    ["auto", "mp4", "mkv", "webm", "original"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["required", ["array", ["url"]]],
+                    ["additionalProperties", false]
+                  ]
+                ]
+              ],
+              [
+                "outputSchema",
+                [
+                  "object",
+                  [
+                    ["type", "object"],
+                    ["properties", ["object", [["result", ["object", []]]]]],
+                    ["required", ["array", ["result"]]]
+                  ]
+                ]
+              ],
+              [
+                "annotations",
+                [
+                  "object",
+                  [
+                    ["readOnlyHint", false],
+                    ["destructiveHint", false],
+                    ["idempotentHint", false],
+                    ["openWorldHint", true]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "update_subscription"],
+              [
+                "description",
+                "Patch a subscription; omitted preferences are retained and changed URLs are fetched before saving."
+              ],
+              [
+                "inputSchema",
+                [
+                  "object",
+                  [
+                    ["$schema", "http://json-schema.org/draft-07/schema#"],
+                    ["type", "object"],
+                    [
+                      "properties",
+                      [
+                        "object",
+                        [
+                          [
+                            "url",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["maxLength", ["number", "4096"]],
+                                ["format", "uri"]
+                              ]
+                            ]
+                          ],
+                          [
+                            "title",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ],
+                          [
+                            "downloadDirectory",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "4096"]]
+                              ]
+                            ]
+                          ],
+                          [
+                            "namingTemplate",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "300"]]
+                              ]
+                            ]
+                          ],
+                          ["enabled", ["object", [["type", "boolean"]]]],
+                          ["autoDownload", ["object", [["type", "boolean"]]]],
+                          [
+                            "onlyDownloadLatest",
+                            ["object", [["type", "boolean"]]]
+                          ],
+                          [
+                            "keywords",
+                            [
+                              "object",
+                              [
+                                ["maxItems", ["number", "30"]],
+                                ["type", "array"],
+                                [
+                                  "items",
+                                  [
+                                    "object",
+                                    [
+                                      ["type", "string"],
+                                      ["maxLength", ["number", "100"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "tags",
+                            [
+                              "object",
+                              [
+                                ["maxItems", ["number", "30"]],
+                                ["type", "array"],
+                                [
+                                  "items",
+                                  [
+                                    "object",
+                                    [
+                                      ["type", "string"],
+                                      ["maxLength", ["number", "100"]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "downloadType",
+                            [
+                              "object",
+                              [
+                                [
+                                  "anyOf",
+                                  [
+                                    "array",
+                                    [
+                                      [
+                                        "object",
+                                        [
+                                          ["type", "string"],
+                                          [
+                                            "enum",
+                                            ["array", ["video", "audio"]]
+                                          ]
+                                        ]
+                                      ],
+                                      [
+                                        "object",
+                                        [
+                                          ["type", "string"],
+                                          ["const", "subtitles"]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "downloadQuality",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                [
+                                  "enum",
+                                  [
+                                    "array",
+                                    ["best", "good", "normal", "bad", "worst"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "downloadContainer",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                [
+                                  "enum",
+                                  [
+                                    "array",
+                                    ["auto", "mp4", "mkv", "webm", "original"]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "id",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["required", ["array", ["id"]]],
+                    ["additionalProperties", false]
+                  ]
+                ]
+              ],
+              [
+                "outputSchema",
+                [
+                  "object",
+                  [
+                    ["type", "object"],
+                    ["properties", ["object", [["result", ["object", []]]]]],
+                    ["required", ["array", ["result"]]]
+                  ]
+                ]
+              ],
+              [
+                "annotations",
+                [
+                  "object",
+                  [
+                    ["readOnlyHint", false],
+                    ["destructiveHint", false],
+                    ["idempotentHint", false],
+                    ["openWorldHint", true]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "remove_subscription"],
+              [
+                "description",
+                "Remove a subscription and cancel its outstanding tasks. Completed media files are retained."
+              ],
+              [
+                "inputSchema",
+                [
+                  "object",
+                  [
+                    ["$schema", "http://json-schema.org/draft-07/schema#"],
+                    ["type", "object"],
+                    [
+                      "properties",
+                      [
+                        "object",
+                        [
+                          [
+                            "id",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["required", ["array", ["id"]]],
+                    ["additionalProperties", false]
+                  ]
+                ]
+              ],
+              [
+                "outputSchema",
+                [
+                  "object",
+                  [
+                    ["type", "object"],
+                    ["properties", ["object", [["result", ["object", []]]]]],
+                    ["required", ["array", ["result"]]]
+                  ]
+                ]
+              ],
+              [
+                "annotations",
+                [
+                  "object",
+                  [
+                    ["readOnlyHint", false],
+                    ["destructiveHint", true],
+                    ["idempotentHint", false],
+                    ["openWorldHint", false]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "refresh_subscription"],
+              [
+                "description",
+                "Fetch a subscription now. May queue new items when its saved autoDownload preference is enabled."
+              ],
+              [
+                "inputSchema",
+                [
+                  "object",
+                  [
+                    ["$schema", "http://json-schema.org/draft-07/schema#"],
+                    ["type", "object"],
+                    [
+                      "properties",
+                      [
+                        "object",
+                        [
+                          [
+                            "id",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["required", ["array", ["id"]]],
+                    ["additionalProperties", false]
+                  ]
+                ]
+              ],
+              [
+                "outputSchema",
+                [
+                  "object",
+                  [
+                    ["type", "object"],
+                    ["properties", ["object", [["result", ["object", []]]]]],
+                    ["required", ["array", ["result"]]]
+                  ]
+                ]
+              ],
+              [
+                "annotations",
+                [
+                  "object",
+                  [
+                    ["readOnlyHint", false],
+                    ["destructiveHint", false],
+                    ["idempotentHint", false],
+                    ["openWorldHint", true]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "list_subscription_items"],
+              [
+                "description",
+                "Read paginated feed entries and download status for one subscription."
+              ],
+              [
+                "inputSchema",
+                [
+                  "object",
+                  [
+                    ["$schema", "http://json-schema.org/draft-07/schema#"],
+                    ["type", "object"],
+                    [
+                      "properties",
+                      [
+                        "object",
+                        [
+                          [
+                            "subscriptionId",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ],
+                          [
+                            "offset",
+                            [
+                              "object",
+                              [
+                                ["default", ["number", "0"]],
+                                ["type", "integer"],
+                                ["minimum", ["number", "0"]],
+                                ["maximum", ["number", "9007199254740991"]]
+                              ]
+                            ]
+                          ],
+                          [
+                            "limit",
+                            [
+                              "object",
+                              [
+                                ["default", ["number", "25"]],
+                                ["type", "integer"],
+                                ["minimum", ["number", "1"]],
+                                ["maximum", ["number", "100"]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["required", ["array", ["subscriptionId"]]],
+                    ["additionalProperties", false]
+                  ]
+                ]
+              ],
+              [
+                "outputSchema",
+                [
+                  "object",
+                  [
+                    ["type", "object"],
+                    ["properties", ["object", [["result", ["object", []]]]]],
+                    ["required", ["array", ["result"]]]
+                  ]
+                ]
+              ],
+              [
+                "annotations",
+                [
+                  "object",
+                  [
+                    ["readOnlyHint", true],
+                    ["destructiveHint", false],
+                    ["idempotentHint", true],
+                    ["openWorldHint", false]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["name", "queue_subscription_item"],
+              [
+                "description",
+                "Queue one existing feed entry using the subscription download preferences. Returns its task ID."
+              ],
+              [
+                "inputSchema",
+                [
+                  "object",
+                  [
+                    ["$schema", "http://json-schema.org/draft-07/schema#"],
+                    ["type", "object"],
+                    [
+                      "properties",
+                      [
+                        "object",
+                        [
+                          [
+                            "subscriptionId",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ],
+                          [
+                            "itemId",
+                            [
+                              "object",
+                              [
+                                ["type", "string"],
+                                ["minLength", ["number", "1"]],
+                                ["maxLength", ["number", "200"]]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["required", ["array", ["subscriptionId", "itemId"]]],
+                    ["additionalProperties", false]
+                  ]
+                ]
+              ],
+              [
+                "outputSchema",
+                [
+                  "object",
+                  [
+                    ["type", "object"],
+                    ["properties", ["object", [["result", ["object", []]]]]],
+                    ["required", ["array", ["result"]]]
+                  ]
+                ]
+              ],
+              [
+                "annotations",
+                [
+                  "object",
+                  [
+                    ["readOnlyHint", false],
+                    ["destructiveHint", false],
+                    ["idempotentHint", false],
+                    ["openWorldHint", false]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]

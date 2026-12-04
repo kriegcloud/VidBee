@@ -1,0 +1,713 @@
+[
+  "object",
+  [
+    [
+      "rows",
+      [
+        "array",
+        [
+          ["array", ["classify", ["undefined"], "error"]],
+          ["array", ["classify", "RateLimited soon", "rate-limited"]],
+          [
+            "array",
+            ["classify", "prefix AuthRequired suffix", "auth-required"]
+          ],
+          ["array", ["classify", "other", "error"]],
+          [
+            "object",
+            [["platform", "x"], ["url", "url"], ["id", "social-task"]]
+          ],
+          ["object", [["platform", "x"], ["url", "invalid"], ["id", null]]],
+          [
+            "object",
+            [
+              ["platform", "x"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["title", "@owner"],
+                    [
+                      "items",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "post"],
+                              ["category", "posts-with-media"],
+                              ["url", "url"],
+                              ["title", "@owner · Post"],
+                              ["publishedAt", ["number", "0"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "post"],
+                              ["category", "missing"],
+                              ["url", "url"],
+                              ["title", "@owner · missing"],
+                              ["publishedAt", ["number", "0"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "categoryErrors",
+                      [
+                        "object",
+                        [
+                          ["posts-with-media", "rate-limited"],
+                          ["missing", "rate-limited"]
+                        ]
+                      ]
+                    ],
+                    ["error", "RateLimited wait"],
+                    ["retryAfter", ["number", "901000"]]
+                  ]
+                ]
+              ],
+              [
+                "afterAbort",
+                [
+                  "object",
+                  [
+                    ["title", "@owner"],
+                    ["items", ["array", []]],
+                    ["categoryErrors", ["object", []]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["platform", "instagram"],
+              ["url", "url"],
+              ["id", "instagram-task"]
+            ]
+          ],
+          [
+            "object",
+            [["platform", "instagram"], ["url", "invalid"], ["id", null]]
+          ],
+          [
+            "object",
+            [
+              ["platform", "instagram"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["title", "Display"],
+                    ["avatarUrl", ""],
+                    [
+                      "items",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "url"],
+                              ["category", "stories"],
+                              ["url", "url"],
+                              ["title", "@owner · Story"],
+                              ["versioned", false]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "highlight#3"],
+                              ["category", "highlights"],
+                              ["url", "highlight"],
+                              ["title", "@owner · Highlight"],
+                              ["versioned", true]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "categoryErrors",
+                      [
+                        "object",
+                        [
+                          ["stories", "rate-limited"],
+                          ["posts", "auth-required"]
+                        ]
+                      ]
+                    ],
+                    ["error", "Instagram stories: rate-limited"],
+                    ["retryAfter", ["number", "321"]]
+                  ]
+                ]
+              ],
+              [
+                "afterAbort",
+                [
+                  "object",
+                  [
+                    ["title", "Display"],
+                    ["avatarUrl", ""],
+                    [
+                      "items",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "url"],
+                              ["category", "stories"],
+                              ["url", "url"],
+                              ["title", "@owner · Story"],
+                              ["versioned", false]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "highlight#3"],
+                              ["category", "highlights"],
+                              ["url", "highlight"],
+                              ["title", "@owner · Highlight"],
+                              ["versioned", true]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "categoryErrors",
+                      [
+                        "object",
+                        [
+                          ["stories", "rate-limited"],
+                          ["posts", "auth-required"]
+                        ]
+                      ]
+                    ],
+                    ["error", "Instagram stories: rate-limited"],
+                    ["retryAfter", ["number", "321"]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [["platform", "tiktok"], ["url", "url"], ["id", "social-task"]]
+          ],
+          [
+            "object",
+            [["platform", "tiktok"], ["url", "invalid"], ["id", null]]
+          ],
+          [
+            "object",
+            [
+              ["platform", "tiktok"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["title", "@owner"],
+                    [
+                      "items",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "post"],
+                              ["category", "posts-with-media"],
+                              ["url", "url"],
+                              ["title", "@owner · Post"],
+                              ["publishedAt", ["number", "0"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "post"],
+                              ["category", "missing"],
+                              ["url", "url"],
+                              ["title", "@owner · missing"],
+                              ["publishedAt", ["number", "0"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "categoryErrors",
+                      [
+                        "object",
+                        [
+                          ["posts-with-media", "rate-limited"],
+                          ["missing", "rate-limited"]
+                        ]
+                      ]
+                    ],
+                    ["error", "RateLimited wait"],
+                    ["retryAfter", ["number", "901000"]]
+                  ]
+                ]
+              ],
+              [
+                "afterAbort",
+                [
+                  "object",
+                  [
+                    ["title", "@owner"],
+                    ["items", ["array", []]],
+                    ["categoryErrors", ["object", []]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [["platform", "threads"], ["url", "url"], ["id", "uuid-1"]]
+          ],
+          [
+            "object",
+            [["platform", "threads"], ["url", "invalid"], ["id", null]]
+          ],
+          [
+            "object",
+            [
+              ["platform", "threads"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["title", "@owner"],
+                    [
+                      "items",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "post"],
+                              ["category", "posts-with-media"],
+                              ["url", "url"],
+                              ["title", "@owner · Post"],
+                              ["publishedAt", ["number", "0"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "post"],
+                              ["category", "missing"],
+                              ["url", "url"],
+                              ["title", "@owner · missing"],
+                              ["publishedAt", ["number", "0"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "categoryErrors",
+                      [
+                        "object",
+                        [
+                          ["posts-with-media", "rate-limited"],
+                          ["missing", "rate-limited"]
+                        ]
+                      ]
+                    ],
+                    ["error", "RateLimited wait"],
+                    ["retryAfter", ["number", "901000"]]
+                  ]
+                ]
+              ],
+              [
+                "afterAbort",
+                [
+                  "object",
+                  [
+                    ["title", "@owner"],
+                    ["items", ["array", []]],
+                    ["categoryErrors", ["object", []]]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [["platform", "snapchat"], ["url", "url"], ["id", "uuid-2"]]
+          ],
+          [
+            "object",
+            [["platform", "snapchat"], ["url", "invalid"], ["id", null]]
+          ],
+          [
+            "object",
+            [
+              ["platform", "snapchat"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["title", "@owner"],
+                    [
+                      "items",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "post"],
+                              ["category", "posts-with-media"],
+                              ["url", "url"],
+                              ["title", "@owner · Post"],
+                              ["publishedAt", ["number", "0"]]
+                            ]
+                          ],
+                          [
+                            "object",
+                            [
+                              ["id", "post"],
+                              ["category", "missing"],
+                              ["url", "url"],
+                              ["title", "@owner · missing"],
+                              ["publishedAt", ["number", "0"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "categoryErrors",
+                      [
+                        "object",
+                        [
+                          ["posts-with-media", "rate-limited"],
+                          ["missing", "rate-limited"]
+                        ]
+                      ]
+                    ],
+                    ["error", "RateLimited wait"],
+                    ["retryAfter", ["number", "901000"]]
+                  ]
+                ]
+              ],
+              [
+                "afterAbort",
+                [
+                  "object",
+                  [
+                    ["title", "@owner"],
+                    ["items", ["array", []]],
+                    ["categoryErrors", ["object", []]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "trace",
+      [
+        "array",
+        [
+          [
+            "array",
+            [
+              "map",
+              "https://fixture.invalid/page",
+              "tweets",
+              ["object", [["language", "en"]]],
+              ["object", [["incremental", true], ["aborted", false]]]
+            ]
+          ],
+          [
+            "array",
+            [
+              "map",
+              "https://fixture.invalid/page",
+              "missing",
+              ["object", [["language", "en"]]],
+              ["object", [["incremental", true], ["aborted", false]]]
+            ]
+          ],
+          [
+            "array",
+            [
+              "social-enqueue",
+              [
+                "object",
+                [
+                  ["url", "url"],
+                  ["customDownloadPath", "/fixture/custom"],
+                  ["settings", ["object", [["language", "en"]]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  ["id", "batch"],
+                  ["title", "Batch"],
+                  ["order", ["number", "0"]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "inspect",
+              "https://fixture.invalid/page",
+              ["object", [["language", "en"]]],
+              ["array", ["stories", "highlights", "posts"]]
+            ]
+          ],
+          [
+            "array",
+            [
+              "inspect",
+              "https://fixture.invalid/page",
+              ["object", [["language", "en"]]],
+              ["array", ["stories", "highlights", "posts"]]
+            ]
+          ],
+          ["array", ["inspection-get", "inspect:owner"]],
+          [
+            "array",
+            [
+              "instagram-enqueue",
+              [
+                "object",
+                [
+                  [
+                    "queue",
+                    ["object", [["setMaxPerGroup", null], ["add", null]]]
+                  ],
+                  ["inspector", ["object", [["inspect", null], ["get", null]]]],
+                  [
+                    "input",
+                    [
+                      "object",
+                      [
+                        ["inspectionId", "inspect:owner"],
+                        ["itemIds", ["array", ["ref"]]],
+                        ["categories", ["array", ["stories"]]],
+                        ["customDownloadPath", "/fixture/custom"],
+                        ["settings", ["object", [["language", "en"]]]]
+                      ]
+                    ]
+                  ],
+                  ["defaultDownloadDir", "/fixture/default"],
+                  ["batch", ["object", [["id", "batch"], ["title", "Batch"]]]],
+                  ["priority", ["number", "10"]]
+                ]
+              ]
+            ]
+          ],
+          ["array", ["inspection-get", "inspect:owner"]],
+          [
+            "array",
+            [
+              "map",
+              "https://fixture.invalid/page",
+              "posts-with-media",
+              ["object", [["language", "en"]]],
+              ["object", [["incremental", true], ["aborted", false]]]
+            ]
+          ],
+          [
+            "array",
+            [
+              "map",
+              "https://fixture.invalid/page",
+              "missing",
+              ["object", [["language", "en"]]],
+              ["object", [["incremental", true], ["aborted", false]]]
+            ]
+          ],
+          [
+            "array",
+            [
+              "social-enqueue",
+              [
+                "object",
+                [
+                  ["url", "url"],
+                  ["customDownloadPath", "/fixture/custom"],
+                  ["settings", ["object", [["language", "en"]]]]
+                ]
+              ],
+              [
+                "object",
+                [
+                  ["id", "batch"],
+                  ["title", "Batch"],
+                  ["order", ["number", "0"]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "map",
+              "https://fixture.invalid/page",
+              "posts-with-media",
+              ["object", [["language", "en"]]],
+              ["object", [["incremental", true], ["aborted", false]]]
+            ]
+          ],
+          [
+            "array",
+            [
+              "map",
+              "https://fixture.invalid/page",
+              "missing",
+              ["object", [["language", "en"]]],
+              ["object", [["incremental", true], ["aborted", false]]]
+            ]
+          ],
+          ["array", ["cap", "sub", ["number", "1"]]],
+          ["array", ["uuid"]],
+          [
+            "array",
+            [
+              "add",
+              [
+                "object",
+                [
+                  ["id", "uuid-1"],
+                  [
+                    "input",
+                    [
+                      "object",
+                      [
+                        ["url", "url"],
+                        ["kind", "social-media"],
+                        ["subscriptionId", "sub"],
+                        ["title", "Title"],
+                        ["thumbnail", "thumb"],
+                        [
+                          "options",
+                          [
+                            "object",
+                            [
+                              ["type", "video"],
+                              ["customDownloadPath", "/fixture/custom"],
+                              ["downloadPath", "/fixture/custom"],
+                              ["settings", ["object", [["language", "en"]]]],
+                              ["origin", "subscription"],
+                              ["tags", ["array", ["threads", "tag"]]],
+                              ["subscriptionId", "sub"],
+                              ["itemId", "posts-with-media:post"],
+                              ["batchId", "batch"],
+                              ["batchKind", "social-media"],
+                              ["batchTitle", "Batch"],
+                              ["batchCategory", ["undefined"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  ["priority", ["number", "10"]],
+                  ["groupKey", "sub"]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "map",
+              "https://fixture.invalid/page",
+              "posts-with-media",
+              ["object", [["language", "en"]]],
+              ["object", [["incremental", true], ["aborted", false]]]
+            ]
+          ],
+          [
+            "array",
+            [
+              "map",
+              "https://fixture.invalid/page",
+              "missing",
+              ["object", [["language", "en"]]],
+              ["object", [["incremental", true], ["aborted", false]]]
+            ]
+          ],
+          ["array", ["cap", "sub", ["number", "1"]]],
+          ["array", ["uuid"]],
+          [
+            "array",
+            [
+              "add",
+              [
+                "object",
+                [
+                  ["id", "uuid-2"],
+                  [
+                    "input",
+                    [
+                      "object",
+                      [
+                        ["url", "url"],
+                        ["kind", "social-media"],
+                        ["subscriptionId", "sub"],
+                        ["title", "Title"],
+                        ["thumbnail", "thumb"],
+                        [
+                          "options",
+                          [
+                            "object",
+                            [
+                              ["type", "video"],
+                              ["customDownloadPath", "/fixture/custom"],
+                              ["downloadPath", "/fixture/custom"],
+                              ["settings", ["object", [["language", "en"]]]],
+                              ["origin", "subscription"],
+                              ["tags", ["array", ["snapchat", "tag"]]],
+                              ["subscriptionId", "sub"],
+                              ["itemId", "posts-with-media:post"],
+                              ["batchId", "batch"],
+                              ["batchKind", "social-media"],
+                              ["batchTitle", "Batch"],
+                              ["batchCategory", ["undefined"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  ["priority", ["number", "10"]],
+                  ["groupKey", "sub"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]

@@ -46,7 +46,9 @@ const makeTransportRuntime = () => {
 let foundationTransportRuntime: ReturnType<typeof makeTransportRuntime> | undefined
 let server: ReturnType<ReturnType<typeof makeTransportRuntime>['runFork']> | undefined
 let stopping: Promise<void> | undefined
-export const startFoundationTransport = (): void => {
+export const startFoundationTransport = (
+  subscriptions?: Parameters<typeof runFoundationServer>[0]['subscriptions']
+): void => {
   if (server) {
     return
   }
@@ -79,6 +81,7 @@ export const startFoundationTransport = (): void => {
       mountDownloads: true,
       recipientDownloads: true,
       capabilities: capabilitySuppliers,
+      ...(subscriptions === undefined ? {} : { subscriptions }),
       coalesce: createKeyedCoalescer,
       ready: () => {
         ready = true

@@ -8,7 +8,10 @@ const strict = JSON.parse(readFileSync('apps/desktop/port-units.json', 'utf8')).
 
 const declarations = strict.flatMap(({ file }) => {
   const text = readFileSync(file, 'utf8')
-  const ast = parse(text, { sourceType: 'module', plugins: ['typescript'] })
+  const ast = parse(text, {
+    sourceType: 'module',
+    plugins: file.endsWith('.tsx') ? ['typescript', 'jsx'] : ['typescript']
+  })
   return ast.program.body
     .filter(
       (node) =>

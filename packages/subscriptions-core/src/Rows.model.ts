@@ -234,66 +234,42 @@ type WriteRule = Omit<
   { [K in keyof StoredSubscriptionRule]?: StoredSubscriptionRule[K] | undefined },
   "coverUrl" | "latestVideoTitle" | "checkIntervalMs"
 > & { coverUrl?: unknown; latestVideoTitle?: unknown; checkIntervalMs?: number | null | undefined };
-export const subscriptionToInsert: {
-  (now: number): (rule: WriteRule) => Record<string, unknown>;
-  (rule: WriteRule, now: number): Record<string, unknown>;
-} = dual(2, (rule: WriteRule, now: number): Record<string, unknown> => {
-  const payload: Record<string, unknown> = {
-    id: rule.id,
-    title: rule.title,
-    sourceUrl: rule.sourceUrl,
-    feedUrl: rule.feedUrl,
-    platform: rule.platform,
-    keywords: stringifyArray(rule.keywords ?? []),
-    tags: stringifyArray(rule.tags ?? []),
-    onlyDownloadLatest: boolToInt(Boolean(rule.onlyDownloadLatest)),
-    autoDownload: boolToInt(Boolean(rule.autoDownload)),
-    enabled: boolToInt(Boolean(rule.enabled)),
-    status: rule.status,
-    createdAt: rule.createdAt,
-    updatedAt: rule.updatedAt ?? now,
-    sourceKind: rule.sourceKind,
-    categories: stringifyArray(rule.categories ?? []),
-    // Written as null when absent so clearing an override sticks on upsert.
-    profileOwner: rule.profileOwner ?? null,
-    checkIntervalMs: rule.checkIntervalMs ?? null,
-    nextCheckAt: rule.nextCheckAt ?? null,
-  };
-  if (rule.coverUrl !== undefined) {
-    payload.coverUrl = rule.coverUrl;
-  }
-  if (rule.latestVideoTitle !== undefined) {
-    payload.latestVideoTitle = rule.latestVideoTitle;
-  }
-  if (rule.latestVideoPublishedAt !== undefined) {
-    payload.latestVideoPublishedAt = rule.latestVideoPublishedAt;
-  }
-  if (rule.lastCheckedAt !== undefined) {
-    payload.lastCheckedAt = rule.lastCheckedAt;
-  }
-  if (rule.lastSuccessAt !== undefined) {
-    payload.lastSuccessAt = rule.lastSuccessAt;
-  }
-  if (rule.lastError !== undefined) {
-    payload.lastError = rule.lastError;
-  }
-  if (rule.downloadDirectory !== undefined) {
-    payload.downloadDirectory = rule.downloadDirectory;
-  }
-  if (rule.namingTemplate !== undefined) {
-    payload.namingTemplate = rule.namingTemplate;
-  }
-  if (rule.downloadType !== undefined) {
-    payload.downloadType = rule.downloadType;
-  }
-  if (rule.downloadQuality !== undefined) {
-    payload.downloadQuality = rule.downloadQuality;
-  }
-  if (rule.downloadContainer !== undefined) {
-    payload.downloadContainer = rule.downloadContainer;
-  }
-  return payload;
+const encodeInsert = (rule: WriteRule, now: number) => ({
+  id: rule.id,
+  title: rule.title,
+  sourceUrl: rule.sourceUrl,
+  feedUrl: rule.feedUrl,
+  platform: rule.platform,
+  keywords: stringifyArray(rule.keywords ?? []),
+  tags: stringifyArray(rule.tags ?? []),
+  onlyDownloadLatest: boolToInt(Boolean(rule.onlyDownloadLatest)),
+  autoDownload: boolToInt(Boolean(rule.autoDownload)),
+  enabled: boolToInt(Boolean(rule.enabled)),
+  status: rule.status,
+  createdAt: rule.createdAt,
+  updatedAt: rule.updatedAt ?? now,
+  sourceKind: rule.sourceKind,
+  categories: stringifyArray(rule.categories ?? []),
+  // Written as null when absent so clearing an override sticks on upsert.
+  profileOwner: rule.profileOwner ?? null,
+  checkIntervalMs: rule.checkIntervalMs ?? null,
+  nextCheckAt: rule.nextCheckAt ?? null,
+  ...(rule.coverUrl === undefined ? {} : { coverUrl: rule.coverUrl }),
+  ...(rule.latestVideoTitle === undefined ? {} : { latestVideoTitle: rule.latestVideoTitle }),
+  ...(rule.latestVideoPublishedAt === undefined ? {} : { latestVideoPublishedAt: rule.latestVideoPublishedAt }),
+  ...(rule.lastCheckedAt === undefined ? {} : { lastCheckedAt: rule.lastCheckedAt }),
+  ...(rule.lastSuccessAt === undefined ? {} : { lastSuccessAt: rule.lastSuccessAt }),
+  ...(rule.lastError === undefined ? {} : { lastError: rule.lastError }),
+  ...(rule.downloadDirectory === undefined ? {} : { downloadDirectory: rule.downloadDirectory }),
+  ...(rule.namingTemplate === undefined ? {} : { namingTemplate: rule.namingTemplate }),
+  ...(rule.downloadType === undefined ? {} : { downloadType: rule.downloadType }),
+  ...(rule.downloadQuality === undefined ? {} : { downloadQuality: rule.downloadQuality }),
+  ...(rule.downloadContainer === undefined ? {} : { downloadContainer: rule.downloadContainer }),
 });
+export const subscriptionToInsert: {
+  (now: number): (rule: WriteRule) => ReturnType<typeof encodeInsert>;
+  (rule: WriteRule, now: number): ReturnType<typeof encodeInsert>;
+} = dual(2, encodeInsert);
 
 /** Schema paths only; neither schema messages nor private row values escape. */
 type SubscriptionTable = "subscriptions" | "subscription_items" | "subscriptions_meta";

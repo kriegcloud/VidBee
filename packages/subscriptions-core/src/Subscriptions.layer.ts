@@ -21,6 +21,7 @@ import { SubscriptionLeader } from "./SubscriptionLeader.service.js";
 import { SubscriptionLog } from "./SubscriptionLog.service.js";
 import { SubscriptionPolicy } from "./SubscriptionPolicy.service.js";
 import { SubscriptionQueue } from "./SubscriptionQueue.service.js";
+import { interpretSubscriptionUpdate, normalizeSubscriptionCreate } from "./SubscriptionRules.model.js";
 import { layer as schedulerLayer } from "./SubscriptionScheduler.layer.js";
 import {
   SchedulerWork,
@@ -44,7 +45,6 @@ import { SubscriptionTimers } from "./SubscriptionTimers.service.js";
 import {
   DEFAULT_FEED_CHECK_INTERVAL_MS,
   DEFAULT_SCHEDULER_TICK_MS,
-  isProfilePlatform,
   PROFILE_SUBSCRIPTION_CATEGORIES,
   SUBSCRIPTION_DUPLICATE_FEED_ERROR,
 } from "./types.js";
@@ -52,6 +52,7 @@ import type { CheckToken } from "./CheckCancellation.service.js";
 import type * as F from "./Feed.model.js";
 import type * as M from "./Subscription.model.js";
 import type { SchedulerOptions } from "./SubscriptionScheduler.service.js";
+import type { StoreEffect } from "./SubscriptionStore.service.js";
 import type { SubscriptionFailure } from "./SubscriptionTimers.service.js";
 export const SUBSCRIPTION_PROFILE_DESKTOP_ONLY_ERROR = "SUBSCRIPTION_PROFILE_DESKTOP_ONLY";
 const observable = (error: unknown): unknown => {
@@ -71,14 +72,6 @@ const attempt = <A>(read: () => A) =>
       HostFailure.make({ original, legacyMessage: original instanceof Error ? original.message : String(original) }),
   });
 const missing = (id: string) => SubscriptionNotFound.make({ id, legacyMessage: `Subscription not found: ${id}` });
-const validateCategories = Effect.fnUntraced(function* (platform: string, categories: string[]) {
-  if (!isProfilePlatform(platform)) return [];
-  const offered: readonly string[] = PROFILE_SUBSCRIPTION_CATEGORIES[platform];
-  const picked = A.filter(offered, (category) => categories.includes(category));
-  if (picked.length === 0)
-    return yield* InvalidCategories.make({ legacyMessage: "Choose at least one category to follow." });
-  return picked;
-});
 export const layer = (schedulerOptions: SchedulerOptions = {}) =>
   Layer.effect(
     Subscriptions,
@@ -106,6 +99,10 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
       const pendingIds = MutableHashSet.empty<string>();
       let pendingOrder: string[] = [];
       let flushScheduled = false;
+      let disposed = false;
+      let inflightTimers = 0;
+      let fenceWaiter: Deferred.Deferred<void> | undefined;
+      const fenceCancels: Array<Effect.Effect<void, HostFailure>> = [];
       const changed = events.emit({ kind: "changed" });
       const warn = (message: string, metadata: Record<string, unknown>, error: unknown) =>
         log.write("warn", message, { ...metadata, err: observable(error) });
@@ -396,6 +393,39 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
         : Layer.empty;
       const schedulerHostOption = yield* Effect.serviceOption(SubscriptionSchedulerHost);
       const schedulerHost = O.getOrUndefined(schedulerHostOption);
+      const schedulerTimers = schedulerHost?.timers ?? timers;
+      const leaveFence = Effect.fnUntraced(function* () {
+        inflightTimers -= 1;
+        if (inflightTimers === 0 && fenceWaiter !== undefined) {
+          const pending = fenceWaiter;
+          fenceWaiter = undefined;
+          yield* Deferred.succeed(pending, undefined);
+        }
+      });
+      const waitFence = Effect.fnUntraced(function* () {
+        if (inflightTimers === 0) return;
+        const gate = yield* Deferred.make<void>();
+        fenceWaiter = gate;
+        if (inflightTimers === 0) {
+          fenceWaiter = undefined;
+          return;
+        }
+        yield* Deferred.await(gate);
+      });
+      const fencedSchedulerTimers = SubscriptionTimers.of({
+        ...schedulerTimers,
+        after: Effect.fnUntraced(function* (ms, command) {
+          inflightTimers += 1;
+          return yield* Effect.gen(function* () {
+            const cancel = yield* schedulerTimers.after(ms, command);
+            if (disposed) {
+              fenceCancels.push(cancel);
+              return yield* Effect.succeed(Effect.void);
+            }
+            return yield* Effect.succeed(cancel);
+          }).pipe(Effect.ensuring(leaveFence()));
+        }),
+      });
       const schedulerContext = yield* Layer.build(
         schedulerLayer({ intervalMs: DEFAULT_SCHEDULER_TICK_MS, ...schedulerOptions }).pipe(
           Layer.provide(
@@ -411,26 +441,101 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
                   isLeader: Effect.succeed(true),
                 })
               ),
-              Layer.succeed(SubscriptionTimers, schedulerHost?.timers ?? timers),
+              Layer.succeed(SubscriptionTimers, fencedSchedulerTimers),
               Layer.succeed(SubscriptionLog, schedulerHost?.log ?? log)
             )
           )
         )
       );
       const scheduler = Context.get(schedulerContext, SubscriptionScheduler);
+      const updateDesktop = Effect.fnUntraced(
+        function* (input: { id: string } & M.DesktopSubscriptionUpdateInput) {
+          const { id, ...patch } = input;
+          if (patch.feedUrl !== undefined && Boolean(patch.feedUrl)) {
+            const duplicate = yield* store.findDuplicateFeed(patch.feedUrl, id);
+            if (duplicate !== null && Boolean(duplicate))
+              return yield* DuplicateFeed.make({
+                duplicateOf: duplicate,
+                legacyMessage: SUBSCRIPTION_DUPLICATE_FEED_ERROR,
+              });
+          }
+          const existing = yield* store.get(id);
+          if (existing === null) return yield* missing(id);
+          const interpreted = interpretSubscriptionUpdate(existing, patch, PROFILE_SUBSCRIPTION_CATEGORIES);
+          if (interpreted._tag === "InvalidCategorySelection")
+            return yield* InvalidCategories.make({ legacyMessage: interpreted.legacyMessage });
+          const next = yield* store.update(id, interpreted.update);
+          if (next === null) return yield* missing(id);
+          yield* changed;
+          return next;
+        },
+        Effect.catchDefect((original) =>
+          Effect.fail(
+            HostFailure.make({
+              original,
+              legacyMessage: original instanceof Error ? original.message : String(original),
+            })
+          )
+        )
+      );
+      const addWith = <Quality extends string, Container extends string>(
+        write: (
+          input: M.DesktopSubscriptionCreateInput<Quality, Container>
+        ) => StoreEffect<F.StoredSubscriptionWithItems>
+      ) =>
+        Effect.fnUntraced(function* (rawInput: M.DesktopSubscriptionCreateInput<Quality, Container>) {
+          const normalized = normalizeSubscriptionCreate(rawInput, PROFILE_SUBSCRIPTION_CATEGORIES);
+          if (normalized._tag === "InvalidCategorySelection")
+            return yield* InvalidCategories.make({ legacyMessage: normalized.legacyMessage });
+          const input = normalized.input;
+          if (input.sourceKind === "profile" && !profile.available)
+            return yield* ProfileHostRequired.make({ legacyMessage: SUBSCRIPTION_PROFILE_DESKTOP_ONLY_ERROR });
+          const duplicate = yield* store.findDuplicateFeed(input.feedUrl);
+          if (duplicate !== null && Boolean(duplicate))
+            return yield* DuplicateFeed.make({
+              duplicateOf: duplicate,
+              legacyMessage: SUBSCRIPTION_DUPLICATE_FEED_ERROR,
+            });
+          const created = yield* write(input);
+          yield* changed;
+          return created;
+        });
       return Subscriptions.of({
         start: Effect.gen(function* () {
+          if (disposed) return;
           yield* election.tryAcquire.pipe(withLegacyFinally(timing.turn("api:start:tryAcquire")));
+          if (disposed) return;
           yield* callReconcile.pipe(
             withLegacyFinally(timing.turn("api:start:reconcile")),
             Effect.catch((error) => warn("subscriptions: failed to reconcile orphaned queue links", {}, error))
           );
+          if (disposed) return;
           yield* scheduler.start();
         }),
         stop: Effect.gen(function* () {
           yield* scheduler.stop;
           yield* election.release.pipe(withLegacyFinally(timing.turn("api:stop:release")));
         }),
+        dispose: Effect.uninterruptible(
+          Effect.gen(function* () {
+            disposed = true;
+            yield* election.fence;
+            yield* scheduler.stop;
+            yield* waitFence();
+          }).pipe(
+            Effect.onExit(() => election.dispose),
+            // Heartbeat cancellation lives in election.dispose. Scheduler cancels
+            // adopted from an in-flight after() run after that, so a stored
+            // heartbeat still cancels first. A throw here fails dispose.
+            Effect.onExit(() =>
+              Effect.gen(function* () {
+                const pending = fenceCancels.splice(0, fenceCancels.length);
+                for (const cancel of pending) yield* cancel;
+              })
+            ),
+            Effect.onExit(() => events.dispose)
+          )
+        ),
         isLeader: election.isLeader,
         observeLeader: Effect.gen(function* () {
           const state = yield* election.observe.pipe(withLegacyFinally(timing.turn("api:observeLeader:adopt")));
@@ -448,66 +553,13 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           if (sub === null) return yield* missing(input.id);
           return sub;
         }),
-        add: Effect.fnUntraced(function* (input) {
-          const platform = input.platform;
-          input = isProfilePlatform(platform)
-            ? {
-                ...input,
-                sourceKind: "profile",
-                categories: yield* validateCategories(
-                  platform,
-                  input.categories ?? [...PROFILE_SUBSCRIPTION_CATEGORIES[platform]]
-                ),
-                onlyDownloadLatest: false,
-                keywords: [],
-              }
-            : { ...input, sourceKind: "feed", categories: [] };
-          if (input.sourceKind === "profile" && !profile.available)
-            return yield* ProfileHostRequired.make({ legacyMessage: SUBSCRIPTION_PROFILE_DESKTOP_ONLY_ERROR });
-          const duplicate = yield* store.findDuplicateFeed(input.feedUrl);
-          if (duplicate !== null && Boolean(duplicate))
-            return yield* DuplicateFeed.make({
-              duplicateOf: duplicate,
-              legacyMessage: SUBSCRIPTION_DUPLICATE_FEED_ERROR,
-            });
-          const created = yield* store.add(input);
-          yield* changed;
-          return created;
-        }),
-        update: Effect.fnUntraced(
-          function* (input) {
-            const { id, ...patch } = input;
-            if (patch.feedUrl !== undefined && Boolean(patch.feedUrl)) {
-              const duplicate = yield* store.findDuplicateFeed(patch.feedUrl, id);
-              if (duplicate !== null && Boolean(duplicate))
-                return yield* DuplicateFeed.make({
-                  duplicateOf: duplicate,
-                  legacyMessage: SUBSCRIPTION_DUPLICATE_FEED_ERROR,
-                });
-            }
-            const existing = yield* store.get(id);
-            if (existing === null) return yield* missing(id);
-            if (patch.categories !== undefined && Boolean(patch.categories))
-              patch.categories = yield* validateCategories(existing.platform, patch.categories);
-            const { checkIntervalMs, ...rest } = patch;
-            const update: F.StoredSubscriptionPatch = rest;
-            if (checkIntervalMs !== undefined) update.checkIntervalMs = checkIntervalMs ?? undefined;
-            if (checkIntervalMs !== undefined || Boolean(patch.categories) || patch.enabled === true)
-              update.nextCheckAt = undefined;
-            const next = yield* store.update(id, update);
-            if (next === null) return yield* missing(id);
-            yield* changed;
-            return next;
-          },
-          Effect.catchDefect((original) =>
-            Effect.fail(
-              HostFailure.make({
-                original,
-                legacyMessage: original instanceof Error ? original.message : String(original),
-              })
-            )
-          )
-        ),
+        add: addWith(store.add),
+        addDesktop:
+          store.addDesktop === undefined
+            ? () => Effect.die("Desktop subscription create requires a desktop store")
+            : addWith(store.addDesktop),
+        update: updateDesktop,
+        updateDesktop,
         remove: Effect.fnUntraced(function* (input) {
           const token = O.getOrUndefined(MutableHashMap.get(controllers, input.id));
           if (token !== undefined) yield* token.cancel;
@@ -516,6 +568,7 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           return {};
         }),
         refresh: Effect.fnUntraced(function* (input) {
+          if (disposed) return yield* missing(input.id);
           yield* scheduler.triggerNow(input.id).pipe(withLegacyFinally(timing.turn("api:refresh:triggerNow")));
           const sub = yield* store.get(input.id);
           if (sub === null) return yield* missing(input.id);

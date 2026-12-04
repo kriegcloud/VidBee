@@ -7,31 +7,12 @@ import type { SubscriptionDownloadPreferences } from '@vidbee/subscriptions-core
 import { atom } from 'jotai'
 import { ipcServices } from '../lib/ipc'
 import { logger } from '../lib/logger'
-
-const normalizeCommaList = (value?: string): string[] => {
-  if (!value) {
-    return []
-  }
-  return value
-    .split(',')
-    .map((entry) => entry.trim())
-    .filter((entry, index, array) => entry.length > 0 && array.indexOf(entry) === index)
-}
+import { normalizeCommaList, sameSubscriptionList } from '../runtime/SubscriptionList.model'
 
 export const subscriptionsAtom = atom<SubscriptionRule[]>([])
 
-/**
- * Compare list payloads so an unchanged poll does not notify subscribers.
- * @param current Rules already in the store.
- * @param next Rules returned by the latest list call.
- * @returns True when every field matches.
- */
-function sameSubscriptionList(current: SubscriptionRule[], next: SubscriptionRule[]): boolean {
-  return JSON.stringify(current) === JSON.stringify(next)
-}
-
 export const setSubscriptionsAtom = atom(null, (get, set, subscriptions: SubscriptionRule[]) => {
-  if (sameSubscriptionList(get(subscriptionsAtom), subscriptions)) {
+  if (sameSubscriptionList({ current: get(subscriptionsAtom), next: subscriptions })) {
     return
   }
   set(subscriptionsAtom, subscriptions)
@@ -40,7 +21,7 @@ export const setSubscriptionsAtom = atom(null, (get, set, subscriptions: Subscri
 export const loadSubscriptionsAtom = atom(null, async (get, set) => {
   try {
     const subscriptions = await ipcServices.subscriptions.list()
-    if (sameSubscriptionList(get(subscriptionsAtom), subscriptions)) {
+    if (sameSubscriptionList({ current: get(subscriptionsAtom), next: subscriptions })) {
       return
     }
     set(subscriptionsAtom, subscriptions)

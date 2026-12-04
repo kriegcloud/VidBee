@@ -1,0 +1,219 @@
+[
+  {
+    "outcome": "selected",
+    "mount": "Subscriptions",
+    "directory": "/selected",
+    "defaults": {
+      "downloadType": "audio",
+      "downloadQuality": "720p",
+      "downloadContainer": "mkv"
+    },
+    "path": "/downloads",
+    "onlyLatest": false,
+    "subtitle": true,
+    "trace": [
+      "array",
+      [
+        ["array", ["select"]],
+        ["array", ["open", "https://vidbee.org/docs/rss/?fixture"]],
+        ["array", ["resolve", "url"]]
+      ]
+    ]
+  },
+  {
+    "outcome": "selected",
+    "mount": "Downloads/profile",
+    "directory": "/selected",
+    "defaults": {
+      "downloadType": "audio",
+      "downloadQuality": "720p",
+      "downloadContainer": "mkv"
+    },
+    "path": "/downloads",
+    "onlyLatest": false,
+    "subtitle": true,
+    "trace": [
+      "array",
+      [
+        ["array", ["select"]],
+        ["array", ["open", "https://vidbee.org/docs/rss/?fixture"]],
+        ["array", ["resolve", "url"]],
+        ["array", ["select"]],
+        ["array", ["open", "https://vidbee.org/docs/rss/?fixture"]],
+        ["array", ["resolve", "url"]]
+      ]
+    ]
+  },
+  {
+    "outcome": "cancelled",
+    "mount": "Subscriptions",
+    "directory": null,
+    "defaults": {
+      "downloadType": "audio",
+      "downloadQuality": "720p",
+      "downloadContainer": "mkv"
+    },
+    "path": "/downloads",
+    "onlyLatest": false,
+    "subtitle": true,
+    "trace": [
+      "array",
+      [
+        ["array", ["select"]],
+        ["array", ["open", "https://vidbee.org/docs/rss/?fixture"]],
+        ["array", ["resolve", "url"]]
+      ]
+    ]
+  },
+  {
+    "outcome": "cancelled",
+    "mount": "Downloads/profile",
+    "directory": null,
+    "defaults": {
+      "downloadType": "audio",
+      "downloadQuality": "720p",
+      "downloadContainer": "mkv"
+    },
+    "path": "/downloads",
+    "onlyLatest": false,
+    "subtitle": true,
+    "trace": [
+      "array",
+      [
+        ["array", ["select"]],
+        ["array", ["open", "https://vidbee.org/docs/rss/?fixture"]],
+        ["array", ["resolve", "url"]],
+        ["array", ["select"]],
+        ["array", ["open", "https://vidbee.org/docs/rss/?fixture"]],
+        ["array", ["resolve", "url"]]
+      ]
+    ]
+  },
+  {
+    "outcome": "failure",
+    "mount": "Subscriptions",
+    "directory": null,
+    "defaults": {
+      "downloadType": "audio",
+      "downloadQuality": "720p",
+      "downloadContainer": "mkv"
+    },
+    "path": "/downloads",
+    "onlyLatest": false,
+    "subtitle": true,
+    "trace": [
+      "array",
+      [
+        ["array", ["select"]],
+        [
+          "array",
+          [
+            "log",
+            "Failed to select directory:",
+            ["error", "Error", "picker", []]
+          ]
+        ],
+        ["array", ["toast", "subscriptions.notifications.directoryError"]],
+        ["array", ["open", "https://vidbee.org/docs/rss/?fixture"]],
+        [
+          "array",
+          [
+            "log",
+            "Failed to open RSS documentation:",
+            ["error", "Error", "external", []]
+          ]
+        ],
+        ["array", ["toast", "subscriptions.notifications.openLinkError"]],
+        ["array", ["resolve", "url"]]
+      ]
+    ]
+  },
+  {
+    "outcome": "failure",
+    "mount": "Downloads/profile",
+    "directory": null,
+    "defaults": {
+      "downloadType": "audio",
+      "downloadQuality": "720p",
+      "downloadContainer": "mkv"
+    },
+    "path": "/downloads",
+    "onlyLatest": false,
+    "subtitle": true,
+    "trace": [
+      "array",
+      [
+        ["array", ["select"]],
+        [
+          "array",
+          [
+            "log",
+            "Failed to select directory:",
+            ["error", "Error", "picker", []]
+          ]
+        ],
+        ["array", ["toast", "subscriptions.notifications.directoryError"]],
+        ["array", ["open", "https://vidbee.org/docs/rss/?fixture"]],
+        [
+          "array",
+          [
+            "log",
+            "Failed to open RSS documentation:",
+            ["error", "Error", "external", []]
+          ]
+        ],
+        ["array", ["toast", "subscriptions.notifications.openLinkError"]],
+        ["array", ["resolve", "url"]],
+        ["array", ["select"]],
+        [
+          "array",
+          [
+            "log",
+            "Failed to select directory:",
+            ["error", "Error", "picker", []]
+          ]
+        ],
+        ["array", ["toast", "subscriptions.notifications.directoryError"]],
+        ["array", ["open", "https://vidbee.org/docs/rss/?fixture"]],
+        [
+          "array",
+          [
+            "log",
+            "Failed to open RSS documentation:",
+            ["error", "Error", "external", []]
+          ]
+        ],
+        ["array", ["toast", "subscriptions.notifications.openLinkError"]],
+        ["array", ["resolve", "url"]]
+      ]
+    ]
+  },
+  {
+    "case": "profile-hook",
+    "matching": [true, false, false],
+    "trace": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "create",
+            [
+              "object",
+              [
+                ["url", "https://instagram.com/owner"],
+                ["tags", "one, two"],
+                ["autoDownload", false],
+                ["downloadDirectory", "/custom"],
+                ["categories", ["array", ["stories"]]],
+                ["checkIntervalMs", ["undefined"]]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["success", "subscriptions.notifications.created"]]
+      ]
+    ],
+    "closedAfterSave": true
+  }
+]

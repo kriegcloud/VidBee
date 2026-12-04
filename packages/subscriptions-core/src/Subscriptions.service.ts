@@ -9,13 +9,21 @@ export class Subscriptions extends Context.Service<
   {
     readonly start: Operation<void>;
     readonly stop: Operation<void>;
+    /** Application disposal releases scheduling, leadership and all registrations independently. */
+    readonly dispose: Operation<void>;
     readonly isLeader: Operation<boolean>;
     readonly observeLeader: Operation<M.LeaderState>;
     readonly resolve: (input: { rawUrl: string }) => Operation<M.ResolvedFeed>;
     readonly list: Operation<{ items: F.StoredSubscriptionWithItems[]; total: number }>;
     readonly get: (input: { id: string }) => Operation<F.StoredSubscriptionWithItems>;
     readonly add: (input: M.SubscriptionCreateInput) => Operation<F.StoredSubscriptionWithItems>;
+    /** Creates through the common body while admitting retained desktop preference strings. */
+    readonly addDesktop: (input: M.DesktopSubscriptionCreateInput) => Operation<F.StoredSubscriptionWithItems>;
     readonly update: (input: { id: string } & M.SubscriptionUpdateInput) => Operation<F.SubscriptionMutationResult>;
+    /** Updates through the common body while admitting persisted preference strings. */
+    readonly updateDesktop: (
+      input: { id: string } & M.DesktopSubscriptionUpdateInput
+    ) => Operation<F.SubscriptionMutationResult>;
     readonly remove: (input: { id: string }) => Operation<Record<string, never>>;
     readonly refresh: (input: { id: string }) => Operation<F.StoredSubscriptionWithItems>;
     readonly itemsList: (input: {

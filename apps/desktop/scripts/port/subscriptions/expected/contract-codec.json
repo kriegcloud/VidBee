@@ -1,0 +1,4337 @@
+[
+  {
+    "viewAccepted": true,
+    "narrowAccepted": true,
+    "roundtrip": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "-0"]],
+        ["updatedAt", ["number", "11"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        [
+          "items",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "item"],
+                  ["url", "https://fixture.invalid/item"],
+                  ["title", "Item"],
+                  ["publishedAt", ["number", "-0"]],
+                  ["addedToQueue", true],
+                  ["thumbnail", ""],
+                  ["downloadId", "task"]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["checkIntervalMs", ["number", "-0"]],
+        ["coverUrl", "123"]
+      ]
+    ],
+    "case": "IR1-current-contract",
+    "directory": ["undefined"],
+    "typeAccepted": true,
+    "identity": true,
+    "encodedSideRejected": true,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "-0"]],
+        ["updatedAt", ["number", "11"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        [
+          "items",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "item"],
+                  ["url", "https://fixture.invalid/item"],
+                  ["title", "Item"],
+                  ["publishedAt", ["number", "-0"]],
+                  ["addedToQueue", true],
+                  ["thumbnail", ""],
+                  ["downloadId", "task"]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["checkIntervalMs", ["number", "-0"]],
+        ["coverUrl", "123"]
+      ]
+    ],
+    "trace": ["array", []]
+  },
+  {
+    "viewAccepted": false,
+    "narrowAccepted": false,
+    "roundtrip": ["undefined"],
+    "case": "IR1-current-contract",
+    "directory": null,
+    "typeAccepted": true,
+    "identity": true,
+    "encodedSideRejected": true,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "-0"]],
+        ["updatedAt", ["number", "11"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        [
+          "items",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "item"],
+                  ["url", "https://fixture.invalid/item"],
+                  ["title", "Item"],
+                  ["publishedAt", ["number", "-0"]],
+                  ["addedToQueue", true],
+                  ["thumbnail", ""],
+                  ["downloadId", "task"]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["checkIntervalMs", ["number", "-0"]],
+        ["coverUrl", "123"],
+        ["downloadDirectory", null]
+      ]
+    ],
+    "trace": ["array", []]
+  },
+  {
+    "viewAccepted": true,
+    "narrowAccepted": true,
+    "roundtrip": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "-0"]],
+        ["updatedAt", ["number", "11"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        [
+          "items",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "item"],
+                  ["url", "https://fixture.invalid/item"],
+                  ["title", "Item"],
+                  ["publishedAt", ["number", "-0"]],
+                  ["addedToQueue", true],
+                  ["thumbnail", ""],
+                  ["downloadId", "task"]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["checkIntervalMs", ["number", "-0"]],
+        ["coverUrl", "123"],
+        ["downloadDirectory", ""]
+      ]
+    ],
+    "case": "IR1-current-contract",
+    "directory": "",
+    "typeAccepted": true,
+    "identity": true,
+    "encodedSideRejected": true,
+    "result": [
+      "object",
+      [
+        ["id", "sub"],
+        ["title", "Fixture"],
+        ["sourceUrl", "https://fixture.invalid/page"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", false],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "-0"]],
+        ["updatedAt", ["number", "11"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        [
+          "items",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "item"],
+                  ["url", "https://fixture.invalid/item"],
+                  ["title", "Item"],
+                  ["publishedAt", ["number", "-0"]],
+                  ["addedToQueue", true],
+                  ["thumbnail", ""],
+                  ["downloadId", "task"]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["checkIntervalMs", ["number", "-0"]],
+        ["coverUrl", "123"],
+        ["downloadDirectory", ""]
+      ]
+    ],
+    "trace": ["array", []]
+  },
+  {
+    "case": "IR1-committed-populated",
+    "result": [
+      "object",
+      [
+        ["id", "sub-1"],
+        ["title", "https://fixture.invalid/source"],
+        ["sourceUrl", "https://fixture.invalid/source"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", true],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "101"]],
+        ["updatedAt", ["number", "104"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        [
+          "items",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "i"],
+                  ["url", "url"],
+                  ["title", "Item"],
+                  ["publishedAt", ["number", "0"]],
+                  ["addedToQueue", true],
+                  ["thumbnail", "thumb"],
+                  ["downloadId", "task"]
+                ]
+              ]
+            ]
+          ]
+        ],
+        ["checkIntervalMs", ["number", "0"]],
+        ["downloadDirectory", null]
+      ]
+    ],
+    "read": [
+      "object",
+      [
+        ["id", "sub-1"],
+        ["title", "https://fixture.invalid/source"],
+        ["sourceUrl", "https://fixture.invalid/source"],
+        ["feedUrl", "https://fixture.invalid/feed"],
+        ["platform", "custom"],
+        ["keywords", ["array", []]],
+        ["tags", ["array", []]],
+        ["onlyDownloadLatest", true],
+        ["autoDownload", true],
+        ["enabled", true],
+        ["status", "idle"],
+        ["createdAt", ["number", "101"]],
+        ["updatedAt", ["number", "104"]],
+        ["sourceKind", "feed"],
+        ["categories", ["array", []]],
+        ["checkIntervalMs", ["number", "0"]],
+        [
+          "items",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "i"],
+                  ["url", "url"],
+                  ["title", "Item"],
+                  ["publishedAt", ["number", "0"]],
+                  ["addedToQueue", true],
+                  ["thumbnail", "thumb"],
+                  ["taskId", "task"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "typeAccepted": true,
+    "encodedSideRejected": true,
+    "queries": [
+      {
+        "sql": "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, null, null, null, null, null, ?, ?, ?, ?, ?)",
+        "params": [
+          "sub-1",
+          "https://fixture.invalid/source",
+          "https://fixture.invalid/source",
+          "https://fixture.invalid/feed",
+          "custom",
+          "[]",
+          "[]",
+          1,
+          1,
+          1,
+          "idle",
+          101,
+          101,
+          "feed",
+          null,
+          "[]",
+          0,
+          null
+        ]
+      },
+      {
+        "sql": "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = ?",
+        "params": ["sub-1"]
+      },
+      {
+        "sql": "delete from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = ?",
+        "params": ["sub-1"]
+      },
+      {
+        "sql": "insert into \"subscription_items\" (\"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\") values (?, ?, ?, ?, ?, ?, ?, null, ?, ?)",
+        "params": ["sub-1", "i", "Item", "url", 0, "thumb", 0, 0, 102]
+      },
+      {
+        "sql": "update \"subscription_items\" set \"added\" = ?, \"task_id\" = ?, \"updated_at\" = ? where ((\"subscription_items\".\"subscription_id\" = ?) and (\"subscription_items\".\"item_id\" = ?))",
+        "params": [1, "task", 103, "sub-1", "i"]
+      },
+      {
+        "sql": "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?",
+        "params": ["sub-1"]
+      },
+      {
+        "sql": "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, ?, null, null, null, null, ?, ?, ?, ?, ?) on conflict (\"subscriptions\".\"id\") do update set \"id\" = ?, \"title\" = ?, \"source_url\" = ?, \"feed_url\" = ?, \"platform\" = ?, \"keywords\" = ?, \"tags\" = ?, \"only_latest\" = ?, \"auto_download\" = ?, \"enabled\" = ?, \"status\" = ?, \"created_at\" = ?, \"updated_at\" = ?, \"download_directory\" = ?, \"source_kind\" = ?, \"profile_owner\" = ?, \"categories\" = ?, \"check_interval_ms\" = ?, \"next_check_at\" = ?",
+        "params": [
+          "sub-1",
+          "https://fixture.invalid/source",
+          "https://fixture.invalid/source",
+          "https://fixture.invalid/feed",
+          "custom",
+          "[]",
+          "[]",
+          1,
+          1,
+          1,
+          "idle",
+          101,
+          104,
+          null,
+          "feed",
+          null,
+          "[]",
+          0,
+          null,
+          "sub-1",
+          "https://fixture.invalid/source",
+          "https://fixture.invalid/source",
+          "https://fixture.invalid/feed",
+          "custom",
+          "[]",
+          "[]",
+          1,
+          1,
+          1,
+          "idle",
+          101,
+          104,
+          null,
+          "feed",
+          null,
+          "[]",
+          0,
+          null
+        ]
+      },
+      {
+        "sql": "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc",
+        "params": ["sub-1"]
+      },
+      {
+        "sql": "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" where \"subscriptions\".\"id\" = ?",
+        "params": ["sub-1"]
+      },
+      {
+        "sql": "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" in (?) order by \"subscription_items\".\"published_at\" desc",
+        "params": ["sub-1"]
+      }
+    ]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "downloadType",
+    "own": true,
+    "value": ["object", [["downloadType", ["undefined"]], ["url", ""]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "downloadQuality",
+    "own": true,
+    "value": ["object", [["downloadQuality", ["undefined"]], ["url", ""]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "downloadContainer",
+    "own": true,
+    "value": ["object", [["downloadContainer", ["undefined"]], ["url", ""]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "keywords",
+    "own": true,
+    "value": ["object", [["url", ""], ["keywords", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "tags",
+    "own": true,
+    "value": ["object", [["url", ""], ["tags", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "onlyDownloadLatest",
+    "own": true,
+    "value": ["object", [["url", ""], ["onlyDownloadLatest", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "autoDownload",
+    "own": true,
+    "value": ["object", [["url", ""], ["autoDownload", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "downloadDirectory",
+    "own": true,
+    "value": ["object", [["url", ""], ["downloadDirectory", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "namingTemplate",
+    "own": true,
+    "value": ["object", [["url", ""], ["namingTemplate", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "enabled",
+    "own": true,
+    "value": ["object", [["url", ""], ["enabled", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "categories",
+    "own": true,
+    "value": ["object", [["url", ""], ["categories", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "create",
+    "field": "checkIntervalMs",
+    "own": true,
+    "value": ["object", [["url", ""], ["checkIntervalMs", ["undefined"]]]]
+  },
+  {
+    "case": "unknown-authored-key",
+    "name": "create",
+    "preserved": false
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "downloadType",
+    "own": true,
+    "value": ["object", [["downloadType", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "downloadQuality",
+    "own": true,
+    "value": ["object", [["downloadQuality", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "downloadContainer",
+    "own": true,
+    "value": ["object", [["downloadContainer", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "title",
+    "own": true,
+    "value": ["object", [["title", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "sourceUrl",
+    "own": true,
+    "value": ["object", [["sourceUrl", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "feedUrl",
+    "own": true,
+    "value": ["object", [["feedUrl", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "platform",
+    "own": true,
+    "value": ["object", [["platform", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "keywords",
+    "own": true,
+    "value": ["object", [["keywords", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "tags",
+    "own": true,
+    "value": ["object", [["tags", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "onlyDownloadLatest",
+    "own": true,
+    "value": ["object", [["onlyDownloadLatest", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "autoDownload",
+    "own": true,
+    "value": ["object", [["autoDownload", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "enabled",
+    "own": true,
+    "value": ["object", [["enabled", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "downloadDirectory",
+    "own": true,
+    "value": ["object", [["downloadDirectory", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "namingTemplate",
+    "own": true,
+    "value": ["object", [["namingTemplate", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "categories",
+    "own": true,
+    "value": ["object", [["categories", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "checkIntervalMs",
+    "own": true,
+    "value": ["object", [["checkIntervalMs", ["undefined"]]]]
+  },
+  {
+    "case": "authored-undefined",
+    "name": "update",
+    "field": "items",
+    "own": true,
+    "value": ["object", [["items", ["undefined"]]]]
+  },
+  {
+    "case": "unknown-authored-key",
+    "name": "update",
+    "preserved": false
+  },
+  {
+    "case": "typed-interval",
+    "input": ["undefined"],
+    "accepted": true,
+    "roundtrip": ["object", [["checkIntervalMs", ["undefined"]]]]
+  },
+  {
+    "case": "typed-interval",
+    "input": null,
+    "accepted": true,
+    "roundtrip": ["object", [["checkIntervalMs", null]]]
+  },
+  {
+    "case": "typed-interval",
+    "input": ["number", "-0"],
+    "accepted": true,
+    "roundtrip": ["object", [["checkIntervalMs", ["number", "-0"]]]]
+  },
+  {
+    "case": "typed-interval",
+    "input": ["number", "0"],
+    "accepted": true,
+    "roundtrip": ["object", [["checkIntervalMs", ["number", "0"]]]]
+  },
+  {
+    "case": "typed-interval",
+    "input": ["number", "-1"],
+    "accepted": true,
+    "roundtrip": ["object", [["checkIntervalMs", ["number", "-1"]]]]
+  },
+  {
+    "case": "typed-interval",
+    "input": ["number", "NaN"],
+    "accepted": false
+  },
+  {
+    "case": "dense-array",
+    "input": ["array", []],
+    "accepted": false
+  },
+  {
+    "case": "dense-array",
+    "input": [
+      "array",
+      [["array", ["0", "x"]], ["array", ["extra", ["number", "1"]]]]
+    ],
+    "accepted": false
+  },
+  {
+    "case": "dense-array",
+    "input": [
+      "array",
+      [["array", ["0", "x"]], ["array", ["1", ["undefined"]]]]
+    ],
+    "accepted": false
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.List",
+    "position": "payload",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "token",
+          [
+            "object",
+            [
+              ["document", "document"],
+              ["client", "client"],
+              ["generation", ["number", "0"]],
+              ["family", "subscriptions"],
+              ["serial", ["number", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "token",
+          [
+            "object",
+            [
+              ["document", "document"],
+              ["client", "client"],
+              ["generation", ["number", "0"]],
+              ["family", "subscriptions"],
+              ["serial", ["number", "0"]]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "payload-refusal",
+    "name": "Subscriptions.List",
+    "rejected": true
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.List",
+    "position": "success",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Success"],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    ["t", "a"],
+                    [
+                      "v",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["t", "o"],
+                              [
+                                "v",
+                                [
+                                  "array",
+                                  [
+                                    [
+                                      "array",
+                                      [
+                                        "id",
+                                        ["object", [["t", "s"], ["v", "sub"]]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "title",
+                                        [
+                                          "object",
+                                          [["t", "s"], ["v", "Fixture"]]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "sourceUrl",
+                                        [
+                                          "object",
+                                          [
+                                            ["t", "s"],
+                                            [
+                                              "v",
+                                              "https://fixture.invalid/page"
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "feedUrl",
+                                        [
+                                          "object",
+                                          [
+                                            ["t", "s"],
+                                            [
+                                              "v",
+                                              "https://fixture.invalid/feed"
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "platform",
+                                        [
+                                          "object",
+                                          [["t", "s"], ["v", "custom"]]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "keywords",
+                                        [
+                                          "object",
+                                          [["t", "a"], ["v", ["array", []]]]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "tags",
+                                        [
+                                          "object",
+                                          [["t", "a"], ["v", ["array", []]]]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "onlyDownloadLatest",
+                                        ["object", [["t", "b"], ["v", false]]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "autoDownload",
+                                        ["object", [["t", "b"], ["v", true]]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "enabled",
+                                        ["object", [["t", "b"], ["v", true]]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "status",
+                                        ["object", [["t", "s"], ["v", "idle"]]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "createdAt",
+                                        ["object", [["t", "n"], ["v", "-0"]]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "updatedAt",
+                                        ["object", [["t", "n"], ["v", "11"]]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "sourceKind",
+                                        ["object", [["t", "s"], ["v", "feed"]]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "categories",
+                                        [
+                                          "object",
+                                          [["t", "a"], ["v", ["array", []]]]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "items",
+                                        [
+                                          "object",
+                                          [
+                                            ["t", "a"],
+                                            [
+                                              "v",
+                                              [
+                                                "array",
+                                                [
+                                                  [
+                                                    "object",
+                                                    [
+                                                      ["t", "o"],
+                                                      [
+                                                        "v",
+                                                        [
+                                                          "array",
+                                                          [
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "id",
+                                                                [
+                                                                  "object",
+                                                                  [
+                                                                    ["t", "s"],
+                                                                    [
+                                                                      "v",
+                                                                      "item"
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ],
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "url",
+                                                                [
+                                                                  "object",
+                                                                  [
+                                                                    ["t", "s"],
+                                                                    [
+                                                                      "v",
+                                                                      "https://fixture.invalid/item"
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ],
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "title",
+                                                                [
+                                                                  "object",
+                                                                  [
+                                                                    ["t", "s"],
+                                                                    [
+                                                                      "v",
+                                                                      "Item"
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ],
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "publishedAt",
+                                                                [
+                                                                  "object",
+                                                                  [
+                                                                    ["t", "n"],
+                                                                    ["v", "-0"]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ],
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "addedToQueue",
+                                                                [
+                                                                  "object",
+                                                                  [
+                                                                    ["t", "b"],
+                                                                    ["v", true]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ],
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "thumbnail",
+                                                                [
+                                                                  "object",
+                                                                  [
+                                                                    ["t", "s"],
+                                                                    ["v", ""]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ],
+                                                            [
+                                                              "array",
+                                                              [
+                                                                "downloadId",
+                                                                [
+                                                                  "object",
+                                                                  [
+                                                                    ["t", "s"],
+                                                                    [
+                                                                      "v",
+                                                                      "task"
+                                                                    ]
+                                                                  ]
+                                                                ]
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "checkIntervalMs",
+                                        ["object", [["t", "n"], ["v", "-0"]]]
+                                      ]
+                                    ],
+                                    [
+                                      "array",
+                                      [
+                                        "coverUrl",
+                                        ["object", [["t", "s"], ["v", "123"]]]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Success"],
+              [
+                "value",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["id", "sub"],
+                        ["title", "Fixture"],
+                        ["sourceUrl", "https://fixture.invalid/page"],
+                        ["feedUrl", "https://fixture.invalid/feed"],
+                        ["platform", "custom"],
+                        ["keywords", ["array", []]],
+                        ["tags", ["array", []]],
+                        ["onlyDownloadLatest", false],
+                        ["autoDownload", true],
+                        ["enabled", true],
+                        ["status", "idle"],
+                        ["createdAt", ["number", "-0"]],
+                        ["updatedAt", ["number", "11"]],
+                        ["sourceKind", "feed"],
+                        ["categories", ["array", []]],
+                        [
+                          "items",
+                          [
+                            "array",
+                            [
+                              [
+                                "object",
+                                [
+                                  ["id", "item"],
+                                  ["url", "https://fixture.invalid/item"],
+                                  ["title", "Item"],
+                                  ["publishedAt", ["number", "-0"]],
+                                  ["addedToQueue", true],
+                                  ["thumbnail", ""],
+                                  ["downloadId", "task"]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ],
+                        ["checkIntervalMs", ["number", "-0"]],
+                        ["coverUrl", "123"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.List",
+    "position": "inner-failure",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "object",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "List"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "error",
+                  "vidbee/shared/subscriptions/Subscription.errors/SubscriptionOperationError",
+                  "owned message",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "List"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.List",
+    "position": "outer-error",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "DeliveryError"],
+        ["reason", "NotRegistered"],
+        ["message", "NotRegistered"]
+      ]
+    ],
+    "decoded": [
+      "error",
+      "DeliveryError",
+      "NotRegistered",
+      [["_tag", "DeliveryError"], ["reason", "NotRegistered"]]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Resolve",
+    "position": "payload",
+    "accepted": true,
+    "wire": ["object", [["url", ""]]],
+    "decoded": ["object", [["url", ""]]]
+  },
+  {
+    "case": "payload-refusal",
+    "name": "Subscriptions.Resolve",
+    "rejected": true
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Resolve",
+    "position": "success",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Success"],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    ["t", "o"],
+                    [
+                      "v",
+                      [
+                        "array",
+                        [
+                          [
+                            "array",
+                            [
+                              "sourceUrl",
+                              ["object", [["t", "s"], ["v", "source"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            ["feedUrl", ["object", [["t", "s"], ["v", "feed"]]]]
+                          ],
+                          [
+                            "array",
+                            [
+                              "sourceKind",
+                              ["object", [["t", "s"], ["v", "feed"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "platform",
+                              ["object", [["t", "s"], ["v", "custom"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "availableCategories",
+                              ["object", [["t", "a"], ["v", ["array", []]]]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Success"],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    ["sourceUrl", "source"],
+                    ["feedUrl", "feed"],
+                    ["sourceKind", "feed"],
+                    ["platform", "custom"],
+                    ["availableCategories", ["array", []]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Resolve",
+    "position": "inner-failure",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "object",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Resolve"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "error",
+                  "vidbee/shared/subscriptions/Subscription.errors/SubscriptionOperationError",
+                  "owned message",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Resolve"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Resolve",
+    "position": "outer-error",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "DeliveryError"],
+        ["reason", "NotRegistered"],
+        ["message", "NotRegistered"]
+      ]
+    ],
+    "decoded": [
+      "error",
+      "DeliveryError",
+      "NotRegistered",
+      [["_tag", "DeliveryError"], ["reason", "NotRegistered"]]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Create",
+    "position": "payload",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "input",
+          [
+            "object",
+            [
+              ["url", ""],
+              ["enabled", ["object", [["_tag", "RpcValue"], ["value", false]]]]
+            ]
+          ]
+        ],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "downloads",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "downloads"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["input", ["object", [["url", ""], ["enabled", false]]]],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "downloads",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "downloads"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "payload-refusal",
+    "name": "Subscriptions.Create",
+    "rejected": true
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Create",
+    "position": "success",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Success"],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    ["t", "o"],
+                    [
+                      "v",
+                      [
+                        "array",
+                        [
+                          [
+                            "array",
+                            ["id", ["object", [["t", "s"], ["v", "sub"]]]]
+                          ],
+                          [
+                            "array",
+                            [
+                              "title",
+                              ["object", [["t", "s"], ["v", "Fixture"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "sourceUrl",
+                              [
+                                "object",
+                                [
+                                  ["t", "s"],
+                                  ["v", "https://fixture.invalid/page"]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "feedUrl",
+                              [
+                                "object",
+                                [
+                                  ["t", "s"],
+                                  ["v", "https://fixture.invalid/feed"]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "platform",
+                              ["object", [["t", "s"], ["v", "custom"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "keywords",
+                              ["object", [["t", "a"], ["v", ["array", []]]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "tags",
+                              ["object", [["t", "a"], ["v", ["array", []]]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "onlyDownloadLatest",
+                              ["object", [["t", "b"], ["v", false]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "autoDownload",
+                              ["object", [["t", "b"], ["v", true]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            ["enabled", ["object", [["t", "b"], ["v", true]]]]
+                          ],
+                          [
+                            "array",
+                            ["status", ["object", [["t", "s"], ["v", "idle"]]]]
+                          ],
+                          [
+                            "array",
+                            ["createdAt", ["object", [["t", "n"], ["v", "-0"]]]]
+                          ],
+                          [
+                            "array",
+                            ["updatedAt", ["object", [["t", "n"], ["v", "11"]]]]
+                          ],
+                          [
+                            "array",
+                            [
+                              "sourceKind",
+                              ["object", [["t", "s"], ["v", "feed"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "categories",
+                              ["object", [["t", "a"], ["v", ["array", []]]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "items",
+                              [
+                                "object",
+                                [
+                                  ["t", "a"],
+                                  [
+                                    "v",
+                                    [
+                                      "array",
+                                      [
+                                        [
+                                          "object",
+                                          [
+                                            ["t", "o"],
+                                            [
+                                              "v",
+                                              [
+                                                "array",
+                                                [
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "id",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "s"],
+                                                          ["v", "item"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "url",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "s"],
+                                                          [
+                                                            "v",
+                                                            "https://fixture.invalid/item"
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "title",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "s"],
+                                                          ["v", "Item"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "publishedAt",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "n"],
+                                                          ["v", "-0"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "addedToQueue",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "b"],
+                                                          ["v", true]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "thumbnail",
+                                                      [
+                                                        "object",
+                                                        [["t", "s"], ["v", ""]]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "downloadId",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "s"],
+                                                          ["v", "task"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "checkIntervalMs",
+                              ["object", [["t", "n"], ["v", "-0"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            ["coverUrl", ["object", [["t", "s"], ["v", "123"]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Success"],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["title", "Fixture"],
+                    ["sourceUrl", "https://fixture.invalid/page"],
+                    ["feedUrl", "https://fixture.invalid/feed"],
+                    ["platform", "custom"],
+                    ["keywords", ["array", []]],
+                    ["tags", ["array", []]],
+                    ["onlyDownloadLatest", false],
+                    ["autoDownload", true],
+                    ["enabled", true],
+                    ["status", "idle"],
+                    ["createdAt", ["number", "-0"]],
+                    ["updatedAt", ["number", "11"]],
+                    ["sourceKind", "feed"],
+                    ["categories", ["array", []]],
+                    [
+                      "items",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "item"],
+                              ["url", "https://fixture.invalid/item"],
+                              ["title", "Item"],
+                              ["publishedAt", ["number", "-0"]],
+                              ["addedToQueue", true],
+                              ["thumbnail", ""],
+                              ["downloadId", "task"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["checkIntervalMs", ["number", "-0"]],
+                    ["coverUrl", "123"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Create",
+    "position": "inner-failure",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "object",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Create"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "error",
+                  "vidbee/shared/subscriptions/Subscription.errors/SubscriptionOperationError",
+                  "owned message",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Create"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Create",
+    "position": "outer-error",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "DeliveryError"],
+        ["reason", "NotRegistered"],
+        ["message", "NotRegistered"]
+      ]
+    ],
+    "decoded": [
+      "error",
+      "DeliveryError",
+      "NotRegistered",
+      [["_tag", "DeliveryError"], ["reason", "NotRegistered"]]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Update",
+    "position": "payload",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["id", "sub"],
+        [
+          "updates",
+          [
+            "object",
+            [
+              [
+                "downloadQuality",
+                ["object", [["_tag", "RpcValue"], ["value", "future-quality"]]]
+              ],
+              [
+                "checkIntervalMs",
+                [
+                  "object",
+                  [
+                    ["_tag", "RpcValue"],
+                    ["value", ["object", [["t", "n"], ["v", "-0"]]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["id", "sub"],
+        [
+          "updates",
+          [
+            "object",
+            [
+              ["downloadQuality", "future-quality"],
+              ["checkIntervalMs", ["number", "-0"]]
+            ]
+          ]
+        ],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "payload-refusal",
+    "name": "Subscriptions.Update",
+    "rejected": true
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Update",
+    "position": "success",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Success"],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    ["t", "o"],
+                    [
+                      "v",
+                      [
+                        "array",
+                        [
+                          [
+                            "array",
+                            ["id", ["object", [["t", "s"], ["v", "sub"]]]]
+                          ],
+                          [
+                            "array",
+                            [
+                              "title",
+                              ["object", [["t", "s"], ["v", "Fixture"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "sourceUrl",
+                              [
+                                "object",
+                                [
+                                  ["t", "s"],
+                                  ["v", "https://fixture.invalid/page"]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "feedUrl",
+                              [
+                                "object",
+                                [
+                                  ["t", "s"],
+                                  ["v", "https://fixture.invalid/feed"]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "platform",
+                              ["object", [["t", "s"], ["v", "custom"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "keywords",
+                              ["object", [["t", "a"], ["v", ["array", []]]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "tags",
+                              ["object", [["t", "a"], ["v", ["array", []]]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "onlyDownloadLatest",
+                              ["object", [["t", "b"], ["v", false]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "autoDownload",
+                              ["object", [["t", "b"], ["v", true]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            ["enabled", ["object", [["t", "b"], ["v", true]]]]
+                          ],
+                          [
+                            "array",
+                            ["status", ["object", [["t", "s"], ["v", "idle"]]]]
+                          ],
+                          [
+                            "array",
+                            ["createdAt", ["object", [["t", "n"], ["v", "-0"]]]]
+                          ],
+                          [
+                            "array",
+                            ["updatedAt", ["object", [["t", "n"], ["v", "11"]]]]
+                          ],
+                          [
+                            "array",
+                            [
+                              "sourceKind",
+                              ["object", [["t", "s"], ["v", "feed"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "categories",
+                              ["object", [["t", "a"], ["v", ["array", []]]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "items",
+                              [
+                                "object",
+                                [
+                                  ["t", "a"],
+                                  [
+                                    "v",
+                                    [
+                                      "array",
+                                      [
+                                        [
+                                          "object",
+                                          [
+                                            ["t", "o"],
+                                            [
+                                              "v",
+                                              [
+                                                "array",
+                                                [
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "id",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "s"],
+                                                          ["v", "item"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "url",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "s"],
+                                                          [
+                                                            "v",
+                                                            "https://fixture.invalid/item"
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "title",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "s"],
+                                                          ["v", "Item"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "publishedAt",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "n"],
+                                                          ["v", "-0"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "addedToQueue",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "b"],
+                                                          ["v", true]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "thumbnail",
+                                                      [
+                                                        "object",
+                                                        [["t", "s"], ["v", ""]]
+                                                      ]
+                                                    ]
+                                                  ],
+                                                  [
+                                                    "array",
+                                                    [
+                                                      "downloadId",
+                                                      [
+                                                        "object",
+                                                        [
+                                                          ["t", "s"],
+                                                          ["v", "task"]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ],
+                          [
+                            "array",
+                            [
+                              "checkIntervalMs",
+                              ["object", [["t", "n"], ["v", "-0"]]]
+                            ]
+                          ],
+                          [
+                            "array",
+                            ["coverUrl", ["object", [["t", "s"], ["v", "123"]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Success"],
+              [
+                "value",
+                [
+                  "object",
+                  [
+                    ["id", "sub"],
+                    ["title", "Fixture"],
+                    ["sourceUrl", "https://fixture.invalid/page"],
+                    ["feedUrl", "https://fixture.invalid/feed"],
+                    ["platform", "custom"],
+                    ["keywords", ["array", []]],
+                    ["tags", ["array", []]],
+                    ["onlyDownloadLatest", false],
+                    ["autoDownload", true],
+                    ["enabled", true],
+                    ["status", "idle"],
+                    ["createdAt", ["number", "-0"]],
+                    ["updatedAt", ["number", "11"]],
+                    ["sourceKind", "feed"],
+                    ["categories", ["array", []]],
+                    [
+                      "items",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["id", "item"],
+                              ["url", "https://fixture.invalid/item"],
+                              ["title", "Item"],
+                              ["publishedAt", ["number", "-0"]],
+                              ["addedToQueue", true],
+                              ["thumbnail", ""],
+                              ["downloadId", "task"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["checkIntervalMs", ["number", "-0"]],
+                    ["coverUrl", "123"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Update",
+    "position": "inner-failure",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "object",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Update"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "error",
+                  "vidbee/shared/subscriptions/Subscription.errors/SubscriptionOperationError",
+                  "owned message",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Update"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Update",
+    "position": "outer-error",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "DeliveryError"],
+        ["reason", "NotRegistered"],
+        ["message", "NotRegistered"]
+      ]
+    ],
+    "decoded": [
+      "error",
+      "DeliveryError",
+      "NotRegistered",
+      [["_tag", "DeliveryError"], ["reason", "NotRegistered"]]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Remove",
+    "position": "payload",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["id", "sub"],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "downloads",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "downloads"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["id", "sub"],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "downloads",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "downloads"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "payload-refusal",
+    "name": "Subscriptions.Remove",
+    "rejected": true
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Remove",
+    "position": "success",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["exit", ["object", [["_tag", "Success"], ["value", true]]]],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["exit", ["object", [["_tag", "Success"], ["value", true]]]],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Remove",
+    "position": "inner-failure",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "object",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Remove"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "error",
+                  "vidbee/shared/subscriptions/Subscription.errors/SubscriptionOperationError",
+                  "owned message",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Remove"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Remove",
+    "position": "outer-error",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "DeliveryError"],
+        ["reason", "NotRegistered"],
+        ["message", "NotRegistered"]
+      ]
+    ],
+    "decoded": [
+      "error",
+      "DeliveryError",
+      "NotRegistered",
+      [["_tag", "DeliveryError"], ["reason", "NotRegistered"]]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Refresh",
+    "position": "payload",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["id", ["object", [["_tag", "RpcUndefined"]]]],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "downloads",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "downloads"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["id", ["undefined"]],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "downloads",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "downloads"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "payload-refusal",
+    "name": "Subscriptions.Refresh",
+    "rejected": true
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Refresh",
+    "position": "success",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["exit", ["object", [["_tag", "Success"], ["value", null]]]],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["exit", ["object", [["_tag", "Success"], ["value", ["undefined"]]]]],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Refresh",
+    "position": "inner-failure",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "object",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Refresh"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "error",
+                  "vidbee/shared/subscriptions/Subscription.errors/SubscriptionOperationError",
+                  "owned message",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "Refresh"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Refresh",
+    "position": "outer-error",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "DeliveryError"],
+        ["reason", "NotRegistered"],
+        ["message", "NotRegistered"]
+      ]
+    ],
+    "decoded": [
+      "error",
+      "DeliveryError",
+      "NotRegistered",
+      [["_tag", "DeliveryError"], ["reason", "NotRegistered"]]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.QueueItem",
+    "position": "payload",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["id", "sub"],
+        ["itemId", "item"],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "downloads",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "downloads"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["id", "sub"],
+        ["itemId", "item"],
+        [
+          "delivery",
+          [
+            "object",
+            [
+              [
+                "subscriptions",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "subscriptions"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ],
+              [
+                "downloads",
+                [
+                  "object",
+                  [
+                    ["document", "document"],
+                    ["client", "client"],
+                    ["generation", ["number", "0"]],
+                    ["family", "downloads"],
+                    ["serial", ["number", "0"]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "payload-refusal",
+    "name": "Subscriptions.QueueItem",
+    "rejected": true
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.QueueItem",
+    "position": "success",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["exit", ["object", [["_tag", "Success"], ["value", false]]]],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["exit", ["object", [["_tag", "Success"], ["value", false]]]],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.QueueItem",
+    "position": "inner-failure",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "object",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "QueueItem"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        [
+          "exit",
+          [
+            "object",
+            [
+              ["_tag", "Failure"],
+              [
+                "error",
+                [
+                  "error",
+                  "vidbee/shared/subscriptions/Subscription.errors/SubscriptionOperationError",
+                  "owned message",
+                  [
+                    ["_tag", "SubscriptionOperationError"],
+                    ["operation", "QueueItem"],
+                    ["legacyMessage", "owned message"]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "cuts",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  [
+                    "token",
+                    [
+                      "object",
+                      [
+                        ["document", "document"],
+                        ["client", "client"],
+                        ["generation", ["number", "0"]],
+                        ["family", "subscriptions"],
+                        ["serial", ["number", "0"]]
+                      ]
+                    ]
+                  ],
+                  ["epoch", "epoch"],
+                  ["through", ["number", "1"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.QueueItem",
+    "position": "outer-error",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "DeliveryError"],
+        ["reason", "NotRegistered"],
+        ["message", "NotRegistered"]
+      ]
+    ],
+    "decoded": [
+      "error",
+      "DeliveryError",
+      "NotRegistered",
+      [["_tag", "DeliveryError"], ["reason", "NotRegistered"]]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Changes",
+    "position": "payload",
+    "accepted": true,
+    "wire": null,
+    "decoded": ["undefined"]
+  },
+  {
+    "case": "payload-refusal",
+    "name": "Subscriptions.Changes",
+    "rejected": false
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Changes",
+    "position": "registered",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "Registered"],
+        [
+          "token",
+          [
+            "object",
+            [
+              ["document", "document"],
+              ["client", "client"],
+              ["generation", ["number", "0"]],
+              ["family", "subscriptions"],
+              ["serial", ["number", "0"]]
+            ]
+          ]
+        ],
+        ["epoch", "epoch"]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["_tag", "Registered"],
+        [
+          "token",
+          [
+            "object",
+            [
+              ["document", "document"],
+              ["client", "client"],
+              ["generation", ["number", "0"]],
+              ["family", "subscriptions"],
+              ["serial", ["number", "0"]]
+            ]
+          ]
+        ],
+        ["epoch", "epoch"]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Changes",
+    "position": "observation",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "Observation"],
+        [
+          "token",
+          [
+            "object",
+            [
+              ["document", "document"],
+              ["client", "client"],
+              ["generation", ["number", "0"]],
+              ["family", "subscriptions"],
+              ["serial", ["number", "0"]]
+            ]
+          ]
+        ],
+        ["epoch", "epoch"],
+        ["sequence", ["number", "1"]],
+        [
+          "value",
+          [
+            "object",
+            [
+              ["t", "a"],
+              [
+                "v",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["t", "o"],
+                        [
+                          "v",
+                          [
+                            "array",
+                            [
+                              [
+                                "array",
+                                ["id", ["object", [["t", "s"], ["v", "sub"]]]]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "title",
+                                  ["object", [["t", "s"], ["v", "Fixture"]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "sourceUrl",
+                                  [
+                                    "object",
+                                    [
+                                      ["t", "s"],
+                                      ["v", "https://fixture.invalid/page"]
+                                    ]
+                                  ]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "feedUrl",
+                                  [
+                                    "object",
+                                    [
+                                      ["t", "s"],
+                                      ["v", "https://fixture.invalid/feed"]
+                                    ]
+                                  ]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "platform",
+                                  ["object", [["t", "s"], ["v", "custom"]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "keywords",
+                                  ["object", [["t", "a"], ["v", ["array", []]]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "tags",
+                                  ["object", [["t", "a"], ["v", ["array", []]]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "onlyDownloadLatest",
+                                  ["object", [["t", "b"], ["v", false]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "autoDownload",
+                                  ["object", [["t", "b"], ["v", true]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "enabled",
+                                  ["object", [["t", "b"], ["v", true]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "status",
+                                  ["object", [["t", "s"], ["v", "idle"]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "createdAt",
+                                  ["object", [["t", "n"], ["v", "-0"]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "updatedAt",
+                                  ["object", [["t", "n"], ["v", "11"]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "sourceKind",
+                                  ["object", [["t", "s"], ["v", "feed"]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "categories",
+                                  ["object", [["t", "a"], ["v", ["array", []]]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "items",
+                                  [
+                                    "object",
+                                    [
+                                      ["t", "a"],
+                                      [
+                                        "v",
+                                        [
+                                          "array",
+                                          [
+                                            [
+                                              "object",
+                                              [
+                                                ["t", "o"],
+                                                [
+                                                  "v",
+                                                  [
+                                                    "array",
+                                                    [
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "id",
+                                                          [
+                                                            "object",
+                                                            [
+                                                              ["t", "s"],
+                                                              ["v", "item"]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ],
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "url",
+                                                          [
+                                                            "object",
+                                                            [
+                                                              ["t", "s"],
+                                                              [
+                                                                "v",
+                                                                "https://fixture.invalid/item"
+                                                              ]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ],
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "title",
+                                                          [
+                                                            "object",
+                                                            [
+                                                              ["t", "s"],
+                                                              ["v", "Item"]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ],
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "publishedAt",
+                                                          [
+                                                            "object",
+                                                            [
+                                                              ["t", "n"],
+                                                              ["v", "-0"]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ],
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "addedToQueue",
+                                                          [
+                                                            "object",
+                                                            [
+                                                              ["t", "b"],
+                                                              ["v", true]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ],
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "thumbnail",
+                                                          [
+                                                            "object",
+                                                            [
+                                                              ["t", "s"],
+                                                              ["v", ""]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ],
+                                                      [
+                                                        "array",
+                                                        [
+                                                          "downloadId",
+                                                          [
+                                                            "object",
+                                                            [
+                                                              ["t", "s"],
+                                                              ["v", "task"]
+                                                            ]
+                                                          ]
+                                                        ]
+                                                      ]
+                                                    ]
+                                                  ]
+                                                ]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "checkIntervalMs",
+                                  ["object", [["t", "n"], ["v", "-0"]]]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "coverUrl",
+                                  ["object", [["t", "s"], ["v", "123"]]]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "decoded": [
+      "object",
+      [
+        ["_tag", "Observation"],
+        [
+          "token",
+          [
+            "object",
+            [
+              ["document", "document"],
+              ["client", "client"],
+              ["generation", ["number", "0"]],
+              ["family", "subscriptions"],
+              ["serial", ["number", "0"]]
+            ]
+          ]
+        ],
+        ["epoch", "epoch"],
+        ["sequence", ["number", "1"]],
+        [
+          "value",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "sub"],
+                  ["title", "Fixture"],
+                  ["sourceUrl", "https://fixture.invalid/page"],
+                  ["feedUrl", "https://fixture.invalid/feed"],
+                  ["platform", "custom"],
+                  ["keywords", ["array", []]],
+                  ["tags", ["array", []]],
+                  ["onlyDownloadLatest", false],
+                  ["autoDownload", true],
+                  ["enabled", true],
+                  ["status", "idle"],
+                  ["createdAt", ["number", "-0"]],
+                  ["updatedAt", ["number", "11"]],
+                  ["sourceKind", "feed"],
+                  ["categories", ["array", []]],
+                  [
+                    "items",
+                    [
+                      "array",
+                      [
+                        [
+                          "object",
+                          [
+                            ["id", "item"],
+                            ["url", "https://fixture.invalid/item"],
+                            ["title", "Item"],
+                            ["publishedAt", ["number", "-0"]],
+                            ["addedToQueue", true],
+                            ["thumbnail", ""],
+                            ["downloadId", "task"]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  ["checkIntervalMs", ["number", "-0"]],
+                  ["coverUrl", "123"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Changes",
+    "position": "application-error",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "SubscriptionOperationError"],
+        ["operation", "Changes"],
+        ["legacyMessage", "owned message"]
+      ]
+    ],
+    "decoded": [
+      "error",
+      "vidbee/shared/subscriptions/Subscription.errors/SubscriptionOperationError",
+      "owned message",
+      [
+        ["_tag", "SubscriptionOperationError"],
+        ["operation", "Changes"],
+        ["legacyMessage", "owned message"]
+      ]
+    ]
+  },
+  {
+    "case": "declared-codec",
+    "name": "Subscriptions.Changes",
+    "position": "delivery-error",
+    "accepted": true,
+    "wire": [
+      "object",
+      [
+        ["_tag", "DeliveryError"],
+        ["reason", "NotRegistered"],
+        ["message", "NotRegistered"]
+      ]
+    ],
+    "decoded": [
+      "error",
+      "DeliveryError",
+      "NotRegistered",
+      [["_tag", "DeliveryError"], ["reason", "NotRegistered"]]
+    ]
+  },
+  {
+    "case": "selected-model-exports",
+    "names": [
+      "CreateSubscription",
+      "DesktopLegacyMutation",
+      "DesktopSubscription",
+      "DesktopSubscriptionItem",
+      "DesktopSubscriptionList",
+      "DesktopSubscriptionMutation",
+      "DesktopSubscriptionView",
+      "QueueSubscriptionItem",
+      "RefreshSubscription",
+      "ResolveSubscription",
+      "ResolvedFeed",
+      "RpcFinite",
+      "SubscriptionId",
+      "UpdateSubscription",
+      "UpdateSubscriptionRequest",
+      "desktopFields"
+    ]
+  },
+  {
+    "case": "current-mount-inventory",
+    "censusNames": [
+      "Subscriptions.Changes",
+      "Subscriptions.Create",
+      "Subscriptions.List",
+      "Subscriptions.QueueItem",
+      "Subscriptions.Refresh",
+      "Subscriptions.Remove",
+      "Subscriptions.Resolve",
+      "Subscriptions.Update"
+    ],
+    "mountedNames": [
+      "App.GetDownloaderStatus",
+      "App.GetOsVersion",
+      "App.GetPlatform",
+      "App.GetSiteIcon",
+      "App.GetVersion",
+      "App.GetYtDlpKernelStatus",
+      "App.Quit",
+      "App.RetryYtDlpKernelPreparation",
+      "App.ShowMessageBox",
+      "App.WatchShowHome",
+      "App.WatchYtDlpKernelStatus",
+      "Settings.Get",
+      "Settings.GetAll",
+      "Settings.MarkWhatsNewSeen",
+      "Settings.Reset",
+      "Settings.Set",
+      "Settings.SetAll",
+      "Settings.ShouldPromptWhatsNew",
+      "Settings.WatchChanged",
+      "Window.CaptureShareCard",
+      "Window.Close",
+      "Window.IsMaximized",
+      "Window.Maximize",
+      "Window.Minimize",
+      "Window.WriteShareImage"
+    ],
+    "subscriptionsMounted": []
+  }
+]

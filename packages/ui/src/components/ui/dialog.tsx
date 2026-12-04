@@ -33,7 +33,7 @@ function asChildRender(
   asChild: boolean | undefined,
   children: ReactNode
 ): { render?: ReactElement; children?: ReactNode } {
-  if (asChild && isValidElement(children)) {
+  if (asChild === true && isValidElement(children)) {
     return { render: children }
   }
   return { children }
@@ -47,7 +47,7 @@ function asChildRender(
 function toFinalFocus(
   onCloseAutoFocus?: (event: CloseAutoFocusEvent) => void
 ): DialogPrimitive.Popup.Props['finalFocus'] {
-  if (!onCloseAutoFocus) {
+  if (onCloseAutoFocus === undefined) {
     return undefined
   }
   return () => {
@@ -68,7 +68,7 @@ function Dialog({ onOpenChange, ...props }: DialogProps) {
   return (
     <DialogPrimitive.Root
       data-slot="dialog"
-      onOpenChange={onOpenChange ? (open) => onOpenChange(open) : undefined}
+      onOpenChange={onOpenChange === undefined ? undefined : (open) => onOpenChange(open)}
       {...props}
     />
   )

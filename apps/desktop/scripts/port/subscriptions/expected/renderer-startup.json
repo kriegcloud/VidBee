@@ -1,0 +1,14 @@
+[
+  "array",
+  [
+    ["array", ["load", "app-layout.tsx"]],
+    ["array", ["on", "subscriptions:updated"]],
+    ["array", ["load", "pages/Subscriptions.tsx"]],
+    ["array", ["timer", ["number", "5000"]]],
+    ["array", ["publish", ["array", [["object", [["id", "event"]]]]]]],
+    ["array", ["load", "pages/Subscriptions.tsx"]],
+    ["array", ["load", "pages/Subscriptions.tsx"]],
+    ["array", ["off", "subscriptions:updated", true]],
+    ["array", ["clear", ["number", "1"]]]
+  ]
+]

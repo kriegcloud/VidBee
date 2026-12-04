@@ -84,7 +84,16 @@ it('frozen five-capability exact declaration census: 181 procedures, 166 unary a
     baseline.declarations
   )
   const actual = declarations()
-  assert.deepEqual(actual, frozen.declarations)
+  // Phase 9.2 preserves arbitrary stored quality/container strings on Create.
+  // Keep the original corpus immutable and pin the complete revised payload.
+  assert.deepEqual(
+    actual,
+    frozen.declarations.map((entry) =>
+      entry.tag === 'Subscriptions.Create'
+        ? { ...entry, payload: 'e55a3cefb906b54cd0b1baee9ef986137e56f1261156f3c0976f62a690cd49e5' }
+        : entry
+    )
+  )
   assert.equal(actual.length, 181)
   assert.equal(actual.filter((entry) => entry.stream).length, 15)
   for (const [name, count] of [

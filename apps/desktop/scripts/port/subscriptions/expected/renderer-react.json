@@ -1,0 +1,1557 @@
+[
+  "array",
+  [
+    [
+      "object",
+      [
+        ["case", "strict-mount"],
+        ["calls", ["array", ["list", "list", "list", "list"]]],
+        [
+          "timers",
+          [
+            "array",
+            [
+              ["array", [["number", "5000"], false]],
+              ["array", [["number", "5000"], true]]
+            ]
+          ]
+        ],
+        ["subscriptionListeners", ["number", "1"]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "failed-initial"],
+        ["value", ["array", ["array", ["array", []]]]],
+        ["listeners", ["number", "1"]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "newer-first"],
+        [
+          "value",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "object",
+                      [
+                        "array",
+                        [
+                          ["array", ["id", "sub"]],
+                          ["array", ["title", "newer poll"]],
+                          [
+                            "array",
+                            ["sourceUrl", "https://fixture.invalid/page"]
+                          ],
+                          [
+                            "array",
+                            ["feedUrl", "https://fixture.invalid/feed"]
+                          ],
+                          ["array", ["platform", "custom"]],
+                          [
+                            "array",
+                            ["keywords", ["array", ["array", ["array", []]]]]
+                          ],
+                          [
+                            "array",
+                            ["tags", ["array", ["array", ["array", []]]]]
+                          ],
+                          ["array", ["onlyDownloadLatest", false]],
+                          ["array", ["autoDownload", true]],
+                          ["array", ["enabled", true]],
+                          ["array", ["status", "idle"]],
+                          ["array", ["createdAt", ["array", ["number", "10"]]]],
+                          ["array", ["updatedAt", ["array", ["number", "11"]]]],
+                          ["array", ["sourceKind", "feed"]],
+                          [
+                            "array",
+                            ["categories", ["array", ["array", ["array", []]]]]
+                          ],
+                          [
+                            "array",
+                            ["items", ["array", ["array", ["array", []]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [["case", "held-invocation-overlap"], ["admitted", ["number", "2"]]]
+    ],
+    [
+      "object",
+      [
+        ["case", "caller-b-first"],
+        [
+          "exits",
+          ["array", [["array", ["a", "idle"]], ["array", ["b", "ok"]]]]
+        ],
+        [
+          "view",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "object",
+                      [
+                        "array",
+                        [
+                          ["array", ["id", "sub"]],
+                          ["array", ["title", "b"]],
+                          [
+                            "array",
+                            ["sourceUrl", "https://fixture.invalid/page"]
+                          ],
+                          [
+                            "array",
+                            ["feedUrl", "https://fixture.invalid/feed"]
+                          ],
+                          ["array", ["platform", "custom"]],
+                          [
+                            "array",
+                            ["keywords", ["array", ["array", ["array", []]]]]
+                          ],
+                          [
+                            "array",
+                            ["tags", ["array", ["array", ["array", []]]]]
+                          ],
+                          ["array", ["onlyDownloadLatest", false]],
+                          ["array", ["autoDownload", true]],
+                          ["array", ["enabled", true]],
+                          ["array", ["status", "idle"]],
+                          ["array", ["createdAt", ["array", ["number", "10"]]]],
+                          ["array", ["updatedAt", ["array", ["number", "11"]]]],
+                          ["array", ["sourceKind", "feed"]],
+                          [
+                            "array",
+                            ["categories", ["array", ["array", ["array", []]]]]
+                          ],
+                          [
+                            "array",
+                            ["items", ["array", ["array", ["array", []]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "caller-a-failure"],
+        [
+          "exits",
+          [
+            "array",
+            [["array", ["a", "caller-a-failure"]], ["array", ["b", "ok"]]]
+          ]
+        ],
+        [
+          "view",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "object",
+                      [
+                        "array",
+                        [
+                          ["array", ["id", "sub"]],
+                          ["array", ["title", "b"]],
+                          [
+                            "array",
+                            ["sourceUrl", "https://fixture.invalid/page"]
+                          ],
+                          [
+                            "array",
+                            ["feedUrl", "https://fixture.invalid/feed"]
+                          ],
+                          ["array", ["platform", "custom"]],
+                          [
+                            "array",
+                            ["keywords", ["array", ["array", ["array", []]]]]
+                          ],
+                          [
+                            "array",
+                            ["tags", ["array", ["array", ["array", []]]]]
+                          ],
+                          ["array", ["onlyDownloadLatest", false]],
+                          ["array", ["autoDownload", true]],
+                          ["array", ["enabled", true]],
+                          ["array", ["status", "idle"]],
+                          ["array", ["createdAt", ["array", ["number", "10"]]]],
+                          ["array", ["updatedAt", ["array", ["number", "11"]]]],
+                          ["array", ["sourceKind", "feed"]],
+                          [
+                            "array",
+                            ["categories", ["array", ["array", ["array", []]]]]
+                          ],
+                          [
+                            "array",
+                            ["items", ["array", ["array", ["array", []]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "cleanup-pending"],
+        [
+          "value",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "object",
+                      [
+                        "array",
+                        [
+                          ["array", ["id", "sub"]],
+                          ["array", ["title", "after-unmount"]],
+                          [
+                            "array",
+                            ["sourceUrl", "https://fixture.invalid/page"]
+                          ],
+                          [
+                            "array",
+                            ["feedUrl", "https://fixture.invalid/feed"]
+                          ],
+                          ["array", ["platform", "custom"]],
+                          [
+                            "array",
+                            ["keywords", ["array", ["array", ["array", []]]]]
+                          ],
+                          [
+                            "array",
+                            ["tags", ["array", ["array", ["array", []]]]]
+                          ],
+                          ["array", ["onlyDownloadLatest", false]],
+                          ["array", ["autoDownload", true]],
+                          ["array", ["enabled", true]],
+                          ["array", ["status", "idle"]],
+                          ["array", ["createdAt", ["array", ["number", "10"]]]],
+                          ["array", ["updatedAt", ["array", ["number", "11"]]]],
+                          ["array", ["sourceKind", "feed"]],
+                          [
+                            "array",
+                            ["categories", ["array", ["array", ["array", []]]]]
+                          ],
+                          [
+                            "array",
+                            ["items", ["array", ["array", ["array", []]]]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ],
+        [
+          "timers",
+          [
+            "array",
+            [
+              ["array", [["number", "5000"], false]],
+              ["array", [["number", "5000"], false]]
+            ]
+          ]
+        ],
+        ["listeners", ["number", "0"]],
+        ["text", ""]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "remount"],
+        [
+          "calls",
+          [
+            "array",
+            [
+              "list",
+              "list",
+              "list",
+              "list",
+              "list",
+              "list",
+              "update",
+              "update",
+              "list",
+              "list",
+              "list",
+              "list",
+              "list"
+            ]
+          ]
+        ],
+        ["liveTimers", ["number", "1"]],
+        ["listeners", ["number", "1"]]
+      ]
+    ],
+    [
+      "object",
+      [
+        ["case", "final-trace"],
+        [
+          "trace",
+          [
+            "array",
+            [
+              "array",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["on", "app:show-home"]]]],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "ai:open-notification-thread"]]]
+                  ],
+                  ["array", ["array", ["array", ["on", "settings:changed"]]]],
+                  ["array", ["array", ["array", ["on", "transcript:updated"]]]],
+                  ["array", ["array", ["array", ["on", "download:deeplink"]]]],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "account:credits-updated"]]]
+                  ],
+                  ["array", ["array", ["array", ["on", "auth:continue"]]]],
+                  ["array", ["array", ["array", ["on", "media:imported"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "subscriptions:updated"]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "app:show-home", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["off", "ai:open-notification-thread", true]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "settings:changed", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "transcript:updated", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "download:deeplink", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["off", "account:credits-updated", true]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "auth:continue", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "media:imported", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "subscriptions:updated", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["on", "app:show-home"]]]],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "ai:open-notification-thread"]]]
+                  ],
+                  ["array", ["array", ["array", ["on", "settings:changed"]]]],
+                  ["array", ["array", ["array", ["on", "transcript:updated"]]]],
+                  ["array", ["array", ["array", ["on", "download:deeplink"]]]],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "account:credits-updated"]]]
+                  ],
+                  ["array", ["array", ["array", ["on", "auth:continue"]]]],
+                  ["array", ["array", ["array", ["on", "media:imported"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "subscriptions:updated"]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to load subscriptions:",
+                          [
+                            "array",
+                            ["error", "Error", "initial list", ["array", []]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to load subscriptions:",
+                          [
+                            "array",
+                            ["error", "Error", "initial list", ["array", []]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to load subscriptions:",
+                          [
+                            "array",
+                            ["error", "Error", "initial list", ["array", []]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "error",
+                          "Failed to load subscriptions:",
+                          [
+                            "array",
+                            ["error", "Error", "initial list", ["array", []]]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "view",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      [
+                                        "array",
+                                        [
+                                          ["array", ["id", "sub"]],
+                                          ["array", ["title", "event"]],
+                                          [
+                                            "array",
+                                            [
+                                              "sourceUrl",
+                                              "https://fixture.invalid/page"
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "feedUrl",
+                                              "https://fixture.invalid/feed"
+                                            ]
+                                          ],
+                                          ["array", ["platform", "custom"]],
+                                          [
+                                            "array",
+                                            [
+                                              "keywords",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "tags",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            ["onlyDownloadLatest", false]
+                                          ],
+                                          ["array", ["autoDownload", true]],
+                                          ["array", ["enabled", true]],
+                                          ["array", ["status", "idle"]],
+                                          [
+                                            "array",
+                                            [
+                                              "createdAt",
+                                              ["array", ["number", "10"]]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "updatedAt",
+                                              ["array", ["number", "11"]]
+                                            ]
+                                          ],
+                                          ["array", ["sourceKind", "feed"]],
+                                          [
+                                            "array",
+                                            [
+                                              "categories",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "items",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "view",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      [
+                                        "array",
+                                        [
+                                          ["array", ["id", "sub"]],
+                                          ["array", ["title", "newer poll"]],
+                                          [
+                                            "array",
+                                            [
+                                              "sourceUrl",
+                                              "https://fixture.invalid/page"
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "feedUrl",
+                                              "https://fixture.invalid/feed"
+                                            ]
+                                          ],
+                                          ["array", ["platform", "custom"]],
+                                          [
+                                            "array",
+                                            [
+                                              "keywords",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "tags",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            ["onlyDownloadLatest", false]
+                                          ],
+                                          ["array", ["autoDownload", true]],
+                                          ["array", ["enabled", true]],
+                                          ["array", ["status", "idle"]],
+                                          [
+                                            "array",
+                                            [
+                                              "createdAt",
+                                              ["array", ["number", "10"]]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "updatedAt",
+                                              ["array", ["number", "11"]]
+                                            ]
+                                          ],
+                                          ["array", ["sourceKind", "feed"]],
+                                          [
+                                            "array",
+                                            [
+                                              "categories",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "items",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "view",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      [
+                                        "array",
+                                        [
+                                          ["array", ["id", "sub"]],
+                                          ["array", ["title", "older poll"]],
+                                          [
+                                            "array",
+                                            [
+                                              "sourceUrl",
+                                              "https://fixture.invalid/page"
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "feedUrl",
+                                              "https://fixture.invalid/feed"
+                                            ]
+                                          ],
+                                          ["array", ["platform", "custom"]],
+                                          [
+                                            "array",
+                                            [
+                                              "keywords",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "tags",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            ["onlyDownloadLatest", false]
+                                          ],
+                                          ["array", ["autoDownload", true]],
+                                          ["array", ["enabled", true]],
+                                          ["array", ["status", "idle"]],
+                                          [
+                                            "array",
+                                            [
+                                              "createdAt",
+                                              ["array", ["number", "10"]]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "updatedAt",
+                                              ["array", ["number", "11"]]
+                                            ]
+                                          ],
+                                          ["array", ["sourceKind", "feed"]],
+                                          [
+                                            "array",
+                                            [
+                                              "categories",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "items",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "call",
+                          "update",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  "sub",
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      ["array", [["array", ["title", "a"]]]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "call",
+                          "update",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  "sub",
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      ["array", [["array", ["title", "b"]]]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "view",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      [
+                                        "array",
+                                        [
+                                          ["array", ["id", "sub"]],
+                                          ["array", ["title", "b"]],
+                                          [
+                                            "array",
+                                            [
+                                              "sourceUrl",
+                                              "https://fixture.invalid/page"
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "feedUrl",
+                                              "https://fixture.invalid/feed"
+                                            ]
+                                          ],
+                                          ["array", ["platform", "custom"]],
+                                          [
+                                            "array",
+                                            [
+                                              "keywords",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "tags",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            ["onlyDownloadLatest", false]
+                                          ],
+                                          ["array", ["autoDownload", true]],
+                                          ["array", ["enabled", true]],
+                                          ["array", ["status", "idle"]],
+                                          [
+                                            "array",
+                                            [
+                                              "createdAt",
+                                              ["array", ["number", "10"]]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "updatedAt",
+                                              ["array", ["number", "11"]]
+                                            ]
+                                          ],
+                                          ["array", ["sourceKind", "feed"]],
+                                          [
+                                            "array",
+                                            [
+                                              "categories",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "items",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "own-ack",
+                          "b",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      [
+                                        "array",
+                                        [
+                                          ["array", ["id", "sub"]],
+                                          ["array", ["title", "b"]],
+                                          [
+                                            "array",
+                                            [
+                                              "sourceUrl",
+                                              "https://fixture.invalid/page"
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "feedUrl",
+                                              "https://fixture.invalid/feed"
+                                            ]
+                                          ],
+                                          ["array", ["platform", "custom"]],
+                                          [
+                                            "array",
+                                            [
+                                              "keywords",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "tags",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            ["onlyDownloadLatest", false]
+                                          ],
+                                          ["array", ["autoDownload", true]],
+                                          ["array", ["enabled", true]],
+                                          ["array", ["status", "idle"]],
+                                          [
+                                            "array",
+                                            [
+                                              "createdAt",
+                                              ["array", ["number", "10"]]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "updatedAt",
+                                              ["array", ["number", "11"]]
+                                            ]
+                                          ],
+                                          ["array", ["sourceKind", "feed"]],
+                                          [
+                                            "array",
+                                            [
+                                              "categories",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "items",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "own-failure",
+                          "a",
+                          [
+                            "array",
+                            [
+                              "error",
+                              "Error",
+                              "caller-a-failure",
+                              ["array", []]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "app:show-home", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["off", "ai:open-notification-thread", true]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "settings:changed", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "transcript:updated", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "download:deeplink", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["off", "account:credits-updated", true]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "auth:continue", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "media:imported", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "subscriptions:updated", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        [
+                          "view",
+                          [
+                            "array",
+                            [
+                              "array",
+                              [
+                                "array",
+                                [
+                                  [
+                                    "array",
+                                    [
+                                      "object",
+                                      [
+                                        "array",
+                                        [
+                                          ["array", ["id", "sub"]],
+                                          ["array", ["title", "after-unmount"]],
+                                          [
+                                            "array",
+                                            [
+                                              "sourceUrl",
+                                              "https://fixture.invalid/page"
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "feedUrl",
+                                              "https://fixture.invalid/feed"
+                                            ]
+                                          ],
+                                          ["array", ["platform", "custom"]],
+                                          [
+                                            "array",
+                                            [
+                                              "keywords",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "tags",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            ["onlyDownloadLatest", false]
+                                          ],
+                                          ["array", ["autoDownload", true]],
+                                          ["array", ["enabled", true]],
+                                          ["array", ["status", "idle"]],
+                                          [
+                                            "array",
+                                            [
+                                              "createdAt",
+                                              ["array", ["number", "10"]]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "updatedAt",
+                                              ["array", ["number", "11"]]
+                                            ]
+                                          ],
+                                          ["array", ["sourceKind", "feed"]],
+                                          [
+                                            "array",
+                                            [
+                                              "categories",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ],
+                                          [
+                                            "array",
+                                            [
+                                              "items",
+                                              [
+                                                "array",
+                                                ["array", ["array", []]]
+                                              ]
+                                            ]
+                                          ]
+                                        ]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["on", "app:show-home"]]]],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "ai:open-notification-thread"]]]
+                  ],
+                  ["array", ["array", ["array", ["on", "settings:changed"]]]],
+                  ["array", ["array", ["array", ["on", "transcript:updated"]]]],
+                  ["array", ["array", ["array", ["on", "download:deeplink"]]]],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "account:credits-updated"]]]
+                  ],
+                  ["array", ["array", ["array", ["on", "auth:continue"]]]],
+                  ["array", ["array", ["array", ["on", "media:imported"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "subscriptions:updated"]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "app:show-home", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["off", "ai:open-notification-thread", true]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "settings:changed", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "transcript:updated", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "download:deeplink", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["off", "account:credits-updated", true]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "auth:continue", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "media:imported", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "subscriptions:updated", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["array", ["array", ["on", "app:show-home"]]]],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "ai:open-notification-thread"]]]
+                  ],
+                  ["array", ["array", ["array", ["on", "settings:changed"]]]],
+                  ["array", ["array", ["array", ["on", "transcript:updated"]]]],
+                  ["array", ["array", ["array", ["on", "download:deeplink"]]]],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "account:credits-updated"]]]
+                  ],
+                  ["array", ["array", ["array", ["on", "auth:continue"]]]],
+                  ["array", ["array", ["array", ["on", "media:imported"]]]],
+                  [
+                    "array",
+                    [
+                      "array",
+                      [
+                        "array",
+                        ["call", "list", ["array", ["array", ["array", []]]]]
+                      ]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["on", "subscriptions:updated"]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["view", ["array", ["array", ["array", []]]]]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "app:show-home", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["off", "ai:open-notification-thread", true]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "settings:changed", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "transcript:updated", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "download:deeplink", true]]]
+                  ],
+                  [
+                    "array",
+                    [
+                      "array",
+                      ["array", ["off", "account:credits-updated", true]]
+                    ]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "auth:continue", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "media:imported", true]]]
+                  ],
+                  [
+                    "array",
+                    ["array", ["array", ["off", "subscriptions:updated", true]]]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+]

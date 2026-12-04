@@ -144,7 +144,7 @@ function useSize(override?: SizeVariant | null): SizeClasses {
 
 function useSizeContext() {
   const ctx = useContext(SizeContext);
-  if (!ctx) throw new Error("useSizeContext must be used within a SizeProvider");
+  if (ctx === null) throw new Error("useSizeContext must be used within a SizeProvider");
   return ctx;
 }
 

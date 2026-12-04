@@ -661,9 +661,11 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
   return {
     protocol,
     ownedStream,
-    makeClient: <Rpcs extends Rpc.Any>(
+    makeClient: <Rpcs extends Rpc.Any, const Flatten extends boolean = false>(
       group: RpcGroup.RpcGroup<Rpcs>,
-      options?: Parameters<typeof RpcClient.make<Rpcs>>[1]
+      options?: Omit<NonNullable<Parameters<typeof RpcClient.make<Rpcs>>[1]>, "flatten"> & {
+        readonly flatten?: Flatten | undefined;
+      }
     ) =>
       Effect.flatMap(Effect.serviceOption(RendererTraceSelection), (selection) => {
         const policy = O.getOrElse(selection, () => "Foundation" as const);
@@ -686,6 +688,11 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
           Effect.map(
             (client) =>
               new Proxy(client, {
+                apply: (target, thisArg, args) => {
+                  if (!P.isFunction(target)) return target;
+                  const value: unknown = Reflect.apply(target, thisArg, args);
+                  return Stream.isStream(value) ? ownedStream(value) : value;
+                },
                 get: (target, property) => {
                   const method: unknown = Reflect.get(target, property);
                   if (!P.isFunction(method)) return method;

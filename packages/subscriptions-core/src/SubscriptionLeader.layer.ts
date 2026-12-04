@@ -24,6 +24,7 @@ export const layer = (options: LeaderOptions) =>
       let leaseId: string | null = null;
       let heartbeatCancel: TimerCancel | null = null;
       let snapshot: LeaderState | null = null;
+      let disposed = false;
       const stopTimer = Effect.gen(function* () {
         if (heartbeatCancel !== null) {
           yield* heartbeatCancel;
@@ -67,7 +68,26 @@ export const layer = (options: LeaderOptions) =>
       });
       const startTimer = Effect.gen(function* () {
         if (heartbeatCancel !== null) yield* heartbeatCancel;
-        heartbeatCancel = yield* timers.every(heartbeatMs, { run: Effect.asVoid(heartbeat) });
+        const cancel = yield* timers.every(heartbeatMs, { run: Effect.asVoid(heartbeat) });
+        if (disposed) yield* cancel;
+        else heartbeatCancel = cancel;
+      });
+      const relinquish = Effect.fnUntraced(function* (lease: string) {
+        const now = yield* timers.now;
+        const ok = yield* meta.casLeader({
+          expectedLeaseId: lease,
+          now,
+          next: { kind: null, pid: null, startedAt: null, heartbeatAt: null, lockExpiresAt: null, leaseId: null },
+        });
+        if (!ok) yield* log.write("warn", "leader: release CAS failed; lease already moved on");
+        const after = yield* meta.readLeader;
+        snapshot = after;
+        yield* sink.emit(after, false);
+        return after;
+      });
+      const settleClaim = Effect.fnUntraced(function* (ok: boolean, candidate: string) {
+        if (ok && disposed) return { ok, returned: yield* relinquish(candidate) };
+        return { ok, returned: null };
       });
       const canAcquire = (state: LeaderState, now: number): boolean => {
         if (!Boolean(state.leaseId)) return true;
@@ -86,13 +106,23 @@ export const layer = (options: LeaderOptions) =>
           if (canAcquire(state, now)) {
             const candidate = yield* entropy.leaseId;
             const next = { kind, pid, startedAt: now, heartbeatAt: now, lockExpiresAt: now + ttl, leaseId: candidate };
-            const ok = yield* meta.casLeader({ expectedLeaseId: null, now, next });
-            if (ok) {
-              leaseId = candidate;
-              yield* startTimer;
+            const claim = yield* Effect.uninterruptibleMask((restore) =>
+              Effect.gen(function* () {
+                const ok = yield* restore(meta.casLeader({ expectedLeaseId: null, now, next }));
+                const settled = yield* settleClaim(ok, candidate);
+                if (settled.returned !== null || settled.ok === false) return settled;
+                leaseId = candidate;
+                yield* startTimer;
+                return settled;
+              })
+            );
+            if (claim.returned !== null) return { acquired: false, state: claim.returned };
+            if (claim.ok) {
+              if (disposed) return { acquired: false, state: snapshot ?? (yield* meta.readLeader) };
               const acquired = { ...next, preferred: state.preferred };
               snapshot = acquired;
               yield* log.write("info", "leader: acquired lease", { kind, pid, leaseId: candidate });
+              if (disposed) return { acquired: false, state: snapshot ?? (yield* meta.readLeader) };
               yield* sink.emit(acquired, true);
               return { acquired: true, state: acquired };
             }
@@ -120,6 +150,22 @@ export const layer = (options: LeaderOptions) =>
           snapshot = after;
           yield* sink.emit(after, false);
         }),
+        fence: Effect.sync(() => {
+          disposed = true;
+        }),
+        dispose: Effect.uninterruptible(
+          Effect.gen(function* () {
+            disposed = true;
+            const capturedLease = leaseId;
+            const cancel = heartbeatCancel;
+            leaseId = null;
+            heartbeatCancel = null;
+            const releaseLease = Effect.gen(function* () {
+              if (capturedLease !== null) yield* relinquish(capturedLease);
+            });
+            yield* releaseLease.pipe(Effect.onExit(() => cancel ?? Effect.void));
+          })
+        ),
         observe: Effect.gen(function* () {
           const state = yield* meta.readLeader;
           snapshot = state;

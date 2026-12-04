@@ -1,0 +1,648 @@
+[
+  {
+    "method": "list",
+    "failed": false,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", []],
+    "clock": [
+      ["returned", "function"],
+      [
+        "fulfilled",
+        4,
+        [
+          "array",
+          [
+            [
+              "object",
+              [
+                ["id", "sub"],
+                ["title", "Fixture"],
+                ["sourceUrl", "https://fixture.invalid/page"],
+                ["feedUrl", "https://fixture.invalid/feed"],
+                ["platform", "custom"],
+                ["keywords", ["array", []]],
+                ["tags", ["array", []]],
+                ["onlyDownloadLatest", false],
+                ["autoDownload", true],
+                ["enabled", true],
+                ["status", "idle"],
+                ["createdAt", ["number", "10"]],
+                ["updatedAt", ["number", "11"]],
+                ["sourceKind", "feed"],
+                ["categories", ["array", []]],
+                [
+                  "items",
+                  [
+                    "array",
+                    [
+                      [
+                        "object",
+                        [
+                          ["id", "item"],
+                          ["url", "https://fixture.invalid/item"],
+                          ["title", "Item"],
+                          ["publishedAt", ["number", "-0"]],
+                          ["addedToQueue", true],
+                          ["thumbnail", ""],
+                          ["downloadId", "task"]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "originalError": false,
+    "effects": ["array", [["array", ["list"]]]],
+    "logs": ["array", []]
+  },
+  {
+    "method": "list",
+    "failed": true,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", []],
+    "clock": [
+      ["returned", "function"],
+      [
+        "rejected",
+        4,
+        ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+      ]
+    ],
+    "originalError": true,
+    "effects": ["array", [["array", ["list"]]]],
+    "logs": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "Error in IPC method subscriptions.list:",
+            ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "method": "resolve",
+    "failed": false,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", [" input "]],
+    "clock": [
+      ["returned", "function"],
+      [
+        "fulfilled",
+        2,
+        [
+          "object",
+          [
+            ["sourceUrl", "source"],
+            ["feedUrl", "feed"],
+            ["platform", "custom"],
+            ["sourceKind", "feed"]
+          ]
+        ]
+      ]
+    ],
+    "originalError": false,
+    "effects": [
+      "array",
+      [["array", ["resolve", ["object", [["rawUrl", " input "]]]]]]
+    ],
+    "logs": ["array", []]
+  },
+  {
+    "method": "resolve",
+    "failed": true,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", [" input "]],
+    "clock": [
+      ["returned", "function"],
+      [
+        "fulfilled",
+        2,
+        [
+          "object",
+          [
+            ["sourceUrl", "source"],
+            ["feedUrl", "feed"],
+            ["platform", "custom"],
+            ["sourceKind", "feed"]
+          ]
+        ]
+      ]
+    ],
+    "originalError": false,
+    "effects": [
+      "array",
+      [["array", ["resolve", ["object", [["rawUrl", " input "]]]]]]
+    ],
+    "logs": ["array", []]
+  },
+  {
+    "method": "create",
+    "failed": false,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", [["object", [["url", " input "]]]]],
+    "clock": [
+      ["returned", "function"],
+      [
+        "fulfilled",
+        5,
+        [
+          "object",
+          [
+            ["id", "sub"],
+            ["title", "Fixture"],
+            ["sourceUrl", "source"],
+            ["feedUrl", "feed"],
+            ["platform", "custom"],
+            ["keywords", ["undefined"]],
+            ["tags", ["undefined"]],
+            ["onlyDownloadLatest", false],
+            ["autoDownload", true],
+            ["enabled", true],
+            ["status", "idle"],
+            ["createdAt", ["number", "10"]],
+            ["updatedAt", ["number", "11"]],
+            ["sourceKind", "feed"],
+            ["categories", ["undefined"]],
+            [
+              "items",
+              [
+                "array",
+                [
+                  [
+                    "object",
+                    [
+                      ["id", "item"],
+                      ["url", "https://fixture.invalid/item"],
+                      ["title", "Item"],
+                      ["publishedAt", ["number", "-0"]],
+                      ["addedToQueue", true],
+                      ["thumbnail", ""],
+                      ["downloadId", "task"]
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            ["downloadDirectory", "/fixture/downloads/Subscriptions"],
+            ["namingTemplate", "safe:%(title)s"]
+          ]
+        ]
+      ]
+    ],
+    "originalError": false,
+    "effects": [
+      "array",
+      [
+        ["array", ["resolve", ["object", [["rawUrl", " input "]]]]],
+        ["array", ["settings"]],
+        ["array", ["sanitize", "%(title)s"]],
+        [
+          "array",
+          [
+            "add",
+            [
+              "object",
+              [
+                ["sourceUrl", "source"],
+                ["feedUrl", "feed"],
+                ["platform", "custom"],
+                ["sourceKind", "feed"],
+                ["profileOwner", ["undefined"]],
+                ["categories", ["undefined"]],
+                ["checkIntervalMs", ["undefined"]],
+                ["keywords", ["undefined"]],
+                ["tags", ["undefined"]],
+                ["onlyDownloadLatest", false],
+                ["autoDownload", true],
+                ["downloadType", ["undefined"]],
+                ["downloadQuality", ["undefined"]],
+                ["downloadContainer", ["undefined"]],
+                ["downloadDirectory", "/fixture/downloads/Subscriptions"],
+                ["namingTemplate", "safe:%(title)s"],
+                ["enabled", true]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["refresh", ["object", [["id", "sub"]]]]]
+      ]
+    ],
+    "logs": ["array", []]
+  },
+  {
+    "method": "create",
+    "failed": true,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", [["object", [["url", " input "]]]]],
+    "clock": [
+      ["returned", "function"],
+      [
+        "rejected",
+        5,
+        ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+      ]
+    ],
+    "originalError": true,
+    "effects": [
+      "array",
+      [
+        ["array", ["resolve", ["object", [["rawUrl", " input "]]]]],
+        ["array", ["settings"]],
+        ["array", ["sanitize", "%(title)s"]],
+        [
+          "array",
+          [
+            "add",
+            [
+              "object",
+              [
+                ["sourceUrl", "source"],
+                ["feedUrl", "feed"],
+                ["platform", "custom"],
+                ["sourceKind", "feed"],
+                ["profileOwner", ["undefined"]],
+                ["categories", ["undefined"]],
+                ["checkIntervalMs", ["undefined"]],
+                ["keywords", ["undefined"]],
+                ["tags", ["undefined"]],
+                ["onlyDownloadLatest", false],
+                ["autoDownload", true],
+                ["downloadType", ["undefined"]],
+                ["downloadQuality", ["undefined"]],
+                ["downloadContainer", ["undefined"]],
+                ["downloadDirectory", "/fixture/downloads/Subscriptions"],
+                ["namingTemplate", "safe:%(title)s"],
+                ["enabled", true]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "logs": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "Error in IPC method subscriptions.create:",
+            ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "method": "update",
+    "failed": false,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", ["sub", ["object", [["title", "Changed"]]]]],
+    "clock": [
+      ["returned", "function"],
+      [
+        "fulfilled",
+        5,
+        [
+          "object",
+          [
+            ["id", "sub"],
+            ["title", "Changed"],
+            ["sourceUrl", "https://fixture.invalid/page"],
+            ["feedUrl", "https://fixture.invalid/feed"],
+            ["platform", "custom"],
+            ["keywords", ["array", []]],
+            ["tags", ["array", []]],
+            ["onlyDownloadLatest", false],
+            ["autoDownload", true],
+            ["enabled", true],
+            ["status", "idle"],
+            ["createdAt", ["number", "10"]],
+            ["updatedAt", ["number", "11"]],
+            ["sourceKind", "feed"],
+            ["categories", ["array", []]],
+            [
+              "items",
+              [
+                "array",
+                [
+                  [
+                    "object",
+                    [
+                      ["id", "item"],
+                      ["url", "https://fixture.invalid/item"],
+                      ["title", "Item"],
+                      ["publishedAt", ["number", "-0"]],
+                      ["addedToQueue", true],
+                      ["thumbnail", ""],
+                      ["downloadId", "task"]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    "originalError": false,
+    "effects": [
+      "array",
+      [["array", ["update", ["object", [["id", "sub"], ["title", "Changed"]]]]]]
+    ],
+    "logs": ["array", []]
+  },
+  {
+    "method": "update",
+    "failed": true,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", ["sub", ["object", [["title", "Changed"]]]]],
+    "clock": [
+      ["returned", "function"],
+      [
+        "rejected",
+        5,
+        ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+      ]
+    ],
+    "originalError": true,
+    "effects": [
+      "array",
+      [["array", ["update", ["object", [["id", "sub"], ["title", "Changed"]]]]]]
+    ],
+    "logs": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "Error in IPC method subscriptions.update:",
+            ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "method": "remove",
+    "failed": false,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", ["sub"]],
+    "clock": [["returned", "function"], ["fulfilled", 5, true]],
+    "originalError": false,
+    "effects": ["array", [["array", ["remove", "sub"]]]],
+    "logs": ["array", []]
+  },
+  {
+    "method": "remove",
+    "failed": true,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", ["sub"]],
+    "clock": [
+      ["returned", "function"],
+      [
+        "rejected",
+        5,
+        ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+      ]
+    ],
+    "originalError": true,
+    "effects": ["array", [["array", ["remove", "sub"]]]],
+    "logs": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "Error in IPC method subscriptions.remove:",
+            ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "method": "refresh",
+    "failed": false,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", ["sub"]],
+    "clock": [["returned", "function"], ["fulfilled", 20, ["undefined"]]],
+    "originalError": false,
+    "effects": [
+      "array",
+      [
+        ["array", ["get", ["object", [["id", "sub"]]]]],
+        ["array", ["refresh", ["object", [["id", "sub"]]]]]
+      ]
+    ],
+    "logs": ["array", []]
+  },
+  {
+    "method": "refresh",
+    "failed": true,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", ["sub"]],
+    "clock": [
+      ["returned", "function"],
+      [
+        "rejected",
+        5,
+        ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+      ]
+    ],
+    "originalError": true,
+    "effects": ["array", [["array", ["get", ["object", [["id", "sub"]]]]]]],
+    "logs": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "Error in IPC method subscriptions.refresh:",
+            ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+          ]
+        ]
+      ]
+    ]
+  },
+  {
+    "method": "queueItem",
+    "failed": false,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", ["sub", "item"]],
+    "clock": [["returned", "function"], ["fulfilled", 5, true]],
+    "originalError": false,
+    "effects": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "itemsQueue",
+            ["object", [["subscriptionId", "sub"], ["itemId", "item"]]]
+          ]
+        ]
+      ]
+    ],
+    "logs": ["array", []]
+  },
+  {
+    "method": "queueItem",
+    "failed": true,
+    "registrations": [
+      "subscriptions.list",
+      "subscriptions.resolve",
+      "subscriptions.create",
+      "subscriptions.update",
+      "subscriptions.remove",
+      "subscriptions.refresh",
+      "subscriptions.queueItem"
+    ],
+    "args": ["array", ["sub", "item"]],
+    "clock": [
+      ["returned", "function"],
+      [
+        "rejected",
+        5,
+        ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+      ]
+    ],
+    "originalError": true,
+    "effects": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "itemsQueue",
+            ["object", [["subscriptionId", "sub"], ["itemId", "item"]]]
+          ]
+        ]
+      ]
+    ],
+    "logs": [
+      "array",
+      [
+        [
+          "array",
+          [
+            "Error in IPC method subscriptions.queueItem:",
+            ["error", "Error", "delegated failure", [["code", "FIXTURE"]]]
+          ]
+        ]
+      ]
+    ]
+  }
+]

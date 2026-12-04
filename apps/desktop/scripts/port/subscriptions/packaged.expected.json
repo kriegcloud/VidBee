@@ -1,0 +1,100 @@
+{
+  "result": {
+    "resolved": {
+      "platform": "custom",
+      "sourceKind": "feed"
+    },
+    "created": {
+      "enabled": false,
+      "autoDownload": false,
+      "negativeZero": true,
+      "items": 0
+    },
+    "loaded": {
+      "title": "Characterization",
+      "items": [
+        {
+          "id": "char-item",
+          "title": "Observed item",
+          "addedToQueue": false,
+          "hasDownloadId": false
+        }
+      ]
+    },
+    "updated": {
+      "directory": null,
+      "quality": "retained-quality",
+      "keys": [
+        "id",
+        "title",
+        "sourceUrl",
+        "feedUrl",
+        "platform",
+        "keywords",
+        "tags",
+        "onlyDownloadLatest",
+        "autoDownload",
+        "enabled",
+        "status",
+        "createdAt",
+        "updatedAt",
+        "sourceKind",
+        "categories",
+        "items",
+        "checkIntervalMs",
+        "latestVideoTitle",
+        "latestVideoPublishedAt",
+        "lastCheckedAt",
+        "lastSuccessAt",
+        "downloadDirectory",
+        "namingTemplate",
+        "downloadQuality"
+      ],
+      "itemKeys": ["id", "url", "title", "publishedAt", "addedToQueue"]
+    },
+    "reread": {
+      "hasDirectory": false,
+      "quality": "retained-quality"
+    },
+    "missingUndefined": true,
+    "queueMissing": false,
+    "refreshUndefined": true,
+    "removed": true,
+    "gone": true,
+    "events": [
+      [
+        {
+          "title": "<fixture-feed>",
+          "status": "idle",
+          "items": []
+        }
+      ],
+      [
+        {
+          "title": "Characterization",
+          "status": "up-to-date",
+          "items": [
+            {
+              "id": "char-item",
+              "title": "Observed item"
+            }
+          ]
+        }
+      ],
+      [
+        {
+          "title": "Characterization",
+          "status": "up-to-date",
+          "items": [
+            {
+              "id": "char-item",
+              "title": "Observed item"
+            }
+          ]
+        }
+      ],
+      []
+    ]
+  },
+  "requests": ["/characterization.xml"]
+}

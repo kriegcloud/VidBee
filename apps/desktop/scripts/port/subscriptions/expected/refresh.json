@@ -1,0 +1,523 @@
+[
+  {
+    "kind": "feed",
+    "id": ["undefined"],
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": ["undefined"],
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": null,
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": null,
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": false,
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": false,
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": ["number", "0"],
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": ["number", "0"],
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": "",
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": "",
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": "sub",
+    "rejection": false,
+    "before": {
+      "settled": false,
+      "trace": [
+        "array",
+        [
+          ["array", ["get", ["object", [["id", "sub"]]]]],
+          ["array", ["refresh", ["object", [["id", "sub"]]]]]
+        ]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [
+        ["array", ["get", ["object", [["id", "sub"]]]]],
+        ["array", ["refresh", ["object", [["id", "sub"]]]]]
+      ]
+    ]
+  },
+  {
+    "kind": "feed",
+    "id": "sub",
+    "rejection": true,
+    "before": {
+      "settled": false,
+      "trace": [
+        "array",
+        [
+          ["array", ["get", ["object", [["id", "sub"]]]]],
+          ["array", ["refresh", ["object", [["id", "sub"]]]]]
+        ]
+      ]
+    },
+    "result": ["array", ["error", "refresh failed"]],
+    "after": [
+      "array",
+      [
+        ["array", ["get", ["object", [["id", "sub"]]]]],
+        ["array", ["refresh", ["object", [["id", "sub"]]]]]
+      ]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": ["undefined"],
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": ["undefined"],
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": null,
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": null,
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": false,
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": false,
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": ["number", "0"],
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": ["number", "0"],
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": "",
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": "",
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [["array", ["refreshAll", ["object", [["force", true]]]]]]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [["array", ["refreshAll", ["object", [["force", true]]]]]]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": "sub",
+    "rejection": false,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [
+          ["array", ["get", ["object", [["id", "sub"]]]]],
+          ["array", ["refresh", ["object", [["id", "sub"]]]]]
+        ]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [
+        ["array", ["get", ["object", [["id", "sub"]]]]],
+        ["array", ["refresh", ["object", [["id", "sub"]]]]]
+      ]
+    ]
+  },
+  {
+    "kind": "profile",
+    "id": "sub",
+    "rejection": true,
+    "before": {
+      "settled": true,
+      "trace": [
+        "array",
+        [
+          ["array", ["get", ["object", [["id", "sub"]]]]],
+          ["array", ["refresh", ["object", [["id", "sub"]]]]]
+        ]
+      ]
+    },
+    "result": ["array", ["ok", ["undefined"]]],
+    "after": [
+      "array",
+      [
+        ["array", ["get", ["object", [["id", "sub"]]]]],
+        ["array", ["refresh", ["object", [["id", "sub"]]]]]
+      ]
+    ]
+  },
+  {
+    "case": "disabled-create",
+    "clock": [
+      ["returned", "function"],
+      [
+        "fulfilled",
+        4,
+        [
+          "object",
+          [
+            ["id", "sub"],
+            ["title", "Fixture"],
+            ["sourceUrl", "source"],
+            ["feedUrl", "feed"],
+            ["platform", "custom"],
+            ["keywords", ["undefined"]],
+            ["tags", ["undefined"]],
+            ["onlyDownloadLatest", false],
+            ["autoDownload", true],
+            ["enabled", false],
+            ["status", "idle"],
+            ["createdAt", ["number", "10"]],
+            ["updatedAt", ["number", "11"]],
+            ["sourceKind", "feed"],
+            ["categories", ["undefined"]],
+            [
+              "items",
+              [
+                "array",
+                [
+                  [
+                    "object",
+                    [
+                      ["id", "item"],
+                      ["url", "https://fixture.invalid/item"],
+                      ["title", "Item"],
+                      ["publishedAt", ["number", "-0"]],
+                      ["addedToQueue", true],
+                      ["thumbnail", ""],
+                      ["downloadId", "task"]
+                    ]
+                  ]
+                ]
+              ]
+            ],
+            ["downloadDirectory", "/fixture/downloads/Subscriptions"],
+            ["namingTemplate", "safe:%(title)s"]
+          ]
+        ]
+      ]
+    ],
+    "trace": [
+      "array",
+      [
+        ["array", ["resolve", ["object", [["rawUrl", "fixture"]]]]],
+        ["array", ["settings"]],
+        ["array", ["sanitize", "%(title)s"]],
+        [
+          "array",
+          [
+            "add",
+            [
+              "object",
+              [
+                ["sourceUrl", "source"],
+                ["feedUrl", "feed"],
+                ["platform", "custom"],
+                ["sourceKind", "feed"],
+                ["profileOwner", ["undefined"]],
+                ["categories", ["undefined"]],
+                ["checkIntervalMs", ["undefined"]],
+                ["keywords", ["undefined"]],
+                ["tags", ["undefined"]],
+                ["onlyDownloadLatest", false],
+                ["autoDownload", true],
+                ["downloadType", ["undefined"]],
+                ["downloadQuality", ["undefined"]],
+                ["downloadContainer", ["undefined"]],
+                ["downloadDirectory", "/fixture/downloads/Subscriptions"],
+                ["namingTemplate", "safe:%(title)s"],
+                ["enabled", false]
+              ]
+            ]
+          ]
+        ],
+        ["array", ["refresh", ["object", [["id", "sub"]]]]]
+      ]
+    ]
+  }
+]

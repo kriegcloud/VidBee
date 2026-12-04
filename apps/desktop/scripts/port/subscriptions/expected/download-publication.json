@@ -1,0 +1,576 @@
+{
+  "snapshots": [
+    {
+      "terminal": "completed",
+      "pending": [
+        "array",
+        [
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "completed"]]]]
+          ],
+          ["array", ["first", "download:started", "completed"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "completed"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "intervals": [250, 200]
+    },
+    {
+      "terminal": "error",
+      "pending": [
+        "array",
+        [
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "completed"]]]]
+          ],
+          ["array", ["first", "download:started", "completed"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "completed"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:progress",
+              [
+                "object",
+                [
+                  ["id", "completed"],
+                  ["progress", ["object", [["percent", ["number", "2"]]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:log",
+              ["object", [["id", "completed"], ["chunk", "first\nsecond\n"]]]
+            ]
+          ],
+          ["array", ["second", "download:completed", "completed"]],
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "error"]]]]
+          ],
+          ["array", ["first", "download:started", "error"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "error"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "intervals": [250, 200]
+    },
+    {
+      "terminal": "cancelled",
+      "pending": [
+        "array",
+        [
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "completed"]]]]
+          ],
+          ["array", ["first", "download:started", "completed"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "completed"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:progress",
+              [
+                "object",
+                [
+                  ["id", "completed"],
+                  ["progress", ["object", [["percent", ["number", "2"]]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:log",
+              ["object", [["id", "completed"], ["chunk", "first\nsecond\n"]]]
+            ]
+          ],
+          ["array", ["second", "download:completed", "completed"]],
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "error"]]]]
+          ],
+          ["array", ["first", "download:started", "error"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "error"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:progress",
+              [
+                "object",
+                [
+                  ["id", "error"],
+                  ["progress", ["object", [["percent", ["number", "2"]]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:log",
+              ["object", [["id", "error"], ["chunk", "first\nsecond\n"]]]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:error",
+              ["object", [["id", "error"], ["error", "download failed"]]]
+            ]
+          ],
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "cancelled"]]]]
+          ],
+          ["array", ["first", "download:started", "cancelled"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "cancelled"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "intervals": [250, 200]
+    },
+    {
+      "terminal": "removed",
+      "pending": [
+        "array",
+        [
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "completed"]]]]
+          ],
+          ["array", ["first", "download:started", "completed"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "completed"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:progress",
+              [
+                "object",
+                [
+                  ["id", "completed"],
+                  ["progress", ["object", [["percent", ["number", "2"]]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:log",
+              ["object", [["id", "completed"], ["chunk", "first\nsecond\n"]]]
+            ]
+          ],
+          ["array", ["second", "download:completed", "completed"]],
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "error"]]]]
+          ],
+          ["array", ["first", "download:started", "error"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "error"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:progress",
+              [
+                "object",
+                [
+                  ["id", "error"],
+                  ["progress", ["object", [["percent", ["number", "2"]]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:log",
+              ["object", [["id", "error"], ["chunk", "first\nsecond\n"]]]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:error",
+              ["object", [["id", "error"], ["error", "download failed"]]]
+            ]
+          ],
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "cancelled"]]]]
+          ],
+          ["array", ["first", "download:started", "cancelled"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "cancelled"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:progress",
+              [
+                "object",
+                [
+                  ["id", "cancelled"],
+                  ["progress", ["object", [["percent", ["number", "2"]]]]]
+                ]
+              ]
+            ]
+          ],
+          [
+            "array",
+            [
+              "second",
+              "download:log",
+              ["object", [["id", "cancelled"], ["chunk", "first\nsecond\n"]]]
+            ]
+          ],
+          ["array", ["second", "download:cancelled", "cancelled"]],
+          [
+            "array",
+            ["first", "download:queued", ["object", [["id", "removed"]]]]
+          ],
+          ["array", ["first", "download:started", "removed"]],
+          [
+            "array",
+            [
+              "first",
+              "download:updated",
+              [
+                "object",
+                [
+                  ["id", "removed"],
+                  ["updates", ["object", [["status", "running"]]]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "intervals": [250, 200]
+    }
+  ],
+  "complete": [
+    "array",
+    [
+      [
+        "array",
+        ["first", "download:queued", ["object", [["id", "completed"]]]]
+      ],
+      ["array", ["first", "download:started", "completed"]],
+      [
+        "array",
+        [
+          "first",
+          "download:updated",
+          [
+            "object",
+            [
+              ["id", "completed"],
+              ["updates", ["object", [["status", "running"]]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "second",
+          "download:progress",
+          [
+            "object",
+            [
+              ["id", "completed"],
+              ["progress", ["object", [["percent", ["number", "2"]]]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "second",
+          "download:log",
+          ["object", [["id", "completed"], ["chunk", "first\nsecond\n"]]]
+        ]
+      ],
+      ["array", ["second", "download:completed", "completed"]],
+      ["array", ["first", "download:queued", ["object", [["id", "error"]]]]],
+      ["array", ["first", "download:started", "error"]],
+      [
+        "array",
+        [
+          "first",
+          "download:updated",
+          [
+            "object",
+            [["id", "error"], ["updates", ["object", [["status", "running"]]]]]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "second",
+          "download:progress",
+          [
+            "object",
+            [
+              ["id", "error"],
+              ["progress", ["object", [["percent", ["number", "2"]]]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "second",
+          "download:log",
+          ["object", [["id", "error"], ["chunk", "first\nsecond\n"]]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "second",
+          "download:error",
+          ["object", [["id", "error"], ["error", "download failed"]]]
+        ]
+      ],
+      [
+        "array",
+        ["first", "download:queued", ["object", [["id", "cancelled"]]]]
+      ],
+      ["array", ["first", "download:started", "cancelled"]],
+      [
+        "array",
+        [
+          "first",
+          "download:updated",
+          [
+            "object",
+            [
+              ["id", "cancelled"],
+              ["updates", ["object", [["status", "running"]]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "second",
+          "download:progress",
+          [
+            "object",
+            [
+              ["id", "cancelled"],
+              ["progress", ["object", [["percent", ["number", "2"]]]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "second",
+          "download:log",
+          ["object", [["id", "cancelled"], ["chunk", "first\nsecond\n"]]]
+        ]
+      ],
+      ["array", ["second", "download:cancelled", "cancelled"]],
+      ["array", ["first", "download:queued", ["object", [["id", "removed"]]]]],
+      ["array", ["first", "download:started", "removed"]],
+      [
+        "array",
+        [
+          "first",
+          "download:updated",
+          [
+            "object",
+            [
+              ["id", "removed"],
+              ["updates", ["object", [["status", "running"]]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "second",
+          "download:progress",
+          [
+            "object",
+            [
+              ["id", "removed"],
+              ["progress", ["object", [["percent", ["number", "2"]]]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "second",
+          "download:log",
+          ["object", [["id", "removed"], ["chunk", "first\nsecond\n"]]]
+        ]
+      ],
+      ["array", ["second", "download:removed", "removed"]],
+      [
+        "array",
+        [
+          "first",
+          "download:progress",
+          [
+            "object",
+            [
+              ["id", "timer"],
+              ["progress", ["object", [["percent", ["number", "3"]]]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "first",
+          "download:log",
+          ["object", [["id", "timer"], ["chunk", "timer log"]]]
+        ]
+      ],
+      ["array", ["first", "download:queued", ["object", [["id", "stale"]]]]]
+    ]
+  ]
+}

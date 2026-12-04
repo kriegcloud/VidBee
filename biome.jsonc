@@ -8,6 +8,29 @@
   "root": true,
   "files": {
     "includes": [
+      "apps/desktop/src/shared/subscriptions/**",
+      "apps/desktop/src/shared/RpcField.model.ts",
+      "apps/desktop/src/shared/RpcObservation.model.ts",
+      "apps/desktop/src/shared/DocumentDelivery.model.ts",
+      "apps/desktop/src/shared/DocumentDelivery.errors.ts",
+      "apps/desktop/src/main/lib/DesktopSubscriptions.service.ts",
+      "apps/desktop/src/main/lib/DesktopSubscriptions.errors.ts",
+      "apps/desktop/src/main/lib/DesktopSubscriptions.layer.ts",
+      "apps/desktop/src/main/lib/SubscriptionEnqueue.model.ts",
+      "apps/desktop/src/main/lib/SubscriptionHost.driver.ts",
+      "apps/desktop/src/main/lib/SubscriptionHosts.layer.ts",
+      "apps/desktop/src/main/lib/SubscriptionHosts.service.ts",
+      "apps/desktop/src/main/lib/SubscriptionProfile.model.ts",
+      "apps/desktop/src/main/ipc/SubscriptionDelivery.layer.ts",
+      "apps/desktop/src/main/ipc/SubscriptionDelivery.service.ts",
+      "apps/desktop/src/renderer/src/runtime/Subscription.atoms.ts",
+      "apps/desktop/src/renderer/src/runtime/SubscriptionCapabilities.service.ts",
+      "apps/desktop/src/renderer/src/runtime/SubscriptionClient.service.ts",
+      "apps/desktop/src/renderer/src/runtime/SubscriptionHistory.model.ts",
+      "apps/desktop/src/renderer/src/runtime/SubscriptionList.model.ts",
+      "apps/desktop/src/renderer/src/composition/SubscriptionCapabilitiesProvider.tsx",
+      "apps/desktop/src/renderer/src/runtime/SubscriptionProjection.atoms.ts",
+      "apps/desktop/test/subscriptions/**",
       "apps/desktop/test/LegacyRejectionTest.entry.ts",
       "apps/desktop/test/LegacyBoundaryOracle.driver.ts",
       "apps/desktop/test/LegacyRejectionTest.driver.ts",
@@ -619,9 +642,7 @@
             },
             "patterns": [
               {
-                "group": [
-                  "uuid/**"
-                ],
+                "group": ["uuid/**"],
                 "message": "Use the effect/crypto services: SecureRandom.uuidV4, SecureRandom.uuidV7, or Digest for name-based ids. uuid is not a repository dependency."
               }
             ]

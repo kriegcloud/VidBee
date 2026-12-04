@@ -1,0 +1,372 @@
+{
+  "name": "failureScenario",
+  "value": [
+    "object",
+    [
+      [
+        "constraint-false",
+        [
+          "object",
+          [
+            [
+              "error",
+              [
+                "object",
+                [
+                  ["name", "SqliteError"],
+                  ["message", "UNIQUE constraint failed: subscriptions.id"],
+                  ["code", "SQLITE_CONSTRAINT_PRIMARYKEY"],
+                  ["cause", ["undefined"]]
+                ]
+              ]
+            ],
+            [
+              "logged",
+              [
+                "array",
+                [
+                  [
+                    "object",
+                    [
+                      [
+                        "sql",
+                        "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, null, null, null, null, null, ?, ?, ?, ?, ?)"
+                      ],
+                      [
+                        "params",
+                        [
+                          "array",
+                          [
+                            "same",
+                            "https://fixture.invalid/source",
+                            "https://fixture.invalid/source",
+                            "https://fixture.invalid/feed",
+                            "custom",
+                            "[]",
+                            "[]",
+                            ["number", "1"],
+                            ["number", "1"],
+                            ["number", "1"],
+                            "idle",
+                            ["number", "1"],
+                            ["number", "1"],
+                            "feed",
+                            null,
+                            "[]",
+                            null,
+                            null
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      [
+                        "sql",
+                        "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, null, null, null, null, null, ?, ?, ?, ?, ?)"
+                      ],
+                      [
+                        "params",
+                        [
+                          "array",
+                          [
+                            "same",
+                            "https://fixture.invalid/source",
+                            "https://fixture.invalid/source",
+                            "https://fixture.invalid/feed",
+                            "custom",
+                            "[]",
+                            "[]",
+                            ["number", "1"],
+                            ["number", "1"],
+                            ["number", "1"],
+                            "idle",
+                            ["number", "1"],
+                            ["number", "1"],
+                            "feed",
+                            null,
+                            "[]",
+                            null,
+                            null
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "preparation-false",
+        [
+          "object",
+          [
+            [
+              "error",
+              [
+                "object",
+                [
+                  ["name", "SqliteError"],
+                  ["message", "no such table: subscriptions"],
+                  ["code", "SQLITE_ERROR"],
+                  ["cause", ["undefined"]]
+                ]
+              ]
+            ],
+            ["calls", ["number", "0"]]
+          ]
+        ]
+      ],
+      [
+        "constraint-true",
+        [
+          "object",
+          [
+            [
+              "error",
+              [
+                "object",
+                [
+                  ["name", "SqliteError"],
+                  ["message", "UNIQUE constraint failed: subscriptions.id"],
+                  ["code", "SQLITE_CONSTRAINT_PRIMARYKEY"],
+                  ["cause", ["undefined"]]
+                ]
+              ]
+            ],
+            [
+              "logged",
+              [
+                "array",
+                [
+                  [
+                    "object",
+                    [
+                      [
+                        "sql",
+                        "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, null, null, null, null, null, ?, ?, ?, ?, ?)"
+                      ],
+                      [
+                        "params",
+                        [
+                          "array",
+                          [
+                            "same",
+                            "https://fixture.invalid/source",
+                            "https://fixture.invalid/source",
+                            "https://fixture.invalid/feed",
+                            "custom",
+                            "[]",
+                            "[]",
+                            ["number", "1"],
+                            ["number", "1"],
+                            ["number", "1"],
+                            "idle",
+                            ["number", "1"],
+                            ["number", "1"],
+                            "feed",
+                            null,
+                            "[]",
+                            null,
+                            null
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  [
+                    "object",
+                    [
+                      [
+                        "sql",
+                        "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, null, null, null, null, null, ?, ?, ?, ?, ?)"
+                      ],
+                      [
+                        "params",
+                        [
+                          "array",
+                          [
+                            "same",
+                            "https://fixture.invalid/source",
+                            "https://fixture.invalid/source",
+                            "https://fixture.invalid/feed",
+                            "custom",
+                            "[]",
+                            "[]",
+                            ["number", "1"],
+                            ["number", "1"],
+                            ["number", "1"],
+                            "idle",
+                            ["number", "1"],
+                            ["number", "1"],
+                            "feed",
+                            null,
+                            "[]",
+                            null,
+                            null
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "preparation-true",
+        [
+          "object",
+          [
+            [
+              "error",
+              [
+                "object",
+                [
+                  ["name", "SqliteError"],
+                  ["message", "no such table: subscriptions"],
+                  ["code", "SQLITE_ERROR"],
+                  ["cause", ["undefined"]]
+                ]
+              ]
+            ],
+            ["calls", ["number", "0"]]
+          ]
+        ]
+      ],
+      [
+        "throwingLogger",
+        [
+          "object",
+          [
+            ["calls", ["number", "1"]],
+            ["rows", ["array", []]],
+            ["rejectionIdentity", true]
+          ]
+        ]
+      ],
+      [
+        "reentrantLogger",
+        [
+          "array",
+          [
+            [
+              "object",
+              [
+                [
+                  "sql",
+                  "insert into \"subscriptions\" (\"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\") values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, null, null, null, null, null, ?, null, ?, ?, null, null, null, null, null, ?, ?, ?, ?, ?)"
+                ],
+                [
+                  "params",
+                  [
+                    "array",
+                    [
+                      "reentrant",
+                      "https://fixture.invalid/source",
+                      "https://fixture.invalid/source",
+                      "https://fixture.invalid/feed",
+                      "custom",
+                      "[]",
+                      "[]",
+                      ["number", "1"],
+                      ["number", "1"],
+                      ["number", "1"],
+                      "idle",
+                      ["number", "1"],
+                      ["number", "1"],
+                      "feed",
+                      null,
+                      "[]",
+                      null,
+                      null
+                    ]
+                  ]
+                ],
+                ["inTransaction", false]
+              ]
+            ],
+            ["object", [["beforeInsert", ["number", "0"]]]],
+            [
+              "object",
+              [
+                [
+                  "sql",
+                  "select \"id\", \"title\", \"source_url\", \"feed_url\", \"platform\", \"keywords\", \"tags\", \"only_latest\", \"auto_download\", \"enabled\", \"cover_url\", \"latest_video_title\", \"latest_video_published_at\", \"last_checked_at\", \"last_success_at\", \"status\", \"last_error\", \"created_at\", \"updated_at\", \"download_directory\", \"naming_template\", \"download_type\", \"download_quality\", \"download_container\", \"source_kind\", \"profile_owner\", \"categories\", \"check_interval_ms\", \"next_check_at\" from \"subscriptions\" order by \"subscriptions\".\"updated_at\" desc"
+                ],
+                ["params", ["array", []]],
+                ["inTransaction", false]
+              ]
+            ],
+            "reentry-returned",
+            "add-returned",
+            "marker",
+            ["object", [["reentryRows", ["array", []]]]],
+            "awaited"
+          ]
+        ]
+      ],
+      ["hostPrefix", ["array", ["host"]]],
+      [
+        "hostTransaction",
+        [
+          "array",
+          [
+            "BEGIN DEFERRED",
+            "SAVEPOINT `\t_bs3.\t`",
+            "select \"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\" from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = 'sub-1'",
+            "delete from \"subscription_items\" where \"subscription_items\".\"subscription_id\" = 'sub-1'",
+            "insert into \"subscription_items\" (\"subscription_id\", \"item_id\", \"title\", \"url\", \"published_at\", \"thumbnail\", \"added\", \"task_id\", \"created_at\", \"updated_at\") values ('sub-1', 'host', 'Title host', 'https://fixture.invalid/host', 10.0, null, 0.0, null, 10.0, 103.0)",
+            "RELEASE `\t_bs3.\t`",
+            "SELECT item_id FROM subscription_items",
+            "COMMIT"
+          ]
+        ]
+      ],
+      ["rawTransactionRetained", true],
+      [
+        "rawRows",
+        [
+          "array",
+          [
+            [
+              "object",
+              [
+                ["subscription_id", "sub-1"],
+                ["item_id", "host"],
+                ["title", "Title host"],
+                ["url", "https://fixture.invalid/host"],
+                ["published_at", ["number", "10"]],
+                ["thumbnail", null],
+                ["added", ["number", "0"]],
+                ["task_id", null],
+                ["created_at", ["number", "10"]],
+                ["updated_at", ["number", "103"]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["closedConstruction", true],
+      [
+        "closedError",
+        [
+          "object",
+          [
+            ["name", "TypeError"],
+            ["message", "The database connection is not open"],
+            ["code", ["undefined"]],
+            ["cause", ["undefined"]]
+          ]
+        ]
+      ]
+    ]
+  ]
+}

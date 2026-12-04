@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { capture, rpcChannels, summarizeFrame } from './binding-trace.mjs'
+import { capture, rpcChannels, summarizeFrame, summarizeSubscriptionRows } from './binding-trace.mjs'
 
 // Records, inside the owned main process, every native IPC event the renderer
 // documents produce and every frame main delivers back. The recorder only reads
@@ -8,9 +8,12 @@ import { capture, rpcChannels, summarizeFrame } from './binding-trace.mjs'
 // `main` is the namespace-local inspector from mainInspector(owned).
 const recorder = `(()=>{
   if (globalThis.__bindingTrace) return globalThis.__bindingTrace.events.length
-  const electron = process.mainModule.require('electron')
+  const electron = process.mainModule?.require('electron') ??
+    process.getBuiltinModule('module').createRequire(process.resourcesPath+'/app.asar/package.json')('electron')
   const ipc = electron.ipcMain
-  const summarize = (${summarizeFrame.toString()})
+  const subscriptionRows = (${summarizeSubscriptionRows.toString()})
+  const frameSummary = (${summarizeFrame.toString()})
+  const summarize = (raw) => frameSummary(raw, subscriptionRows)
   const channels = ${JSON.stringify({ ...rpcChannels, legacyReady: capture.legacyReady })}
   const events = []
   let seq = 0
@@ -62,6 +65,7 @@ const recorder = `(()=>{
         const target = targetOf(this)
         const entry = { kind: 'deliver', via, channel, target: target?.id, url: target ? safeUrl(target) : undefined }
         if (channel === channels.message) entry.frame = summarize(args[0])
+        if (channel === 'subscriptions:updated') entry.rows = subscriptionRows(args[0])
         push(entry)
       } catch (error) { push({ kind: 'observer-error', where: via, error: String(error?.message ?? error) }) }
       return Reflect.apply(original, this, [channel, ...args])
@@ -77,9 +81,9 @@ const recorder = `(()=>{
     if (watched.has(target)) return
     const id = target.id
     const listeners = {
-      'did-start-navigation': (details) => {
-        if (details?.isMainFrame !== false)
-          push({ kind: 'navigate', target: id, url: details?.url ?? safeUrl(target), sameDocument: details?.isSameDocument === true })
+      'did-start-navigation': (details, url, inPlace, mainFrame) => {
+        if ((details?.isMainFrame ?? mainFrame) !== false)
+          push({ kind: 'navigate', target: id, url: details?.url ?? url ?? safeUrl(target), sameDocument: (details?.isSameDocument ?? inPlace) === true })
       },
       'console-message': (details, level, message) => {
         const entry = typeof details === 'object' && details !== null && 'message' in details ? { level: details.level, message: details.message } : { level, message }
@@ -114,7 +118,7 @@ const recorder = `(()=>{
     delete globalThis.__bindingTrace
     return true
   }
-  globalThis.__bindingTrace = { events, remove }
+  globalThis.__bindingTrace = { events, remove, mark: (name) => { push({ kind: 'mark', name }); return seq } }
   push({ kind: 'installed' })
   return events.length
 })()`
@@ -130,7 +134,7 @@ export async function installBindingTrace(main) {
 export async function readBindingTrace(main) {
   const events = []
   for (;;) {
-    const result = await main.evaluate(`JSON.stringify((globalThis.__bindingTrace?.events ?? []).slice(${events.length}, ${events.length + 500}))`)
+    const result = await main.evaluate(`JSON.stringify((globalThis.__bindingTrace?.events ?? []).slice(${events.length}, ${events.length + 500}))`, { awaitPromise: false })
     assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails))
     const page = JSON.parse(result.result.value)
     events.push(...page)
@@ -140,7 +144,7 @@ export async function readBindingTrace(main) {
 
 /** Removes every patch, leaving the main process as it was before installation. */
 export async function removeBindingTrace(main) {
-  const result = await main.evaluate('globalThis.__bindingTrace?.remove() ?? false')
+  const result = await main.evaluate('globalThis.__bindingTrace?.remove() ?? false', { awaitPromise: false })
   assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails))
   return result.result.value
 }

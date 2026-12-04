@@ -1,0 +1,22 @@
+{
+  "extends": "../../../tsconfig.base.json",
+  "files": [
+    "../src/components/subscription/SubscriptionForm.model.ts",
+    "../src/components/ui/subscription-all-tab.tsx",
+    "../src/components/ui/subscription-virtual-grid.tsx",
+    "../src/lib/cn.ts"
+  ],
+  "include": [],
+  "compilerOptions": {
+    "module": "esnext",
+    "moduleResolution": "bundler",
+    "rootDir": "..",
+    "noEmit": true,
+    "incremental": false,
+    "composite": false,
+    "declaration": false,
+    "declarationMap": false,
+    "lib": ["ESNext", "DOM", "DOM.Iterable"],
+    "types": ["react"]
+  }
+}

@@ -787,6 +787,20 @@ export const deriveCensus = (input: {
       const list = Option.isSome(current) ? current.value : [];
       invokes = HashMap.set(invokes, key, [...list, anchor(source.path, line, "invoke")]);
     }
+    // Subscription UI callers now borrow filesystem methods from the document provider.
+    for (const [, fields] of Str.matchAll(/const\s*\{([^{}]+)\}\s*=\s*useSubscriptionCapabilities\(\)/g)(source.text)) {
+      for (const field of ["selectDirectory", "openExternal"]) {
+        if (fields === undefined || !A.some(Str.split(fields, ","), (name) => Str.trim(name) === field)) continue;
+        const key = `fs.${field}`;
+        const sites = matchLines(source.text, new RegExp(`\\bawait\\s+${field}\\s*\\(`));
+        const current = Option.getOrElse(HashMap.get(invokes, key), () => []);
+        invokes = HashMap.set(
+          invokes,
+          key,
+          uniqueSorted([...current, ...A.map(sites, (line) => anchor(source.path, line, "invoke"))])
+        );
+      }
+    }
     for (const match of Str.matchAll(bracketPattern)(source.text)) {
       const procedure = match[1];
       if (procedure === undefined) continue;
@@ -977,16 +991,34 @@ const owners = [
 // Preserve every frozen anchor and compare the complete row with only the
 // explicit addition; any unlisted renderer drift still fails the comparison.
 const inertCapabilityRendererSites = [
-  { procedure: "Downloads.Watch", line: 191 },
-  { procedure: "Downloads.WatchDeeplink", line: 198 },
-  { procedure: "Player.WatchIconMenu", line: 204 },
-  { procedure: "ShareCapture.Watch", line: 211 },
-  { procedure: "ShareCapture.WatchMermaid", line: 216 },
+  { procedure: "Downloads.Watch", line: 216 },
+  { procedure: "Downloads.WatchDeeplink", line: 223 },
+  { procedure: "Player.WatchIconMenu", line: 229 },
+  { procedure: "ShareCapture.Watch", line: 236 },
+  { procedure: "ShareCapture.WatchMermaid", line: 241 },
   {
     procedure: "ShareCapture.Ready",
-    line: 392,
+    line: 404,
     path: "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
   },
+];
+// The original fixture retains the pre-cutover source locations. Keep the exact
+// procedure, file, kind and occurrence for every call moved by phase 9.2.
+const rendererRoot = "apps/desktop/src/renderer/src/";
+const layoutSite = rendererRoot + "app-layout.tsx";
+const pageSite = rendererRoot + "pages/Subscriptions.tsx";
+const formSite = rendererRoot + "components/subscription/SubscriptionFormDialog.tsx";
+const bindingSite = rendererRoot + "legacy/RendererBinding.entry.ts";
+const subscriptionRendererMoves = [
+  { procedure: "Downloads.WatchDeeplink", path: layoutSite, from: 362, to: 374 },
+  { procedure: "Downloads.GetActiveDownloads", path: layoutSite, from: 85, to: 91 },
+  { procedure: "History.GetHistoryById", path: pageSite, from: 560, to: 146, destination: layoutSite },
+  { procedure: "Files.SelectDirectory", path: formSite, from: 46, to: 47 },
+  { procedure: "Files.OpenExternal", path: formSite, from: 56, to: 57 },
+  { procedure: "Files.OpenExternal", path: pageSite, from: 380, to: 391 },
+  { procedure: "Files.OpenExternal", path: pageSite, from: 619, to: 635 },
+  { procedure: "ShareCapture.Watch", path: bindingSite, from: 507, to: 519 },
+  { procedure: "ShareCapture.WatchMermaid", path: bindingSite, from: 526, to: 538 },
 ];
 const inertCapabilityFacadeSites = [
   { procedure: "Downloads.FanslyProfileCommand", line: 109 },
@@ -1203,6 +1235,22 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
         for (const row of derived) {
           const expected = A.findFirst(fixture.rows, (candidate) => candidate.procedure === row.procedure);
           let expectedRow = Option.getOrUndefined(expected);
+          if (expectedRow !== undefined) {
+            expectedRow = {
+              ...expectedRow,
+              renderer: uniqueSorted(
+                A.map(expectedRow.renderer, (site) => {
+                  const move = A.findFirst(
+                    subscriptionRendererMoves,
+                    (entry) => entry.procedure === row.procedure && entry.path === site.path && entry.from === site.line
+                  );
+                  return Option.isNone(move)
+                    ? site
+                    : anchor(move.value.destination ?? site.path, move.value.to, site.kind);
+                })
+              ),
+            };
+          }
           const move = A.findFirst(cookieActivationProducerMoves, (item) => item.procedure === row.procedure);
           if (Option.isSome(move)) {
             assert.notEqual(expectedRow, undefined, row.procedure);

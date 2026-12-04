@@ -9,14 +9,21 @@ export const layer = Layer.effect(
   SubscriptionEvents,
   Effect.gen(function* () {
     const log = yield* SubscriptionLog;
+    let closed = false;
     let depth = 0;
     let entries: Array<{ readonly sink: SubscriptionChangedSink; active: boolean }> = [];
     const prune = () => {
       if (depth === 0) entries = A.filter(entries, (entry) => entry.active);
     };
     return SubscriptionEvents.of({
+      dispose: Effect.sync(() => {
+        closed = true;
+        for (const entry of entries) entry.active = false;
+        entries = [];
+      }),
       subscribe: Effect.fn("SubscriptionEvents.subscribe")((sink) =>
         Effect.sync(() => {
+          if (closed) return Effect.succeed(false);
           if (!A.some(entries, (entry) => entry.active && entry.sink === sink)) entries.push({ sink, active: true });
           return Effect.sync(() => {
             const entry = A.findFirst(entries, (entry) => entry.active && entry.sink === sink);
@@ -28,6 +35,7 @@ export const layer = Layer.effect(
         })
       ),
       emit: Effect.fnUntraced(function* (event) {
+        if (closed) return;
         depth++;
         const body = Effect.gen(function* () {
           for (let i = 0; i < entries.length; i++) {

@@ -1,0 +1,114 @@
+[
+  "object",
+  [
+    [
+      "cli",
+      [
+        "array",
+        [
+          [
+            "object",
+            [
+              ["command", "rss"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["kind", "error"],
+                    [
+                      "envelope",
+                      [
+                        "object",
+                        [
+                          ["ok", false],
+                          ["code", "NOT_IMPLEMENTED"],
+                          ["message", "rss not implemented"],
+                          [
+                            "details",
+                            [
+                              "object",
+                              [["reason", "NEX-132 owns :rss subcommands"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["command", "rss/list"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["kind", "error"],
+                    [
+                      "envelope",
+                      [
+                        "object",
+                        [
+                          ["ok", false],
+                          ["code", "NOT_IMPLEMENTED"],
+                          ["message", "rss not implemented"],
+                          [
+                            "details",
+                            [
+                              "object",
+                              [["reason", "NEX-132 owns :rss subcommands"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ],
+          [
+            "object",
+            [
+              ["command", "rss/refresh"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["kind", "error"],
+                    [
+                      "envelope",
+                      [
+                        "object",
+                        [
+                          ["ok", false],
+                          ["code", "NOT_IMPLEMENTED"],
+                          ["message", "rss not implemented"],
+                          [
+                            "details",
+                            [
+                              "object",
+                              [["reason", "NEX-132 owns :rss subcommands"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ],
+    ["calls", ["array", []]],
+    ["extensionSubscriptionConsumers", ["array", []]]
+  ]
+]

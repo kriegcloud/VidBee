@@ -85,6 +85,7 @@ interface Command {
   readonly done?: Deferred.Deferred<void>;
   readonly error: DeliveryError;
   readonly requestId: string | number;
+  readonly retireClient?: boolean;
 }
 interface ClientState {
   closed: boolean;
@@ -467,6 +468,7 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
                             })
                           )
                         );
+                        if (command.retireClient === true) return yield* drop(current);
                       }
                     }).pipe(Effect.catchCause(() => drop(current))),
                     scope
@@ -723,6 +725,7 @@ export const makeServerProtocol = Effect.fn("ElectronRpcServer.make")(function* 
     });
   const submitTermination = (
     input: {
+      readonly retireClient?: boolean;
       readonly session: string;
       readonly client: number;
       readonly requestId: string | number;
