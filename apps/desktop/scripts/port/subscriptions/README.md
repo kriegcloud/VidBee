@@ -79,9 +79,12 @@ comparison derives an exact expected trace from those digest-checked artifacts
 with these changes:
 
 - The layout's List and the page's List both wait for the document's Changes
-  registration. StrictMode's effect replay preserves one read from each real
-  mount. A true layout remount in the same document must start two more Lists
-  and reinstall the 5000 ms poll. The selected trace requires zero legacy
+  registration. An ordinary mount and a true remount each start two Lists and
+  install the 5000 ms poll. Development StrictMode repeats the layout effect,
+  while the new page ref guards replay. With the subscription page mounted this
+  yields three Lists per mount, compared with four in the frozen development
+  trace. The selected React observer also counts the two layout setups within
+  each of those development mounts. The selected trace requires zero legacy
   subscription listeners, records registration and snapshot cuts, and requires
   the separate document teardown to release the stream and projection.
 - The typed form commands construct payloads in schema order. The comparison
