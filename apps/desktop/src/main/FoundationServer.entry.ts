@@ -45,6 +45,7 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
   readonly admission: ElectronRpcAdmission["Service"];
   readonly handlers: Parameters<typeof makeFoundationHandlers>[0];
   readonly mountDownloads?: boolean;
+  readonly recipientDownloads?: boolean;
   readonly capabilities?: (
     streams: ReturnType<typeof makeDownloadsStreams>
   ) => Layer.Layer<
@@ -67,6 +68,10 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
   const scoped = Effect.scoped(
     Effect.gen(function* () {
       const server = yield* makeServerProtocol({
+        tracePolicy: (tag) =>
+          options.capabilities !== undefined && expandedRpcs.requests.has(tag) && !FoundationRpcs.requests.has(tag)
+            ? "LegacyCapability"
+            : "Foundation",
         isStream: (tag) => {
           if (options.capabilities !== undefined) {
             const declared = expandedRpcs.requests.get(tag);
@@ -95,16 +100,18 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
       const foundationHandlers = yield* Layer.build(makeFoundationHandlers(options.handlers).pipe(withServer(server)));
       const serve = <R extends Rpc.Any>(group: RpcGroup.RpcGroup<R>, handlers: Context.Context<Rpc.ToHandler<R>>) =>
         Effect.forkScoped(
-          RpcServer.make(group, { disableFatalDefects: true, onRequest: server.onRequest }).pipe(
-            Effect.provideContext(handlers),
-            Effect.provideService(RpcServer.Protocol, server.protocol)
-          )
+          RpcServer.make(group, {
+            disableFatalDefects: true,
+            disableTracing: options.capabilities !== undefined,
+            onRequest: options.capabilities === undefined ? server.onRequest : server.traceRequest,
+          }).pipe(Effect.provideContext(handlers), Effect.provideService(RpcServer.Protocol, server.protocol))
         );
       if (options.capabilities !== undefined) {
         const sharedStreams = makeDownloadsStreams({
           server,
           epoch: options.handlers.epoch,
           coalesce: options.coalesce,
+          recipientSource: options.recipientDownloads === true,
         });
         const expandedDownloads = yield* Layer.build(
           makeDownloadsHandlers({

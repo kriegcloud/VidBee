@@ -19,32 +19,41 @@ import { browserCookiesOwnersLayer } from '../src/main/lib/BrowserCookies.layer.
 import { BrowserCookies } from '../src/main/lib/BrowserCookies.service.ts'
 import { layer as filesLayer } from '../src/main/lib/Files.layer.ts'
 import { Files } from '../src/main/lib/Files.service.ts'
+import { LegacyOwnerRejection } from '../src/main/lib/LegacyOwnerRejection.model.ts'
+import * as LegacyRejection from '../src/main/lib/LegacyRejection.driver.ts'
 import * as MediaFiles from '../src/main/lib/MediaFiles.driver.ts'
 import { resolvePathWithHome } from '../src/main/utils/HomePath.service.ts'
 import { ExtensionConnection } from '../src/shared/Downloads.model.ts'
 
 const nativeRequire = createRequire(import.meta.url)
 const root = 'apps/desktop/src/main/'
-const source = (file, base) =>
-  base
-    ? execFileSync(
-        'git',
-        ['show', `${typeof base === 'string' ? base : 'f28d553c'}:${root}${file}`],
-        { encoding: 'utf8' }
-      )
-    : readFileSync(`${root}${file}`, 'utf8')
+const frozenSources = new Map()
+const source = (file, base) => {
+  if (!base) {
+    return readFileSync(`${root}${file}`, 'utf8')
+  }
+  const revision = typeof base === 'string' ? base : 'f28d553c'
+  const ref = `${revision}:${root}${file}`
+  let contents = frozenSources.get(ref)
+  if (contents === undefined) {
+    contents = execFileSync('git', ['show', ref], { encoding: 'utf8' })
+    frozenSources.set(ref, contents)
+  }
+  return contents
+}
+const transformedSources = new Map()
 const load = (code, resolve) => {
-  const module = { exports: {} }
-  new Function(
-    'module',
-    'exports',
-    'require',
-    transformSync(code, {
+  let transformed = transformedSources.get(code)
+  if (transformed === undefined) {
+    transformed = transformSync(code, {
       loader: 'ts',
       format: 'cjs',
       tsconfigRaw: { compilerOptions: { experimentalDecorators: true } }
     }).code
-  )(module, module.exports, resolve)
+    transformedSources.set(code, transformed)
+  }
+  const module = { exports: {} }
+  new Function('module', 'exports', 'require', transformed)(module, module.exports, resolve)
   return module.exports
 }
 const unavailable = () => assert.fail('Unexpected dependency acquisition')
@@ -370,6 +379,9 @@ const setup = (
           return options
         }
       }
+    }
+    if (id.endsWith('LegacyRejection.driver')) {
+      return LegacyRejection
     }
     if (id.endsWith('MediaFiles.driver')) {
       return MediaFiles
@@ -835,7 +847,11 @@ const nativeCookieResult = async (env, method, args) => {
   )
   return Exit.isSuccess(exit)
     ? { value: exit.value }
-    : { thrown: MediaFiles.unwrapLegacy(Cause.squash(exit.cause)) }
+    : {
+        thrown: S.is(LegacyOwnerRejection)(Cause.squash(exit.cause))
+          ? Cause.squash(exit.cause).original
+          : MediaFiles.unwrapLegacy(Cause.squash(exit.cause))
+      }
 }
 
 for (const platform of ['linux', 'darwin', 'win32']) {

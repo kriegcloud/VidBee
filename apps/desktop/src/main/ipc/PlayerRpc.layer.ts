@@ -30,23 +30,21 @@ export const makePlayerHandlers = (streams: ReturnType<typeof makeDownloadsStrea
       const complete = yield* makeCompletionRpc();
       return PlayerRpcs.of({
         "Player.Attach": ({ input }, invocation) =>
-          complete(
+          complete.mapped(
             invocation.headers,
-            () =>
-              service
-                .attach(input)
-                .pipe(
-                  Effect.flatMap((value) =>
-                    S.decodeUnknownEffect(PlayerAttachResult)(value).pipe(
-                      Effect.mapError((error) => carry("attach", error))
-                    )
-                  )
-                ),
-            "file"
+            () => service.attach(input),
+            "file",
+            (value) =>
+              S.decodeUnknownEffect(PlayerAttachResult)(value).pipe(Effect.mapError((error) => carry("attach", error))),
+            { channel: "player.attach", kind: "registrar" }
           ),
-        "Player.Detach": (_payload, invocation) => complete(invocation.headers, () => service.detach, "file"),
+        "Player.Detach": (_payload, invocation) =>
+          complete(invocation.headers, () => service.detach, "file", { channel: "player.detach", kind: "registrar" }),
         "Player.SyncIconMenu": ({ state }, invocation) =>
-          complete(invocation.headers, () => service.syncIconMenu(state), "file"),
+          complete(invocation.headers, () => service.syncIconMenu(state), "file", {
+            channel: "player.syncIconMenu",
+            kind: "registrar",
+          }),
         "Player.WatchIconMenu": (_payload, invocation) =>
           // Request authority is resolved before a source callback is acquired.
           importStream(invocation.headers),

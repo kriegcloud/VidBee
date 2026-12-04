@@ -4,6 +4,7 @@ import * as Arr from "effect/Array";
 import * as Effect from "effect/Effect";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
+import { traceRendererCall } from "../../../shared/RendererTracePolicy.service.js";
 import { createVideoRequestCoordinator } from "./VideoRequestCoordinator.atoms.js";
 import type { AcknowledgementFailure } from "./Downloads.atoms.js";
 
@@ -298,7 +299,7 @@ export type MetadataSession = ReturnType<typeof makeMetadataSession>;
  * @category effects
  * @since 0.0.0
  */
-export const fetchVideoInfo = Effect.fn("Metadata.fetchVideoInfo")(function* (
+export const fetchVideoInfo = Effect.fnUntraced(function* (
   session: MetadataSession,
   url: string,
   read: Effect.Effect<VideoInfoCommandResult, AcknowledgementFailure>,
@@ -313,4 +314,4 @@ export const fetchVideoInfo = Effect.fn("Metadata.fetchVideoInfo")(function* (
     session.fail(requestId, message);
   } else session.publish(requestId, completed.success, url, fallback);
   return session.finish(requestId);
-});
+}, traceRendererCall("Metadata.fetchVideoInfo"));

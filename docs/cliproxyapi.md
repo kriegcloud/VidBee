@@ -7,7 +7,7 @@ CLIProxyAPI must already be running and authenticated to your subscriptions.
 
 In Settings → AI providers, add **CLIProxyAPI**, select a model from its live
 catalog, save it, and select that provider in the AI composer. The default model
-is `gpt-6.1-sol`; transcript skills request medium thinking effort. Existing
+is `gpt-6.2-sol`; transcript skills request medium thinking effort. Existing
 failed Cloud results remain in history; use **Try again** after selecting the
 provider.
 

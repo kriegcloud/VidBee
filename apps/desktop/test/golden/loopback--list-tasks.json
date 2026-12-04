@@ -45,7 +45,7 @@
     "updatedAt": "<timestamp>",
     "output": {
       "filePath": "<run>/downloads/loopback-remux/loopback-remux.mkv",
-      "size": 34565,
+      "size": "<ffmpeg-muxed-size>",
       "durationMs": null,
       "sha256": null,
       "formatId": "mp4",

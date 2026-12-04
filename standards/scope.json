@@ -1661,6 +1661,76 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/scripts/port/golden/downloads-automation-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-case-support.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-export-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-extension-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-fixture.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-harness.test.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-registration.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-renderer-cases.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-sse.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/scripts/port/golden/extension-api-cases.mjs",
       "package": "vidbee",
       "classification": "plan-exclusion",
@@ -1708,6 +1778,20 @@
       "classification": "plan-exclusion",
       "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/fixtures/downloads-artifact-poster.png",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/fixtures/downloads-artifact.mp4",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
     },
     {
       "file": "apps/desktop/scripts/port/golden/loopback-cases.mjs",
@@ -3657,7 +3741,7 @@
     },
     {
       "file": "apps/desktop/src/main/legacy/desktop-queue-host.ts",
-      "package": "@vidbee/desktop",
+      "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 inert queue composition from existing owners.",
       "executable": true
@@ -3692,14 +3776,14 @@
     },
     {
       "file": "apps/desktop/src/main/legacy/queue-host-ports.ts",
-      "package": "@vidbee/desktop",
+      "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 inert queue host integration and differential verification.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/main/legacy/queue-host.ts",
-      "package": "@vidbee/desktop",
+      "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 inert queue host integration and differential verification.",
       "executable": true
@@ -5428,7 +5512,7 @@
     },
     {
       "file": "apps/desktop/src/main/lib/legacy/LocalImport.entry.ts",
-      "package": "vidbee-desktop",
+      "package": "vidbee",
       "classification": "pending-port",
       "reason": "D2 compatibility composition over the strict local-import owner and its immutable-base differential.",
       "executable": true
@@ -9571,6 +9655,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-seams.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 characterization fakes below the IPC/RPC boundary (harness-only seam move).",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/desktop-downloads-characterization/packaged-ui.mjs",
       "package": "vidbee",
       "classification": "active",
@@ -10432,6 +10523,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/extension-api--metadata-loopback-error.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/extension-api--metadata-success.json",
       "package": "vidbee",
       "classification": "data",
@@ -10481,6 +10579,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--automation--add--loopback-reply.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--automation--add--none.json",
       "package": "vidbee",
       "classification": "data",
@@ -10509,6 +10614,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--automation--cancel--running.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--automation--cancel--unknown.json",
       "package": "vidbee",
       "classification": "data",
@@ -10524,6 +10636,13 @@
     },
     {
       "file": "apps/desktop/test/golden/http--automation--events--none.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--automation--events--task-lifecycle.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -10677,6 +10796,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--automation--pause--running.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--automation--pause--unknown.json",
       "package": "vidbee",
       "classification": "data",
@@ -10685,6 +10811,13 @@
     },
     {
       "file": "apps/desktop/test/golden/http--automation--removeFromHistory--bad.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--automation--removeFromHistory--completed.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -10726,6 +10859,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--automation--resume--paused.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--automation--resume--unknown.json",
       "package": "vidbee",
       "classification": "data",
@@ -10734,6 +10874,13 @@
     },
     {
       "file": "apps/desktop/test/golden/http--automation--retry--bad.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--automation--retry--failed.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -10866,6 +11013,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--events-task-update.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--events.json",
       "package": "vidbee",
       "classification": "data",
@@ -10880,6 +11034,27 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--export--reply-md.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--export--reply-pdf.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--export--reply-png-pages.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--feedback--invalid.json",
       "package": "vidbee",
       "classification": "data",
@@ -10887,7 +11062,21 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--images--fixture-upload.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--images--invalid.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--import-captions.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -10902,6 +11091,27 @@
     },
     {
       "file": "apps/desktop/test/golden/http--extension--chat--invalid-input.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--media--artifact-poster.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--media--artifact-unknown.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--chat--media--artifact.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -10957,6 +11167,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--tasks--referenced-download.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--unknown-route.json",
       "package": "vidbee",
       "classification": "data",
@@ -10971,7 +11188,21 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--chat--videos--next-page.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--chat--wrong-method.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--connect--reconnect.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -10992,6 +11223,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--cookies--fulfilled.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--cookies--invalid-input.json",
       "package": "vidbee",
       "classification": "data",
@@ -10999,7 +11237,35 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--cookies--out-of-scope.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--cookies--unknown-request.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--overview--fixture-cancel.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--overview--fixture-start.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--overview--fixture-state.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -11405,6 +11671,27 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/http--extension--transcript--fixture-cancel.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--transcript--fixture-start.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--transcript--fixture-state.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/http--extension--transcript--invalid-input.json",
       "package": "vidbee",
       "classification": "data",
@@ -11420,6 +11707,20 @@
     },
     {
       "file": "apps/desktop/test/golden/http--extension--video-info--missing-url.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--wait--idle.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/http--extension--wait--pending-cookie-request.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -11993,6 +12294,13 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--create_agent_thread--unknown-download.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--create_subscription--invalid-create.json",
       "package": "vidbee",
       "classification": "data",
@@ -12000,7 +12308,168 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--create_task--convert-clip.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--create_task--loopback-admission.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--create_task--unknown-parent.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--delete_transcript_segments--delete-inserted.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--download_batch--invalid-empty.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--download_batch--mixed-admission.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--download_media--invalid-options.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--download_media--loopback-admission.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_caption_share_image--fixture-pages.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_caption_share_image--fixture-poster.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_caption_share_image--unknown-transcript.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--reply-jpg.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--reply-mmd.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--reply-png.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--reply-svg.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_mermaid_diagram--unknown-index.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--reply-md.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--reply-pdf.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--reply-png-pages.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--reply-png.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_skill_result--unknown-reply.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_subtitled_video--burn-fixture.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_subtitled_video--missing-source.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--export_subtitled_video--soft-fixture.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -12581,6 +13050,20 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--formats-loopback-error.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--formats-loopback.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--inspect_media_engine--missing-playlist-url.json",
       "package": "vidbee",
       "classification": "data",
@@ -12595,7 +13078,28 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--playlist-loopback.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--playlist-offset.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--inspect_media_engine--probe.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--repair-offline.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -12610,6 +13114,13 @@
     },
     {
       "file": "apps/desktop/test/golden/mcp--inspect_media_engine--unknown-probe.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--inspect_media_engine--update-offline.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -13064,6 +13575,27 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--manage_task--pause-running.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--manage_task--remove-completed.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--manage_task--rename-file.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--manage_task--rename.json",
       "package": "vidbee",
       "classification": "data",
@@ -13071,7 +13603,70 @@
       "executable": false
     },
     {
+      "file": "apps/desktop/test/golden/mcp--manage_task--resume-paused.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--manage_task--retry-failed.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/test/golden/mcp--remove_subscription--remove.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--settings.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--status.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--task-detail.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--task-unknown.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--resources--tasks.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--start_ai_prompt--fixture-offline-provider.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--start_ai_prompt--missing-transcript.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -13093,6 +13688,13 @@
     },
     {
       "file": "apps/desktop/test/golden/mcp--tools-list.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--update_settings--download-preferences.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -13128,6 +13730,62 @@
     },
     {
       "file": "apps/desktop/test/golden/mcp--update_transcript_segment--unknown-segment.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--downloads--metadata-audio-clip.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--downloads--selection-file-actions.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--downloads--terminal-remount.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--abort.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--agent.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--caption.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--mermaid.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/renderer--share-capture--prompt.json",
       "package": "vidbee",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -13352,7 +14010,7 @@
     },
     {
       "file": "apps/desktop/test/local-import-host-d2.spec.ts",
-      "package": "vidbee-desktop",
+      "package": "vidbee",
       "classification": "pending-port",
       "reason": "D2 compatibility composition over the strict local-import owner and its immutable-base differential.",
       "executable": true
@@ -13401,7 +14059,7 @@
     },
     {
       "file": "apps/desktop/test/queue-host-integration.spec.mjs",
-      "package": "@vidbee/desktop",
+      "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.1 inert queue host integration and differential verification.",
       "executable": true
@@ -13516,6 +14174,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Exact phase-9.0 strict foundation graph; compiler, law and documentation gates run independently of the remaining desktop partition.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/share-capture-legacy-payload.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
       "executable": true
     },
     {
@@ -16834,6 +17499,181 @@
       "package": "@vidbee/db",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "packages/differential-kit/README.md",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Package guidance or configuration; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "packages/differential-kit/package.json",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Package guidance or configuration; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "packages/differential-kit/src/Differential.errors.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Differential.layer.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Differential.model.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Differential.service.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/GitModules.driver.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/GitModules.layer.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/GitModules.service.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/GitSnapshot.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Matrix.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Observation.driver.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Observation.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/PlantEvidence.model.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/PlantReporter.entry.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/PlantRunner.entry.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Plants.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/Workspace.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/src/index.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/test/fixtures/r3-playlist.txt",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Captured historical source consumed as fixture data by the Git parity suite.",
+      "executable": false
+    },
+    {
+      "file": "packages/differential-kit/test/git-parity.test.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/test/observations.test.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/test/plants.test.ts",
+      "package": "@vidbee/differential-kit",
+      "classification": "active",
+      "reason": "Executable differential test tooling subject to compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/differential-kit/tsconfig.json",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Package guidance or configuration; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "packages/differential-kit/tsconfig.test.json",
+      "package": "@vidbee/differential-kit",
+      "classification": "data",
+      "reason": "Package guidance or configuration; metadata checks remain applicable.",
       "executable": false
     },
     {
@@ -28016,6 +28856,27 @@
       "executable": true
     },
     {
+      "file": "scripts/desktop-foundation/binding-observe.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/binding-trace.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/binding-trace.test.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
       "file": "scripts/desktop-foundation/boot-observe.mjs",
       "package": "vidbee-workspace",
       "classification": "active",
@@ -28626,7 +29487,7 @@
     },
     {
       "file": "scripts/desktop-foundation/kernel-binaries.test.mjs",
-      "package": "vidbee",
+      "package": "vidbee-workspace",
       "classification": "active",
       "reason": "Phase 9.1 K binary/kernel/path implementation and its explicit primitive compatibility boundary.",
       "executable": true
@@ -28675,6 +29536,13 @@
     },
     {
       "file": "scripts/desktop-foundation/owned-process.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/packaged-bindings.mjs",
       "package": "vidbee-workspace",
       "classification": "active",
       "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
@@ -28767,9 +29635,9 @@
     {
       "file": "scripts/desktop-foundation/scratch-io.py",
       "package": "vidbee-workspace",
-      "classification": "active",
-      "reason": "Phase 9.0 merged foundation source, verification or documentation; existing package and law checks apply.",
-      "executable": true
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": false
     },
     {
       "file": "scripts/desktop-foundation/scratch.mjs",
@@ -29444,6 +30312,76 @@
       "executable": true
     },
     {
+      "file": "tooling/standards/src/registrations/Merge.layer.ts",
+      "package": "@vidbee/standards",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "tooling/standards/src/registrations/Merge.model.ts",
+      "package": "@vidbee/standards",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "tooling/standards/src/registrations/Merge.program.ts",
+      "package": "@vidbee/standards",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "tooling/standards/src/registrations/Merge.service.ts",
+      "package": "@vidbee/standards",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "tooling/standards/src/registrations/Merge.ts",
+      "package": "@vidbee/standards",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "tooling/standards/src/registrations/Source.ts",
+      "package": "@vidbee/standards",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "tooling/standards/src/registrations/cli.ts",
+      "package": "@vidbee/standards",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "tooling/standards/test/Registrations.test.ts",
+      "package": "@vidbee/standards",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "tooling/standards/test/fixtures/registration-replays/blobs.pack",
+      "package": "@vidbee/standards",
+      "classification": "data",
+      "reason": "Committed Git blob fixture for registration merge replay.",
+      "executable": false
+    },
+    {
+      "file": "tooling/standards/test/fixtures/registration-replays/manifest.json",
+      "package": "@vidbee/standards",
+      "classification": "data",
+      "reason": "Committed Git blob fixture for registration merge replay.",
+      "executable": false
+    },
+    {
       "file": "tooling/standards/test/Arguments.test.ts",
       "package": "@vidbee/standards",
       "classification": "active",
@@ -29612,41 +30550,6 @@
       "executable": false
     },
     {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/2_site_support_request.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/3_site_feature_request.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/4_bug_report.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/5_feature_request.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/6_question.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
       "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/config.yml",
       "package": "vidbee-workspace",
       "classification": "data",
@@ -29655,41 +30558,6 @@
     },
     {
       "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/1_broken_site.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/2_site_support_request.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/3_site_feature_request.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/4_bug_report.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/5_feature_request.yml",
-      "package": "vidbee-workspace",
-      "classification": "data",
-      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/6_question.yml",
       "package": "vidbee-workspace",
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
@@ -30228,13 +31096,6 @@
       "executable": false
     },
     {
-      "file": "vendor/yt-dlp/devscripts/tomlparse.py",
-      "package": "vidbee-workspace",
-      "classification": "plan-exclusion",
-      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
-      "executable": false
-    },
-    {
       "file": "vendor/yt-dlp/devscripts/update-version.py",
       "package": "vidbee-workspace",
       "classification": "plan-exclusion",
@@ -30243,13 +31104,6 @@
     },
     {
       "file": "vendor/yt-dlp/devscripts/update_changelog.py",
-      "package": "vidbee-workspace",
-      "classification": "plan-exclusion",
-      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/devscripts/update_requirements.py",
       "package": "vidbee-workspace",
       "classification": "plan-exclusion",
       "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
@@ -31006,20 +31860,6 @@
     },
     {
       "file": "vendor/yt-dlp/yt_dlp/compat/shutil.py",
-      "package": "vidbee-workspace",
-      "classification": "plan-exclusion",
-      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/yt_dlp/compat/urllib/__init__.py",
-      "package": "vidbee-workspace",
-      "classification": "plan-exclusion",
-      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
-      "executable": false
-    },
-    {
-      "file": "vendor/yt-dlp/yt_dlp/compat/urllib/request.py",
       "package": "vidbee-workspace",
       "classification": "plan-exclusion",
       "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
@@ -35177,13 +36017,6 @@
       "executable": false
     },
     {
-      "file": "vendor/yt-dlp/yt_dlp/extractor/periscope.py",
-      "package": "vidbee-workspace",
-      "classification": "plan-exclusion",
-      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
-      "executable": false
-    },
-    {
       "file": "vendor/yt-dlp/yt_dlp/extractor/pgatour.py",
       "package": "vidbee-workspace",
       "classification": "plan-exclusion",
@@ -38318,6 +39151,1595 @@
       "classification": "active",
       "reason": "Phase 9.2 shared owner, positional compatibility, and typed registration integration proof.",
       "executable": true
+    },
+    {
+      "file": "apps/desktop/resources/gallery-dl-extractors/source_metadata.py",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/golden/downloads-phase-start-projection.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/setup-dev-binaries.test.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/download-engine/args-builder.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/DocumentSubscriptions.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/DocumentSubscriptions.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/ElectronRpcAdmission.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/ElectronRpcAdmission.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/ElectronRpcServer.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/ElectronRpcServer.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/LegacyRejectionBoundary.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/Publication.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/BrowserCookiesActivation.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Downloads.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/FilesActivation.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/PlayerActivation.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/ThumbnailActivation.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/DownloadsActivation.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/IpcCoalescerActivation.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/MediaActivation.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CommandUtils.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CommandUtils.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CookieSample.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopDeepLinkFanout.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopNotifications.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadsControl.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/FilesPolicy.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/JsonSyntax.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LegacyOwnerRejection.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LegacyRejection.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/OriginalFailure.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SynchronousHost.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailPolicy.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/download-path-policy.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/CommandUtils.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DesktopMetadataHost.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadHelpers.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadsActivationRegistry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadsCleanup.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadsDeeplink.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadsFacade.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/IpcCoalescerActivationRegistry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/JsonSyntax.compat.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/MediaActivationRegistry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/MetadataProcess.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryActivation.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/download-facade.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/mcp/social-tools.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/runtime/ApplicationOperations.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/runtime/ApplicationOperations.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/runtime/ApplicationOperations.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/main/runtime/SynchronousHost.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/preload/DesktopRpcBridge.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadEditableTarget.web.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanelPresentation.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/transcript-media-player-clients.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/transcript-playback-position.clients.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/transcript-playback-position.runtime.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/LegacyCapabilityInvocation.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererBinding.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererInvocation.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/StreamRecovery.atoms.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptLibrary.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptPlaybackViews.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/cookie-setup.projection.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/video.bound.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/video.legacy.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/video.strict.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/transcript-playback-cues.clients.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/DesktopRpcBridge.d.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/DesktopRpcConnection.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/DocumentDelivery.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/DocumentDelivery.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/DocumentDelivery.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/DocumentDelivery.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/ElectronRpc.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/ElectronRpcClient.layer.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/RpcCensus.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/RpcField.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/RpcObservation.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Ai.rpc.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/AiNative.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Cloud.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Downloads.rpc.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Integration.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Integration.rpc.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/RemoteCaptions.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/StoredThread.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Subscription.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Subscription.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Subscription.rpc.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Transcript.errors.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Transcript.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/transport/census/Transcript.rpc.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/Foundation.rpc.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/LegacyRejection.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/RendererTracePolicy.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/RendererTracePolicy.service.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/shared/types/CapabilityIpc.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/ElectronLifecycle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/ElectronLifecycle.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/LegacyBoundaryOracle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/LegacyRejectionTest.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/LegacyRejectionTest.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/ReactLifecycle.fixture.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/RendererI4BindingOutput.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/RendererI4BindingScenario.entry.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/RendererI4FacadeConformance.test-fixture.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/RendererI4MergedTransportTest.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/RendererI4SupplierOracle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/RendererI4TracingOracle.driver.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/RendererI4TracingTest.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/TransportRuntime.entry.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/activation-i3b.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/bootstrap-activation-i3a.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/cookies-activation-i3b.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/d1-git-base.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-args-builder.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-await-preparation.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-cleanup.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-command-utils.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-deeplink.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-download-service-harness.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-download-service.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-facade-reads.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-fetch.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-format-utils.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-hydration.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-ipc-coalescer.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-legacy-lines.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-path-policy.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-path-resolver.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-preparation.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-process.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-queue-events.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-spans.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-start.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-watch.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-queue-host-attachment.test.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-queue-host-clients.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/desktop-queue-host-legacy.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/download-ledger-differential.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/download-needle-companions.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/downloads-activation-i3a.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/downloads-contract-census.fixture.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/electron-lifecycle-characterization.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/files-activation-i3b.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/foundation-transport.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--inspect_social_media--invalid-url.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--list_browser_profiles--fansly.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--list_browser_profiles--onlyfans.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--list_instagram_profiles--default.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/golden/mcp--list_social_profiles--default.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/history-activation-i3a.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/i4b-prep/fixtures.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/i4b-prep/projections-binding.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/i4b-prep/projections.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/i4b-prep/renderer-binding.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/i4b-prep/renderer.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/i4b-prep/routes-binding.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/i4b-prep/routes.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/legacy-rejection.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/library-activation-i3a.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/local-import-activation-i3a.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/mcp-social.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/media-activation-i3b.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/migration-activation-i3a.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/queue-activation-i3a.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-capability-facade.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-dialog-continuation.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-binding-parity.harness.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-binding-parity.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-bound-facade.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-delivery-seams.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-fallback-resync.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-merged-transport.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-supplier-parity.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-tracing-parity.spec.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 strict desktop partition member in apps/desktop/port-units.json; compiler and standards stages apply.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-window-delivery.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4c-capture-prep.driver.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4c-mounted.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4c-page.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4c-ready.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4c-thumbnail.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback-hooks.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback-ui.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transcript-playback-bundle.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Phase 9.1 legacy desktop partition member in apps/desktop/port-units.json; unported until its phase.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transcript-playback-disk-probe.py",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/Ai.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/AiFreeze.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/Downloads.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/Integration.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/Subscriptions.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/Transcript.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/declarations.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/declarations.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/documentation.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/fix3-contracts.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/invoke-turns.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/json-syntax.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/native-driver.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/transport-corpus/source-publication.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/tsconfig.legacy.test.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "docs/effect-port/TRANSPORT-COMPATIBILITY.md",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "docs/effect-port/design/renderer-i4a-rejection.md",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "docs/effect-port/reports/9.1.md",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "packages/downloader-core/test/process-raw-routing.effect.test.ts",
+      "package": "@vidbee/downloader-core",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "packages/task-queue-legacy/test/attach-pause.spec.ts",
+      "package": "@vidbee/task-queue-legacy",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/d1-bootstrap-check.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/fixtures/d1-args-builder-f28d553c.ts",
+      "package": "vidbee-workspace",
+      "classification": "pending-deletion",
+      "reason": "D1: frozen f28d553c or integration source copy retained only for exact differential characterization; delete with its phase 10 consumer.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/fixtures/d1-download-path-policy-f28d553c.ts",
+      "package": "vidbee-workspace",
+      "classification": "pending-deletion",
+      "reason": "D1: frozen f28d553c or integration source copy retained only for exact differential characterization; delete with its phase 10 consumer.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/fixtures/d1-download-path-policy-int.ts",
+      "package": "vidbee-workspace",
+      "classification": "pending-deletion",
+      "reason": "D1: frozen f28d553c or integration source copy retained only for exact differential characterization; delete with its phase 10 consumer.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/fixtures/d1-path-resolver-int.ts",
+      "package": "vidbee-workspace",
+      "classification": "pending-deletion",
+      "reason": "D1: frozen f28d553c or integration source copy retained only for exact differential characterization; delete with its phase 10 consumer.",
+      "executable": true
+    },
+    {
+      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/2_site_feature_request.yml",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/3_bug_report.yml",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/4_feature_request.yml",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE/5_question.yml",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/2_site_feature_request.yml",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/3_bug_report.yml",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/4_feature_request.yml",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "vendor/yt-dlp/.github/ISSUE_TEMPLATE_tmpl/5_question.yml",
+      "package": "vidbee-workspace",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
     }
   ]
 }

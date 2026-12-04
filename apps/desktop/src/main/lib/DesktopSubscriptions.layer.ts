@@ -555,8 +555,8 @@ export const makeDesktopSubscriptions = Effect.fnUntraced(function* (handle: Des
       Effect.mapError((error) => fail("create", error))
     );
     const { resolved, settings } = yield* compatibility
-      ? Effect.flatMap(resolve, (resolved) => Effect.map(snapshot, (settings) => ({ resolved, settings })))
-      : Effect.flatMap(snapshot, (settings) => Effect.map(resolve, (resolved) => ({ resolved, settings })));
+      ? Effect.zipWith(resolve, snapshot, (resolved, settings) => ({ resolved, settings }))
+      : Effect.zipWith(snapshot, resolve, (settings, resolved) => ({ resolved, settings }));
     const positional = yield* PositionalSubscriptions;
     const input = createInput(
       resolved,

@@ -37,6 +37,7 @@ import { Downloads } from '../src/main/lib/Downloads.service.ts'
 import { DownloadsFacadeHost } from '../src/main/lib/DownloadsFacadeHost.service.ts'
 import { makeJsonSyntax } from '../src/main/lib/JsonSyntax.driver.ts'
 import { JsonSyntax } from '../src/main/lib/JsonSyntax.service.ts'
+import { tryLegacyHost } from '../src/main/lib/LegacyRejection.driver.ts'
 import { runHydration, runMetadataParse } from '../src/main/lib/legacy/DownloadsCleanup.entry.ts'
 import { carry, tryHost } from '../src/main/lib/MediaFiles.driver.ts'
 import { layer as processLayer } from '../src/main/lib/MetadataProcess.driver.ts'
@@ -417,7 +418,8 @@ const run = async (strict, scenario, method, throughDownloads = false, compatibi
         Effect.provide(layer),
         Effect.provideService(DesktopMetadataHost, host),
         Effect.provideService(MetadataProcess, {
-          run: (...args) => tryHost('process', () => f.run(...args))
+          run: (...args) => tryHost('process', () => f.run(...args)),
+          runRaw: (...args) => tryLegacyHost({ operation: 'process', body: () => f.run(...args) })
         }),
         Effect.provideService(JsonSyntax, makeJsonSyntax(JSON.parse)),
         Effect.provideService(DownloadTiming, {
@@ -746,7 +748,8 @@ test('DesktopMetadata native interruption during retry sleep cancels the retry c
         warn: f.warn
       }),
       Effect.provideService(MetadataProcess, {
-        run: (...args) => tryHost('process', () => f.run(...args))
+        run: (...args) => tryHost('process', () => f.run(...args)),
+        runRaw: (...args) => tryLegacyHost({ operation: 'process', body: () => f.run(...args) })
       }),
       Effect.provideService(JsonSyntax, makeJsonSyntax(JSON.parse)),
       Effect.provideService(DownloadTiming, {

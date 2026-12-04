@@ -15,6 +15,8 @@ import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import * as Effect from 'effect/Effect'
 import * as Option from 'effect/Option'
+import * as RpcSerialization from 'effect/rpc/RpcSerialization'
+import * as S from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import * as Tracer from 'effect/Tracer'
 import { build, transformSync } from 'esbuild'
@@ -24,6 +26,69 @@ const root = resolve('apps/desktop/src/main')
 const scratch = resolve('.cache/i3a/bootstrap')
 mkdirSync(scratch, { recursive: true })
 let serial = 0
+
+// Load the immutable trees once per revision. Candidate reads, provider hooks,
+// bundles and module instances still belong to each graph.
+const frozenTrees = new Map()
+
+const frozenTree = (revision) => {
+  const cached = frozenTrees.get(revision)
+  if (cached !== undefined) {
+    return cached
+  }
+  const listing = execFileSync(
+    'git',
+    ['ls-tree', '-r', '-z', revision, '--', 'apps/desktop/src', 'apps/cli-legacy/src', 'skills'],
+    { encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }
+  )
+  const files = listing
+    .split('\0')
+    .filter(Boolean)
+    .flatMap((entry) => {
+      const separator = entry.indexOf('\t')
+      const [, type, oid] = entry.slice(0, separator).split(' ')
+      return type === 'blob' ? [[entry.slice(separator + 1), oid]] : []
+    })
+  const oids = [...new Set(files.map(([, oid]) => oid))]
+  const contents = execFileSync('git', ['cat-file', '--batch'], {
+    input: `${oids.join('\n')}\n`,
+    maxBuffer: 32 * 1024 * 1024
+  })
+  const blobs = new Map()
+  let offset = 0
+  for (const oid of oids) {
+    const headerEnd = contents.indexOf(10, offset)
+    const [actualOid, type, size] = contents.toString('ascii', offset, headerEnd).split(' ')
+    const length = Number(size)
+    const begin = headerEnd + 1
+    const end = begin + length
+    if (
+      headerEnd < offset ||
+      actualOid !== oid ||
+      type !== 'blob' ||
+      !Number.isSafeInteger(length) ||
+      length < 0 ||
+      contents[end] !== 10
+    ) {
+      throw new Error(`Invalid frozen Git blob for ${revision}:${oid}`)
+    }
+    blobs.set(oid, contents.toString('utf8', begin, end))
+    offset = end + 1
+  }
+  if (offset !== contents.length) {
+    throw new Error(`Unexpected frozen Git data for ${revision}`)
+  }
+  const tree = new Map(files.map(([file, oid]) => [file, blobs.get(oid)]))
+  frozenTrees.set(revision, tree)
+  return tree
+}
+
+const frozenBlob = (revision, file) =>
+  frozenTree(revision).get(file) ??
+  execFileSync('git', ['show', `${revision}:${file}`], { encoding: 'utf8' })
+
+const frozenSkillPaths = (revision) =>
+  [...frozenTree(revision).keys()].filter((file) => /^skills\/[^/]+\/SKILL\.md$/.test(file))
 
 // These services are outside step a. Keep the real History service/decorator and
 // the complete installer/five-family graph; replace unrelated app capabilities.
@@ -185,7 +250,10 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
         settingsEffects = factory
       }
     },
-    foundationEvents: { publishFoundationSettings: () => {} },
+    foundationEvents: {
+      publishFoundationSettings: () => {},
+      publishFoundationKernel: () => {}
+    },
     autoLaunch: { applyAutoLaunchSetting: () => {} },
     dock: { applyDockVisibility: () => {} },
     icon: { refreshAppIconMenus: () => {} },
@@ -452,19 +520,10 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
           // No application parser or prompt policy is replaced by the harness.
           builder.onLoad({ filter: /\/shared\/builtin-skills\.ts$/ }, (args) => {
             const source = revision
-              ? execFileSync(
-                  'git',
-                  ['show', `${revision}:apps/desktop/src/shared/builtin-skills.ts`],
-                  { encoding: 'utf8' }
-                )
+              ? frozenBlob(revision, 'apps/desktop/src/shared/builtin-skills.ts')
               : readFileSync(args.path, 'utf8')
             const paths = revision
-              ? execFileSync('git', ['ls-tree', '-r', '--name-only', revision, 'skills'], {
-                  encoding: 'utf8'
-                })
-                  .trim()
-                  .split('\n')
-                  .filter((file) => /^skills\/[^/]+\/SKILL\.md$/.test(file))
+              ? frozenSkillPaths(revision)
               : readdirSync('skills', { withFileTypes: true })
                   .filter((entry) => entry.isDirectory())
                   .map((entry) => `skills/${entry.name}/SKILL.md`)
@@ -472,9 +531,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
             const raw = Object.fromEntries(
               paths.map((file) => [
                 `../../../../${file}`,
-                revision
-                  ? execFileSync('git', ['show', `${revision}:${file}`], { encoding: 'utf8' })
-                  : readFileSync(file, 'utf8')
+                revision ? frozenBlob(revision, file) : readFileSync(file, 'utf8')
               ])
             )
             return {
@@ -495,11 +552,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
           ) {
             builder.onLoad({ filter: /\/apps\/desktop\/src\/.*\.ts$/ }, (args) => {
               let source = revision
-                ? execFileSync(
-                    'git',
-                    ['show', `${revision}:${args.path.slice(process.cwd().length + 1)}`],
-                    { encoding: 'utf8' }
-                  )
+                ? frozenBlob(revision, args.path.slice(process.cwd().length + 1))
                 : readFileSync(args.path, 'utf8')
               if (
                 !revision &&
@@ -3271,9 +3324,7 @@ for (const mode of ['normal', 'deferred', 'unresponsive', 'unavailable']) {
       try {
         const q = f.queue.getDesktopTaskQueue()
         const source = revision
-          ? execFileSync('git', ['show', `${revision}:apps/desktop/src/main/index.ts`], {
-              encoding: 'utf8'
-            })
+          ? frozenBlob(revision, 'apps/desktop/src/main/index.ts')
           : readFileSync(resolve(root, 'index.ts'), 'utf8')
         const start = source.indexOf("app.on('before-quit'")
         const end = source.indexOf('// In this file you can include', start)
@@ -3376,9 +3427,7 @@ for (const platform of ['linux', 'darwin']) {
         const f = await graph(revision)
         try {
           const source = revision
-            ? execFileSync('git', ['show', `${revision}:apps/desktop/src/main/index.ts`], {
-                encoding: 'utf8'
-              })
+            ? frozenBlob(revision, 'apps/desktop/src/main/index.ts')
             : readFileSync(resolve(root, 'index.ts'), 'utf8')
           const start = source.indexOf("app.on('window-all-closed'")
           const end = source.indexOf('// Cleanup tray on quit', start)
@@ -3424,6 +3473,7 @@ for (const teardown of ['direct', 'main-quit']) {
     const run = async (revision) => {
       const calls = []
       let dispatch
+      const compareRpc = teardown === 'direct' && !revision
       const mcpStop = Promise.withResolvers()
       const apiStopped = Promise.withResolvers()
       const f = await graph(revision, true, (providers) => {
@@ -3432,6 +3482,24 @@ for (const teardown of ['direct', 'main-quit']) {
           ['quit', './lib/app-quit'],
           ['foundationDisposal', './lib/foundation-disposal']
         ]
+        if (compareRpc) {
+          providers.extraEntries.push(
+            ['historySupplier', './ipc/legacy/HistorySupplier.entry'],
+            ['historyRpc', './ipc/HistoryRpc.layer'],
+            ['operationsOwner', './runtime/ApplicationOperations.layer']
+          )
+        }
+        providers.queue.ExecutorRouter.prototype.run = (context, events) => ({
+          cancel: async () =>
+            events.onFinish({
+              taskId: context.taskId,
+              attemptId: context.attemptId,
+              result: { type: 'cancelled' },
+              closedAt: Date.now(),
+              stdoutTail: '',
+              stderrTail: ''
+            })
+        })
         providers.extraModules = { 'node:http': 'httpServer' }
         providers.extraFiles = {
           'lib/agent-chat-runner': 'quitAgents',
@@ -3572,13 +3640,13 @@ for (const teardown of ['direct', 'main-quit']) {
           }
         }
         const frames = []
-        const stream = new EventEmitter()
-        Object.assign(stream, {
+        const streamRequest = {
           method: 'GET',
           url: '/automation/v1/events',
           headers: { host: '127.0.0.1:27100', authorization: bearer },
           socket: { remoteAddress: '127.0.0.1' }
-        })
+        }
+        const stream = Object.assign(new EventEmitter(), streamRequest)
         let streamEnded = false
         dispatch(stream, {
           writeHead: (code) => expect(code).toBe(200),
@@ -3589,11 +3657,23 @@ for (const teardown of ['direct', 'main-quit']) {
         })
         expect(subscriptions).toBe(1)
         expect(frames).toEqual(['event: connected\ndata: {"ok":true}\n\n'])
+        const disconnected = Object.assign(new EventEmitter(), streamRequest)
+        const disconnectedFrames = []
+        dispatch(disconnected, {
+          writeHead: (code) => expect(code).toBe(200),
+          write: (frame) => disconnectedFrames.push(frame),
+          end() {}
+        })
+        expect(disconnectedFrames).toEqual(['event: connected\ndata: {"ok":true}\n\n'])
+        disconnected.emit('close')
         await q.importCompleted({
           id: 'movie',
           input: { kind: 'video', url: 'https://example.com/movie', title: 'IPC media' },
           output: { filePath: '/fixture/movie.mp4' }
         })
+        // The live peer receives the new snapshot. The disconnected response has
+        // been removed from the actual local API's subscriber set.
+        expect(disconnectedFrames).toEqual(['event: connected\ndata: {"ok":true}\n\n'])
         const detail = await request('POST', '/automation/v1/get', { id: 'movie' }, bearer)
         expect(detail.status).toBe(200)
         expect(detail.body.task).toEqual(JSON.parse(JSON.stringify(q.get('movie'))))
@@ -3623,6 +3703,198 @@ for (const teardown of ['direct', 'main-quit']) {
         )
         expect(removed).toEqual({ status: 200, body: { ok: true } })
         expect((await f.channels.get('history.getHistoryCount')({ sender: {} })).total).toBe(0)
+        const inputUrl = 'https://fixture.invalid/movie'
+        const knownKinds = [
+          'video',
+          'audio',
+          'subtitles',
+          'playlist',
+          'instagram-profile-category',
+          'pinterest-gallery',
+          'vsco-gallery',
+          'facebook-gallery',
+          'social-media',
+          'tiktok-photo',
+          'threads-post',
+          'threads-profile',
+          'snapchat-media',
+          'subscription-item',
+          'yt-dlp-forward',
+          'transcription',
+          'conversion',
+          'model-download'
+        ]
+        const cases = [
+          ['absent URL', { kind: 'unknown' }],
+          ['explicit undefined URL', { kind: 'unknown', url: undefined }],
+          ...[null, '', 17, -17, false, true, [inputUrl], { href: inputUrl }].map((url) => [
+            `URL ${JSON.stringify(url)}`,
+            { kind: 'unknown', url }
+          ]),
+          ['NaN URL serialized by HTTP', { kind: 'unknown', url: Number.NaN }],
+          ['infinite URL', '{"input":{"kind":"unknown","url":1e400}}'],
+          [
+            'retained URL object',
+            '{"input":{"kind":"unknown","url":{"last":1e400,"__proto__":{"own":true},"first":-0}}}'
+          ],
+          ['numeric URL with known kind', { kind: 'video', url: 17 }],
+          [
+            'retained metadata',
+            {
+              kind: 'video',
+              url: inputUrl,
+              title: false,
+              options: { tags: 'ab', startedAt: 0, description: { p: 1 }, sourceMediaKind: 'odd' }
+            }
+          ],
+          ...[
+            '',
+            17,
+            ['video'],
+            [17],
+            ['video', { retained: true }],
+            null,
+            false,
+            { typed: false },
+            undefined
+          ].map((kind) => [`kind ${JSON.stringify(kind)}`, { kind, url: inputUrl }]),
+          ['infinite kind', '{"input":{"kind":1e400,"url":"https://fixture.invalid/movie"}}'],
+          ...knownKinds.map((kind) => [`known kind ${kind}`, { kind, url: inputUrl }]),
+          [
+            'numeric parent',
+            '{"input":{"kind":"video","url":"https://fixture.invalid/movie"},"parentId":17}'
+          ],
+          ['null input', null],
+          ['boolean input', true],
+          ['array input', []]
+        ]
+        const ordered = (value) => {
+          if (Array.isArray(value)) {
+            return ['array', value.map(ordered)]
+          }
+          if (value !== null && typeof value === 'object') {
+            return ['object', Reflect.ownKeys(value).map((key) => [key, ordered(value[key])])]
+          }
+          return ['value', value]
+        }
+        const observeRow = (row, task) => {
+          const { createdAt, enteredStatusAt, input } = task
+          const startedAt = input.options?.startedAt
+          return Reflect.ownKeys(row).map((key) => {
+            const value = row[key]
+            if (key === 'id' && value === task.id) {
+              return [key, '$id']
+            }
+            if (key === 'createdAt' && value === createdAt) {
+              return [key, '$created']
+            }
+            if (key === 'startedAt' && value === startedAt && value > 0) {
+              return [key, '$started']
+            }
+            if (key === 'completedAt' && value === enteredStatusAt) {
+              return [key, '$terminal']
+            }
+            if (key === 'downloadedAt' && value === (startedAt ?? createdAt)) {
+              return [key, '$downloaded']
+            }
+            return [key, ordered(value)]
+          })
+        }
+        const history = []
+        const historyRpcs = compareRpc
+          ? nativeRequire('../src/shared/History.rpc.ts').HistoryRpcs
+          : undefined
+        // Keep the History matrix with the direct fixture. The main-quit
+        // variant continues to exercise the original teardown and restart path.
+        for (const [label, input] of teardown === 'direct' ? cases : []) {
+          const admission =
+            label === 'explicit undefined URL'
+              ? { status: 200, body: await q.add({ input }) }
+              : await request(
+                  'POST',
+                  '/automation/v1/add',
+                  typeof input === 'string' ? input : { input },
+                  bearer
+                )
+          if (admission.status !== 200) {
+            history.push({ label, admission })
+            continue
+          }
+          const { id } = admission.body
+          expect(typeof id).toBe('string')
+          expect(await request('POST', '/automation/v1/cancel', { id }, bearer)).toEqual({
+            status: 200,
+            body: { ok: true }
+          })
+          const task = q.get(id)
+          expect(task.status).toBe('cancelled')
+          const detailRead = f.channels.get('history.getHistoryById')({ sender: {} }, id)
+          expect(typeof detailRead.then).toBe('function')
+          const detail = await detailRead.then(
+            (row) => observeRow(row, task),
+            (error) => ({ error: error.message })
+          )
+          const list = await Promise.resolve()
+            .then(() => f.channels.get('history.getHistory')({ sender: {} }))
+            .then(
+              (rows) => rows.map((row) => observeRow(row, task)),
+              (error) => ({ error: error.message })
+            )
+          let rpc = { detail, list }
+          if (historyRpcs) {
+            rpc = await Effect.runPromise(
+              Effect.scoped(
+                Effect.gen(function* () {
+                  const operations = yield* f.operationsOwner.makeOperations({
+                    reserve: () => true,
+                    release() {}
+                  })
+                  const handlers = yield* f.historyRpc
+                    .makeHistoryRpcHandlers({
+                      operations,
+                      originAccount: 'automation-history',
+                      subscriptions: {
+                        bindOptional: () => Effect.succeed(undefined),
+                        requireFamily: () => Effect.void
+                      }
+                    })
+                    .pipe(Effect.provide(f.historySupplier.historySupplierLayer))
+                  const roundTrip = (tag, payload) =>
+                    Effect.gen(function* () {
+                      const codec = RpcSerialization.json.codecFor(
+                        historyRpcs.requests.get(tag).successSchema
+                      )
+                      const completion = yield* handlers[tag](payload)
+                      const encoded = yield* S.encodeUnknownEffect(codec)(completion)
+                      return (yield* S.decodeUnknownEffect(codec)(
+                        JSON.parse(JSON.stringify(encoded))
+                      )).exit
+                    })
+                  const detailReply = yield* roundTrip('History.GetHistoryById', { id })
+                  const listReply = yield* roundTrip('History.GetHistory', { token: {} })
+                  yield* operations.drain
+                  return {
+                    detail:
+                      detailReply._tag === 'Success'
+                        ? observeRow(detailReply.value, task)
+                        : detailReply,
+                    list:
+                      listReply._tag === 'Success'
+                        ? listReply.value.map((row) => observeRow(row, task))
+                        : listReply
+                  }
+                })
+              )
+            )
+          }
+          history.push({ label, inputOwnUrl: Object.hasOwn(task.input, 'url'), detail, list, rpc })
+          expect(await request('POST', '/automation/v1/removeFromHistory', { id }, bearer)).toEqual(
+            {
+              status: 200,
+              body: { ok: true }
+            }
+          )
+        }
         if (teardown === 'direct') {
           await f.localApi.stopExtensionApiServer()
         } else {
@@ -3632,9 +3904,7 @@ for (const teardown of ['direct', 'main-quit']) {
             return foundation.promise
           })
           const source = revision
-            ? execFileSync('git', ['show', `${revision}:apps/desktop/src/main/index.ts`], {
-                encoding: 'utf8'
-              })
+            ? frozenBlob(revision, 'apps/desktop/src/main/index.ts')
             : readFileSync(resolve(root, 'index.ts'), 'utf8')
           const start = source.indexOf("app.on('before-quit'")
           const end = source.indexOf('// In this file you can include', start)
@@ -3742,7 +4012,8 @@ for (const teardown of ['direct', 'main-quit']) {
             title: detail.body.task.input.title,
             status: detail.body.task.status
           },
-          removed
+          removed,
+          history
         }
       } finally {
         mcpStop.resolve()
@@ -3750,7 +4021,13 @@ for (const teardown of ['direct', 'main-quit']) {
         await f.close()
       }
     }
-    expect(await run()).toEqual(await run('f28d553c'))
+    const { history: baseHistory, ...base } = await run('f28d553c')
+    const { history, ...candidate } = await run()
+    expect(candidate).toEqual(base)
+    expect(history.map(({ label }) => label)).toEqual(baseHistory.map(({ label }) => label))
+    for (const [index, row] of history.entries()) {
+      expect.soft(row, row.label).toStrictEqual(baseHistory[index])
+    }
   })
 }
 
@@ -4251,7 +4528,12 @@ const protocolClient = () => {
   return module.exports.makeClientProtocol()
 }
 
-test('activated default foundation and Downloads protocol shares the installed queue through serialized calls and five streams', async () => {
+// Boots the real foundation and drives five streams; on its own it takes 3-5 s, so shared-host load pushes it past the 5 s default.
+const FIVE_STREAMS_TEST_TIMEOUT_MS = 60_000
+
+test('activated default foundation and Downloads protocol shares the installed queue through serialized calls and five streams', {
+  timeout: FIVE_STREAMS_TEST_TIMEOUT_MS
+}, async () => {
   const Deferred = await import('effect/Deferred')
   const Exit = await import('effect/Exit')
   const Fiber = await import('effect/Fiber')
@@ -4271,6 +4553,7 @@ test('activated default foundation and Downloads protocol shares the installed q
   const { FoundationRpcs } = await import('../src/shared/Foundation.rpc.ts')
   const { DownloadsRpcs } = await import('../src/shared/Downloads.rpc.ts')
   const { carry } = await import('../src/main/lib/MediaFiles.driver.ts')
+  const { LegacyOwnerRejection } = await import('../src/main/lib/LegacyOwnerRejection.model.ts')
   const { makeRetentionLedger } = await import('../src/renderer/src/transport/ElectronRpc.model.ts')
   const { DesktopRpcConnection } = await import(
     '../src/renderer/src/transport/ElectronRpcClient.layer.ts'
@@ -4593,6 +4876,33 @@ test('activated default foundation and Downloads protocol shares the installed q
                             'DesktopMetadata.fetchPlaylistInfo',
                             new Error('fixture playlist denied')
                           )
+                        ),
+                  fetchVideoInfoRaw: () =>
+                    metadataSuccess
+                      ? Effect.succeed(videoInfo)
+                      : Effect.fail(
+                          LegacyOwnerRejection.make({
+                            operation: 'DesktopMetadata.fetchVideoInfo',
+                            original: new Error('fixture metadata denied')
+                          })
+                        ),
+                  fetchVideoInfoWithCommandRaw: () =>
+                    metadataSuccess
+                      ? Effect.succeed({ info: videoInfo, ytDlpCommand: 'fixture --dump-json' })
+                      : Effect.fail(
+                          LegacyOwnerRejection.make({
+                            operation: 'DesktopMetadata.fetchVideoInfoWithCommand',
+                            original: new Error('fixture command denied')
+                          })
+                        ),
+                  fetchPlaylistInfoRaw: () =>
+                    metadataSuccess
+                      ? Effect.succeed(playlistInfo)
+                      : Effect.fail(
+                          LegacyOwnerRejection.make({
+                            operation: 'DesktopMetadata.fetchPlaylistInfo',
+                            original: new Error('fixture playlist denied')
+                          })
                         ),
                   hydrateDownloadMetadata: () => failed
                 })
@@ -5390,6 +5700,9 @@ test('activated default foundation and Downloads protocol shares the installed q
   }
 })
 
+// Cold graph comparisons build and boot both revisions. The two-core replay exceeded 10 s.
+const COLD_BOOT_COMPARISON_TIMEOUT_MS = 30_000
+
 for (const [migrated, settingsMode, emittedChunks] of [
   [false, null],
   [true, null],
@@ -5680,9 +5993,7 @@ for (const [migrated, settingsMode, emittedChunks] of [
               return documents.get(file)
             }
             const relative = `skills/${file.split('/').slice(-2).join('/')}`
-            return revision
-              ? execFileSync('git', ['show', `${revision}:${relative}`], { encoding: 'utf8' })
-              : readFileSync(relative, 'utf8')
+            return revision ? frozenBlob(revision, relative) : readFileSync(relative, 'utf8')
           }
           providers.fs.watch = (file, options, callback) => {
             calls.push(['watch', file, options])
@@ -5862,15 +6173,15 @@ for (const [migrated, settingsMode, emittedChunks] of [
         }
       }
       expect(await run()).toEqual(await run('7d3ca56e'))
-      // Five alternating runs on 69cee14b/current measured fresh 2.62–4.45s
-      // and portable 2.18–3.22s (fix-round timing-before-final/timing.json); 10s allows load margin.
     },
-    emittedChunks ? 10_000 : undefined
+    COLD_BOOT_COMPARISON_TIMEOUT_MS
   )
 }
 
 for (const mode of ['fresh', 'existing', 'portable-moved']) {
-  test(`activated cold settings preserves ${mode} initialization before installation with one warmed foundation`, async () => {
+  test(`activated cold settings preserves ${mode} initialization before installation with one warmed foundation`, {
+    timeout: COLD_BOOT_COMPARISON_TIMEOUT_MS
+  }, async () => {
     const run = async (revision) => {
       const calls = []
       const portable = mode === 'portable-moved'
@@ -6291,9 +6602,7 @@ test('activated desktop retains an independent real standalone CLI queue and shu
     try {
       const file = resolve('apps/cli-legacy/src/local-client.ts')
       const source = revision
-        ? execFileSync('git', ['show', `${revision}:apps/cli-legacy/src/local-client.ts`], {
-            encoding: 'utf8'
-          })
+        ? frozenBlob(revision, 'apps/cli-legacy/src/local-client.ts')
         : readFileSync(file, 'utf8')
       const module = { exports: {} }
       const compiled = transformSync(
@@ -6522,9 +6831,7 @@ test('activated cold media and cookie graph retains lazy player, capture, cache 
 test('compiled ipc reevaluation retains every installed owner and replaces registered handlers without acquisition', async () => {
   const run = async (revision) => {
     const file = 'apps/desktop/src/main/ipc/index.ts'
-    const source = revision
-      ? execFileSync('git', ['show', `${revision}:${file}`], { encoding: 'utf8' })
-      : readFileSync(file, 'utf8')
+    const source = revision ? frozenBlob(revision, file) : readFileSync(file, 'utf8')
     const imports = [
       ...new Set([...source.matchAll(/(?:from\s+|import\s*)'([^']+)'/g)].map((match) => match[1]))
     ]
@@ -9439,8 +9746,11 @@ const joinedInstalled = async (lifecycle) => {
   }
 }
 
-test('joined installed IPC and foundation boot share queue, History, media, authority and shutdown owners', () =>
-  joinedInstalled())
+test(
+  'joined installed IPC and foundation boot share queue, History, media, authority and shutdown owners',
+  { timeout: COLD_BOOT_COMPARISON_TIMEOUT_MS },
+  () => joinedInstalled()
+)
 
 // Run the actual capture owner and its old Ready listener beside the authenticated
 // RPC delivery adapter. The fake Electron window renders no page or compositor.

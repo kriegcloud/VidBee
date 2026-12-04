@@ -36,6 +36,27 @@ formatting alone. Do not operate on the owner's live profile or running app.
    those exports in the same change. Delete dependencies only after the last
    consumer no longer needs them. Run the gates below and record proof limits.
 
+## Shared differential tests
+
+Use [the differential kit](../../packages/differential-kit/README.md) for new
+port-lane base/head tests. Declare the Git source scope, provide the same
+controlled producers to both sides, and record the candidate through the same
+observers as the base. The historical loader refuses candidate dependencies and unverified runtime resolution.
+Use matching fixture modules when the real installation is outside the graph.
+Project opaque return values, including Fetch responses, into the properties
+and bytes the scenario needs to compare. Tag each input with reachability
+evidence. Report the
+production-reachable difference count and retain the named exotic differences
+for owner review. Compare failures by the original injected reference and use
+the plant runner with a focused Vitest assertion identified by its file and full
+case name and passing controls.
+
+The kit's [R3 playlist test](../../packages/differential-kit/test/git-parity.test.ts)
+runs the actual pre-port parser and today's parser on the four existing
+persisted inputs. Its comparison reports zero differences. An additional
+comparator check substitutes an output missing the valid ID after a malformed
+value and reports one production-reachable value difference.
+
 ## Logger worked example
 
 `Logger.model.ts` defines `LogLevel`, `LoggerOptions` and `CaughtErrorEvent`.
@@ -179,7 +200,7 @@ old lowercase Config constructors are incompatible. Reference-only alternatives
 are the owner's `~/YeeBois/projects/beep-effect/.repos/effect` and
 `.patterns/effect-module-paths.md`.
 
-The copied tsgo matrix currently has 150 entries: 145 errors and five deliberately
+The copied tsgo matrix currently has 154 entries: 149 errors and five deliberately
 off upstream settings (stability checks and import preferences). Preserve that
 exact reference matrix; the master plan's earlier count of 187 all-error entries
 is stale. A future reference update is a separate change.

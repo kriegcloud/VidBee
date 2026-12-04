@@ -48,6 +48,9 @@ import {
 } from "./transcript-playback-bundle.js";
 import type { MediaIpcTrace } from "./transcript-playback-bundle.js";
 
+// The entrypoint check cold-imports six TSX components through the Vite transform; under shared-host load that exceeds 5 s.
+const COLD_TRANSFORM_TEST_TIMEOUT_MS = 60_000;
+
 const root = process.cwd();
 Reflect.set(globalThis, "IS_REACT_ACT_ENVIRONMENT", true);
 
@@ -174,40 +177,44 @@ beforeAll(async () => {
   portFly = await import("../src/renderer/src/lib/transcript-playlist-fly.js");
 });
 
-it("playback lane components export stable entrypoints", async () => {
-  const modules = [
-    {
-      mod: () => import("../src/renderer/src/components/transcript/TranscriptPlaybackStandby.js"),
-      name: "TranscriptPlaybackStandby",
-    },
-    {
-      mod: () => import("../src/renderer/src/components/transcript/TranscriptPlaybackSlot.js"),
-      name: "TranscriptPlaybackSlot",
-    },
-    {
-      mod: () => import("../src/renderer/src/components/transcript/TranscriptPlayerNotice.js"),
-      name: "TranscriptPlayerNotice",
-    },
-    {
-      mod: () => import("../src/renderer/src/components/transcript/TranscriptPlaybackBarView.js"),
-      name: "TranscriptPlaybackBarView",
-    },
-    {
-      mod: () => import("../src/renderer/src/components/transcript/TranscriptAudioEqualizer.js"),
-      name: "TranscriptAudioEqualizer",
-    },
-    {
-      mod: () => import("../src/renderer/src/components/transcript/TranscriptPlaylistPopover.js"),
-      name: "TranscriptPlaylistPopover",
-    },
-  ] as const;
-  for (const entry of modules) {
-    const loaded = (await entry.mod()) as Record<string, unknown>;
-    const component = loaded[entry.name];
-    assert.equal(typeof component, "function");
-    createElement(component as () => null);
-  }
-});
+it(
+  "playback lane components export stable entrypoints",
+  async () => {
+    const modules = [
+      {
+        mod: () => import("../src/renderer/src/components/transcript/TranscriptPlaybackStandby.js"),
+        name: "TranscriptPlaybackStandby",
+      },
+      {
+        mod: () => import("../src/renderer/src/components/transcript/TranscriptPlaybackSlot.js"),
+        name: "TranscriptPlaybackSlot",
+      },
+      {
+        mod: () => import("../src/renderer/src/components/transcript/TranscriptPlayerNotice.js"),
+        name: "TranscriptPlayerNotice",
+      },
+      {
+        mod: () => import("../src/renderer/src/components/transcript/TranscriptPlaybackBarView.js"),
+        name: "TranscriptPlaybackBarView",
+      },
+      {
+        mod: () => import("../src/renderer/src/components/transcript/TranscriptAudioEqualizer.js"),
+        name: "TranscriptAudioEqualizer",
+      },
+      {
+        mod: () => import("../src/renderer/src/components/transcript/TranscriptPlaylistPopover.js"),
+        name: "TranscriptPlaylistPopover",
+      },
+    ] as const;
+    for (const entry of modules) {
+      const loaded = (await entry.mod()) as Record<string, unknown>;
+      const component = loaded[entry.name];
+      assert.equal(typeof component, "function");
+      createElement(component as () => null);
+    }
+  },
+  COLD_TRANSFORM_TEST_TIMEOUT_MS
+);
 
 it("TranscriptPlayerNotice keeps base markup behaviour", async () => {
   const { TranscriptPlayerNotice } = await import(
@@ -646,7 +653,9 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
           await new Promise((resolve) => setTimeout(resolve, 0));
         });
       }
-      const volumeTrigger = host.querySelector<HTMLButtonElement>('[data-testid="transcript-playback-bar-volume-trigger"]');
+      const volumeTrigger = host.querySelector<HTMLButtonElement>(
+        '[data-testid="transcript-playback-bar-volume-trigger"]'
+      );
       assert.ok(volumeTrigger, "real volume popover trigger");
       await act(async () => volumeTrigger.click());
       for (const value of ["0.4", "0", "0.8"]) {
@@ -661,7 +670,11 @@ const runActiveComponent = async (componentName: string, era: "legacy" | "port")
         assert.ok(trace.length > before, "volume input must forward a control call");
         // Observe the real volume subtree and reported state. React-generated dialog IDs
         // belong to separate roots, so the full closed Bar is observed after closing it.
-        frames.push({ volumeInput: volumeInput.value, volumeMarkup: volumeInput.outerHTML, volumeState: store.get(mod.playbackVolumeAtom) });
+        frames.push({
+          volumeInput: volumeInput.value,
+          volumeMarkup: volumeInput.outerHTML,
+          volumeState: store.get(mod.playbackVolumeAtom),
+        });
       }
       await act(async () => volumeTrigger.click());
       const toggle =

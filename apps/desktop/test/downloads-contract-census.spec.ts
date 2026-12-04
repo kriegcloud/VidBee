@@ -46,6 +46,7 @@ import type { Downloads } from "../src/main/lib/Downloads.service.js";
 import type { ExtensionCookies } from "../src/main/lib/ExtensionCookies.service.js";
 import type { Files } from "../src/main/lib/Files.service.js";
 import type { History } from "../src/main/lib/History.service.js";
+import type { LegacyOwnerRejection } from "../src/main/lib/LegacyOwnerRejection.model.js";
 import type { LocalImport } from "../src/main/lib/LocalImport.service.js";
 import type { LocalPoster } from "../src/main/lib/LocalPoster.service.js";
 import type { MainFailure } from "../src/main/lib/MainFailure.errors.js";
@@ -191,7 +192,7 @@ type ReturnsBoolean<T> = T extends (...args: never[]) => infer R
   : never;
 type PublicFailureExcluded<T> = [DownloadsFailure] extends [EffectErrorOf<T>] ? never : true;
 type RawStopsContract<M> = [M] extends [RawProfileStops] ? ([RawProfileStops] extends [M] ? true : never) : never;
-type Expectation<K extends string, M> = K extends "rawProfileStops"
+type Expectation<K extends string, M, E = MainFailure> = K extends "rawProfileStops"
   ? RawStopsContract<M>
   : And<
       K extends "registerRaw"
@@ -200,7 +201,7 @@ type Expectation<K extends string, M> = K extends "rawProfileStops"
           ? ReturnsBoolean<M>
           : K extends "persistent" | "dbPath"
             ? ExactError<M, never>
-            : ExactError<M, MainFailure>,
+            : ExactError<M, E>,
       And<NoDeliveryToken<M>, PublicFailureExcluded<M>>
     >;
 type SignalParam<T, I extends number, Required extends boolean> = T extends (...args: infer P) => unknown
@@ -216,51 +217,60 @@ type SignalParam<T, I extends number, Required extends boolean> = T extends (...
   : never;
 
 const channels =
-  <S>() =>
-  <A extends { readonly [K in keyof S]: Expectation<K & string, S[K]> }>(
+  <S, E = MainFailure>() =>
+  <A extends { readonly [K in keyof S]: Expectation<K & string, S[K], E> }>(
     value: keyof A extends keyof S ? (keyof S extends keyof A ? A : never) : never
   ): A =>
     value;
 
-const downloadChannels = channels<Downloads["Service"]>()({
-  prepare: true,
-  restoreActive: true,
-  flushSession: true,
-  updateMaxConcurrent: true,
-  registerRaw: true,
-  openSocialProfileLogin: true,
-  getSocialProfile: true,
-  listSocialProfiles: true,
-  mapSocialProfile: true,
-  stopSocialProfile: true,
-  downloadSocialProfileItems: true,
-  inspectSocialMedia: true,
-  downloadSocialMedia: true,
-  resolveUrl: true,
-  getVideoInfo: true,
-  getVideoInfoWithCommand: true,
-  getPlaylistInfo: true,
-  fanslyProfileCommand: true,
-  listFanslyProfiles: true,
-  downloadFanslyProfile: true,
-  onlyFansProfileCommand: true,
-  listOnlyFansProfiles: true,
-  downloadOnlyFansProfile: true,
-  listInstagramProfiles: true,
-  cancelInstagramProfileMapping: true,
-  inspectInstagramProfile: true,
-  startDownload: true,
-  cancelDownload: true,
-  cancelAllDownloads: true,
-  pauseDownload: true,
-  resumeDownload: true,
-  retryDownload: true,
-  getQueueStatus: true,
-  getActiveDownloads: true,
-  updateDownloadInfo: true,
-  startPlaylistDownload: true,
-  startInstagramProfileDownload: true,
-});
+const downloadChannels = {
+  ...channels<
+    Pick<Downloads["Service"], "prepare" | "restoreActive" | "flushSession" | "updateMaxConcurrent" | "registerRaw">
+  >()({
+    prepare: true,
+    restoreActive: true,
+    flushSession: true,
+    updateMaxConcurrent: true,
+    registerRaw: true,
+  }),
+  ...channels<
+    Omit<Downloads["Service"], "prepare" | "restoreActive" | "flushSession" | "updateMaxConcurrent" | "registerRaw">,
+    MainFailure | LegacyOwnerRejection
+  >()({
+    openSocialProfileLogin: true,
+    getSocialProfile: true,
+    listSocialProfiles: true,
+    mapSocialProfile: true,
+    stopSocialProfile: true,
+    downloadSocialProfileItems: true,
+    inspectSocialMedia: true,
+    downloadSocialMedia: true,
+    resolveUrl: true,
+    getVideoInfo: true,
+    getVideoInfoWithCommand: true,
+    getPlaylistInfo: true,
+    fanslyProfileCommand: true,
+    listFanslyProfiles: true,
+    downloadFanslyProfile: true,
+    onlyFansProfileCommand: true,
+    listOnlyFansProfiles: true,
+    downloadOnlyFansProfile: true,
+    listInstagramProfiles: true,
+    cancelInstagramProfileMapping: true,
+    inspectInstagramProfile: true,
+    startDownload: true,
+    cancelDownload: true,
+    cancelAllDownloads: true,
+    pauseDownload: true,
+    resumeDownload: true,
+    retryDownload: true,
+    getQueueStatus: true,
+    getActiveDownloads: true,
+    updateDownloadInfo: true,
+    startPlaylistDownload: true,
+    startInstagramProfileDownload: true,
+  }),
+};
 const historyChannels = channels<History["Service"]>()({
   getHistory: true,
   getHistoryById: true,
@@ -272,7 +282,7 @@ const historyChannels = channels<History["Service"]>()({
   getHistoryCount: true,
   hasHistoryForUrl: true,
 });
-const filesChannels = channels<Files["Service"]>()({
+const filesChannels = channels<Files["Service"], MainFailure | LegacyOwnerRejection>()({
   readClipboardFilePaths: true,
   selectDirectory: true,
   selectFile: true,
@@ -293,25 +303,27 @@ const filesChannels = channels<Files["Service"]>()({
   fileExists: true,
   deleteFile: true,
 });
-const playerChannels = channels<Player["Service"]>()({
+const playerChannels = channels<Player["Service"], MainFailure | LegacyOwnerRejection>()({
   attach: true,
   detach: true,
   dispose: true,
   syncIconMenu: true,
 });
-const thumbnailChannels = channels<Thumbnail["Service"]>()({
+const thumbnailChannels = channels<Thumbnail["Service"], MainFailure | LegacyOwnerRejection>()({
   getThumbnailPath: true,
   getLocalPoster: true,
 });
-const cookieChannels = channels<BrowserCookies["Service"]>()({
-  listInstalledBrowsers: true,
-  getExtensionConnection: true,
-  setExtensionSourceOrder: true,
-  removeExtensionSource: true,
-  inspectCookieHealth: true,
-  getBrowserProfilePath: true,
-  validateBrowserProfilePath: true,
-});
+const cookieChannels = {
+  ...channels<Pick<BrowserCookies["Service"], "inspectCookieHealth">>()({ inspectCookieHealth: true }),
+  ...channels<Omit<BrowserCookies["Service"], "inspectCookieHealth">, MainFailure | LegacyOwnerRejection>()({
+    listInstalledBrowsers: true,
+    getExtensionConnection: true,
+    setExtensionSourceOrder: true,
+    removeExtensionSource: true,
+    getBrowserProfilePath: true,
+    validateBrowserProfilePath: true,
+  }),
+};
 const captureChannels = channels<ShareCapture["Service"]>()({
   captureCardPng: true,
   captureCardPages: true,
@@ -340,14 +352,21 @@ const queueChannels = channels<DesktopQueueHost["Service"]>()({
   dispose: true,
 });
 const profileStop: ExactError<DedicatedProfileOwner["stop"], MainFailure> = true;
-const metadataChannels = channels<DesktopMetadata["Service"]>()({
+type RawMetadataMethods = "fetchVideoInfoRaw" | "fetchVideoInfoWithCommandRaw" | "fetchPlaylistInfoRaw";
+const rawMetadataChannels = channels<Pick<DesktopMetadata["Service"], RawMetadataMethods>, LegacyOwnerRejection>()({
+  fetchVideoInfoRaw: true,
+  fetchVideoInfoWithCommandRaw: true,
+  fetchPlaylistInfoRaw: true,
+});
+void rawMetadataChannels;
+const metadataChannels = channels<Omit<DesktopMetadata["Service"], RawMetadataMethods>>()({
   fetchVideoInfo: true,
   fetchVideoInfoWithCommand: true,
   fetchPlaylistInfo: true,
   hydrateDownloadMetadata: true,
 });
 const playableChannels = channels<PlayableMedia["Service"]>()({ probe: true, prepare: true });
-const posterChannels = channels<LocalPoster["Service"]>()({ pathFor: true });
+const posterChannels = channels<LocalPoster["Service"], MainFailure | LegacyOwnerRejection>()({ pathFor: true });
 const importChannels = channels<LocalImport["Service"]>()({ importPaths: true });
 const sourceChannels = channels<SourceFiles["Service"]>()({ resolve: true });
 const libraryChannels = channels<VideoLibrary["Service"]>()({
@@ -360,7 +379,7 @@ const projectionChannels = channels<DownloadProjection["Service"]>()({
   projectHistory: true,
   projectProgress: true,
 });
-const cacheChannels = channels<ThumbnailCache["Service"]>()({ pathFor: true });
+const cacheChannels = channels<ThumbnailCache["Service"], MainFailure | LegacyOwnerRejection>()({ pathFor: true });
 const enqueueChannels = channels<TranscriptEnqueue["Service"]>()({ enqueueForDownload: true, enqueueImported: true });
 const exportChannels = channels<DesktopExport["Service"]>()({
   markdownWithImages: true,
@@ -698,16 +717,15 @@ const downloadRegistrationLines = (
 const anchor = (path: string, line: number, kind: string): CensusAnchor => ({ path, line, kind });
 
 const callSites = (
-  sources: ReadonlyArray<CensusSource>,
+  strippedSources: ReadonlyArray<CensusSource>,
   predicate: (path: string) => boolean,
   pattern: RegExp,
   kind: string
 ): ReadonlyArray<CensusAnchor> => {
   const found: CensusAnchor[] = [];
-  for (const source of sources) {
+  for (const source of strippedSources) {
     if (!predicate(source.path)) continue;
-    const text = stripComments(source.text);
-    for (const line of matchLines(text, pattern)) found.push(anchor(source.path, line, kind));
+    for (const line of matchLines(source.text, pattern)) found.push(anchor(source.path, line, kind));
   }
   return found;
 };
@@ -955,6 +973,93 @@ const owners = [
 // additions preserve every original cookie line but move these declarations.
 // Keep exact old/new coordinates here: every other census field and anchor
 // remains an exact fixture comparison, and later source drift still fails.
+// I4a adds these inert typed consumers without selecting production routes.
+// Preserve every frozen anchor and compare the complete row with only the
+// explicit addition; any unlisted renderer drift still fails the comparison.
+const inertCapabilityRendererSites = [
+  { procedure: "Downloads.Watch", line: 191 },
+  { procedure: "Downloads.WatchDeeplink", line: 198 },
+  { procedure: "Player.WatchIconMenu", line: 204 },
+  { procedure: "ShareCapture.Watch", line: 211 },
+  { procedure: "ShareCapture.WatchMermaid", line: 216 },
+  {
+    procedure: "ShareCapture.Ready",
+    line: 392,
+    path: "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
+  },
+];
+const inertCapabilityFacadeSites = [
+  { procedure: "Downloads.FanslyProfileCommand", line: 109 },
+  { procedure: "Downloads.ListFanslyProfiles", line: 113 },
+  { procedure: "Downloads.DownloadFanslyProfile", line: 115 },
+  { procedure: "Downloads.OnlyFansProfileCommand", line: 117 },
+  { procedure: "Downloads.ListOnlyFansProfiles", line: 119 },
+  { procedure: "Downloads.DownloadOnlyFansProfile", line: 121 },
+  { procedure: "Downloads.InspectSocialMedia", line: 124 },
+  { procedure: "Downloads.OpenSocialProfileLogin", line: 127 },
+  { procedure: "Downloads.GetSocialProfile", line: 128 },
+  { procedure: "Downloads.ListSocialProfiles", line: 130 },
+  { procedure: "Downloads.MapSocialProfile", line: 132 },
+  { procedure: "Downloads.StopSocialProfile", line: 134 },
+  { procedure: "Downloads.DownloadSocialProfileItems", line: 140 },
+  { procedure: "Downloads.DownloadSocialMedia", line: 149 },
+  { procedure: "Downloads.GetVideoInfo", line: 151 },
+  { procedure: "Downloads.ResolveUrl", line: 152 },
+  { procedure: "Downloads.GetVideoInfoWithCommand", line: 154 },
+  { procedure: "Downloads.GetPlaylistInfo", line: 156 },
+  { procedure: "Downloads.ListInstagramProfiles", line: 158 },
+  { procedure: "Downloads.CancelInstagramProfileMapping", line: 161 },
+  { procedure: "Downloads.InspectInstagramProfile", line: 166 },
+  { procedure: "Downloads.StartDownload", line: 169 },
+  { procedure: "Downloads.CancelDownload", line: 170 },
+  { procedure: "Downloads.CancelAllDownloads", line: 173 },
+  { procedure: "Downloads.PauseDownload", line: 175 },
+  { procedure: "Downloads.ResumeDownload", line: 176 },
+  { procedure: "Downloads.RetryDownload", line: 177 },
+  { procedure: "Downloads.GetQueueStatus", line: 179 },
+  { procedure: "Downloads.GetActiveDownloads", line: 184 },
+  { procedure: "Downloads.UpdateDownloadInfo", line: 188 },
+  { procedure: "Downloads.StartPlaylistDownload", line: 191 },
+  { procedure: "Downloads.StartInstagramProfileDownload", line: 195 },
+  { procedure: "History.GetHistory", line: 203 },
+  { procedure: "History.GetHistoryById", line: 208 },
+  { procedure: "History.AddHistoryItem", line: 210 },
+  { procedure: "History.RemoveHistoryItem", line: 211 },
+  { procedure: "History.RemoveHistoryItems", line: 213 },
+  { procedure: "History.RemoveHistoryByPlaylistId", line: 215 },
+  { procedure: "History.ClearHistory", line: 216 },
+  { procedure: "History.GetHistoryCount", line: 218 },
+  { procedure: "Files.ReadClipboardFilePaths", line: 222 },
+  { procedure: "Files.SelectDirectory", line: 223 },
+  { procedure: "Files.SelectFile", line: 224 },
+  { procedure: "Files.SelectMediaFiles", line: 225 },
+  { procedure: "Files.SaveTextFile", line: 230 },
+  { procedure: "Files.SaveMarkdownPdf", line: 237 },
+  { procedure: "Files.SaveBinaryFile", line: 244 },
+  { procedure: "Files.SaveSplitShareImage", line: 249 },
+  { procedure: "Files.ShareFile", line: 253 },
+  { procedure: "Files.ValidateCookiesFile", line: 261 },
+  { procedure: "Files.GetDefaultDownloadPath", line: 264 },
+  { procedure: "Files.OpenFileLocation", line: 267 },
+  { procedure: "Files.OpenFile", line: 271 },
+  { procedure: "Files.CopyFileToClipboard", line: 275 },
+  { procedure: "Files.OpenMacFilesAndFoldersSettings", line: 278 },
+  { procedure: "Files.ShowDownloadCompletedNotification", line: 281 },
+  { procedure: "Files.FileExists", line: 285 },
+  { procedure: "Files.DeleteFile", line: 292 },
+  { procedure: "Player.Attach", line: 297 },
+  { procedure: "Player.Detach", line: 298 },
+  { procedure: "Player.SyncIconMenu", line: 299 },
+  { procedure: "BrowserCookies.ListInstalledBrowsers", line: 304 },
+  { procedure: "BrowserCookies.GetExtensionConnection", line: 308 },
+  { procedure: "BrowserCookies.SetExtensionSourceOrder", line: 312 },
+  { procedure: "BrowserCookies.RemoveExtensionSource", line: 316 },
+  { procedure: "BrowserCookies.GetBrowserProfilePath", line: 320 },
+  { procedure: "BrowserCookies.ValidateBrowserProfilePath", line: 328 },
+  { procedure: "Thumbnail.GetThumbnailPath", line: 338 },
+  { procedure: "Thumbnail.GetLocalPoster", line: 344 },
+];
+
 const cookieActivationProducerMoves = [
   { procedure: "BrowserCookies.ListInstalledBrowsers", from: 110, to: 113 },
   { procedure: "BrowserCookies.GetExtensionConnection", from: 133, to: 139 },
@@ -1113,6 +1218,41 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             const path = "apps/desktop/src/main/ipc/services/file-system-service.ts";
             assert.deepEqual(expectedRow.producer, [anchor(path, fileMove.value.from, "ipc-method")]);
             expectedRow = { ...expectedRow, producer: [anchor(path, fileMove.value.to, "ipc-method")] };
+          }
+          const inertSite = A.findFirst(inertCapabilityRendererSites, (item) => item.procedure === row.procedure);
+          if (Option.isSome(inertSite)) {
+            if (expectedRow === undefined) throw new Error(`Missing frozen row ${row.procedure}`);
+            expectedRow = {
+              ...expectedRow,
+              renderer: uniqueSorted(
+                A.append(
+                  expectedRow.renderer,
+                  anchor(
+                    inertSite.value.path ?? "apps/desktop/src/renderer/src/runtime/RendererCapabilities.layer.ts",
+                    inertSite.value.line,
+                    "invoke"
+                  )
+                )
+              ),
+            };
+          }
+          const facadeSite = A.findFirst(inertCapabilityFacadeSites, (item) => item.procedure === row.procedure);
+          if (Option.isSome(facadeSite)) {
+            if (expectedRow === undefined) throw new Error(`Missing frozen row ${row.procedure}`);
+            expectedRow = {
+              ...expectedRow,
+              rendererGap: null,
+              renderer: uniqueSorted(
+                A.append(
+                  expectedRow.renderer,
+                  anchor(
+                    "apps/desktop/src/renderer/src/runtime/RendererCapabilities.entry.ts",
+                    facadeSite.value.line,
+                    "invoke"
+                  )
+                )
+              ),
+            };
           }
           assert.deepEqual(row, expectedRow, row.procedure);
         }

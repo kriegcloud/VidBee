@@ -18,8 +18,10 @@ import * as P from "effect/Predicate";
 import * as ChildProcess from "effect/process/ChildProcess";
 import { ChildProcessSpawner } from "effect/process/ChildProcessSpawner";
 import * as R from "effect/Record";
+import * as Tracer from "effect/Tracer";
 import { transformSync } from "esbuild";
 import { downloadProjectionLayer } from "../src/main/lib/DownloadProjection.layer.js";
+import { projectHistory } from "../src/main/lib/DownloadProjection.program.js";
 import { DownloadProjection } from "../src/main/lib/DownloadProjection.service.js";
 import { carry } from "../src/main/lib/MediaFiles.driver.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
@@ -65,6 +67,76 @@ const ordered = (value: unknown): unknown => {
   if (P.isObject(value)) return ["object", A.map(R.toEntries(value), ([key, item]) => [key, ordered(item)])];
   return ["value", value];
 };
+
+it.effect(
+  "projects the captured cancelled Automation task with an own undefined URL",
+  Effect.fnUntraced(function* () {
+    // Synthetic capture of the cancelled slow Automation case, with its URL removed as in the review probe.
+    const selectedFormat = { format_id: "captured", metadata: { retained: true } };
+    const spanNames: string[] = [];
+    const tracer = Tracer.make({
+      span(options) {
+        spanNames.push(options.name);
+        return new Tracer.NativeSpan(options);
+      },
+    });
+    const captured = task({
+      id: "slow-automation-cancel",
+      status: "cancelled",
+      prevStatus: "running",
+      statusReason: "user",
+      attempt: 1,
+      maxAttempts: 1,
+      input: {
+        kind: "video",
+        url: "http://127.0.0.1/slow-automation-cancel.mp4",
+        title: "slow-automation-cancel.mp4",
+        options: { type: "video", startedAt: 2, selectedFormat },
+      },
+      progress: { percent: 0, bytesDownloaded: 1029, bytesTotal: 35471, speedBps: 20122, etaMs: 1000, ticks: 1 },
+    });
+    const host = { basename: (file: string) => file, social: () => Effect.succeed(null) };
+    expect(Reflect.deleteProperty(captured.input, "url")).toBe(true);
+    for (const inputHasUrl of [false, true]) {
+      if (inputHasUrl) Object.assign(captured.input, { url: undefined });
+      const history = yield* projectHistory(captured, host).pipe(Effect.withTracer(tracer));
+      expect(history?.status).toBe("cancelled");
+      expect(history?.url).toBeUndefined();
+      expect(history?.selectedFormat).toBe(selectedFormat);
+      expect(history === null ? [] : A.take(Reflect.ownKeys(history), 6)).toEqual([
+        "collectionSummary",
+        "sourceMediaKind",
+        "configuredCookieSources",
+        "id",
+        "url",
+        "title",
+      ]);
+    }
+
+    expect(spanNames).toStrictEqual([]);
+
+    Object.assign(captured, { id: null });
+    const failure = yield* Effect.flip(projectHistory(captured, host));
+    expect(failure.operation).toBe("projection.history");
+    expect(failure.legacyMessage).toContain('["id"]');
+  })
+);
+
+it.effect(
+  "projects empty Automation URL and kind without changing their values",
+  Effect.fnUntraced(function* () {
+    const captured = task({ status: "cancelled" });
+    Object.assign(captured, { kind: "" });
+    Object.assign(captured.input, { kind: "", url: "" });
+    const history = yield* projectHistory(captured, {
+      basename: (file) => file,
+      social: () => Effect.succeed(null),
+    });
+    expect(history?.url).toBe("");
+    expect(history?.title).toBe("");
+    expect(history?.taskKind).toBe("");
+  })
+);
 
 it.layer(NodeServices.layer)((it) => {
   it.effect(
@@ -180,6 +252,15 @@ it.layer(NodeServices.layer)((it) => {
           }
         }
       });
+      // NaN cannot be written as a JSON number. The historical projector
+      // receives it directly at the native boundary, where both fields retain it.
+      const nonfinite = task({ status: "cancelled" });
+      Object.assign(nonfinite.input, { url: Number.NaN });
+      const baseHistory = module.exports.projectTaskForRendererHistory(nonfinite);
+      const nativeHistory = yield* service.projectHistory(nonfinite);
+      expect(ordered(nativeHistory)).toStrictEqual(ordered(baseHistory));
+      expect(nativeHistory?.url).toBeNaN();
+      expect(nativeHistory?.title).toBeNaN();
       const fields = [
         "title",
         "thumbnail",

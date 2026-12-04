@@ -12,11 +12,24 @@ import {
 } from "./BrowserCookieFiles.driver.js";
 import { BrowserCookies } from "./BrowserCookies.service.js";
 import { ExtensionCookies } from "./ExtensionCookies.service.js";
+import { tryLegacySync } from "./LegacyRejection.driver.js";
 import { carry } from "./MediaFiles.driver.js";
 import type { CookieHealth } from "@vidbee/downloader-core/Cookie.model";
 import type { ExtensionConnection } from "../../shared/Downloads.model.js";
 import type { BrowserCookieFiles } from "./BrowserCookieFiles.driver.js";
 import type { MainFailure } from "./MainFailure.errors.js";
+
+/**
+ * Borrowed selected extension methods; cookie health retains its unchanged legacy recovery contract.
+ * @category type-level
+ * @since 0.0.0
+ */
+export interface BrowserCookiesConnection {
+  readonly connection: BrowserCookies["Service"]["getExtensionConnection"];
+  readonly health: ExtensionCookies["Service"]["health"];
+  readonly remove: BrowserCookies["Service"]["removeExtensionSource"];
+  readonly setOrder: BrowserCookies["Service"]["setExtensionSourceOrder"];
+}
 
 const attempt =
   (operation: string) =>
@@ -25,14 +38,7 @@ const attempt =
 const validationOf = (result: { readonly reason?: string; readonly valid: boolean }) =>
   result.reason === undefined ? Validation.make({ valid: result.valid }) : Validation.make(result);
 
-const fromOwners = <R>(
-  files: BrowserCookieFiles,
-  connection: Effect.Effect<
-    Pick<ExtensionCookies["Service"], "connection" | "setOrder" | "remove" | "health">,
-    never,
-    R
-  >
-) => {
+const fromOwners = <R>(files: BrowserCookieFiles, connection: Effect.Effect<BrowserCookiesConnection, never, R>) => {
   const make = Effect.fnUntraced(function* () {
     const extension = yield* connection;
     const inspect = Effect.fnUntraced(function* (input: {
@@ -54,17 +60,24 @@ const fromOwners = <R>(
     });
     return BrowserCookies.of({
       getBrowserProfilePath: Effect.fnUntraced(function* (browser: string) {
-        return yield* attempt("getBrowserProfilePath")(() => browserProfilePath(files, browser));
+        return yield* tryLegacySync({
+          operation: "getBrowserProfilePath",
+          body: () => browserProfilePath(files, browser),
+        });
       }),
       getExtensionConnection: extension.connection,
       inspectCookieHealth: inspect,
-      listInstalledBrowsers: attempt("listInstalledBrowsers")(() => listInstalledBrowsers(files)),
+      listInstalledBrowsers: tryLegacySync({
+        operation: "listInstalledBrowsers",
+        body: () => listInstalledBrowsers(files),
+      }),
       removeExtensionSource: extension.remove,
       setExtensionSourceOrder: extension.setOrder,
       validateBrowserProfilePath: Effect.fnUntraced(function* (browser: string, profilePath: string) {
-        return yield* attempt("validateBrowserProfilePath")(() =>
-          validationOf(validateBrowserProfile(files, browser, profilePath))
-        );
+        return yield* tryLegacySync({
+          operation: "validateBrowserProfilePath",
+          body: () => validationOf(validateBrowserProfile(files, browser, profilePath)),
+        });
       }),
     });
   });
@@ -98,7 +111,7 @@ export const browserCookiesLayer = (files: BrowserCookieFiles) => fromOwners(fil
  */
 export const browserCookiesOwnersLayer = (options: {
   readonly files: BrowserCookieFiles;
-  readonly connection: Pick<ExtensionCookies["Service"], "connection" | "setOrder" | "remove" | "health">;
+  readonly connection: BrowserCookiesConnection;
 }) => fromOwners(options.files, Effect.succeed(options.connection));
 
 /**

@@ -681,6 +681,8 @@ const runPlaylist = async (strict, scenario, options, title, timing = false) => 
     ),
     Effect.provideService(DesktopMetadata, {
       fetchPlaylistInfo: (url) =>
+        Effect.tryPromise({ try: () => f.fetch(url), catch: (original) => ({ original }) }),
+      fetchPlaylistInfoRaw: (url) =>
         Effect.tryPromise({ try: () => f.fetch(url), catch: (original) => ({ original }) })
     })
   )

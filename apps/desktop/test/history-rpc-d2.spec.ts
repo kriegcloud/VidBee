@@ -20,6 +20,7 @@ import * as RpcTest from "effect/rpc/RpcTest";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { transformSync } from "esbuild";
+import { expectTypeOf } from "vitest";
 import { makeSubscriptions } from "../src/main/ipc/DocumentSubscriptions.service.js";
 import { limits, makeAdmission } from "../src/main/ipc/ElectronRpcAdmission.service.js";
 import { historyRpcLayer, makeHistoryRpcHandlers } from "../src/main/ipc/HistoryRpc.layer.js";
@@ -33,6 +34,7 @@ import { makeSocialMediaSelection } from "../src/main/lib/SocialMediaSelection.m
 import { sourceFilesLayer } from "../src/main/lib/SourceFiles.layer.js";
 import { SourceFiles } from "../src/main/lib/SourceFiles.service.js";
 import { makeOperations } from "../src/main/runtime/ApplicationOperations.layer.js";
+import { DownloadHistoryItem, DownloadHistoryItemInput } from "../src/shared/Downloads.model.js";
 import { HistoryRpcs } from "../src/shared/History.rpc.js";
 import { runtime } from "./TransportRuntime.entry.js";
 import type { Task } from "@vidbee/task-queue/Task.model";
@@ -40,6 +42,13 @@ import type { ProjectionHost } from "../src/main/lib/DownloadProjection.program.
 import type { DeliveryError } from "../src/renderer/src/transport/DocumentDelivery.errors.js";
 import type { Token } from "../src/renderer/src/transport/DocumentDelivery.model.js";
 import type { DownloadsFailure } from "../src/shared/Downloads.model.js";
+
+it("requires the full native add-history write payload", () => {
+  expectTypeOf<DownloadHistoryItemInput["brand"]>().toEqualTypeOf<DownloadHistoryItem["brand"]>();
+  expectTypeOf<Context.Service.Shape<typeof History>["addHistoryItem"]>()
+    .parameter(0)
+    .toEqualTypeOf<DownloadHistoryItemInput>();
+});
 
 const identity = { document: "history-document", client: "history-client", generation: 1, epoch: "epoch" };
 const task = (id: string): Task => ({
@@ -305,7 +314,7 @@ it.effect(
         if (list.exit._tag !== "Success") return yield* Effect.die("history read failed");
         expect(A.map(list.exit.value, (item) => item.id)).toEqual(["first", "second"]);
         const item = list.exit.value[0];
-        if (item === undefined) return yield* Effect.die("missing projected item");
+        if (!S.is(DownloadHistoryItemInput)(item)) return yield* Effect.die("invalid add-history fixture");
         expect((yield* client["History.AddHistoryItem"]({ item })).exit).toEqual({ _tag: "Success", value: undefined });
         expect((yield* client["History.GetHistoryById"]({ id: "first" })).cuts).toEqual([]);
         const count = yield* client["History.GetHistoryCount"]();
@@ -460,6 +469,23 @@ it.effect(
         const encodedMissing = yield* S.encodeUnknownEffect(detailCodec)(missing);
         const decodedMissing = yield* S.decodeUnknownEffect(detailCodec)(encodedMissing);
         expect(decodedMissing).toEqual({ exit: { _tag: "Success", value: undefined }, cuts: [] });
+        const retained = task("non-finite-url");
+        Object.assign(retained.input, { url: Number.NaN });
+        test.setRows([retained, ...test.rows()]);
+        const nativeDetail = yield* test.handlers["History.GetHistoryById"]({ id: retained.id });
+        const encodedDetail = yield* S.encodeUnknownEffect(detailCodec)(nativeDetail);
+        const json = S.fromJsonString(S.Unknown);
+        const wireDetail = yield* S.encodeEffect(json)(encodedDetail);
+        const parsedDetail = yield* S.decodeEffect(json)(wireDetail);
+        const decodedDetail = yield* S.decodeUnknownEffect(detailCodec)(parsedDetail);
+        expect(decodedDetail).toStrictEqual(nativeDetail);
+        const row = decodedDetail.exit._tag === "Success" ? decodedDetail.exit.value : undefined;
+        if (!S.is(DownloadHistoryItem)(row)) {
+          return yield* Effect.die("retained native history detail missing");
+        }
+        expect(Reflect.getOwnPropertyDescriptor(row, "url")).toBeDefined();
+        expect(row.url).toBeNaN();
+        expect(row.title).toBeNaN();
         test.fail("first");
         const native = yield* Effect.result(test.history.removeHistoryItem("first"));
         if (native._tag !== "Failure") return yield* Effect.die("native provider failure was not observed");

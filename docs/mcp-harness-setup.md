@@ -82,3 +82,29 @@ fixture. They do not create real credentials or change your live harness files:
 ```sh
 python scripts/test-setup-vidbee-mcp.py
 ```
+
+## Social profile mapping and gallery downloads
+
+The Desktop MCP server exposes the same profile managers and authenticated
+sessions as the application. `get_social_profile` returns categories and counts
+for Facebook, X, TikTok, RedGIFs, VSCO, Threads, Pinterest and Snapchat. Start a
+category with `map_social_profile`, poll `get_social_profile`, and follow
+`nextOffset` on category item pages before claiming the complete map was read.
+`stop_social_profile` retains collected items. Download up to 100 mapped IDs per
+`download_social_profile_items` call; inspect the persistent queue using
+`list_tasks` and `get_task`, and cancel downloads with `manage_task`.
+
+Instagram uses `list_instagram_profiles`, `inspect_instagram_profile`,
+`stop_instagram_profile` and `download_instagram_profile`. Omit `categories` from
+inspection to read current progress; supply categories to scan them. The scan
+call waits for its result and supports request cancellation. OnlyFans and Fansly
+use `list_browser_profiles`, `browser_profile_command` (get/open/map/stop) and
+`download_browser_profile`; login remains in their dedicated Desktop browser
+sessions and mapped locked/DRM states retain the existing download restrictions.
+
+Use `inspect_social_media` and `download_social_media` for supported X, Reddit and
+TikTok collections, including media/date/post filters. Other gallery-dl URLs use
+`download_media`, which already selects the Desktop gallery executor. Credentials,
+raw downloader flags and runtime settings are never accepted by these social
+tools. Download destinations must be absolute paths. A client connected before an
+upgrade may need to reconnect to refresh its tool inventory.

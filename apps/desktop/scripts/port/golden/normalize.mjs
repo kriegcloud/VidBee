@@ -1,6 +1,26 @@
 // build-fixture.mjs deliberately schedules its fixed retry task in 2100.
 const FIXTURE_NEXT_RETRY_AT = 4_102_444_800_000
 
+// Files the bundled ffmpeg muxes itself. setup-dev-binaries.js pins the admitted Linux build, but
+// other platforms and any later pin mux a different container byte count while every probed stream
+// and the duration stay fixed, so only these byte sizes are replaced. loopback-cases.mjs checks that the
+// task, History and on-disk sizes agree before a snapshot is normalized.
+const FFMPEG_MUXED_FILES = new Set(['loopback-remux.mkv'])
+const FFMPEG_MUXED_SIZE = '<ffmpeg-muxed-size>'
+const ffmpegMuxed = (entry) =>
+  ['filePath', 'savedFileName', 'name'].some(
+    (field) =>
+      typeof entry[field] === 'string' && FFMPEG_MUXED_FILES.has(entry[field].split('/').at(-1))
+  )
+const withoutMuxedSizes = (entry) => ({
+  ...entry,
+  ...('size' in entry ? { size: FFMPEG_MUXED_SIZE } : {}),
+  ...('fileSize' in entry ? { fileSize: FFMPEG_MUXED_SIZE } : {}),
+  ...(entry.probe?.format && 'size' in entry.probe.format
+    ? { probe: { ...entry.probe, format: { ...entry.probe.format, size: FFMPEG_MUXED_SIZE } } }
+    : {})
+})
+
 // Each rule is deliberately narrow; arrays and application fields retain order.
 export function normalize(value, roots = []) {
   const ids = new Map()
@@ -107,8 +127,9 @@ export function normalize(value, roots = []) {
           location
         )
       }
+      const fields = ffmpegMuxed(entry) ? withoutMuxedSizes(entry) : entry
       return Object.fromEntries(
-        Object.entries(entry).map(([field, item]) => [
+        Object.entries(fields).map(([field, item]) => [
           field,
           walk(item, field, `${location}.${field}`)
         ])

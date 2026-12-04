@@ -79,6 +79,7 @@ export const startFoundationTransport = (
         epoch: randomUUID()
       },
       mountDownloads: true,
+      recipientDownloads: true,
       capabilities: capabilitySuppliers,
       ...(subscriptions === undefined ? {} : { subscriptions }),
       coalesce: createKeyedCoalescer,

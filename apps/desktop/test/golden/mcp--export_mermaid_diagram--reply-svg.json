@@ -1,0 +1,66 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "threadId": "<id:1>",
+              "messageId": "<id:2>",
+              "diagramIndex": 1,
+              "diagramCount": 2,
+              "format": "svg",
+              "path": "<run>/files/Exports/Golden completed field notes diagram 2-<id:3>.svg",
+              "bytes": 33615,
+              "width": 232,
+              "height": 112,
+              "theme": "light"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "threadId": "<id:1>",
+        "messageId": "<id:2>",
+        "diagramIndex": 1,
+        "diagramCount": 2,
+        "format": "svg",
+        "path": "<run>/files/Exports/Golden completed field notes diagram 2-<id:3>.svg",
+        "bytes": 33615,
+        "width": 232,
+        "height": 112,
+        "theme": "light"
+      }
+    }
+  },
+  "evidence": [
+    {
+      "width": 232,
+      "height": 112,
+      "labels": ["Notes", "Archive"],
+      "elementOrder": [
+        "svg",
+        "g",
+        "g",
+        "path",
+        "path",
+        "g",
+        "g",
+        "rect",
+        "text",
+        "g",
+        "rect",
+        "text",
+        "g",
+        "rect",
+        "text",
+        "image",
+        "text"
+      ]
+    }
+  ]
+}

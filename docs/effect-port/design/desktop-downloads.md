@@ -302,6 +302,8 @@ The application projector remains authoritative:
 - Executed and configured cookie provenance remain separate.
 - Source-file resolution remains injected at its current interpretation point.
 
+Amendment 2026-11-29 (orchestrator, A2): History read rows carry the url and taskKind values the producer retained; write payloads and list filters keep their declared types.
+
 ### Other models
 
 | Model | Complete field contract |

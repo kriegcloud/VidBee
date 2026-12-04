@@ -7,6 +7,7 @@ import * as Str from "effect/String";
 import { LocalPosterRequest } from "../../../shared/Downloads.model.js";
 import { DownloadsRpcs } from "../../../shared/Downloads.rpc.js";
 import { FilesRpcs } from "../../../shared/Files.rpc.js";
+import { traceRendererCall } from "../../../shared/RendererTracePolicy.service.js";
 import { ThumbnailRpcs } from "../../../shared/Thumbnail.rpc.js";
 import { acknowledgeCommand, acknowledgementFailure } from "../store/Downloads.atoms.js";
 import { readHistory } from "../store/History.atoms.js";
@@ -20,7 +21,6 @@ import type { AcknowledgementFailure } from "../store/Downloads.atoms.js";
 import type { Cut, Token } from "../transport/DocumentDelivery.model.js";
 
 type HistoryServices = DesktopRpcClient | Scope;
-
 /** Success channel for `Thumbnail.GetThumbnailPath` (frozen RPC contract). */
 const ThumbnailPathSuccess = S.NullOr(S.String).pipe(RpcObserved);
 
@@ -380,7 +380,7 @@ const applyWatchCut = (
  * @category effects
  * @since 0.0.0
  */
-export const loadHistoryFromClients = Effect.fn("HistorySync.loadFromClients")(function* (input: {
+export const loadHistoryFromClients = Effect.fnUntraced(function* (input: {
   readonly consume: (
     use: (event: {
       readonly _tag: string;
@@ -413,7 +413,7 @@ export const loadHistoryFromClients = Effect.fn("HistorySync.loadFromClients")(f
       return yield* input.read(token);
     })
   );
-});
+}, traceRendererCall("HistorySync.loadFromClients"));
 
 /**
  * Read history through the document client. The watch stays open until the read's cuts settle.
@@ -428,7 +428,7 @@ export const loadHistoryFromClients = Effect.fn("HistorySync.loadFromClients")(f
  * @category effects
  * @since 0.0.0
  */
-export const loadHistoryFromDocument = Effect.fn("HistorySync.load")(function* () {
+export const loadHistoryFromDocument = Effect.fnUntraced(function* () {
   const transport = yield* DesktopRpcClient;
   const downloads = yield* transport.makeClient(DownloadsRpcs);
   return yield* loadHistoryFromClients({
@@ -441,7 +441,7 @@ export const loadHistoryFromDocument = Effect.fn("HistorySync.load")(function* (
       transport.delivery.applied(cut);
     },
   });
-});
+}, traceRendererCall("HistorySync.load"));
 
 /**
  * Read a cached thumbnail path through the document client.
@@ -457,7 +457,7 @@ export const loadHistoryFromDocument = Effect.fn("HistorySync.load")(function* (
  * @category effects
  * @since 0.0.0
  */
-export const loadThumbnailPath = Effect.fn("Thumbnail.loadPath")(function* (url: string) {
+export const loadThumbnailPath = Effect.fnUntraced(function* (url: string) {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(ThumbnailRpcs);
   const raw = yield* Effect.provideService(
@@ -468,7 +468,7 @@ export const loadThumbnailPath = Effect.fn("Thumbnail.loadPath")(function* (url:
     transport.delivery
   );
   return yield* decodeCommandSuccess(ThumbnailPathSuccess, raw);
-});
+}, traceRendererCall("Thumbnail.loadPath"));
 
 /**
  * Read a local poster through the document client.
@@ -484,7 +484,7 @@ export const loadThumbnailPath = Effect.fn("Thumbnail.loadPath")(function* (url:
  * @category effects
  * @since 0.0.0
  */
-export const loadLocalPoster = Effect.fn("Thumbnail.loadPoster")(function* (input: {
+export const loadLocalPoster = Effect.fnUntraced(function* (input: {
   readonly filePath: string | null;
   readonly directory: string | null;
 }) {
@@ -502,7 +502,7 @@ export const loadLocalPoster = Effect.fn("Thumbnail.loadPoster")(function* (inpu
     transport.delivery
   );
   return yield* decodeCommandSuccess(LocalPosterPathSuccess, raw);
-});
+}, traceRendererCall("Thumbnail.loadPoster"));
 
 /**
  * Open the native media picker through the document client.
@@ -518,7 +518,7 @@ export const loadLocalPoster = Effect.fn("Thumbnail.loadPoster")(function* (inpu
  * @category effects
  * @since 0.0.0
  */
-export const selectMediaFiles = Effect.fn("Files.selectMedia")(function* () {
+export const selectMediaFiles = Effect.fnUntraced(function* () {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(FilesRpcs);
   const raw = yield* Effect.provideService(
@@ -529,7 +529,7 @@ export const selectMediaFiles = Effect.fn("Files.selectMedia")(function* () {
     transport.delivery
   );
   return yield* decodeCommandSuccess(SelectMediaFilesSuccess, raw);
-});
+}, traceRendererCall("Files.selectMedia"));
 
 /**
  * Import local media paths through the document client.

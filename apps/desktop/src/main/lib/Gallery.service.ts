@@ -69,6 +69,10 @@ export const makeGalleryDlManager = Effect.fnUntraced(function* () {
       const modules = host.resources.join(resources, "gallery-dl-extractors");
       const session = url !== undefined && P.isTruthy(url) ? host.cookieArgs(url) : null;
       const moduleSources = host.moduleSources(modules);
+      // Social collections replace this list per category and tag files in their own recorder.
+      const postprocessors = host.sourceMetadataPostprocessors(
+        `${host.resources.join(modules, "source_metadata.py")}:tag`
+      );
       const args = yield* host.galleryArgs(
         session !== null && P.isTruthy(session)
           ? { ...settings, browserForCookies: "none", cookiesPath: undefined }
@@ -77,6 +81,8 @@ export const makeGalleryDlManager = Effect.fnUntraced(function* () {
       return [
         "-o",
         `extractor.module-sources=${moduleSources}`,
+        "-o",
+        `extractor.postprocessors=${postprocessors}`,
         ...args,
         ...(session !== null && P.isTruthy(session) ? session : []),
       ];

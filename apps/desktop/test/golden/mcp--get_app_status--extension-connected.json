@@ -17,7 +17,7 @@
                 "ready": true,
                 "source": "bundled",
                 "state": "up-to-date",
-                "ytDlpVersion": "2026.10.21"
+                "ytDlpVersion": "2026.11.23"
               },
               "extension": {
                 "activeSourceId": "25dc224d49466c1418bf05ec6a87dbb25012302eab01e2ce8073a195ee34dc2e",
@@ -75,7 +75,7 @@
           "ready": true,
           "source": "bundled",
           "state": "up-to-date",
-          "ytDlpVersion": "2026.10.21"
+          "ytDlpVersion": "2026.11.23"
         },
         "extension": {
           "activeSourceId": "25dc224d49466c1418bf05ec6a87dbb25012302eab01e2ce8073a195ee34dc2e",

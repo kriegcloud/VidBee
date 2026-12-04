@@ -380,6 +380,7 @@ export const projectHistory = Effect.fnUntraced(function* (task: Task, host: Pro
     sourceMediaKind: proj.sourceMediaKind,
     configuredCookieSources: yield* readConfiguredCookieSources(task),
     id: proj.id,
+    // The legacy row owns this key even when Automation omitted the input URL.
     url: proj.url,
     title: proj.title ?? proj.url,
     type: proj.type,
@@ -507,7 +508,7 @@ export const projectHistory = Effect.fnUntraced(function* (task: Task, host: Pro
     item.ytDlpCommand = renderer.ytDlpCommand;
   }
   if (S.is(DownloadHistoryItem)(item)) return item;
-  return yield* S.decodeUnknownEffect(DownloadHistoryItem)(item).pipe(
+  return yield* S.decodeUnknownEffect(S.toType(DownloadHistoryItem))(item).pipe(
     Effect.mapError((error) => carry("projection.history", error))
   );
 });

@@ -26,8 +26,13 @@ const names = [
   "ytdlp-kernel-service",
   "ytdlp-kernel-host",
 ];
+// The base gained the source-metadata postprocessor in 4045e7d2; every other original is unchanged since 16733cd2.
+const revisions = { "gallery-dl-manager": "4045e7d2" };
 const originals = Object.fromEntries(
-  names.map((n) => [`${base + n}.ts`, execFileSync("git", ["show", `16733cd2:${base}${n}.ts`], { encoding: "utf8" })])
+  names.map((n) => [
+    `${base + n}.ts`,
+    execFileSync("git", ["show", `${revisions[n] ?? "16733cd2"}:${base}${n}.ts`], { encoding: "utf8" }),
+  ])
 );
 originals["apps/desktop/src/main/utils/path-helpers.ts"] = execFileSync(
   "git",

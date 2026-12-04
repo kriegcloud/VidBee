@@ -1,0 +1,44 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "id": "formats-fixture",
+              "title": "formats-fixture",
+              "formats": [
+                {
+                  "format_id": "mp4",
+                  "ext": "mp4",
+                  "vcodec": null,
+                  "filesize_approx": null,
+                  "tbr": null
+                }
+              ],
+              "nextOffset": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "id": "formats-fixture",
+        "title": "formats-fixture",
+        "formats": [
+          {
+            "format_id": "mp4",
+            "ext": "mp4",
+            "vcodec": null,
+            "filesize_approx": null,
+            "tbr": null
+          }
+        ],
+        "nextOffset": null
+      }
+    }
+  }
+}

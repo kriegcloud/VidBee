@@ -1,6 +1,7 @@
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
+import type { LegacyOwnerRejection } from "./LegacyOwnerRejection.model.js";
 import type { MainFailure } from "./MainFailure.errors.js";
 
 const $I = $DesktopId.create("main/lib/MetadataProcess.service");
@@ -21,6 +22,11 @@ const $I = $DesktopId.create("main/lib/MetadataProcess.service");
 export class MetadataProcess extends Context.Service<
   MetadataProcess,
   {
+    readonly runRaw: (
+      executable: string,
+      args: readonly string[],
+      signal?: AbortSignal
+    ) => Effect.Effect<string, LegacyOwnerRejection>;
     readonly run: (
       executable: string,
       args: readonly string[],

@@ -9,6 +9,7 @@ import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
 import { RpcArray, RpcMutableArray, RpcOptional } from "../renderer/src/transport/RpcField.model.js";
 import { ObservedValue, RpcObserved } from "../renderer/src/transport/RpcObservation.model.js";
+import { LegacyRejectionObservation } from "./LegacyRejection.model.js";
 
 const $I = $DesktopId.create("shared/Downloads.model");
 
@@ -481,6 +482,18 @@ export class DownloadItem extends S.Opaque<DownloadItem, { readonly brand: uniqu
     errorCategory: Q.ErrorCategory.pipe(RpcOptional),
   }).pipe($I.annoteSchema("DownloadItem", { description: "Desktop DownloadItem boundary value." }))
 ) {}
+
+const historyNumber = S.toType(ObservedNumber).pipe(
+  $I.annoteSchema("HistoryNumber", { description: "A history read number, including nonfinite values." })
+);
+const historyJson = S.Tree(S.Union([S.Null, S.String, S.Boolean, historyNumber])).pipe(
+  $I.annoteSchema("HistoryJson", { description: "Values retained from the Automation JSON parser." })
+);
+
+const annotateHistoryItem = $I.annoteSchema("DownloadHistoryItem", {
+  description: "Desktop DownloadHistoryItem boundary value.",
+});
+
 /**
  * Preserves a persisted download history row with output paths, source metadata and task relationships.
  *
@@ -506,7 +519,8 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     sourceMediaKind: ObservedValue.pipe(RpcOptional),
     collectionSummary: ObservedValue.pipe(RpcOptional),
     id: S.String.pipe(S.mutableKey),
-    url: S.String.pipe(S.mutableKey),
+    // Prefer the frozen wire forms before encoding retained Automation input.
+    url: S.Union([S.String, S.UndefinedOr(historyJson).pipe(RpcObserved)]).pipe(S.mutableKey),
     title: S.Unknown.pipe(S.mutableKey),
     type: D.DownloadType.pipe(S.mutableKey),
     status: DownloadStatus.pipe(S.mutableKey),
@@ -549,7 +563,10 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     origin: Q.TaskOrigin.pipe(RpcOptional),
     agentConversation: Q.TaskCreationMetadata.fields.agentConversation.pipe(RpcOptional),
     parentId: S.String.pipe(RpcOptional),
-    taskKind: Q.TaskKind.pipe(RpcOptional),
+    // History keeps the value passed through queue admission and persisted by the producer.
+    taskKind: S.Union([Q.TaskKind, S.Union([S.String, historyNumber, S.Array(historyJson)]).pipe(RpcObserved)]).pipe(
+      RpcOptional
+    ),
     subscriptionId: ObservedValue.pipe(RpcOptional),
     selectedFormat: ObservedValue.pipe(RpcOptional),
     ytDlpCommand: S.String.pipe(RpcOptional),
@@ -557,8 +574,41 @@ export class DownloadHistoryItem extends S.Opaque<DownloadHistoryItem, { readonl
     createdAt: S.Finite.pipe(RpcOptional),
     downloadedAt: S.Unknown.pipe(S.mutableKey),
     downloadPath: ObservedValue.pipe(RpcOptional),
-  }).pipe($I.annoteSchema("DownloadHistoryItem", { description: "Desktop DownloadHistoryItem boundary value." }))
+  }).pipe(annotateHistoryItem)
+) {
+  static writeCodec(schema: HistoryWriteFields): HistoryWriteCodec {
+    return S.Opaque<DownloadHistoryItemInput, HistoryItemBrand>()(schema);
+  }
+}
+
+const makeHistoryWriteFields = () =>
+  DownloadHistoryItem.mapFields((fields) => ({
+    ...fields,
+    url: S.String.pipe(S.mutableKey),
+    taskKind: Q.TaskKind.pipe(RpcOptional),
+  }));
+type HistoryWriteFields = ReturnType<typeof makeHistoryWriteFields>;
+type HistoryItemBrand = Pick<DownloadHistoryItem, "brand">;
+type HistoryWriteCodec = S.Opaque<DownloadHistoryItemInput, HistoryWriteFields, HistoryItemBrand> &
+  Omit<HistoryWriteFields, keyof S.Top>;
+
+/**
+ * Retains the original write-only history command payload.
+ *
+ * **Example** (Use the unchanged add-history input)
+ *
+ * ```ts
+ * import { DownloadHistoryItemInput } from "./Downloads.model.js"
+ * void DownloadHistoryItemInput
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export class DownloadHistoryItemInput extends DownloadHistoryItem.writeCodec(
+  makeHistoryWriteFields().pipe(annotateHistoryItem)
 ) {}
+
 /**
  * Returns extracted video information together with the yt-dlp command or extraction error.
  *
@@ -1119,7 +1169,12 @@ export class DownloadsFailure extends S.TaggedError<DownloadsFailure, { readonly
   $I`DownloadsFailure`
 )(
   "DownloadsFailure",
-  { operation: S.String, message: S.String, kind: FailureKind },
+  {
+    operation: S.String,
+    message: S.String,
+    kind: FailureKind,
+    legacyRejection: LegacyRejectionObservation.pipe(S.optionalKey),
+  },
   $I.annoteError("DownloadsFailure", { description: "Serializable desktop failure; original cause remains main-only." })
 ) {}
 /**
@@ -1160,3 +1215,5 @@ export const DownloadEvent = S.TaggedUnion({
  * @since 0.0.0
  */
 export type DownloadEvent = typeof DownloadEvent.Type;
+
+export { LegacyRejectionKind, LegacyRejectionObservation } from "./LegacyRejection.model.js";

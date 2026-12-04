@@ -4508,6 +4508,18 @@
       "environments": ["node", "test"]
     },
     {
+      "file": "apps/desktop/src/main/mcp/social-tools.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/mcp-social.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/src/main/lib/legacy/KernelRuntime.entry.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",
@@ -6288,6 +6300,222 @@
       "partition": "legacy",
       "capability": "9.2-subscriptions",
       "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/shared/LegacyRejection.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/RendererTracePolicy.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/RendererTracePolicy.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererBinding.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LegacyOwnerRejection.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LegacyRejection.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/LegacyCapabilityInvocation.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test", "node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/LegacyRejectionBoundary.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/legacy-rejection.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test", "node"]
+    },
+    {
+      "file": "apps/desktop/test/LegacyRejectionTest.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/LegacyBoundaryOracle.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/LegacyRejectionTest.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-capability-facade.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/types/CapabilityIpc.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4SupplierOracle.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-supplier-parity.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-bound-facade.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4FacadeConformance.test-fixture.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4MergedTransportTest.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-merged-transport.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-tracing-parity.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4TracingOracle.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4TracingTest.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4BindingOutput.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-binding-parity.harness.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-binding-parity.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4BindingScenario.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/cookie-setup.projection.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/video.bound.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/video.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/video.legacy.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
     }
   ],
   "renames": [

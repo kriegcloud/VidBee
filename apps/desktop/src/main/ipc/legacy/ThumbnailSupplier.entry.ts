@@ -1,7 +1,7 @@
 import * as Layer from 'effect/Layer'
+import { tryLegacyHost } from '../../lib/LegacyRejection.driver'
 import { LocalPoster } from '../../lib/LocalPoster.service'
 import { localPosterCache } from '../../lib/local-poster'
-import { tryHost } from '../../lib/MediaFiles.driver'
 import { layer as thumbnailLayer } from '../../lib/Thumbnail.layer'
 import { ThumbnailCache } from '../../lib/ThumbnailCache.service'
 import { thumbnailCache } from '../../lib/thumbnail-cache'
@@ -14,11 +14,17 @@ export const thumbnailSupplierLayer = thumbnailLayer.pipe(
     Layer.mergeAll(
       Layer.succeed(ThumbnailCache, {
         pathFor: (url) =>
-          tryHost('thumbnail.getThumbnailPath', async () => thumbnailCache.getThumbnailUrl(url))
+          tryLegacyHost({
+            operation: 'thumbnail.getThumbnailPath',
+            body: async () => thumbnailCache.getThumbnailUrl(url)
+          })
       }),
       Layer.succeed(LocalPoster, {
         pathFor: (request) =>
-          tryHost('thumbnail.getLocalPoster', async () => localPosterCache.getPosterUrl(request))
+          tryLegacyHost({
+            operation: 'thumbnail.getLocalPoster',
+            body: async () => localPosterCache.getPosterUrl(request)
+          })
       })
     )
   )

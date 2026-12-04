@@ -1,0 +1,48 @@
+[
+  {
+    "label": "second",
+    "fulfilled": {
+      "status": 200,
+      "body": {
+        "ok": true
+      }
+    },
+    "metadata": {
+      "id": "cookies-second",
+      "title": "cookies-second",
+      "formats": [
+        {
+          "format_id": "mp4",
+          "ext": "mp4",
+          "vcodec": null,
+          "filesize_approx": null,
+          "tbr": null
+        }
+      ],
+      "nextOffset": null
+    }
+  },
+  {
+    "label": "first",
+    "fulfilled": {
+      "status": 200,
+      "body": {
+        "ok": true
+      }
+    },
+    "metadata": {
+      "id": "cookies-first",
+      "title": "cookies-first",
+      "formats": [
+        {
+          "format_id": "mp4",
+          "ext": "mp4",
+          "vcodec": null,
+          "filesize_approx": null,
+          "tbr": null
+        }
+      ],
+      "nextOffset": null
+    }
+  }
+]

@@ -30,6 +30,25 @@
       "apps/desktop/src/renderer/src/runtime/SubscriptionList.model.ts",
       "apps/desktop/src/renderer/src/runtime/SubscriptionProjection.atoms.ts",
       "apps/desktop/test/subscriptions/**",
+      "apps/desktop/test/LegacyRejectionTest.entry.ts",
+      "apps/desktop/test/LegacyBoundaryOracle.driver.ts",
+      "apps/desktop/test/LegacyRejectionTest.driver.ts",
+      "apps/desktop/src/renderer/src/runtime/RendererCapabilities.layer.ts",
+      "apps/desktop/test/legacy-rejection.spec.ts",
+      "apps/desktop/test/renderer-capability-facade.spec.ts",
+      "apps/desktop/src/renderer/src/runtime/LegacyCapabilityInvocation.entry.ts",
+      "apps/desktop/src/renderer/src/runtime/RendererCapabilities.entry.ts",
+      "apps/desktop/src/shared/types/CapabilityIpc.model.ts",
+      "apps/desktop/src/renderer/src/runtime/RendererCapabilities.service.ts",
+      "apps/desktop/src/main/ipc/LegacyRejectionBoundary.layer.ts",
+
+      "apps/desktop/src/shared/LegacyRejection.model.ts",
+      "apps/desktop/src/shared/RendererTracePolicy.model.ts",
+      "apps/desktop/src/shared/RendererTracePolicy.service.ts",
+      "apps/desktop/src/renderer/src/runtime/RendererCapabilities.model.ts",
+      "apps/desktop/src/renderer/src/runtime/RendererBinding.driver.ts",
+      "apps/desktop/src/main/lib/LegacyOwnerRejection.model.ts",
+      "apps/desktop/src/main/lib/LegacyRejection.driver.ts",
 
       "apps/desktop/src/main/lib/ThumbnailPolicy.model.ts",
       "apps/desktop/src/main/lib/CookieSample.model.ts",
@@ -121,6 +140,9 @@
       "apps/desktop/src/renderer/src/store/Downloads.atoms.ts",
       "apps/desktop/src/renderer/src/store/History.atoms.ts",
       "apps/desktop/src/renderer/src/store/Metadata.atoms.ts",
+      "apps/desktop/src/renderer/src/store/i4b-prep/cookie-setup.projection.ts",
+      "apps/desktop/src/renderer/src/store/i4b-prep/video.bound.ts",
+      "apps/desktop/src/renderer/src/store/i4b-prep/video.strict.ts",
       "apps/desktop/src/renderer/src/store/RendererDownloads.service.ts",
       "apps/desktop/src/renderer/src/store/VideoRequestCoordinator.atoms.ts",
       "apps/desktop/src/renderer/src/components/download/format-presentation.strict.ts",
@@ -307,6 +329,7 @@
       "!apps/extension/test/**/*.mjs",
       "!apps/extension/test/__snapshots__",
       "packages/logger/**",
+      "packages/differential-kit/**",
       "packages/db/**",
       "packages/task-queue/**",
       "packages/downloader-core/**",
@@ -441,7 +464,18 @@
       "apps/desktop/src/main/ipc/CapabilityDelivery.service.ts",
       "apps/desktop/src/main/ipc/PlayerRpc.layer.ts",
       "apps/desktop/src/main/ipc/ShareCaptureRpc.layer.ts",
-      "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts"
+      "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts",
+      "apps/desktop/test/RendererI4SupplierOracle.driver.ts",
+      "apps/desktop/test/renderer-i4-supplier-parity.spec.ts",
+      "apps/desktop/test/RendererI4FacadeConformance.test-fixture.ts",
+      "apps/desktop/test/RendererI4MergedTransportTest.entry.ts",
+      "apps/desktop/test/renderer-i4-merged-transport.spec.ts",
+      "apps/desktop/test/renderer-i4-tracing-parity.spec.ts",
+      "apps/desktop/test/RendererI4TracingOracle.driver.ts",
+      "apps/desktop/test/RendererI4TracingTest.entry.ts",
+      "apps/desktop/test/RendererI4BindingOutput.model.ts",
+      "apps/desktop/test/renderer-i4-binding-parity.harness.ts",
+      "apps/desktop/test/renderer-i4-binding-parity.spec.ts"
     ]
   },
   "css": {
@@ -607,9 +641,7 @@
             },
             "patterns": [
               {
-                "group": [
-                  "uuid/**"
-                ],
+                "group": ["uuid/**"],
                 "message": "Use the effect/crypto services: SecureRandom.uuidV4, SecureRandom.uuidV7, or Digest for name-based ids. uuid is not a repository dependency."
               }
             ]

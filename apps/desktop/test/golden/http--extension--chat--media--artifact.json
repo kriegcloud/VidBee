@@ -1,0 +1,9 @@
+{
+  "status": 200,
+  "body": {
+    "name": "artifact",
+    "mime": "video/mp4",
+    "bytes": 35476,
+    "sha256": "dcb24572c525fcec101dd087173f74a6a99dec56a569058ee05dc8a38e184067"
+  }
+}

@@ -5,7 +5,7 @@ import { DeliveryError } from "../renderer/src/transport/DocumentDelivery.errors
 import { Completion, Token } from "../renderer/src/transport/DocumentDelivery.model.js";
 import { RpcArray } from "../renderer/src/transport/RpcField.model.js";
 import { RpcObserved } from "../renderer/src/transport/RpcObservation.model.js";
-import { DownloadHistoryItem, DownloadsFailure } from "./Downloads.model.js";
+import { DownloadHistoryItem, DownloadHistoryItemInput, DownloadsFailure } from "./Downloads.model.js";
 
 /**
  * Declares the frozen RPC surface for download history reads and mutations; share this group between handler layers and clients to keep payload, completion and stream contracts aligned.
@@ -35,7 +35,7 @@ export const HistoryRpcs = RpcGroup.make(
     error: DeliveryError,
   }),
   Rpc.make("History.AddHistoryItem", {
-    payload: { item: DownloadHistoryItem },
+    payload: { item: DownloadHistoryItemInput },
     success: Completion({ success: S.Void.pipe(RpcObserved), error: DownloadsFailure }),
     error: DeliveryError,
   }),

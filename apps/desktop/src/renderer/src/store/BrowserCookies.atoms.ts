@@ -6,12 +6,12 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as S from "effect/Schema";
 import { BrowserCookiesRpcs } from "../../../shared/BrowserCookies.rpc.js";
+import { traceRendererCall } from "../../../shared/RendererTracePolicy.service.js";
 import { DesktopRpcClient } from "../transport/ElectronRpcClient.layer.js";
 import { acknowledgeCommand, acknowledgementFailure } from "./Downloads.atoms.js";
 import type { ExtensionCookieConnection } from "../../../shared/extension-cookies.js";
 
 const $Cookies = $DesktopId.create("renderer/src/store/BrowserCookies.atoms");
-
 /**
  * Names the extension-connection read.
  *
@@ -84,7 +84,7 @@ const initialConnection = (): ExtensionCookieConnection => ({
  * @since 0.0.0
  */
 export const makeBrowserCookieAtoms = () => ({
-  request: Atom.make<CookieSetupRequest | null>(null).pipe(Atom.keepAlive),
+  request: Atom.make<Pick<CookieSetupRequest, "downloadId" | "failureKind"> | null>(null).pipe(Atom.keepAlive),
   autoPrompted: Atom.make(false).pipe(Atom.keepAlive),
   connection: Atom.make<ExtensionCookieConnection>(initialConnection()).pipe(Atom.keepAlive),
 });
@@ -117,7 +117,8 @@ export const makeBrowserCookieSession = () => {
         readonly failureKind: CookieSetupFailureKind;
       } | null
     ) => {
-      registry.set(atoms.request, next === null ? null : CookieSetupRequest.make(next));
+      if (next !== null) CookieSetupRequest.make(next);
+      registry.set(atoms.request, next);
     },
     readAutoPrompted: () => registry.get(atoms.autoPrompted),
     writeAutoPrompted: (next: boolean) => {
@@ -153,10 +154,10 @@ export type BrowserCookieSession = ReturnType<typeof makeBrowserCookieSession>;
  * @category effects
  * @since 0.0.0
  */
-export const readExtensionConnection = Effect.fn("BrowserCookies.readExtensionConnection")(function* () {
+export const readExtensionConnection = Effect.fnUntraced(function* () {
   const transport = yield* DesktopRpcClient;
   const client = yield* transport.makeClient(BrowserCookiesRpcs);
   return yield* acknowledgeCommand(
     client["BrowserCookies.GetExtensionConnection"]().pipe(Effect.mapError((error) => acknowledgementFailure(error)))
   );
-});
+}, traceRendererCall("BrowserCookies.readExtensionConnection"));

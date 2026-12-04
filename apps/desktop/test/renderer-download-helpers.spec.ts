@@ -11,6 +11,9 @@ import * as esbuild from "esbuild";
 import { loadHistoryFromClients } from "../src/renderer/src/hooks/RendererDownload.program.js";
 import { AcknowledgementFailure } from "../src/renderer/src/store/Downloads.atoms.js";
 
+// The pre-port comparison runs git and bundles both modules with esbuild; under shared-host load that exceeds 5 s.
+const COLD_TRANSFORM_TEST_TIMEOUT_MS = 60_000;
+
 const root = process.cwd();
 const base = "cccbdf88";
 
@@ -322,223 +325,227 @@ const record = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-it("pure download helpers match the pre-port modules", async () => {
-  const guidance = await pair("apps/desktop/src/renderer/src/lib/download-error-guidance.ts");
-  const samples = [
-    undefined,
-    null,
-    "",
-    "   ",
-    "  HTTP  ",
-    "SecretStorage not available",
-    "sign in to confirm you’re not a bot",
-    "Could not find cookies database in /Library/Safari",
-    "unable to extract video info",
-    "something else",
-  ];
-  for (const sample of samples) {
-    same(
-      (guidance.legacy.getDownloadErrorGuidance as (value: unknown) => unknown)(sample),
-      (guidance.port.getDownloadErrorGuidance as (value: unknown) => unknown)(sample)
-    );
-  }
-
-  const focusEntry = "apps/desktop/src/renderer/src/lib/download-list-focus.ts";
-  const focusLegacy = load(await bundle(focusEntry, "legacy"), {});
-  const focusPort = load(await bundle(focusEntry, "port"), {});
-  for (const api of [focusLegacy, focusPort]) {
-    (api.rememberDownloadListFocus as (id: string) => void)("row");
-  }
-  same((focusLegacy.takeDownloadListFocus as () => unknown)(), (focusPort.takeDownloadListFocus as () => unknown)());
-  same((focusLegacy.takeDownloadListFocus as () => unknown)(), (focusPort.takeDownloadListFocus as () => unknown)());
-
-  const geometry = await pair("apps/desktop/src/renderer/src/lib/download-list-geometry.ts");
-  same(
-    (geometry.legacy.downloadListRowOffset as (start: number, margin: number) => unknown)(30, 10),
-    (geometry.port.downloadListRowOffset as (start: number, margin: number) => unknown)(30, 10)
-  );
-  const geometryInput = {
-    listRect: { left: 1, right: 9, top: 4 },
-    matchingIds: new Set(["a"]),
-    measurements: [undefined, { start: 12, size: 0 }],
-    rows: [
-      { kind: "task", record: { id: "missing", entryType: "history" } },
-      { kind: "task", record: { id: "a", entryType: "history" } },
-    ],
-    scrollMargin: 2,
-  };
-  same(
-    (geometry.legacy.downloadListGeometryRows as (input: unknown) => unknown)(geometryInput),
-    (geometry.port.downloadListGeometryRows as (input: unknown) => unknown)(geometryInput)
-  );
-
-  const margin = await pair("apps/desktop/src/renderer/src/lib/download-list-scroll-margin.ts");
-  const list = { getBoundingClientRect: () => ({ top: 40 }) };
-  const viewport = { getBoundingClientRect: () => ({ top: 10 }), scrollTop: 5 };
-  same(
-    (margin.legacy.readDownloadListScrollMargin as (list: unknown, viewport: unknown) => unknown)(list, viewport),
-    (margin.port.readDownloadListScrollMargin as (list: unknown, viewport: unknown) => unknown)(list, viewport)
-  );
-
-  const urls = await pair("apps/desktop/src/renderer/src/lib/download-url.ts");
-  for (const input of [
-    { fallbackUrl: " https://example.test/a ", webpageUrl: "  " },
-    { fallbackUrl: " https://example.test/a ", webpageUrl: " https://example.test/b " },
-    {},
-  ]) {
-    same(
-      (urls.legacy.resolveDownloadTargetUrl as (input: unknown) => unknown)(input),
-      (urls.port.resolveDownloadTargetUrl as (input: unknown) => unknown)(input)
-    );
-  }
-
-  const parent = record("parent", { createdAt: 2 });
-  const child = record("child", { parentId: "parent", createdAt: 3 });
-  const tree = await pair("apps/desktop/src/renderer/src/lib/download-task-tree.ts");
-  const legacyTree = (
-    tree.legacy.buildDownloadTaskTree as (
-      records: unknown[],
-      matches: unknown[],
-      contexts?: unknown[]
-    ) => {
-      roots: unknown[];
-      children: Map<string, unknown[]>;
-      matchingIds: Set<string>;
-      contextIds: Set<string>;
-    }
-  )([parent, child, record("child", { parentId: "parent", title: "later" })], [child], []);
-  const portTree = (
-    tree.port.buildDownloadTaskTree as (
-      records: unknown[],
-      matches: unknown[],
-      contexts?: unknown[]
-    ) => {
-      roots: unknown[];
-      children: Map<string, unknown[]>;
-      matchingIds: Set<string>;
-      contextIds: Set<string>;
-    }
-  )([parent, child, record("child", { parentId: "parent", title: "later" })], [child], []);
-  same(legacyTree.roots, portTree.roots);
-  same(legacyTree.children.get("parent"), portTree.children.get("parent"));
-  same([...legacyTree.matchingIds], [...portTree.matchingIds]);
-  same([...legacyTree.contextIds], [...portTree.contextIds]);
-
-  const rows = await pair("apps/desktop/src/renderer/src/lib/download-list-rows.ts");
-  const saved = new Map([["https://example.test/a", { id: "saved", title: "" }]]);
-  const listInput = {
-    records: [
-      record("a", { batchId: "", playlistId: "list", playlistTitle: "", title: "A", playlistSize: 0, createdAt: 4 }),
-      record("b", { batchId: "batch", batchTitle: "Batch", playlistSize: 3, batchOrder: 0, createdAt: 2 }),
-      record("c", { batchId: "batch", batchOrder: 0, createdAt: 5, title: "" }),
-    ],
-    filtered: [
-      record("a", { batchId: "", playlistId: "list", playlistTitle: "", title: "A", playlistSize: 0, createdAt: 4 }),
-      record("b", { batchId: "batch", batchTitle: "Batch", playlistSize: 3, batchOrder: 0, createdAt: 2 }),
-    ],
-    contexts: [],
-    isExpanded: () => false,
-    savedProfileGroups: saved,
-  };
-  const legacyModel = (rows.legacy.buildDownloadListModel as (input: unknown) => unknown)(listInput);
-  const portModel = (rows.port.buildDownloadListModel as (input: unknown) => unknown)(listInput);
-  same(legacyModel, portModel);
-
-  const files = await pair("apps/desktop/src/renderer/src/lib/local-file-link.ts");
-  for (const href of [
-    undefined,
-    "",
-    "https://example.test/a",
-    "/tmp/a.mp4",
-    "C:\\clip.mp4",
-    "file:///tmp/a.mp4",
-    "//host/a",
-  ]) {
-    same(
-      (files.legacy.parseLocalFileLink as (href: unknown) => unknown)(href),
-      (files.port.parseLocalFileLink as (href: unknown) => unknown)(href)
-    );
-  }
-  const src = await pair("apps/desktop/src/renderer/src/lib/local-file-src.ts");
-  for (const filePath of ["https://example.test/a.mp4", "C:\\a.mp4", "/tmp/a.m4a?x=1", "/tmp/a.webm"]) {
-    same(
-      (src.legacy.toLocalFileSrc as (value: string) => unknown)(filePath),
-      (src.port.toLocalFileSrc as (value: string) => unknown)(filePath)
-    );
-    same(
-      (src.legacy.mediaMimeType as (value: string) => unknown)(filePath),
-      (src.port.mediaMimeType as (value: string) => unknown)(filePath)
-    );
-  }
-  const poster = await pair("apps/desktop/src/renderer/src/lib/local-poster-input.ts");
-  const posterRows = [
-    { existingFilePath: undefined, thumbnail: undefined },
-    { existingFilePath: "/tmp/a.mp4", thumbnail: "https://example.test/t.jpg" },
-    { existingFilePath: "/tmp/a.mp4", thumbnail: "", outputDirectory: "/tmp" },
-    { existingFilePath: null, fileCount: 2, outputDirectory: "/tmp" },
-    { existingFilePath: "", collectionSummary: { total: 1 }, outputDirectory: "" },
-  ];
-  for (const row of posterRows) {
-    same(
-      (poster.legacy.selectLocalPosterInput as (row: unknown) => unknown)(row),
-      (poster.port.selectLocalPosterInput as (row: unknown) => unknown)(row)
-    );
-  }
-
-  const labels = await pair("apps/desktop/src/renderer/src/components/download/download-item-utils.ts");
-  const item = {
-    selectedFormat: { ext: "mp4", height: 0, fps: 60, format_note: "", acodec: "none", vcodec: "avc1" },
-    savedFileName: "clip.MP4",
-    type: "video",
-  };
-  for (const name of [
-    "getFormatLabel",
-    "getQualityLabel",
-    "getCodecLabel",
-    "canRetryDownload",
-    "canViewTranscriptFromMenu",
-  ]) {
-    const legacyFn = labels.legacy[name];
-    const portFn = labels.port[name];
-    if (name === "canRetryDownload")
+it(
+  "pure download helpers match the pre-port modules",
+  async () => {
+    const guidance = await pair("apps/desktop/src/renderer/src/lib/download-error-guidance.ts");
+    const samples = [
+      undefined,
+      null,
+      "",
+      "   ",
+      "  HTTP  ",
+      "SecretStorage not available",
+      "sign in to confirm you’re not a bot",
+      "Could not find cookies database in /Library/Safari",
+      "unable to extract video info",
+      "something else",
+    ];
+    for (const sample of samples) {
       same(
-        (legacyFn as (status: string) => unknown)("cancelled"),
-        (portFn as (status: string) => unknown)("cancelled")
+        (guidance.legacy.getDownloadErrorGuidance as (value: unknown) => unknown)(sample),
+        (guidance.port.getDownloadErrorGuidance as (value: unknown) => unknown)(sample)
       );
-    else if (name === "canViewTranscriptFromMenu")
-      same(
-        (legacyFn as (input: unknown) => unknown)({ fileExists: false }),
-        (portFn as (input: unknown) => unknown)({ fileExists: false })
-      );
-    else same((legacyFn as (input: unknown) => unknown)(item), (portFn as (input: unknown) => unknown)(item));
-  }
-  const audioItem = { type: "audio", selectedFormat: { height: 1080, fps: 60, acodec: "aac", vcodec: "none" } };
-  same(
-    (labels.legacy.getCodecLabel as (input: unknown) => unknown)(audioItem),
-    (labels.port.getCodecLabel as (input: unknown) => unknown)(audioItem)
-  );
-  same(
-    (labels.legacy.getQualityLabel as (input: unknown) => unknown)(audioItem),
-    (labels.port.getQualityLabel as (input: unknown) => unknown)(audioItem)
-  );
+    }
 
-  const contents = await pair("apps/desktop/src/renderer/src/components/download/download-contents.ts");
-  const contentInput = {
-    download: {
-      taskKind: "subtitles",
-      status: "completed",
-      savedFileName: "",
-      subtitleStatus: "downloaded",
-      subtitleLanguages: ["", "en"],
-    },
-    t: (key: string) => key,
-    transcript: { listState: "completed", sourceKind: "asr", sourceFilePath: "", record: { language: "en" } },
-  };
-  same(
-    (contents.legacy.resolveDownloadContents as (input: unknown) => unknown)(contentInput),
-    (contents.port.resolveDownloadContents as (input: unknown) => unknown)(contentInput)
-  );
-});
+    const focusEntry = "apps/desktop/src/renderer/src/lib/download-list-focus.ts";
+    const focusLegacy = load(await bundle(focusEntry, "legacy"), {});
+    const focusPort = load(await bundle(focusEntry, "port"), {});
+    for (const api of [focusLegacy, focusPort]) {
+      (api.rememberDownloadListFocus as (id: string) => void)("row");
+    }
+    same((focusLegacy.takeDownloadListFocus as () => unknown)(), (focusPort.takeDownloadListFocus as () => unknown)());
+    same((focusLegacy.takeDownloadListFocus as () => unknown)(), (focusPort.takeDownloadListFocus as () => unknown)());
+
+    const geometry = await pair("apps/desktop/src/renderer/src/lib/download-list-geometry.ts");
+    same(
+      (geometry.legacy.downloadListRowOffset as (start: number, margin: number) => unknown)(30, 10),
+      (geometry.port.downloadListRowOffset as (start: number, margin: number) => unknown)(30, 10)
+    );
+    const geometryInput = {
+      listRect: { left: 1, right: 9, top: 4 },
+      matchingIds: new Set(["a"]),
+      measurements: [undefined, { start: 12, size: 0 }],
+      rows: [
+        { kind: "task", record: { id: "missing", entryType: "history" } },
+        { kind: "task", record: { id: "a", entryType: "history" } },
+      ],
+      scrollMargin: 2,
+    };
+    same(
+      (geometry.legacy.downloadListGeometryRows as (input: unknown) => unknown)(geometryInput),
+      (geometry.port.downloadListGeometryRows as (input: unknown) => unknown)(geometryInput)
+    );
+
+    const margin = await pair("apps/desktop/src/renderer/src/lib/download-list-scroll-margin.ts");
+    const list = { getBoundingClientRect: () => ({ top: 40 }) };
+    const viewport = { getBoundingClientRect: () => ({ top: 10 }), scrollTop: 5 };
+    same(
+      (margin.legacy.readDownloadListScrollMargin as (list: unknown, viewport: unknown) => unknown)(list, viewport),
+      (margin.port.readDownloadListScrollMargin as (list: unknown, viewport: unknown) => unknown)(list, viewport)
+    );
+
+    const urls = await pair("apps/desktop/src/renderer/src/lib/download-url.ts");
+    for (const input of [
+      { fallbackUrl: " https://example.test/a ", webpageUrl: "  " },
+      { fallbackUrl: " https://example.test/a ", webpageUrl: " https://example.test/b " },
+      {},
+    ]) {
+      same(
+        (urls.legacy.resolveDownloadTargetUrl as (input: unknown) => unknown)(input),
+        (urls.port.resolveDownloadTargetUrl as (input: unknown) => unknown)(input)
+      );
+    }
+
+    const parent = record("parent", { createdAt: 2 });
+    const child = record("child", { parentId: "parent", createdAt: 3 });
+    const tree = await pair("apps/desktop/src/renderer/src/lib/download-task-tree.ts");
+    const legacyTree = (
+      tree.legacy.buildDownloadTaskTree as (
+        records: unknown[],
+        matches: unknown[],
+        contexts?: unknown[]
+      ) => {
+        roots: unknown[];
+        children: Map<string, unknown[]>;
+        matchingIds: Set<string>;
+        contextIds: Set<string>;
+      }
+    )([parent, child, record("child", { parentId: "parent", title: "later" })], [child], []);
+    const portTree = (
+      tree.port.buildDownloadTaskTree as (
+        records: unknown[],
+        matches: unknown[],
+        contexts?: unknown[]
+      ) => {
+        roots: unknown[];
+        children: Map<string, unknown[]>;
+        matchingIds: Set<string>;
+        contextIds: Set<string>;
+      }
+    )([parent, child, record("child", { parentId: "parent", title: "later" })], [child], []);
+    same(legacyTree.roots, portTree.roots);
+    same(legacyTree.children.get("parent"), portTree.children.get("parent"));
+    same([...legacyTree.matchingIds], [...portTree.matchingIds]);
+    same([...legacyTree.contextIds], [...portTree.contextIds]);
+
+    const rows = await pair("apps/desktop/src/renderer/src/lib/download-list-rows.ts");
+    const saved = new Map([["https://example.test/a", { id: "saved", title: "" }]]);
+    const listInput = {
+      records: [
+        record("a", { batchId: "", playlistId: "list", playlistTitle: "", title: "A", playlistSize: 0, createdAt: 4 }),
+        record("b", { batchId: "batch", batchTitle: "Batch", playlistSize: 3, batchOrder: 0, createdAt: 2 }),
+        record("c", { batchId: "batch", batchOrder: 0, createdAt: 5, title: "" }),
+      ],
+      filtered: [
+        record("a", { batchId: "", playlistId: "list", playlistTitle: "", title: "A", playlistSize: 0, createdAt: 4 }),
+        record("b", { batchId: "batch", batchTitle: "Batch", playlistSize: 3, batchOrder: 0, createdAt: 2 }),
+      ],
+      contexts: [],
+      isExpanded: () => false,
+      savedProfileGroups: saved,
+    };
+    const legacyModel = (rows.legacy.buildDownloadListModel as (input: unknown) => unknown)(listInput);
+    const portModel = (rows.port.buildDownloadListModel as (input: unknown) => unknown)(listInput);
+    same(legacyModel, portModel);
+
+    const files = await pair("apps/desktop/src/renderer/src/lib/local-file-link.ts");
+    for (const href of [
+      undefined,
+      "",
+      "https://example.test/a",
+      "/tmp/a.mp4",
+      "C:\\clip.mp4",
+      "file:///tmp/a.mp4",
+      "//host/a",
+    ]) {
+      same(
+        (files.legacy.parseLocalFileLink as (href: unknown) => unknown)(href),
+        (files.port.parseLocalFileLink as (href: unknown) => unknown)(href)
+      );
+    }
+    const src = await pair("apps/desktop/src/renderer/src/lib/local-file-src.ts");
+    for (const filePath of ["https://example.test/a.mp4", "C:\\a.mp4", "/tmp/a.m4a?x=1", "/tmp/a.webm"]) {
+      same(
+        (src.legacy.toLocalFileSrc as (value: string) => unknown)(filePath),
+        (src.port.toLocalFileSrc as (value: string) => unknown)(filePath)
+      );
+      same(
+        (src.legacy.mediaMimeType as (value: string) => unknown)(filePath),
+        (src.port.mediaMimeType as (value: string) => unknown)(filePath)
+      );
+    }
+    const poster = await pair("apps/desktop/src/renderer/src/lib/local-poster-input.ts");
+    const posterRows = [
+      { existingFilePath: undefined, thumbnail: undefined },
+      { existingFilePath: "/tmp/a.mp4", thumbnail: "https://example.test/t.jpg" },
+      { existingFilePath: "/tmp/a.mp4", thumbnail: "", outputDirectory: "/tmp" },
+      { existingFilePath: null, fileCount: 2, outputDirectory: "/tmp" },
+      { existingFilePath: "", collectionSummary: { total: 1 }, outputDirectory: "" },
+    ];
+    for (const row of posterRows) {
+      same(
+        (poster.legacy.selectLocalPosterInput as (row: unknown) => unknown)(row),
+        (poster.port.selectLocalPosterInput as (row: unknown) => unknown)(row)
+      );
+    }
+
+    const labels = await pair("apps/desktop/src/renderer/src/components/download/download-item-utils.ts");
+    const item = {
+      selectedFormat: { ext: "mp4", height: 0, fps: 60, format_note: "", acodec: "none", vcodec: "avc1" },
+      savedFileName: "clip.MP4",
+      type: "video",
+    };
+    for (const name of [
+      "getFormatLabel",
+      "getQualityLabel",
+      "getCodecLabel",
+      "canRetryDownload",
+      "canViewTranscriptFromMenu",
+    ]) {
+      const legacyFn = labels.legacy[name];
+      const portFn = labels.port[name];
+      if (name === "canRetryDownload")
+        same(
+          (legacyFn as (status: string) => unknown)("cancelled"),
+          (portFn as (status: string) => unknown)("cancelled")
+        );
+      else if (name === "canViewTranscriptFromMenu")
+        same(
+          (legacyFn as (input: unknown) => unknown)({ fileExists: false }),
+          (portFn as (input: unknown) => unknown)({ fileExists: false })
+        );
+      else same((legacyFn as (input: unknown) => unknown)(item), (portFn as (input: unknown) => unknown)(item));
+    }
+    const audioItem = { type: "audio", selectedFormat: { height: 1080, fps: 60, acodec: "aac", vcodec: "none" } };
+    same(
+      (labels.legacy.getCodecLabel as (input: unknown) => unknown)(audioItem),
+      (labels.port.getCodecLabel as (input: unknown) => unknown)(audioItem)
+    );
+    same(
+      (labels.legacy.getQualityLabel as (input: unknown) => unknown)(audioItem),
+      (labels.port.getQualityLabel as (input: unknown) => unknown)(audioItem)
+    );
+
+    const contents = await pair("apps/desktop/src/renderer/src/components/download/download-contents.ts");
+    const contentInput = {
+      download: {
+        taskKind: "subtitles",
+        status: "completed",
+        savedFileName: "",
+        subtitleStatus: "downloaded",
+        subtitleLanguages: ["", "en"],
+      },
+      t: (key: string) => key,
+      transcript: { listState: "completed", sourceKind: "asr", sourceFilePath: "", record: { language: "en" } },
+    };
+    same(
+      (contents.legacy.resolveDownloadContents as (input: unknown) => unknown)(contentInput),
+      (contents.port.resolveDownloadContents as (input: unknown) => unknown)(contentInput)
+    );
+  },
+  COLD_TRANSFORM_TEST_TIMEOUT_MS
+);
 
 it("locate reads getters in the pre-port order and pick preserves rejections", async () => {
   const locate = await pair("apps/desktop/src/renderer/src/lib/download-transfer-locate.ts");

@@ -19,6 +19,7 @@ import { DownloadsDeeplinkHost } from '../../apps/desktop/src/main/lib/Downloads
 import { DesktopApp } from '../../apps/desktop/src/main/App.service.ts'
 import { DesktopSettings } from '../../apps/desktop/src/main/Settings.service.ts'
 import { DesktopWindow } from '../../apps/desktop/src/main/Window.service.ts'
+import { makeOperations } from '../../apps/desktop/src/main/runtime/ApplicationOperations.layer.ts'
 import { ApplicationOperations } from '../../apps/desktop/src/main/runtime/ApplicationOperations.service.ts'
 import { FoundationRpcs } from '../../apps/desktop/src/shared/Foundation.rpc.ts'
 import { DownloadsRpcs } from '../../apps/desktop/src/shared/Downloads.rpc.ts'
@@ -42,6 +43,7 @@ for (const mountDownloads of [false, true]) {
       const item = { id: 'task', url: 'https://example.test', title: 'title', type: 'video', status: 'pending', createdAt: 1 }
       const admission = makeAdmission()
       admission.connectNow('document', 'window')
+      const operations = yield* makeOperations(admission.operationAccount)
       const ready = yield* Deferred.make()
       const worker = yield* Effect.forkScoped(runFoundationServer({
         mountDownloads,
@@ -65,7 +67,7 @@ for (const mountDownloads of [false, true]) {
         Effect.provideService(DesktopApp, { forCall: () => ({ getPlatform: Effect.succeed('test-platform') }) }),
         Effect.provideService(DesktopSettings, {}),
         Effect.provideService(DesktopWindow, {}),
-        Effect.provideService(ApplicationOperations, {}),
+        Effect.provideService(ApplicationOperations, operations),
         Effect.provideService(Downloads, {
           getQueueStatus: Effect.succeed({ active: 3, pending: 4 }),
           getActiveDownloads: Effect.sync(() => { snapshotPrefixes++; return [] }),
@@ -125,7 +127,9 @@ for (const mountDownloads of [false, true]) {
         yield* Fiber.join(waiting)
         const cancelled = yield* client['Downloads.CancelDownload']({ id: 'task' })
         assert.equal(cancelled.exit._tag, 'Failure')
-        assert.equal(cancelled.exit.error.message, 'original cancellation failure')
+        assert.deepEqual({ ...cancelled.exit.error, message: cancelled.exit.error.message }, {
+          _tag: 'DownloadsFailure', operation: 'cancel', message: 'original cancellation failure', kind: 'process'
+        })
         assert.equal(cancelled.cuts[0].through, 2, 'failure captures the published prefix')
         yield* gate.awaitCuts(cancelled.cuts)
       }

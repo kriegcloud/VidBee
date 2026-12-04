@@ -59,7 +59,7 @@ Package dependency order: `logger`, `i18n`, `db` → `task-queue` → `downloade
 | D9 | **Bridge:** each ported package also exports a temporary Promise facade with its old signatures, run through one `ManagedRuntime`, for unported consumers. A facade is deleted when its last consumer is ported. | Rewrite call sites each phase; port consumers in the same phase |
 | D10 | **Desktop split:** by capability, end to end: main services, `RpcGroup`, renderer atoms and screens move together. Decorator IPC and `effect/rpc` coexist until the last capability moves. | By process layer; main first, renderer later |
 | D11 | **Branching and PRs:** each phase is a worktree branch and one pull request on the fork. The agent merges it when the phase gate and CI are green. Feature and fix work continues on `main`; in ported packages it is written Effect-native. | Owner merges every PR; no PRs; long-lived port branch; feature freeze |
-| D12 | **Executor:** a fresh Fable orchestrator session per phase, started with that phase's kickoff prompt. It designs, reviews and runs the gate, and delegates implementation volume to Codex `gpt-6.1-sol` or Junie lanes that write to the worktree. | Codex session per phase; one long-running orchestrator |
+| D12 | **Executor:** a fresh Fable orchestrator session per phase, started with that phase's kickoff prompt. It designs, reviews and runs the gate, and delegates implementation volume to Codex `gpt-6.2-sol` or Junie lanes that write to the worktree (2026-11-29: moved from `gpt-6.1-sol` to the GPT-6.2 generation). | Codex session per phase; one long-running orchestrator |
 | D13 | **Parallelism:** phases whose dependencies are merged may run at the same time in separate worktrees, at most three lanes. | Strictly serial; uncapped |
 | D14 | **Design gate:** for `db`, `task-queue`, `downloader-core`, `subscriptions-core`, `transcription` and the desktop RPC conventions, the agent drafts schemas and service contracts, commits the draft under `docs/effect-port/design/`, opens a draft pull request, summarizes it in the terminal and waits for the owner in the same session. | Gate every package; no gate; async PR review with a second session; terminal only |
 | D15 | **Plan home:** `docs/effect-port/` in the repo holds `PLAN.md`, `PORT-GUIDE.md`, one report per phase and the design drafts. | Keep everything in the knowledge folder; reports only in PRs |
@@ -198,14 +198,14 @@ Modules this plan relies on, confirmed present in effect 4.1.4: `effect/rpc` (`R
 | 6a | `subscriptions-core` | 4.1k | yes | unit | 6b, 6c | merged ([report](reports/6a.md), [design](design/subscriptions-core.md)) |
 | 6b | `browser-capture` | 4.8k | | | 6a, 6c | merged ([report](reports/6b.md), [design](design/browser-capture.md)) |
 | 6c | `transcription` | 13.2k | yes | unit | 6a, 6b | merged ([report](reports/6c.md), [design](design/transcription.md)) |
-| 7 | `ui` | 28.2k | | | 8 | not started |
+| 7 | `ui` | 28.2k | | | 8 | in progress (baseline UI characterization; not merged, `packages/ui` unported) |
 | 8 | `cli`, `extension` | 3.2k, 1k | | | 7 | merged ([report](reports/8.md), [CLI report](reports/8-cli.md), [extension report](reports/8-extension.md), [browser proof](reports/8-extension-browser.md)) |
-| 9.0 | Desktop foundation | | yes | goldens | | not started |
-| 9.1 | Desktop: downloads | | | goldens | | not started |
-| 9.2 | Desktop: subscriptions | | | goldens | 9.3 | not started |
-| 9.3 | Desktop: transcription | | | goldens | 9.2 | not started |
-| 9.4 | Desktop: AI chat | | | goldens | | not started |
-| 9.5 | Desktop: MCP, local API, account | | | goldens | | not started |
+| 9.0 | Desktop foundation | | yes | goldens | | merged ([report](reports/9.0.md), fork PR #15, `379b8ab0`) |
+| 9.1 | Desktop: downloads | | | goldens | | local and packaged acceptance complete ([phase report](reports/9.1.md), [allocation](reports/9.1-allocation.md)) |
+| 9.2 | Desktop: subscriptions | | | goldens | 9.3 | in progress (not merged) |
+| 9.3 | Desktop: transcription | | | goldens | 9.2 | in progress (not merged) |
+| 9.4 | Desktop: AI chat | | | goldens | | in progress (not merged) |
+| 9.5 | Desktop: MCP, local API, account | | | goldens | | in progress (not merged) |
 | 10 | Closeout | | | | | not started |
 | 11 | Architecture session | | | | | separate |
 

@@ -8,6 +8,7 @@ export const registeredPackageNames = [
   "@vidbee/cli",
   "@vidbee/cli-legacy",
   "@vidbee/db",
+  "@vidbee/differential-kit",
   "@vidbee/downloader-core",
   "@vidbee/downloader-core-legacy",
   "@vidbee/i18n",

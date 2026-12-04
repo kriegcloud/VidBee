@@ -1,4 +1,6 @@
 import { readFileSync } from 'node:fs'
+import { openObservedEventStream } from './downloads-sse.mjs'
+export const goldenExtensionOrigin = 'chrome-extension://kpelcaehdkgleenlldpipjpoopnacehk'
 export function createClient(runDir) {
   const config = JSON.parse(readFileSync(`${runDir}/mcp.json`, 'utf8'))
   const base = new URL(config.url).origin
@@ -71,7 +73,7 @@ export function createClient(runDir) {
     } else if (auth === 'bad') {
       headers.authorization = 'Bearer invalid-token'
     } else if (auth && typeof auth === 'object') {
-      headers.origin = 'chrome-extension://kpelcaehdkgleenlldpipjpoopnacehk'
+      headers.origin = goldenExtensionOrigin
       headers['x-vidbee-extension'] = headers.origin
       if (auth.token) {
         headers.authorization = `Bearer ${auth.token}`
@@ -125,31 +127,37 @@ export function createClient(runDir) {
       clearTimeout(timeout)
     }
   }
-  const events = async () => {
-    const handshake = await http('POST', '/automation/v1/handshake', {})
-    const response = await fetch(`${base}/automation/v1/events`, {
-      headers: { authorization: `Bearer ${handshake.body.token}` }
-    })
-    if (!response.ok) {
+  const eventStream = async (route, token, headers = {}, observeDisconnect = false) => {
+    const url = `${base}${route}`
+    const requestHeaders = { ...headers, authorization: `Bearer ${token}` }
+    const response = observeDisconnect
+      ? await openObservedEventStream(url, requestHeaders)
+      : await fetch(url, { headers: requestHeaders })
+    if (!(observeDisconnect || response.ok)) {
       throw new Error(`Event stream failed: ${response.status}`)
     }
     const reader = response.body.getReader()
     const values = []
+    const frames = []
     let buffer = ''
+    const decoder = new TextDecoder()
     const consume = async () => {
       while (true) {
         const { done, value } = await reader.read()
         if (done) {
           return
         }
-        buffer += new TextDecoder().decode(value)
+        buffer += decoder.decode(value, { stream: true })
         let end = buffer.indexOf('\n\n')
         while (end >= 0) {
           const frame = buffer.slice(0, end)
           buffer = buffer.slice(end + 2)
           const data = frame.split('\n').find((line) => line.startsWith('data:'))
           if (data) {
-            values.push(JSON.parse(data.slice(5)))
+            const value = JSON.parse(data.slice(5))
+            values.push(value)
+            const event = frame.split('\n').find((line) => line.startsWith('event:'))
+            frames.push({ event: event?.slice(6).trim() ?? 'message', data: value })
           }
           end = buffer.indexOf('\n\n')
         }
@@ -158,16 +166,23 @@ export function createClient(runDir) {
     const consuming = consume()
     return {
       values,
+      frames,
+      ...(observeDisconnect ? { observedDisconnect: response.observedDisconnect } : {}),
       close: async () => {
         await reader.cancel()
         await consuming
       }
     }
   }
+  const events = async (observeDisconnect = false) => {
+    const handshake = await http('POST', '/automation/v1/handshake', {})
+    return eventStream('/automation/v1/events', handshake.body.token, {}, observeDisconnect)
+  }
   return {
     rpc,
     http,
     events,
+    eventStream,
     mcp: async (name, args = {}) => rpc('tools/call', { name, arguments: args })
   }
 }

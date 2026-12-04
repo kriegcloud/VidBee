@@ -2,9 +2,9 @@
   "schemaVersion": 1,
   "name": "yt-dlp",
   "upstream": "https://github.com/yt-dlp/yt-dlp",
-  "ref": "2026.10.21",
-  "commit": "6ccd977303412151ee23352c6257dd658ffc1987",
-  "importedAt": "2026-10-24",
+  "ref": "2026.11.23",
+  "commit": "6f73a8d1664a58cdef8c25f01ffb5ab9cf730408",
+  "importedAt": "2026-11-26",
   "license": "Unlicense",
   "localPatches": [
     "Resolve Spotify podcast episodes through public passthrough audio or verified publisher RSS matches",
