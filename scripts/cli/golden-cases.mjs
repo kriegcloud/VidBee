@@ -14,8 +14,8 @@ export async function runExtendedCliCases({runDir,build,client,record,command,ro
   const alias=path.join(root,'.golden-cli-'+path.basename(path.dirname(runDir)));await symlink(output,alias);
   roots.unshift([alias,'<run>/cli-extended/downloads']);
   const stream=await client.events();const raw=[];const ids=[];
-  const invoke=async(label,args,overrides={},rawStdout=false)=>{
-    const result=await command(process.execPath,[cli,'--vidbee-no-autostart',...args],{env:{...env,...overrides}});
+  const invoke=async(label,args,overrides={},rawStdout=false,timeoutMs)=>{
+    const result=await command(process.execPath,[cli,'--vidbee-no-autostart',...args],{env:{...env,...overrides},...(timeoutMs===undefined?{}:{timeoutMs})});
     let stdout=result.stdout;if(!rawStdout){try{stdout=JSON.parse(result.stdout);}catch{}}
     const value={code:result.code,signal:result.signal,stdout,stderr:result.stderr};raw.push({label,args,value});return value;
   };
@@ -48,7 +48,9 @@ export async function runExtendedCliCases({runDir,build,client,record,command,ro
       assert.equal(value.code,label==='wait-success'?0:1,JSON.stringify(value));
       await record('cli/extended/'+label,project(value));
     }
-    const retryWait=await invoke('wait-retry-scheduled',['--vidbee-wait','--vidbee-max-attempts','2',...args('500-cli.mp4','wait-retry')]);
+    // HTTP 429 has a fixed 30s queue backoff (as cli-additions/wait-retry-scheduled, OWNER-REVIEW 118);
+    // the CLI stops at the first retry-scheduled, so the capture ends before a second attempt.
+    const retryWait=await invoke('wait-retry-scheduled',['--vidbee-wait','--vidbee-max-attempts','2',...args('429-cli.mp4','wait-retry')],{},false,20_000);
     assert.equal(retryWait.code,1);assert.equal(retryWait.stdout.task.status,'retry-scheduled');ids.push(retryWait.stdout.task.id);
     await record('cli/extended/wait-retry-scheduled',project(retryWait));
     await invoke('cancel-retry',[':download','cancel',retryWait.stdout.task.id]);

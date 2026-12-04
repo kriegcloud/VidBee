@@ -1,8 +1,8 @@
 import { TranscriptVideoJsPlayer } from '@renderer/components/transcript/TranscriptVideoJsPlayer'
 import './transcript-player.css'
+import { useTranscriptMediaPlayer } from '@renderer/hooks/transcript-media-player-clients'
+import { useTranscriptPlaybackPosition } from '@renderer/hooks/transcript-playback-position.clients'
 import { useCachedThumbnail } from '@renderer/hooks/use-cached-thumbnail'
-import { useTranscriptMediaPlayer } from '@renderer/hooks/use-transcript-media-player'
-import { useTranscriptPlaybackPosition } from '@renderer/hooks/use-transcript-playback-position'
 import { toLocalFileSrc } from '@renderer/lib/local-file-src'
 import {
   attachPlaybackPlayer,
@@ -17,6 +17,11 @@ import {
 } from '@renderer/lib/transcript-playback-source'
 import { buildVttText } from '@renderer/lib/transcript-vtt'
 import { downloadRecordsAtom } from '@renderer/store/downloads'
+import type {
+  TranscriptPlaybackClock,
+  TranscriptPlaybackVolume,
+  TranscriptPlayerControls
+} from '@renderer/store/transcript-playback'
 import {
   closePlaybackSessionAtom,
   consumePlaybackPlayWhenReadyAtom,
@@ -31,12 +36,9 @@ import {
   playbackVolumeAtom,
   restorePlaybackSessionAtom,
   shouldPublishPlaybackClock,
-  type TranscriptPlaybackClock,
-  type TranscriptPlaybackVolume,
-  type TranscriptPlayerControls,
   takePlaybackSessionAtom
 } from '@renderer/store/transcript-playback'
-import { useTranscriptPlaybackCues } from '@renderer/store/transcript-playback-cues'
+import { useTranscriptPlaybackCues } from '@renderer/store/transcript-playback-cues.clients'
 import {
   finishPlaybackPlaylistItemAtom,
   playbackPlaylistAtom,
@@ -44,11 +46,21 @@ import {
 } from '@renderer/store/transcript-playlist'
 import { transcriptMapAtom } from '@renderer/store/transcripts'
 import { useAtomValue, useSetAtom } from 'jotai'
-import { type ReactNode, useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
+import type { ReactNode } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useTranslation } from 'react-i18next'
 
 /**
  * Keep a single Video.js instance alive across routes and rehome it into page or bar slots.
+ *
+ * **Example** (App shell)
+ * ```ts
+ * import { TranscriptPlaybackHost } from "@renderer/components/transcript/TranscriptPlaybackHost.js";
+ * // <TranscriptPlaybackHost />
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptPlaybackHost(): ReactNode {
   const session = useAtomValue(playbackSessionAtom)
@@ -144,13 +156,14 @@ export function TranscriptPlaybackHost(): ReactNode {
     return URL.createObjectURL(new Blob([vttText], { type: 'text/vtt' }))
   }, [vttText])
 
-  useEffect(() => {
-    return () => {
+  useEffect(
+    () => () => {
       if (captionsSrc) {
         URL.revokeObjectURL(captionsSrc)
       }
-    }
-  }, [captionsSrc])
+    },
+    [captionsSrc]
+  )
 
   const publishControls = useCallback(() => {
     setControls({

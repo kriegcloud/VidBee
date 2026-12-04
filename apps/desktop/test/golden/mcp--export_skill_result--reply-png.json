@@ -1,0 +1,50 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "format": "png",
+              "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>.png",
+              "count": 1,
+              "files": [
+                {
+                  "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>.png",
+                  "bytes": 62651,
+                  "width": 1080,
+                  "height": 1477
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "format": "png",
+        "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>.png",
+        "count": 1,
+        "files": [
+          {
+            "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>.png",
+            "bytes": 62651,
+            "width": 1080,
+            "height": 1477
+          }
+        ]
+      }
+    }
+  },
+  "evidence": [
+    {
+      "bytes": 62651,
+      "sha256": "3570ef4fb3a08141b0f91aaf9511a6d80213294116e751a09b96eb4bc7038ff6",
+      "width": 1080,
+      "height": 1477
+    }
+  ]
+}

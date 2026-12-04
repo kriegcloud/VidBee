@@ -1,4 +1,6 @@
 /**
+ * needs oracle — characterization exercises exports; mutations target admission helpers.
+ *
  * Desktop yt-dlp metadata client (NEX-131 A段).
  *
  * Replaces `downloadEngine.getVideoInfo` / `getVideoInfoWithCommand` /

@@ -2,6 +2,66 @@
   "version": 1,
   "files": [
     {
+      "file": "apps/desktop/src/main/runtime/ApplicationOperations.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CookieSample.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/FilesPolicy.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/FilesActivation.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/MediaActivation.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/BrowserCookiesActivation.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailPolicy.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/ThumbnailActivation.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/PlayerActivation.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/MediaActivationRegistry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
       "file": "apps/desktop/drizzle.config.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
@@ -33,15 +93,15 @@
     },
     {
       "file": "apps/desktop/src/main/download-engine/args-builder.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.1-downloads",
-      "environments": ["node"]
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/download-engine/format-utils.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.1-downloads",
-      "environments": ["node"]
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/env.d.ts",
@@ -63,6 +123,12 @@
     },
     {
       "file": "apps/desktop/src/main/ipc/DocumentSubscriptions.service.ts",
+      "partition": "strict",
+      "capability": "9.0-foundation",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/RegistrationPolicy.model.ts",
       "partition": "strict",
       "capability": "9.0-foundation",
       "environments": ["node", "test"]
@@ -195,6 +261,18 @@
     },
     {
       "file": "apps/desktop/src/main/lib/DesktopNotifications.service.ts",
+      "partition": "strict",
+      "capability": "9.0-foundation",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/JsonSyntax.driver.ts",
+      "partition": "strict",
+      "capability": "9.0-foundation",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/JsonSyntax.errors.ts",
       "partition": "strict",
       "capability": "9.0-foundation",
       "environments": ["node", "test"]
@@ -663,15 +741,15 @@
     },
     {
       "file": "apps/desktop/src/main/lib/bounded-output-buffer.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
-      "file": "apps/desktop/src/main/lib/browser-capture-sidecar-path.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/lib/BrowserCaptureSidecar.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/browser-cookie-access.ts",
@@ -680,10 +758,10 @@
       "environments": ["node"]
     },
     {
-      "file": "apps/desktop/src/main/lib/bundled-resources-path.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/lib/BundledResources.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/cancelled-download-parts.ts",
@@ -783,9 +861,9 @@
     },
     {
       "file": "apps/desktop/src/main/lib/download-path-policy.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.1-downloads",
-      "environments": ["node"]
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/download-power-save.ts",
@@ -795,9 +873,9 @@
     },
     {
       "file": "apps/desktop/src/main/lib/download-queue-events.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.1-downloads",
-      "environments": ["node"]
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/dubbing-text.ts",
@@ -884,16 +962,16 @@
       "environments": ["node"]
     },
     {
-      "file": "apps/desktop/src/main/lib/ffmpeg-manager.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/lib/Ffmpeg.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
-      "file": "apps/desktop/src/main/lib/gallery-dl-manager.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/lib/Gallery.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/history-manager.ts",
@@ -915,6 +993,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/legacy/JsonSyntax.compat.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation-compatibility",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/JsonSyntaxHost.entry.ts",
       "partition": "legacy",
       "capability": "9.0-foundation-compatibility",
       "environments": ["node", "test"]
@@ -1005,9 +1089,9 @@
     },
     {
       "file": "apps/desktop/src/main/lib/path-resolver.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/playable-media.ts",
@@ -1172,10 +1256,16 @@
       "environments": ["node"]
     },
     {
-      "file": "apps/desktop/src/main/lib/task-queue-migrate-policy.ts",
+      "file": "apps/desktop/src/main/lib/desktop-queue-attachment.ts",
       "partition": "legacy",
-      "capability": "9.0-foundation",
+      "capability": "9.1-downloads",
       "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/task-queue-migrate-policy.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/task-queue-migrate.ts",
@@ -1274,34 +1364,34 @@
       "environments": ["node"]
     },
     {
-      "file": "apps/desktop/src/main/lib/ytdlp-kernel-command.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/lib/KernelCommand.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
-      "file": "apps/desktop/src/main/lib/ytdlp-kernel-host.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/lib/KernelHost.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
-      "file": "apps/desktop/src/main/lib/ytdlp-kernel-model.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/lib/KernelRelease.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
-      "file": "apps/desktop/src/main/lib/ytdlp-kernel-service.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/lib/Kernel.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
-      "file": "apps/desktop/src/main/lib/ytdlp-manager.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/lib/YtDlp.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/local-api.ts",
@@ -1424,10 +1514,10 @@
       "environments": ["node"]
     },
     {
-      "file": "apps/desktop/src/main/utils/path-helpers.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["node"]
+      "file": "apps/desktop/src/main/utils/HomePath.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/preload/DesktopRpcBridge.driver.ts",
@@ -2391,15 +2481,15 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/hooks/use-transcript-playback-position.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/i18n.ts",
@@ -2780,6 +2870,12 @@
       "environments": ["node", "web", "test"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/runtime/Invocation.atoms.ts",
+      "partition": "strict",
+      "capability": "9.0-foundation",
+      "environments": ["node", "web", "test"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/runtime/StreamRecovery.atoms.ts",
       "partition": "strict",
       "capability": "9.0-foundation",
@@ -2835,21 +2931,21 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playback-cues.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playback.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-playlist.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/store/transcript-prompt-tab.ts",
@@ -3321,7 +3417,7 @@
     },
     {
       "file": "apps/desktop/src/shared/utils/download-file.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["node", "web"]
     },
@@ -3333,19 +3429,19 @@
     },
     {
       "file": "apps/desktop/src/shared/utils/native-playable.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.0-foundation",
-      "environments": ["node", "web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/shared/utils/pending-download.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["node", "web"]
     },
     {
       "file": "apps/desktop/src/shared/utils/video-info-metadata.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.0-foundation",
       "environments": ["node", "web"]
     },
@@ -3404,19 +3500,31 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/desktop-power-save-parity.test.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/foundation-transport.spec.ts",
       "partition": "strict",
       "capability": "9.0-foundation",
       "environments": ["test"]
     },
     {
-      "file": "apps/desktop/test/gallery-source.test.ts",
-      "partition": "legacy",
+      "file": "apps/desktop/test/foundation-adoption.spec.ts",
+      "partition": "strict",
       "capability": "9.0-foundation",
       "environments": ["test"]
     },
     {
       "file": "apps/desktop/test/list-marquee-scroll.test.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/list-marquee-scroll.spec.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
       "environments": ["test"]
@@ -3452,21 +3560,9 @@
       "environments": ["test"]
     },
     {
-      "file": "apps/desktop/test/upstream-history-sync.test.ts",
-      "partition": "legacy",
-      "capability": "9.1-downloads",
-      "environments": ["test"]
-    },
-    {
       "file": "apps/desktop/test/vendored-runtime.test.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
-      "environments": ["test"]
-    },
-    {
-      "file": "apps/desktop/test/video-library-files.test.ts",
-      "partition": "legacy",
-      "capability": "9.1-downloads",
       "environments": ["test"]
     },
     {
@@ -4130,6 +4226,18 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/test/bounded-output-buffer.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.errors.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
       "file": "apps/desktop/src/main/mcp/social-tools.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
@@ -4140,7 +4248,2084 @@
       "partition": "legacy",
       "capability": "9.5-integrations",
       "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/bundled-resources-path.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/browser-capture-sidecar-path.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/utils/path-helpers.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelRuntime.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-model.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Kernel.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopKernel.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelFiles.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelHttp.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/KernelProcess.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopKernel.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Kernel.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-service.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-command.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelCommand.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopBinaries.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopBinaries.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/BinaryHost.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/YtDlp.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Ffmpeg.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Gallery.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/Binaries.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-manager.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ffmpeg-manager.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/gallery-dl-manager.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ytdlp-kernel-host.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelHost.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/KernelStateDiagnostic.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/shared/BrowserCookies.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/BrowserCookies.rpc.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.errors.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Downloads.rpc.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Files.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Files.rpc.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/History.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/History.rpc.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Player.rpc.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/ShareCapture.rpc.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Thumbnail.rpc.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCookies.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DedicatedSession.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopExport.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopMetadata.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopPowerSave.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopQueueHost.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadProjection.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Downloads.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ExtensionCookies.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Files.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/History.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalImport.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalMediaDialog.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalPoster.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MainFailure.errors.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Player.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ShareCapture.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SourceFiles.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TaskQueueMigration.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Thumbnail.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailCache.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TranscriptEnqueue.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrary.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCookieFiles.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/BrowserCookies.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DedicatedSession.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopCapture.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ExtensionCookies.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ProfileLease.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ShareCapture.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ShareImage.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/BrowserCookies.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/browser-cookie-files.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/extension-cookies-http.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/share-capture-window.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/cookies-capture.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/cookies-capture.node.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-power-save.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-queue-host.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-queue-host-attachment.test.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/downloads-contract-census.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/BrowserCookies.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/DownloadLedger.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/Downloads.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/History.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/Metadata.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/RendererDownloads.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/VideoRequestCoordinator.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/format-presentation.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-download-events.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-download-selection.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-extension-cookie-connection.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/video.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/cookie-setup.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/RendererBinding.atoms.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-call-census.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/download-ledger-bridge.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/video.bound.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/download-renderer-state.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/DownloadGuidance.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/DownloadList.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/LocalFiles.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistExpanded.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/renderer-download-clients.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-helpers.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/download-ledger-differential.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/download-needle-companions.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Concurrency.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopExport.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Files.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalPoster.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MediaFiles.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PlayableMedia.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Player.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/PosterProcess.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Thumbnail.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailCache.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/ThumbnailHttp.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/files-media-native.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Files.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Player.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Thumbnail.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/player-host.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/files-media-legacy.test.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CancelledParts.model.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/files-media-differential.test.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/AgentArtifact.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/AgentResponseShareCard.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/ShareCardChrome.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/CaptionShareCard.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/MermaidExport.errors.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/ShareCardFill.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/ShareImageLayout.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/ShareCapture.program.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-capture-presentation.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/AiTroubleshoot.program.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadDialog.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadItem.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadParseError.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadRecordMenu.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadRowOperations.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/playlist/PlaylistPreview.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/ExtensionCookiesPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/ui/RemoteImage.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/ui/ResponsePresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-presentation.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-dialog-continuation.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/video/AdvancedOptionsPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadTaskTreePresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/HomePresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadSelectionContextMenuPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/CookiesSetupDialogPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistDownloadGroupPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadHistoryVirtualListPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/SingleVideoDownloadPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/PlaylistDownloadPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/AgentTaskIndicatorPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/DownloadEditableTarget.web.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanelPresentation.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-tsx-parity.harness.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-download-tsx-parity.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/RendererTranscriptPlayback.program.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/transcript-media-player-clients.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/transcript-playback-position.clients.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/transcript-playback-position.runtime.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-transcript-playback-cues.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlayback.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaybackPosition.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaybackSource.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlayerFrame.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaylist.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptPlaylistFly.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/transcript-map.atom.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/transcript-playback-cues.clients.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptLibrary.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptPlaybackViews.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback.spec.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback-hooks.spec.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-transcript-playback-ui.spec.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/transcript-playback-bundle.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/TaskQueueMigrationHost.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MigrationSource.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/gallery-source-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.0-foundation",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/upstream-history-sync-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/video-library-files-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/IpcCoalescer.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/IpcCoalescer.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/migration-policy-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/ipc-coalescer-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SourceSelection.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/source-file-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SocialMediaSelection.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SocialManifest.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/social-media-file-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/SocialMediaFile.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SourceFiles.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/IpcCoalescerTimers.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/IpcCoalescer.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/history-sql-host-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/ipc-coalescer-host-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryGrouping.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryGrouping.program.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/video-library-grouping-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/VideoGroupingOracle.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryPublication.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryPublication.program.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrary.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/video-library-publication-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadProjection.program.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadProjection.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/projection-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/History.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/HistorySql.program.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/HistoryOracle.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/history-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LocalImport.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/LocalImportOracle.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/local-import-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/LocalImport.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/local-import-host-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/HistoryManager.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/History.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/history-host-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/HistoryRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/history-rpc-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MigrationTask.model.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/migration-task-d2.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TaskQueueMigration.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/migration-orchestration-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibrarySynchronization.program.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryResults.program.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryResults.model.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/video-library-synchronization-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryChains.program.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/video-library-chains-d2.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoLibraryBackfill.program.ts",
+      "partition": "strict",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryChains.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryHost.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/TaskQueueMigration.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-D2",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/types/ObservedDownloads.model.ts",
+      "partition": "strict",
+      "capability": "9.0-foundation",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MediaFilesFailure.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/download-engine/args-builder.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/download-path-policy.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MetadataProcess.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MetadataProcess.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopMetadata.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopMetadataWire.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopMetadataHost.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/Downloads.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadsFacadeHost.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadHelpers.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadsFacade.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadsCleanup.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DesktopMetadataHost.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/DownloadsStreams.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/DownloadsDelivery.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/DownloadsDelivery.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-pure.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/desktop-downloads-d1-snapshot.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/Downloads.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/MetadataProcessHost.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/MetadataProcess.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/download-facade.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadsDeeplinkHost.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadsDeeplink.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopDeepLinkFanout.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DownloadsControl.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CommandUtils.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CommandUtils.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/CommandUtils.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CompletionRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/ThumbnailRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/BrowserCookiesRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/FilesRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CapabilityDelivery.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CapabilityDelivery.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/PlayerRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/ShareCaptureRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/CapabilityRpc.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/BrowserCookiesSupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/CapabilityDelivery.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/CapabilitySuppliers.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/FilesSupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/PlayerSupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/ThumbnailSupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/legacy/HistorySupplier.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/queue-host.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/queue-host-ports.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/desktop-queue-host.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DownloadsActivationRegistry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoLibraryActivation.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/DownloadsActivation.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Foundation.rpc.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/IpcCoalescerActivationRegistry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/legacy/IpcCoalescerActivation.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/shared/LegacyRejection.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/RendererTracePolicy.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/RendererTracePolicy.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererBinding.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LegacyOwnerRejection.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LegacyRejection.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/LegacyCapabilityInvocation.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.service.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test", "node"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/LegacyRejectionBoundary.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/legacy-rejection.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.layer.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test", "node"]
+    },
+    {
+      "file": "apps/desktop/test/LegacyRejectionTest.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/LegacyBoundaryOracle.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/LegacyRejectionTest.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/RendererCapabilities.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-capability-facade.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/types/CapabilityIpc.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4SupplierOracle.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-supplier-parity.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-bound-facade.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4FacadeConformance.test-fixture.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4MergedTransportTest.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-merged-transport.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-tracing-parity.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4TracingOracle.driver.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4TracingTest.entry.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4BindingOutput.model.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-binding-parity.harness.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/renderer-i4-binding-parity.spec.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/RendererI4BindingScenario.entry.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/cookie-setup.projection.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/video.bound.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/video.strict.ts",
+      "partition": "strict",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/i4b-prep/video.legacy.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
     }
   ],
-  "renames": []
+  "renames": [
+    {
+      "from": "apps/desktop/src/main/lib/legacy/history-manager.ts",
+      "to": "apps/desktop/src/main/lib/legacy/HistoryManager.entry.ts"
+    },
+    {
+      "from": "apps/desktop/src/main/lib/legacy/import-local-media.ts",
+      "to": "apps/desktop/src/main/lib/legacy/LocalImport.entry.ts"
+    },
+    {
+      "from": "apps/desktop/src/main/lib/legacy/task-queue-migrate.ts",
+      "to": "apps/desktop/src/main/lib/legacy/TaskQueueMigration.entry.ts"
+    },
+    {
+      "from": "apps/desktop/test/gallery-source.test.ts",
+      "to": "apps/desktop/test/gallery-source-d2.spec.ts"
+    },
+    {
+      "from": "apps/desktop/test/upstream-history-sync.test.ts",
+      "to": "apps/desktop/test/upstream-history-sync-d2.spec.ts"
+    },
+    {
+      "from": "apps/desktop/test/video-library-files.test.ts",
+      "to": "apps/desktop/test/video-library-files-d2.spec.ts"
+    }
+  ]
 }

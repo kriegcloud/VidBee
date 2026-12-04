@@ -1,6 +1,5 @@
 import { aiModelIconComponent } from '@renderer/components/settings/ai-provider-icon'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import type { AgentRunStatus } from '@shared/agent-chat'
 import type { AiSettingsSnapshot } from '@shared/ai-types'
 import { useNavigate } from '@tanstack/react-router'
 import {
@@ -13,29 +12,18 @@ import { AI_CHAT_PROMPT_ID } from '../../../../compatibility/shared/ai-prompts'
 import { aiPromptLabel } from '../../lib/ai-prompt-label'
 import { cn } from '../../lib/utils'
 import type { AgentTaskActivity } from '../../store/agent-tasks'
+import {
+  agentTaskDistinctChipIndices,
+  agentTaskFallbackTitle,
+  agentTaskIndicatorMaxStackedChips,
+  agentTaskStatusKey,
+  agentTaskStatusTextClass,
+  agentTaskVidbeeCloudModelId
+} from './AgentTaskIndicatorPresentation.model'
 
-/** Distinct models beyond this count are listed in the tooltip only. */
-const MAX_STACKED_CHIPS = 3
-
-/** Model id the desktop runner records for VidBee Cloud runs. */
-const VIDBEE_CLOUD_MODEL_ID = 'vidbee-cloud'
-
-type StatusKey = 'running' | 'completed' | 'failed' | 'stopped'
-
-const STATUS_KEY: Record<AgentRunStatus, StatusKey> = {
-  running: 'running',
-  completed: 'completed',
-  error: 'failed',
-  aborted: 'stopped',
-  interrupted: 'stopped'
-}
-
-const STATUS_TEXT_CLASS: Record<StatusKey, string> = {
-  running: 'text-primary',
-  completed: 'opacity-70',
-  failed: 'text-destructive',
-  stopped: 'opacity-70'
-}
+const MAX_STACKED_CHIPS = agentTaskIndicatorMaxStackedChips
+const VIDBEE_CLOUD_MODEL_ID = agentTaskVidbeeCloudModelId
+const STATUS_TEXT_CLASS = agentTaskStatusTextClass
 
 interface AgentTaskIndicatorProps {
   /** Latest result per conversation for this video, running first. */
@@ -56,10 +44,10 @@ function agentTaskName(
   t: (key: string) => string
 ): string {
   if (task.promptId === AI_CHAT_PROMPT_ID) {
-    return task.title || t('transcript.promptHistoryChat')
+    return agentTaskFallbackTitle(task, AI_CHAT_PROMPT_ID, t)
   }
   const prompt = aiSnapshot?.prompts.find((item) => item.name === task.promptId)
-  return prompt ? aiPromptLabel(prompt, t) : task.title || t('transcript.promptHistoryChat')
+  return prompt ? aiPromptLabel(prompt, t) : agentTaskFallbackTitle(task, AI_CHAT_PROMPT_ID, t)
 }
 
 /**
@@ -99,7 +87,7 @@ export function AgentTaskIndicator({ tasks, aiSnapshot }: AgentTaskIndicatorProp
     task,
     Icon: agentTaskModelIcon(task, aiSnapshot),
     name: agentTaskName(task, aiSnapshot, t),
-    status: STATUS_KEY[task.status]
+    status: agentTaskStatusKey(task.status)
   }))
   const text =
     rows.length === 1 ? rows[0].name : t('download.agentTasks.count', { count: rows.length })
@@ -109,9 +97,11 @@ export function AgentTaskIndicator({ tasks, aiSnapshot }: AgentTaskIndicatorProp
       .join(', ')
   })
   // Rows are ordered running first, then newest, so the first row per model wins.
-  const chips = rows
-    .filter((row, index) => rows.findIndex((other) => other.Icon === row.Icon) === index)
-    .slice(0, MAX_STACKED_CHIPS)
+  const chipIndices = agentTaskDistinctChipIndices(
+    rows.map((row) => ({ key: row.Icon })),
+    MAX_STACKED_CHIPS
+  )
+  const chips = chipIndices.map((index) => rows[index]).filter((row) => row !== undefined)
   return (
     <Tooltip>
       <TooltipTrigger asChild>

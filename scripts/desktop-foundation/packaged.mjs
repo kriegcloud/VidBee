@@ -69,6 +69,20 @@ if (args.includes('--worker')) {
     control.send(JSON.stringify({ id, method, params }))
   })
   const cdp = await browserCaptureCdp()
+  if (args.includes('--downloads-characterization')) {
+    try {
+      const { packagedDownloads } = await import('../../apps/desktop/test/desktop-downloads-characterization/packaged-observe.mjs')
+      await fs.writeFile(option('--output'), JSON.stringify(await packagedDownloads(owned, cdp, args.includes('--downloads-record'), option('--downloads-mutation'))))
+    } finally { cdp.close(); control.close() }
+    process.exit(0)
+  }
+  if (args.includes('--bindings')) {
+    try {
+      const { packagedBindings } = await import('./packaged-bindings.mjs')
+      await fs.writeFile(option('--output'), JSON.stringify(await packagedBindings(owned, cdp, command)))
+    } finally { cdp.close(); control.close() }
+    process.exit(0)
+  }
   if (args.includes('--logging-enabled')) {
     try { await fs.writeFile(option('--output'), JSON.stringify(await packagedLogging(owned, cdp, command))) }
     finally { cdp.close(); control.close() }
@@ -283,6 +297,9 @@ if (args.includes('--worker')) {
   process.exit(0)
 }
 
+assert(!args.includes('--downloads-characterization') || option('--only-profile') === 'fresh', 'Download observer requires the fresh owned profile')
+assert(!args.includes('--bindings') || (option('--only-profile') === 'fresh' && !args.includes('--downloads-characterization') && !args.includes('--record')), 'Binding observer requires only the fresh owned profile')
+assert(!option('--downloads-mutation') || (args.includes('--downloads-characterization') && !args.includes('--downloads-record') && ['binary-write','playback-corrupt'].includes(option('--downloads-mutation'))), 'Downloads mutation requires comparison of the fresh owned profile')
 assert(args.includes('--build') && args.includes('--scratch') && args.includes('--sha256'), 'Require disk-backed lane --scratch and explicit --sha256')
 const build = path.resolve(option('--build'))
 const scratch = path.resolve(option('--scratch'))
@@ -345,7 +362,7 @@ for attempt in {1..200}; do if [ -f ${quote(path.join(run,'otlp.ready'))} ]; the
 test -f ${quote(path.join(run,'otlp.ready'))}
 export VIDBEE_OTLP_ENABLED=1 VIDBEE_OTLP_ENDPOINT=http://127.0.0.1:43180/v1/traces
 ` : ''}`)
-  const launcher = launchOwned(work, ['bash', path.resolve(here, '../../apps/desktop/scripts/port/offline-launch.sh'), name === 'background' ? backgroundBuild : inspectedBuild, run, '180', seed, '', launchSetup], [build,path.join(laneRoot,'BRIEF.md')], { cwd: scratch })
+  const launcher = launchOwned(work, ['bash', path.resolve(here, '../../apps/desktop/scripts/port/offline-launch.sh'), name === 'background' ? backgroundBuild : inspectedBuild, run, args.includes('--bindings') ? '900' : '180', seed, '', launchSetup], [build,path.join(laneRoot,'BRIEF.md')], { cwd: scratch })
   active = launcher
   let stderr = ''; launcher.stderr.on('data', (data) => { stderr += data })
   try {
@@ -385,12 +402,22 @@ export VIDBEE_OTLP_ENABLED=1 VIDBEE_OTLP_ENDPOINT=http://127.0.0.1:43180/v1/trac
       manifest: selected, executable: createHash('sha256').update(await fs.readFile(path.join(build, 'vidbee'))).digest('hex') }), { mode: 0o600 })
     const output = path.join(work, `${name}.json`)
     const result = await capture('nsenter', ['-t', namespaceHostPid, '-U', '-n', '-m', '-p', '-i', '-u', '--preserve-credentials', process.execPath,
-      fileURLToPath(import.meta.url), '--worker', '--output', output, '--run', run, '--identity', identity, ...(name === 'loggingEnabled' ? ['--logging-enabled'] : []), ...(name.startsWith('portable') ? ['--portable'] : []), ...(name === 'controlledQuit' ? ['--quit'] : []),
-      ...(name === 'singleInstance' ? ['--second-instance', '--build', build, '--sha256', expectedHash] : [])], { timeoutMs: 100_000, stop: () => stopOwned(launcher) })
+      fileURLToPath(import.meta.url), '--worker', ...(args.includes('--bindings') ? ['--bindings'] : []), ...(args.includes('--downloads-characterization') ? ['--downloads-characterization', ...(args.includes('--downloads-record') ? ['--downloads-record'] : []), ...(option('--downloads-mutation') ? ['--downloads-mutation', option('--downloads-mutation')] : [])] : []), '--output', output, '--run', run, '--identity', identity, ...(name === 'loggingEnabled' ? ['--logging-enabled'] : []), ...(name.startsWith('portable') ? ['--portable'] : []), ...(name === 'controlledQuit' ? ['--quit'] : []),
+      ...(name === 'singleInstance' ? ['--second-instance', '--build', build, '--sha256', expectedHash] : [])], { timeoutMs: args.includes('--bindings') ? 840_000 : 100_000, stop: () => stopOwned(launcher) })
     assert(!result.timedOut && !result.error, `Capture failed: ${result.error?.message ?? (result.timedOut ? 'timeout' : result.stderr)}`)
     assert.equal(result.code, 0, result.stderr)
     await verify()
     const raw = JSON.parse(await io.readFile(output, 'utf8'))
+    if (args.includes('--bindings')) {
+      await io.writeFile(path.join(work, 'bindings-proof.json'), JSON.stringify(raw, null, 2))
+      observations[name] = raw
+      continue
+    }
+    if (args.includes('--downloads-characterization')) {
+      await io.writeFile(path.join(work, 'downloads-proof.json'), JSON.stringify(raw, null, 2))
+      observations[name] = raw
+      continue
+    }
     if (name === 'loggingEnabled') {
       await io.writeFile(path.join(work, 'logging-proof.json'), JSON.stringify(raw, null, 2))
       loggingVerified = true
@@ -417,5 +444,6 @@ export VIDBEE_OTLP_ENABLED=1 VIDBEE_OTLP_ENDPOINT=http://127.0.0.1:43180/v1/trac
 await io.writeFile(path.join(work, 'build.json'), JSON.stringify({ appAsarSha256: await verify(), build, node: process.version, timezone: process.env.TZ ?? 'UTC' }))
 await io.writeFile(path.join(work, 'actual.json'), JSON.stringify(observations, null, 2))
 if (args.includes('--record')) await fs.writeFile(expected, JSON.stringify(observations, null, 2) + '\n')
-else if(option('--only-profile')!=='loggingEnabled') {const oracle=JSON.parse(await fs.readFile(expected,'utf8'));assert.deepEqual(observations,option('--only-profile')?{[option('--only-profile')]:oracle[option('--only-profile')]}:oracle)}
-process.stdout.write(`Packaged foundation: ${Object.keys(observations).length} profiles passed${loggingVerified ? '; Electron logging and enabled OTLP passed' : ''}; evidence ${work}\n`)
+else if(args.includes('--bindings')) {const proof=observations.fresh;if(proof?.failure||!proof?.assessment?.ok){process.stderr.write(`Binding observer rejected the package: ${JSON.stringify({failure:proof?.failure,failures:proof?.assessment?.failures},null,2)}\nevidence ${work}\n`);process.exit(1)}}
+else if(!args.includes('--downloads-characterization') && option('--only-profile')!=='loggingEnabled') {const oracle=JSON.parse(await fs.readFile(expected,'utf8'));assert.deepEqual(observations,option('--only-profile')?{[option('--only-profile')]:oracle[option('--only-profile')]}:oracle)}
+process.stdout.write(`Packaged ${args.includes('--bindings') ? 'selected bindings' : args.includes('--downloads-characterization') ? 'downloads characterization' : 'foundation'}: ${Object.keys(observations).length} profiles passed${loggingVerified ? '; Electron logging and enabled OTLP passed' : ''}; evidence ${work}\n`)

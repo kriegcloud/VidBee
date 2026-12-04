@@ -2,33 +2,27 @@ import { APP_PROTOCOL_SCHEME } from '@shared/constants'
 import { useEffect, useState } from 'react'
 import { ipcServices } from '../lib/ipc'
 import { logger } from '../lib/logger'
-
-/** True when the renderer can load this URL without fetching a remote host. */
-const isLocalThumbnailUrl = (url: string): boolean => {
-  return url.startsWith(APP_PROTOCOL_SCHEME) || url.startsWith('file://') || url.startsWith('data:')
-}
+import { classifyThumbnailUrl } from './RendererDownload.program'
+import { rendererDownloadClients } from './renderer-download-clients'
 
 /**
  * Resolve a thumbnail to a renderer-safe local URL via the main-process cache.
+ * Unbound, a remote URL calls `ipcServices.thumbnail.getThumbnailPath(url)`.
  */
 export const useCachedThumbnail = (url?: string | null): string | undefined => {
   const [cachedUrl, setCachedUrl] = useState<string | undefined>()
 
   useEffect(() => {
     let isActive = true
+    const kind = classifyThumbnailUrl(url, APP_PROTOCOL_SCHEME)
 
-    if (!url) {
+    if (kind === 'empty' || kind === 'blob') {
       setCachedUrl(undefined)
       return
     }
 
-    if (url.startsWith('blob:')) {
-      setCachedUrl(undefined)
-      return
-    }
-
-    if (isLocalThumbnailUrl(url)) {
-      setCachedUrl(url)
+    if (kind === 'local') {
+      setCachedUrl(url ?? undefined)
       return
     }
 
@@ -36,7 +30,10 @@ export const useCachedThumbnail = (url?: string | null): string | undefined => {
 
     const loadThumbnail = async () => {
       try {
-        const localUrl = await ipcServices.thumbnail.getThumbnailPath(url)
+        const clients = rendererDownloadClients()
+        const localUrl = clients
+          ? await clients.thumbnailPath(url)
+          : await ipcServices.thumbnail.getThumbnailPath(url)
         if (!isActive) {
           return
         }

@@ -20,6 +20,15 @@ interface TranscriptPlaybackStandbyProps {
 
 /**
  * Poster for a transcript that is not the current now-playing session.
+ *
+ * **Example** (Standby poster)
+ * ```ts
+ * import { TranscriptPlaybackStandby } from "@renderer/components/transcript/TranscriptPlaybackStandby.js";
+ * // <TranscriptPlaybackStandby title="Talk" isAudio={false} onPlay={() => {}} subtitle={null} thumbnail={null} />
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptPlaybackStandby({
   isAudio,

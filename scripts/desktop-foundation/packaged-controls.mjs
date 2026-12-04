@@ -34,13 +34,15 @@ export async function packagedControls(owned,cdp) {
       out.push({tab,key,kind,before:before[key],after:after[key],writes,visible,visibleReload,reloaded:reloaded[key]})
       if(key==='language'){await view("window.electron.ipcRenderer.invoke('settings.set','language','en')");await view('location.reload();true');await delay(1500)}
     }
-    // Native picker outcomes are controlled at the owned main IPC host. The real
-    // packaged Settings click handler still handles selection/cancellation/error.
-    for(const [key,channel,tab] of [['downloadPath','fs.selectDirectory','general'],['configPath','fs.selectFile','advanced']]) {
-      await run(`globalThis.__foundationPicker=__foundationIpc._invokeHandlers.get(${JSON.stringify(channel)});true`)
+    // Native picker outcomes are controlled at the owned main process's native
+    // dialog, below both the legacy fs.* handler and the selected Files RPC
+    // handler (both call dialog.showOpenDialog). The real packaged Settings click
+    // handler still handles selection/cancellation/error.
+    await run(`globalThis.__foundationDialog=process.mainModule.require('electron').dialog;globalThis.__foundationPicker=__foundationDialog.showOpenDialog;true`)
+    for(const [key,tab] of [['downloadPath','general'],['configPath','advanced']]) {
       for(const mode of ['selected','cancelled','failure']) {
         const selected=key==='downloadPath'?owned.run+'/home/selected-downloads':owned.run+'/home/selected-config'
-        await run(`__foundationIpc.removeHandler(${JSON.stringify(channel)});__foundationIpc.handle(${JSON.stringify(channel)},()=>{${mode==='failure'?"throw Error('controlled picker failure')":`return ${JSON.stringify(mode==='selected'?selected:null)}`}});true`)
+        await run(`__foundationDialog.showOpenDialog=async()=>{${mode==='failure'?"throw Error('controlled picker failure')":`return ${JSON.stringify(mode==='selected'?{canceled:false,filePaths:[selected]}:{canceled:true,filePaths:[]})}`}};true`)
         await view(`location.hash='/settings?tab=${tab}';true`);await delay(300)
         const before=await snapshot(),start=await run('__foundationWrites.length')
         await view(`(()=>{const row=${row(key==='configPath'?'configFile':key)};row.querySelector('button').click();return true})()`);await delay(200)
@@ -52,8 +54,8 @@ export async function packagedControls(owned,cdp) {
         assert.equal(reloaded[key],after[key]);assert.equal(visibleReload,visible)
         out.push({key,mode,writes,before:before[key],after:after[key],visible,visibleReload,reloaded:reloaded[key]})
       }
-      await run(`__foundationIpc.removeHandler(${JSON.stringify(channel)});__foundationIpc.handle(${JSON.stringify(channel)},__foundationPicker);true`)
     }
+    await run(`__foundationDialog.showOpenDialog=__foundationPicker;true`)
     await run(`__foundationStore.set=__foundationSet;true`)
     // Restore fixture mutations after the isolated screen probes.
     await view(`window.electron.ipcRenderer.invoke('settings.setAll',{proxy:'',language:'en'})`)

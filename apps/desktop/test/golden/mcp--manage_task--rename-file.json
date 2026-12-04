@@ -1,0 +1,57 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "task": {
+                "id": "<id:1>",
+                "kind": "video",
+                "parentId": null,
+                "title": "slow-raw-mcp.mp4",
+                "url": "http://127.0.0.1:<port>/slow-raw-mcp.mp4",
+                "status": "completed",
+                "progress": 0,
+                "attempt": 1,
+                "maxAttempts": 5,
+                "nextRetryAt": null,
+                "error": null,
+                "filename": "renamed-fixture.mp4"
+              }
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "task": {
+          "id": "<id:1>",
+          "kind": "video",
+          "parentId": null,
+          "title": "slow-raw-mcp.mp4",
+          "url": "http://127.0.0.1:<port>/slow-raw-mcp.mp4",
+          "status": "completed",
+          "progress": 0,
+          "attempt": 1,
+          "maxAttempts": 5,
+          "nextRetryAt": null,
+          "error": null,
+          "filename": "renamed-fixture.mp4"
+        }
+      }
+    }
+  },
+  "before": {
+    "name": "slow-raw-mcp.mp4.mp4",
+    "bytes": 35476
+  },
+  "renamedFile": {
+    "name": "renamed-fixture.mp4",
+    "bytes": 35476
+  },
+  "sameBytes": true
+}

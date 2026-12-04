@@ -46,7 +46,7 @@ export async function browserCaptureCdp() {
       command.resolve(message.result)
     }
   })
-  const evaluate = (expression) =>
+  const send = (method, params) =>
     new Promise((resolve, reject) => {
       const key = ++id
       const timeout = setTimeout(() => {
@@ -57,13 +57,16 @@ export async function browserCaptureCdp() {
       socket.send(
         JSON.stringify({
           id: key,
-          method: 'Runtime.evaluate',
-          params: { expression, awaitPromise: true, returnByValue: true }
+          method,
+          params
         })
       )
     })
+  const evaluate = (expression) =>
+    send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true })
   return {
     evaluate,
+    send,
     ipc: async (method, input) => {
       const result = await evaluate(
         `(async () => { try { return { ok: true, value: await window.electron.ipcRenderer.invoke(${JSON.stringify(`download.${method}`)}${input === undefined ? '' : `, ${JSON.stringify(input)}`}) } } catch (error) { return { ok: false, message: error.message } } })()`

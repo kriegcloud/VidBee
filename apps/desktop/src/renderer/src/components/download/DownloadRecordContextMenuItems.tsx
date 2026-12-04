@@ -3,6 +3,7 @@ import {
   type DownloadRecordContextMenuItemsProps as SharedDownloadRecordContextMenuItemsProps
 } from '@vidbee/ui/components/ui/download-record-context-menu'
 import type { ReactNode } from 'react'
+import { defaultShowAddToPlaylist } from './DownloadRecordMenu.model'
 
 export type DownloadRecordContextMenuItemsProps = SharedDownloadRecordContextMenuItemsProps
 
@@ -15,7 +16,7 @@ export function DownloadRecordContextMenuItems(
   return (
     <SharedDownloadRecordContextMenuItems
       {...props}
-      showAddToPlaylist={props.showAddToPlaylist ?? true}
+      showAddToPlaylist={defaultShowAddToPlaylist(props.showAddToPlaylist)}
     />
   )
 }

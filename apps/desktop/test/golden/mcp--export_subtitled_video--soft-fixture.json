@@ -1,0 +1,48 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "path": "<run>/files/Exports/subtitled-<id:1>.mkv",
+              "status": "saved"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "path": "<run>/files/Exports/subtitled-<id:1>.mkv",
+        "status": "saved"
+      }
+    }
+  },
+  "probe": {
+    "streams": [
+      {
+        "codec_name": "h264",
+        "codec_type": "video",
+        "width": 160,
+        "height": 90
+      },
+      {
+        "codec_name": "aac",
+        "codec_type": "audio",
+        "sample_rate": "16000",
+        "channels": 1
+      },
+      {
+        "codec_name": "subrip",
+        "codec_type": "subtitle"
+      }
+    ],
+    "format": {
+      "format_name": "matroska,webm",
+      "duration": "3.750000"
+    }
+  }
+}

@@ -1,50 +1,79 @@
-import path from 'node:path'
+import * as Effect from "effect/Effect";
+import * as P from "effect/Predicate";
+import * as Path from "effect/Path";
+import * as Str from "effect/String";
 
-interface ResolveStartupDownloadPathOptions {
-  currentPath?: string
-  defaultPath: string
-  oldDefaultPath: string
-  portableMode: boolean
-  portableRoot: string
-  previousPortableRoot: string
-}
+/**
+ * Inputs for resolving the persisted download directory on startup.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type ResolveStartupDownloadPathOptions = {
+  readonly currentPath?: string | undefined | null | false | 0;
+  readonly defaultPath: string;
+  readonly oldDefaultPath: string;
+  readonly portableMode: boolean;
+  readonly portableRoot: string;
+  readonly previousPortableRoot: string;
+};
 
-/** Return whether a path is inside a root, including the root itself. */
-const isPathInsideOrEqual = (candidate: string, root: string): boolean => {
-  if (!(candidate && root)) {
-    return false
+const isPathInsideOrEqual = Effect.fnUntraced(function* (
+  candidate: string,
+  root: string
+) {
+  const path = yield* Path.Path;
+  if (!P.isTruthy(candidate) || !P.isTruthy(root)) {
+    return false;
   }
-
-  const relativePath = path.relative(path.resolve(root), path.resolve(candidate))
+  const relativePath = path.relative(path.resolve(root), path.resolve(candidate));
   return (
-    relativePath === '' ||
-    (!!relativePath && !relativePath.startsWith('..') && !path.isAbsolute(relativePath))
-  )
-}
+    relativePath === "" ||
+    (relativePath.length > 0 && !Str.startsWith("..")(relativePath) && !path.isAbsolute(relativePath))
+  );
+});
 
 /**
  * Resolve the persisted download directory on startup while preserving an
  * explicit external path selected by a portable-mode user.
+ *
+ * **Example** (Confirm the effect is constructible)
+ *
+ * ```ts
+ * import { resolveStartupDownloadPathEffect } from "./download-path-policy.js";
+ * import * as Effect from "effect/Effect";
+ * Effect.isEffect(
+ *   resolveStartupDownloadPathEffect({
+ *     defaultPath: "/dl",
+ *     oldDefaultPath: "/old",
+ *     portableMode: false,
+ *     portableRoot: "/r",
+ *     previousPortableRoot: "/p",
+ *   })
+ * ) === true;
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const resolveStartupDownloadPath = ({
-  currentPath,
-  defaultPath,
-  oldDefaultPath,
-  portableMode,
-  portableRoot,
-  previousPortableRoot
-}: ResolveStartupDownloadPathOptions): string => {
-  if (!currentPath || currentPath === oldDefaultPath) {
-    return defaultPath
+export const resolveStartupDownloadPathEffect = Effect.fnUntraced(function* (
+  options: ResolveStartupDownloadPathOptions
+) {
+  const path = yield* Path.Path;
+  const { currentPath, defaultPath, oldDefaultPath, portableMode, portableRoot, previousPortableRoot } =
+    options;
+  if (!P.isTruthy(currentPath) || currentPath === oldDefaultPath) {
+    return defaultPath;
   }
-
-  if (!(portableMode && previousPortableRoot)) {
-    return currentPath
+  const retainedPath = currentPath || "";
+  if (!portableMode || !P.isTruthy(previousPortableRoot)) {
+    return retainedPath;
   }
-
-  if (!isPathInsideOrEqual(currentPath, previousPortableRoot)) {
-    return currentPath
+  const priorRoot = previousPortableRoot;
+  if (!(yield* isPathInsideOrEqual(retainedPath, priorRoot))) {
+    return retainedPath;
   }
+  return path.join(portableRoot, path.relative(priorRoot, retainedPath));
+});
 
-  return path.join(portableRoot, path.relative(previousPortableRoot, currentPath))
-}
+export { resolveStartupDownloadPath } from "./download-path-policy.entry.js";

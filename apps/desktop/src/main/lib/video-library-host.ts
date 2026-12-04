@@ -6,6 +6,7 @@ import type { AiPromptRunSnapshot } from '../../shared/ai-types'
 import { settingsManager } from '../settings.compatibility'
 import { scopedLoggers } from '../utils/logger'
 import { getDatabaseConnection } from './database'
+import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 import { markdownWithEmbeddedImages } from './markdown-export'
 import { peekDesktopTaskQueueRef } from './queue-ref'
 import { resolveTaskSourceFile } from './source-file'
@@ -94,6 +95,9 @@ async function synchronizeVideo(
 
 /** Export root skill answers only; follow-up replies never replace the original document. */
 export function saveVideoAgentResults(thread: AgentThread): Promise<void> {
+  if (downloadsActivation) {
+    return downloadsActivation.library.agent(thread)
+  }
   if (thread.promptId === 'chat') {
     return Promise.resolve()
   }
@@ -127,6 +131,9 @@ export function saveVideoAgentResults(thread: AgentThread): Promise<void> {
 
 /** Keep older prompt-run callers on the same automatic Markdown path. */
 export function saveVideoPromptResult(snapshot: AiPromptRunSnapshot): Promise<void> {
+  if (downloadsActivation) {
+    return downloadsActivation.library.prompt(snapshot)
+  }
   if (snapshot.status !== 'completed' || !snapshot.text.trim()) {
     return Promise.resolve()
   }
@@ -147,6 +154,23 @@ export function saveVideoPromptResult(snapshot: AiPromptRunSnapshot): Promise<vo
 
 /** Backfill saved answers without inference and group completed videos after startup/downloads. */
 export async function startVideoLibraryFiles(): Promise<void> {
+  if (downloadsActivation) {
+    const selectedQueue = downloadsActivation.library.startSlices.queue()
+    if (!selectedQueue) {
+      return
+    }
+    const selectedModule = await downloadsActivation.library.startSlices.store()
+    const selectedStart = downloadsActivation.library.startSlices.afterStore(
+      selectedModule,
+      selectedQueue
+    )
+    for (const selectedVideo of selectedStart.tasks()) {
+      if (selectedVideo.kind === 'video' && selectedVideo.status === 'completed') {
+        await selectedStart.backfill(selectedVideo.id)
+      }
+    }
+    return
+  }
   const queue = peekDesktopTaskQueueRef()
   if (!queue) {
     return

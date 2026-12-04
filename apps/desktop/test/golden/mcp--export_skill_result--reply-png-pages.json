@@ -1,0 +1,68 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "format": "png",
+              "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>-<pages>",
+              "count": 2,
+              "files": [
+                {
+                  "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>-<pages>/Golden completed field notes golden-summary-<id:1>-1.png",
+                  "bytes": 53967,
+                  "width": 1080,
+                  "height": 874
+                },
+                {
+                  "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>-<pages>/Golden completed field notes golden-summary-<id:1>-2.png",
+                  "bytes": 21177,
+                  "width": 1080,
+                  "height": 980
+                }
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "format": "png",
+        "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>-<pages>",
+        "count": 2,
+        "files": [
+          {
+            "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>-<pages>/Golden completed field notes golden-summary-<id:1>-1.png",
+            "bytes": 53967,
+            "width": 1080,
+            "height": 874
+          },
+          {
+            "path": "<run>/files/Exports/Golden completed field notes golden-summary-<id:1>-<pages>/Golden completed field notes golden-summary-<id:1>-2.png",
+            "bytes": 21177,
+            "width": 1080,
+            "height": 980
+          }
+        ]
+      }
+    }
+  },
+  "evidence": [
+    {
+      "bytes": 53967,
+      "sha256": "7074c6ea8e5467767d3bd8d9b8b66779ad19014080a216f26a98bedbf1bc4cb0",
+      "width": 1080,
+      "height": 874
+    },
+    {
+      "bytes": 21177,
+      "sha256": "acddf03afd7b2ba97d31a5349c2ae99e0dd33594319a78da50ed747176118336",
+      "width": 1080,
+      "height": 980
+    }
+  ]
+}

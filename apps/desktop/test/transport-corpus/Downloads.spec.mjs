@@ -21,6 +21,84 @@ import * as C from '../../src/renderer/src/transport/census/Downloads.rpc.js'
 import { failure } from '../../src/renderer/src/transport/DocumentDelivery.errors.js'
 import { ObservedValue } from '../../src/renderer/src/transport/RpcObservation.model.js'
 
+it('additive legacy rejection observations round trip independently of the frozen producer corpus', async () => {
+  const extendedAssert = assert
+  const roundLegacyRejection = async (schema, value) => {
+    const extendedCodec = Ser.json.codecFor(schema)
+    const extendedEncoded = await E.runPromise(S.encodeEffect(extendedCodec)(value))
+    const extendedParser = Ser.json.makeUnsafe()
+    const extendedFrame = extendedParser.encode({ value: extendedEncoded })
+    extendedAssert.equal(typeof extendedFrame, 'string')
+    const extendedFrames = extendedParser.decode(extendedFrame)
+    return E.runPromise(S.decodeUnknownEffect(extendedCodec)(extendedFrames[0].value))
+  }
+  for (const legacyRejection of [
+    undefined,
+    { _tag: 'Text', text: 'TypeError: sentinel' },
+    { _tag: 'AbsentResult' },
+    { _tag: 'SerializationFailed' }
+  ]) {
+    const legacyFailure = C.DownloadsFailure.make({
+      operation: 'fixture',
+      message: 'diagnostic',
+      kind: 'file',
+      ...(legacyRejection === undefined ? {} : { legacyRejection })
+    })
+    extendedAssert.deepEqual(Object.keys(S.encodeSync(C.DownloadsFailure)(legacyFailure)), [
+      '_tag',
+      'operation',
+      'message',
+      'kind',
+      ...(legacyRejection === undefined ? [] : ['legacyRejection'])
+    ])
+    const roundTrippedFailure = await roundLegacyRejection(C.DownloadsFailure, legacyFailure)
+    extendedAssert.deepEqual(roundTrippedFailure.legacyRejection, legacyRejection)
+    for (const extendedGroup of Object.values(C).filter((value) => value?.requests)) {
+      for (const [extendedTag, extendedRpc] of extendedGroup.requests) {
+        const extendedStream = RS.getStreamSchemas(extendedRpc.successSchema)
+        if (O.isSome(extendedStream)) {
+          const extendedResult = await roundLegacyRejection(
+            Rpc.exitSchema(extendedRpc),
+            X.fail(legacyFailure)
+          )
+          extendedAssert.deepEqual(
+            extendedResult.cause.reasons[0].error.legacyRejection,
+            legacyRejection,
+            extendedTag
+          )
+        } else {
+          const extendedResult = await roundLegacyRejection(extendedRpc.successSchema, {
+            exit: { _tag: 'Failure', error: legacyFailure },
+            cuts: []
+          })
+          extendedAssert.deepEqual(
+            extendedResult.exit.error.legacyRejection,
+            legacyRejection,
+            extendedTag
+          )
+        }
+      }
+    }
+  }
+  for (const legacyRejection of [
+    { _tag: 'Text' },
+    { _tag: 'Text', text: 0 },
+    { _tag: 'Other' },
+    false,
+    null
+  ]) {
+    await extendedAssert.rejects(
+      roundLegacyRejection(C.DownloadsFailure, {
+        _tag: 'DownloadsFailure',
+        operation: 'fixture',
+        message: 'diagnostic',
+        kind: 'file',
+        legacyRejection
+      })
+    )
+  }
+})
+
 it('frozen Downloads complete declaration and real producer codec census', async () => {
   const transformSync = (source) => ({
     code: new Transpiler({ loader: 'ts' }).transformSync(source)

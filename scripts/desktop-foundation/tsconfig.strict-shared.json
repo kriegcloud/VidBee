@@ -73,6 +73,7 @@
     "../../apps/desktop/src/shared/types/Desktop.model.ts",
     "../../apps/desktop/src/shared/types/auth.ts",
     "../../apps/desktop/src/shared/types/index.ts",
+    "../../apps/desktop/src/shared/types/ObservedDownloads.model.ts",
     "../../apps/desktop/src/shared/types/ipc.ts",
     "../../apps/desktop/src/shared/types/mermaid-export.ts",
     "../../apps/desktop/src/shared/types/player.ts",
@@ -94,6 +95,23 @@
     "../../apps/desktop/src/shared/DesktopOperation.errors.ts",
     "../../apps/desktop/src/shared/App.rpc.ts",
     "../../apps/desktop/src/shared/Window.rpc.ts",
-    "../../apps/desktop/src/shared/Desktop.rpc.ts"
+    "../../apps/desktop/src/shared/Desktop.rpc.ts",
+    "../../apps/desktop/src/shared/Foundation.rpc.ts",
+    "../../apps/desktop/src/shared/BrowserCookies.model.ts",
+    "../../apps/desktop/src/shared/BrowserCookies.rpc.ts",
+    "../../apps/desktop/src/shared/Downloads.errors.ts",
+    "../../apps/desktop/src/shared/Downloads.model.ts",
+    "../../apps/desktop/src/shared/Downloads.rpc.ts",
+    "../../apps/desktop/src/shared/Files.model.ts",
+    "../../apps/desktop/src/shared/Files.rpc.ts",
+    "../../apps/desktop/src/shared/History.model.ts",
+    "../../apps/desktop/src/shared/History.rpc.ts",
+    "../../apps/desktop/src/shared/Player.rpc.ts",
+    "../../apps/desktop/src/shared/ShareCapture.rpc.ts",
+    "../../apps/desktop/src/shared/LegacyRejection.model.ts",
+    "../../apps/desktop/src/shared/RendererTracePolicy.model.ts",
+    "../../apps/desktop/src/shared/RendererTracePolicy.service.ts",
+    "../../apps/desktop/src/shared/Thumbnail.rpc.ts",
+    "../../apps/desktop/src/shared/types/CapabilityIpc.model.ts"
   ]
 }

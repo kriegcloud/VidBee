@@ -28,7 +28,9 @@ const makeDependencies = Effect.fn("makeProfileExecutorDependencies")(function* 
     fallback: options.fallback,
     attempt: Effect.fn("ProfileExecutor.attempt")(function* (effect) {
       const done = yield* Deferred.make<void, CaptureError>();
-      yield* Effect.forkIn(effect.pipe(Effect.onExit((exit) => Deferred.done(done, exit).pipe(Effect.asVoid))), scope);
+      yield* Effect.forkIn(effect.pipe(Effect.onExit((exit) => Deferred.done(done, exit).pipe(Effect.asVoid))), scope, {
+        startImmediately: options.startAttemptsImmediately === true,
+      });
       return { wait: Deferred.await(done) };
     }),
   });

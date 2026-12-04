@@ -22,12 +22,14 @@ import type { DownloadListModel } from '../../lib/download-list-rows'
 import { readDownloadListScrollMargin } from '../../lib/download-list-scroll-margin'
 import { locateDownloadTransferTarget } from '../../lib/download-transfer-locate'
 import type { DownloadRecord } from '../../store/downloads'
+import {
+  downloadHistoryVirtualOverscan,
+  estimateDownloadHistoryRowSize
+} from './DownloadHistoryVirtualListPresentation.model'
 import { DownloadTaskTree } from './DownloadTaskTree'
 import { PlaylistDownloadGroup } from './PlaylistDownloadGroup'
 
-const TASK_ROW_ESTIMATE = 96
-const PLAYLIST_ROW_ESTIMATE = 56
-const VIRTUAL_OVERSCAN = 8
+const VIRTUAL_OVERSCAN = downloadHistoryVirtualOverscan
 
 interface DownloadHistoryVirtualListProps {
   expandPlaylist: (groupId: string) => void
@@ -51,13 +53,8 @@ interface DownloadHistoryVirtualListProps {
  * Estimate a row before it has been measured.
  */
 const estimateRowSize = (row: DownloadListModel['rows'][number] | undefined): number => {
-  if (row?.kind === 'playlist') {
-    return PLAYLIST_ROW_ESTIMATE
-  }
-  if (row && row.depth > 0) {
-    return 72
-  }
-  return TASK_ROW_ESTIMATE
+  const depth = row?.kind === 'task' ? row.depth : 0
+  return estimateDownloadHistoryRowSize(row?.kind, depth)
 }
 
 /**

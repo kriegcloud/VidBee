@@ -1,0 +1,54 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "threadId": "<id:1>",
+              "messageId": "<id:2>",
+              "diagramIndex": 1,
+              "diagramCount": 2,
+              "format": "jpg",
+              "path": "<run>/files/Exports/Golden completed field notes diagram 2-<id:3>.jpg",
+              "bytes": 14138,
+              "width": 464,
+              "height": 224,
+              "theme": "light"
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "threadId": "<id:1>",
+        "messageId": "<id:2>",
+        "diagramIndex": 1,
+        "diagramCount": 2,
+        "format": "jpg",
+        "path": "<run>/files/Exports/Golden completed field notes diagram 2-<id:3>.jpg",
+        "bytes": 14138,
+        "width": 464,
+        "height": 224,
+        "theme": "light"
+      }
+    }
+  },
+  "evidence": [
+    {
+      "bytes": 14138,
+      "sha256": "7e07043cc22b94e940286c0576e1126aaee22de93f37c70388377bd04a34b2d0",
+      "probe": [
+        {
+          "codec_name": "mjpeg",
+          "codec_type": "video",
+          "width": 464,
+          "height": 224
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,39 @@
+{
+  "connected": {
+    "event": "connected",
+    "data": {
+      "ok": true
+    }
+  },
+  "running": {
+    "type": "transition",
+    "from": "queued",
+    "to": "running",
+    "taskId": "<id:1>"
+  },
+  "cancelled": {
+    "type": "transition",
+    "from": "running",
+    "to": "cancelled",
+    "taskId": "<id:1>"
+  },
+  "finalSnapshot": {
+    "type": "snapshot-changed",
+    "task": {
+      "id": "<id:1>",
+      "parentId": null,
+      "kind": "video",
+      "status": "cancelled",
+      "statusReason": "user",
+      "attempt": 1,
+      "output": null
+    },
+    "projection": {
+      "id": "<id:1>",
+      "status": "cancelled",
+      "internalStatus": "cancelled",
+      "statusReason": "user"
+    }
+  },
+  "disconnected": true
+}

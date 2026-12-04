@@ -23,6 +23,7 @@ import type { DownloadHistoryItem } from '../../shared/types'
 import { scopedLoggers } from '../utils/logger'
 
 import { getDatabaseConnection } from './database'
+import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
 import { projectTaskForRendererHistory } from './projection'
 import { getDesktopTaskQueue } from './task-queue-host'
 import { deleteTranscriptsForDownload } from './transcript-host'
@@ -113,10 +114,21 @@ const projectAll = (): DownloadHistoryItem[] => {
 
 class HistoryFacade {
   getHistory(): DownloadHistoryItem[] {
+    if (downloadsActivation) {
+      return downloadsActivation.history.getHistory()
+    }
     return projectAll()
   }
 
   async getHistoryById(id: string): Promise<DownloadHistoryItem | undefined> {
+    if (downloadsActivation) {
+      const selectedDetail = downloadsActivation.history.detail(id)
+      if (selectedDetail.item) {
+        const selectedLog = await selectedDetail.queue.getTaskLog(id)
+        return downloadsActivation.history.finishDetail(selectedDetail.item, selectedLog)
+      }
+      return selectedDetail.item
+    }
     const queue = getDesktopTaskQueue()
     const task = queue.get(id)
     if (!(task && TERMINAL.has(task.status))) {
@@ -141,6 +153,10 @@ class HistoryFacade {
    * breadcrumb if anything still calls it.
    */
   addHistoryItem(item: DownloadHistoryItem): void {
+    if (downloadsActivation) {
+      downloadsActivation.history.addHistoryItem(item)
+      return
+    }
     logger.warn('history-manager.addHistoryItem is a no-op after NEX-131', {
       id: item.id,
       url: item.url,
@@ -153,6 +169,10 @@ class HistoryFacade {
    * restart cannot resurrect the row.
    */
   async removeHistoryItem(id: string): Promise<boolean> {
+    if (downloadsActivation) {
+      downloadsActivation.history.deleteLegacy([id])
+      return downloadsActivation.history.terminal(id)
+    }
     deleteLegacyHistoryRows([id])
     return removeTerminalDownload(id)
   }
@@ -161,6 +181,17 @@ class HistoryFacade {
    * Persistently remove many terminal downloads.
    */
   async removeHistoryItems(ids: string[]): Promise<number> {
+    if (downloadsActivation) {
+      const selectedIds = downloadsActivation.history.unique(ids)
+      downloadsActivation.history.deleteLegacy(selectedIds)
+      let selectedRemoved = 0
+      for (const selectedId of selectedIds) {
+        if (await downloadsActivation.history.terminal(selectedId)) {
+          selectedRemoved += 1
+        }
+      }
+      return selectedRemoved
+    }
     const unique = Array.from(new Set(ids.map((s) => s.trim()).filter((s) => s.length > 0)))
     deleteLegacyHistoryRows(unique)
     let removed = 0
@@ -176,6 +207,23 @@ class HistoryFacade {
    * Persistently remove every terminal download in a playlist group.
    */
   async removeHistoryByPlaylistId(playlistId: string): Promise<number> {
+    if (downloadsActivation) {
+      const selectedPlaylist = playlistId.trim()
+      if (!selectedPlaylist) {
+        return 0
+      }
+      const selectedRows = downloadsActivation.history
+        .terminalTasks()
+        .filter((row) => row.input.playlistId === selectedPlaylist)
+      downloadsActivation.history.deleteLegacy(selectedRows.map((row) => row.id))
+      let selectedCount = 0
+      for (const selectedRow of selectedRows) {
+        if (await downloadsActivation.history.terminal(selectedRow.id)) {
+          selectedCount += 1
+        }
+      }
+      return selectedCount
+    }
     const normalized = playlistId.trim()
     if (!normalized) {
       return 0
@@ -195,6 +243,14 @@ class HistoryFacade {
    * Persistently remove every terminal download from history.
    */
   async clearHistory(): Promise<void> {
+    if (downloadsActivation) {
+      const selectedTasks = downloadsActivation.history.terminalTasks()
+      downloadsActivation.history.deleteLegacy(selectedTasks.map((row) => row.id))
+      for (const selectedTask of selectedTasks) {
+        await downloadsActivation.history.terminal(selectedTask.id)
+      }
+      return
+    }
     const tasks = allTerminalTasks()
     deleteLegacyHistoryRows(tasks.map((task) => task.id))
     for (const task of tasks) {
@@ -209,6 +265,9 @@ class HistoryFacade {
     cancelled: number
     total: number
   } {
+    if (downloadsActivation) {
+      return downloadsActivation.history.getHistoryCount()
+    }
     const counts = { active: 0, completed: 0, error: 0, cancelled: 0, total: 0 }
     for (const task of allTerminalTasks()) {
       counts.total += 1
@@ -232,6 +291,9 @@ class HistoryFacade {
    * scheduler can retry them).
    */
   hasHistoryForUrl(url: string): boolean {
+    if (downloadsActivation) {
+      return downloadsActivation.history.hasHistoryForUrl(url)
+    }
     const target = url.trim()
     if (!target) {
       return false

@@ -8,7 +8,9 @@ import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import { makeResourceBudget, makeRetentionLedger } from "../../renderer/src/transport/ElectronRpc.model.js";
+import { RendererTraceSelection } from "../../shared/RendererTracePolicy.service.js";
 import type { DeliveryError } from "../../renderer/src/transport/DocumentDelivery.errors.js";
+import type { RendererTracePolicy } from "../../shared/RendererTracePolicy.model.js";
 
 const $TransportId = $DesktopId.create("main/ipc/ElectronRpcAdmission.service");
 
@@ -210,7 +212,9 @@ export const makeAdmission = (bounds: Limits = limits) => {
   };
   const connect = (session: string, windowAccount: string) =>
     Effect.suspend(() => (connectNow(session, windowAccount) ? Effect.void : Effect.fail(failure("SessionCapacity"))));
-  const admit = Effect.fn("ElectronRpcAdmission.admit")(function* (input: Request) {
+  const admitCore = Effect.fnUntraced(function* (input: Request) {
+    const selection = yield* Effect.serviceOption(RendererTraceSelection);
+    const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
     const request = yield* S.decodeEffect(Request)(input).pipe(Effect.mapError(() => failure("InvalidRequest")));
     const doc = HashMap.get(documents, request.session);
     if (O.isNone(doc)) return yield* failure("Disconnected");
@@ -261,6 +265,48 @@ export const makeAdmission = (bounds: Limits = limits) => {
         appUnary--;
       }
     };
+    const retainNativeCore = Effect.fnUntraced(function* (initial: number) {
+      if (
+        released ||
+        execution ||
+        !HashMap.has(documents, request.session) ||
+        !Number.isSafeInteger(initial) ||
+        initial < 0 ||
+        document.account.native >= bounds.native ||
+        appNative >= bounds.appNative
+      )
+        return yield* failure("NativeCapacity");
+      const retained = document.account.budget.reserve(initial);
+      if (retained === undefined) return yield* failure("NativeCapacity");
+      document.account.bytes += initial;
+      native++;
+      document.account.native++;
+      appNative++;
+      let bytes = initial;
+      let done = false;
+      return {
+        resize: (next: number) =>
+          Effect.suspend(() => {
+            if (done || next < 0 || !Number.isSafeInteger(next) || !retained.resize(next))
+              return Effect.fail(failure("NativeCapacity"));
+            document.account.bytes += next - bytes;
+            bytes = next;
+            return Effect.void;
+          }),
+        complete: Effect.sync(() => {
+          if (done) return;
+          done = true;
+          retained.release();
+          document.account.bytes -= bytes;
+          native--;
+          document.account.native--;
+          appNative--;
+          release();
+          retireAccount(document.account);
+        }),
+      };
+    });
+    const retainNativeNamed = Effect.fn("ElectronRpcAdmission.retainNative")(retainNativeCore);
     const lease: Lease = {
       request,
       resources: document.resources,
@@ -272,47 +318,10 @@ export const makeAdmission = (bounds: Limits = limits) => {
         protocol = true;
         release();
       }),
-      retainNative: Effect.fn("ElectronRpcAdmission.retainNative")(function* (initial: number) {
-        if (
-          released ||
-          execution ||
-          !HashMap.has(documents, request.session) ||
-          !Number.isSafeInteger(initial) ||
-          initial < 0 ||
-          document.account.native >= bounds.native ||
-          appNative >= bounds.appNative
-        )
-          return yield* failure("NativeCapacity");
-        const retained = document.account.budget.reserve(initial);
-        if (retained === undefined) return yield* failure("NativeCapacity");
-        document.account.bytes += initial;
-        native++;
-        document.account.native++;
-        appNative++;
-        let bytes = initial;
-        let done = false;
-        return {
-          resize: (next: number) =>
-            Effect.suspend(() => {
-              if (done || next < 0 || !Number.isSafeInteger(next) || !retained.resize(next))
-                return Effect.fail(failure("NativeCapacity"));
-              document.account.bytes += next - bytes;
-              bytes = next;
-              return Effect.void;
-            }),
-          complete: Effect.sync(() => {
-            if (done) return;
-            done = true;
-            retained.release();
-            document.account.bytes -= bytes;
-            native--;
-            document.account.native--;
-            appNative--;
-            release();
-            retireAccount(document.account);
-          }),
-        };
-      }),
+      retainNative: (initial) =>
+        (tracePolicy === "Foundation" ? retainNativeNamed(initial) : retainNativeCore(initial)).pipe(
+          Effect.provideService(RendererTraceSelection, tracePolicy)
+        ),
     };
     owner.requests = HashMap.set(owner.requests, request.id, {
       lease,
@@ -322,6 +331,12 @@ export const makeAdmission = (bounds: Limits = limits) => {
       },
     });
     return lease;
+  });
+  const admitNamed = Effect.fn("ElectronRpcAdmission.admit")(admitCore);
+  const admit = Effect.fnUntraced(function* (input: Request) {
+    const selection = yield* Effect.serviceOption(RendererTraceSelection);
+    const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
+    return yield* tracePolicy === "Foundation" ? admitNamed(input) : admitCore(input);
   });
   const endInput = (session: string, clientId: number) =>
     Effect.sync(() => {

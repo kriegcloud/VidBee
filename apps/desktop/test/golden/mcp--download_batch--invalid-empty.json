@@ -1,0 +1,23 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": [
+            {
+              "origin": "array",
+              "code": "too_small",
+              "minimum": 1,
+              "inclusive": true,
+              "path": ["urls"],
+              "message": "Too small: expected array to have >=1 items"
+            }
+          ]
+        }
+      }
+    ],
+    "isError": true
+  }
+}

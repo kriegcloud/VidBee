@@ -1,0 +1,7 @@
+{
+  "status": 200,
+  "error": {
+    "code": -32602,
+    "message": "MCP error -32602: Task not found: golden-no-task"
+  }
+}

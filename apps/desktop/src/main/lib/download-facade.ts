@@ -1,4 +1,6 @@
 /**
+ * needs oracle — observe.mjs loads `downloadEngine`; mutations target guarded regions.
+ *
  * Desktop download facade (NEX-131 A段 收尾).
  *
  * Replaces the legacy `download-engine.ts` EventEmitter with a thin shim
@@ -342,6 +344,107 @@ class DownloadFacade extends EventEmitter {
     string,
     { cancelled: boolean; identity: string | null }
   >()
+
+  /** Primitive access to the existing pending owner for the strict download service. */
+  getPendingStart(id: string) {
+    return this.pendingStarts.get(id)
+  }
+
+  /** Remove a pending registration from the existing owner. */
+  deletePendingStart(id: string): void {
+    const starts = this.pendingStarts
+    starts.delete(id)
+  }
+
+  /** Snapshot pending IDs in insertion order. */
+  pendingStartIds(): string[] {
+    return [...this.pendingStarts.keys()]
+  }
+
+  /** Borrow the existing queue, pending state and continuation for strict Start admission. */
+  interactiveStartHost(
+    continuation: import('./DownloadsControl.driver').InteractiveStartHost<DownloadOptions>['continue']
+  ): import('./DownloadsControl.driver').InteractiveStartHost<DownloadOptions> {
+    return {
+      restore: () => this.subscribeOnce(),
+      build: buildTaskInput,
+      identity: (input) => downloadIdentity(input),
+      taskExists: (taskId) => Boolean(this.queue.get(taskId)),
+      duplicateExists: (taskInput) => Boolean(this.queue.findDuplicateDownload(taskInput)),
+      pendingExists: (taskId) => this.pendingStarts.has(taskId),
+      pendingIdentities: () => [...this.pendingStarts.values()],
+      queued: (id, options) => {
+        const item = buildPendingDownloadItem(id, options)
+        this.emit('download-queued', item)
+      },
+      register: (id, pending) => {
+        const starts = this.pendingStarts
+        starts.set(id, pending)
+      },
+      continue: continuation
+    }
+  }
+
+  /** Primitive continuation capabilities over the legacy state owner. */
+  nativeContinuationHost(
+    id: string,
+    pending: { cancelled: boolean; identity: string | null }
+  ): import('./DownloadsControl.driver').InteractiveDownloadHost {
+    return {
+      readSettings: () => settingsManager.getAll(),
+      listNames: (dir: string) => fs.readdirSync(dir),
+      reserved: (dir: string) => sequentialNextByDir.get(dir),
+      commit: (dir: string, next: number) => {
+        const successor = next + 1
+        sequentialNextByDir.set(dir, successor)
+      },
+      get priority() {
+        return PRIORITY_USER
+      },
+      get applyPath() {
+        return applyAutoVideoDownloadPath
+      },
+      get hydrate() {
+        return hydrateDownloadMetadata
+      },
+      get runtimeSettings() {
+        return toSharedSettings
+      },
+      get resolveKind() {
+        return resolveDownloadTaskKind
+      },
+      get resolveSource() {
+        return resolveSocialSource
+      },
+      parseSocialOptions: (value) => SocialMediaOptionsSchema.parse(value),
+      mkdir: (directory) => {
+        fs.mkdirSync(directory, { recursive: true })
+      },
+      warn: (message, original) => logger.warn(message, original),
+      acquireAdd: () => {
+        const owner = this.queue
+        return owner.add.bind(owner)
+      },
+      cancel: (taskId) => this.queue.cancel(taskId, 'user'),
+      cancelled: () => pending.cancelled,
+      error: (message, original) => logger.error(message, original),
+      emitError: (taskId, error) => {
+        this.emit('download-error', taskId, error)
+      },
+      emitRemoved: (taskId) => {
+        this.emit('download-removed', taskId)
+      },
+      expand: (url) => expandTikTokShortLink(url),
+      startQueue: () => startDesktopTaskQueue(),
+      finalize: () => {
+        const registered = this.pendingStarts.get(id)
+        if (registered === pending) {
+          const starts = this.pendingStarts
+          starts.delete(id)
+        }
+      }
+    }
+  }
 
   private get queue(): TaskQueueAPI {
     return getDesktopTaskQueue()

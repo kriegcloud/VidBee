@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
 import * as Layer from "effect/Layer";
@@ -8,9 +9,26 @@ import * as RpcServer from "effect/rpc/RpcServer";
 import * as S from "effect/Schema";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
 import { DesktopRpcs } from "../shared/Desktop.rpc.js";
+import { DownloadsRpcs } from "../shared/Downloads.rpc.js";
+import { FoundationRpcs } from "../shared/Foundation.rpc.js";
+import { makeDownloadsStreams } from "./DownloadsStreams.service.js";
 import { makeFoundationHandlers } from "./FoundationHandlers.layer.js";
+import { makeDownloadsHandlers } from "./ipc/DownloadsDelivery.layer.js";
 import { ElectronRpcAdmission } from "./ipc/ElectronRpcAdmission.service.js";
 import { ElectronRpcServer, ElectronRpcWire, makeServerProtocol } from "./ipc/ElectronRpcServer.layer.js";
+import { OperationCohortSelection } from "./runtime/ApplicationOperations.service.js";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
+import type { Coalesce } from "./DownloadsStreams.service.js";
+import type { CapabilityRpcs } from "./ipc/CapabilityRpc.layer.js";
+import type { ApplicationOperations } from "./runtime/ApplicationOperations.service.js";
+
+const rpcForTag = (tag: string) => FoundationRpcs.requests.get(tag) ?? DownloadsRpcs.requests.get(tag);
+const expandedRpcs = DesktopRpcs;
+
+const withServer =
+  (server: ElectronRpcServer["Service"]) =>
+  <A, E, R>(layer: Layer.Layer<A, E, R>): Layer.Layer<A, E, Exclude<R, ElectronRpcServer>> =>
+    layer.pipe(Layer.provide(Layer.succeed(ElectronRpcServer, server)));
 
 /** Starts one scoped foundation server on the supplied native wire, using the application's existing admission ledger and services. Ready runs only after the protocol and handler workers are installed; interrupt this effect during owned shutdown.
  * **Example** (Create the bootstrap Effect)
@@ -26,36 +44,101 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
   readonly wire: ElectronRpcWire["Service"];
   readonly admission: ElectronRpcAdmission["Service"];
   readonly handlers: Parameters<typeof makeFoundationHandlers>[0];
+  readonly mountDownloads?: boolean;
+  readonly recipientDownloads?: boolean;
+  readonly capabilities?: (
+    streams: ReturnType<typeof makeDownloadsStreams>
+  ) => Layer.Layer<
+    Rpc.ToHandler<typeof CapabilityRpcs extends RpcGroup.RpcGroup<infer Member> ? Member : never>,
+    never,
+    ElectronRpcServer | ApplicationOperations
+  >;
+  readonly coalesce: Coalesce;
   readonly ready: () => void;
 }) {
-  return yield* Effect.scoped(
+  const mountDownloads = options.mountDownloads === true;
+  const scoped = Effect.scoped(
     Effect.gen(function* () {
       const server = yield* makeServerProtocol({
+        tracePolicy: (tag) =>
+          options.capabilities !== undefined && expandedRpcs.requests.has(tag) && !FoundationRpcs.requests.has(tag)
+            ? "LegacyCapability"
+            : "Foundation",
         isStream: (tag) => {
-          const rpc = DesktopRpcs.requests.get(tag);
+          if (options.capabilities !== undefined) {
+            const declared = expandedRpcs.requests.get(tag);
+            return declared !== undefined && RpcSchema.isStreamSchema(declared.successSchema);
+          }
+          const rpc = mountDownloads ? rpcForTag(tag) : FoundationRpcs.requests.get(tag);
           return rpc !== undefined && RpcSchema.isStreamSchema(rpc.successSchema);
         },
         encodeFailure: (tag, error) => {
-          const rpc = DesktopRpcs.requests.get(tag);
+          if (options.capabilities !== undefined) {
+            const declaredFailure = expandedRpcs.requests.get(tag);
+            if (declaredFailure === undefined) return Effect.fail(failure("UnknownProcedure"));
+            const declaredExit = error.pipe(Exit.fail);
+            const encoding = S.encodeEffect(RpcSerialization.json.codecFor(Rpc.exitSchema(declaredFailure)))(
+              declaredExit
+            );
+            return Effect.mapError(encoding, () => failure("EncodeFailed"));
+          }
+          const rpc = mountDownloads ? rpcForTag(tag) : FoundationRpcs.requests.get(tag);
           if (rpc === undefined) return Effect.fail(failure("UnknownProcedure"));
           return S.encodeEffect(RpcSerialization.json.codecFor(Rpc.exitSchema(rpc)))(error.pipe(Exit.fail)).pipe(
             Effect.mapError(() => failure("EncodeFailed"))
           );
         },
       });
-      const handlers = yield* Layer.build(
-        makeFoundationHandlers(options.handlers).pipe(Layer.provide(Layer.succeed(ElectronRpcServer, server)))
-      );
-      yield* Effect.forkScoped(
-        RpcServer.make(DesktopRpcs, { disableFatalDefects: true, onRequest: server.onRequest }).pipe(
-          Effect.provideContext(handlers),
-          Effect.provideService(RpcServer.Protocol, server.protocol)
-        )
-      );
+      const foundationHandlers = yield* Layer.build(makeFoundationHandlers(options.handlers).pipe(withServer(server)));
+      const serve = <R extends Rpc.Any>(group: RpcGroup.RpcGroup<R>, handlers: Context.Context<Rpc.ToHandler<R>>) =>
+        Effect.forkScoped(
+          RpcServer.make(group, {
+            disableFatalDefects: true,
+            disableTracing: options.capabilities !== undefined,
+            onRequest: options.capabilities === undefined ? server.onRequest : server.traceRequest,
+          }).pipe(Effect.provideContext(handlers), Effect.provideService(RpcServer.Protocol, server.protocol))
+        );
+      if (options.capabilities !== undefined) {
+        const sharedStreams = makeDownloadsStreams({
+          server,
+          epoch: options.handlers.epoch,
+          coalesce: options.coalesce,
+          recipientSource: options.recipientDownloads === true,
+        });
+        const expandedDownloads = yield* Layer.build(
+          makeDownloadsHandlers({
+            epoch: options.handlers.epoch,
+            coalesce: options.coalesce,
+            streams: sharedStreams,
+          }).pipe(withServer(server))
+        );
+        const expandedHandlers = yield* Layer.build(options.capabilities(sharedStreams).pipe(withServer(server)));
+        const completeHandlers = Context.merge(Context.merge(foundationHandlers, expandedDownloads), expandedHandlers);
+        // RpcServer resolves handlers lazily; validate complete membership before publication.
+        for (const rpc of expandedRpcs.requests.values()) {
+          const handler = Context.getOrUndefined(completeHandlers, Context.Service<Rpc.ToHandler<typeof rpc>>(rpc.key));
+          if (handler === undefined || typeof handler.handler !== "function") {
+            return yield* Effect.die(new Error(`Missing capability handler: ${rpc._tag}`));
+          }
+        }
+        yield* serve(expandedRpcs, completeHandlers);
+        yield* Effect.sync(() => options.ready());
+        return yield* Effect.as(Effect.never, undefined);
+      }
+      if (mountDownloads) {
+        const downloadsHandlers = yield* Layer.build(
+          makeDownloadsHandlers({ epoch: options.handlers.epoch, coalesce: options.coalesce }).pipe(withServer(server))
+        );
+        yield* serve(FoundationRpcs.merge(DownloadsRpcs), Context.merge(foundationHandlers, downloadsHandlers));
+      } else {
+        yield* serve(FoundationRpcs, foundationHandlers);
+      }
       yield* Effect.sync(options.ready);
       return yield* Effect.never;
     })
-  ).pipe(
+  );
+  return yield* scoped.pipe(
+    Effect.provideService(OperationCohortSelection, "transport"),
     Effect.provideService(ElectronRpcWire, options.wire),
     Effect.provideService(ElectronRpcAdmission, options.admission)
   );

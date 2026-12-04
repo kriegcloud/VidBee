@@ -8,6 +8,15 @@ interface TranscriptAudioEqualizerProps {
 
 /**
  * Compact bars that pulse while the current item is playing.
+ *
+ * **Example** (Playing state)
+ * ```ts
+ * import { TranscriptAudioEqualizer } from "@renderer/components/transcript/TranscriptAudioEqualizer.js";
+ * // <TranscriptAudioEqualizer playing />
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptAudioEqualizer({
   className,

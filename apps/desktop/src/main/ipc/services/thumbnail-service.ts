@@ -1,10 +1,10 @@
-import { type IpcContext, IpcMethod, IpcService } from 'electron-ipc-decorator'
+import { type IpcContext, IpcService } from 'electron-ipc-decorator'
 import { type LocalPosterRequest, localPosterCache } from '../../lib/local-poster'
 import { thumbnailCache } from '../../lib/thumbnail-cache'
+import { bindThumbnail, IpcMethod } from '../legacy/Thumbnail.entry'
 
 class ThumbnailService extends IpcService {
   static readonly groupName = 'thumbnail'
-
   @IpcMethod()
   async getThumbnailPath(
     _context: IpcContext,
@@ -31,6 +31,11 @@ class ThumbnailService extends IpcService {
     }
 
     return localPosterCache.getPosterUrl(request)
+  }
+
+  constructor() {
+    super()
+    bindThumbnail(this)
   }
 }
 

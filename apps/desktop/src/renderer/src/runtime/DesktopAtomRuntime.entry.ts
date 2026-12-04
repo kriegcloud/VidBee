@@ -1,3 +1,4 @@
+import * as Context from "effect/Context";
 import * as Effect from "effect/Effect";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
@@ -5,6 +6,7 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as Scheduler from "effect/Scheduler";
 import { forwardingLogger } from "../../../shared/logging/ForwardLogger.layer.js";
+import { RendererDownloads, layer as rendererDownloadsLayer } from "../store/RendererDownloads.service.js";
 import { makeBridgeConnection } from "../transport/DesktopRpcConnection.driver.js";
 import { ElectronRpcTransportError } from "../transport/DocumentDelivery.errors.js";
 import { makeResourceBudget, makeRetentionLedger } from "../transport/ElectronRpc.model.js";
@@ -12,9 +14,11 @@ import { DesktopRpcConnection, layer as transportLayer } from "../transport/Elec
 import { aboutLayer } from "./About.atoms.js";
 import { makeFoundationAtoms } from "./Foundation.atoms.js";
 import { makeFoundationCalls } from "./FoundationCalls.service.js";
-import { FoundationClientLive } from "./FoundationClient.service.js";
+import { FoundationClient, FoundationClientLive } from "./FoundationClient.service.js";
 import { FoundationFailures } from "./FoundationFailures.service.js";
 import { makeFoundationStorage } from "./FoundationStorage.service.js";
+import { RendererCapabilitiesLive } from "./RendererCapabilities.layer.js";
+import { RendererCapabilities } from "./RendererCapabilities.service.js";
 import { makeRendererDocumentOwner, makeTransportFailureOwner } from "./RendererInvocation.entry.js";
 import type { DesktopLogWire } from "../../../shared/logging/DesktopLogWire.model.js";
 import type { DesktopRpcBridge } from "../transport/ElectronRpc.model.js";
@@ -95,6 +99,21 @@ export const makeDesktopDocument = ({
     forwardingLogger(sendLog)
   ).pipe(Layer.orDie, Layer.provideMerge(Layer.succeed(Scheduler.Scheduler, registry.scheduler)));
   const runtime = ManagedRuntime.make(live, { memoMap });
+  // This graph is acquired only by an explicit binding entry, never by foundation startup.
+  // The same memo map and scope borrow the existing client and protocol without a second runtime.
+  const capabilityLive = RendererCapabilitiesLive.pipe(
+    Layer.provideMerge(rendererDownloadsLayer),
+    Layer.provideMerge(clientLive)
+  );
+  const capabilityGraph = Effect.fnUntraced(function* () {
+    yield* runtime.contextEffect;
+    const context = yield* Layer.buildWithMemoMap(capabilityLive, memoMap, runtime.scope);
+    return {
+      capabilities: Context.get(context, RendererCapabilities),
+      downloads: Context.get(context, RendererDownloads),
+      foundation: Context.get(context, FoundationClient),
+    };
+  });
   const owner = makeRendererDocumentOwner({ runtime, resources, disposeRegistry: () => registry.dispose() });
   documentOwner = owner;
   const atomRuntime = factory(live);
@@ -103,6 +122,7 @@ export const makeDesktopDocument = ({
     registry,
     atoms,
     calls,
+    capabilityGraph: capabilityGraph(),
     factory,
     runtime,
     atomRuntime,

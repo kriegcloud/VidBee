@@ -17,6 +17,7 @@ import { processOutput, git as runGit } from "../src/Workspace.js";
 
 const sourceRoot = fixturePath(new URL("../../../", import.meta.url));
 const entry = "apps/desktop/src/renderer/src/lib/transcript-playlist.ts";
+const entryModel = "apps/desktop/src/renderer/src/lib/TranscriptPlaylist.model.ts";
 const project = fixturePath(new URL("../../../.cache/differential-kit-tests/", import.meta.url));
 const fixtureEntry = "graph.cjs";
 const workspaceManifest = "packages/feature/package.json";
@@ -102,6 +103,7 @@ const makeHistory = Effect.fnUntraced(function* () {
   yield* runGit(root, ["init", "-q", "--initial-branch=fixture"]);
   const original = yield* fs.readFileString(fixturePath(new URL("./fixtures/r3-playlist.txt", import.meta.url)));
   const candidate = yield* fs.readFileString(path.join(sourceRoot, entry));
+  const candidateModel = yield* fs.readFileString(path.join(sourceRoot, entryModel));
   const httpSource = yield* fs.readFileString(path.join(sourceRoot, httpEntry));
   const budgetSource = yield* fs.readFileString(path.join(sourceRoot, httpBudget));
   const files = [
@@ -165,6 +167,8 @@ ${text}`
   yield* Effect.forEach(files, ([file, text]) => write(file, file === entry ? candidate : text), { concurrency: 4 });
   yield* write(workspaceIndex, 'module.exports = "candidate workspace";');
   yield* write("candidate.cjs", 'module.exports = "candidate only";');
+  // The ported candidate parser imports its sibling model, which exists only in the working tree.
+  yield* write(entryModel, candidateModel);
   yield* fs.makeDirectory(path.join(root, "node_modules/@fixture"), { recursive: true });
   yield* fs.symlink(path.join(root, "packages/feature"), path.join(root, "node_modules/@fixture/feature"));
   return { root, scratch, base, second: "HEAD", write, httpSource };

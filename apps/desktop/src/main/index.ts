@@ -31,6 +31,7 @@ import {
   registerDesktopAuthProtocol,
   setupDesktopAuth
 } from './lib/auth-client'
+import { fanoutDownloadDeeplink } from './lib/DesktopDeepLinkFanout'
 import { downloadEngine } from './lib/download-facade'
 import { ffmpegManager } from './lib/ffmpeg-manager'
 import { localMediaKind } from './lib/import-local-media'
@@ -39,6 +40,7 @@ import {
   LOG_IPC_INTERVAL_MS,
   PROGRESS_IPC_INTERVAL_MS
 } from './lib/ipc-coalescer'
+import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
 import { stopPlayerHost } from './lib/player-host'
 import {
   installPrivilegedSchemeCollector,
@@ -239,6 +241,9 @@ const sendToRenderer = (channel: string, ...args: unknown[]): void => {
   }
   try {
     window.webContents.send(channel, ...args)
+    if (channel.startsWith('download:')) {
+      publishFoundationKernel(window.webContents, args[0], channel)
+    }
     if (channel === 'ytdlp-kernel:status') {
       publishFoundationKernel(window.webContents, args[0])
     }
@@ -396,7 +401,11 @@ const deliverDeepLink = (data: DeepLinkData): void => {
     window.show()
   }
   window.focus()
-  sendToRenderer('download:deeplink', data)
+  fanoutDownloadDeeplink(
+    (data) => sendToRenderer('download:deeplink', data),
+    publishDownloadDeeplink,
+    data
+  )
 }
 
 const flushPendingDeepLinks = (): void => {
@@ -409,7 +418,11 @@ const flushPendingDeepLinks = (): void => {
 
   const pending = pendingDeepLinkUrls.splice(0, pendingDeepLinkUrls.length)
   for (const data of pending) {
-    sendToRenderer('download:deeplink', data)
+    fanoutDownloadDeeplink(
+      (data) => sendToRenderer('download:deeplink', data),
+      publishDownloadDeeplink,
+      data
+    )
   }
 }
 

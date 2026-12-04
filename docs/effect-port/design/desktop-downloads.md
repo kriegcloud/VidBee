@@ -251,7 +251,7 @@ The old surfaces retain their existing serialization.
 | `format,audioFormat,startTime,endTime,customDownloadPath,customFilenameTemplate,subscriptionId,batchId,batchTitle` | String |
 | `audioFormatIds,tags` | Mutable dense string arrays |
 | `downloadSubs,singleVideo` | Boolean |
-| `containerFormat` | auto/mp4/mkv/webm/mov |
+| `containerFormat` | auto/mp4/mkv/webm/original (package `OneClickContainerOption`; amended 2026-11-26 in lane D1: the frozen text listed `mov`, which the application never offered, and omitted `original`) |
 | `origin` | Package `TaskOrigin` |
 | `batchOrder` | Finite number |
 | `socialMedia` | Preserving input view of the existing social-options contract |
@@ -301,6 +301,8 @@ The application projector remains authoritative:
 - `downloadedAt` is first start or creation, not completion.
 - Executed and configured cookie provenance remain separate.
 - Source-file resolution remains injected at its current interpretation point.
+
+Amendment 2026-11-29 (orchestrator, A2): History read rows carry the url and taskKind values the producer retained; write payloads and list filters keep their declared types.
 
 ### Other models
 

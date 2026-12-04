@@ -1,4 +1,5 @@
 import type { DownloadTransferLocateSession } from '@vidbee/ui/lib/download-transfer-target'
+import { nextLocateStep } from './DownloadList.model'
 import type { DownloadListLocation } from './download-list-rows'
 
 /**
@@ -44,23 +45,35 @@ export const locateDownloadTransferTarget = async (input: {
   let expandRequested = false
   while (!input.session.signal.aborted && Date.now() < input.session.deadline) {
     const location = input.getLocation(downloadId)
-    if (!location) {
+    const groupExpanded = location?.groupId ? input.isGroupExpanded(location.groupId) : true
+    const rowIndex = location && groupExpanded ? input.getRowIndex(downloadId) : undefined
+    const decision = nextLocateStep({
+      downloadId,
+      aborted: false,
+      expired: false,
+      location,
+      groupExpanded,
+      expandRequested,
+      rowIndex,
+      mounted: false,
+      align: input.session.align
+    })
+    expandRequested = decision.expandRequested
+    if (decision.step.kind === 'stop') {
       return
     }
-    if (location.groupId && !input.isGroupExpanded(location.groupId)) {
-      if (!expandRequested) {
+    if (decision.step.kind === 'expand') {
+      if (decision.step.request && location?.groupId) {
         input.expandGroup(location.groupId)
-        expandRequested = true
       }
       await wait(input.session)
       continue
     }
-    const rowIndex = input.getRowIndex(downloadId)
-    if (rowIndex === undefined) {
+    if (decision.step.kind === 'wait') {
       await wait(input.session)
       continue
     }
-    input.scrollToIndex(rowIndex, input.session.align)
+    input.scrollToIndex(decision.step.index, decision.step.align)
     if (input.isRowMounted(downloadId)) {
       return
     }

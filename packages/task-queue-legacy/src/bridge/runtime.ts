@@ -26,3 +26,18 @@ export const runLegacySync = <R, ER, A, E>(
   if (Exit.isFailure(exit)) throw mapError(exit.cause)
   return exit.value
 }
+
+/**
+ * Captured execution functions from the queue owner's warmed runtime.
+ * The owner retains disposal and supplies its established legacy error mapping.
+ * Attachment borrows these functions and never constructs or disposes a runtime.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface LegacyQueueRunners {
+  readonly sync: <A, E>(effect: Effect.Effect<A, E>) => A
+  readonly promise: <A, E>(effect: Effect.Effect<A, E>) => Promise<A>
+}
+
+export { legacyError } from './errors.js'

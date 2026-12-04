@@ -21,8 +21,8 @@ records and the separate browser-capture-unavailable host configuration. Build
 the current extension first with `bun run build:extension`. Set
 `VIDBEE_REQUIRE_REAL_BROWSER=1` to require actual unpacked-load/action-popup
 capability; a capability skip then fails the command. With supplied models and
-all local prerequisites, the complete suite compares all 506 committed documents:
-480 primary, four restart, 21 transcription and one unavailable-host document.
+all local prerequisites, the complete suite compares 592 committed documents:
+485 primary, four restart, 81 Downloads, 21 transcription and one unavailable-host document.
 The extended CLI SQLite case establishes its own CLI namespace; callers need no
 outer isolation wrapper. Paired old/new browser characterization and its reviewed
 unstable observations remain available through `--extension-browser-only`.
@@ -30,7 +30,8 @@ unstable observations remain available through `--extension-browser-only`.
 The default build is `apps/desktop/dist/linux-unpacked`. An existing unpacked
 baseline can be supplied read-only. Node must support `node:sqlite`; the host also
 needs Linux user and network namespaces, `unshare`, `nsenter`, Python, and the
-display facilities used by the offline launcher. Namespace setup failures are
+display facilities used by the offline launcher. The Downloads PDF cases also
+require Poppler's `pdfinfo` and `pdftotext`. Namespace setup failures are
 failures of the gate, not permission to launch the app online.
 
 Each invocation creates a fresh `suite-*` evidence directory. It first launches
@@ -57,10 +58,91 @@ still execute in their defined order so mutations and later reads see the same
 state; this option filters comparisons rather than creating an independent
 scenario. A subset with no matching cases fails.
 
+Run the Downloads cases on their own with `--downloads-only`. They use a fresh
+profile and a disposable copy of the package for the offline media-engine
+update and repair cases. The artifact and poster fixtures retain the exact
+synthetic media bytes from the base recording so the file-serving checks do not
+depend on the package's FFmpeg encoder. Combine the selector with `--subset` to
+narrow the comparisons, for example:
+
+```sh
+bun run test:golden --build apps/desktop/dist/linux-unpacked --scratch .cache/goldens --downloads-only --subset mcp/download_batch
+```
+
+To record Downloads expectations, provide both `--update` and an explicit
+`--subset` to a `--downloads-only` run on the admitted phase-start package. The
+runner verifies the complete package manifest and the worker verifies the
+disposable copy. The worker checks the registered case IDs before writing any
+expectations. Use `--models` with the full suite, which also compares the
+Downloads expectations.
+
 Measured full-suite runtime and five-run stability evidence belong in
 [the phase 1b report](reports/1b.md). Local full runs on the pre-port baseline took about 23–35 seconds, including
 schema bootstrap and renderer visits. Use the report for the final five-run
 measurement and allow more time on a slower CI runner.
+
+### Phase 9.1 renderer cases and checkout-dependent names
+
+The 81 Downloads documents include eight renderer journeys recorded on the
+admitted phase-start package: `renderer/downloads/{metadata-audio-clip,
+selection-file-actions,terminal-remount}` and `renderer/share-capture/{caption,
+prompt,agent,mermaid,abort}`. The phase 9.1 close-out compared them again on that
+package without `--update` and on the candidate; both gave zero failures.
+
+Four Downloads cases save under a custom directory reached through an alias the
+worker creates: `http/automation/{resume/paused,retry/failed,removeFromHistory/completed}`
+and `mcp/manage_task/retry-failed`. The app passes yt-dlp `--trim-filenames 120`,
+which cuts the whole absolute output path (base behavior, OWNER-REVIEW row 126), so
+the saved names in these four documents depend on the length of the alias path.
+They were recorded with a 107-character alias. The worker therefore puts the alias
+in the suite scratch (`<suite>/.golden-downloads-xx…` in `downloads-cases.mjs`) and
+pads its name to exactly 107 characters, so the documents pass from any checkout
+location. It stops with an error if the suite scratch path is too long to fit.
+
+`mcp/inspect_media_engine/{update-offline,repair-offline}` and `mcp/resources/status`
+were recorded with the bundled yt-dlp version of the phase-start package
+(`2026.10.21`). The vendored yt-dlp update to `2026.11.23` (`17121951`, on `main`)
+changed the version in the documents `main` had; these three came from the port
+branch and kept the old value. By the owner's ruling of 2026-12-03, their
+`ytDlpVersion` fields were changed to `2026.11.23`, the same mechanical edit
+`17121951` made, and nothing else in them changed.
+
+`transcription/cancel-active` cancels the long transcription while it is
+recognizing. Until the phase 9.1 close-out, its "active recognizing" wait did not
+gate anything. While a running task has no worker stage yet, the transcript list
+reports it as `recognizing` (the fallback in `transcript-list-snapshot.ts`), so the
+wait passed 4–59 ms after the import, before the worker had started. The cancel
+then raced the worker's first stage write (`preparing-audio`, about 230 ms after
+the task starts):
+
+- a cancel that landed before that write, or after recognition began, recorded
+  `stage: null` with an empty `stageHistory`, which the admitted document holds;
+- a cancel that landed inside the `preparing-audio` window recorded
+  `preparing-audio`. One of the five fix-round-1 close-out runs did this.
+
+By owner ruling O2 (OWNER-REVIEW row 129), the wait now requires `recognizing`
+after the worker's own `preparing-audio` entry in the stage history. It passes
+only once recognition is running. Re-recording the case on the admitted
+phase-start package with this gate gave the admitted document unchanged (the
+re-recording differed only in JSON layout, so the committed bytes were kept).
+After cancellation returns, the worker has exited. The executor can still expose
+its partial transcript until cleanup finishes. Instrumented packaged runs saw
+this in 3 of 45 runs on each build. Before saving, the case polls
+`get_transcript` for that download until the stage is null and the stage history
+is an empty array (OWNER-REVIEW row 129). The normal transcription wait has a
+300-second deadline. A buffer that never clears fails the case. The subsequent
+save reads the transcript again and compares the full admitted document.
+
+`cli/extended/wait-retry-scheduled` fails its download with HTTP 429, which has a
+fixed 30-second queue backoff, and bounds its CLI capture at 20 seconds. Row 118
+did the same for `cli-additions/wait-retry-scheduled` (owner ruling O1,
+OWNER-REVIEW row 128). With HTTP 500 the retry delay was a random 0–3999 ms from
+the packaged app, so a real retry could finish between two CLI polls. The
+document was re-recorded on the admitted phase-start package. Besides the status
+reason, error category and suggested retry delay, the switch also changes the
+route URL, the yt-dlp error text, the message key and the action hint, exactly
+as row 118's document did. The CLI still stops at the first `retry-scheduled`
+with `attempt: 1`.
 
 ## Fixture and coverage
 

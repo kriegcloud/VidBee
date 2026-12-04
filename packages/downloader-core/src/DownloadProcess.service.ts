@@ -1,3 +1,4 @@
+import { $DownloaderCoreId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as Effect from "effect/Effect";
 import type * as PlatformError from "effect/PlatformError";
@@ -28,6 +29,7 @@ export interface ProcessRun {
   readonly isRunning?: Effect.Effect<boolean, HostFailure> | undefined;
   readonly lifecycle?: ProcessLifecycle | undefined;
   readonly observeClose: Effect.Effect<void, HostFailure>;
+  readonly observeErrors?: Effect.Effect<void, HostFailure> | undefined;
   readonly pid: number | undefined;
   readonly signalChild: (signal: ProcessSignal) => Effect.Effect<void, HostFailure>;
   readonly signalGroup: (signal: ProcessSignal) => Effect.Effect<void, HostFailure>;
@@ -54,3 +56,17 @@ export class DownloadProcess extends Context.Service<
     ) => Effect.Effect<ProcessStart, HostFailure>;
   }
 >()("@vidbee/downloader-core/DownloadProcess.service/DownloadProcess") {}
+
+/** Exact raw acquisition and observation primitive, supplied only where native buffering cannot preserve the host contract.
+ * **Example** (Request the qualified primitive)
+ * ```ts
+ * import { RawProcessPrimitive } from "./DownloadProcess.service.js"
+ * import * as Effect from "effect/Effect"
+ * Effect.isEffect(RawProcessPrimitive) // => true
+ * ```
+ * @category services
+ * @since 0.0.0
+ */
+export class RawProcessPrimitive extends Context.Service<RawProcessPrimitive, typeof DownloadProcess.Service>()(
+  $DownloaderCoreId.create("DownloadProcess.service")`RawProcessPrimitive`
+) {}

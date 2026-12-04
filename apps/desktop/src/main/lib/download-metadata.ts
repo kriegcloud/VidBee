@@ -1,3 +1,4 @@
+/** needs oracle — characterization loads this module in continuation-d.mjs / fix1.mjs. */
 import { hasDisplayMetadata } from '../../compatibility/shared/utils/pending-download'
 import type { DownloadOptions } from '../../shared/types'
 import { buildVideoInfoDownloadMetadata } from '../../shared/utils/video-info-metadata'

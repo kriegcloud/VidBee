@@ -1,0 +1,39 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "threadId": "<id:1>",
+              "messageId": "<id:2>",
+              "diagramIndex": 1,
+              "diagramCount": 2,
+              "format": "mmd",
+              "path": "<run>/files/Exports/Golden completed field notes diagram 2-<id:3>.mmd",
+              "bytes": 38
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "threadId": "<id:1>",
+        "messageId": "<id:2>",
+        "diagramIndex": 1,
+        "diagramCount": 2,
+        "format": "mmd",
+        "path": "<run>/files/Exports/Golden completed field notes diagram 2-<id:3>.mmd",
+        "bytes": 38
+      }
+    }
+  },
+  "evidence": [
+    {
+      "text": "flowchart LR\n  C[Notes] --> D[Archive]"
+    }
+  ]
+}

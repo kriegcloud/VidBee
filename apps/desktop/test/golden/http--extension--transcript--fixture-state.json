@@ -1,0 +1,15 @@
+{
+  "status": 200,
+  "body": {
+    "author": "",
+    "duration": 0,
+    "error": null,
+    "errorCode": null,
+    "segments": [],
+    "selectedTrackId": "",
+    "status": "running",
+    "title": "",
+    "tracks": [],
+    "updatedAt": "<timestamp>"
+  }
+}

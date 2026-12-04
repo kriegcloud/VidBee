@@ -19,6 +19,8 @@ export class ProfileExecutorDependencies extends Context.Service<
 export class ProfileExecutorOptions extends Context.Service<
   ProfileExecutorOptions,
   {
+    /** Qualified host timing supplies the initial async cut, so acquisition starts its prefix inline. */
+    readonly startAttemptsImmediately?: boolean;
     readonly adapter: import("./onlyfans-profile.js").BrowserProfileAdapter;
     readonly defaultDirectory: Effect.Effect<string, HostFailure>;
     readonly fallback: typeof TaskExecutor.Service;

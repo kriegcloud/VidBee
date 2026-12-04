@@ -12,16 +12,26 @@ import * as Stream from "effect/Stream";
 import { failure } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import { sameToken } from "../../renderer/src/transport/DocumentDelivery.model.js";
 import { makeRetentionLedger, measureValue } from "../../renderer/src/transport/ElectronRpc.model.js";
+import { RendererTraceSelection } from "../../shared/RendererTracePolicy.service.js";
 import { snapshotPublication } from "./Publication.service.js";
+import { exactFamilySelection } from "./RegistrationPolicy.model.js";
 import type { DeliveryError } from "../../renderer/src/transport/DocumentDelivery.errors.js";
 import type { Cut, Token } from "../../renderer/src/transport/DocumentDelivery.model.js";
+import type { RendererTracePolicy } from "../../shared/RendererTracePolicy.model.js";
 
-interface Lifecycle {
+/**
+ * Subscription identity and close handle before registration-specific observation state is attached.
+ *
+ * @category type-level
+ * @since 0.0.0
+ */
+export interface Lifecycle {
   active: boolean;
   close: Effect.Effect<void>;
   readonly epoch: string;
   sequence: number;
   readonly token: Token;
+  readonly tracePolicy?: RendererTracePolicy;
 }
 /**
  * Represents one source incarnation with immutable identity with its queued observations and owned native listener releases; departure ends admission while borrowed observations keep their retained charge.
@@ -71,7 +81,7 @@ export const makeSubscriptions = ({
   identity,
   resources,
   onTerminal,
-  capacity = 256,
+  capacity = 1024,
   byteLimit = 128 * 1024 * 1024,
 }: {
   readonly identity: {
@@ -120,7 +130,7 @@ export const makeSubscriptions = ({
     if (state !== undefined) state.borrowed = HashSet.remove(state.borrowed, sequence);
     retain(sub);
   };
-  const close = Effect.fn("DocumentSubscriptions.close")(function* <A>(sub: Registration<A>, reason: string) {
+  const closeCore = Effect.fnUntraced(function* <A>(sub: Registration<A>, reason: string) {
     if (!sub.active) return;
     sub.active = false;
     // All transitions happen even if terminal publication or a release defects.
@@ -156,11 +166,20 @@ export const makeSubscriptions = ({
     if (O.isSome(current) && sameToken({ left: current.value.token, right: sub.token }))
       slots = HashMap.remove(slots, sub.token.family);
   });
-  const acquire = Effect.fn("DocumentSubscriptions.acquire")(function* <A>(
+  const closeNamed = Effect.fn("DocumentSubscriptions.close")(closeCore);
+  const close = <A>(sub: Registration<A>, reason: string) => {
+    const tracePolicy = sub.tracePolicy ?? "Foundation";
+    return (tracePolicy === "Foundation" ? closeNamed(sub, reason) : closeCore(sub, reason)).pipe(
+      Effect.provideService(RendererTraceSelection, tracePolicy)
+    );
+  };
+  const acquireCore = Effect.fnUntraced(function* <A>(
     family: string,
     install: (publish: (value: A) => void, ownRelease: (release: () => void) => void) => void,
     snapshot: (value: A) => { readonly value: A; readonly bytes: number }
   ) {
+    const selection = yield* Effect.serviceOption(RendererTraceSelection);
+    const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
     if (!live || serial >= Number.MAX_SAFE_INTEGER || failedReleases.length > 0)
       return yield* failure("RegistrationCapacity");
     const old = HashMap.get(slots, family);
@@ -174,6 +193,7 @@ export const makeSubscriptions = ({
     >({ capacity });
     const token: Token = { ...identity, family, serial: ++serial };
     const sub: Registration<A> = {
+      tracePolicy,
       token,
       ...(retention === undefined ? {} : { retention }),
       epoch: identity.epoch,
@@ -314,14 +334,40 @@ export const makeSubscriptions = ({
     }
     return sub;
   });
+  const acquireNamed = Effect.fn("DocumentSubscriptions.acquire")(acquireCore);
+  const acquire = Effect.fnUntraced(function* <A>(...args: Parameters<typeof acquireCore<A>>) {
+    const selection = yield* Effect.serviceOption(RendererTraceSelection);
+    const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
+    return yield* tracePolicy === "Foundation" ? acquireNamed(...args) : acquireCore(...args);
+  });
+  const installationSuspended = (token: Token) => {
+    const state = O.getOrUndefined(HashMap.get(states, token.serial));
+    return state?.installing === true;
+  };
+  const installing = (family: string) => {
+    const current = O.getOrUndefined(HashMap.get(slots, family));
+    return current !== undefined && installationSuspended(current.token);
+  };
   const requireActive = (token: Token) =>
     Effect.suspend(() => {
       const sub = HashMap.get(slots, token.family);
-      return live && O.isSome(sub) && sub.value.active && sameToken({ left: sub.value.token, right: token })
+      return live &&
+        O.isSome(sub) &&
+        sub.value.active &&
+        sameToken({ left: sub.value.token, right: token }) &&
+        !installationSuspended(token)
         ? Effect.succeed(sub.value)
         : Effect.fail(failure("RegistrationClosed"));
     });
-  const bind = Effect.fn("DocumentSubscriptions.bind")(function* (tokens: ReadonlyArray<Token>) {
+  const requireFamily = (token: Token, expectedFamily: string) =>
+    token.family === expectedFamily ? requireActive(token) : Effect.fail(failure("RegistrationClosed"));
+  const requireExactFamilies = (tokens: ReadonlyArray<Token>, families: ReadonlyArray<string>) =>
+    Effect.suspend(() =>
+      exactFamilySelection(tokens, families)
+        ? Effect.forEach(tokens, (token) => requireActive(token), { concurrency: 1, discard: true })
+        : Effect.fail(failure("RegistrationClosed"))
+    );
+  const bindCore = Effect.fnUntraced(function* (tokens: ReadonlyArray<Token>) {
     if (tokens.length > 16) return yield* failure("DependencyCapacity");
     // Captured objects survive replacement and cannot be rebound at completion.
     const bound = yield* Effect.forEach(tokens, requireActive, { concurrency: 1 });
@@ -338,6 +384,12 @@ export const makeSubscriptions = ({
         return Effect.succeed(A.map(bound, (sub) => ({ token: sub.token, epoch: sub.epoch, through: sub.sequence })));
       }),
     };
+  });
+  const bindNamed = Effect.fn("DocumentSubscriptions.bind")(bindCore);
+  const bind = Effect.fnUntraced(function* (tokens: ReadonlyArray<Token>) {
+    const selection = yield* Effect.serviceOption(RendererTraceSelection);
+    const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
+    return yield* tracePolicy === "Foundation" ? bindNamed(tokens) : bindCore(tokens);
   });
   const watch = <A>(sub: Registration<A>) =>
     Stream.unwrap(
@@ -373,7 +425,10 @@ export const makeSubscriptions = ({
   return {
     acquire,
     bind,
+    installing,
     requireActive,
+    requireFamily,
+    requireExactFamilies,
     bindOptional: (family: string) =>
       Effect.suspend(() => {
         const sub = O.getOrUndefined(HashMap.get(slots, family));

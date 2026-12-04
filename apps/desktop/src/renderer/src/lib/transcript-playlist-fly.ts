@@ -1,24 +1,27 @@
-export const PLAYLIST_FLY_DURATION_MS = 250
-export const PLAYLIST_FLY_EASING = 'cubic-bezier(0.77, 0, 0.175, 1)'
-export const PLAYLIST_FLY_LAND_RATIO = 0.62
-export const PLAYLIST_FLY_CLIP_SELECTOR = '.transcript-playback-bar-slot-clip'
+import {
+  PLAYLIST_FLY_CLIP_SELECTOR,
+  PLAYLIST_FLY_DURATION_MS,
+  PLAYLIST_FLY_EASING,
+  PLAYLIST_FLY_LAND_RATIO,
+  type PlaylistFlyBox,
+  type PlaylistFlyTransform,
+  playlistFlyDestination,
+  playlistFlyTransform
+} from './TranscriptPlaylistFly.model.js'
 
-export interface PlaylistFlyBox {
-  height: number
-  left: number
-  top: number
-  width: number
+export type { PlaylistFlyBox, PlaylistFlyTransform }
+export {
+  PLAYLIST_FLY_CLIP_SELECTOR,
+  PLAYLIST_FLY_DURATION_MS,
+  PLAYLIST_FLY_EASING,
+  PLAYLIST_FLY_LAND_RATIO,
+  playlistFlyDestination,
+  playlistFlyTransform
 }
 
 export interface PlaylistFlyRequest {
   from: PlaylistFlyBox | null
   src: string | null
-}
-
-export interface PlaylistFlyTransform {
-  scale: number
-  translateX: number
-  translateY: number
 }
 
 const PLAYLIST_FLY_CLASS = 'transcript-playlist-fly'
@@ -29,42 +32,6 @@ let targetEl: HTMLElement | null = null
 let pending: PlaylistFlyRequest | null = null
 let activeAnimation: Animation | null = null
 let activeNode: HTMLElement | null = null
-
-/**
- * Map a cover rect onto the playlist button so the clone shrinks into it.
- */
-export function playlistFlyTransform(
-  from: PlaylistFlyBox,
-  to: PlaylistFlyBox
-): PlaylistFlyTransform {
-  const fromWidth = Math.max(from.width, 1)
-  const fromHeight = Math.max(from.height, 1)
-  const land = Math.min(to.width, to.height) * PLAYLIST_FLY_LAND_RATIO
-  return {
-    scale: land / Math.min(fromWidth, fromHeight),
-    translateX: to.left + to.width / 2 - (from.left + fromWidth / 2),
-    translateY: to.top + to.height / 2 - (from.top + fromHeight / 2)
-  }
-}
-
-/**
- * Resolve the playlist button's resting box, ignoring the bar's slide-in transform.
- */
-export function playlistFlyDestination(
-  targetRect: PlaylistFlyBox,
-  clipRect: PlaylistFlyBox | null,
-  slotRect: PlaylistFlyBox | null
-): PlaylistFlyBox {
-  if (!(clipRect && slotRect && slotRect.height > 0)) {
-    return targetRect
-  }
-  return {
-    height: targetRect.height,
-    left: slotRect.left + (targetRect.left - clipRect.left),
-    top: slotRect.top + (targetRect.top - clipRect.top),
-    width: targetRect.width
-  }
-}
 
 /**
  * Register the playback-bar playlist button that incoming covers should land on.

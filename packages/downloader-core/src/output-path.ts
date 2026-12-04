@@ -7,8 +7,8 @@ const INVALID_VARIATION_SELECTOR_REGEX = /[\ufe00-\ufe0f]/gu;
 const INVALID_PATH_SEGMENT_PUNCTUATION_REGEX = /[\\/:*?"<>|]+/g;
 
 export interface VideoDownloadPathInfo {
-  title?: string;
-  uploader?: string;
+  title?: string | undefined;
+  uploader?: string | undefined;
 }
 
 const isInvalidPathCodePoint = (codePoint: number): boolean => {

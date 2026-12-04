@@ -7,6 +7,11 @@ import type { DownloadSelectionModifiers } from '../../hooks/use-download-select
 import { downloadLivePatchesAtom } from '../../store/download-live-patch'
 import type { DownloadRecord } from '../../store/downloads'
 import { DownloadItem } from './DownloadItem'
+import {
+  downloadTaskTreeDepthPresentation,
+  downloadTaskTreeSelectionEnabled,
+  downloadTaskTreeShowsRecord
+} from './DownloadTaskTreePresentation.model'
 
 interface DownloadTaskTreeProps {
   contextIds?: Set<string>
@@ -42,18 +47,18 @@ export function DownloadTaskTree({
   )
   const patch = useAtomValue(patchAtom)
   const view = patch ? { ...download, ...patch } : download
-  const showRecord = matchingIds.has(download.id) || Boolean(contextIds?.has(download.id))
+  const showRecord = downloadTaskTreeShowsRecord(matchingIds, contextIds, download.id)
+  const depthPresentation = downloadTaskTreeDepthPresentation(depth)
   return (
-    <div
-      className={depth > 0 ? 'border-border/60 border-l' : undefined}
-      style={depth > 0 ? { marginLeft: depth * 24 } : undefined}
-    >
+    <div className={depthPresentation.className} style={depthPresentation.style}>
       {showRecord ? (
         <DownloadItem
           download={view}
           isSelected={selectedIds?.has(download.id)}
           isTabStop={isTabStop}
-          onToggleSelect={matchingIds.has(download.id) ? onToggleSelect : undefined}
+          onToggleSelect={
+            downloadTaskTreeSelectionEnabled(matchingIds, download.id) ? onToggleSelect : undefined
+          }
           selectionActive={selectionActive}
           selectionContextMenu={selectionContextMenu}
         />

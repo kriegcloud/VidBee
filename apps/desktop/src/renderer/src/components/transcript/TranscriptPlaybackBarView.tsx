@@ -16,9 +16,16 @@ import {
 import { readImageAspectRatio } from '@renderer/lib/transcript-player-frame'
 import { cn } from '@renderer/lib/utils'
 import { FileAudio, Pause, Play, Volume1, Volume2, VolumeX } from 'lucide-react'
-import { type CSSProperties, type PointerEvent, type ReactNode, useRef, useState } from 'react'
+import type { CSSProperties, PointerEvent, ReactNode } from 'react'
+import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
+/**
+ * Props for the transcript playback bar presentation.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export interface TranscriptPlaybackBarViewProps {
   compact?: boolean
   currentLine: string | null
@@ -29,12 +36,12 @@ export interface TranscriptPlaybackBarViewProps {
   onOpen: () => void
   onPlaybackRateChange?: (rate: number) => void
   onSeek: (seconds: number) => void
-  onToggleMute?: () => void
   onToggle: () => void
+  onToggleMute?: () => void
   onVolumeChange?: (volume: number) => void
   playbackRate?: number
-  playlistControl?: ReactNode
   playing: boolean
+  playlistControl?: ReactNode
   thumbnail: string | null
   title: string
   videoRatio?: number | null
@@ -73,9 +80,14 @@ function VolumeGlyph({ muted, volume }: { muted: boolean; volume: number }): Rea
 /**
  * Presentational now-playing bar.
  *
- * Home-style pages use `px-6` to match list content. Transcript detail uses
- * `px-4` so the art lines up with speakers and captions, and the shell
- * collapses the bar to the seek strip until hover.
+ * **Example** (Bar chrome)
+ * ```ts
+ * import { TranscriptPlaybackBarView } from "@renderer/components/transcript/TranscriptPlaybackBarView.js";
+ * // <TranscriptPlaybackBarView title="Talk" isAudio={false} duration={0} currentTime={0} onSeek={() => {}} />
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptPlaybackBarView({
   compact = false,
@@ -196,7 +208,7 @@ export function TranscriptPlaybackBarView({
                   setImageRatio(null)
                   return
                 }
-                setImageRatio(readImageAspectRatio(coverRef.current?.querySelector('img')))
+                setImageRatio(readImageAspectRatio(coverRef.current?.querySelector('img') ?? null))
               }}
               src={thumbnail ?? undefined}
             />

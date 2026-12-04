@@ -1,0 +1,37 @@
+{
+  "status": 200,
+  "body": {
+    "ok": true
+  },
+  "get": {
+    "task": {
+      "id": "<id:1>",
+      "parentId": null,
+      "kind": "video",
+      "status": "completed",
+      "statusReason": null,
+      "attempt": 1,
+      "output": {
+        "filePath": "<run>/files/slow-automat.mp4/slow-automat.mp4.mp4",
+        "size": 35625,
+        "durationMs": null,
+        "sha256": null,
+        "formatId": "mp4",
+        "cookieSources": [],
+        "subtitleStatus": "unavailable",
+        "subtitleAcquisition": {
+          "id": "<id:2>",
+          "acquiredAt": "<timestamp>",
+          "credentialsUsed": false
+        }
+      }
+    },
+    "projection": {
+      "id": "<id:1>",
+      "status": "completed",
+      "internalStatus": "completed",
+      "statusReason": null,
+      "filePath": "<run>/files/slow-automat.mp4/slow-automat.mp4.mp4"
+    }
+  }
+}

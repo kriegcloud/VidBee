@@ -1,16 +1,17 @@
-import { TranscriptShareCardChrome } from '@renderer/components/transcript/TranscriptShareCardChrome'
-import { formatShareClock } from '@renderer/lib/format-clock'
-import type { CaptionShareQuote } from '@renderer/lib/transcript-caption-selection'
-import type { Ref } from 'react'
+import { TranscriptShareCardChrome } from "@renderer/components/transcript/TranscriptShareCardChrome";
+import { captionProgressRatio, captionQuoteLines } from "@renderer/lib/CaptionShareCard.model.js";
+import { formatShareClock } from "@renderer/lib/format-clock";
+import type { CaptionShareQuote } from "@renderer/lib/transcript-caption-selection";
+import type { Ref } from "react";
 
 interface TranscriptCaptionShareCardProps {
-  cardRef?: Ref<HTMLDivElement>
-  coverSrc?: string | null
-  durationMs?: number
-  quote: CaptionShareQuote
-  sourceByline?: string | null
-  sourceTitle?: string | null
-  tagline: string
+  cardRef?: Ref<HTMLDivElement>;
+  coverSrc?: string | null;
+  durationMs?: number;
+  quote: CaptionShareQuote;
+  sourceByline?: string | null;
+  sourceTitle?: string | null;
+  tagline: string;
 }
 
 /**
@@ -31,14 +32,11 @@ export function TranscriptCaptionShareCard({
   quote,
   sourceByline,
   sourceTitle,
-  tagline
+  tagline,
 }: TranscriptCaptionShareCardProps) {
-  const durationSeconds = durationMs > 0 ? durationMs / 1000 : 0
-  const progressRatio = durationMs > 0 ? quote.startMs / durationMs : undefined
-  const quoteLines = quote.quote
-    .split('\n')
-    .map((line) => line.trim())
-    .filter(Boolean)
+  const durationSeconds = durationMs > 0 ? durationMs / 1000 : 0;
+  const progressRatio = captionProgressRatio(quote.startMs, durationMs);
+  const quoteLines = captionQuoteLines(quote.quote);
 
   return (
     <TranscriptShareCardChrome
@@ -54,24 +52,17 @@ export function TranscriptCaptionShareCard({
     >
       <div className="space-y-4">
         {quote.before ? (
-          <p className="whitespace-pre-wrap text-[24px] text-white/40 leading-[1.6]">
-            {quote.before}
-          </p>
+          <p className="whitespace-pre-wrap text-[24px] text-white/40 leading-[1.6]">{quote.before}</p>
         ) : null}
         {quoteLines.map((line) => (
-          <p
-            className="whitespace-pre-wrap font-medium text-[24px] text-white leading-[1.6]"
-            key={line}
-          >
+          <p className="whitespace-pre-wrap font-medium text-[24px] text-white leading-[1.6]" key={line}>
             {line}
           </p>
         ))}
         {quote.after ? (
-          <p className="whitespace-pre-wrap text-[24px] text-white/40 leading-[1.6]">
-            {quote.after}
-          </p>
+          <p className="whitespace-pre-wrap text-[24px] text-white/40 leading-[1.6]">{quote.after}</p>
         ) : null}
       </div>
     </TranscriptShareCardChrome>
-  )
+  );
 }

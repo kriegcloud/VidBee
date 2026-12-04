@@ -1,0 +1,19 @@
+{
+  "status": 200,
+  "body": {
+    "id": "<id:1>",
+    "snapshot": {
+      "author": "",
+      "duration": 0,
+      "error": null,
+      "errorCode": null,
+      "segments": [],
+      "selectedTrackId": "",
+      "status": "running",
+      "title": "",
+      "tracks": [],
+      "updatedAt": "<timestamp>"
+    },
+    "token": "<token>"
+  }
+}

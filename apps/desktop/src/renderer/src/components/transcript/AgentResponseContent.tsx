@@ -18,6 +18,10 @@ import {
   ARTIFACT_REFERENCE,
   splitAgentResponseMedia
 } from '../../../../compatibility/shared/agent-markdown'
+import {
+  agentArtifactClock,
+  agentArtifactUrl as pipeAgentArtifactUrl
+} from './AgentArtifact.model.js'
 
 export { ARTIFACT_REFERENCE }
 
@@ -26,13 +30,7 @@ export function agentArtifactUrl(
   artifact: Pick<AgentArtifact, 'threadId' | 'id'>,
   poster = false
 ): string {
-  return `agent-artifact://${artifact.threadId}/${artifact.id}${poster ? '?poster=1' : ''}`
-}
-
-/** Format a source timestamp without losing its connection to the full video timeline. */
-function clock(seconds: number): string {
-  const whole = Math.floor(seconds)
-  return `${Math.floor(whole / 60)}:${String(whole % 60).padStart(2, '0')}`
+  return pipeAgentArtifactUrl(artifact, poster)
 }
 
 /** Render an attachment from a validated product record, with independent playback and export controls. */
@@ -62,7 +60,7 @@ function AgentAttachment({
   const label =
     caption ||
     t(artifact.kind === 'image' ? 'agentChat.frame' : 'agentChat.clip', {
-      time: clock(artifact.start)
+      time: agentArtifactClock(artifact.start)
     })
   return (
     <Attachment
@@ -109,11 +107,11 @@ function AgentAttachment({
                 onClick={() => onSeek(artifact.start)}
                 variant="link"
               >
-                {clock(artifact.start)}
-                {artifact.end ? `–${clock(artifact.end)}` : ''}
+                {agentArtifactClock(artifact.start)}
+                {artifact.end ? `–${agentArtifactClock(artifact.end)}` : ''}
               </Button>
             ) : (
-              `${clock(artifact.start)}${artifact.end ? `–${clock(artifact.end)}` : ''}`
+              `${agentArtifactClock(artifact.start)}${artifact.end ? `–${agentArtifactClock(artifact.end)}` : ''}`
             )}
           </AttachmentDescription>
         </AttachmentContent>

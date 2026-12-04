@@ -108,6 +108,23 @@ export const shareCaptureOffsetScript = (offsetY: number, frameColor?: number): 
   return `void (function(){var s=document.querySelector('[data-share-capture-stage]');if(s){s.style.position='relative';s.style.top='-${offsetY}px';}${marker}})()`
 }
 
+/**
+ * Prepare a card for the selected capture page. Legacy callers pass unchecked
+ * payloads, and the card never renders its tagline. The selected command requires
+ * a string, so use an empty tagline when the caller did not provide one.
+ *
+ * @param payload Card payload from any capture caller.
+ */
+const selectedCardPayload = (
+  payload: ShareCardPayload | null | undefined
+): ShareCardPayload | undefined => {
+  if (payload === null || payload === undefined) {
+    return undefined
+  }
+  const tagline: unknown = payload.tagline
+  return { ...payload, tagline: typeof tagline === 'string' ? tagline : '' }
+}
+
 /** Wait for an actual compositor repaint after positioning the offscreen capture window. */
 const waitForShareCapturePaint = (
   contents: ShareCaptureWindowLike['webContents'],
@@ -217,6 +234,38 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
   let nextRequestId = 1
   let nextFrameColor = 1
   let readyListenerBound = false
+  const cardObservers: Array<
+    (sender: ShareCaptureWindowLike['webContents'], value: ShareCaptureRenderMessage) => void
+  > = []
+  const mermaidObservers: Array<
+    (
+      sender: ShareCaptureWindowLike['webContents'],
+      value: { requestId: number; payload: MermaidExportPayload }
+    ) => void
+  > = []
+  const observeCapture = <A>(observers: A[], receive: A): (() => void) => {
+    observers.push(receive)
+    return () => {
+      const offset = observers.indexOf(receive)
+      if (offset >= 0) {
+        observers.splice(offset, 1)
+      }
+    }
+  }
+  const receiveRpcReady = (
+    sender: ShareCaptureWindowLike['webContents'],
+    value: ShareCaptureReadyMessage
+  ): void => {
+    if (shareWindow?.webContents !== sender) {
+      return
+    }
+    const waiting = pendingReady.get(value.requestId)
+    if (waiting === undefined) {
+      return
+    }
+    pendingReady.delete(value.requestId)
+    waiting.resolve(value)
+  }
   const pendingReady = new Map<
     number,
     { reject: (error: Error) => void; resolve: (size: ShareCaptureReadyMessage) => void }
@@ -406,6 +455,13 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
     const ready = waitForShareCardReady(requestId)
     const message: ShareCaptureRenderMessage = { payload, requestId }
     window.webContents.send(SHARE_CAPTURE_RENDER_CHANNEL, message)
+    const selectedPayload = selectedCardPayload(payload)
+    if (selectedPayload !== undefined) {
+      const command: ShareCaptureRenderMessage = { payload: selectedPayload, requestId }
+      for (const receiveCardCommand of cardObservers.slice()) {
+        deliverCardCommand(receiveCardCommand, window.webContents, command)
+      }
+    }
     const size = await ready
     if (!(size.width > 0 && size.height > 0)) {
       throw new Error('Share card capture rect is empty')
@@ -492,6 +548,17 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
         const requestId = nextRequestId++
         const ready = waitForShareCardReady(requestId)
         window.webContents.send(MERMAID_EXPORT_CHANNEL, { requestId, payload })
+        for (const receiveMermaidCommand of mermaidObservers.slice()) {
+          try {
+            receiveMermaidCommand(window.webContents, { requestId, payload })
+          } catch (observerFailure) {
+            try {
+              log.warn('Mermaid command observer failed:', observerFailure)
+            } catch {
+              /* Diagnostic failure cannot replace capture completion. */
+            }
+          } // End mermaid observer isolation.
+        }
         const result = await ready
         signal.throwIfAborted()
         if (result.error) {
@@ -525,7 +592,37 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
     return splitShareImage(png, layout, imageCount)
   }
 
+  const deliverCardCommand = (
+    receiveCardCommand: (typeof cardObservers)[number],
+    sender: ShareCaptureWindowLike['webContents'],
+    message: ShareCaptureRenderMessage
+  ): void => {
+    try {
+      receiveCardCommand(sender, message)
+    } catch (observerFailure) {
+      try {
+        log.warn('Card command observer failed:', observerFailure)
+      } catch {
+        /* Diagnostic failure cannot replace capture completion. */
+      }
+    } // End card observer isolation.
+  }
   return {
+    rpcDelivery: {
+      card: (
+        receive: (
+          sender: ShareCaptureWindowLike['webContents'],
+          value: ShareCaptureRenderMessage
+        ) => void
+      ) => observeCapture(cardObservers, receive),
+      mermaid: (
+        receive: (
+          sender: ShareCaptureWindowLike['webContents'],
+          value: { requestId: number; payload: MermaidExportPayload }
+        ) => void
+      ) => observeCapture(mermaidObservers, receive),
+      ready: receiveRpcReady
+    },
     captureShareCardPages,
     captureShareCardPng,
     destroyShareCaptureWindow,
@@ -567,3 +664,5 @@ export const isShareCaptureWindow = defaultHost.isShareCaptureWindow as (
   window: BrowserWindow
 ) => boolean
 export const writeShareImagePng = defaultHost.writeShareImagePng
+/** Borrows command observation and Ready from the existing hidden-window owner. */
+export const shareCaptureRpcDelivery = defaultHost.rpcDelivery

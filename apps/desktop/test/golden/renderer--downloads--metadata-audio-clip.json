@@ -1,0 +1,18 @@
+{
+  "kind": "audio",
+  "controls": ["00:00:00.250", "00:00:01.250"],
+  "probe": {
+    "streams": [
+      {
+        "codec_name": "aac",
+        "codec_type": "audio",
+        "sample_rate": "16000",
+        "channels": 1
+      }
+    ],
+    "format": {
+      "format_name": "mov,mp4,m4a,3gp,3g2,mj2",
+      "duration": "1.024000"
+    }
+  }
+}

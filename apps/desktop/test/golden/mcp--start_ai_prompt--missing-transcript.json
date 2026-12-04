@@ -1,0 +1,12 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": "A non-empty transcript is required"
+      }
+    ],
+    "isError": true
+  }
+}

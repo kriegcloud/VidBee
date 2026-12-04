@@ -1,0 +1,56 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "id": "downloads-playlist",
+              "title": "Fixture playlist",
+              "entries": [
+                {
+                  "id": "downloads-playlist-1",
+                  "title": "Fixture playlist (1)",
+                  "url": "http://127.0.0.1:<port>/playlist-first.mp4",
+                  "index": 1
+                },
+                {
+                  "id": "downloads-playlist-2",
+                  "title": "Fixture playlist (2)",
+                  "url": "http://127.0.0.1:<port>/playlist-second.mp4",
+                  "index": 2
+                }
+              ],
+              "entryCount": 2,
+              "nextOffset": null
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "id": "downloads-playlist",
+        "title": "Fixture playlist",
+        "entries": [
+          {
+            "id": "downloads-playlist-1",
+            "title": "Fixture playlist (1)",
+            "url": "http://127.0.0.1:<port>/playlist-first.mp4",
+            "index": 1
+          },
+          {
+            "id": "downloads-playlist-2",
+            "title": "Fixture playlist (2)",
+            "url": "http://127.0.0.1:<port>/playlist-second.mp4",
+            "index": 2
+          }
+        ],
+        "entryCount": 2,
+        "nextOffset": null
+      }
+    }
+  }
+}

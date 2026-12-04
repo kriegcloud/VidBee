@@ -16,8 +16,15 @@ import type {
 import { useMedia } from '@videojs/react'
 import { Audio, AudioPlayer, AudioSkin, usePlayer as useAudioPlayer } from '@videojs/react/audio'
 import { usePlayer as useVideoPlayer, Video, VideoPlayer, VideoSkin } from '@videojs/react/video'
-import { type ReactNode, useCallback, useEffect, useState } from 'react'
+import type { ReactNode } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import {
+  readMediaElementError,
+  readPlayerClock,
+  readPlayerError,
+  seekPlayer
+} from './TranscriptVideoJsPlayer.model.js'
 import '@videojs/react/audio/skin.css'
 import '@videojs/react/video/skin.css'
 import './transcript-player.css'
@@ -26,6 +33,12 @@ const PLAYER_HOST_CLASS = 'transcript-player-host flex w-full justify-center'
 const DEFAULT_MEDIA_VOLUME: TranscriptPlaybackVolume = { muted: false, volume: 1 }
 type MediaControls = Omit<TranscriptPlayerControls, 'seek'>
 
+/**
+ * Layout chrome for the in-page transcript player.
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export type TranscriptPlayerChrome = 'full' | 'mini'
 
 interface TranscriptPlayerFrameProps {
@@ -112,32 +125,6 @@ interface PlayerClockState {
 }
 
 /**
- * Seek through the Video.js store and the media element.
- *
- * Store.seek can no-op before attach; setting currentTime covers that case.
- */
-const seekPlayer = (store: PlayerClockState, media: unknown, seconds: number): void => {
-  if (typeof store.seek === 'function') {
-    void store.seek(seconds)
-  }
-  if (media && typeof media === 'object' && 'currentTime' in media) {
-    const element = media as { currentTime: number }
-    element.currentTime = seconds
-  }
-}
-
-/**
- * Read currentTime/duration from a Video.js store snapshot.
- */
-const readPlayerClock = (state: unknown): Pick<PlayerClockState, 'currentTime' | 'duration'> => {
-  const clock = state as { currentTime?: unknown; duration?: unknown }
-  return {
-    currentTime: typeof clock.currentTime === 'number' ? clock.currentTime : 0,
-    duration: typeof clock.duration === 'number' ? clock.duration : 0
-  }
-}
-
-/**
  * Render a hidden clock for screen readers.
  */
 function TranscriptClock({
@@ -152,43 +139,6 @@ function TranscriptClock({
       {formatPlayerClock(currentTime)} / {formatPlayerClock(duration)}
     </span>
   )
-}
-
-/**
- * Read a Video.js media error message from the player store.
- */
-const readPlayerError = (state: unknown): string | null => {
-  const snapshot = state as { error?: unknown }
-  if (typeof snapshot.error === 'string' && snapshot.error.length > 0) {
-    return snapshot.error
-  }
-  if (
-    snapshot.error &&
-    typeof snapshot.error === 'object' &&
-    'message' in snapshot.error &&
-    typeof snapshot.error.message === 'string' &&
-    snapshot.error.message.length > 0
-  ) {
-    return snapshot.error.message
-  }
-  return null
-}
-
-/**
- * Read a native media element error, used when Video.js store state is empty.
- */
-const readMediaElementError = (media: unknown): string | null => {
-  if (!media || typeof media !== 'object' || !('error' in media)) {
-    return null
-  }
-  const mediaError = media.error as { code?: number; message?: string } | null
-  if (!mediaError) {
-    return null
-  }
-  if (typeof mediaError.message === 'string' && mediaError.message.length > 0) {
-    return mediaError.message
-  }
-  return typeof mediaError.code === 'number' ? `media-error-${mediaError.code}` : 'media-error'
 }
 
 /**
@@ -560,6 +510,15 @@ function VideoControlsBridge({
 
 /**
  * In-page Video.js v10 player for transcript media, including captions and chrome.
+ *
+ * **Example** (Mounted player)
+ * ```ts
+ * import { TranscriptVideoJsPlayer } from "@renderer/components/transcript/TranscriptVideoJsPlayer.js";
+ * // <TranscriptVideoJsPlayer title="Talk" isAudio={false} src={src} onSeekReady={() => {}} onTime={() => {}} />
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptVideoJsPlayer({
   captionsSrc,

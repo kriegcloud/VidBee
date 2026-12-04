@@ -8,13 +8,14 @@ import type * as ManagedRuntime from 'effect/ManagedRuntime'
 import { runLegacySync } from '@vidbee/task-queue-legacy/runtime'
 import { killProcessTree } from '@vidbee/task-queue-legacy/process'
 import { adapterLayer } from '../../downloader-core/src/ProcessCapabilities.layer.js'
-import { DownloadProcess } from '../../downloader-core/src/DownloadProcess.service.js'
+import { DownloadProcess, RawProcessPrimitive } from '../../downloader-core/src/DownloadProcess.service.js'
 import { HostFailure } from '../../downloader-core/src/Downloader.errors.js'
 import type { ProcessEvent, ProcessOutcome, ProcessSignal, ProcessSpec } from '../../downloader-core/src/Process.model.js'
 
 export type RawProcessSpawn = (command: string, argv: readonly string[], options: SpawnOptions) => ChildProcess
 
 export interface RawProcessInvocation {
+  readonly acquired?: (child: ChildProcess) => void
   readonly options?: (spec: ProcessSpec, options: SpawnOptions) => SpawnOptions
   readonly stdin?: (spec: ProcessSpec, bytes: Uint8Array) => string | Uint8Array
 }
@@ -37,6 +38,7 @@ export const makeProcessLayer = <R, ER>(
         ...(spec.abortSignal === undefined ? {} : { signal: spec.abortSignal }),
       }
       const child = (spawnFn ?? spawn)(spec.command, [...spec.argv], invocation?.options?.(spec, options) ?? options)
+      invocation?.acquired?.(child)
       const emit = (event: ProcessEvent) => runLegacySync(runtime(), sink.emit(event), mapError)
       const reaped = Deferred.makeUnsafe<ProcessOutcome>()
       const close = (code: number | null, signal: NodeJS.Signals | null) => {
@@ -50,13 +52,13 @@ export const makeProcessLayer = <R, ER>(
         active = true
       if (spec.stdoutConsumption !== 'unread') {
         child.stdout?.on('data', (chunk: Buffer) => emit({ _tag: 'stdout', chunk: spec.extendedLifecycle && typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk }))
-        child.stdout?.on('end', () => emit({ _tag: 'stdoutEnd' }))
+        if (spec.observeOutputEnd !== false) child.stdout?.on('end', () => emit({ _tag: 'stdoutEnd' }))
       }
       if (spec.stderrConsumption !== 'unread') {
         child.stderr?.on('data', (chunk: Buffer) => emit({ _tag: 'stderr', chunk: spec.extendedLifecycle && typeof chunk === 'string' ? Buffer.from(chunk, 'utf8') : chunk }))
-        child.stderr?.on('end', () => emit({ _tag: 'stderrEnd' }))
+        if (spec.observeOutputEnd !== false) child.stderr?.on('end', () => emit({ _tag: 'stderrEnd' }))
       }
-      if (spec.rawErrorObservation !== 'omit') {
+      if (spec.rawErrorObservation !== 'omit' && spec.rawErrorObservation !== 'on-demand') {
         const observe = spec.rawErrorObservation === 'once' ? child.once.bind(child) : child.on.bind(child)
         observe('error', error => emit({ _tag: 'rawError', error }))
       }
@@ -103,6 +105,7 @@ export const makeProcessLayer = <R, ER>(
             catch: original => new HostFailure({ operation: 'stdin', legacyMessage: original instanceof Error ? original.message : String(original), cause: original }),
           }),
           observeClose: Effect.sync(() => { child.once('close', close) }),
+          observeErrors: Effect.sync(() => { child.once('error', error => emit({ _tag: 'rawError', error })) }),
           signalChild: (signal: ProcessSignal) => request(() => { child.kill(signal) }),
           signalPid: (signal: ProcessSignal) => Effect.sync(() => {
             if (!child.pid) return
@@ -128,3 +131,11 @@ export const makeProcessCapabilitiesLayer = <R, ER>(
   mapError: (cause: Cause.Cause<ER>) => unknown,
   spawnFn?: RawProcessSpawn,
 ) => adapterLayer.pipe(Layer.provide(makeProcessLayer(runtime, mapError, undefined, spawnFn)))
+
+/** Supplies only the raw primitive to a strict Process driver; no replacement process owner or download orchestration is allocated. */
+export const makeRawProcessPrimitiveLayer = <R, ER>(
+  runtime: () => ManagedRuntime.ManagedRuntime<R, ER>,
+  mapError: (cause: Cause.Cause<ER>) => unknown,
+  invocation?: RawProcessInvocation,
+  spawnFn?: RawProcessSpawn,
+) => Layer.effect(RawProcessPrimitive, DownloadProcess).pipe(Layer.provide(makeProcessLayer(runtime, mapError, invocation, spawnFn)))

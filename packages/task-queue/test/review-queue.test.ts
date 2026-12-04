@@ -1,4 +1,5 @@
 import { expect, layer } from "@effect/vitest";
+import * as A from "effect/Array";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
@@ -112,6 +113,50 @@ layer(testLayer, { buildPerTest: true })((it) => {
       expect((yield* queue.get("sync"))?.status).toBe("running");
       expect(calls).not.toContain("pause");
       yield* queue.cancel("sync");
+      yield* queue.stop;
+    })
+  );
+  it.effect("row 49: synchronous native acquisition delivers its reentrant cancellation once", () =>
+    Effect.gen(function* () {
+      calls.length = 0;
+      gate = undefined;
+      entered = undefined;
+      const queue = yield* TaskQueue;
+      duringStart = queue.cancel("sync-cancel").pipe(Effect.orDie);
+      yield* queue.start;
+      yield* queue.add({ id: "sync-cancel", input: { kind: "video", url: "https://example.com/sync-cancel" } });
+      duringStart = undefined;
+      yield* Effect.yieldNow;
+      expect(A.filter(calls, (call) => call === "cancel")).toEqual(["cancel"]);
+      expect((yield* queue.get("sync-cancel"))?.status).toBe("cancelled");
+      yield* queue.removeFromHistory("sync-cancel");
+      expect((yield* queue.stats).running).toBe(0);
+      yield* queue.stop;
+    })
+  );
+  it.effect("row 49: foreign native pause before the first acquisition suspension reaches the handle", () =>
+    Effect.gen(function* () {
+      calls.length = 0;
+      gate = yield* Deferred.make<void>();
+      entered = yield* Deferred.make<void>();
+      const queue = yield* TaskQueue;
+      duringStart = queue
+        .pause("foreign")
+        .pipe(Effect.orDie, Effect.forkChild({ startImmediately: true }), Effect.flatMap(Fiber.join));
+      yield* queue.start;
+      const dispatch = yield* queue
+        .add({ id: "foreign", input: { kind: "video", url: "https://example.com/foreign" } })
+        .pipe(Effect.forkChild);
+      yield* Deferred.await(entered);
+      duringStart = undefined;
+      yield* Deferred.succeed(gate, undefined);
+      yield* Fiber.join(dispatch);
+      yield* Effect.yieldNow;
+      expect(A.filter(calls, (call) => call === "pause")).toEqual(["pause"]);
+      expect((yield* queue.get("foreign"))?.status).toBe("paused");
+      yield* queue.cancel("foreign");
+      yield* queue.removeFromHistory("foreign");
+      expect((yield* queue.stats).running).toBe(0);
       yield* queue.stop;
     })
   );

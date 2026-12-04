@@ -11,6 +11,22 @@ import { projectSettings, SettingsPatch } from '../src/shared/Settings.model.ts'
 import { SettingsRpcs } from '../src/shared/Settings.rpc.ts'
 import { defaultSettings } from '../src/shared/types/index.ts'
 
+// Source acquisition uses synchronous esbuild/VM loading, just as static imports
+// do. Acquire that graph during module collection, outside the behavior deadline.
+// Each test still constructs and repairs its own fresh store below; only compiled
+// source and pure definitions are reused by settingsHarness's existing cache.
+const acquireSettingsSource = () => {
+  const parent = path.resolve('.cache/services-oracles')
+  fs.mkdirSync(parent, { recursive: true })
+  const directory = fs.mkdtempSync(path.join(parent, 'settings-source-'))
+  try {
+    settingsHarness(directory)
+  } finally {
+    fs.rmSync(directory, { recursive: true, force: true })
+  }
+}
+acquireSettingsSource()
+
 const roundTrip = (schema, value) => {
   const codec = RS.json.codecFor(schema)
   const parser = RS.json.makeUnsafe()
@@ -36,6 +52,7 @@ it('actual manager repairs precede tolerant projection; unrelated saves never pe
       })
     )
     const harness = settingsHarness(directory)
+    assert.equal(harness.raw().asrTier, 'minimal')
     const defaults = { ...defaultSettings, downloadPath: '/synthetic/home/Downloads/VidBee' }
     const before = fs.readFileSync(path.join(directory, 'config.json'), 'utf8')
     const result = projectSettings({ document: harness.manager.getAll(), defaults })

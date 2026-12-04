@@ -1,0 +1,30 @@
+{
+  "status": 200,
+  "result": {
+    "content": [
+      {
+        "type": "text",
+        "text": {
+          "$jsonText": {
+            "result": {
+              "removed": true,
+              "filesDeleted": false
+            }
+          }
+        }
+      }
+    ],
+    "structuredContent": {
+      "result": {
+        "removed": true,
+        "filesDeleted": false
+      }
+    }
+  },
+  "after": true,
+  "file": {
+    "name": "renamed-fixture.mp4",
+    "bytes": 35476
+  },
+  "sameBytes": true
+}
