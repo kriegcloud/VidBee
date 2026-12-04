@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mainInspector } from '../../../../scripts/desktop-foundation/inspector.mjs'
+import { installSeams, removeSeams } from './packaged-seams.mjs'
 
 async function harness(owned, cdp) {
   const main = await mainInspector(owned),
@@ -56,12 +57,16 @@ async function harness(owned, cdp) {
 
   return { main, mainRun, view, until, click, clickElement, labels }
 }
+// The native executor fake replaces `run` on the legacy ExecutorRouter, the executor both
+// builds hand to the queue's TaskExecutor adapter (base: the legacy queue constructor;
+// candidate: the router acquired by the desktop queue host). Events enter through the
+// legacy callbacks that adapter supplies, so no queue Effect context is needed.
 export async function packagedNativeControls(owned, cdp) {
   const h = await harness(owned, cdp),
     { mainRun: run, view, until } = h
   try {
     await run(
-      `(()=>{const req=process.mainModule.require,fs=req('node:fs'),dir=process.resourcesPath+'/app.asar/out/main/',names=fs.readdirSync(dir),take=prefix=>req(dir+names.find(name=>name.startsWith(prefix)&&name.endsWith('.js'))),E=take('LiteralKit-'),tags=take('Playwright.driver-'),host=take('task-queue-host-'),queue=host.getDesktopTaskQueue(),executor=queue.sync(tags.TaskExecutor);globalThis.__fixNative={E,queue,executor,original:executor.run,runs:[],calls:[],events:[]};__fixNative.release=queue.subscribe(event=>__fixNative.events.push({type:event.type,id:event.taskId,from:event.from,to:event.to}));executor.run=(ctx,sink)=>E.sync(()=>{__fixNative.runs.push({ctx,sink});__fixNative.calls.push(['run',ctx.taskId,ctx.attemptNumber]);return {pause:E.sync(()=>{__fixNative.calls.push(['pause',ctx.taskId]);const owner=__fixNative;queueMicrotask(()=>owner.queue.sync(sink.emit({...ctx,type:'finish',closedAt:Date.now(),stdoutTail:'',stderrTail:'',result:{type:'cancelled'}})))}),cancel:()=>E.sync(()=>{__fixNative.calls.push(['cancel',ctx.taskId]);const owner=__fixNative;queueMicrotask(()=>owner.queue.sync(sink.emit({...ctx,type:'finish',closedAt:Date.now(),stdoutTail:'',stderrTail:'',result:{type:'cancelled'}})))})}});return true})()`
+      `(()=>{const req=process.mainModule.require,fs=req('node:fs'),dir=process.resourcesPath+'/app.asar/out/main/',names=fs.readdirSync(dir),take=prefix=>req(dir+names.find(name=>name.startsWith(prefix)&&name.endsWith('.js'))),Router=take('transcription-worker-path-').ExecutorRouter,queue=take('task-queue-host-').getDesktopTaskQueue();globalThis.__fixNative={Router,queue,original:Router.prototype.run,runs:[],calls:[],events:[]};__fixNative.release=queue.subscribe(event=>__fixNative.events.push({type:event.type,id:event.taskId,from:event.from,to:event.to}));const finish=(ctx,events)=>queueMicrotask(()=>events.onFinish({...ctx,closedAt:Date.now(),stdoutTail:'',stderrTail:'',result:{type:'cancelled'}}));Router.prototype.run=function(ctx,events){__fixNative.runs.push({ctx,events});__fixNative.calls.push(['run',ctx.taskId,ctx.attemptNumber]);return {pause:()=>{__fixNative.calls.push(['pause',ctx.taskId]);finish(ctx,events);return Promise.resolve()},cancel:()=>{__fixNative.calls.push(['cancel',ctx.taskId]);finish(ctx,events);return Promise.resolve()}}};return true})()`
     )
     await view(
       `(()=>{globalThis.__fixProgress=[];globalThis.__fixProgressListener=window.api.on('download:progress',value=>__fixProgress.push(value));return true})()`
@@ -71,7 +76,7 @@ export async function packagedNativeControls(owned, cdp) {
     )
     await until('native executor acquired', () => run('__fixNative.runs.length===1'))
     await run(
-      `(()=>{const r=__fixNative.runs[0];__fixNative.queue.sync(r.sink.emit({...r.ctx,type:'progress',progress:{percent:0.25,bytesDownloaded:25,bytesTotal:100,speedBps:10,etaMs:7500,ticks:1},enteredProcessing:false}));return true})()`
+      '(()=>{const r=__fixNative.runs[0];r.events.onProgress({...r.ctx,progress:{percent:0.25,bytesDownloaded:25,bytesTotal:100,speedBps:10,etaMs:7500,ticks:1},enteredProcessing:false});return true})()'
     )
     await until('real queue progress reaches renderer', () => view('__fixProgress.length===1'))
     const progress = await view('__fixProgress.slice()'),
@@ -107,7 +112,7 @@ export async function packagedNativeControls(owned, cdp) {
       `(()=>{if(globalThis.__fixProgressListener)window.api.removeListener('download:progress',__fixProgressListener);delete globalThis.__fixProgressListener;delete globalThis.__fixProgress;return true})()`
     )
     await run(
-      '(()=>{if(globalThis.__fixNative){__fixNative.executor.run=__fixNative.original;__fixNative.release();delete globalThis.__fixNative}return true})()'
+      '(()=>{if(globalThis.__fixNative){__fixNative.Router.prototype.run=__fixNative.original;__fixNative.release();delete globalThis.__fixNative}return true})()'
     )
     h.main.close()
   }
@@ -147,7 +152,15 @@ export async function packagedRealControls(owned, cdp) {
     ]
   try {
     await run(
-      `(()=>{const ipc=process.mainModule.require('electron').ipcMain;globalThis.__fixControls={ipc,handlers:new Map(),requests:[]};for(const name of ['download.getVideoInfoWithCommand','download.startDownload']){__fixControls.handlers.set(name,ipc._invokeHandlers.get(name));ipc.removeHandler(name);ipc.handle(name,(_event,...args)=>{__fixControls.requests.push([name,args]);return name==='download.startDownload'?false:{info:{id:'fix1',title:'Fix1 formats',duration:120,webpage_url:${JSON.stringify(url)},formats:${JSON.stringify(formats)}},ytDlpCommand:'fixture metadata'}})}return true})()`
+      installSeams('__fixControls', {
+        observe: ['download.startDownload'],
+        procedures: ['Downloads.StartDownload'],
+        existingTasks: ['download_1000_82mvyq']
+      })
+    )
+    // Metadata reads stay on the legacy channel for both routes.
+    await run(
+      `(()=>{const seams=globalThis.__fixControls,ipc=seams.ipc,name='download.getVideoInfoWithCommand';seams.metadataHandler=ipc._invokeHandlers.get(name);ipc.removeHandler(name);ipc.handle(name,(_event,...args)=>{seams.requests.push([name,args]);return {info:{id:'fix1',title:'Fix1 formats',duration:120,webpage_url:${JSON.stringify(url)},formats:${JSON.stringify(formats)}},ytDlpCommand:'fixture metadata'}});return true})()`
     )
     await view(
       `(()=>{globalThis.__fixInputClock={now:Date.now,random:Math.random};Date.now=()=>1000;Math.random=()=>0.123456;globalThis.__fixClipboardRead=navigator.clipboard.readText;navigator.clipboard.readText=async()=>${JSON.stringify(url)};return true})()`
@@ -228,8 +241,9 @@ export async function packagedRealControls(owned, cdp) {
     }
   } finally {
     await run(
-      '(()=>{if(globalThis.__fixControls){for(const[name,fn]of __fixControls.handlers){__fixControls.ipc.removeHandler(name);__fixControls.ipc.handle(name,fn)}delete globalThis.__fixControls}return true})()'
+      "(()=>{const seams=globalThis.__fixControls;if(seams?.metadataHandler){seams.ipc.removeHandler('download.getVideoInfoWithCommand');seams.ipc.handle('download.getVideoInfoWithCommand',seams.metadataHandler)}return true})()"
     )
+    await run(removeSeams('__fixControls'))
     await view(
       `(()=>{if(globalThis.__fixInputClock){Date.now=__fixInputClock.now;Math.random=__fixInputClock.random;delete globalThis.__fixInputClock}if(globalThis.__fixClipboardRead){navigator.clipboard.readText=__fixClipboardRead;delete globalThis.__fixClipboardRead}[...document.querySelectorAll('[role="dialog"] button')].find(n=>n.textContent.trim()==='Close')?.click();return true})()`
     )
@@ -245,8 +259,17 @@ export async function packagedReturnedConsumers(owned, cdp) {
       `(async()=>{const image=new Image();const done=new Promise((resolve,reject)=>{image.onload=resolve;image.onerror=()=>reject(Error('Returned poster URL failed to load'))});image.src=${JSON.stringify(native.poster)};document.body.appendChild(image);try{await done;return {width:image.naturalWidth,height:image.naturalHeight,complete:image.complete,returnedURLConsumed:image.currentSrc===${JSON.stringify(native.poster)}}}finally{image.remove()}})()`
     )
     await run(
-      `(async()=>{const req=process.mainModule.require,fs=req('node:fs'),dir=process.resourcesPath+'/app.asar/out/main/',files=fs.readdirSync(dir),host=req(dir+files.find(n=>n.startsWith('task-queue-host-'))),file=${JSON.stringify(`${owned.run}/fix1-application.mkv`)};const result=req('node:child_process').spawnSync(process.resourcesPath+'/resources/ffmpeg/ffmpeg',['-v','error','-i',${JSON.stringify(`${owned.run}/synthetic.mp4`)},'-c','copy','-y',file]);if(result.status!==0)throw Error(result.stderr.toString());await host.getDesktopTaskQueue().importCompleted({id:'fix1-playback',input:{kind:'video',url:'file://'+file,title:'Fix1 application playback',options:{source:'local-import',type:'video',downloadPath:${JSON.stringify(owned.run)},savedFileName:'fix1-application.mkv'}},output:{filePath:file,size:fs.statSync(file).size,durationMs:2000,sha256:null}});const ipc=req('electron').ipcMain,fn=ipc._invokeHandlers.get('player.attach');globalThis.__fixPlayer={ipc,fn,results:[]};ipc.removeHandler('player.attach');ipc.handle('player.attach',async(event,...args)=>{const result=await fn(event,...args);__fixPlayer.results.push({input:args[0],result});return result});return true})()`
+      `(async()=>{const req=process.mainModule.require,fs=req('node:fs'),dir=process.resourcesPath+'/app.asar/out/main/',files=fs.readdirSync(dir),host=req(dir+files.find(n=>n.startsWith('task-queue-host-'))),file=${JSON.stringify(`${owned.run}/fix1-application.mkv`)};const result=req('node:child_process').spawnSync(process.resourcesPath+'/resources/ffmpeg/ffmpeg',['-v','error','-i',${JSON.stringify(`${owned.run}/synthetic.mp4`)},'-c','copy','-y',file]);if(result.status!==0)throw Error(result.stderr.toString());await host.getDesktopTaskQueue().importCompleted({id:'fix1-playback',input:{kind:'video',url:'file://'+file,title:'Fix1 application playback',options:{source:'local-import',type:'video',downloadPath:${JSON.stringify(owned.run)},savedFileName:'fix1-application.mkv'}},output:{filePath:file,size:fs.statSync(file).size,durationMs:2000,sha256:null}});return true})()`
     )
+    // Record attach results from the legacy handler and the selected Player.Attach Exit frame.
+    await run(
+      installSeams('__fixPlayer', {
+        observe: ['player.attach'],
+        procedures: ['Player.Attach'],
+        results: true
+      })
+    )
+    const playerResults = `__fixPlayer.requests.flatMap((row,index,rows)=>row[0]==='player.attach'&&rows[index+1]?.[0]==='result'?[{input:row[1][0],result:rows[index+1][1]}]:[])`
     await view('location.reload();true')
     await until('real imported history row', () =>
       view(`Boolean(document.querySelector('[data-download-id="fix1-playback"]'))`)
@@ -255,11 +278,11 @@ export async function packagedReturnedConsumers(owned, cdp) {
       labels.transcript.player.play,
       `document.querySelector('[data-download-id="fix1-playback"]')`
     )
-    await until('application player prepared response', () => run('__fixPlayer.results.length>0'))
+    await until('application player prepared response', () => run(`${playerResults}.length>0`))
     await until('application Video.js media metadata', () =>
       view(`Boolean(document.querySelector('.transcript-player-host video')?.videoWidth)`)
     )
-    const prepared = await run('__fixPlayer.results.at(-1)'),
+    const prepared = await run(`${playerResults}.at(-1)`),
       consumer = await view(
         `(()=>{const video=document.querySelector('.transcript-player-host video');video.pause();return {src:video.currentSrc,duration:video.duration,width:video.videoWidth,height:video.videoHeight,inApplicationPlayer:Boolean(video.closest('.transcript-player-host'))}})()`
       )
@@ -302,9 +325,7 @@ export async function packagedReturnedConsumers(owned, cdp) {
       }
     }
   } finally {
-    await run(
-      `(()=>{if(globalThis.__fixPlayer){__fixPlayer.ipc.removeHandler('player.attach');__fixPlayer.ipc.handle('player.attach',__fixPlayer.fn);delete globalThis.__fixPlayer}return true})()`
-    )
+    await run(removeSeams('__fixPlayer'))
     h.main.close()
   }
 }
@@ -315,3 +336,38 @@ export async function packagedErrorConsumers(_owned, cdp) {
   assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails))
   return result.result.value
 }
+
+const keySetStart = (row) => {
+  const args = Array.isArray(row) && row[0] === 'array' ? row[2] : undefined
+  if (
+    !(
+      row[1]?.[1] === 'download.startDownload' &&
+      args?.[0] === 'array' &&
+      args[2]?.[0] === 'object'
+    )
+  ) {
+    return row
+  }
+  const pairs = args[2].slice(1).toSorted(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))
+  return [row[0], row[1], [args[0], args[1], ['object', ...pairs], ...args.slice(3)]]
+}
+
+/**
+ * Harness comparison for `fix1-real-format-audio-clip` only. The selected Start's options
+ * are decoded from its RPC frame in `DownloadOptions` schema key order; the legacy route
+ * kept the renderer's object order. Key order reaches no consumer of the options, so that
+ * one options object is compared as an unordered key set. Every value, nested objects
+ * included, is still compared exactly, and nothing else is reordered.
+ */
+export const startOptionsAsKeySet = (observations) =>
+  observations.map((entry) =>
+    entry?.channel === 'fix1-real-format-audio-clip' && entry.value?.requests?.[0] === 'array'
+      ? {
+          ...entry,
+          value: {
+            ...entry.value,
+            requests: ['array', ...entry.value.requests.slice(1).map(keySetStart)]
+          }
+        }
+      : entry
+  )

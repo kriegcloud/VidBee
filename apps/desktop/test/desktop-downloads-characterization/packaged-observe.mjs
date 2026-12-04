@@ -7,7 +7,8 @@ import {
   packagedErrorConsumers,
   packagedNativeControls,
   packagedRealControls,
-  packagedReturnedConsumers
+  packagedReturnedConsumers,
+  startOptionsAsKeySet
 } from './packaged-fix1.mjs'
 import { packagedMedia, packagedPlayback } from './packaged-media.mjs'
 import { packagedRows } from './packaged-rows.mjs'
@@ -144,8 +145,8 @@ export async function packagedDownloads(owned, cdp, recording, mutation) {
       'Immutable packaged fixture changed'
     )
     assert.deepEqual(
-      value,
-      JSON.parse(await fs.readFile(expected, 'utf8')),
+      startOptionsAsKeySet(value),
+      startOptionsAsKeySet(JSON.parse(await fs.readFile(expected, 'utf8'))),
       'Current packaged download observations'
     )
   }

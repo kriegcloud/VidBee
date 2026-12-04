@@ -4037,7 +4037,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/lib/share-capture-window.ts",
-          "line": 440,
+          "line": 457,
           "kind": "send"
         }
       ],
@@ -4076,7 +4076,7 @@
         },
         {
           "path": "apps/desktop/src/main/lib/share-capture-window.ts",
-          "line": 529,
+          "line": 550,
           "kind": "send"
         }
       ],
@@ -4110,7 +4110,7 @@
       "producer": [
         {
           "path": "apps/desktop/src/main/lib/share-capture-window.ts",
-          "line": 265,
+          "line": 282,
           "kind": "send"
         }
       ],

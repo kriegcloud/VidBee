@@ -197,6 +197,9 @@ try {
     const disposableBuild = path.join(work, 'downloads-package')
     try {
       await command('cp', ['-a', '--reflink=auto', build, disposableBuild])
+      // A read-only baseline keeps its modes through cp -a; the disposable copy must be writable
+      // for the media-engine update and repair cases and for removal afterwards.
+      await command('chmod', ['-R', 'u+w', disposableBuild])
       await cp(path.join(bootstrap, 'userdata'), seed, { recursive: true })
       await rm(path.join(seed, 'logs'), { recursive: true, force: true })
       await buildFixture(seed, { pathRoot: path.join(runDir, 'userdata') })

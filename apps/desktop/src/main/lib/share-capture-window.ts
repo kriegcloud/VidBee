@@ -108,6 +108,23 @@ export const shareCaptureOffsetScript = (offsetY: number, frameColor?: number): 
   return `void (function(){var s=document.querySelector('[data-share-capture-stage]');if(s){s.style.position='relative';s.style.top='-${offsetY}px';}${marker}})()`
 }
 
+/**
+ * Prepare a card for the selected capture page. Legacy callers pass unchecked
+ * payloads, and the card never renders its tagline. The selected command requires
+ * a string, so use an empty tagline when the caller did not provide one.
+ *
+ * @param payload Card payload from any capture caller.
+ */
+const selectedCardPayload = (
+  payload: ShareCardPayload | null | undefined
+): ShareCardPayload | undefined => {
+  if (payload === null || payload === undefined) {
+    return undefined
+  }
+  const tagline: unknown = payload.tagline
+  return { ...payload, tagline: typeof tagline === 'string' ? tagline : '' }
+}
+
 /** Wait for an actual compositor repaint after positioning the offscreen capture window. */
 const waitForShareCapturePaint = (
   contents: ShareCaptureWindowLike['webContents'],
@@ -438,8 +455,12 @@ export const createShareCaptureHost = (deps: ShareCaptureDeps) => {
     const ready = waitForShareCardReady(requestId)
     const message: ShareCaptureRenderMessage = { payload, requestId }
     window.webContents.send(SHARE_CAPTURE_RENDER_CHANNEL, message)
-    for (const receiveCardCommand of cardObservers.slice()) {
-      deliverCardCommand(receiveCardCommand, window.webContents, message)
+    const selectedPayload = selectedCardPayload(payload)
+    if (selectedPayload !== undefined) {
+      const command: ShareCaptureRenderMessage = { payload: selectedPayload, requestId }
+      for (const receiveCardCommand of cardObservers.slice()) {
+        deliverCardCommand(receiveCardCommand, window.webContents, command)
+      }
     }
     const size = await ready
     if (!(size.width > 0 && size.height > 0)) {

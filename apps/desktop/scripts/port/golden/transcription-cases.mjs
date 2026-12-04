@@ -174,11 +174,15 @@ export async function runTranscriptionCases({
       paths: [path.join(runDir, 'userdata/transcription-fixtures/long.wav')]
     })
     const longId = longImport.imported[0].downloadId
+    // A running task without a worker stage is listed as `recognizing` (the list's fallback),
+    // so that alone passes before the worker starts. Wait until the worker has written its
+    // own stages (preparing audio first) and reports recognizing, so the cancel lands during
+    // recognition.
     await wait(
       () => get(longId),
       (value) =>
-        value.stage === 'recognizing' ||
-        value.stageHistory?.some((stage) => JSON.stringify(stage).includes('recognizing')),
+        value.stage === 'recognizing' &&
+        value.stageHistory?.some((stage) => stage.stage === 'preparing-audio'),
       'active recognizing'
     )
     await call('start_transcription', { downloadId: speech, force: true, speakerCount: 1 })
@@ -190,6 +194,15 @@ export async function runTranscriptionCases({
         JSON.stringify(await ownedWorkers(), null, 2)
       )
       await call('manage_transcription', { downloadId: longId, action: 'cancel' })
+      // Worker exit precedes the executor's cleanup of its partial transcript.
+      await wait(
+        () => get(longId),
+        (value) =>
+          value.stage === null &&
+          Array.isArray(value.stageHistory) &&
+          value.stageHistory.length === 0,
+        'cancelled transcript cleanup'
+      )
       await save('cancel-active', longId)
       await save('missing-source', speech)
     } finally {

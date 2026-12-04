@@ -15,7 +15,7 @@
                 "ready": true,
                 "source": "bundled",
                 "state": "up-to-date",
-                "ytDlpVersion": "2026.10.21"
+                "ytDlpVersion": "2026.11.23"
               }
             }
           }
@@ -32,7 +32,7 @@
           "ready": true,
           "source": "bundled",
           "state": "up-to-date",
-          "ytDlpVersion": "2026.10.21"
+          "ytDlpVersion": "2026.11.23"
         }
       }
     }
