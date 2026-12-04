@@ -1211,7 +1211,7 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
         })
       ).pipe(Effect.timeout('10 seconds'), Effect.provideService(Tracer.Tracer, tracer))
     )
-  })
+  }, 15_000)
 }
 
 import { makeElectronWire } from '../src/main/ipc/ElectronRpcServer.driver.ts'

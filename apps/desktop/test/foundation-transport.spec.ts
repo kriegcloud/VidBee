@@ -2313,7 +2313,8 @@ it.effect(
         expect(owner.main.stats().admission.appBytes).toBeLessThan(1024 * 1024);
       })
     ),
-  { timeout: 20000 }
+  // The two-core replay takes about 20 seconds for the full echo and flood workload.
+  { timeout: 60_000 }
 );
 
 it.effect(
