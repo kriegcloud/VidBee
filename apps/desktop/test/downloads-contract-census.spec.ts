@@ -998,7 +998,7 @@ const inertCapabilityRendererSites = [
   { procedure: "ShareCapture.WatchMermaid", line: 241 },
   {
     procedure: "ShareCapture.Ready",
-    line: 408,
+    line: 404,
     path: "apps/desktop/src/renderer/src/legacy/RendererBinding.entry.ts",
   },
 ];
@@ -1017,8 +1017,8 @@ const subscriptionRendererMoves = [
   { procedure: "Files.OpenExternal", path: formSite, from: 56, to: 57 },
   { procedure: "Files.OpenExternal", path: pageSite, from: 380, to: 395 },
   { procedure: "Files.OpenExternal", path: pageSite, from: 619, to: 639 },
-  { procedure: "ShareCapture.Watch", path: bindingSite, from: 507, to: 523 },
-  { procedure: "ShareCapture.WatchMermaid", path: bindingSite, from: 526, to: 542 },
+  { procedure: "ShareCapture.Watch", path: bindingSite, from: 507, to: 519 },
+  { procedure: "ShareCapture.WatchMermaid", path: bindingSite, from: 526, to: 538 },
 ];
 const inertCapabilityFacadeSites = [
   { procedure: "Downloads.FanslyProfileCommand", line: 109 },
