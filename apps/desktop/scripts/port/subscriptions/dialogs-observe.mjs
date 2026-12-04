@@ -5,32 +5,31 @@ export async function observe(mutation) {
     const trace = []
     const auto = {}
     const jsx = (type, props) => ({ type: typeof type === 'function' ? 'component' : type, props })
+    const files = {
+      selectDirectory: async () => {
+        trace.push(['select'])
+        if (outcome === 'failure') {
+          throw new Error('picker')
+        }
+        return outcome === 'cancelled' ? null : '/selected'
+      },
+      openExternal: async (url) => {
+        trace.push(['open', url])
+        if (outcome === 'failure') {
+          throw new Error('external')
+        }
+      }
+    }
     const load = sourceLoader({
       $transform: transformer(mutation),
       react: { useCallback: (fn) => fn },
       'react/jsx-runtime': { jsx },
-      '@renderer/lib/ipc': {
-        ipcServices: {
-          fs: {
-            selectDirectory: async () => {
-              trace.push(['select'])
-              if (outcome === 'failure') {
-                throw new Error('picker')
-              }
-              return outcome === 'cancelled' ? null : '/selected'
-            },
-            openExternal: async (url) => {
-              trace.push(['open', url])
-              if (outcome === 'failure') {
-                throw new Error('external')
-              }
-            }
-          }
-        }
+      '@renderer/composition/SubscriptionCapabilitiesProvider': {
+        useSubscriptionCapabilities: () => files
       },
       '@renderer/lib/url': { withDesktopUtm: (url) => `${url}?fixture` },
       '@renderer/store/settings': { settingsAtom: auto },
-      '@renderer/store/subscriptions': { resolveFeedAtom: auto },
+      '@renderer/runtime/SubscriptionProjection.atoms': { resolveFeedAtom: auto },
       '@vidbee/ui/components/subscription/subscription-form-dialog': {
         SubscriptionFormDialog: () => {}
       },
@@ -93,7 +92,7 @@ export async function observe(mutation) {
       ]
     },
     'react/jsx-runtime': { jsx: (_type, props) => props },
-    '@renderer/store/subscriptions': {},
+    '@renderer/runtime/SubscriptionProjection.atoms': {},
     jotai: {
       useAtomValue: () => [
         rule({ platform: 'instagram', sourceKind: 'profile', profileOwner: 'OwNeR' })

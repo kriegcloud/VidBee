@@ -1,5 +1,29 @@
 import { roundTwoMutations } from './audit-defects.mjs'
 import { hostFile, main, profileFile, renderer, serviceFile, storeFile } from './harness.mjs'
+const sessionFile = `${renderer}runtime/Subscription.atoms.ts`
+const projectionFile = `${renderer}runtime/SubscriptionProjection.atoms.ts`
+const projectionUpdate = `export const updateSubscriptionAtom = atom(
+  null,
+  (_get, _set, update: { readonly id: string; readonly data: UpdateSubscription }) => {
+    const current = bound;
+    if (current === undefined) return Promise.resolve(undefined);
+    return current.invoke(current.session.update({ id: update.id, updates: update.data })).then(() => undefined);
+  }
+);`
+const sessionLoad = `    const token = registered.success;
+    const outcome = yield* acknowledge(Effect.suspend(() => client.list(token))).pipe(
+      Effect.tap((completion) => delivery.awaitCuts(completion.cuts)),
+      Effect.result
+    );
+    if (outcome._tag === "Failure") {
+      yield* Effect.logError("Failed to load subscriptions:", outcome.failure);
+      return;
+    }
+    if (outcome.success.exit._tag === "Failure") {
+      yield* Effect.logError("Failed to load subscriptions:", outcome.success.exit.error);
+      return;
+    }
+    publish(outcome.success.exit.value);`
 export const mutations = [
   [
     'create-default-auto',
@@ -457,8 +481,8 @@ mutations.push(
       'react-initial-load',
       'renderer-react',
       `${renderer}app-layout.tsx`,
-      '    loadSubscriptions()',
-      '    void 0'
+      'void binding.loadSubscriptions().catch',
+      'void Promise.resolve().catch'
     ],
     [
       'react-poll-cleanup',
@@ -478,8 +502,8 @@ mutations.push(
       'parent-picker-cancel',
       'dialog-parents',
       `${renderer}components/subscription/SubscriptionFormDialog.tsx`,
-      'return await ipcServices.fs.selectDirectory()',
-      'return (await ipcServices.fs.selectDirectory()) || "/wrong"'
+      'return await selectDirectory()',
+      'return (await selectDirectory()) || "/wrong"'
     ],
     [
       'parent-docs-link',
@@ -595,13 +619,19 @@ mutations.push(
       'checkIntervalMs: S.NullOr(RpcFinite).pipe(RpcOptional)',
       'checkIntervalMs: RpcFinite.pipe(RpcOptional)'
     ],
-    ['renderer-update-before-ack', 'renderer-react', storeFile, 'if (updated) {', 'if (false) {'],
+    [
+      'renderer-update-before-ack',
+      'renderer-react',
+      sessionFile,
+      'if (found) state.writeView(next);',
+      'if (false) state.writeView(next);'
+    ],
     [
       'renderer-load-failure-recovery',
       'renderer-react',
-      storeFile,
-      "logger.error('Failed to load subscriptions:', error)",
-      "logger.error('Changed list failure:', error)"
+      sessionFile,
+      'yield* Effect.logError("Failed to load subscriptions:", outcome.success.exit.error);',
+      'yield* Effect.logError("Changed list failure:", outcome.success.exit.error);'
     ],
     [
       'kernel-feed-check-notification',
@@ -656,23 +686,27 @@ mutations.push(
     [
       'renderer-shared-invocations',
       'renderer-react',
-      storeFile,
-      'export const updateSubscriptionAtom = atom(\n  null,\n  async (_get, set, update: { id: string; data: SubscriptionUpdatePayload }) => {\n    const updated = await ipcServices.subscriptions.update(update.id, update.data)',
-      'let sharedUpdate; export const updateSubscriptionAtom = atom(\n null,\n async (_get,set,update: {id:string;data:SubscriptionUpdatePayload})=>{\n const updated=await (sharedUpdate ??= ipcServices.subscriptions.update(update.id,update.data))'
+      projectionFile,
+      projectionUpdate,
+      `let sharedUpdate; ${projectionUpdate.replace('return current.invoke', 'return sharedUpdate ??= current.invoke')}`
     ],
     [
       'renderer-serialized-invocations',
       'renderer-react',
-      storeFile,
-      'export const updateSubscriptionAtom = atom(\n  null,\n  async (_get, set, update: { id: string; data: SubscriptionUpdatePayload }) => {\n    const updated = await ipcServices.subscriptions.update(update.id, update.data)',
-      'let updateTail=Promise.resolve(); export const updateSubscriptionAtom = atom(\n null,\n async (_get,set,update: {id:string;data:SubscriptionUpdatePayload})=>{\n const updated=await (updateTail=updateTail.then(()=>ipcServices.subscriptions.update(update.id,update.data)))'
+      projectionFile,
+      projectionUpdate,
+      `let updateTail = Promise.resolve(); ${projectionUpdate.replace(
+        'return current.invoke(current.session.update({ id: update.id, updates: update.data })).then(() => undefined);',
+        'return updateTail = updateTail.then(() => current.invoke(current.session.update({ id: update.id, updates: update.data }))).then(() => undefined);'
+      )}`
     ],
     [
       'renderer-stale-suppression',
       'renderer-react',
-      storeFile,
-      'export const loadSubscriptionsAtom = atom(null, async (get, set) => {\n  try {\n    const subscriptions = await ipcServices.subscriptions.list()',
-      'let serial=0; export const loadSubscriptionsAtom = atom(null, async (get, set) => {\n  const current=++serial; try {\n    const subscriptions = await ipcServices.subscriptions.list(); if(current!==serial)return'
+      sessionFile,
+      sessionLoad,
+      sessionLoad.replace('    const outcome', '    const atRead = state.readView();\n    const outcome')
+        .replace('    publish(', '    if (state.readView() !== atRead) return;\n    publish(')
     ],
     [
       'codec-broad-view',

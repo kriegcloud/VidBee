@@ -45,18 +45,16 @@ export async function observe(mutation) {
           : ''),
       react,
       'react/jsx-runtime': { jsx, jsxs: jsx },
-      jotai: { useAtomValue: () => live },
+      jotai: { useAtomValue: () => live, useSetAtom: () => noop },
       'react-i18next': { useTranslation: () => ({ t: (x) => x }) },
-      '@renderer/lib/ipc': {
-        ipcServices: {
-          history: {
-            getHistoryById: (id) => {
-              const d = deferred()
-              requests.push({ id, ...d })
-              return d.promise
-            }
+      '@renderer/composition/SubscriptionCapabilitiesProvider': {
+        useSubscriptionCapabilities: () => ({
+          historyStatus: (id) => {
+            const d = deferred()
+            requests.push({ id, ...d })
+            return d.promise.then((row) => row?.status ?? null)
           }
-        }
+        })
       },
       '../lib/logger': { logger: { error: (...args) => trace.push(['log', ...args]) } },
       $require: (id) =>

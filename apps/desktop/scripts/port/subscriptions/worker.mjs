@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import { auditMutations } from './audit-mutations.mjs'
 import { mutationChanges } from './mutation-changes.mjs'
 import { mutations as completeMutations } from './mutations.mjs'
+import { cutoverExpectation } from './selected-renderer-host.mjs'
 
 const auditMode = process.argv.includes('--audit-mutations')
 const mutations = auditMode ? auditMutations : completeMutations
@@ -104,9 +105,12 @@ const readExpected = (file) => {
   }
   return value
 }
-const expected = recording
+const frozen = recording
   ? {}
   : Object.fromEntries(activeProbes.map((name) => [name, readExpected(`${name}.json`)]))
+const expected = Object.fromEntries(
+  Object.entries(frozen).map(([name, observation]) => [name, cutoverExpectation(name, observation)])
+)
 // Existence/export/mount inventories explain the baseline's unavailable work.
 // Candidate additions are expected; they are not old consumer behavior to retain.
 const informativeCases = new Set(['current-mount-inventory', 'selected-model-exports'])
@@ -123,6 +127,10 @@ for (const name of activeProbes) {
   console.error('Observe:', name)
   actual[name] = await observe()
   if (!recording) {
+    if (JSON.stringify(comparable(name, actual[name])) !== JSON.stringify(comparable(name, expected[name]))) {
+      console.error('Observation changes:', JSON.stringify(mutationChanges(expected[name], actual[name])))
+      if (selected) console.error('Diagnostic actual:', JSON.stringify(actual[name]))
+    }
     assert(
       JSON.stringify(comparable(name, actual[name])) ===
         JSON.stringify(comparable(name, expected[name])),
@@ -135,6 +143,7 @@ for (const name of activeProbes) {
       : {
           probe: name,
           baseline: 'pass',
+          ...(expected[name] !== frozen[name] ? { comparison: 'selected-cutover' } : {}),
           ...(name === 'contract-codec'
             ? { declarationInventory: actual[name].filter((row) => informativeCases.has(row.case)) }
             : {})
