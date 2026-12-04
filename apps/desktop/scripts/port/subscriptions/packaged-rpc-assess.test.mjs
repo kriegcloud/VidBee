@@ -9,7 +9,7 @@ import { assessSubscriptionJourney } from './packaged-rpc-assess.mjs'
 const url = 'vidbee://renderer/index.html#/'
 const fixture = {
   firstPoll: [{ start: 0, delay: 5000, ticks: [5000] }],
-  secondPoll: [{ start: 5000, delay: 5000, ticks: [10000] }],
+  secondPoll: [{ start: 5000, delay: 5000, ticks: [10_000] }],
   feedUrl: 'http://127.0.0.1:1234/rpc-feed.xml',
   profileUrl: 'https://www.tiktok.com/@fixture',
   id: 'synthetic-feed',
@@ -27,7 +27,7 @@ const wrap = (value) => {
   return { t: 'o', v: Object.entries(value).map(([key, entry]) => [key, wrap(entry)]) }
 }
 
-function replay() {
+function replay(secondPollOffsets = [5000]) {
   let at = 0
   const trace = []
   const add = (event) => trace.push({ ...event, at, seq: trace.length + 1 })
@@ -91,8 +91,11 @@ function replay() {
     mark(name)
     add({ kind: 'navigate', target: 1, url: `${url}subscriptions`, sameDocument: true })
     load()
-    at += 5000
-    load()
+    const start = at
+    for (const offset of name === 'second-page' ? secondPollOffsets : [5000]) {
+      at = start + offset
+      load()
+    }
   }
   const delivery = () => ({ subscriptions, downloads })
   const snapshot = (title, downloadId) => {
@@ -182,6 +185,22 @@ const insertBefore = (trace, before, event) => {
 describe('packaged selected subscription RPC assessment', () => {
   it('accepts the expected wire and lifecycle with real RPC frame summaries', () => {
     expect(assessSubscriptionJourney(replay(), fixture)).toEqual([])
+  })
+
+  it('matches a delayed callback and the following on-time callback to separate reads', () => {
+    const trace = replay([9700, 10_000])
+    const clocks = {
+      ...fixture,
+      secondPoll: [{ start: 5000, delay: 5000, ticks: [14_700, 15_000] }]
+    }
+    expect(assessSubscriptionJourney(trace, clocks)).toEqual([])
+    const accelerated = {
+      ...fixture,
+      secondPoll: [{ start: 5000, delay: 5000, ticks: [14_000, 14_100] }]
+    }
+    expect(assessSubscriptionJourney(trace, accelerated).join(' ')).toContain(
+      'ahead of its five-second schedule'
+    )
   })
 
   it('rejects a poll without a renderer tick and two timers on one page', () => {
