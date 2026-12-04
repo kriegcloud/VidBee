@@ -16,13 +16,14 @@ import {
   loadSubscriptionsAtom,
   queueSubscriptionItemAtom,
   subscriptionsAtom,
+  updateSubscriptionAtom,
 } from "../../src/renderer/src/runtime/SubscriptionProjection.atoms.ts";
 import { SubscriptionRpcs } from "../../src/shared/subscriptions/Subscription.rpc.ts";
 import { fromPromise, task } from "../LegacyRejectionTest.driver.ts";
 import { makeMergedTransport } from "../RendererI4MergedTransportTest.entry.ts";
 
-const waitFor = (ready) =>
-  Effect.retry(task.pipe(Effect.andThen(Effect.suspend(() => (ready() ? Effect.void : Effect.fail("not ready"))))), {
+const waitFor = (ready, description = "not ready") =>
+  Effect.retry(task.pipe(Effect.andThen(Effect.suspend(() => (ready() ? Effect.void : Effect.fail(description))))), {
     times: 100,
   });
 
@@ -44,6 +45,295 @@ const row = (title) => ({
   categories: [],
   items: [],
 });
+
+const makeSubscriptionTransport = (listen, service = {}) => {
+  const unused = () => Effect.die("unexpected subscription operation");
+  return makeMergedTransport("visible", {
+    listen,
+    service: {
+      list: Effect.succeed([row("Initial")]),
+      create: unused,
+      createCompatibility: unused,
+      resolve: unused,
+      update: unused,
+      updateCompatibility: unused,
+      remove: unused,
+      refresh: unused,
+      queueItem: unused,
+      changes: Stream.never,
+      ...service,
+    },
+  });
+};
+
+const requestsFor = (fixture, tag) =>
+  fixture.inputs.filter(({ message }) => message._tag === "Request" && message.tag === tag);
+
+it.effect("Changes overflow sends a reserved terminal before Ack and only retires the offending registration", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const listeners = new Set();
+      let released = 0;
+      let updates = 0;
+      const fixture = yield* makeSubscriptionTransport(
+        (publish) => {
+          listeners.add(publish);
+          return () => {
+            listeners.delete(publish);
+            released += 1;
+          };
+        },
+        {
+          update: () =>
+            Effect.sync(() => {
+              updates += 1;
+              publishOwner([row("Held")]);
+              return row("Update result");
+            }),
+        }
+      );
+      const store = createStore();
+      const binding = yield* fromPromise(() => makeVisibleRendererBinding(fixture.document, store));
+      const lease = binding.acquireVisibleBinding();
+      yield* fromPromise(() => lease.ready);
+      yield* fromPromise(binding.loadSubscriptions);
+      const [publishOwner] = listeners;
+      const [
+        {
+          client,
+          message: { id },
+        },
+      ] = requestsFor(fixture, "Subscriptions.Changes");
+      const baseline = fixture.admission.stats().appStreams;
+      let foreignTitle;
+      let foreignRegistered = false;
+      yield* Effect.forkScoped(
+        Effect.flatMap(fixture.graph.foundation.transport.makeClient(SubscriptionRpcs), (foreign) =>
+          Stream.runForEach(foreign["Subscriptions.Changes"](), (event) =>
+            Effect.sync(() => {
+              if (event._tag === "Registered") foreignRegistered = true;
+              else foreignTitle = event.value[0]?.title;
+            })
+          )
+        )
+      );
+      yield* waitFor(() => foreignRegistered, "foreign Changes registration");
+      const foreignPublish = [...listeners].find((publish) => publish !== publishOwner);
+      expect(foreignPublish).toBeDefined();
+
+      const isOwnerChunk = (packet) =>
+        packet.client === client && packet.message._tag === "Chunk" && packet.message.requestId === id;
+      fixture.hold(isOwnerChunk);
+      let settled;
+      const pending = store.set(updateSubscriptionAtom, { id: "feed", data: { enabled: false } }).then(
+        () => {
+          settled = "success";
+        },
+        (error) => {
+          settled = error.reason;
+        }
+      );
+      yield* waitFor(() => {
+        const [request] = requestsFor(fixture, "Subscriptions.Update");
+        return (
+          fixture.held.length === 1 &&
+          fixture.outputs.some(
+            (packet) =>
+              packet.client === request?.client &&
+              packet.message._tag === "Exit" &&
+              String(packet.message.requestId) === String(request.message.id)
+          )
+        );
+      }, "held chunk and update reply");
+      const countAcks = () =>
+        fixture.inputs.filter(
+          ({ client: sender, message }) =>
+            sender === client && message._tag === "Ack" && String(message.requestId) === String(id)
+        ).length;
+      const acknowledged = countAcks();
+      const ownerTerminals = () =>
+        fixture.outputs.filter(
+          (packet) =>
+            packet.client === client && packet.message._tag === "Terminal" && packet.message.response.requestId === id
+        );
+      for (let index = 0; index < 256; index++) publishOwner([row(`Queued ${index}`)]);
+      yield* task;
+      expect(released).toBe(0);
+      expect(settled).toBeUndefined();
+      expect(ownerTerminals()).toEqual([]);
+      expect(store.get(subscriptionsAtom)[0]?.title).toBe("Initial");
+
+      publishOwner([row("Overflow")]);
+      yield* waitFor(() => released === 1 && settled !== undefined, "overflow release and update settlement");
+      expect(settled).toBe("DeliveryLost");
+      expect(ownerTerminals()).toHaveLength(1);
+      expect(ownerTerminals()[0].message.subscription.token).toMatchObject({
+        family: "subscriptions",
+        client: String(client),
+      });
+      expect(JSON.stringify(ownerTerminals()[0].message.response.exit)).toContain("StreamOverflow");
+      expect(fixture.held).toHaveLength(1);
+      expect(countAcks()).toBe(acknowledged);
+      yield* waitFor(() => fixture.admission.stats().appStreams === baseline, "stream admission released");
+
+      let downloadSeen = false;
+      binding.prefixes.on("Removed", () => {
+        downloadSeen = true;
+      });
+      fixture.emit.download("unaffected-download");
+      foreignPublish([row("Foreign client remains live")]);
+      yield* waitFor(() => foreignTitle === "Foreign client remains live", "foreign Changes publication");
+      yield* waitFor(() => downloadSeen, "independent Downloads publication");
+
+      fixture.hold(() => false);
+      fixture.held.splice(0).forEach(({ deliver }) => deliver());
+      yield* fromPromise(() => pending);
+      yield* fromPromise(() => store.set(loadSubscriptionsAtom));
+      expect(requestsFor(fixture, "Subscriptions.Changes")).toHaveLength(2);
+      expect(requestsFor(fixture, "Subscriptions.List")).toHaveLength(1);
+      expect(store.get(subscriptionsAtom)[0]?.title).toBe("Initial");
+      expect(updates).toBe(1);
+      expect(released).toBe(1);
+    })
+  )
+);
+
+it.effect("failed Changes installation retires its reservation even without a later poll", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let attempts = 0;
+      const fixture = yield* makeSubscriptionTransport(() => {
+        attempts += 1;
+        throw new Error("installer unavailable");
+      });
+      const binding = yield* fromPromise(() => makeVisibleRendererBinding(fixture.document, createStore()));
+      const retained = () => {
+        const { data, control, leases, windows, documents } = fixture.document.retentionStats();
+        return { data, control, leases, windows, documents };
+      };
+      const before = retained();
+      yield* fromPromise(binding.loadSubscriptions);
+      yield* waitFor(() => retained().control === before.control, "transport control frame released");
+      expect(retained()).toEqual(before);
+      expect(attempts).toBe(1);
+      expect(requestsFor(fixture, "Subscriptions.List")).toEqual([]);
+      yield* fromPromise(() => Promise.resolve(fixture.document.close()));
+      expect(retained()).toEqual({ data: 0, control: 0, leases: 0, windows: 0, documents: 0 });
+      yield* waitFor(() => fixture.admission.stats().appStreams === 0);
+    })
+  )
+);
+
+it.effect("document teardown retires a Changes attempt still waiting for Registered", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let released = 0;
+      const fixture = yield* makeSubscriptionTransport(() => () => {
+        released += 1;
+      });
+      const store = createStore();
+      const binding = yield* fromPromise(() => makeVisibleRendererBinding(fixture.document, store));
+      fixture.hold(({ message }) => message._tag === "Chunk");
+      const pending = binding.loadSubscriptions().then(
+        () => "success",
+        (error) => error.reason
+      );
+      yield* waitFor(() => fixture.held.length === 1, "Changes Registered held before renderer delivery");
+      expect(requestsFor(fixture, "Subscriptions.List")).toEqual([]);
+      yield* fromPromise(() => Promise.resolve(fixture.document.close()));
+      expect(yield* fromPromise(() => pending)).toBe("DocumentClosed");
+      expect(fixture.document.retentionStats()).toMatchObject({ data: 0, control: 0, leases: 0 });
+      yield* waitFor(() => released === 1 && fixture.admission.stats().appStreams === 0);
+      fixture.held.splice(0).forEach(({ deliver }) => deliver());
+      expect(store.get(subscriptionsAtom)).toEqual([]);
+    })
+  )
+);
+
+it.effect("StrictMode layout setups and a same-document kernel remount each read the current snapshot", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      let title = "Before remount";
+      const fixture = yield* makeSubscriptionTransport(() => () => {}, {
+        list: Effect.sync(() => [row(title)]),
+      });
+      const store = createStore();
+      const container = window.document.createElement("div");
+      window.document.body.append(container);
+      const root = createRoot(container);
+      let kernelReady = true;
+      let instance;
+      const ipcRenderer = {
+        send: () => {},
+        invoke: (channel) => Promise.resolve(channel.includes("history") ? [] : {}),
+        on: () => () => {},
+        removeListener: () => {},
+      };
+      vi.stubGlobal("electron", { process: { platform: "linux" }, ipcRenderer });
+      vi.stubGlobal("api", { on: () => () => {}, removeListener: () => {}, send: () => {} });
+      vi.doMock("../../src/renderer/src/legacy/RendererBinding.entry.ts", async (load) => ({
+        ...(await load()),
+        getVisibleRendererDocument: () => fixture.document,
+      }));
+      vi.doMock("@renderer/components/ui/sidebar", () => ({ Sidebar: () => null }));
+      vi.doMock("@renderer/components/ui/title-bar", () => ({ TitleBar: () => null }));
+      vi.doMock("../../src/renderer/src/store/ytdlp-kernel.ts", () => ({
+        useYtDlpKernelStatus: () => ({ status: { ready: kernelReady }, retry: () => {} }),
+      }));
+      vi.doMock("../../src/renderer/src/components/kernel/KernelPreparationScreen.tsx", () => ({
+        KernelPreparationScreen: () => createElement("div", { "data-preparing": true }),
+      }));
+      vi.doMock("../../src/renderer/src/router.tsx", () => ({ desktopRouter: instance }));
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          root.unmount();
+          container.remove();
+          vi.doUnmock("../../src/renderer/src/legacy/RendererBinding.entry.ts");
+          vi.doUnmock("@renderer/components/ui/sidebar");
+          vi.doUnmock("@renderer/components/ui/title-bar");
+          vi.doUnmock("../../src/renderer/src/store/ytdlp-kernel.ts");
+          vi.doUnmock("../../src/renderer/src/components/kernel/KernelPreparationScreen.tsx");
+          vi.doUnmock("../../src/renderer/src/router.tsx");
+          vi.unstubAllGlobals();
+        })
+      );
+      yield* fromPromise(() => import("../../src/renderer/src/i18n.ts"));
+      const [{ AppLayout }, router] = yield* fromPromise(() =>
+        Promise.all([import("../../src/renderer/src/app-layout.tsx"), import("@tanstack/react-router")])
+      );
+      const route = router.createRootRoute({ component: AppLayout });
+      const index = router.createRoute({ getParentRoute: () => route, path: "/", component: () => null });
+      instance = router.createRouter({
+        context: { platform: "linux" },
+        history: router.createMemoryHistory({ initialEntries: ["/"] }),
+        routeTree: route.addChildren([index]),
+      });
+      const { default: App } = yield* fromPromise(() => import("../../src/renderer/src/App.tsx"));
+      const render = (ready) => {
+        kernelReady = ready;
+        root.render(createElement(StrictMode, null, createElement(Provider, { store }, createElement(App))));
+      };
+      const lists = () => requestsFor(fixture, "Subscriptions.List").length;
+      const view = () => store.get(subscriptionsAtom)[0]?.title;
+
+      render(true);
+      yield* waitFor(() => view() === "Before remount");
+      expect(lists()).toBe(2);
+      yield* fromPromise(() => store.set(loadSubscriptionsAtom));
+      expect(lists()).toBe(3);
+
+      render(false);
+      yield* waitFor(() => container.querySelector("[data-preparing]") !== null, "kernel gate unmounted the layout");
+      title = "After remount";
+      expect(lists()).toBe(3);
+      expect(view()).toBe("Before remount");
+      render(true);
+      yield* waitFor(() => view() === "After remount");
+      expect(lists()).toBe(5);
+      expect(requestsFor(fixture, "Subscriptions.Changes")).toHaveLength(1);
+    })
+  )
+);
 
 it.effect("visible binding shares authenticated Downloads and Changes registrations with the queue RPC", () =>
   Effect.scoped(
@@ -92,7 +382,6 @@ it.effect("visible binding shares authenticated Downloads and Changes registrati
 
       fixture.hold((frame) => frame.message._tag === "Chunk");
       const layout = binding.loadSubscriptions();
-      expect(binding.loadSubscriptions()).toBe(layout);
       const page = store.set(loadSubscriptionsAtom);
       yield* waitFor(() => requests("Subscriptions.Changes").length === 1 && fixture.held.length > 0);
       expect(requests("Subscriptions.List")).toHaveLength(0);

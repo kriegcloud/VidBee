@@ -204,7 +204,7 @@ export const makeDownloadsStreams = ({
     install: (publish: (value: A) => void, ownRelease: (release: () => void) => void) => void,
     snapshot: (value: A) => { readonly value: A; readonly bytes: number },
     family: string = DownloadsFamily,
-    capacity?: number
+    options?: { readonly capacity: number; readonly terminateOnOverflow: boolean }
   ) {
     const lease = yield* server.requestLease(headers);
     const id = key(lease);
@@ -245,11 +245,22 @@ export const makeDownloadsStreams = ({
         }
       })
     );
-    const sub = yield* captured.owner.acquire<A>(family, install, snapshot, capacity);
+    const sub = yield* captured.owner.acquire<A>(family, install, snapshot, options?.capacity);
     yield* server.ownSubscription(headers, {
       registered: { _tag: "Registered", token: sub.token, epoch: sub.epoch },
       close: sub.close,
     });
+    if (options?.terminateOnOverflow === true) {
+      sub.onOverflow = () => {
+        // The normal stream Exit can be blocked behind an unacknowledged chunk.
+        server.submitTermination({
+          session: lease.request.session,
+          client: lease.request.client,
+          requestId: lease.request.id,
+          error: failure("StreamOverflow"),
+        });
+      };
+    }
     return captured.owner.watch(sub);
   });
   const watchProgram = Effect.fnUntraced(function* (
@@ -401,7 +412,7 @@ export const makeDownloadsStreams = ({
     headers: Readonly<Record<string, string>>,
     family: string,
     listen: (publish: (value: A) => void) => () => void,
-    capacity?: number
+    options?: { readonly capacity: number; readonly terminateOnOverflow: boolean }
   ) =>
     Stream.unwrap(
       streamProgram<A>(
@@ -411,7 +422,7 @@ export const makeDownloadsStreams = ({
         },
         (value) => ({ value, bytes: 0 }),
         family,
-        capacity
+        options
       )
     );
   return { activeOwner, owner, watch, watchDeeplink, bindOptional, watchFamily };
