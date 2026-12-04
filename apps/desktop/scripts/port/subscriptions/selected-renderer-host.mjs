@@ -162,12 +162,14 @@ export function cutoverExpectation(name, baseline) {
     const old = fields(row).find(([key]) => key === previous)
     old.splice(0, 2, 'legacySubscriptionListeners', retained(0))
   }
-  set('strict-mount', 'calls', retained(['list', 'list']))
+  const realMountReads = ['list', 'list']
+  set('strict-mount', 'calls', retained(realMountReads))
   set(
     'remount',
     'calls',
-    retained(['list', 'list', 'list', 'list', 'update', 'update', 'list', 'list'])
+    retained([...realMountReads, 'list', 'list', 'update', 'update', 'list', ...realMountReads])
   )
+  fields('remount').splice(2, 0, ['mountReads', retained(realMountReads)])
 
   const traceField = fields('final-trace').find(([key]) => key === 'trace')
   // The outer retained value contains the inner retained trace.
@@ -201,7 +203,10 @@ export function cutoverExpectation(name, baseline) {
       ...unsubscribe,
       views.at(-2),
       list,
-      ...replay,
+      ...subscribe,
+      list,
+      ...unsubscribe,
+      ...subscribe,
       empty,
       ...unsubscribe,
       cut('end', 0),
