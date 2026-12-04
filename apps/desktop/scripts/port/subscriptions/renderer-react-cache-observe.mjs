@@ -2,6 +2,9 @@ import * as Jotai from 'jotai'
 import { createStore } from 'jotai/vanilla'
 import { deferred, renderer, retained, rule, turns } from './harness.mjs'
 import { reactHost } from './react-host.mjs'
+import {
+  capabilitiesModule, capabilitiesSource, projectionModule, selectedProjection
+} from './selected-renderer-host.mjs'
 export async function observe(mutation) {
   const rows = []
   for (const outcome of ['success', 'null', 'error', 'unmount']) {
@@ -11,9 +14,32 @@ export async function observe(mutation) {
       downloads = Jotai.atom([]),
       store = createStore()
     let range
-    let h
+    let h, selected
     const noop = () => {}
     const inert = new Proxy({}, { get: (_t, key) => (key === '__esModule' ? true : noop) })
+    const ipc = {
+      fs: {
+        openExternal: async (url) => {
+          trace.push(['open', url, actionOutcome])
+          if (actionOutcome === 'error') throw new Error('open')
+          return actionOutcome !== 'false'
+        }
+      },
+      subscriptions: {
+        queueItem: async (...args) => {
+          trace.push(['queue', ...args, actionOutcome])
+          if (actionOutcome === 'error') throw new Error('queue')
+          return actionOutcome !== 'false'
+        }
+      },
+      history: {
+        getHistoryById: (...args) => {
+          const d = deferred()
+          requests.push({ args, ...d })
+          return d.promise
+        }
+      }
+    }
     h = await reactHost(mutation, {
       jotai: Jotai,
       sonner: {
@@ -28,35 +54,6 @@ export async function observe(mutation) {
         useTranslation: () => ({ t: (key, p) => (p?.status ? `${key}:${p.status}` : key) })
       },
       '@renderer/store/downloads': { downloadsArrayAtom: downloads },
-      '@renderer/lib/ipc': {
-        ipcServices: {
-          fs: {
-            openExternal: async (url) => {
-              trace.push(['open', url, actionOutcome])
-              if (actionOutcome === 'error') {
-                throw new Error('open')
-              }
-              return actionOutcome !== 'false'
-            }
-          },
-          subscriptions: {
-            queueItem: async (...args) => {
-              trace.push(['queue', ...args, actionOutcome])
-              if (actionOutcome === 'error') {
-                throw new Error('queue')
-              }
-              return actionOutcome !== 'false'
-            }
-          },
-          history: {
-            getHistoryById: (...args) => {
-              const d = deferred()
-              requests.push({ args, ...d })
-              return d.promise
-            }
-          }
-        }
-      },
       '../lib/logger': { logger: { error: (...args) => trace.push(['error', ...args]) } },
       '@renderer/lib/utils': { cn: (...parts) => parts.filter(Boolean).join(' ') },
       '@vidbee/ui/components/ui/subscription-virtual-grid': {
@@ -84,6 +81,8 @@ export async function observe(mutation) {
           ? '\nexport {SubscriptionItems as characterizeItems};'
           : ''),
       $require: (id) => {
+        if (id === projectionModule) return selected.projection
+        if (id === capabilitiesModule) return h.load(capabilitiesSource)
         if (id.startsWith('@renderer/components/ui/')) {
           return h.ui
         }
@@ -94,6 +93,14 @@ export async function observe(mutation) {
       }
     })
     try {
+      selected = selectedProjection(h.load, store, ipc.subscriptions)
+      selected.register()
+      const { SubscriptionCapabilitiesProvider, selectSubscriptionCapabilities } =
+        h.load(capabilitiesSource)
+      const capabilities = selectSubscriptionCapabilities({
+        files: ipc.fs,
+        getHistoryById: ipc.history.getHistoryById
+      })
       const Component = h.load(`${renderer}pages/Subscriptions.tsx`).characterizeItems
       const entries = ['a', 'b', 'c'].map((id) => ({
         subscription: rule(),
@@ -106,7 +113,8 @@ export async function observe(mutation) {
           h.React.createElement(
             Jotai.Provider,
             { store },
-            h.React.createElement(Component, { entries, viewport: null })
+            h.React.createElement(SubscriptionCapabilitiesProvider, { capabilities },
+              h.React.createElement(Component, { entries, viewport: null }))
           )
         )
       await h.render(element())
@@ -204,6 +212,7 @@ export async function observe(mutation) {
       }
     } finally {
       await h.close()
+      await selected?.close()
     }
   }
   return retained(rows)

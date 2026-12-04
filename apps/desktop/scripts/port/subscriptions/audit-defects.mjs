@@ -13,10 +13,10 @@ export const roundTwoMutations = [
     id: 'audit-r2-N02',
     auditRound: 2,
     auditId: 'N02',
-    probe: 'renderer-startup',
-    file: 'apps/desktop/src/renderer/src/app-layout.tsx',
-    from: "ipcEvents.removeListener('subscriptions:updated', handleSubscriptions)",
-    to: "ipcEvents.removeListener('subscriptions:wrong', handleSubscriptions)"
+    probe: 'renderer-react',
+    file: 'apps/desktop/src/renderer/src/runtime/Subscription.atoms.ts',
+    from: 'yield* Scope.close(scope, Exit.void);',
+    to: 'yield* Effect.void;'
   },
   {
     id: 'audit-r2-N03',

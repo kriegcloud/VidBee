@@ -3012,6 +3012,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/scripts/port/subscriptions/selected-renderer-host.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 contained fixture for the selected renderer subscription session and its transport trace.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/scripts/port/subscriptions/selection-order-observe.mjs",
       "package": "vidbee",
       "classification": "active",

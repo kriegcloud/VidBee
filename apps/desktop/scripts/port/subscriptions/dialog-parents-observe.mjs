@@ -3,6 +3,9 @@ import * as Jotai from 'jotai'
 import { createStore } from 'jotai/vanilla'
 import { renderer, retained, rule, turns } from './harness.mjs'
 import { reactHost } from './react-host.mjs'
+import {
+  capabilitiesModule, capabilitiesSource, projectionModule, selectedProjection
+} from './selected-renderer-host.mjs'
 
 const shared = 'packages/ui/src/components/subscription/subscription-form-dialog.tsx'
 export async function observe(mutation) {
@@ -94,6 +97,7 @@ export async function observe(mutation) {
       }
     }
     const events = { on: (_n, fn) => fn, removeListener: noop }
+    let selected
     h = await reactHost(mutation, {
       jotai: Jotai,
       'react-i18next': { useTranslation: () => ({ t }) },
@@ -151,9 +155,8 @@ export async function observe(mutation) {
         return `import {setTimeout,clearTimeout} from 'form-clock';\n${source.replaceAll('value={url}', 'data-probe="url" value={url}').replaceAll('value={downloadDirectory}', 'data-probe="downloadDirectory" value={downloadDirectory}')}`
       },
       $require: (id, _file) => {
-        if (id.endsWith('/store/subscriptions')) {
-          return h.load(`${renderer}store/subscriptions.ts`)
-        }
+        if (id === projectionModule) return selected.projection
+        if (id === capabilitiesModule) return h.load(capabilitiesSource)
         if (id.endsWith('/store/settings')) {
           return settings
         }
@@ -207,15 +210,21 @@ export async function observe(mutation) {
       }
     })
     try {
+      selected = selectedProjection(h.load, store, ipc.subscriptions)
+      selected.register()
       h.window.setInterval = () => 1
       h.window.clearInterval = noop
       const Component = h.load(
         renderer +
           (parent === 'page' ? 'pages/Subscriptions.tsx' : 'components/download/DownloadDialog.tsx')
       )[parent === 'page' ? 'Subscriptions' : 'DownloadDialog']
-      await h.render(
-        h.React.createElement(Jotai.Provider, { store }, h.React.createElement(Component))
-      )
+      const { SubscriptionCapabilitiesProvider, selectSubscriptionCapabilities } =
+        h.load(capabilitiesSource)
+      const capabilities = selectSubscriptionCapabilities({ files: ipc.fs })
+      await h.render(h.React.createElement(
+        Jotai.Provider, { store },
+        h.React.createElement(SubscriptionCapabilitiesProvider, { capabilities }, h.React.createElement(Component))
+      ))
       const open = async () => {
         if (parent === 'page') {
           await h.act(async () => h.controls.buttons['subscriptions.add.title'].onClick())
@@ -290,10 +299,10 @@ export async function observe(mutation) {
       })
       await open()
       if (parent === 'page') {
-        const m = h.load(`${renderer}store/subscriptions.ts`)
+        const m = selected.projection
         await h.act(async () => {
           h.controls.buttons['download.cancel']?.onClick?.()
-          store.set(m.subscriptionsAtom, [
+          store.set(m.setSubscriptionsAtom, [
             rule({
               items: [],
               downloadQuality: 'future-quality',
@@ -353,6 +362,7 @@ export async function observe(mutation) {
       })
     } finally {
       await h.close()
+      await selected?.close()
     }
   }
   return retained(rows)

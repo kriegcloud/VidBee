@@ -67,6 +67,32 @@ trace covers subscription startup and behavior once the layout mounts. Binding
 latency, Watch routing and selected subscription RPC behavior require separate
 composition evidence at cutover.
 
+With the phase 9.2 renderer cutover, the candidate probes execute the current
+page, both dialog parents, the visible capability provider, and the strict
+subscription session and projection. Command fixtures deliver tagged Completion
+exits. The production binding spec separately drives the authenticated transport,
+real registration tokens and completion cuts.
+
+The original frozen artifacts still describe the compatibility path. Commit
+`e312115c` runs that comparison and both original audit rounds. The selected
+comparison derives an exact expected trace from those digest-checked artifacts
+with these changes:
+
+- The layout's List and the page's List both wait for the document's Changes
+  registration. StrictMode starts two Lists instead of four. The document's
+  layout initialization is reused across a page remount, which starts its own
+  List and reinstalls the 5000 ms poll. The selected trace requires zero legacy
+  subscription listeners, records registration and snapshot cuts, and requires
+  the separate document teardown to release the stream and projection.
+- The typed form commands construct payloads in schema order. The comparison
+  requires the exact selected order and carries forward every frozen field
+  value, own undefined, log, toast and dialog state. In particular, the page
+  case must send the retained quality/container values and close after success.
+- The List, invocation and subscription cleanup plants target the selected
+  implementations. The original audit N02 removed the wrong legacy listener.
+  The selected N02 omits the Changes scope close and must lose the observed
+  stream release. Restored positive controls run after each plant.
+
 | Additional observer | Evidence |
 | --- | --- |
 | scheduler | Actual native/legacy graph: forced passes, per-ID re-entry/sharing, scheduler running/pending/stop, leadership, due rules and dedupe |

@@ -1,7 +1,11 @@
+import assert from 'node:assert/strict'
 import * as Jotai from 'jotai'
 import { createStore } from 'jotai/vanilla'
 import { deferred, renderer, retained, rule, turns } from './harness.mjs'
 import { reactHost } from './react-host.mjs'
+import {
+  capabilitiesModule, capabilitiesSource, projectionModule, selectedProjection
+} from './selected-renderer-host.mjs'
 export async function observe(mutation) {
   const rows = [],
     trace = [],
@@ -46,7 +50,7 @@ export async function observe(mutation) {
     ),
     ai: { takeAgentNotificationTarget: async () => null }
   }
-  let h, Page, m
+  let h, Page, m, selected, layoutLoad
   const actions = {}
   function Caller({ name }) {
     const [exit, setExit] = h.React.useState('idle')
@@ -68,14 +72,15 @@ export async function observe(mutation) {
   // Supply the unrelated download host and leave that mount path in the layout.
   const document = {}
   const binding = {
-    makeSuppliers: () => ({ facade: {}, hookClients: {} }),
+    makeSuppliers: () => ({ facade: { fs: {} }, hookClients: {} }),
     onDeparture: async () => {},
     downloadsReady: async () => {},
     events: () => undefined,
+    loadSubscriptions: () => (layoutLoad ??= selected.load()),
     acquireVisibleBinding: () => ({ ready: Promise.resolve(), release: noop })
   }
   const ipcFixture = {
-    ipcServices: ipc,
+    ipcServices: { ...ipc, history: {} },
     ipcEvents,
     visibleLegacyPorts: () => ({}),
     publishVisibleIpc: () => noop
@@ -129,9 +134,8 @@ export async function observe(mutation) {
       transcriptMapAtom: Jotai.atom({})
     },
     $require: (id, _file) => {
-      if (id.endsWith('/store/subscriptions')) {
-        return h.load(`${renderer}store/subscriptions.ts`)
-      }
+      if (id === capabilitiesModule) return h.load(capabilitiesSource)
+      if (id === projectionModule) return selected.projection
       if (id.endsWith('/store/settings')) {
         return settings
       }
@@ -181,9 +185,13 @@ export async function observe(mutation) {
     h.window.clearInterval = (id) => {
       timers[id - 1].live = false
     }
+    selected = selectedProjection(h.load, store, ipc.subscriptions, {
+      observe: (...entry) => trace.push(['changes', ...entry]),
+      log: (...entry) => trace.push(['error', ...entry])
+    })
     Page = h.load(`${renderer}pages/Subscriptions.tsx`).Subscriptions
     const Layout = h.load(`${renderer}app-layout.tsx`).AppLayout
-    m = h.load(`${renderer}store/subscriptions.ts`)
+    m = selected.projection
     store.sub(m.subscriptionsAtom, () => trace.push(['view', store.get(m.subscriptionsAtom)]))
     const element = () =>
       h.React.createElement(
@@ -192,11 +200,16 @@ export async function observe(mutation) {
         h.React.createElement(Jotai.Provider, { store }, h.React.createElement(Layout))
       )
     await h.render(element())
+    assert.deepEqual(calls, [], 'List must wait for Changes registration')
+    await h.act(async () => {
+      selected.register()
+      await turns()
+    })
     rows.push({
       case: 'strict-mount',
       calls: calls.map((x) => x.method),
       timers: timers.map((x) => [x.ms, x.live]),
-      subscriptionListeners: listeners.get('subscriptions:updated')?.size
+      legacySubscriptionListeners: listeners.get('subscriptions:updated')?.size ?? 0
     })
     await h.act(async () => {
       for (const c of calls) {
@@ -207,13 +220,11 @@ export async function observe(mutation) {
     rows.push({
       case: 'failed-initial',
       value: retained(store.get(m.subscriptionsAtom)),
-      listeners: listeners.get('subscriptions:updated')?.size
+      legacySubscriptionListeners: listeners.get('subscriptions:updated')?.size ?? 0
     })
     await h.act(async () => {
-      for (const fn of listeners.get('subscriptions:updated')) {
-        fn({ bad: true })
-        fn([rule({ title: 'event', items: [] })])
-      }
+      selected.publish([rule({ title: 'event', items: [] })])
+      await turns()
     })
     await h.act(async () => {
       timers.find((t) => t.live).fn()
@@ -292,7 +303,7 @@ export async function observe(mutation) {
       case: 'cleanup-pending',
       value: retained(store.get(m.subscriptionsAtom)),
       timers: timers.map((t) => [t.ms, t.live]),
-      listeners: listeners.get('subscriptions:updated')?.size,
+      legacySubscriptionListeners: listeners.get('subscriptions:updated')?.size ?? 0,
       text: h.container.textContent
     })
     await h.render(element())
@@ -306,11 +317,14 @@ export async function observe(mutation) {
       case: 'remount',
       calls: calls.map((x) => x.method),
       liveTimers: timers.filter((t) => t.live).length,
-      listeners: listeners.get('subscriptions:updated')?.size
+      legacySubscriptionListeners: listeners.get('subscriptions:updated')?.size ?? 0
     })
   } finally {
-    await h.close()
+    try {
+      await h.close()
+    } finally {
+      await selected?.close(() => rows.push({ case: 'final-trace', trace: retained(trace) }))
+    }
   }
-  rows.push({ case: 'final-trace', trace: retained(trace) })
   return retained(rows)
 }
