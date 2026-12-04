@@ -80,11 +80,11 @@ with these changes:
 
 - The layout's List and the page's List both wait for the document's Changes
   registration. An ordinary mount and a true remount each start two Lists and
-  install the 5000 ms poll. Development StrictMode repeats the layout effect,
-  while the new page ref guards replay. With the subscription page mounted this
-  yields three Lists per mount, compared with four in the frozen development
-  trace. The selected React observer also counts the two layout setups within
-  each of those development mounts. The selected trace requires zero legacy
+  install the 5000 ms poll. Development StrictMode repeats both effects, yielding
+  four Lists per mount with the subscription page present, as in the frozen
+  development trace. The React probe counts the two layout setups separately
+  and checks the four fresh Lists on a true same-document remount. The selected
+  trace requires zero legacy
   subscription listeners, records registration and snapshot cuts, and requires
   the separate document teardown to release the stream and projection.
 - The typed form commands construct payloads in schema order. The comparison
@@ -95,6 +95,10 @@ with these changes:
   implementations. The original audit N02 removed the wrong legacy listener.
   The selected N02 omits the Changes scope close and must lose the observed
   stream release. Restored positive controls run after each plant.
+- The edit-URL plant now forwards an extra schema-recognized title derived from
+  the resolved profile owner. An unknown profile-owner field would be discarded
+  by the typed Update constructor. The settings, list equality, normalization
+  and patch plants follow the current source bodies.
 
 | Additional observer | Evidence |
 | --- | --- |
