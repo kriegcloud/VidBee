@@ -23,7 +23,8 @@ with tempfile.TemporaryDirectory(prefix='r3-base-markers-', dir=root / '.cache')
             with target.open('a') as stream:
                 stream.write('\nthrow new Error("R3_BASE_DISK_MARKER");\n')
             marked += 1
-    shutil.copyfile(root / '.git', mirror / '.git')
+    git_dir = subprocess.check_output(['git', 'rev-parse', '--absolute-git-dir'], text=True).rstrip('\n')
+    (mirror / '.git').write_text(f'gitdir: {git_dir}\n')
     packages = {}
     for manifest in root.glob('packages/*/package.json'):
         packages[json.loads(manifest.read_text())['name']] = manifest.parent.relative_to(root)
