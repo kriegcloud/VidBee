@@ -622,7 +622,7 @@ it.effect("the page and DownloadDialog profile entry use the visible provider fo
       yield* verifyForm("/fixture/downloads", 3, 1);
       const requests = fixture.inputs.filter(({ message }) => message._tag === "Request");
       expect(requests.filter(({ message }) => message.tag === "Subscriptions.Changes")).toHaveLength(1);
-      expect(requests.filter(({ message }) => message.tag === "Subscriptions.List")).toHaveLength(1);
+      expect(requests.filter(({ message }) => message.tag === "Subscriptions.List")).toHaveLength(2);
       expect(requests.filter(({ message }) => message.tag === "Files.SelectDirectory")).toHaveLength(6);
     })
   )
