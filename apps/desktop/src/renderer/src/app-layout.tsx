@@ -9,7 +9,6 @@ import { WhatsNewHost } from '@renderer/components/whats-new/WhatsNewDialog'
 import { AGENT_WORKSPACE_ID } from '@shared/agent-chat'
 import { AGENT_NOTIFICATION_OPEN_CHANNEL } from '@shared/agent-notifications'
 import { APP_ICON_SHOW_HOME_CHANNEL } from '@shared/app-icon-menu'
-import type { SubscriptionRule } from '@shared/types'
 import { Outlet, useNavigate, useRouteContext, useRouterState } from '@tanstack/react-router'
 import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { useTheme } from 'next-themes'
@@ -23,6 +22,10 @@ import {
   useState
 } from 'react'
 import { VisibleRemoteImageProvider } from './components/ui/remote-image'
+import {
+  SubscriptionCapabilitiesProvider,
+  selectSubscriptionCapabilities
+} from './composition/SubscriptionCapabilitiesProvider'
 import { DesktopChromeContext } from './desktop-chrome'
 import { bindRendererDownloadClients } from './hooks/renderer-download-clients'
 import { useAgentTaskEvents } from './hooks/use-agent-task-events'
@@ -55,7 +58,6 @@ import {
   replaceHistoryRecordsAtom
 } from './store/downloads'
 import { loadSettingsAtom, settingsAtom } from './store/settings'
-import { loadSubscriptionsAtom, setSubscriptionsAtom } from './store/subscriptions'
 import { playbackSessionAtom } from './store/transcript-playback'
 import { playbackPlaylistAtom } from './store/transcript-playlist'
 import {
@@ -68,10 +70,14 @@ import {
 type Page = 'about' | 'chat' | 'home' | 'settings' | 'subscriptions'
 type LayoutStore = ReturnType<typeof useStore>
 type VisibleBinding = Awaited<ReturnType<typeof makeVisibleRendererBinding>>
+interface VisibleSelection {
+  owner: VisibleBinding
+  subscriptions: ReturnType<typeof selectSubscriptionCapabilities>
+}
 
 const selections = new WeakMap<
   ReturnType<typeof getVisibleRendererDocument>,
-  { store: LayoutStore; binding: Promise<VisibleBinding> }
+  { store: LayoutStore; binding: Promise<VisibleSelection> }
 >()
 
 // After the Watch falls back, the raw reads replace the history and active rows
@@ -133,7 +139,13 @@ const selectVisibleDocument = (store: LayoutStore) => {
       releaseIpc()
       releaseHooks()
     }
-    return owner
+    return {
+      owner,
+      subscriptions: selectSubscriptionCapabilities({
+        files: facade.fs,
+        getHistoryById: ipcServices.history.getHistoryById
+      })
+    }
   })
   selections.set(document, { store, binding })
   return binding
@@ -188,7 +200,7 @@ const pathToPage = (pathname: string): Page => {
  */
 export function AppLayout() {
   const store = useStore()
-  const [binding, setBinding] = useState<VisibleBinding>()
+  const [binding, setBinding] = useState<VisibleSelection>()
   const [failure, setFailure] = useState<{ error: unknown }>()
   useEffect(() => {
     let mounted = true
@@ -213,7 +225,9 @@ export function AppLayout() {
   }
   return binding ? (
     <VisibleRemoteImageProvider>
-      <VisibleLayout binding={binding} />
+      <SubscriptionCapabilitiesProvider capabilities={binding.subscriptions}>
+        <VisibleLayout binding={binding.owner} />
+      </SubscriptionCapabilitiesProvider>
     </VisibleRemoteImageProvider>
   ) : null
 }
@@ -222,8 +236,6 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
   const { platform } = useRouteContext({ from: '__root__' })
   const [appVersion, setAppVersion] = useState<string>('')
   const [titleBarContent, setTitleBarContent] = useState<ReactNode>(null)
-  const loadSubscriptions = useSetAtom(loadSubscriptionsAtom)
-  const setSubscriptions = useSetAtom(setSubscriptionsAtom)
   const [settings] = useAtom(settingsAtom)
   const loadSettings = useSetAtom(loadSettingsAtom)
   const { setTheme } = useTheme()
@@ -402,21 +414,13 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
   }, [applyImportResult])
 
   useEffect(() => {
-    loadSubscriptions()
-
-    const handleSubscriptions = (...args: unknown[]) => {
-      const list = args[0]
-      if (Array.isArray(list)) {
-        setSubscriptions(list as SubscriptionRule[])
+    void binding.loadSubscriptions().catch((error: unknown) => {
+      if (error instanceof Error && error.message === 'DocumentClosed') {
+        return
       }
-    }
-
-    ipcEvents.on('subscriptions:updated', handleSubscriptions)
-
-    return () => {
-      ipcEvents.removeListener('subscriptions:updated', handleSubscriptions)
-    }
-  }, [loadSubscriptions, setSubscriptions])
+      logger.error('Failed to load subscriptions:', error)
+    })
+  }, [binding])
 
   useEffect(() => {
     const getRuntimeInfo = async () => {

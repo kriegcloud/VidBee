@@ -23,20 +23,23 @@ import { RemoteImage } from '@renderer/components/ui/remote-image'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
 
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
-import { ipcServices } from '@renderer/lib/ipc'
+import { useSubscriptionCapabilities } from '@renderer/composition/SubscriptionCapabilitiesProvider'
 import { withDesktopUtm } from '@renderer/lib/url'
 import { cn } from '@renderer/lib/utils'
-import { type DownloadRecord, downloadsArrayAtom } from '@renderer/store/downloads'
+import type { SubscriptionView } from '@renderer/runtime/SubscriptionClient.service'
 import {
   createSubscriptionAtom,
   loadSubscriptionsAtom,
+  queueSubscriptionItemAtom,
   refreshSubscriptionAtom,
   removeSubscriptionAtom,
   resolveFeedAtom,
   subscriptionsAtom,
   updateSubscriptionAtom
-} from '@renderer/store/subscriptions'
-import type { DownloadStatus, SubscriptionFeedItem, SubscriptionRule } from '@shared/types'
+} from '@renderer/runtime/SubscriptionProjection.atoms'
+import { type DownloadRecord, downloadsArrayAtom } from '@renderer/store/downloads'
+import { UpdateSubscription } from '@shared/subscriptions/Subscription.model'
+import type { DownloadStatus, SubscriptionFeedItem } from '@shared/types'
 import { SUBSCRIPTION_DUPLICATE_FEED_ERROR } from '@shared/types'
 import {
   getSubscriptionFeedEntries,
@@ -258,6 +261,7 @@ export function Subscriptions() {
   const { t } = useTranslation()
   const [subscriptions] = useAtom(subscriptionsAtom)
   const loadSubscriptions = useSetAtom(loadSubscriptionsAtom)
+  const { openExternal } = useSubscriptionCapabilities()
   const updateSubscription = useSetAtom(updateSubscriptionAtom)
   const removeSubscription = useSetAtom(removeSubscriptionAtom)
   const refreshSubscription = useSetAtom(refreshSubscriptionAtom)
@@ -266,9 +270,13 @@ export function Subscriptions() {
   const [selectedTab, setSelectedTab] = useState<string | null>(null)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
 
+  const initialSubscriptionLoad = useRef(false)
   useEffect(() => {
-    // Another host can update the shared database without a local IPC event.
-    void loadSubscriptions()
+    // Keep one mount read through StrictMode replay and poll for updates from other hosts.
+    if (!initialSubscriptionLoad.current) {
+      initialSubscriptionLoad.current = true
+      void loadSubscriptions()
+    }
     const timer = window.setInterval(() => {
       void loadSubscriptions()
     }, POLL_INTERVAL_MS)
@@ -287,7 +295,7 @@ export function Subscriptions() {
   /** Persist preferences before refreshing the feed in the background. */
   const handleUpdateSubscription = useCallback(
     async (id: string, data: SubscriptionRuleUpdateForm) => {
-      const updatePayload: Parameters<typeof updateSubscription>[0]['data'] = {
+      const updatePayload = {
         keywords: data.keywords,
         tags: data.tags,
         onlyDownloadLatest: data.onlyDownloadLatest,
@@ -301,14 +309,17 @@ export function Subscriptions() {
         categories: data.categories,
         checkIntervalMs: data.checkIntervalMs
       }
+      let source: Pick<UpdateSubscription, 'sourceUrl' | 'feedUrl' | 'platform'> = {}
 
       // If feed URL is provided, resolve it and include sourceUrl, feedUrl, and platform
       if (data.url) {
         try {
           const resolved = await resolveFeed(data.url)
-          updatePayload.sourceUrl = resolved.sourceUrl
-          updatePayload.feedUrl = resolved.feedUrl
-          updatePayload.platform = resolved.platform
+          source = {
+            sourceUrl: resolved.sourceUrl,
+            feedUrl: resolved.feedUrl,
+            platform: resolved.platform
+          }
         } catch (error) {
           logger.error('Failed to resolve feed URL:', error)
           toast.error(t('subscriptions.notifications.resolveError'))
@@ -317,7 +328,10 @@ export function Subscriptions() {
       }
 
       try {
-        await updateSubscription({ id, data: updatePayload })
+        await updateSubscription({
+          id,
+          data: UpdateSubscription.make({ ...updatePayload, ...source })
+        })
       } catch (error) {
         logger.error('Failed to update subscription:', error)
         toast.error(
@@ -378,12 +392,12 @@ export function Subscriptions() {
 
   const handleOpenRSSHubDocs = useCallback(async () => {
     try {
-      await ipcServices.fs.openExternal(withDesktopUtm('https://vidbee.org/docs/rss/'))
+      await openExternal(withDesktopUtm('https://vidbee.org/docs/rss/'))
     } catch (error) {
       logger.error('Failed to open RSS documentation:', error)
       toast.error(t('subscriptions.notifications.openLinkError'))
     }
-  }, [t])
+  }, [openExternal, t])
 
   const displayedItems = useMemo(() => {
     const sources =
@@ -495,7 +509,7 @@ export function Subscriptions() {
 }
 
 interface SubscriptionTabProps {
-  subscription: SubscriptionRule
+  subscription: SubscriptionView
   isActive: boolean
   onRefresh: () => Promise<void>
   onRemove: () => Promise<void>
@@ -510,10 +524,12 @@ function SubscriptionItems({
   entries,
   viewport
 }: {
-  entries: SubscriptionFeedEntry<SubscriptionRule>[]
+  entries: SubscriptionFeedEntry<SubscriptionView>[]
   viewport: HTMLDivElement | null
 }) {
   const { t } = useTranslation()
+  const { clipboard, historyStatus, openExternal } = useSubscriptionCapabilities()
+  const queueItem = useSetAtom(queueSubscriptionItemAtom)
   const [visibleRange, setVisibleRange] = useState({ startIndex: 0, endIndex: 0 })
   const feedItems = useMemo(
     () => entries.slice(visibleRange.startIndex, visibleRange.endIndex).map((entry) => entry.item),
@@ -562,8 +578,7 @@ function SubscriptionItems({
               /** Share lookups when scrolling or a download update replaces the visible window. */
               const fetchStatus = async () => {
                 try {
-                  const historyItem = await ipcServices.history.getHistoryById(downloadId)
-                  return { downloadId, status: historyItem?.status ?? null }
+                  return { downloadId, status: await historyStatus(downloadId) }
                 } catch (error) {
                   logger.error('Failed to fetch download history entry:', error)
                   return { downloadId, status: null }
@@ -604,7 +619,7 @@ function SubscriptionItems({
     return () => {
       cancelled = true
     }
-  }, [feedItems, downloadLookup, historyStatusMap])
+  }, [feedItems, downloadLookup, historyStatus, historyStatusMap])
 
   const itemStatusLookup = useMemo(() => {
     const combined = new Map<string, { status: string }>()
@@ -621,7 +636,7 @@ function SubscriptionItems({
 
   const handleOpenItem = async (url: string) => {
     try {
-      await ipcServices.fs.openExternal(url)
+      await openExternal(url)
     } catch (error) {
       logger.error('Failed to open subscription item link:', error)
       toast.error(t('subscriptions.notifications.openLinkError'))
@@ -629,12 +644,13 @@ function SubscriptionItems({
   }
 
   const handleCopyItemUrl = async (url: string) => {
-    if (!(url && navigator.clipboard?.writeText)) {
+    const target = clipboard()
+    if (!(url && target?.writeText)) {
       toast.error(t('notifications.copyFailed'))
       return
     }
     try {
-      await navigator.clipboard.writeText(url)
+      await target.writeText(url)
       toast.success(t('notifications.urlCopied'))
     } catch (error) {
       logger.error('Failed to copy subscription item link:', error)
@@ -650,7 +666,7 @@ function SubscriptionItems({
         return
       }
       try {
-        const queued = await ipcServices.subscriptions.queueItem(subscriptionId, item.id)
+        const queued = await queueItem({ id: subscriptionId, itemId: item.id })
         if (queued) {
           toast.success(t('subscriptions.notifications.itemQueued'))
           return
@@ -661,7 +677,7 @@ function SubscriptionItems({
         toast.error(t('subscriptions.notifications.queueError'))
       }
     },
-    [t]
+    [queueItem, t]
   )
 
   if (entries.length === 0) {

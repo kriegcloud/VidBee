@@ -8423,6 +8423,20 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/subscriptions/SubscriptionProductionBinding.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer; authenticated Electron wire and production visible binding regression.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/SubscriptionCapabilitiesProvider.tsx",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer; visible-shell selection for both form dialog entry points.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/runtime/SubscriptionProjection.atoms.ts",
       "package": "vidbee",
       "classification": "active",

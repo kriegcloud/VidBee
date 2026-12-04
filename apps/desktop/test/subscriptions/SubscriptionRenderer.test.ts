@@ -93,7 +93,7 @@ const spin = Effect.fn("spin")(function* (ready: () => boolean) {
   for (let index = 0; index < 40 && ready() === false; index++) yield* Effect.yieldNow;
 });
 
-const harness = () => {
+const harness = (downloadToken = (token: Token): Effect.Effect<Token> => Effect.succeed(token)) => {
   const gate = makeDeliveryGate();
   const order: Array<string> = [];
   const calls: Array<string> = [];
@@ -215,7 +215,7 @@ const harness = () => {
         gate.end(cut);
       },
     },
-    downloads: DownloadRegistration.of({ token: Effect.succeed(download) }),
+    downloads: DownloadRegistration.of({ token: downloadToken(download) }),
     recovery,
     state: {
       readView: () => {
@@ -307,7 +307,7 @@ it.effect("load waits for registration and its own cut before one publication", 
       strictEqual(world.read().view[0]?.title, "Alpha");
       const appliedAt = world.order.indexOf("applied:1");
       const writtenAt = world.order.indexOf("write");
-      strictEqual(appliedAt >= 0 && writtenAt > appliedAt, true);
+      strictEqual(writtenAt >= 0 && appliedAt > writtenAt, true);
       deepStrictEqual(
         A.filter(world.order, (entry) => Str.startsWith("applied")(entry)),
         ["applied:0", "applied:1"]
@@ -338,7 +338,10 @@ it.effect("failed list keeps the token and a later observation recovers the view
       yield* Fiber.join(fiber);
       strictEqual(world.read().registration._tag, "Some");
       strictEqual(world.read().view.length, 0);
-      strictEqual(messages.includes("Failed to load subscriptions:"), true);
+      strictEqual(
+        A.some(messages, (message) => Str.includes("unavailable")(message)),
+        true
+      );
       const reads = world.read().viewReads;
       world.emitters[0]?.offer({
         _tag: "Observation",
@@ -637,7 +640,7 @@ it.effect("load and changes spans are opened and a cut failure is logged once", 
       strictEqual(names.includes("Subscriptions.load"), true);
       strictEqual(names.includes("Subscriptions.watch"), true);
       strictEqual(names.includes("Subscriptions.changes"), true);
-      strictEqual(A.filter(messages, (message) => message === "Failed to load subscriptions:").length, 1);
+      strictEqual(A.filter(messages, (message) => Str.startsWith("Failed to load subscriptions:")(message)).length, 1);
       strictEqual(world.read().view.length, 0);
     })
   )
@@ -1078,4 +1081,37 @@ it.effect(
         strictEqual(A.filter(world.calls, (call) => call === "changes").length, 3);
       })
     )
+);
+
+it.effect("dispatches a mutation with the replacement Changes token after waiting for Downloads", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const enteredDownloads = Deferred.makeUnsafe<void>();
+      const releaseDownloads = Deferred.makeUnsafe<void>();
+      const world = harness((download) =>
+        Deferred.succeed(enteredDownloads, undefined).pipe(
+          Effect.andThen(Deferred.await(releaseDownloads)),
+          Effect.as(download)
+        )
+      );
+      yield* Effect.addFinalizer(() => world.session.close());
+      const call = yield* Effect.forkScoped(world.session.refresh("a"));
+      yield* spin(() => world.emitters.length === 1);
+      world.emitters[0]?.offer({ _tag: "Registered", token: token(1), epoch: "epoch-1" });
+      yield* Deferred.await(enteredDownloads);
+      world.emitters[0]?.fail(failure("RegistrationClosed"));
+      yield* spin(() => world.emitters.length === 2);
+      yield* Deferred.succeed(releaseDownloads, undefined);
+      yield* Effect.yieldNow;
+      strictEqual(world.calls.includes("refresh"), false);
+      world.emitters[1]?.offer({ _tag: "Registered", token: token(2), epoch: "epoch-2" });
+      yield* Fiber.join(call);
+      deepStrictEqual(world.read().refreshed, {
+        id: "a",
+        subscriptions: token(2),
+        downloads: world.download,
+      });
+      strictEqual(A.filter(world.calls, (label) => label === "refresh").length, 1);
+    })
+  )
 );

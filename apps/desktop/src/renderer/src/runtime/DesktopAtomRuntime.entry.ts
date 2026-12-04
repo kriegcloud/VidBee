@@ -6,26 +6,32 @@ import * as Atom from "effect/reactivity/Atom";
 import * as AtomRegistry from "effect/reactivity/AtomRegistry";
 import * as AtomRpc from "effect/reactivity/AtomRpc";
 import * as Scheduler from "effect/Scheduler";
+import * as Scope from "effect/Scope";
 import { forwardingLogger } from "../../../shared/logging/ForwardLogger.layer.js";
 import { SubscriptionRpcs } from "../../../shared/subscriptions/Subscription.rpc.js";
 import { RendererDownloads, layer as rendererDownloadsLayer } from "../store/RendererDownloads.service.js";
 import { makeBridgeConnection } from "../transport/DesktopRpcConnection.driver.js";
 import { ElectronRpcTransportError } from "../transport/DocumentDelivery.errors.js";
 import { makeResourceBudget, makeRetentionLedger } from "../transport/ElectronRpc.model.js";
-import {
-  DesktopRpcClient,
-  DesktopRpcConnection,
-  layer as transportLayer,
-} from "../transport/ElectronRpcClient.layer.js";
+import { DesktopRpcConnection, layer as transportLayer } from "../transport/ElectronRpcClient.layer.js";
 import { aboutLayer } from "./About.atoms.js";
 import { makeFoundationAtoms } from "./Foundation.atoms.js";
 import { makeFoundationCalls } from "./FoundationCalls.service.js";
 import { FoundationClient, FoundationClientLive } from "./FoundationClient.service.js";
 import { FoundationFailures } from "./FoundationFailures.service.js";
 import { makeFoundationStorage } from "./FoundationStorage.service.js";
-import { RendererCapabilitiesLive } from "./RendererCapabilities.layer.js";
+import { RendererCapabilitiesLive, RendererCapabilityClient } from "./RendererCapabilities.layer.js";
 import { RendererCapabilities } from "./RendererCapabilities.service.js";
 import { makeRendererDocumentOwner, makeTransportFailureOwner } from "./RendererInvocation.entry.js";
+import { makeRecovery } from "./StreamRecovery.atoms.js";
+import {
+  DownloadRegistration,
+  makeSubscriptionAtoms,
+  makeSubscriptionSession,
+  subscriptionState,
+} from "./Subscription.atoms.js";
+import { flatSubscriptionClient, subscriptionCommands } from "./SubscriptionClient.service.js";
+import type * as RpcGroup from "effect/rpc/RpcGroup";
 import type { DesktopLogWire } from "../../../shared/logging/DesktopLogWire.model.js";
 import type { DesktopRpcBridge } from "../transport/ElectronRpc.model.js";
 import type { SubscriptionClientMarker } from "./SubscriptionClient.service.js";
@@ -92,11 +98,17 @@ export const makeDesktopDocument = ({
   );
   const calls = makeFoundationCalls({ registry, atoms, storage });
   const protocol = transportLayer.pipe(Layer.provide(connection));
-  const subscriptions = AtomRpc.Service<SubscriptionClientMarker>()("vidbee/desktop/renderer/SubscriptionClient", {
+  const capabilityClient = RendererCapabilityClient.layer.pipe(Layer.provide(protocol));
+  const subscriptions = AtomRpc.Service<SubscriptionClientMarker>()<
+    "vidbee/desktop/renderer/SubscriptionClient",
+    RpcGroup.Rpcs<typeof SubscriptionRpcs>,
+    never,
+    RendererCapabilityClient
+  >("vidbee/desktop/renderer/SubscriptionClient", {
     group: SubscriptionRpcs,
-    protocol,
+    protocol: Layer.orDie(capabilityClient),
     runtime: factory,
-    makeEffect: DesktopRpcClient.use((owner) => owner.makeClient(SubscriptionRpcs, { flatten: true })),
+    makeEffect: Effect.map(RendererCapabilityClient, flatSubscriptionClient),
   });
   const clientLive = FoundationClientLive.pipe(
     Layer.provide(Layer.succeed(FoundationFailures, { report: failure.report })),
@@ -116,6 +128,7 @@ export const makeDesktopDocument = ({
   // This graph is acquired only by an explicit binding entry, never by foundation startup.
   // The same memo map and scope borrow the existing client and protocol without a second runtime.
   const capabilityLive = RendererCapabilitiesLive.pipe(
+    Layer.provide(capabilityClient),
     Layer.provideMerge(rendererDownloadsLayer),
     Layer.provideMerge(clientLive)
   );
@@ -128,10 +141,43 @@ export const makeDesktopDocument = ({
       foundation: Context.get(context, FoundationClient),
     };
   });
-  const owner = makeRendererDocumentOwner({ runtime, resources, disposeRegistry: () => registry.dispose() });
+  let registryDisposed = false;
+  const disposeRegistry = () => {
+    if (registryDisposed) return;
+    registryDisposed = true;
+    registry.dispose();
+  };
+  const owner = makeRendererDocumentOwner({ runtime, resources, disposeRegistry });
   documentOwner = owner;
   const atomRuntime = factory(live);
   let closed = false;
+  const close = () => {
+    if (closed) return;
+    closed = true;
+    failure.close();
+    // Session and projection finalizers still need the registry after callers settle.
+    owner.close(() => {});
+    storage.close();
+    return runtime.dispose().finally(() => {
+      disposeRegistry();
+      ledger.disconnect("renderer-document");
+    });
+  };
+  const subscriptionGraph = Effect.fnUntraced(function* (capabilities: RendererCapabilities["Service"]) {
+    const context = yield* Layer.buildWithMemoMap(registry.get(subscriptions.runtime.layer), memoMap, runtime.scope);
+    const client = Context.get(context, subscriptions);
+    const subscriptionAtoms = makeSubscriptionAtoms();
+    const state = subscriptionState({ registry, atoms: subscriptionAtoms, active: () => !registryDisposed });
+    const session = makeSubscriptionSession({
+      client: subscriptionCommands(client),
+      delivery: owner.delivery,
+      downloads: DownloadRegistration.of({ token: capabilities.downloadsRegistered }),
+      recovery: makeRecovery({ resources }),
+      state,
+    });
+    yield* Scope.addFinalizer(runtime.scope, session.close());
+    return { atoms: subscriptionAtoms, session, state };
+  });
   return {
     registry,
     atoms,
@@ -146,13 +192,7 @@ export const makeDesktopDocument = ({
     storage,
     failure,
     retentionStats: ledger.stats,
-    close: () => {
-      if (closed) return;
-      closed = true;
-      failure.close();
-      owner.close();
-      storage.close();
-      return runtime.dispose().then(() => ledger.disconnect("renderer-document"));
-    },
+    subscriptionGraph,
+    close,
   };
 };

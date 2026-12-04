@@ -21,6 +21,7 @@ import type {
   CaptureApplicationPorts,
   VisibleApplicationPorts
 } from '../runtime/RendererCapabilities.service'
+import { bindSubscriptionProjection } from '../runtime/SubscriptionProjection.atoms'
 import {
   bindRendererDownloads,
   liveRevisionAtom,
@@ -81,6 +82,16 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
     Effect.fnUntraced(function* () {
       const graph = yield* document.capabilityGraph
       const { capabilities, downloads } = graph
+      const { atoms, session, state } = yield* document.subscriptionGraph(capabilities)
+      const releaseSubscriptions = bindSubscriptionProjection({
+        atoms,
+        session,
+        state,
+        store,
+        registry: document.registry,
+        invoke: document.owner.invokePromise
+      })
+      yield* Scope.addFinalizer(document.runtime.scope, Effect.sync(releaseSubscriptions))
       let current: { ports: VisibleApplicationPorts | undefined } | undefined
       let idleScheduled = false
       let closed = false
@@ -203,8 +214,13 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
         releaseProjection = bindRendererDownloads(downloads)
         publish()
       }
+      let initialLoad: Promise<void> | undefined
       return {
         capabilities,
+        loadSubscriptions: () => {
+          initialLoad ??= document.owner.invokePromise(session.load())
+          return initialLoad
+        },
         // After the fallback, also one engaged while a read waits, the raw reads no longer wait for a Watch.
         downloadsReady: () =>
           positional === undefined

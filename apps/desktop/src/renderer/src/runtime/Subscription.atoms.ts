@@ -18,6 +18,7 @@ import type { RpcClientError } from "effect/rpc/RpcClientError";
 import type { SubscriptionOperationError } from "../../../shared/subscriptions/Subscription.errors.js";
 import type { UpdateSubscription } from "../../../shared/subscriptions/Subscription.model.js";
 import type { Cut, Token } from "../transport/DocumentDelivery.model.js";
+import type { CapabilityCallError } from "./RendererCapabilities.service.js";
 import type { SubscriptionCommands, SubscriptionView } from "./SubscriptionClient.service.js";
 
 const $I = $DesktopId.create("renderer/src/runtime/Subscription.atoms");
@@ -106,7 +107,7 @@ interface Reader {
  */
 export class DownloadRegistration extends Context.Service<
   DownloadRegistration,
-  { readonly token: Effect.Effect<Token, DeliveryError> }
+  { readonly token: Effect.Effect<Token, CapabilityCallError> }
 >()($I`DownloadRegistration`) {}
 
 /** Writable subscription view and registration atoms. The view starts empty.
@@ -142,17 +143,19 @@ export const makeSubscriptionAtoms = () => ({
 export const subscriptionState = ({
   registry,
   atoms,
+  active = () => true,
 }: {
   readonly registry: AtomRegistry.AtomRegistry;
   readonly atoms: ReturnType<typeof makeSubscriptionAtoms>;
+  readonly active?: () => boolean;
 }): SubscriptionState => ({
-  readView: () => registry.get(atoms.view),
+  readView: () => (active() ? registry.get(atoms.view) : []),
   writeView: (next) => {
-    registry.set(atoms.view, next);
+    if (active()) registry.set(atoms.view, next);
   },
-  readRegistration: () => registry.get(atoms.registration),
+  readRegistration: () => (active() ? registry.get(atoms.registration) : O.none()),
   writeRegistration: (next) => {
-    registry.set(atoms.registration, next);
+    if (active()) registry.set(atoms.registration, next);
   },
 });
 
@@ -345,19 +348,21 @@ export const makeSubscriptionSession = ({
           release(event.token);
           return;
         }
-        delivery.applied({ token: event.token, epoch: event.epoch, through: event.sequence });
         publish(event.value);
+        delivery.applied({ token: event.token, epoch: event.epoch, through: event.sequence });
       })
     ).pipe(Effect.exit);
     if (generation !== input.generationAtStart) return;
-    running = false;
     if (Exit.isFailure(exited) && Cause.hasInterruptsOnly(exited.cause)) {
+      running = false;
       clearToken();
       return;
     }
     const cause = Exit.isFailure(exited) ? exited.cause : Cause.empty;
     clearToken();
-    yield* Effect.logError("Subscription changes ended");
+    yield* Effect.logError("Subscription changes ended", cause);
+    if (generation !== input.generationAtStart) return;
+    running = false;
     const found = Cause.findErrorOption(cause);
     if (found._tag === "Some" && terminal(found.value)) {
       blocked = true;
@@ -389,6 +394,13 @@ export const makeSubscriptionSession = ({
     running = true;
     const attemptId = String(++attemptSerial);
     const attempt = recovery.begin(attemptId);
+    if (!recovery.accept({ attempt, nextEpoch: attemptId })) {
+      blocked = true;
+      running = false;
+      refusal = failure("Capacity");
+      settle(refusal);
+      return Effect.void;
+    }
     const generationAtStart = ++generation;
     return watch(attempt, attemptId, generationAtStart);
   };
@@ -409,9 +421,13 @@ export const makeSubscriptionSession = ({
       );
   const tokens = Effect.fn("Subscriptions.tokens")(function* (needsDownloads: boolean) {
     yield* startWatch(false);
-    const subscriptions = yield* awaitRegistration;
-    const downloadToken = needsDownloads ? yield* downloads.token : undefined;
-    return { subscriptions, downloadToken };
+    for (;;) {
+      const subscriptions = yield* awaitRegistration;
+      const downloadToken = needsDownloads ? yield* downloads.token : undefined;
+      const current = state.readRegistration();
+      // Downloads may have become ready while Changes was replacing its registration.
+      if (O.isSome(current) && current.value.token === subscriptions) return { subscriptions, downloadToken };
+    }
   });
 
   const load = Effect.fn("Subscriptions.load")(function* () {
@@ -419,7 +435,7 @@ export const makeSubscriptionSession = ({
     const registered = yield* awaitRegistration.pipe(Effect.result);
     if (registered._tag === "Failure") {
       if (registered.failure.reason === "DocumentClosed") return yield* registered.failure;
-      yield* Effect.logError("Failed to load subscriptions:");
+      yield* Effect.logError("Failed to load subscriptions:", registered.failure);
       return;
     }
     const token = registered.success;
@@ -428,11 +444,11 @@ export const makeSubscriptionSession = ({
       Effect.result
     );
     if (outcome._tag === "Failure") {
-      yield* Effect.logError("Failed to load subscriptions:");
+      yield* Effect.logError("Failed to load subscriptions:", outcome.failure);
       return;
     }
     if (outcome.success.exit._tag === "Failure") {
-      yield* Effect.logError("Failed to load subscriptions:");
+      yield* Effect.logError("Failed to load subscriptions:", outcome.success.exit.error);
       return;
     }
     publish(outcome.success.exit.value);
@@ -520,10 +536,12 @@ export const makeSubscriptionSession = ({
   const close = Effect.fn("Subscriptions.close")(function* () {
     if (closed) return;
     closed = true;
+    generation += 1;
     blocked = true;
     running = false;
     refusal = failure("DocumentClosed");
     settle(refusal);
+    recovery.dispose();
     clearToken();
     yield* Scope.close(scope, Exit.void);
   });

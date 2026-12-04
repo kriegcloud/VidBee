@@ -14,7 +14,9 @@ import { CaptureDelivery, PlayerDelivery } from "../src/main/ipc/CapabilityDeliv
 import { makeCapabilityHandlers } from "../src/main/ipc/CapabilityRpc.layer.js";
 import { makeAdmission } from "../src/main/ipc/ElectronRpcAdmission.service.js";
 import { allowsCaptureProcedure } from "../src/main/ipc/RegistrationPolicy.model.js";
+import { subscriptionDeliveryLayer } from "../src/main/ipc/SubscriptionDelivery.layer.js";
 import { BrowserCookies } from "../src/main/lib/BrowserCookies.service.js";
+import { DesktopSubscriptions } from "../src/main/lib/DesktopSubscriptions.service.js";
 import { Downloads } from "../src/main/lib/Downloads.service.js";
 import { DownloadsDeeplinkHost } from "../src/main/lib/DownloadsDeeplinkHost.service.js";
 import { Files } from "../src/main/lib/Files.service.js";
@@ -38,6 +40,7 @@ import type { CardCommand, MermaidCommand, PlayerCommand } from "../src/main/ipc
 import type { ElectronRpcWire } from "../src/main/ipc/ElectronRpcServer.layer.js";
 import type { RawDownloadListeners } from "../src/main/lib/Downloads.service.js";
 import type { DownloadDeeplinkPayload } from "../src/main/lib/DownloadsDeeplinkHost.service.js";
+import type { DesktopSubscriptionList } from "../src/shared/subscriptions/Subscription.model.js";
 
 const wireInput = S.decodeUnknownResult(S.fromJsonString(Input));
 const wireOutput = S.decodeUnknownResult(S.fromJsonString(Output));
@@ -47,6 +50,7 @@ type Family = "downloads" | "deeplink" | "menu" | "card" | "mermaid";
 type Role = "visible" | "capture";
 
 const makeHosts = (trace: unknown[][], failRegistration: () => Family | undefined) => {
+  let directory: string | null | Error = "/fixture";
   let removeDownload: RawDownloadListeners["download-removed"] | undefined;
   const listen = (family: Family, name = family.toString()) => {
     trace.push(["install", name]);
@@ -212,7 +216,9 @@ const makeHosts = (trace: unknown[][], failRegistration: () => Family | undefine
   });
   const files = Files.of({
     readClipboardFilePaths: returns("readClipboardFilePaths", ["/fixture"]),
-    selectDirectory: returns("selectDirectory", "/fixture"),
+    selectDirectory: Effect.suspend(() =>
+      directory instanceof Error ? reject("selectDirectory", directory.message) : returns("selectDirectory", directory)
+    ),
     selectFile: returns("selectFile", null),
     selectMediaFiles: returns("selectMediaFiles", []),
     saveTextFile: Effect.fnUntraced(function* (options) {
@@ -401,6 +407,9 @@ const makeHosts = (trace: unknown[][], failRegistration: () => Family | undefine
   );
   return {
     layer,
+    setDirectory: (value: string | null | Error) => {
+      directory = value;
+    },
     emit: {
       download: (id: string) => removeDownload?.(id),
       deeplink: deeplink.emit,
@@ -409,6 +418,11 @@ const makeHosts = (trace: unknown[][], failRegistration: () => Family | undefine
       mermaid: mermaid.emit,
     },
   };
+};
+
+type SubscriptionFixture = {
+  readonly service: DesktopSubscriptions["Service"];
+  readonly listen: (publish: (value: DesktopSubscriptionList) => void) => () => void;
 };
 
 /**
@@ -423,7 +437,7 @@ const makeHosts = (trace: unknown[][], failRegistration: () => Family | undefine
  * @category testing
  * @since 0.0.0
  */
-export const makeMergedTransport = Effect.fnUntraced(function* (role: Role) {
+export const makeMergedTransport = Effect.fnUntraced(function* (role: Role, subscriptions?: SubscriptionFixture) {
   const session = `window-${role}/1`;
   const account = `window-${role}`;
   const trace: unknown[][] = [];
@@ -515,6 +529,14 @@ export const makeMergedTransport = Effect.fnUntraced(function* (role: Role) {
         }),
       },
       capabilities: (streams) => makeCapabilityHandlers(streams).pipe(Layer.provide(hosts.layer)),
+      ...(subscriptions === undefined
+        ? {}
+        : {
+            subscriptions: (streams: Parameters<typeof makeCapabilityHandlers>[0]) =>
+              subscriptionDeliveryLayer({ streams, listen: (_account, publish) => subscriptions.listen(publish) }).pipe(
+                Layer.provide(Layer.succeed(DesktopSubscriptions, subscriptions.service))
+              ),
+          }),
       coalesce: () => ({ clear() {}, flush() {}, push() {}, dispose() {} }),
       ready: () => Deferred.doneUnsafe(ready, Exit.void),
     }).pipe(
@@ -557,6 +579,7 @@ export const makeMergedTransport = Effect.fnUntraced(function* (role: Role) {
     held,
     ports,
     emit: hosts.emit,
+    setDirectory: hosts.setDirectory,
     session,
     fail: (family: Family) => {
       failingFamily = family;

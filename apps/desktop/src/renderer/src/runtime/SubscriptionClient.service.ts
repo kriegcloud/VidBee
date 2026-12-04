@@ -231,6 +231,30 @@ export interface SubscriptionClientMarker {
   readonly _tag: "vidbee/desktop/renderer/SubscriptionClient";
 }
 
+type SubscriptionMethods = {
+  readonly [Tag in Rpcs["_tag"]]: <const AsQueue extends boolean = false, const Discard = false>(
+    payload: Rpc.PayloadConstructor<Member<Tag>>,
+    options?: RpcClient.RpcClient.Options<Member<Tag>, AsQueue, Discard>
+  ) => RpcClient.RpcClient.Result<Member<Tag>, RpcClientError, AsQueue, Discard>;
+};
+
+/** Give AtomRpc the flat call shape over the selected client's existing methods.
+ *
+ * **Example** (Adapt a client without creating another logical RPC owner)
+ *
+ * ```ts
+ * import { flatSubscriptionClient } from "./SubscriptionClient.service.js"
+ * export const adapt = flatSubscriptionClient
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const flatSubscriptionClient =
+  (methods: SubscriptionMethods): SubscriptionRpcClient =>
+  (tag, payload, options) =>
+    methods[tag](payload, options);
+
 /** One direct flat-client call for each subscription tag. Query and mutation atoms are not used.
  *
  * **Example** (List through the flat client)

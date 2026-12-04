@@ -1,4 +1,7 @@
-import { createSubscriptionAtom, subscriptionsAtom } from '@renderer/store/subscriptions'
+import {
+  createSubscriptionAtom,
+  subscriptionsAtom
+} from '@renderer/runtime/SubscriptionProjection.atoms'
 import { useAtomValue, useSetAtom } from 'jotai'
 import { type ReactNode, useCallback, useState } from 'react'
 import { useTranslation } from 'react-i18next'
