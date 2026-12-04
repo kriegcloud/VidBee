@@ -15,7 +15,7 @@ function startup(mutation, replayEffects) {
     ],
     [
       'pages/Subscriptions.tsx',
-      '  const initialSubscriptionLoad = useRef(false)',
+      '  useEffect(() => {\n    // Another host',
       '  }, [loadSubscriptions])'
     ]
   ]) {
@@ -40,11 +40,10 @@ function startup(mutation, replayEffects) {
         const start = source.indexOf(startText)
         const end = source.indexOf(endText, start)
         assert(start >= 0 && end >= start, `Startup effect adapter needs updating: ${file}`)
-        return `import {useEffect,useRef,loadSubscriptions,binding} from 'fixture';${source.match(/const POLL_INTERVAL_MS = \d+/)?.[0] ?? ''};export function mount(){${source.slice(start, end + endText.length)}}`
+        return `import {useEffect,loadSubscriptions,binding} from 'fixture';${source.match(/const POLL_INTERVAL_MS = \d+/)?.[0] ?? ''};export function mount(){${source.slice(start, end + endText.length)}}`
       },
       fixture: {
         useEffect: (fn) => effects.push(fn),
-        useRef: (current) => ({ current }),
         loadSubscriptions,
         binding: { loadSubscriptions }
       }

@@ -3,6 +3,8 @@ import { hostFile, main, profileFile, renderer, serviceFile, storeFile } from '.
 
 const sessionFile = `${renderer}runtime/Subscription.atoms.ts`
 const projectionFile = `${renderer}runtime/SubscriptionProjection.atoms.ts`
+const listModel = `${renderer}runtime/SubscriptionList.model.ts`
+const rulesModel = 'packages/subscriptions-core/src/SubscriptionRules.model.ts'
 const projectionUpdate = `export const updateSubscriptionAtom = atom(
   null,
   (_get, _set, update: { readonly id: string; readonly data: UpdateSubscription }) => {
@@ -116,8 +118,8 @@ export const mutations = [
     'settings-after-hydration',
     'admission',
     hostFile,
-    'settings: settingsManager.getAll(),\n        subscription,\n        item: await hydrateDownloadMetadata(item),',
-    'item: await hydrateDownloadMetadata(item),\n        subscription,\n        settings: settingsManager.getAll(),'
+    'settings: settingsManager.getAll(),\n    subscription,\n    item: await hydrateDownloadMetadata(item),',
+    'item: await hydrateDownloadMetadata(item),\n    subscription,\n    settings: settingsManager.getAll(),'
   ],
   ['admission-priority', 'admission', hostFile, 'priority: 10', 'priority: 0'],
   ['remove-pagination', 'remove-lifecycle', hostFile, 'limit: 200', 'limit: 100'],
@@ -139,8 +141,8 @@ export const mutations = [
   [
     'renderer-equality',
     'renderer',
-    storeFile,
-    'JSON.stringify(current) === JSON.stringify(next)',
+    listModel,
+    'left._tag === "Success" && right._tag === "Success" && left.value === right.value',
     'false'
   ],
   [
@@ -150,7 +152,7 @@ export const mutations = [
     'current.map((subscription) => (subscription.id === updated.id ? updated : subscription))',
     '[...current, updated]'
   ],
-  ['renderer-normalize', 'renderer', storeFile, 'array.indexOf(entry) === index', 'true'],
+  ['renderer-normalize', 'renderer', listModel, 'HashSet.has(seen, entry)', 'false'],
   [
     'renderer-create-eager',
     'renderer',
@@ -578,8 +580,8 @@ mutations.push(
       'parent-edit-url-subset',
       'dialog-parents',
       `${renderer}pages/Subscriptions.tsx`,
-      'updatePayload.platform = resolved.platform',
-      'updatePayload.platform = resolved.platform; updatePayload.profileOwner = resolved.profileOwner'
+      'platform: resolved.platform',
+      'platform: resolved.platform, ...{ title: resolved.profileOwner }'
     ],
     [
       'parent-edit-preferences',
@@ -595,21 +597,21 @@ mutations.push(
     [
       'kernel-undefined-interval',
       'kernel-input',
-      kernel,
+      rulesModel,
       'if (checkIntervalMs !== undefined) update.checkIntervalMs = checkIntervalMs ?? undefined;',
       'update.checkIntervalMs = checkIntervalMs ?? undefined;'
     ],
     [
       'kernel-global-undefined-strip',
       'kernel-input',
-      kernel,
+      rulesModel,
       'const { checkIntervalMs, ...rest } = patch;',
       'const { checkIntervalMs, ...rest } = Object.fromEntries(Object.entries(patch).filter(([,v])=>v!==undefined));'
     ],
     [
       'kernel-retained-preferences',
       'kernel-input',
-      kernel,
+      rulesModel,
       'const update: F.StoredSubscriptionPatch = rest;',
       'const update: F.StoredSubscriptionPatch = {...rest, downloadQuality: undefined};'
     ],
@@ -797,7 +799,7 @@ mutations.push(
     [
       'kernel-undefined-to-null',
       'kernel-input',
-      kernel,
+      rulesModel,
       'if (checkIntervalMs !== undefined) update.checkIntervalMs = checkIntervalMs ?? undefined;',
       'update.checkIntervalMs = checkIntervalMs ?? null;'
     ]

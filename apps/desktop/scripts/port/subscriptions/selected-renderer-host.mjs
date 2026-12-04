@@ -146,7 +146,7 @@ export function cutoverExpectation(name, baseline) {
       ordinary: ['array', [layout, page, timer, firstPoll, nextPoll, clear]],
       developmentReplay: [
         'array',
-        [layout, page, timer, clear, layout, timer, firstPoll, nextPoll, clear]
+        [layout, page, timer, clear, layout, page, timer, firstPoll, nextPoll, clear]
       ]
     }
   }
@@ -156,9 +156,6 @@ export function cutoverExpectation(name, baseline) {
 
   const expected = structuredClone(baseline)
   const fields = (label) => expected[1].find(([, entries]) => entries[0][1] === label)[1]
-  const set = (row, key, value) => {
-    fields(row).find(([name]) => name === key)[1] = value
-  }
   for (const [row, previous] of [
     ['strict-mount', 'subscriptionListeners'],
     ['failed-initial', 'listeners'],
@@ -168,23 +165,9 @@ export function cutoverExpectation(name, baseline) {
     const old = fields(row).find(([key]) => key === previous)
     old.splice(0, 2, 'legacySubscriptionListeners', retained(0))
   }
-  // The page ref guards its replay. The layout issues a read on each effect setup.
-  const developmentMountReads = ['list', 'list', 'list']
-  set('strict-mount', 'calls', retained(developmentMountReads))
+  const mountCalls = fields('strict-mount').find(([name]) => name === 'calls')[1]
+  const developmentMountReads = unwrapArrays(mountCalls)
   fields('strict-mount').splice(2, 0, ['layoutReads', retained(2)])
-  set(
-    'remount',
-    'calls',
-    retained([
-      ...developmentMountReads,
-      'list',
-      'list',
-      'update',
-      'update',
-      'list',
-      ...developmentMountReads
-    ])
-  )
   fields('remount').splice(
     2,
     0,
@@ -228,6 +211,7 @@ export function cutoverExpectation(name, baseline) {
       ...subscribe,
       list,
       ...unsubscribe,
+      list,
       ...subscribe,
       list,
       empty,
