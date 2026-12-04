@@ -59,6 +59,14 @@ actual shared grid and installed TanStack virtualizer with controlled resize and
 geometry primitives. The packaged run additionally uses the actual compiled
 widgets and native Linux chooser.
 
+Phase 9.1 makes `AppLayout` mount its outlet after selecting and publishing a
+visible document binding. The React observer supplies the download binding and
+remote-image provider as fixture dependencies. The checkout's layout still runs
+the asynchronous selection and mounts the real subscription page. The frozen
+trace covers subscription startup and behavior once the layout mounts. Binding
+latency, Watch routing and selected subscription RPC behavior require separate
+composition evidence at cutover.
+
 | Additional observer | Evidence |
 | --- | --- |
 | scheduler | Actual native/legacy graph: forced passes, per-ID re-entry/sharing, scheduler running/pending/stop, leadership, due rules and dedupe |

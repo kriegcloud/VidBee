@@ -64,6 +64,22 @@ export async function observe(mutation) {
     return h.React.createElement('span', { 'data-caller': name }, exit)
   }
   const inert = new Proxy({}, { get: (_t, key) => (key === '__esModule' ? true : noop) })
+  // Phase 9.1 mounts the layout outlet after selecting a document binding.
+  // Supply the unrelated download host and leave that mount path in the layout.
+  const document = {}
+  const binding = {
+    makeSuppliers: () => ({ facade: {}, hookClients: {} }),
+    onDeparture: async () => {},
+    downloadsReady: async () => {},
+    events: () => undefined,
+    acquireVisibleBinding: () => ({ ready: Promise.resolve(), release: noop })
+  }
+  const ipcFixture = {
+    ipcServices: ipc,
+    ipcEvents,
+    visibleLegacyPorts: () => ({}),
+    publishVisibleIpc: () => noop
+  }
   h = await reactHost(mutation, {
     jotai: Jotai,
     'react-i18next': { useTranslation: () => ({ t: (key) => key }) },
@@ -81,7 +97,13 @@ export async function observe(mutation) {
           h.React.createElement(Caller, { name: 'b' })
         )
     },
+    './components/ui/remote-image': { VisibleRemoteImageProvider: ({ children }) => children },
     './desktop-chrome': { DesktopChromeContext: { Provider: ({ children }) => children } },
+    './hooks/renderer-download-clients': { bindRendererDownloadClients: () => noop },
+    './legacy/RendererBinding.entry': {
+      getVisibleRendererDocument: () => document,
+      makeVisibleRendererBinding: async () => binding
+    },
     './lib/foundation': {
       foundationEvents: ipcEvents,
       foundationClients: { app: { getVersion: async () => 'fixture' } }
@@ -94,6 +116,12 @@ export async function observe(mutation) {
       PLAYBACK_BAR_HEIGHT_VAR: '--fixture'
     },
     './store/transcript-playback': { playbackSessionAtom: Jotai.atom(null) },
+    './store/downloads': {
+      activeDownloadsArrayAtom: Jotai.atom([]),
+      addDownloadAtom: write(),
+      removeDownloadAtom: write(),
+      replaceHistoryRecordsAtom: write()
+    },
     './store/transcript-playlist': { playbackPlaylistAtom: Jotai.atom([]) },
     './store/transcripts': {
       loadTranscriptMapAtom: write(),
@@ -108,7 +136,7 @@ export async function observe(mutation) {
         return settings
       }
       if (id.endsWith('/lib/ipc')) {
-        return { ipcServices: ipc, ipcEvents }
+        return ipcFixture
       }
       if (id.endsWith('/lib/logger')) {
         return { logger: { error: (...args) => trace.push(['error', ...args]) } }
