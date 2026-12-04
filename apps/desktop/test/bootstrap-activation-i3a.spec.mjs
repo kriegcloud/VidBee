@@ -5700,6 +5700,9 @@ test('activated default foundation and Downloads protocol shares the installed q
   }
 })
 
+// Cold graph comparisons build and boot both revisions. The two-core replay exceeded 10 s.
+const COLD_BOOT_COMPARISON_TIMEOUT_MS = 30_000
+
 for (const [migrated, settingsMode, emittedChunks] of [
   [false, null],
   [true, null],
@@ -6170,15 +6173,15 @@ for (const [migrated, settingsMode, emittedChunks] of [
         }
       }
       expect(await run()).toEqual(await run('7d3ca56e'))
-      // Five alternating runs on 69cee14b/current measured fresh 2.62–4.45s
-      // and portable 2.18–3.22s (fix-round timing-before-final/timing.json); 10s allows load margin.
     },
-    emittedChunks ? 10_000 : undefined
+    COLD_BOOT_COMPARISON_TIMEOUT_MS
   )
 }
 
 for (const mode of ['fresh', 'existing', 'portable-moved']) {
-  test(`activated cold settings preserves ${mode} initialization before installation with one warmed foundation`, async () => {
+  test(`activated cold settings preserves ${mode} initialization before installation with one warmed foundation`, {
+    timeout: COLD_BOOT_COMPARISON_TIMEOUT_MS
+  }, async () => {
     const run = async (revision) => {
       const calls = []
       const portable = mode === 'portable-moved'
@@ -9743,8 +9746,11 @@ const joinedInstalled = async (lifecycle) => {
   }
 }
 
-test('joined installed IPC and foundation boot share queue, History, media, authority and shutdown owners', () =>
-  joinedInstalled())
+test(
+  'joined installed IPC and foundation boot share queue, History, media, authority and shutdown owners',
+  { timeout: COLD_BOOT_COMPARISON_TIMEOUT_MS },
+  () => joinedInstalled()
+)
 
 // Run the actual capture owner and its old Ready listener beside the authenticated
 // RPC delivery adapter. The fake Electron window renders no page or compositor.

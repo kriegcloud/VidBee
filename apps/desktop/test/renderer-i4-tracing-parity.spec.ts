@@ -287,32 +287,35 @@ it.layer(tracingFixtures.pipe(Layer.provide(NodeServices.layer)))("construction-
     })
   );
 
-  it.effect("keeps ordered traces for selected Player and BrowserCookies commands and owner rejections", () =>
-    Effect.gen(function* () {
-      const { base, candidate, instrumented } = yield* TracingFixtures;
-      const expected = yield* base("transport", "Foundation", "selected-devices");
-      const actual = yield* instrumented("transport", "LegacyCapability", "selected-devices");
-      const uninstrumented = yield* candidate("transport", "LegacyCapability", "selected-devices");
-      expect(uninstrumented).toEqual({
-        sites: [],
-        value: actual.value,
-        records: actual.records,
-      });
-      const tags = [
-        "Player.Attach",
-        "Player.Detach",
-        "Player.SyncIconMenu",
-        "BrowserCookies.GetExtensionConnection",
-        "BrowserCookies.SetExtensionSourceOrder",
-        "BrowserCookies.RemoveExtensionSource",
-        "BrowserCookies.GetBrowserProfilePath",
-        "BrowserCookies.ValidateBrowserProfilePath",
-      ];
-      expectHistoricalOwnerOutcomes(expected.value, tags);
-      expect(actual.value).toEqual(expected.value);
-      expect(actual.records).toEqual(expected.records);
-      expect(dispatchedRequests(actual)).toEqual(A.flatMap(tags, (tag) => [tag, tag]));
-    })
+  it.effect(
+    "keeps ordered traces for selected Player and BrowserCookies commands and owner rejections",
+    () =>
+      Effect.gen(function* () {
+        const { base, candidate, instrumented } = yield* TracingFixtures;
+        const expected = yield* base("transport", "Foundation", "selected-devices");
+        const actual = yield* instrumented("transport", "LegacyCapability", "selected-devices");
+        const uninstrumented = yield* candidate("transport", "LegacyCapability", "selected-devices");
+        expect(uninstrumented).toEqual({
+          sites: [],
+          value: actual.value,
+          records: actual.records,
+        });
+        const tags = [
+          "Player.Attach",
+          "Player.Detach",
+          "Player.SyncIconMenu",
+          "BrowserCookies.GetExtensionConnection",
+          "BrowserCookies.SetExtensionSourceOrder",
+          "BrowserCookies.RemoveExtensionSource",
+          "BrowserCookies.GetBrowserProfilePath",
+          "BrowserCookies.ValidateBrowserProfilePath",
+        ];
+        expectHistoricalOwnerOutcomes(expected.value, tags);
+        expect(actual.value).toEqual(expected.value);
+        expect(actual.records).toEqual(expected.records);
+        expect(dispatchedRequests(actual)).toEqual(A.flatMap(tags, (tag) => [tag, tag]));
+      }),
+    30_000
   );
 
   it.effect("keeps ordered traces for the 17 selected Files requests at the native service boundary", () =>
