@@ -109,11 +109,29 @@ export const rpcChannels = Object.freeze({
   end: 'vidbee:rpc:end:v1'
 })
 
+/** Projects only the synthetic subscription fixture out of a legacy or packed snapshot. */
+export function summarizeSubscriptionRows(snapshot) {
+  const rows = (value) => Array.isArray(value) ? value : value?.t === 'a' ? value.v : []
+  const field = (row, key) => {
+    if (row?.t !== 'o') return row?.[key]
+    const value = row.v.find((pair) => pair[0] === key)?.[1]
+    return value?.t === 's' ? value.v : value
+  }
+  return rows(snapshot).filter((row) => field(row, 'title') === 'Packaged RPC feed').map((row) => ({
+    id: field(row, 'id'),
+    items: rows(field(row, 'items')).map((item) => ({
+      id: field(item, 'id'),
+      title: field(item, 'title'),
+      downloadId: typeof field(item, 'downloadId') === 'string' ? field(item, 'downloadId') : undefined
+    }))
+  }))
+}
+
 /**
  * Reduces one raw RPC frame to the fields the assessment needs. It must stay
  * self-contained: the observer ships its source text into the main process.
  */
-export function summarizeFrame(raw) {
+export function summarizeFrame(raw, subscriptionRows) {
   if (typeof raw !== 'string') return { invalid: 'not-a-string' }
   let value
   try {
@@ -138,12 +156,36 @@ export function summarizeFrame(raw) {
     }
     return 'requestId' in observed && typeof observed.requestId === 'number' ? observed.requestId : undefined
   }
+  const packedField = (observed, field) => observed?.t === 'o' && Array.isArray(observed.v)
+    ? observed.v.find((pair) => pair[0] === field)?.[1]
+    : undefined
+  const downloadObservation = (entry) => {
+    if (entry.token?.family !== 'downloads' || entry._tag !== 'Observation') return {}
+    const event = packedField(entry.value, '_tag')
+    const id = packedField(packedField(entry.value, 'item'), 'id')
+    return {
+      sequence: entry.sequence,
+      ...(event?.v === 'Queued' && id?.t === 's' ? { queuedDownloadId: id.v } : {})
+    }
+  }
   const out = { session: value.session, client: value.client, tag: message._tag }
   if (message._tag === 'Request') {
     out.id = String(message.id)
     out.procedure = message.tag
     const payload = message.payload
     if (payload && typeof payload === 'object' && Array.isArray(payload.tokens)) out.tokens = payload.tokens.map(token)
+    if (typeof message.tag === 'string' && message.tag.startsWith('Subscriptions.')) {
+      out.subscription = {
+        token: token(payload?.token),
+        subscriptions: token(payload?.delivery?.subscriptions),
+        downloads: token(payload?.delivery?.downloads),
+        url: payload?.url ?? payload?.input?.url,
+        autoDownload: payload?.input?.autoDownload,
+        id: payload?.id,
+        itemId: payload?.itemId,
+        enabled: payload?.updates?.enabled
+      }
+    }
     if (payload && typeof payload === 'object' && payload.message && typeof payload.message === 'object')
       out.readyRequestId = payload.message.requestId
   } else if (message._tag === 'Chunk') {
@@ -153,13 +195,28 @@ export function summarizeFrame(raw) {
         ? {
             tag: entry._tag,
             token: token(entry.token),
-            requestId: observedRequestId(entry.value)
+            requestId: observedRequestId(entry.value),
+            ...(entry.token?.family === 'downloads' || entry.token?.family === 'subscriptions'
+              ? { epoch: entry.epoch }
+              : {}),
+            ...downloadObservation(entry),
+            ...(entry.token?.family === 'subscriptions' && entry._tag === 'Observation'
+              ? { rows: (subscriptionRows ?? summarizeSubscriptionRows)(entry.value), sequence: entry.sequence }
+              : {})
           }
         : { tag: typeof entry }
     )
   } else if (message._tag === 'Exit') {
     out.requestId = String(message.requestId)
     out.exit = message.exit?._tag
+    const completion = message.exit?.value
+    if (completion?.exit && Array.isArray(completion.cuts)) {
+      out.completion = {
+        exit: completion.exit._tag,
+        result: typeof completion.exit.value === 'boolean' ? completion.exit.value : undefined,
+        cuts: completion.cuts.map((cut) => ({ token: token(cut.token), epoch: cut.epoch, through: cut.through }))
+      }
+    }
   } else if (message._tag === 'Terminal') {
     out.requestId = message.response?.requestId === undefined ? undefined : String(message.response.requestId)
     out.exit = message.response?.exit?._tag
@@ -170,7 +227,7 @@ export function summarizeFrame(raw) {
   return out
 }
 
-const sameToken = (a, b) =>
+export const sameToken = (a, b) =>
   a !== undefined &&
   b !== undefined &&
   a.document === b.document &&
