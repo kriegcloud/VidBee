@@ -4,7 +4,10 @@ import { createStore } from 'jotai/vanilla'
 import { renderer, retained, rule, turns } from './harness.mjs'
 import { reactHost } from './react-host.mjs'
 import {
-  capabilitiesModule, capabilitiesSource, projectionModule, selectedProjection
+  capabilitiesModule,
+  capabilitiesSource,
+  projectionModule,
+  selectedProjection
 } from './selected-renderer-host.mjs'
 
 const shared = 'packages/ui/src/components/subscription/subscription-form-dialog.tsx'
@@ -155,8 +158,12 @@ export async function observe(mutation) {
         return `import {setTimeout,clearTimeout} from 'form-clock';\n${source.replaceAll('value={url}', 'data-probe="url" value={url}').replaceAll('value={downloadDirectory}', 'data-probe="downloadDirectory" value={downloadDirectory}')}`
       },
       $require: (id, _file) => {
-        if (id === projectionModule) return selected.projection
-        if (id === capabilitiesModule) return h.load(capabilitiesSource)
+        if (id === projectionModule) {
+          return selected.projection
+        }
+        if (id === capabilitiesModule) {
+          return h.load(capabilitiesSource)
+        }
         if (id.endsWith('/store/settings')) {
           return settings
         }
@@ -221,10 +228,17 @@ export async function observe(mutation) {
       const { SubscriptionCapabilitiesProvider, selectSubscriptionCapabilities } =
         h.load(capabilitiesSource)
       const capabilities = selectSubscriptionCapabilities({ files: ipc.fs })
-      await h.render(h.React.createElement(
-        Jotai.Provider, { store },
-        h.React.createElement(SubscriptionCapabilitiesProvider, { capabilities }, h.React.createElement(Component))
-      ))
+      await h.render(
+        h.React.createElement(
+          Jotai.Provider,
+          { store },
+          h.React.createElement(
+            SubscriptionCapabilitiesProvider,
+            { capabilities },
+            h.React.createElement(Component)
+          )
+        )
+      )
       const open = async () => {
         if (parent === 'page') {
           await h.act(async () => h.controls.buttons['subscriptions.add.title'].onClick())

@@ -8,7 +8,11 @@ export async function observe(mutation) {
   const effects = []
   let tick
   for (const [file, startText, endText] of [
-    ['app-layout.tsx', '  useEffect(() => {\n    void binding.loadSubscriptions()', '  }, [binding])'],
+    [
+      'app-layout.tsx',
+      '  useEffect(() => {\n    void binding.loadSubscriptions()',
+      '  }, [binding])'
+    ],
     [
       'pages/Subscriptions.tsx',
       '  const initialSubscriptionLoad = useRef(false)',
@@ -30,7 +34,9 @@ export async function observe(mutation) {
       },
       $transform: (rawSource, name) => {
         const source = transformer(mutation)(rawSource, name)
-        if (name !== renderer + file) return source
+        if (name !== renderer + file) {
+          return source
+        }
         const start = source.indexOf(startText)
         const end = source.indexOf(endText, start)
         assert(start >= 0 && end >= start, `Startup effect adapter needs updating: ${file}`)

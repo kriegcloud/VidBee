@@ -1,5 +1,6 @@
 import { roundTwoMutations } from './audit-defects.mjs'
 import { hostFile, main, profileFile, renderer, serviceFile, storeFile } from './harness.mjs'
+
 const sessionFile = `${renderer}runtime/Subscription.atoms.ts`
 const projectionFile = `${renderer}runtime/SubscriptionProjection.atoms.ts`
 const projectionUpdate = `export const updateSubscriptionAtom = atom(
@@ -705,7 +706,8 @@ mutations.push(
       'renderer-react',
       sessionFile,
       sessionLoad,
-      sessionLoad.replace('    const outcome', '    const atRead = state.readView();\n    const outcome')
+      sessionLoad
+        .replace('    const outcome', '    const atRead = state.readView();\n    const outcome')
         .replace('    publish(', '    if (state.readView() !== atRead) return;\n    publish(')
     ],
     [

@@ -3,7 +3,10 @@ import { createStore } from 'jotai/vanilla'
 import { deferred, renderer, retained, rule, turns } from './harness.mjs'
 import { reactHost } from './react-host.mjs'
 import {
-  capabilitiesModule, capabilitiesSource, projectionModule, selectedProjection
+  capabilitiesModule,
+  capabilitiesSource,
+  projectionModule,
+  selectedProjection
 } from './selected-renderer-host.mjs'
 export async function observe(mutation) {
   const rows = []
@@ -21,14 +24,18 @@ export async function observe(mutation) {
       fs: {
         openExternal: async (url) => {
           trace.push(['open', url, actionOutcome])
-          if (actionOutcome === 'error') throw new Error('open')
+          if (actionOutcome === 'error') {
+            throw new Error('open')
+          }
           return actionOutcome !== 'false'
         }
       },
       subscriptions: {
         queueItem: async (...args) => {
           trace.push(['queue', ...args, actionOutcome])
-          if (actionOutcome === 'error') throw new Error('queue')
+          if (actionOutcome === 'error') {
+            throw new Error('queue')
+          }
           return actionOutcome !== 'false'
         }
       },
@@ -81,8 +88,12 @@ export async function observe(mutation) {
           ? '\nexport {SubscriptionItems as characterizeItems};'
           : ''),
       $require: (id) => {
-        if (id === projectionModule) return selected.projection
-        if (id === capabilitiesModule) return h.load(capabilitiesSource)
+        if (id === projectionModule) {
+          return selected.projection
+        }
+        if (id === capabilitiesModule) {
+          return h.load(capabilitiesSource)
+        }
         if (id.startsWith('@renderer/components/ui/')) {
           return h.ui
         }
@@ -113,8 +124,11 @@ export async function observe(mutation) {
           h.React.createElement(
             Jotai.Provider,
             { store },
-            h.React.createElement(SubscriptionCapabilitiesProvider, { capabilities },
-              h.React.createElement(Component, { entries, viewport: null }))
+            h.React.createElement(
+              SubscriptionCapabilitiesProvider,
+              { capabilities },
+              h.React.createElement(Component, { entries, viewport: null })
+            )
           )
         )
       await h.render(element())
