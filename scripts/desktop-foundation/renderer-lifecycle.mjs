@@ -41,7 +41,7 @@ export async function lifecycleObservations(transform = source => source) {
       'react/jsx-runtime':{jsx:(type,props)=>({type,props}),jsxs:()=>null},
       '@tanstack/react-router':{useRouteContext:()=>({platform:'linux'}),useNavigate:()=>args=>{navigation.push(args);return new Promise(()=>{})},useRouterState:()=>pathname},
       jotai:{useAtom:()=>[{theme:'system'}],useSetAtom:()=>noop,useAtomValue:()=>[],useStore:()=>store},'next-themes':{useTheme:()=>({setTheme:noop})},
-      './lib/ipc':{ipcEvents:b.ipcEvents,ipcServices:{},visibleLegacyPorts:()=>({}),publishVisibleIpc:()=>noop},
+      './lib/ipc':{ipcEvents:b.ipcEvents,ipcServices:{history:{getHistoryById:async()=>null}},visibleLegacyPorts:()=>({}),publishVisibleIpc:()=>noop},
       './legacy/RendererBinding.entry':{getVisibleRendererDocument:()=>owner,makeVisibleRendererBinding:()=>Promise.resolve(binding)},
       './hooks/renderer-download-clients':{bindRendererDownloadClients:()=>noop},
       './hooks/use-import-local-media':{useImportLocalMedia:()=>({applyImportResult:noop})},
@@ -50,7 +50,7 @@ export async function lifecycleObservations(transform = source => source) {
     })('apps/desktop/src/renderer/src/app-layout.tsx')
     const render=()=>h.render(()=>{
       const tree=layout.AppLayout()
-      const selected=tree?.props?.children
+      const selected=tree?.props?.children?.props?.children
       if (typeof selected?.type === 'function') selected.type(selected.props)
     })
     const mount=async()=>{

@@ -1015,8 +1015,8 @@ const subscriptionRendererMoves = [
   { procedure: "History.GetHistoryById", path: pageSite, from: 560, to: 146, destination: layoutSite },
   { procedure: "Files.SelectDirectory", path: formSite, from: 46, to: 47 },
   { procedure: "Files.OpenExternal", path: formSite, from: 56, to: 57 },
-  { procedure: "Files.OpenExternal", path: pageSite, from: 380, to: 395 },
-  { procedure: "Files.OpenExternal", path: pageSite, from: 619, to: 639 },
+  { procedure: "Files.OpenExternal", path: pageSite, from: 380, to: 391 },
+  { procedure: "Files.OpenExternal", path: pageSite, from: 619, to: 635 },
   { procedure: "ShareCapture.Watch", path: bindingSite, from: 507, to: 519 },
   { procedure: "ShareCapture.WatchMermaid", path: bindingSite, from: 526, to: 538 },
 ];
