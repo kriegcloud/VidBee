@@ -8465,6 +8465,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/test/desktop-downloads-characterization/packaged-seams.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 characterization fakes below the IPC/RPC boundary (harness-only seam move).",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/test/desktop-downloads-characterization/packaged-ui.mjs",
       "package": "vidbee",
       "classification": "active",
@@ -12963,6 +12970,13 @@
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Exact phase-9.0 strict foundation graph; compiler, law and documentation gates run independently of the remaining desktop partition.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/share-capture-legacy-payload.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.1 executable desktop verification or characterization support; applicable standards stages run.",
       "executable": true
     },
     {
@@ -27519,6 +27533,27 @@
       "executable": true
     },
     {
+      "file": "scripts/desktop-foundation/binding-observe.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/binding-trace.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/binding-trace.test.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
       "file": "scripts/desktop-foundation/boot-observe.mjs",
       "package": "vidbee-workspace",
       "classification": "active",
@@ -28178,6 +28213,13 @@
     },
     {
       "file": "scripts/desktop-foundation/owned-process.mjs",
+      "package": "vidbee-workspace",
+      "classification": "active",
+      "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",
+      "executable": true
+    },
+    {
+      "file": "scripts/desktop-foundation/packaged-bindings.mjs",
       "package": "vidbee-workspace",
       "classification": "active",
       "reason": "Executable foundation characterization infrastructure; subject to applicable standards.",

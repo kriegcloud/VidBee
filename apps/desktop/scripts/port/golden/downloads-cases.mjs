@@ -2,7 +2,6 @@ import assert from 'node:assert/strict'
 import { mkdir, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { fileURLToPath } from 'node:url'
 import { runDownloadsAutomationCases } from './downloads-automation-cases.mjs'
 import { outputBytes, sha256, taskState, toolValue, until } from './downloads-case-support.mjs'
 import { runDownloadsExports } from './downloads-export-cases.mjs'
@@ -10,7 +9,8 @@ import { runDownloadsChat, runDownloadsExtension } from './downloads-extension-c
 import { runDownloadsRenderer } from './downloads-renderer-cases.mjs'
 import { startLoopback } from './loopback.mjs'
 
-const root = fileURLToPath(new URL('../../../../../', import.meta.url))
+/** Absolute Downloads alias length the admitted documents were recorded with. */
+const DOWNLOADS_ALIAS_LENGTH = 107
 const fixtureId = 'golden-completed'
 async function runMcpTasks({ mcp, record, server, alias, wait, runDir, probe }) {
   const once = async (tool, name, args) => record(`mcp/${tool}/${name}`, await mcp(tool, args))
@@ -231,7 +231,16 @@ async function runKernelCases({ mcp, record, runDir, build }) {
 }
 
 export async function runDownloadsCases({ client, runDir, build, record, roots, command }) {
-  const alias = path.join(root, `.golden-downloads-${path.basename(path.dirname(runDir))}`)
+  // yt-dlp `--trim-filenames` trims against the absolute output path, so the
+  // admitted documents encode the alias length they were recorded with (107
+  // characters). The alias lives in the suite scratch and is padded to that fixed
+  // length, so the documents do not depend on where the checkout or scratch is.
+  const aliasPrefix = path.join(path.dirname(runDir), '.golden-downloads-')
+  assert.ok(
+    aliasPrefix.length < DOWNLOADS_ALIAS_LENGTH,
+    `Suite scratch path is too long for the ${DOWNLOADS_ALIAS_LENGTH}-character Downloads alias`
+  )
+  const alias = aliasPrefix + 'x'.repeat(DOWNLOADS_ALIAS_LENGTH - aliasPrefix.length)
   const downloads = path.join(runDir, 'files')
   await mkdir(downloads, { recursive: true })
   const server = await startLoopback(runDir, { downloads: true })

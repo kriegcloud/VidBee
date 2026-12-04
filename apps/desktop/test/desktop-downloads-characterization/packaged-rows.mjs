@@ -2,6 +2,7 @@ import assert from 'node:assert/strict'
 import fs from 'node:fs/promises'
 import { setTimeout as delay } from 'node:timers/promises'
 import { mainInspector } from '../../../../scripts/desktop-foundation/inspector.mjs'
+import { emitEngine, installSeams, removeSeams } from './packaged-seams.mjs'
 export async function packagedRows(owned, cdp) {
   const main = await mainInspector(owned),
     labels = JSON.parse(
@@ -26,9 +27,8 @@ export async function packagedRows(owned, cdp) {
       `({rows:[...document.querySelectorAll('[data-download-id]')].map(n=>({id:n.getAttribute('data-download-id'),text:n.innerText,selected:n.getAttribute('aria-pressed'),checkboxes:[...n.querySelectorAll('[role="checkbox"]')].map(c=>c.getAttribute('aria-checked')),buttons:[...n.querySelectorAll('button')].map(b=>({label:b.getAttribute('aria-label'),disabled:b.disabled}))}))})`
     )
   const emit = async (channel, data) => {
-    await run(
-      `(()=>{for(const w of process.mainModule.require('electron').BrowserWindow.getAllWindows())if(!w.isDestroyed())w.webContents.send(${JSON.stringify(channel)},${JSON.stringify(data)});return true})()`
-    )
+    // Emit at the main download event source both renderer routes listen to.
+    await run(emitEngine('__downloadsRows', channel, data))
     await delay(300)
   }
   const click = async (label) => {
@@ -46,7 +46,20 @@ export async function packagedRows(owned, cdp) {
     )
     await delay(200)
     await run(
-      `(()=>{const ipc=process.mainModule.require('electron').ipcMain;globalThis.__downloadsRows={ipc,original:new Map(),requests:[]};for(const name of ['download.cancelDownload','download.pauseDownload','download.resumeDownload','history.getHistoryById']){const original=ipc._invokeHandlers.get(name);if(!original)throw Error('Missing native row handler');__downloadsRows.original.set(name,original);ipc.removeHandler(name);ipc.handle(name,async(event,...args)=>{__downloadsRows.requests.push([name,args]);const value=name==='history.getHistoryById' && args[0]?.startsWith('history-')?{id:args[0],url:'https://fixture.invalid/'+args[0],title:'Fixture '+args[0],type:'video',status:'completed',createdAt:1000,downloadedAt:1000,downloadPath:${JSON.stringify(owned.run)},filePath:${JSON.stringify(`${owned.run}/synthetic.mp4`)},duration:2}:await original(event,...args);__downloadsRows.requests.push(['result',value]);return value})}return true})()`
+      installSeams('__downloadsRows', {
+        observe: ['download.cancelDownload', 'download.pauseDownload', 'download.resumeDownload'],
+        procedures: [
+          'Downloads.CancelDownload',
+          'Downloads.PauseDownload',
+          'Downloads.ResumeDownload'
+        ],
+        results: true,
+        engine: true
+      })
+    )
+    // History reads stay on the legacy channel for both routes.
+    await run(
+      `(()=>{const seams=globalThis.__downloadsRows,ipc=seams.ipc,name='history.getHistoryById',original=ipc._invokeHandlers.get(name);if(!original)throw Error('Missing native row handler');seams.history=original;ipc.removeHandler(name);ipc.handle(name,async(event,...args)=>{seams.requests.push([name,args]);const value=args[0]?.startsWith('history-')?{id:args[0],url:'https://fixture.invalid/'+args[0],title:'Fixture '+args[0],type:'video',status:'completed',createdAt:1000,downloadedAt:1000,downloadPath:${JSON.stringify(owned.run)},filePath:${JSON.stringify(`${owned.run}/synthetic.mp4`)},duration:2}:await original(event,...args);seams.requests.push(['result',value]);return value});return true})()`
     )
     await run(
       `(()=>{for(const window of process.mainModule.require('electron').BrowserWindow.getAllWindows()){window.setBounds({x:0,y:0,width:1280,height:900});window.show();window.webContents.setBackgroundThrottling(false)}return true})()`
@@ -123,8 +136,9 @@ export async function packagedRows(owned, cdp) {
     return { trace, requests: await run('__downloadsRows.requests') }
   } finally {
     await run(
-      '(()=>{if(globalThis.__downloadsRows){for(const [name,handler]of __downloadsRows.original){__downloadsRows.ipc.removeHandler(name);__downloadsRows.ipc.handle(name,handler)}delete globalThis.__downloadsRows}return true})()'
+      "(()=>{const seams=globalThis.__downloadsRows;if(seams?.history){seams.ipc.removeHandler('history.getHistoryById');seams.ipc.handle('history.getHistoryById',seams.history)}return true})()"
     )
+    await run(removeSeams('__downloadsRows'))
     await view(
       '(()=>{if(globalThis.__rowsDate){globalThis.Date=__rowsDate;delete globalThis.__rowsDate}return true})()'
     )
