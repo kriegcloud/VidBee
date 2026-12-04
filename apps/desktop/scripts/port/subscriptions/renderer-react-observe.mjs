@@ -53,7 +53,7 @@ export async function observe(mutation) {
     ),
     ai: { takeAgentNotificationTarget: async () => null }
   }
-  let h, Page, m, selected, layoutLoad
+  let h, Page, m, selected
   const actions = {}
   function Caller({ name }) {
     const [exit, setExit] = h.React.useState('idle')
@@ -79,10 +79,7 @@ export async function observe(mutation) {
     onDeparture: async () => {},
     downloadsReady: async () => {},
     events: () => undefined,
-    loadSubscriptions: () => {
-      layoutLoad ??= selected.load()
-      return layoutLoad
-    },
+    loadSubscriptions: () => selected.load(),
     acquireVisibleBinding: () => ({ ready: Promise.resolve(), release: noop })
   }
   const ipcFixture = {
@@ -316,6 +313,7 @@ export async function observe(mutation) {
       legacySubscriptionListeners: listeners.get('subscriptions:updated')?.size ?? 0,
       text: h.container.textContent
     })
+    const beforeRemount = calls.length
     await h.render(element())
     await h.act(async () => {
       for (const c of calls) {
@@ -326,6 +324,7 @@ export async function observe(mutation) {
     rows.push({
       case: 'remount',
       calls: calls.map((x) => x.method),
+      mountReads: calls.slice(beforeRemount).map((call) => call.method),
       liveTimers: timers.filter((t) => t.live).length,
       legacySubscriptionListeners: listeners.get('subscriptions:updated')?.size ?? 0
     })
