@@ -110,6 +110,46 @@ export const SubscriptionCreateInput = S.Struct({
 });
 export type SubscriptionCreateInput = typeof SubscriptionCreateInput.Type;
 
+/**
+ * Desktop create input carrying the original quality and container strings.
+ *
+ * **Example** (Preserve a retained quality)
+ *
+ * ```ts
+ * import * as S from "effect/Schema"
+ * import { DesktopSubscriptionCreateInput } from "@vidbee/subscriptions-core/Subscription.model"
+ * S.is(DesktopSubscriptionCreateInput)({
+ *   sourceUrl: "https://example.invalid",
+ *   feedUrl: "https://example.invalid/feed",
+ *   platform: "custom",
+ *   downloadQuality: "retained-quality",
+ * }) // => true
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const DesktopSubscriptionCreateInput = S.Struct({
+  ...SubscriptionCreateInput.fields,
+  downloadQuality: S.String.pipe(S.optional, S.mutableKey),
+  downloadContainer: S.String.pipe(S.optional, S.mutableKey),
+}).pipe(
+  $SubscriptionsCoreId.create("Subscription.model").annoteSchema("DesktopSubscriptionCreateInput", {
+    description: "Native create input preserving desktop quality and container strings.",
+  })
+);
+/** Native desktop create input derived from its schema.
+ * @category type-level
+ * @since 0.0.0
+ */
+export type DesktopSubscriptionCreateInput<Quality extends string = string, Container extends string = string> = Omit<
+  typeof DesktopSubscriptionCreateInput.Type,
+  "downloadQuality" | "downloadContainer"
+> & {
+  downloadQuality?: Quality | undefined;
+  downloadContainer?: Container | undefined;
+};
+
 export const SubscriptionUpdateInput = S.Struct({
   ...SubscriptionDownloadPreferences.fields,
   title: S.String.pipe(S.optional, S.mutableKey),

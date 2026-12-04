@@ -7,7 +7,10 @@ import * as Effect from "effect/Effect";
 import * as Fiber from "effect/Fiber";
 import * as Layer from "effect/Layer";
 import * as ManagedRuntime from "effect/ManagedRuntime";
+import * as Result from "effect/Result";
+import * as S from "effect/Schema";
 import * as Stream from "effect/Stream";
+import { createStore } from "jotai";
 import { setup } from "../../../../packages/subscriptions-core-legacy/test/fixtures/store-scenario.ts";
 import { main, retained, serviceFile } from "../../scripts/port/subscriptions/harness.mjs";
 import { kernelLoader } from "../../scripts/port/subscriptions/kernel-harness.mjs";
@@ -16,12 +19,17 @@ import { makeFoundationEvents } from "../../src/main/FoundationEvents.service.ts
 import { ElectronRpcServer } from "../../src/main/ipc/ElectronRpcServer.layer.ts";
 import { subscriptionDeliveryLayer } from "../../src/main/ipc/SubscriptionDelivery.layer.ts";
 import { DesktopMetadata } from "../../src/main/lib/DesktopMetadata.service.ts";
+import * as desktopLayer from "../../src/main/lib/DesktopSubscriptions.layer.ts";
 import { DesktopSubscriptions } from "../../src/main/lib/DesktopSubscriptions.service.ts";
 import { makeOperations } from "../../src/main/runtime/ApplicationOperations.layer.ts";
 import { ApplicationOperations } from "../../src/main/runtime/ApplicationOperations.service.ts";
+import { makeVisibleRendererBinding } from "../../src/renderer/src/legacy/RendererBinding.entry.ts";
+import { createSubscriptionAtom } from "../../src/renderer/src/runtime/SubscriptionProjection.atoms.ts";
 import { DesktopRpcs, DesktopSubscriptionsRpcs } from "../../src/shared/Desktop.rpc.ts";
 import { FoundationRpcs } from "../../src/shared/Foundation.rpc.ts";
 import { SubscriptionRpcs } from "../../src/shared/subscriptions/Subscription.rpc.ts";
+import { fromPromise } from "../LegacyRejectionTest.driver.ts";
+import { makeMergedTransport } from "../RendererI4MergedTransportTest.entry.ts";
 
 const revision = "304c2262";
 const gitSource = (file) => execFileSync("git", ["show", `${revision}:${file}`], { encoding: "utf8" });
@@ -41,6 +49,54 @@ const unwrap = ({ exit }) => {
   if (exit._tag === "Failure") throw exit.error;
   return exit.value;
 };
+
+const verifyRetainedCreate = Effect.fnUntraced(function* (native, db, input, removeDuplicate, expected) {
+  const fixture = yield* makeMergedTransport("visible", { service: native, listen: () => () => {} });
+  yield* Effect.addFinalizer(() => fromPromise(() => Promise.resolve(fixture.document.close())));
+  const store = createStore();
+  const binding = yield* fromPromise(() => makeVisibleRendererBinding(fixture.document, store));
+  const lease = binding.acquireVisibleBinding();
+  yield* fromPromise(() => Promise.all([lease.ready, binding.loadSubscriptions()]));
+  const create = (payload) => store.set(createSubscriptionAtom, payload);
+  const requests = () =>
+    fixture.inputs.filter(({ message }) => message._tag === "Request" && message.tag === "Subscriptions.Create");
+
+  yield* fromPromise(() => assert.rejects(create(input), { message: "SUBSCRIPTION_DUPLICATE_FEED_URL" }));
+  assert.equal(requests().length, 1);
+  yield* fromPromise(removeDuplicate);
+  yield* fromPromise(() => create(input));
+  assert.equal(requests().length, 2);
+  const { payload } = requests()[1].message;
+  assert.deepEqual(payload.input.downloadType, { _tag: "RpcValue", value: "audio" });
+  assert.deepEqual(payload.input.downloadQuality, { _tag: "RpcValue", value: input.downloadQuality });
+  assert.deepEqual(payload.input.downloadContainer, { _tag: "RpcValue", value: input.downloadContainer });
+  assert.deepEqual(payload.input.checkIntervalMs, { _tag: "RpcUndefined" });
+  const rows = () => db.prepare("SELECT download_type, download_quality, download_container FROM subscriptions").all();
+  assert.deepEqual(rows(), [expected]);
+
+  const decode = S.decodeUnknownResult(SubscriptionRpcs.requests.get("Subscriptions.Create").payloadSchema);
+  const withoutQuality = { ...payload.input };
+  delete withoutQuality.downloadQuality;
+  const decoded = Result.getOrThrow(decode({ ...payload, input: withoutQuality })).input;
+  assert.equal(Object.hasOwn(decoded, "downloadQuality"), false);
+  assert.equal(Object.hasOwn(decoded, "checkIntervalMs"), true);
+  assert.equal(decoded.checkIntervalMs, undefined);
+  const malformed = [
+    ["url", undefined],
+    ["downloadType", "retained-type"],
+    ["downloadQuality", 42],
+    ["downloadContainer", null],
+    ["categories", [42]],
+  ];
+  for (const [key, value] of malformed) {
+    yield* fromPromise(() => assert.rejects(create({ ...input, [key]: value }), /Schema validation failed/));
+    const invalidInput = { ...payload.input, [key]: { _tag: "RpcValue", value } };
+    if (key === "url") delete invalidInput.url;
+    assert.ok(Result.isFailure(decode({ ...payload, input: invalidInput })), key);
+  }
+  assert.equal(requests().length, 2);
+  assert.deepEqual(rows(), [expected]);
+});
 
 it("adds each subscription procedure only to the expanded production mount", () => {
   for (const [tag, procedure] of SubscriptionRpcs.requests) {
@@ -99,6 +155,8 @@ it("shares the supplied SQLite owner and preserves all positional invoke results
   let legacy;
   let publishDownload;
   const load = kernelLoader(undefined, {
+    "../DesktopSubscriptions.layer": desktopLayer,
+    "../DesktopSubscriptions.layer.js": desktopLayer,
     $require: (id) =>
       id === "electron-ipc-decorator" ? load("node_modules/electron-ipc-decorator/dist/index.js") : undefined,
     "../../legacy/foundation-runtime": { foundationRuntime: application },
@@ -425,6 +483,34 @@ it("shares the supplied SQLite owner and preserves all positional invoke results
       await shell.startDesktopSubscriptions();
       await shell.stopDesktopSubscriptions();
       assert.deepEqual(trace.slice(-3), [["listen", "task-removed"], ["unlisten", "task-removed"], ["stop"]]);
+      const retainedInput = {
+        url: profile,
+        enabled: false,
+        downloadType: "audio",
+        downloadQuality: "retained-quality",
+        downloadContainer: "retained-container",
+      };
+      const seeded = await call(original, "create", retainedInput);
+      const exactPreferences = {
+        download_type: "audio",
+        download_quality: "retained-quality",
+        download_container: "retained-container",
+      };
+      assert.deepEqual(
+        db.handle.prepare("SELECT download_type, download_quality, download_container FROM subscriptions").get(),
+        exactPreferences
+      );
+      await Effect.runPromise(
+        Effect.scoped(
+          verifyRetainedCreate(
+            native,
+            db.handle,
+            retainedInput,
+            () => binding.owner.legacy.remove({ id: seeded.id }),
+            exactPreferences
+          )
+        )
+      );
     } finally {
       await Effect.runPromise(Fiber.interrupt(watch));
       await Effect.runPromise(Fiber.interrupt(downloads));

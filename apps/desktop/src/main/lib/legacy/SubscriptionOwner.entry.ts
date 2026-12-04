@@ -236,6 +236,7 @@ const storeOn = (db: ReturnType<typeof getDatabaseConnection>['db']) => {
   const segment = <A>(body: () => A) => drizzleSegmentEffect(db, body)
   const layer = Layer.succeed(SubscriptionStore, {
     add: (input) => segment(() => driver.add(input)),
+    addDesktop: (input) => segment(() => driver.addDesktop(input)),
     clearOrphanedQueueLinks: () => promise(() => store.clearOrphanedQueueLinks(taskExists)),
     clearQueueLinks: (selector) => segment(() => driver.clearQueueLinks(selector)),
     findDuplicateFeed: (url, id) => segment(() => driver.findDuplicateFeed(url, id)),

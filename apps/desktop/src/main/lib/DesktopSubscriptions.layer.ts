@@ -28,7 +28,11 @@ import { DesktopSubscriptionHost, DesktopSubscriptions } from "./DesktopSubscrip
 import { originalFailure } from "./OriginalFailure.errors.js";
 import { SubscriptionSettings, SubscriptionTaskAccess } from "./SubscriptionHosts.service.js";
 import type { SubscriptionMutationResult } from "@vidbee/subscriptions-core/Feed.model";
-import type { SubscriptionCreateInput } from "@vidbee/subscriptions-core/Subscription.model";
+import type {
+  DesktopSubscriptionCreateInput,
+  ResolvedFeed,
+  SubscriptionCreateInput,
+} from "@vidbee/subscriptions-core/Subscription.model";
 import type { Subscriptions } from "@vidbee/subscriptions-core/Subscriptions.service";
 import type { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
 import type { QueueError } from "@vidbee/task-queue/TaskQueue.service";
@@ -391,41 +395,53 @@ const namingOr = (template: string | undefined): string =>
 const compatibilityDefault = (value: string | undefined, fallback: string): string =>
   value !== undefined && P.isTruthy(value) ? value : fallback;
 
-const createInput = (
-  resolved: {
-    readonly feedUrl: string;
-    readonly platform: SubscriptionCreateInput["platform"];
-    readonly profileOwner?: string | undefined;
-    readonly sourceKind: SubscriptionCreateInput["sourceKind"];
-    readonly sourceUrl: string;
-  },
+function createInput(
+  resolved: ResolvedFeed,
+  options: CreateSubscriptionOptions,
+  settings: SubscriptionTaskSettings,
+  defaultDirectory: string,
+  compatibility: true
+): SubscriptionCreateInput;
+function createInput(
+  resolved: ResolvedFeed,
+  options: CreateSubscription,
+  settings: SubscriptionTaskSettings,
+  defaultDirectory: string,
+  compatibility: false
+): DesktopSubscriptionCreateInput;
+function createInput(
+  resolved: ResolvedFeed,
   options: CreateSubscriptionOptions | CreateSubscription,
   settings: SubscriptionTaskSettings,
   defaultDirectory: string,
   compatibility: boolean
-): SubscriptionCreateInput => ({
-  sourceUrl: resolved.sourceUrl,
-  feedUrl: resolved.feedUrl,
-  platform: resolved.platform,
-  sourceKind: resolved.sourceKind,
-  ...(compatibility || resolved.profileOwner !== undefined ? { profileOwner: resolved.profileOwner } : {}),
-  ...(compatibility || options.categories !== undefined ? { categories: options.categories } : {}),
-  ...(compatibility || options.checkIntervalMs !== undefined ? { checkIntervalMs: options.checkIntervalMs } : {}),
-  ...(compatibility || options.keywords !== undefined ? { keywords: options.keywords } : {}),
-  ...(compatibility || options.tags !== undefined ? { tags: options.tags } : {}),
-  onlyDownloadLatest: options.onlyDownloadLatest ?? settings.subscriptionOnlyLatestDefault ?? true,
-  autoDownload: options.autoDownload ?? true,
-  ...(compatibility || options.downloadType !== undefined ? { downloadType: options.downloadType } : {}),
-  ...(compatibility || options.downloadQuality !== undefined ? { downloadQuality: options.downloadQuality } : {}),
-  ...(compatibility || options.downloadContainer !== undefined ? { downloadContainer: options.downloadContainer } : {}),
-  downloadDirectory: compatibility
-    ? compatibilityDefault(options.downloadDirectory, defaultDirectory)
-    : directoryOr(options.downloadDirectory, defaultDirectory),
-  namingTemplate: compatibility
-    ? sanitizeFilenameTemplate(compatibilityDefault(options.namingTemplate, DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE))
-    : namingOr(options.namingTemplate),
-  enabled: options.enabled ?? true,
-});
+): DesktopSubscriptionCreateInput {
+  return {
+    sourceUrl: resolved.sourceUrl,
+    feedUrl: resolved.feedUrl,
+    platform: resolved.platform,
+    sourceKind: resolved.sourceKind,
+    ...(compatibility || resolved.profileOwner !== undefined ? { profileOwner: resolved.profileOwner } : {}),
+    ...(compatibility || options.categories !== undefined ? { categories: options.categories } : {}),
+    ...(compatibility || options.checkIntervalMs !== undefined ? { checkIntervalMs: options.checkIntervalMs } : {}),
+    ...(compatibility || options.keywords !== undefined ? { keywords: options.keywords } : {}),
+    ...(compatibility || options.tags !== undefined ? { tags: options.tags } : {}),
+    onlyDownloadLatest: options.onlyDownloadLatest ?? settings.subscriptionOnlyLatestDefault ?? true,
+    autoDownload: options.autoDownload ?? true,
+    ...(compatibility || options.downloadType !== undefined ? { downloadType: options.downloadType } : {}),
+    ...(compatibility || options.downloadQuality !== undefined ? { downloadQuality: options.downloadQuality } : {}),
+    ...(compatibility || options.downloadContainer !== undefined
+      ? { downloadContainer: options.downloadContainer }
+      : {}),
+    downloadDirectory: compatibility
+      ? compatibilityDefault(options.downloadDirectory, defaultDirectory)
+      : directoryOr(options.downloadDirectory, defaultDirectory),
+    namingTemplate: compatibility
+      ? sanitizeFilenameTemplate(compatibilityDefault(options.namingTemplate, DEFAULT_SUBSCRIPTION_FILENAME_TEMPLATE))
+      : namingOr(options.namingTemplate),
+    enabled: options.enabled ?? true,
+  };
+}
 
 const fromMutation = (row: SubscriptionMutationResult): DesktopProjectionSource | undefined => {
   if (typeof row.id !== "string" || row.autoDownload === undefined || row.enabled === undefined) return undefined;
@@ -547,8 +563,9 @@ export const makeDesktopSubscriptions = Effect.fnUntraced(function* (handle: Des
     return typed;
   });
   const createFrom = Effect.fn("DesktopSubscriptions.create")(function* (
-    options: CreateSubscriptionOptions | CreateSubscription,
-    compatibility: boolean
+    ...[options, compatibility]:
+      | [options: CreateSubscriptionOptions, compatibility: true]
+      | [options: CreateSubscription, compatibility: false]
   ) {
     const snapshot = settingsPort.snapshot.pipe(Effect.mapError((error) => fail("create", error)));
     const resolve = Effect.suspend(() => native.resolve({ rawUrl: options.url })).pipe(
@@ -558,14 +575,16 @@ export const makeDesktopSubscriptions = Effect.fnUntraced(function* (handle: Des
       ? Effect.zipWith(resolve, snapshot, (resolved, settings) => ({ resolved, settings }))
       : Effect.zipWith(snapshot, resolve, (settings, resolved) => ({ resolved, settings }));
     const positional = yield* PositionalSubscriptions;
-    const input = createInput(
-      resolved,
-      options,
-      settings,
-      path.join(settings.downloadPath, "Subscriptions"),
-      compatibility
-    );
-    const add = Effect.suspend(() => native.add(input)).pipe(Effect.mapError((error) => fail("create", error)));
+    const defaultDirectory = path.join(settings.downloadPath, "Subscriptions");
+    const write = (() => {
+      if (compatibility) {
+        const input = createInput(resolved, options, settings, defaultDirectory, true);
+        return Effect.suspend(() => native.add(input));
+      }
+      const input = createInput(resolved, options, settings, defaultDirectory, false);
+      return Effect.suspend(() => native.addDesktop(input));
+    })();
+    const add = write.pipe(Effect.mapError((error) => fail("create", error)));
     const refresh = (id: string) =>
       native.refresh({ id }).pipe(
         Effect.asVoid,

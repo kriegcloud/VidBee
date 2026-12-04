@@ -639,6 +639,7 @@ it.effect("detached refresh returns before native refresh settles, and stop is n
       add: Effect.fn("Subscriptions.add")(() =>
         Effect.fail(HostFailure.make({ original: "duplicate", legacyMessage: SUBSCRIPTION_DUPLICATE_FEED_ERROR }))
       ),
+      addDesktop: unused(),
       update: unused(),
       updateDesktop: Effect.fn("Subscriptions.updateDesktop")(() =>
         Effect.fail(HostFailure.make({ original: "missing", legacyMessage: "Subscription not found" }))
@@ -844,6 +845,7 @@ it.effect("create omits an empty enqueue template, stores the naming default, an
           return stored;
         })
       ),
+      addDesktop: unused(),
       update: unused(),
       updateDesktop: unused(),
       remove: unused(),
@@ -911,6 +913,7 @@ it.effect("a non-array keyword update fails with the original row", () =>
       list: Effect.succeed({ items: [], total: 0 }),
       get: unused(),
       add: unused(),
+      addDesktop: unused(),
       update: unused(),
       updateDesktop: Effect.fn("Subscriptions.updateDesktop")(() => Effect.succeed(exotic)),
       remove: unused(),
@@ -967,6 +970,7 @@ it.effect("a non-array tag update fails with the original row", () =>
       list: Effect.succeed({ items: [], total: 0 }),
       get: unused(),
       add: unused(),
+      addDesktop: unused(),
       update: unused(),
       updateDesktop: Effect.fn("Subscriptions.updateDesktop")(() => Effect.succeed(exotic)),
       remove: unused(),
