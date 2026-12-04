@@ -300,7 +300,7 @@ const authenticatedLayer = ({ streams, listen }: AuthenticatedSubscriptionDelive
               headers,
               subscriptionFamily,
               (publish) => listen(account(lease.request.session), publish),
-              256
+              { capacity: 256, terminateOnOverflow: true }
             )
           )
         );

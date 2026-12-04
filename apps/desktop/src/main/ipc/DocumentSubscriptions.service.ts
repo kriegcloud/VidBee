@@ -44,6 +44,7 @@ export interface Registration<A> extends Lifecycle {
   bytes: number;
   charges: HashMap.HashMap<number, number>;
   readonly epoch: string;
+  onOverflow?: () => void;
   readonly queue: Queue.Queue<
     {
       readonly _tag: "Observation";
@@ -134,7 +135,12 @@ export const makeSubscriptions = ({
     if (!sub.active) return;
     sub.active = false;
     // All transitions happen even if terminal publication or a release defects.
-    const terminal = yield* Effect.exit(Effect.sync(() => onTerminal(sub.token, failure(reason))));
+    const terminal = yield* Effect.exit(
+      Effect.sync(() => {
+        if (reason === "StreamOverflow") sub.onOverflow?.();
+        onTerminal(sub.token, failure(reason));
+      })
+    );
     if (Exit.isFailure(terminal)) {
       live = false;
       cleanupCauses.push(terminal.cause);

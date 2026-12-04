@@ -214,13 +214,9 @@ const buildVisibleRendererBinding = (document: DesktopDocument, store: Store) =>
         releaseProjection = bindRendererDownloads(downloads)
         publish()
       }
-      let initialLoad: Promise<void> | undefined
       return {
         capabilities,
-        loadSubscriptions: () => {
-          initialLoad ??= document.owner.invokePromise(session.load())
-          return initialLoad
-        },
+        loadSubscriptions: () => document.owner.invokePromise(session.load()),
         // After the fallback, also one engaged while a read waits, the raw reads no longer wait for a Watch.
         downloadsReady: () =>
           positional === undefined
