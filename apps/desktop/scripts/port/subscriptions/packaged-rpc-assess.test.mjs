@@ -115,17 +115,20 @@ function replay() {
   operation('Files.SelectDirectory')
   operation('Subscriptions.Resolve', { url: fixture.feedUrl })
   operation('Subscriptions.Create', {
-    input: { url: fixture.feedUrl, autoDownload: false },
+    input: { url: fixture.feedUrl, autoDownload: { _tag: 'RpcValue', value: false } },
     delivery: delivery()
   })
   snapshot(fixture.firstItem)
   mark('disable')
   operation('Subscriptions.Update', {
     id: fixture.id,
-    updates: { enabled: false },
+    updates: { enabled: { _tag: 'RpcValue', value: false } },
     delivery: { subscriptions }
   })
-  operation('Subscriptions.Refresh', { id: fixture.id, delivery: delivery() })
+  operation('Subscriptions.Refresh', {
+    id: { _tag: 'RpcValue', value: fixture.id },
+    delivery: delivery()
+  })
   mark('queue')
   operation(
     'Subscriptions.QueueItem',
@@ -154,7 +157,10 @@ function replay() {
   boot('second-boot')
   page('second-page')
   mark('refresh')
-  operation('Subscriptions.Refresh', { id: fixture.id, delivery: delivery() })
+  operation('Subscriptions.Refresh', {
+    id: { _tag: 'RpcValue', value: fixture.id },
+    delivery: delivery()
+  })
   snapshot(fixture.nextItem)
   mark('remove')
   operation('Subscriptions.Remove', { id: fixture.id, delivery: delivery() }, true)
@@ -174,6 +180,16 @@ const insertBefore = (trace, before, event) => {
 describe('packaged selected subscription RPC assessment', () => {
   it('accepts the expected wire and lifecycle with real RPC frame summaries', () => {
     expect(assessSubscriptionJourney(replay(), fixture)).toEqual([])
+  })
+
+  it.each([
+    ['Create', 'autoDownload', 'manual queueing'],
+    ['Update', 'enabled', 'disable the synthetic feed'],
+    ['Refresh', 'id', 'targeted the wrong feed']
+  ])('rejects a malformed optional field on %s', (procedure, key, message) => {
+    const trace = replay()
+    request(trace, `Subscriptions.${procedure}`).frame.subscription[key]._tag = 'RpcUndefined'
+    expect(assessSubscriptionJourney(trace, fixture).join(' ')).toContain(message)
   })
 
   it.each([

@@ -134,7 +134,7 @@ export async function installBindingTrace(main) {
 export async function readBindingTrace(main) {
   const events = []
   for (;;) {
-    const result = await main.evaluate(`JSON.stringify((globalThis.__bindingTrace?.events ?? []).slice(${events.length}, ${events.length + 500}))`)
+    const result = await main.evaluate(`JSON.stringify((globalThis.__bindingTrace?.events ?? []).slice(${events.length}, ${events.length + 500}))`, { awaitPromise: false })
     assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails))
     const page = JSON.parse(result.result.value)
     events.push(...page)
@@ -144,7 +144,7 @@ export async function readBindingTrace(main) {
 
 /** Removes every patch, leaving the main process as it was before installation. */
 export async function removeBindingTrace(main) {
-  const result = await main.evaluate('globalThis.__bindingTrace?.remove() ?? false')
+  const result = await main.evaluate('globalThis.__bindingTrace?.remove() ?? false', { awaitPromise: false })
   assert(!result.exceptionDetails, JSON.stringify(result.exceptionDetails))
   return result.result.value
 }

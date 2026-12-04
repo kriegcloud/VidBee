@@ -135,7 +135,9 @@ export async function observeSubscriptionRpcJourney(runDir, build) {
   const until = (expression, label = expression) => wait(() => view(expression), label)
   const mark = async (name) => {
     stage = name
-    const result = await main.evaluate(`globalThis.__bindingTrace.mark(${JSON.stringify(name)})`)
+    const result = await main.evaluate(`globalThis.__bindingTrace.mark(${JSON.stringify(name)})`, {
+      awaitPromise: false
+    })
     assert(Number.isSafeInteger(result.result?.value))
     return result.result.value
   }

@@ -5,6 +5,7 @@ import {
   sameToken
 } from '../../../../../scripts/desktop-foundation/binding-trace.mjs'
 
+const rpcValueIs = (field, expected) => field?._tag === 'RpcValue' && field.value === expected
 const subscription = 'Subscriptions.'
 const selected = [
   'List',
@@ -252,20 +253,27 @@ export function assessSubscriptionJourney(trace, fixture) {
             break
           case 'Subscriptions.Create':
             require(payload?.url === fixture.feedUrl &&
-              payload.autoDownload ===
-                false, 'Create did not use the synthetic feed with manual queueing')
+              rpcValueIs(
+                payload.autoDownload,
+                false
+              ), 'Create did not use the synthetic feed with manual queueing')
             break
           case 'Subscriptions.Update':
             require(payload?.id === fixture.id &&
-              payload.enabled === false, 'Update did not disable the synthetic feed')
+              rpcValueIs(payload.enabled, false), 'Update did not disable the synthetic feed')
             break
           case 'Subscriptions.QueueItem':
             require(payload?.id === fixture.id &&
               payload.itemId ===
                 fixture.itemId, 'QueueItem did not target the visible synthetic item')
             break
-          case 'Subscriptions.Remove':
           case 'Subscriptions.Refresh':
+            require(rpcValueIs(
+              payload?.id,
+              fixture.id
+            ), `${mark.name}: operation targeted the wrong feed`)
+            break
+          case 'Subscriptions.Remove':
             require(payload?.id === fixture.id, `${mark.name}: operation targeted the wrong feed`)
             break
           default:
