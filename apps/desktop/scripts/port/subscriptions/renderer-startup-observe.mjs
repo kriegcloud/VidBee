@@ -3,7 +3,7 @@ import { renderer, retained, sourceLoader, transformer } from './harness.mjs'
 
 // Isolate the current layout and page subscription effects from unrelated chrome.
 // The real React observer separately drives registration, publication and teardown.
-export async function observe(mutation) {
+function startup(mutation, replayEffects) {
   const trace = []
   const effects = []
   let tick
@@ -52,12 +52,24 @@ export async function observe(mutation) {
     load(renderer + file).mount()
   }
   const [mountLayout, mountPage] = effects
-  const releaseLayout = mountLayout()
-  mountPage()()
-  const releasePage = mountPage()
+  let releaseLayout = mountLayout()
+  let releasePage = mountPage()
+  if (replayEffects) {
+    releaseLayout?.()
+    releasePage()
+    releaseLayout = mountLayout()
+    releasePage = mountPage()
+  }
   tick()
   tick()
   releaseLayout?.()
   releasePage()
   return retained(trace)
+}
+
+export async function observe(mutation) {
+  return {
+    ordinary: startup(mutation, false),
+    developmentReplay: startup(mutation, true)
+  }
 }

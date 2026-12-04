@@ -142,7 +142,13 @@ export function cutoverExpectation(name, baseline) {
   }
   if (name === 'renderer-startup') {
     const [layout, _on, page, timer, _event, firstPoll, nextPoll, _off, clear] = baseline[1]
-    return ['array', [layout, page, timer, clear, timer, firstPoll, nextPoll, clear]]
+    return {
+      ordinary: ['array', [layout, page, timer, firstPoll, nextPoll, clear]],
+      developmentReplay: [
+        'array',
+        [layout, page, timer, clear, layout, timer, firstPoll, nextPoll, clear]
+      ]
+    }
   }
   if (name !== 'renderer-react') {
     return baseline
@@ -162,14 +168,29 @@ export function cutoverExpectation(name, baseline) {
     const old = fields(row).find(([key]) => key === previous)
     old.splice(0, 2, 'legacySubscriptionListeners', retained(0))
   }
-  const realMountReads = ['list', 'list']
-  set('strict-mount', 'calls', retained(realMountReads))
+  // The page ref guards its replay. The layout issues a read on each effect setup.
+  const developmentMountReads = ['list', 'list', 'list']
+  set('strict-mount', 'calls', retained(developmentMountReads))
+  fields('strict-mount').splice(2, 0, ['layoutReads', retained(2)])
   set(
     'remount',
     'calls',
-    retained([...realMountReads, 'list', 'list', 'update', 'update', 'list', ...realMountReads])
+    retained([
+      ...developmentMountReads,
+      'list',
+      'list',
+      'update',
+      'update',
+      'list',
+      ...developmentMountReads
+    ])
   )
-  fields('remount').splice(2, 0, ['mountReads', retained(realMountReads)])
+  fields('remount').splice(
+    2,
+    0,
+    ['mountReads', retained(developmentMountReads)],
+    ['layoutReads', retained(2)]
+  )
 
   const traceField = fields('final-trace').find(([key]) => key === 'trace')
   // The outer retained value contains the inner retained trace.
@@ -180,7 +201,9 @@ export function cutoverExpectation(name, baseline) {
   const unsubscribe = oldTrace.filter((entry) => chrome(entry, 'off')).slice(0, 8)
   const replay = [...subscribe, ...unsubscribe, ...subscribe]
   const [list] = oldTrace
-  const failures = oldTrace.filter(([, parts]) => parts[0] === 'error').slice(0, 2)
+  const failures = oldTrace
+    .filter(([, parts]) => parts[0] === 'error')
+    .slice(0, developmentMountReads.length)
   const views = oldTrace.filter(([, parts]) => parts[0] === 'view')
   const firstView = oldTrace.indexOf(views[0])
   const pendingView = oldTrace.indexOf(views.at(-2))
@@ -194,8 +217,7 @@ export function cutoverExpectation(name, baseline) {
     [
       ...replay,
       cut('applied', 0),
-      list,
-      list,
+      ...developmentMountReads.map(() => list),
       ...failures,
       views[0],
       cut('applied', 1),
@@ -207,6 +229,7 @@ export function cutoverExpectation(name, baseline) {
       list,
       ...unsubscribe,
       ...subscribe,
+      list,
       empty,
       ...unsubscribe,
       cut('end', 0),
