@@ -52,6 +52,7 @@ import type { CheckToken } from "./CheckCancellation.service.js";
 import type * as F from "./Feed.model.js";
 import type * as M from "./Subscription.model.js";
 import type { SchedulerOptions } from "./SubscriptionScheduler.service.js";
+import type { StoreEffect } from "./SubscriptionStore.service.js";
 import type { SubscriptionFailure } from "./SubscriptionTimers.service.js";
 export const SUBSCRIPTION_PROFILE_DESKTOP_ONLY_ERROR = "SUBSCRIPTION_PROFILE_DESKTOP_ONLY";
 const observable = (error: unknown): unknown => {
@@ -477,6 +478,28 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           )
         )
       );
+      const addWith = <Quality extends string, Container extends string>(
+        write: (
+          input: M.DesktopSubscriptionCreateInput<Quality, Container>
+        ) => StoreEffect<F.StoredSubscriptionWithItems>
+      ) =>
+        Effect.fnUntraced(function* (rawInput: M.DesktopSubscriptionCreateInput<Quality, Container>) {
+          const normalized = normalizeSubscriptionCreate(rawInput, PROFILE_SUBSCRIPTION_CATEGORIES);
+          if (normalized._tag === "InvalidCategorySelection")
+            return yield* InvalidCategories.make({ legacyMessage: normalized.legacyMessage });
+          const input = normalized.input;
+          if (input.sourceKind === "profile" && !profile.available)
+            return yield* ProfileHostRequired.make({ legacyMessage: SUBSCRIPTION_PROFILE_DESKTOP_ONLY_ERROR });
+          const duplicate = yield* store.findDuplicateFeed(input.feedUrl);
+          if (duplicate !== null && Boolean(duplicate))
+            return yield* DuplicateFeed.make({
+              duplicateOf: duplicate,
+              legacyMessage: SUBSCRIPTION_DUPLICATE_FEED_ERROR,
+            });
+          const created = yield* write(input);
+          yield* changed;
+          return created;
+        });
       return Subscriptions.of({
         start: Effect.gen(function* () {
           if (disposed) return;
@@ -530,23 +553,11 @@ export const layer = (schedulerOptions: SchedulerOptions = {}) =>
           if (sub === null) return yield* missing(input.id);
           return sub;
         }),
-        add: Effect.fnUntraced(function* (input) {
-          const normalized = normalizeSubscriptionCreate(input, PROFILE_SUBSCRIPTION_CATEGORIES);
-          if (normalized._tag === "InvalidCategorySelection")
-            return yield* InvalidCategories.make({ legacyMessage: normalized.legacyMessage });
-          input = normalized.input;
-          if (input.sourceKind === "profile" && !profile.available)
-            return yield* ProfileHostRequired.make({ legacyMessage: SUBSCRIPTION_PROFILE_DESKTOP_ONLY_ERROR });
-          const duplicate = yield* store.findDuplicateFeed(input.feedUrl);
-          if (duplicate !== null && Boolean(duplicate))
-            return yield* DuplicateFeed.make({
-              duplicateOf: duplicate,
-              legacyMessage: SUBSCRIPTION_DUPLICATE_FEED_ERROR,
-            });
-          const created = yield* store.add(input);
-          yield* changed;
-          return created;
-        }),
+        add: addWith(store.add),
+        addDesktop:
+          store.addDesktop === undefined
+            ? () => Effect.die("Desktop subscription create requires a desktop store")
+            : addWith(store.addDesktop),
         update: updateDesktop,
         updateDesktop,
         remove: Effect.fnUntraced(function* (input) {

@@ -22,6 +22,7 @@ test('application disposal calls native dispose and does not call stop', async (
     list: Effect.die('unused'),
     get: () => Effect.die('unused'),
     add: () => Effect.die('unused'),
+    addDesktop: () => Effect.die('unused'),
     update: () => Effect.die('unused'),
     updateDesktop: () => Effect.die('unused'),
     remove: () => Effect.die('unused'),

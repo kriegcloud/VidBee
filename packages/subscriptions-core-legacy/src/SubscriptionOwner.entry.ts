@@ -79,6 +79,7 @@ export const createDesktopSubscriptionOwner = (
       isLeader: bind(raw.isLeader), observeLeader: bind(raw.observeLeader),
       resolve: input => bind(raw.resolve(input)), list: bind(raw.list),
       get: input => bind(raw.get(input)), add: input => bind(raw.add(input)),
+      addDesktop: input => bind(raw.addDesktop(input)),
       update: input => bind(raw.update(input)), updateDesktop: input => bind(raw.updateDesktop(input)),
       remove: input => bind(raw.remove(input)), refresh: input => bind(raw.refresh(input)),
       itemsList: input => bind(raw.itemsList(input)), itemsQueue: (input, creation) => bind(raw.itemsQueue(input, creation)),

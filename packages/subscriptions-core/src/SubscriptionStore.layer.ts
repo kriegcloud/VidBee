@@ -141,6 +141,41 @@ export const SubscriptionStoreSqlLive = Layer.effect(
         )
         .pipe(Effect.provideService(SqlClient.BeginTransaction, "BEGIN"));
     });
+    const add = Effect.fn(function* (input: M.DesktopSubscriptionCreateInput) {
+      const at = yield* readHost(timers.now);
+      const id = yield* readHost(entropy.subscriptionId);
+      const rule: F.StoredSubscriptionRule = {
+        id,
+        title:
+          (input.title === undefined || input.title === null ? undefined : Str.trim(input.title)) || input.sourceUrl,
+        sourceUrl: input.sourceUrl,
+        feedUrl: input.feedUrl,
+        platform: input.platform,
+        keywords: R.sanitizeList(input.keywords),
+        tags: R.sanitizeList(input.tags),
+        onlyDownloadLatest: input.onlyDownloadLatest ?? true,
+        autoDownload: input.autoDownload ?? true,
+        downloadType: input.downloadType,
+        downloadQuality: input.downloadQuality,
+        downloadContainer: input.downloadContainer,
+        enabled: input.enabled ?? true,
+        status: "idle",
+        createdAt: at,
+        updatedAt: at,
+        sourceKind: input.sourceKind ?? "feed",
+        categories: R.sanitizeList(input.categories),
+      };
+      const hasprofileOwner = Boolean(input.profileOwner);
+      if (hasprofileOwner && input.profileOwner !== undefined) rule.profileOwner = input.profileOwner;
+      if (input.checkIntervalMs !== undefined) rule.checkIntervalMs = input.checkIntervalMs;
+      const hasdownloadDirectory = Boolean(input.downloadDirectory);
+      if (hasdownloadDirectory && input.downloadDirectory !== undefined)
+        rule.downloadDirectory = input.downloadDirectory;
+      const hasnamingTemplate = Boolean(input.namingTemplate);
+      if (hasnamingTemplate && input.namingTemplate !== undefined) rule.namingTemplate = input.namingTemplate;
+      yield* insert("subscriptions", R.subscriptionToInsert(rule, at));
+      return { ...rule, items: [] };
+    });
     const store = SubscriptionStore.of({
       list: Effect.gen(function* () {
         const values = yield* sql`SELECT * FROM subscriptions ORDER BY updated_at DESC`;
@@ -163,41 +198,8 @@ export const SubscriptionStoreSqlLive = Layer.effect(
         }
         return null;
       }),
-      add: Effect.fn(function* (input) {
-        const at = yield* readHost(timers.now);
-        const id = yield* readHost(entropy.subscriptionId);
-        const rule: F.StoredSubscriptionRule = {
-          id,
-          title:
-            (input.title === undefined || input.title === null ? undefined : Str.trim(input.title)) || input.sourceUrl,
-          sourceUrl: input.sourceUrl,
-          feedUrl: input.feedUrl,
-          platform: input.platform,
-          keywords: R.sanitizeList(input.keywords),
-          tags: R.sanitizeList(input.tags),
-          onlyDownloadLatest: input.onlyDownloadLatest ?? true,
-          autoDownload: input.autoDownload ?? true,
-          downloadType: input.downloadType,
-          downloadQuality: input.downloadQuality,
-          downloadContainer: input.downloadContainer,
-          enabled: input.enabled ?? true,
-          status: "idle",
-          createdAt: at,
-          updatedAt: at,
-          sourceKind: input.sourceKind ?? "feed",
-          categories: R.sanitizeList(input.categories),
-        };
-        const hasprofileOwner = Boolean(input.profileOwner);
-        if (hasprofileOwner && input.profileOwner !== undefined) rule.profileOwner = input.profileOwner;
-        if (input.checkIntervalMs !== undefined) rule.checkIntervalMs = input.checkIntervalMs;
-        const hasdownloadDirectory = Boolean(input.downloadDirectory);
-        if (hasdownloadDirectory && input.downloadDirectory !== undefined)
-          rule.downloadDirectory = input.downloadDirectory;
-        const hasnamingTemplate = Boolean(input.namingTemplate);
-        if (hasnamingTemplate && input.namingTemplate !== undefined) rule.namingTemplate = input.namingTemplate;
-        yield* insert("subscriptions", R.subscriptionToInsert(rule, at));
-        return { ...rule, items: [] };
-      }),
+      add,
+      addDesktop: add,
       update: Effect.fn(function* (id, patch) {
         const raw = yield* sql`SELECT * FROM subscriptions WHERE id=${id}`;
         if (raw.length === 0) return null;
@@ -387,6 +389,7 @@ export const SubscriptionStoreSqlLive = Layer.effect(
         segment(store.findDuplicateFeed(url, ignoreId))
       ),
       add: Effect.fn("SubscriptionStore.add")((input) => segment(store.add(input))),
+      addDesktop: Effect.fn("SubscriptionStore.add")((input) => segment(add(input))),
       update: Effect.fn("SubscriptionStore.update")((id, patch) =>
         segment(store.update(id, patch)).pipe(
           Effect.catchDefect((original) =>

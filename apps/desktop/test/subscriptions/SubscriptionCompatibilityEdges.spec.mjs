@@ -135,17 +135,19 @@ it("preserves the native create ordering and typed update projection from git", 
       trace.length = 0;
       out[name] = [await tryValue(() => run(effect)), trace.slice()];
     };
+    const add = (x) =>
+      Effect.sync(() => {
+        trace.push(["add", x]);
+        return baseRow;
+      });
     const native = {
       resolve: (x) =>
         Effect.sync(() => {
           trace.push(["resolve", x]);
           return { sourceUrl: x.rawUrl, feedUrl: x.rawUrl, platform: "custom" };
         }),
-      add: (x) =>
-        Effect.sync(() => {
-          trace.push(["add", x]);
-          return baseRow;
-        }),
+      add,
+      addDesktop: add,
       refresh: () => Effect.void,
       updateDesktop: (x) =>
         Effect.sync(() => {
@@ -254,6 +256,11 @@ it("keeps the native settings wait ahead of resolve and the positional wait afte
       const entered = Deferred.makeUnsafe();
       const release = Deferred.makeUnsafe();
       const source = rule({ items: [] });
+      const add = () =>
+        Effect.sync(() => {
+          calls.push("add");
+          return source;
+        });
       const native = {
         resolve: () =>
           Effect.sync(() => {
@@ -265,11 +272,8 @@ it("keeps the native settings wait ahead of resolve and the positional wait afte
               sourceKind: "feed",
             };
           }),
-        add: () =>
-          Effect.sync(() => {
-            calls.push("add");
-            return source;
-          }),
+        add,
+        addDesktop: add,
         refresh: () => Effect.void,
       };
       const settings = {
@@ -317,7 +321,7 @@ it("starts exactly one typed Create refresh after Add commits, and none after Ad
     const events = [];
     const native = {
       resolve: () => Effect.succeed(source),
-      add: () =>
+      addDesktop: () =>
         Effect.suspend(() => {
           events.push(rejects ? ["add rejected"] : ["committed", source.id]);
           return rejects ? Effect.fail(failure) : Effect.succeed(source);

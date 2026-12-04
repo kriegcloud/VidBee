@@ -1,4 +1,3 @@
-import { OneClickContainerOption, OneClickQualityPreset } from "@vidbee/downloader-core/format-preferences";
 import { $DesktopId } from "@vidbee/identity/packages";
 import * as Stored from "@vidbee/subscriptions-core/Feed.model";
 import * as Core from "@vidbee/subscriptions-core/Subscription.model";
@@ -174,11 +173,6 @@ export class DesktopSubscriptionMutation extends S.Opaque<
     })
   )
 ) {}
-const preferences = {
-  downloadType: RpcOptional(Core.SubscriptionDownloadType),
-  downloadQuality: RpcOptional(OneClickQualityPreset),
-  downloadContainer: RpcOptional(OneClickContainerOption),
-};
 /**
  * Validates authored feed subscription settings, source URL and initial download policy.
  *
@@ -201,7 +195,9 @@ const preferences = {
  */
 export class CreateSubscription extends S.Opaque<CreateSubscription, { readonly brand: unique symbol }>()(
   S.Struct({
-    ...preferences,
+    downloadType: RpcOptional(Core.SubscriptionDownloadType),
+    downloadQuality: RpcOptional(S.String),
+    downloadContainer: RpcOptional(S.String),
     url: S.String.pipe(S.mutableKey),
     keywords: RpcMutableArray(S.String).pipe(RpcOptional),
     tags: RpcMutableArray(S.String).pipe(RpcOptional),
