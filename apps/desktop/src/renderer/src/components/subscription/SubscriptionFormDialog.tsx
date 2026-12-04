@@ -1,8 +1,8 @@
-import { ipcServices } from '@renderer/lib/ipc'
+import { useSubscriptionCapabilities } from '@renderer/composition/SubscriptionCapabilitiesProvider'
 import { withDesktopUtm } from '@renderer/lib/url'
+import type { SubscriptionView } from '@renderer/runtime/SubscriptionClient.service'
+import { resolveFeedAtom } from '@renderer/runtime/SubscriptionProjection.atoms'
 import { settingsAtom } from '@renderer/store/settings'
-import { resolveFeedAtom } from '@renderer/store/subscriptions'
-import type { SubscriptionRule } from '@shared/types'
 import {
   SubscriptionFormDialog as SharedSubscriptionFormDialog,
   type SubscriptionFormData
@@ -17,7 +17,7 @@ export type { SubscriptionFormData }
 
 interface SubscriptionFormDialogProps {
   mode: 'add' | 'edit'
-  subscription?: SubscriptionRule
+  subscription?: SubscriptionView
   open: boolean
   initialUrl?: string
   initialCategories?: string[]
@@ -38,27 +38,28 @@ export function SubscriptionFormDialog({
   onClose
 }: SubscriptionFormDialogProps) {
   const { t } = useTranslation()
+  const { selectDirectory, openExternal } = useSubscriptionCapabilities()
   const [settings] = useAtom(settingsAtom)
   const resolveFeed = useSetAtom(resolveFeedAtom)
 
   const handleSelectDirectory = useCallback(async () => {
     try {
-      return await ipcServices.fs.selectDirectory()
+      return await selectDirectory()
     } catch (error) {
       logger.error('Failed to select directory:', error)
       toast.error(t('subscriptions.notifications.directoryError'))
       return null
     }
-  }, [t])
+  }, [selectDirectory, t])
 
   const handleOpenRssDocs = useCallback(async () => {
     try {
-      await ipcServices.fs.openExternal(withDesktopUtm('https://vidbee.org/docs/rss/'))
+      await openExternal(withDesktopUtm('https://vidbee.org/docs/rss/'))
     } catch (error) {
       logger.error('Failed to open RSS documentation:', error)
       toast.error(t('subscriptions.notifications.openLinkError'))
     }
-  }, [t])
+  }, [openExternal, t])
 
   return (
     <SharedSubscriptionFormDialog

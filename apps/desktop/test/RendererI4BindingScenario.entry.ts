@@ -1220,7 +1220,12 @@ const { channels, Input, Output, ResponseExit } = await import(
   '../src/renderer/src/transport/ElectronRpc.model.js'
 )
 const { makePreloadBridge } = await import('../src/preload/DesktopRpcBridge.driver.js')
-const { DesktopRpcs } = await import('../src/shared/Desktop.rpc.js')
+const desktopContracts = await import('../src/shared/Desktop.rpc.js')
+// The archived 9.1 trees expose the original group.
+const DesktopRpcs =
+  'DesktopSubscriptionsRpcs' in desktopContracts
+    ? desktopContracts.DesktopSubscriptionsRpcs
+    : desktopContracts.DesktopRpcs
 const { DownloadsFailure } = await import('../src/shared/Downloads.model.js')
 const playlistUrl = 'https://www.youtube.com/playlist?list=PLFixture'
 let clipboardText = playlistUrl
@@ -1333,6 +1338,9 @@ const family = (tag: string) => {
   if (tag === 'Player.WatchIconMenu') {
     return 'icon-menu'
   }
+  if (tag === 'Subscriptions.Changes') {
+    return 'subscriptions'
+  }
   if (tag.startsWith('Downloads.')) {
     return 'downloads'
   }
@@ -1363,7 +1371,7 @@ const wire = (raw: unknown) => {
   const rowFileRoute = rowFileProcedures.find((route) => route.tag === tag)
   const browserProfile = browserProfileRoutes.find((route) => route.command === tag)
   const social = socialProcedures.find((route) => `Downloads.${route.name}` === tag)
-  if (tag.includes('.Watch')) {
+  if (tag.includes('.Watch') || tag === 'Subscriptions.Changes') {
     const install = () => {
       const serial = streams.length + 1
       const stream = {
@@ -1398,7 +1406,17 @@ const wire = (raw: unknown) => {
     }
     return
   }
-  if (tag === 'App.GetYtDlpKernelStatus') {
+  if (tag === 'Subscriptions.List') {
+    const changes = streams.findLast(
+      (stream) =>
+        stream.request.message.tag === 'Subscriptions.Changes' &&
+        stream.request.client === request.client &&
+        !retiredStreams.has(stream)
+    )
+    assert(changes)
+    assert.deepEqual(decodePayload(request), { token: changes.token })
+    finish(request, socialScenario ? [subscriptionRule] : [])
+  } else if (tag === 'App.GetYtDlpKernelStatus') {
     finish(request, kernel())
   } else if (tag === 'App.GetVersion') {
     finish(request, '9.1.0')

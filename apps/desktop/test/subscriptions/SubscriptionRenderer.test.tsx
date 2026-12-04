@@ -15,7 +15,8 @@ const pageSpecifier = "@renderer/pages/Subscriptions.tsx";
 const storeSpecifier = "@renderer/store/subscriptions";
 const dialogSpecifier = "@renderer/components/download/DownloadDialog.tsx";
 const hookSpecifier = "@renderer/components/subscription/useProfileSubscribe.tsx";
-const projectionSpecifier = "../../src/renderer/src/runtime/SubscriptionProjection.atoms.ts";
+const projectionSpecifier = "@renderer/runtime/SubscriptionProjection.atoms";
+const capabilitySpecifier = "@renderer/composition/SubscriptionCapabilitiesProvider";
 const sessionSpecifier = "../../src/renderer/src/runtime/Subscription.atoms.ts";
 const deliverySpecifier = "../../src/renderer/src/transport/DocumentDelivery.service.ts";
 const recoverySpecifier = "../../src/renderer/src/runtime/StreamRecovery.atoms.ts";
@@ -129,12 +130,13 @@ const installLegacyIpc = () => {
 };
 
 const loadReact = () =>
-  import("react").then((react) =>
-    import("react-dom/client").then((dom) => ({
+  Promise.all([import("react"), import("react-dom/client"), import(capabilitySpecifier)]).then(
+    ([react, dom, capabilities]) => ({
       createElement: react.createElement,
       createRoot: dom.createRoot,
       isValidElement: react.isValidElement,
-    }))
+      Provider: capabilities.SubscriptionCapabilitiesProvider,
+    })
   );
 
 const readOwn = (moduleValue: unknown, key: string): unknown => {
@@ -193,17 +195,37 @@ const waitFor = (text: string) =>
 
 const mount = (
   dom: {
+    readonly createElement: typeof React.createElement;
+    readonly Provider: React.ComponentType<{
+      readonly capabilities: {
+        readonly selectDirectory: () => Promise<string | null>;
+        readonly openExternal: (url: string) => Promise<boolean>;
+        readonly historyStatus: () => Promise<null>;
+        readonly clipboard: () => undefined;
+      };
+      readonly children?: React.ReactNode;
+    }>;
     readonly createRoot: (container: Element) => {
       readonly render: (node: React.ReactNode) => void;
       readonly unmount: () => void;
     };
   },
-  render: () => React.ReactNode
+  render: () => React.ReactNode,
+  selected: {
+    readonly selectDirectory: () => Promise<string | null>;
+    readonly openExternal: (url: string) => Promise<boolean>;
+  } = { selectDirectory: () => Promise.resolve(null), openExternal: () => Promise.resolve(false) }
 ) => {
   const node = document.createElement("div");
   document.body.append(node);
   const root = dom.createRoot(node);
-  root.render(render());
+  root.render(
+    dom.createElement(
+      dom.Provider,
+      { capabilities: { ...selected, historyStatus: () => Promise.resolve(null), clipboard: () => undefined } },
+      render()
+    )
+  );
   return {
     html: () => node.innerHTML,
     node,
@@ -298,6 +320,12 @@ const normalize = (html: string) =>
 
 const renderLegacy = () => {
   const counts = installLegacyIpc();
+  vi.doMock(projectionSpecifier, (load) =>
+    Promise.all([
+      load<typeof import("../../src/renderer/src/runtime/SubscriptionProjection.atoms.js")>(),
+      import(storeSpecifier),
+    ]).then(([projection, legacy]) => ({ ...projection, ...legacy }))
+  );
   return loadReact().then((react) =>
     import(storeSpecifier).then((store) =>
       writeRows(store).then(() =>
@@ -323,7 +351,7 @@ const renderLegacy = () => {
 
 const renderStrict = () => {
   vi.resetModules();
-  vi.doMock(storeSpecifier, () => import(projectionSpecifier));
+  vi.doUnmock(projectionSpecifier);
   installWindow();
   const counts: Counts = { list: 0, create: 0, update: 0, remove: 0, refresh: 0, resolve: 0 };
   let failCreate = false;
@@ -414,7 +442,7 @@ const renderStrict = () => {
                     recovery: recoveryModule.makeRecovery(),
                     state: runtime.subscriptionState({ registry, atoms }),
                   });
-                  projection.bindSubscriptionProjection({
+                  const unbind = projection.bindSubscriptionProjection({
                     atoms,
                     invoke: <A, E>(effect: Effect.Effect<A, E>) => runEffect(effect),
                     registry,
@@ -549,14 +577,17 @@ const renderStrict = () => {
                                   failCreate = true;
                                   if (rejectCreate === undefined) throw new Error("projection store is missing");
                                   return rejectCreate().then((createRejected) =>
-                                    runEffect(session.close()).then(() => ({
-                                      betaTitle: projectionProof.betaTitle,
-                                      counts: captured.actions,
-                                      createRejected,
-                                      html: captured.html,
-                                      registryTitle: projectionProof.registryTitle,
-                                      registryWrites: projectionProof.seenWrites,
-                                    }))
+                                    runEffect(session.close()).then(() => {
+                                      unbind();
+                                      return {
+                                        betaTitle: projectionProof.betaTitle,
+                                        counts: captured.actions,
+                                        createRejected,
+                                        html: captured.html,
+                                        registryTitle: projectionProof.registryTitle,
+                                        registryWrites: projectionProof.seenWrites,
+                                      };
+                                    })
                                   );
                                 });
                             })
@@ -592,7 +623,7 @@ it.effect(
             strictEqual(strict.registryTitle, "Gamma");
             strictEqual(strict.createRejected, true);
           } finally {
-            vi.doUnmock(storeSpecifier);
+            vi.doUnmock(projectionSpecifier);
           }
         })
       )
