@@ -4,7 +4,10 @@ import { createStore } from 'jotai/vanilla'
 import { deferred, renderer, retained, rule, turns } from './harness.mjs'
 import { reactHost } from './react-host.mjs'
 import {
-  capabilitiesModule, capabilitiesSource, projectionModule, selectedProjection
+  capabilitiesModule,
+  capabilitiesSource,
+  projectionModule,
+  selectedProjection
 } from './selected-renderer-host.mjs'
 export async function observe(mutation) {
   const rows = [],
@@ -76,7 +79,10 @@ export async function observe(mutation) {
     onDeparture: async () => {},
     downloadsReady: async () => {},
     events: () => undefined,
-    loadSubscriptions: () => (layoutLoad ??= selected.load()),
+    loadSubscriptions: () => {
+      layoutLoad ??= selected.load()
+      return layoutLoad
+    },
     acquireVisibleBinding: () => ({ ready: Promise.resolve(), release: noop })
   }
   const ipcFixture = {
@@ -134,8 +140,12 @@ export async function observe(mutation) {
       transcriptMapAtom: Jotai.atom({})
     },
     $require: (id, _file) => {
-      if (id === capabilitiesModule) return h.load(capabilitiesSource)
-      if (id === projectionModule) return selected.projection
+      if (id === capabilitiesModule) {
+        return h.load(capabilitiesSource)
+      }
+      if (id === projectionModule) {
+        return selected.projection
+      }
       if (id.endsWith('/store/settings')) {
         return settings
       }

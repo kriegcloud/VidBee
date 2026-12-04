@@ -2,25 +2,34 @@ import assert from 'node:assert/strict'
 import * as Effect from 'effect/Effect'
 import * as Logger from 'effect/Logger'
 import * as Queue from 'effect/Queue'
-import * as Stream from 'effect/Stream'
 import * as AtomRegistry from 'effect/reactivity/AtomRegistry'
+import * as Stream from 'effect/Stream'
 import { renderer, retained } from './harness.mjs'
 
 export const projectionModule = '@renderer/runtime/SubscriptionProjection.atoms'
 export const capabilitiesModule = '@renderer/composition/SubscriptionCapabilitiesProvider'
 export const capabilitiesSource = `${renderer}composition/SubscriptionCapabilitiesProvider.tsx`
 const projectionSource = `${renderer}runtime/SubscriptionProjection.atoms.ts`
-const token = { document: 'fixture-document', client: '1', generation: 1, family: 'subscriptions', serial: 1 }
+const token = {
+  document: 'fixture-document',
+  client: '1',
+  generation: 1,
+  family: 'subscriptions',
+  serial: 1
+}
 const epoch = 'fixture-epoch'
-const unwrapArrays = (value) => Array.isArray(value) ? value[1].map(unwrapArrays) : value
+const unwrapArrays = (value) => (Array.isArray(value) ? value[1].map(unwrapArrays) : value)
 
 const dialogCommandOrder = {
   page: {
-    create: 'downloadType downloadQuality downloadContainer url keywords tags onlyDownloadLatest autoDownload downloadDirectory namingTemplate categories enabled checkIntervalMs',
-    update: 'downloadType downloadQuality downloadContainer sourceUrl feedUrl platform keywords tags onlyDownloadLatest autoDownload enabled downloadDirectory namingTemplate categories checkIntervalMs'
+    create:
+      'downloadType downloadQuality downloadContainer url keywords tags onlyDownloadLatest autoDownload downloadDirectory namingTemplate categories enabled checkIntervalMs',
+    update:
+      'downloadType downloadQuality downloadContainer sourceUrl feedUrl platform keywords tags onlyDownloadLatest autoDownload enabled downloadDirectory namingTemplate categories checkIntervalMs'
   },
   download: {
-    create: 'url keywords tags onlyDownloadLatest autoDownload downloadDirectory categories downloadType downloadQuality downloadContainer namingTemplate enabled checkIntervalMs'
+    create:
+      'url keywords tags onlyDownloadLatest autoDownload downloadDirectory categories downloadType downloadQuality downloadContainer namingTemplate enabled checkIntervalMs'
   }
 }
 
@@ -28,12 +37,16 @@ function dialogExpectation(baseline) {
   const expected = structuredClone(baseline)
   for (const [, fields] of expected[1]) {
     const traceField = fields.find(([key]) => key === 'trace')
-    if (!traceField) continue
+    if (!traceField) {
+      continue
+    }
     const parent = fields.find(([key]) => key === 'parent')[1]
     const [, trace] = unwrapArrays(traceField[1])
     for (const [, entry] of trace) {
       const order = dialogCommandOrder[parent][entry[0]]
-      if (!order) continue
+      if (!order) {
+        continue
+      }
       const [, fields] = entry.at(-1)
       const names = order.split(' ')
       assert.deepEqual(new Set(names), new Set(fields.map(([key]) => key)))
@@ -44,7 +57,12 @@ function dialogExpectation(baseline) {
   return expected
 }
 
-export function selectedProjection(load, store, commands, { observe = () => {}, log = () => {} } = {}) {
+export function selectedProjection(
+  load,
+  store,
+  commands,
+  { observe = () => {}, log = () => {} } = {}
+) {
   const registry = AtomRegistry.make()
   const { makeSubscriptionAtoms, makeSubscriptionSession, subscriptionState } = load(
     `${renderer}runtime/Subscription.atoms.ts`
@@ -67,9 +85,7 @@ export function selectedProjection(load, store, commands, { observe = () => {}, 
   const session = makeSubscriptionSession({
     state,
     client: {
-      changes: Stream.fromQueue(changes).pipe(
-        Stream.ensuring(Effect.sync(() => observe('close')))
-      ),
+      changes: Stream.fromQueue(changes).pipe(Stream.ensuring(Effect.sync(() => observe('close')))),
       list: () => complete('list'),
       resolve: (url) => complete('resolve', url),
       update: ({ id, updates }) => complete('update', id, updates),
@@ -97,7 +113,13 @@ export function selectedProjection(load, store, commands, { observe = () => {}, 
     load: () => invoke(session.load()),
     register: () => Queue.offerUnsafe(changes, { _tag: 'Registered', token, epoch }),
     publish: (value) =>
-      Queue.offerUnsafe(changes, { _tag: 'Observation', token, epoch, value, sequence: ++sequence }),
+      Queue.offerUnsafe(changes, {
+        _tag: 'Observation',
+        token,
+        epoch,
+        value,
+        sequence: ++sequence
+      }),
     close: async (beforeShutdown = () => {}) => {
       try {
         await invoke(session.close())
@@ -115,16 +137,19 @@ export function selectedProjection(load, store, commands, { observe = () => {}, 
 // Project the digest-checked legacy expectation across the explicit ownership
 // changes. The candidate trace is compared in full, including every new marker.
 export function cutoverExpectation(name, baseline) {
-  if (name === 'dialog-parents') return dialogExpectation(baseline)
+  if (name === 'dialog-parents') {
+    return dialogExpectation(baseline)
+  }
   if (name === 'renderer-startup') {
     const [layout, _on, page, timer, _event, firstPoll, nextPoll, _off, clear] = baseline[1]
     return ['array', [layout, page, timer, clear, timer, firstPoll, nextPoll, clear]]
   }
-  if (name !== 'renderer-react') return baseline
+  if (name !== 'renderer-react') {
+    return baseline
+  }
 
   const expected = structuredClone(baseline)
-  const fields = (label) =>
-    expected[1].find(([, entries]) => entries[0][1] === label)[1]
+  const fields = (label) => expected[1].find(([, entries]) => entries[0][1] === label)[1]
   const set = (row, key, value) => {
     fields(row).find(([name]) => name === key)[1] = value
   }
@@ -138,7 +163,11 @@ export function cutoverExpectation(name, baseline) {
     old.splice(0, 2, 'legacySubscriptionListeners', retained(0))
   }
   set('strict-mount', 'calls', retained(['list', 'list']))
-  set('remount', 'calls', retained(['list', 'list', 'list', 'list', 'update', 'update', 'list', 'list']))
+  set(
+    'remount',
+    'calls',
+    retained(['list', 'list', 'list', 'list', 'update', 'update', 'list', 'list'])
+  )
 
   const traceField = fields('final-trace').find(([key]) => key === 'trace')
   // The outer retained value contains the inner retained trace.
@@ -153,19 +182,32 @@ export function cutoverExpectation(name, baseline) {
   const views = oldTrace.filter(([, parts]) => parts[0] === 'view')
   const firstView = oldTrace.indexOf(views[0])
   const pendingView = oldTrace.indexOf(views.at(-2))
-  const retainedBehavior = oldTrace.slice(firstView + 1, pendingView).filter(
-    ([, parts]) => parts[0] !== 'on' && parts[0] !== 'off'
-  )
+  const retainedBehavior = oldTrace
+    .slice(firstView + 1, pendingView)
+    .filter(([, parts]) => parts[0] !== 'on' && parts[0] !== 'off')
   const cut = (action, through) => retained(['changes', action, { token, epoch, through }])
   const empty = views.at(-1)
-  traceField[1] = retained(['array', [
-    ...replay,
-    cut('applied', 0),
-    list, list, ...failures, views[0], cut('applied', 1),
-    ...retainedBehavior,
-    ...unsubscribe, views.at(-2),
-    list, ...replay, empty, ...unsubscribe,
-    cut('end', 0), retained(['changes', 'close']), empty
-  ]])
+  traceField[1] = retained([
+    'array',
+    [
+      ...replay,
+      cut('applied', 0),
+      list,
+      list,
+      ...failures,
+      views[0],
+      cut('applied', 1),
+      ...retainedBehavior,
+      ...unsubscribe,
+      views.at(-2),
+      list,
+      ...replay,
+      empty,
+      ...unsubscribe,
+      cut('end', 0),
+      retained(['changes', 'close']),
+      empty
+    ]
+  ])
   return expected
 }

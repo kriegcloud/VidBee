@@ -127,9 +127,17 @@ for (const name of activeProbes) {
   console.error('Observe:', name)
   actual[name] = await observe()
   if (!recording) {
-    if (JSON.stringify(comparable(name, actual[name])) !== JSON.stringify(comparable(name, expected[name]))) {
-      console.error('Observation changes:', JSON.stringify(mutationChanges(expected[name], actual[name])))
-      if (selected) console.error('Diagnostic actual:', JSON.stringify(actual[name]))
+    if (
+      JSON.stringify(comparable(name, actual[name])) !==
+      JSON.stringify(comparable(name, expected[name]))
+    ) {
+      console.error(
+        'Observation changes:',
+        JSON.stringify(mutationChanges(expected[name], actual[name]))
+      )
+      if (selected) {
+        console.error('Diagnostic actual:', JSON.stringify(actual[name]))
+      }
     }
     assert(
       JSON.stringify(comparable(name, actual[name])) ===
@@ -143,7 +151,7 @@ for (const name of activeProbes) {
       : {
           probe: name,
           baseline: 'pass',
-          ...(expected[name] !== frozen[name] ? { comparison: 'selected-cutover' } : {}),
+          ...(expected[name] === frozen[name] ? {} : { comparison: 'selected-cutover' }),
           ...(name === 'contract-codec'
             ? { declarationInventory: actual[name].filter((row) => informativeCases.has(row.case)) }
             : {})
