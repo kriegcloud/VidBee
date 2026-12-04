@@ -202,7 +202,7 @@ Modules this plan relies on, confirmed present in effect 4.1.4: `effect/rpc` (`R
 | 8 | `cli`, `extension` | 3.2k, 1k | | | 7 | merged ([report](reports/8.md), [CLI report](reports/8-cli.md), [extension report](reports/8-extension.md), [browser proof](reports/8-extension-browser.md)) |
 | 9.0 | Desktop foundation | | yes | goldens | | merged ([report](reports/9.0.md), fork PR #15, `379b8ab0`) |
 | 9.1 | Desktop: downloads | | | goldens | | local and packaged acceptance complete ([phase report](reports/9.1.md), [allocation](reports/9.1-allocation.md)) |
-| 9.2 | Desktop: subscriptions | | | goldens | 9.3 | in progress (not merged) |
+| 9.2 | Desktop: subscriptions | | | goldens | 9.3 | [Phase report](reports/9.2.md), [allocation](reports/9.2-allocation.md) |
 | 9.3 | Desktop: transcription | | | goldens | 9.2 | in progress (not merged) |
 | 9.4 | Desktop: AI chat | | | goldens | | in progress (not merged) |
 | 9.5 | Desktop: MCP, local API, account | | | goldens | | in progress (not merged) |
