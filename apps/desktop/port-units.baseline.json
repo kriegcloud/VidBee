@@ -4145,7 +4145,7 @@
       "file": "apps/desktop/src/renderer/src/runtime/Subscription.atoms.ts",
       "partition": "strict",
       "capability": "9.2-subscriptions",
-      "environments": ["web", "test"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/runtime/SubscriptionCapabilities.service.ts",
@@ -4167,6 +4167,12 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/runtime/SubscriptionList.model.ts",
+      "partition": "strict",
+      "capability": "9.2-subscriptions",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/SubscriptionCapabilitiesProvider.tsx",
       "partition": "strict",
       "capability": "9.2-subscriptions",
       "environments": ["web", "test"]

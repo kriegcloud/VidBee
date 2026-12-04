@@ -13,8 +13,11 @@ import {
   verifyPackagedInputs
 } from './packaged-fixtures.mjs'
 
-const root = fileURLToPath(new URL('../../../../../', import.meta.url))
-const selectedBuild = packagedArguments(process.argv.slice(2))
+const root = path.resolve(fileURLToPath(new URL('../../../../../', import.meta.url)))
+const args = process.argv.slice(2)
+const selectedRpc = args[0] === '--selected-rpc'
+const selectedBuild = packagedArguments(selectedRpc ? args.slice(1) : args)
+assert(!selectedRpc || selectedBuild, 'The selected RPC journey requires --build')
 const fixtureDirectory = fileURLToPath(new URL('./', import.meta.url))
 verifyPackagedInputs(fixtureDirectory)
 assert.equal(process.version, 'v22.23.4')
@@ -55,15 +58,27 @@ for (const relative of [
   }
 }
 const stagedRun = path.join(staged, 'apps/desktop/scripts/port/golden/run.mjs')
-fs.writeFileSync(
-  stagedRun,
-  fs
-    .readFileSync(stagedRun, 'utf8')
-    .replace(
-      '    } catch {\n      /* readiness',
-      "    } catch (error) { console.error('Readiness probe:',error.message);\n      /* readiness"
-    )
-)
+let runner = fs
+  .readFileSync(stagedRun, 'utf8')
+  .replace(
+    '    } catch {\n      /* readiness',
+    "    } catch (error) { console.error('Readiness probe:',error.message);\n      /* readiness"
+  )
+if (selectedRpc) {
+  // The supplemental journey exercises document reload in the first run.
+  // The stock restart and its expectations belong to the frozen comparison.
+  const restart = 'if (!(phase8Only || extensionBrowserOnly)) {'
+  const dns = "phase8Only || extensionBrowserOnly\n      ? ['bootstrap', 'run']"
+  assert(
+    runner.includes(restart) && runner.includes(dns),
+    'Stock restart or DNS audit anchor moved'
+  )
+  runner = `const selectedSubscriptionRpc = true\n${runner
+    .replace(restart, 'if (!(selectedSubscriptionRpc || phase8Only || extensionBrowserOnly)) {')
+    .replace(dns, `selectedSubscriptionRpc || ${dns}`)
+    .replace('Golden suite passed in', 'Selected subscription RPC run passed in')}`
+}
+fs.writeFileSync(stagedRun, runner)
 // Use the owned Xvfb surface for real native chooser/clipboard observations.
 // Only the disposable launcher changes; the archive and application stay read-only.
 const stagedOffline = path.join(staged, 'apps/desktop/scripts/port/offline-launch.sh')
@@ -78,10 +93,20 @@ fs.writeFileSync(
     )
 )
 const stagedWorker = path.join(staged, 'apps/desktop/scripts/port/golden/worker.mjs')
-fs.writeFileSync(
-  stagedWorker,
-  `import {observePackage} from '../subscriptions/packaged-observe.mjs'; import {observeExpandedPackage} from '../subscriptions/packaged-expanded.mjs';\n${fs.readFileSync(stagedWorker, 'utf8').replace('await runSubscriptionsCases({ client, runDir, build, record, roots, command })', 'await runSubscriptionsCases({ client, runDir, build, record, roots, command }); await observePackage(runDir); await observeExpandedPackage(runDir)')}`
-)
+const worker = fs.readFileSync(stagedWorker, 'utf8')
+if (selectedRpc) {
+  const anchor = 'const client = createClient(runDir)'
+  assert(worker.includes(anchor), 'Stock worker admission anchor moved')
+  fs.writeFileSync(
+    stagedWorker,
+    `import {observeSubscriptionRpcJourney} from '../subscriptions/packaged-rpc-journey.mjs';\n${worker.replace(anchor, `if (!probe) { await observeSubscriptionRpcJourney(runDir, build); process.exit(0) }\n${anchor}`)}`
+  )
+} else {
+  fs.writeFileSync(
+    stagedWorker,
+    `import {observePackage} from '../subscriptions/packaged-observe.mjs'; import {observeExpandedPackage} from '../subscriptions/packaged-expanded.mjs';\n${worker.replace('await runSubscriptionsCases({ client, runDir, build, record, roots, command })', 'await runSubscriptionsCases({ client, runDir, build, record, roots, command }); await observePackage(runDir); await observeExpandedPackage(runDir)')}`
+  )
+}
 fs.symlinkSync(path.join(root, 'node_modules'), path.join(staged, 'node_modules'))
 fs.mkdirSync(path.join(work, 'home'))
 fs.mkdirSync(path.join(work, 'tmp'))
@@ -98,7 +123,7 @@ const command = [
   '--subset',
   'loopback-subscriptions'
 ]
-const launch = containedLaunch(work, command)
+const launch = containedLaunch(work, command, build.startsWith(`${root}/`) ? [] : [build])
 // The stock launcher needs a files-only localhost mapping, not host sockets.
 launch.splice(
   launch.indexOf('--remount-ro'),
@@ -157,4 +182,8 @@ console.log(
     asar: manifest['resources/app.asar']
   })
 )
-assertPackagedExit(result)
+if (selectedRpc) {
+  assert.equal(result.status, 0, 'Contained selected subscription RPC journey failed')
+} else {
+  assertPackagedExit(result)
+}

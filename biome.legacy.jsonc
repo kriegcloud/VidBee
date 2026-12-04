@@ -91,6 +91,7 @@
       "**/*.jsx",
       "**/*.json",
       "!**/src/shared/subscriptions/**",
+      "!**/src/renderer/src/composition/SubscriptionCapabilitiesProvider.tsx",
       "!**/src/shared/RpcField.model.ts",
       "!**/src/shared/RpcObservation.model.ts",
       "!**/src/shared/DocumentDelivery.model.ts",

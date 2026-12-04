@@ -2865,6 +2865,27 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/scripts/port/subscriptions/packaged-rpc-assess.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 packaged subscription RPC observer and trace verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/packaged-rpc-assess.test.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 packaged subscription RPC observer and trace verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/packaged-rpc-journey.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 packaged subscription RPC observer and trace verification.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/scripts/port/subscriptions/packaged-subscriptions.mjs",
       "package": "vidbee",
       "classification": "active",
@@ -8399,6 +8420,20 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription renderer; pure list helper ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/subscriptions/SubscriptionProductionBinding.spec.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer; authenticated Electron wire and production visible binding regression.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/SubscriptionCapabilitiesProvider.tsx",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 subscription renderer; visible-shell selection for both form dialog entry points.",
       "executable": true
     },
     {

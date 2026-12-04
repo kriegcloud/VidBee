@@ -84,6 +84,7 @@
     "src/renderer/src/runtime/SubscriptionClient.service.ts",
     "src/renderer/src/runtime/SubscriptionHistory.model.ts",
     "src/renderer/src/runtime/SubscriptionList.model.ts",
+    "src/renderer/src/composition/SubscriptionCapabilitiesProvider.tsx",
     "src/renderer/src/runtime/SubscriptionProjection.atoms.ts",
     "src/shared/BrowserCookies.model.ts",
     "src/shared/BrowserCookies.rpc.ts",

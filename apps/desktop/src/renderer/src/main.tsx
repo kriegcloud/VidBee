@@ -1,4 +1,4 @@
-import { getDesktopDocument } from './legacy/document'
+import { getDesktopDocument, releaseDesktopDocument } from './legacy/document'
 import { DesktopAtomProvider } from './runtime/DesktopAtomProvider'
 import '@vitejs/plugin-react/preamble'
 import './assets/main.css'
@@ -17,7 +17,7 @@ import { logger } from './lib/logger'
 export const rendererLogging = getDesktopDocument().runtime
 
 // Setup global error handlers
-setupGlobalErrorHandlers()
+const releaseGlobalErrorHandlers = setupGlobalErrorHandlers()
 
 // Get app version asynchronously
 let appVersion: string | undefined
@@ -32,9 +32,9 @@ if (window?.api && window.electron?.ipcRenderer) {
     })
 }
 
-function setupGlobalErrorHandlers(): void {
+function setupGlobalErrorHandlers() {
   // Handle uncaught JavaScript errors
-  window.addEventListener('error', (event) => {
+  const onError = (event: ErrorEvent) => {
     logger.error('Uncaught error:', event.error)
     if (window?.api) {
       try {
@@ -59,10 +59,10 @@ function setupGlobalErrorHandlers(): void {
         logger.error('Failed to send error to main process:', err)
       }
     }
-  })
+  }
 
   // Handle unhandled promise rejections
-  window.addEventListener('unhandledrejection', (event) => {
+  const onRejection = (event: PromiseRejectionEvent) => {
     logger.error('Unhandled promise rejection:', event.reason)
     if (window?.api) {
       try {
@@ -86,7 +86,14 @@ function setupGlobalErrorHandlers(): void {
         logger.error('Failed to send error to main process:', err)
       }
     }
-  })
+  }
+
+  window.addEventListener('error', onError)
+  window.addEventListener('unhandledrejection', onRejection)
+  return () => {
+    window.removeEventListener('error', onError)
+    window.removeEventListener('unhandledrejection', onRejection)
+  }
 }
 
 const rootElement = document.getElementById('root')
@@ -100,14 +107,18 @@ const unmount = root.unmount.bind(root)
 // These are explicit permanent departures; React effect replay only borrows the registry.
 root.render = (children) => {
   if (children === null) {
-    void documentOwner.close()
+    releaseDesktopDocument(documentOwner)
   }
   render(children)
 }
 root.unmount = () => {
-  void documentOwner.close()
+  releaseDesktopDocument(documentOwner)
   unmount()
 }
+import.meta.hot?.dispose(() => {
+  root.unmount()
+  releaseGlobalErrorHandlers()
+})
 root.render(
   <StrictMode>
     <DesktopAtomProvider

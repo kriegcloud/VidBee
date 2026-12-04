@@ -28,6 +28,7 @@
       "apps/desktop/src/renderer/src/runtime/SubscriptionClient.service.ts",
       "apps/desktop/src/renderer/src/runtime/SubscriptionHistory.model.ts",
       "apps/desktop/src/renderer/src/runtime/SubscriptionList.model.ts",
+      "apps/desktop/src/renderer/src/composition/SubscriptionCapabilitiesProvider.tsx",
       "apps/desktop/src/renderer/src/runtime/SubscriptionProjection.atoms.ts",
       "apps/desktop/test/subscriptions/**",
       "apps/desktop/test/LegacyRejectionTest.entry.ts",

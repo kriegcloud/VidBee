@@ -1,4 +1,5 @@
 import * as Cause from "effect/Cause";
+import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -6,10 +7,11 @@ import * as Layer from "effect/Layer";
 import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { DesktopRpcs } from "../../../shared/Desktop.rpc.js";
+import { DesktopSubscriptionsRpcs } from "../../../shared/Desktop.rpc.js";
 import { DownloadsRpcs } from "../../../shared/Downloads.rpc.js";
 import { RendererTraceSelection } from "../../../shared/RendererTracePolicy.service.js";
 import { RendererDownloads } from "../store/RendererDownloads.service.js";
+import { DesktopRpcClient } from "../transport/ElectronRpcClient.layer.js";
 import { FoundationClient } from "./FoundationClient.service.js";
 import { BindingFailure, CaptureTokens } from "./RendererCapabilities.model.js";
 import { RendererCapabilities } from "./RendererCapabilities.service.js";
@@ -49,13 +51,36 @@ const endedByOwner = (cause: Cause.Cause<unknown>) =>
   Cause.hasInterruptsOnly(cause) ||
   O.exists(Cause.findErrorOption(cause), (error) => S.is(BindingFailure)(error) && error.reason === "Replaced");
 
+const makeCapabilityClient = DesktopRpcClient.use((transport) =>
+  transport
+    .makeClient(DesktopSubscriptionsRpcs, { disableTracing: true })
+    .pipe(Effect.provideService(RendererTraceSelection, "LegacyCapability"))
+);
+
+/** Logical client shared by the visible Downloads observer and the subscription AtomRpc service.
+ *
+ * **Example** (Acquire the document capability client)
+ *
+ * ```ts
+ * import { RendererCapabilityClient } from "./RendererCapabilities.layer.js"
+ * export const client = RendererCapabilityClient.layer
+ * ```
+ *
+ * @category services
+ * @since 0.0.0
+ */
+export class RendererCapabilityClient extends Context.Service<
+  RendererCapabilityClient,
+  Effect.Success<typeof makeCapabilityClient>
+>()("vidbee/renderer/src/runtime/RendererCapabilities.layer/RendererCapabilityClient") {
+  static readonly layer = Layer.effect(this)(makeCapabilityClient);
+}
+
 const make = Effect.fnUntraced(function* () {
   const foundation = yield* FoundationClient;
   yield* RendererDownloads;
   const transport = foundation.transport;
-  const client = yield* transport
-    .makeClient(DesktopRpcs, { disableTracing: true })
-    .pipe(Effect.provideService(RendererTraceSelection, "LegacyCapability"));
+  const client = yield* RendererCapabilityClient;
   const deeplink = yield* transport
     .makeClient(DownloadsRpcs, { disableTracing: true })
     .pipe(Effect.provideService(RendererTraceSelection, "LegacyCapability"));
