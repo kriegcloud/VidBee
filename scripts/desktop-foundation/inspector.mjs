@@ -3,6 +3,12 @@ import assert from 'node:assert/strict'
 // Caller must complete verifyWorker before opening this namespace-local socket.
 export async function mainInspector(owned) {
   await verifyWorker({run:owned?.run,identity:owned?.identity})
+  return connectMainInspector(owned.appPid)
+}
+
+// The stock subscriptions namespace has a separate launch receipt. Its caller
+// validates that receipt and namespace before using this namespace-local socket.
+export async function connectMainInspector(appPid) {
   const targets=await(await fetch('http://127.0.0.1:9231/json/list')).json()
   assert.equal(targets.length,1)
   const socket=new WebSocket(targets[0].webSocketDebuggerUrl)
@@ -16,7 +22,7 @@ export async function mainInspector(owned) {
   const bundleExpression=expression=>expression.replaceAll("take('LiteralKit-')", "(()=>{const literal=names.find(name=>name.startsWith('LiteralKit-')&&name.endsWith('.js'));if(literal)return req(dir+literal);for(const name of names){if(!name.endsWith('.js'))continue;const module=req(dir+name);if(module&&typeof module.sync==='function')return module}throw Error('Effect carrier chunk is missing')})()")
   const evaluate=(expression,{awaitPromise=true}={})=>new Promise((resolve,reject)=>{const key=++id;pending[key]={resolve,reject,timer:setTimeout(()=>reject(Error('Owned main inspector deadline')),10000)};socket.send(JSON.stringify({id:key,method:'Runtime.evaluate',params:{expression:bundleExpression(expression),returnByValue:true,awaitPromise}}))})
   const identity=await evaluate('process.pid')
-  assert.equal(identity.result.value,Number(owned.appPid),'Unexpected main process')
+  assert.equal(identity.result.value,Number(appPid),'Unexpected main process')
   return {evaluate,close:()=>socket.close()}
 }
 

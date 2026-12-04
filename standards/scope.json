@@ -2865,6 +2865,27 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/scripts/port/subscriptions/packaged-rpc-assess.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 packaged subscription RPC observer and trace verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/packaged-rpc-assess.test.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 packaged subscription RPC observer and trace verification.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/subscriptions/packaged-rpc-journey.mjs",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Phase 9.2 packaged subscription RPC observer and trace verification.",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/scripts/port/subscriptions/packaged-subscriptions.mjs",
       "package": "vidbee",
       "classification": "active",
