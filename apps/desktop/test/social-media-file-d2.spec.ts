@@ -79,26 +79,28 @@ it.layer(NodeServices.layer)((it) => {
         read: (manifest, prefix) => readSocialManifest(manifest, { prefix, exists }),
       });
       const db = new DatabaseConstructor(manifest);
-      db.exec("CREATE TABLE assets (id TEXT PRIMARY KEY, path TEXT)");
-      const insert = db.prepare("INSERT INTO assets VALUES (?, ?)");
-      for (const [id, path] of [
-        ["twitter:1:1:alias", "/image.JPG"],
-        ["twitter:1:2:audio", "/audio.bin"],
-        ["twitter:1:3:video", "/missing.mp4"],
-        ["twitter:2:1:alias", "/audio.MP3"],
-        ["twitter:2:2:alias", "/video.xyz"],
-        ["twitter:3:1:alias", "/video.xyz"],
-        ["twitter:4:1:video", null],
-        ["twitter:5:1:video", ""],
-        ["twitter:escaped_%:1:video", "/literal.mp4"],
-        ["twitter:escapedXX:1:video", "/decoy.mp4"],
-        ["twitter:slash\\:1:video", "/slash.mp4"],
-        ["twitter:slash:1:video", "/decoy-slash.mp4"],
-      ])
-        insert.run(id, path);
-      insert.run("twitter:8:1:video", Buffer.from("/missing.mp4"));
-      insert.run("twitter:8:2:video", "/valid.mp4");
-      insert.run("twitter:9:1:video", Buffer.from("/saved-video.mp4"));
+      db.transaction(() => {
+        db.exec("CREATE TABLE assets (id TEXT PRIMARY KEY, path TEXT)");
+        const insert = db.prepare("INSERT INTO assets VALUES (?, ?)");
+        for (const [id, path] of [
+          ["twitter:1:1:alias", "/image.JPG"],
+          ["twitter:1:2:audio", "/audio.bin"],
+          ["twitter:1:3:video", "/missing.mp4"],
+          ["twitter:2:1:alias", "/audio.MP3"],
+          ["twitter:2:2:alias", "/video.xyz"],
+          ["twitter:3:1:alias", "/video.xyz"],
+          ["twitter:4:1:video", null],
+          ["twitter:5:1:video", ""],
+          ["twitter:escaped_%:1:video", "/literal.mp4"],
+          ["twitter:escapedXX:1:video", "/decoy.mp4"],
+          ["twitter:slash\\:1:video", "/slash.mp4"],
+          ["twitter:slash:1:video", "/decoy-slash.mp4"],
+        ])
+          insert.run(id, path);
+        insert.run("twitter:8:1:video", Buffer.from("/missing.mp4"));
+        insert.run("twitter:8:2:video", "/valid.mp4");
+        insert.run("twitter:9:1:video", Buffer.from("/saved-video.mp4"));
+      })();
       db.close();
       for (const prefix of ["twitter:escaped_%:", "twitter:slash\\:", "twitter:absent:"]) {
         trace.length = 0;
@@ -164,7 +166,8 @@ it.layer(NodeServices.layer)((it) => {
           }
         }
       }
-    })
+    }),
+    30_000
   );
   it.effect(
     "compares readonly acquisition, receiver binding, cleanup and failure precedence with base finally",

@@ -717,16 +717,15 @@ const downloadRegistrationLines = (
 const anchor = (path: string, line: number, kind: string): CensusAnchor => ({ path, line, kind });
 
 const callSites = (
-  sources: ReadonlyArray<CensusSource>,
+  strippedSources: ReadonlyArray<CensusSource>,
   predicate: (path: string) => boolean,
   pattern: RegExp,
   kind: string
 ): ReadonlyArray<CensusAnchor> => {
   const found: CensusAnchor[] = [];
-  for (const source of sources) {
+  for (const source of strippedSources) {
     if (!predicate(source.path)) continue;
-    const text = stripComments(source.text);
-    for (const line of matchLines(text, pattern)) found.push(anchor(source.path, line, kind));
+    for (const line of matchLines(source.text, pattern)) found.push(anchor(source.path, line, kind));
   }
   return found;
 };
