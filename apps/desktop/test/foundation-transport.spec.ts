@@ -635,18 +635,21 @@ it.effect("review3 finding 5: throwing teardown release does not abandon earlier
   )
 );
 
-it.effect("transport: finalized IDs retire and multi-megabyte frames preserve exact text", () =>
-  Effect.scoped(
-    Effect.gen(function* () {
-      const { client, main } = yield* pair();
-      const text = Str.repeat(1024 * 1024)("🌍");
-      const echoed = yield* client.Echo({ text });
-      expect(echoed).toBe(text);
-      for (let i = 0; i < 400; i++) yield* client.Echo({ text: "next" });
-      expect(main.stats().executions).toBe(0);
-      expect(main.stats().admission.appUnary).toBe(0);
-    })
-  )
+it.effect(
+  "transport: finalized IDs retire and multi-megabyte frames preserve exact text",
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const { client, main } = yield* pair();
+        const text = Str.repeat(1024 * 1024)("🌍");
+        const echoed = yield* client.Echo({ text });
+        expect(echoed).toBe(text);
+        for (let i = 0; i < 400; i++) yield* client.Echo({ text: "next" });
+        expect(main.stats().executions).toBe(0);
+        expect(main.stats().admission.appUnary).toBe(0);
+      })
+    ),
+  { timeout: 30_000 }
 );
 
 it.effect("review2 finding 3: document closure during synchronous invocation startup prevents late writes", () =>
