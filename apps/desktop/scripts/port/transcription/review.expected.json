@@ -1,0 +1,1735 @@
+{
+  "invoke-census/open-missing-media": {
+    "scenario": "missing-media",
+    "args": ["array", ["media"]],
+    "trace": [
+      [0, "queue:start"],
+      [0, "invoke returned", "function"],
+      [2, "getTranscriptSnapshot", ["array", ["media"]]],
+      [2, "overlay", ["array", ["media"]]],
+      [
+        7,
+        "resolved",
+        [
+          "object",
+          [
+            ["asrTier", "minimal"],
+            ["creation", ["undefined"]],
+            ["downloadTaskId", "media"],
+            ["error", null],
+            ["listState", "none"],
+            ["record", null],
+            ["rediarize", false],
+            ["sourceFilePath", null],
+            ["sourceKind", null],
+            ["speakerCount", "auto"],
+            ["stage", null],
+            ["stageHistory", ["array", []]],
+            ["title", "fixture title"],
+            ["transcriptId", null],
+            ["transcriptionTaskId", null],
+            ["updatedAt", 0],
+            ["sources", ["array", []]]
+          ]
+        ]
+      ]
+    ]
+  },
+  "invoke-census/malformed-source-cues": [
+    {
+      "scenario": "malformed",
+      "args": ["array", [null]],
+      "trace": [
+        [0, "log", "Error in IPC method transcript.getSourceCues:", false],
+        [0, "invoke returned", "function"],
+        [
+          1,
+          "rejected",
+          false,
+          [
+            "object",
+            [
+              ["name", "TypeError"],
+              [
+                "message",
+                "Cannot read properties of null (reading 'downloadId')"
+              ],
+              ["code", ["undefined"]]
+            ]
+          ]
+        ],
+        [
+          "logged error",
+          "TypeError",
+          "Cannot read properties of null (reading 'downloadId')"
+        ]
+      ]
+    },
+    {
+      "scenario": "malformed",
+      "args": ["array", [["undefined"]]],
+      "trace": [
+        [0, "log", "Error in IPC method transcript.getSourceCues:", false],
+        [0, "invoke returned", "function"],
+        [
+          1,
+          "rejected",
+          false,
+          [
+            "object",
+            [
+              ["name", "TypeError"],
+              [
+                "message",
+                "Cannot read properties of undefined (reading 'downloadId')"
+              ],
+              ["code", ["undefined"]]
+            ]
+          ]
+        ],
+        [
+          "logged error",
+          "TypeError",
+          "Cannot read properties of undefined (reading 'downloadId')"
+        ]
+      ]
+    },
+    {
+      "scenario": "malformed",
+      "args": ["array", []],
+      "trace": [
+        [0, "log", "Error in IPC method transcript.getSourceCues:", false],
+        [0, "invoke returned", "function"],
+        [
+          1,
+          "rejected",
+          false,
+          [
+            "object",
+            [
+              ["name", "TypeError"],
+              [
+                "message",
+                "Cannot read properties of undefined (reading 'downloadId')"
+              ],
+              ["code", ["undefined"]]
+            ]
+          ]
+        ],
+        [
+          "logged error",
+          "TypeError",
+          "Cannot read properties of undefined (reading 'downloadId')"
+        ]
+      ]
+    },
+    {
+      "scenario": "malformed",
+      "args": ["array", [3]],
+      "trace": [
+        [
+          0,
+          "readTranscriptSourceCues",
+          ["array", [["undefined"], ["undefined"]]]
+        ],
+        [0, "invoke returned", "function"],
+        [1, "resolved", ["array", []]],
+        ["logged error", ["undefined"], ["undefined"]]
+      ]
+    },
+    {
+      "scenario": "malformed",
+      "args": ["array", ["wrong"]],
+      "trace": [
+        [
+          0,
+          "readTranscriptSourceCues",
+          ["array", [["undefined"], ["undefined"]]]
+        ],
+        [0, "invoke returned", "function"],
+        [1, "resolved", ["array", []]],
+        ["logged error", ["undefined"], ["undefined"]]
+      ]
+    },
+    {
+      "scenario": "malformed",
+      "args": ["array", [["object", []]]],
+      "trace": [
+        [
+          0,
+          "readTranscriptSourceCues",
+          ["array", [["undefined"], ["undefined"]]]
+        ],
+        [0, "invoke returned", "function"],
+        [1, "resolved", ["array", []]],
+        ["logged error", ["undefined"], ["undefined"]]
+      ]
+    }
+  ],
+  "remote-captions/error-after-timeout": [
+    "array",
+    [
+      ["array", ["mkdir", "/fixture/extract-1"]],
+      ["array", ["mkdir", "/fixture/extract-2"]],
+      [
+        "array",
+        [
+          "spawn",
+          "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+          "/fixture/extract-1/%(id)s"
+        ]
+      ],
+      ["array", ["timer", 90000]],
+      [
+        "array",
+        [
+          "spawn",
+          "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+          "/fixture/extract-2/%(id)s"
+        ]
+      ],
+      ["array", ["timer", 90000]],
+      ["array", ["kill", "/fixture/extract-2/%(id)s", "SIGTERM"]],
+      ["array", ["timer", 2000]],
+      ["array", ["before child events", 0, 0]],
+      [
+        "array",
+        [
+          "rm",
+          "/fixture/extract-2",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [["array", ["force", true]], ["array", ["recursive", true]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "timeout then error",
+          "returned",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  ["array", ["author", ""]],
+                  ["array", ["duration", 0]],
+                  ["array", ["error", "fixture native error after timeout"]],
+                  ["array", ["errorCode", "network"]],
+                  ["array", ["segments", ["array", ["array", ["array", []]]]]],
+                  ["array", ["selectedTrackId", ""]],
+                  ["array", ["status", "error"]],
+                  ["array", ["title", ""]],
+                  ["array", ["tracks", ["array", ["array", ["array", []]]]]],
+                  ["array", ["updatedAt", 1234]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["settled", 1]],
+      ["array", ["mkdir", "/fixture/extract-3"]],
+      [
+        "array",
+        [
+          "spawn",
+          "https://www.youtube.com/watch?v=dQw4w9WgXcQ",
+          "/fixture/extract-3/%(id)s"
+        ]
+      ],
+      ["array", ["timer", 90000]],
+      [
+        "array",
+        [
+          "rm",
+          "/fixture/extract-3",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [["array", ["force", true]], ["array", ["recursive", true]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "slot after error cleanup",
+          "returned",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  ["array", ["author", ""]],
+                  ["array", ["duration", 0]],
+                  ["array", ["error", "Caption extract failed"]],
+                  ["array", ["errorCode", "network"]],
+                  ["array", ["segments", ["array", ["array", ["array", []]]]]],
+                  ["array", ["selectedTrackId", ""]],
+                  ["array", ["status", "error"]],
+                  ["array", ["title", ""]],
+                  ["array", ["tracks", ["array", ["array", ["array", []]]]]],
+                  ["array", ["updatedAt", 1234]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "rm",
+          "/fixture/extract-1",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [["array", ["force", true]], ["array", ["recursive", true]]]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "other child",
+          "returned",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  ["array", ["author", ""]],
+                  ["array", ["duration", 0]],
+                  ["array", ["error", "Caption extract failed"]],
+                  ["array", ["errorCode", "network"]],
+                  ["array", ["segments", ["array", ["array", ["array", []]]]]],
+                  ["array", ["selectedTrackId", ""]],
+                  ["array", ["status", "error"]],
+                  ["array", ["title", ""]],
+                  ["array", ["tracks", ["array", ["array", ["array", []]]]]],
+                  ["array", ["updatedAt", 1234]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "export/dialog-overloads-and-audio": [
+    "array",
+    [
+      [
+        "array",
+        [
+          "dialog",
+          "fixture parent",
+          [
+            "object",
+            [
+              ["defaultPath", "/fixture/fixture.mkv"],
+              [
+                "filters",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [["extensions", ["array", ["mkv"]]], ["name", "Matroska"]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "dialog-cancel",
+          "returned",
+          ["array", ["object", ["array", [["array", ["status", "canceled"]]]]]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "dialog",
+          [
+            "object",
+            [
+              ["defaultPath", "/fixture/fixture.mkv"],
+              [
+                "filters",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [["extensions", ["array", ["mkv"]]], ["name", "Matroska"]]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "unparented",
+          "returned",
+          ["array", ["object", ["array", [["array", ["status", "canceled"]]]]]]
+        ]
+      ],
+      [
+        "array",
+        ["write", "/fixture/vidbee-export-subtitle-1.ass", "cue", "utf8"]
+      ],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/probe",
+          [
+            "array",
+            [
+              "-v",
+              "error",
+              "-show_entries",
+              "format=duration",
+              "-of",
+              "default=noprint_wrappers=1:nokey=1",
+              "/fixture/source"
+            ]
+          ],
+          ["array", ["undefined"]]
+        ]
+      ],
+      ["array", ["transcript:export-progress", ["object", [["percent", 0]]]]],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/ffmpeg",
+          [
+            "array",
+            [
+              "-hide_banner",
+              "-nostats",
+              "-progress",
+              "pipe:1",
+              "-y",
+              "-i",
+              "/fixture/source",
+              "-vf",
+              "ass='/fixture/vidbee-export-subtitle-1.ass'",
+              "-c:v",
+              "libx264",
+              "-pix_fmt",
+              "yuv420p",
+              "-preset",
+              "veryfast",
+              "-crf",
+              "20",
+              "-sn",
+              "-movflags",
+              "+faststart",
+              "-f",
+              "mp4",
+              "-c:a",
+              "copy",
+              "/fixture/aac.stage"
+            ]
+          ],
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "stdio",
+                      [
+                        "array",
+                        ["array", ["array", ["ignore", "pipe", "pipe"]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["detached", true]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["rename", "/fixture/aac.stage", "/fixture/aac"]],
+      ["array", ["copy", "/fixture/aac.stage", "/fixture/aac"]],
+      ["array", ["unlink", "/fixture/aac.stage"]],
+      ["array", ["transcript:export-progress", ["object", [["percent", 100]]]]],
+      ["array", ["unlink", "/fixture/vidbee-export-subtitle-1.ass"]],
+      [
+        "array",
+        [
+          "aac",
+          "returned",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  ["array", ["path", "/fixture/aac"]],
+                  ["array", ["status", "saved"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        ["write", "/fixture/vidbee-export-subtitle-2.ass", "cue", "utf8"]
+      ],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/probe",
+          [
+            "array",
+            [
+              "-v",
+              "error",
+              "-show_entries",
+              "format=duration",
+              "-of",
+              "default=noprint_wrappers=1:nokey=1",
+              "/fixture/source"
+            ]
+          ],
+          ["array", ["undefined"]]
+        ]
+      ],
+      ["array", ["transcript:export-progress", ["object", [["percent", 0]]]]],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/ffmpeg",
+          [
+            "array",
+            [
+              "-hide_banner",
+              "-nostats",
+              "-progress",
+              "pipe:1",
+              "-y",
+              "-i",
+              "/fixture/source",
+              "-vf",
+              "ass='/fixture/vidbee-export-subtitle-2.ass'",
+              "-c:v",
+              "libx264",
+              "-pix_fmt",
+              "yuv420p",
+              "-preset",
+              "veryfast",
+              "-crf",
+              "20",
+              "-sn",
+              "-movflags",
+              "+faststart",
+              "-f",
+              "mp4",
+              "-c:a",
+              "aac",
+              "-b:a",
+              "160k",
+              "-ac",
+              "2",
+              "/fixture/opus.stage"
+            ]
+          ],
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "stdio",
+                      [
+                        "array",
+                        ["array", ["array", ["ignore", "pipe", "pipe"]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["detached", true]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["rename", "/fixture/opus.stage", "/fixture/opus"]],
+      ["array", ["copy", "/fixture/opus.stage", "/fixture/opus"]],
+      ["array", ["unlink", "/fixture/opus.stage"]],
+      ["array", ["transcript:export-progress", ["object", [["percent", 100]]]]],
+      ["array", ["unlink", "/fixture/vidbee-export-subtitle-2.ass"]],
+      [
+        "array",
+        [
+          "opus",
+          "returned",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  ["array", ["path", "/fixture/opus"]],
+                  ["array", ["status", "saved"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "cloud/retry-header": [
+    "array",
+    [
+      ["array", ["session"]],
+      ["array", ["cookie", "before"]],
+      ["array", ["ffmpeg"]],
+      ["array", ["path", "userData"]],
+      [
+        "array",
+        [
+          "runner",
+          "account",
+          "/fixture/ffmpeg",
+          "/fixture/transcript-work",
+          "model"
+        ]
+      ],
+      [
+        "array",
+        [
+          "fetch",
+          "https://fixture.invalid/api/ai/transcription?requestId=request&modelId=model",
+          "POST",
+          "before",
+          ["undefined"],
+          false
+        ]
+      ],
+      ["array", ["json"]],
+      ["array", ["header", "Retry-After"]],
+      ["array", ["send", "account:credits-updated"]],
+      [
+        "array",
+        [
+          "rate-limit present",
+          "rejected",
+          false,
+          "Error",
+          "fixture rate limit",
+          "rate_limit",
+          429,
+          1500
+        ]
+      ],
+      ["array", ["session"]],
+      ["array", ["cookie", "after"]],
+      ["array", ["ffmpeg"]],
+      ["array", ["path", "userData"]],
+      [
+        "array",
+        [
+          "runner",
+          "account",
+          "/fixture/ffmpeg",
+          "/fixture/transcript-work",
+          "model"
+        ]
+      ],
+      [
+        "array",
+        [
+          "fetch",
+          "https://fixture.invalid/api/ai/transcription?requestId=request&modelId=model",
+          "POST",
+          "after",
+          ["undefined"],
+          false
+        ]
+      ],
+      ["array", ["json"]],
+      ["array", ["header", "Retry-After"]],
+      ["array", ["send", "account:credits-updated"]],
+      [
+        "array",
+        [
+          "rate-limit absent",
+          "rejected",
+          false,
+          "Error",
+          "fixture rate limit",
+          "rate_limit",
+          429,
+          0
+        ]
+      ]
+    ]
+  ],
+  "subtitle-publication/validation-at-executor": [
+    "array",
+    [
+      [
+        "array",
+        [
+          "validate",
+          ["undefined"],
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "object"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", []]],
+                  [
+                    "message",
+                    "Invalid input: expected object, received undefined"
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "extract",
+          "https://video.invalid/fixture",
+          ["undefined"],
+          ["array", ["en"]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "noCaptions: Fixture ends at extraction"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", false],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              ["stderrTail", "noCaptions: Fixture ends at extraction"]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          null,
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "object"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", []]],
+                  ["message", "Invalid input: expected object, received null"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "extract",
+          "https://video.invalid/fixture",
+          ["undefined"],
+          ["array", ["en"]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "noCaptions: Fixture ends at extraction"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", false],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              ["stderrTail", "noCaptions: Fixture ends at extraction"]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          ["array", []],
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "object"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", []]],
+                  ["message", "Invalid input: expected object, received array"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received array\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received array\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          false,
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "object"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", []]],
+                  [
+                    "message",
+                    "Invalid input: expected object, received boolean"
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received boolean\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received boolean\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          3,
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "object"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", []]],
+                  ["message", "Invalid input: expected object, received number"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received number\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received number\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          "en",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "object"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", []]],
+                  ["message", "Invalid input: expected object, received string"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received string\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"expected\": \"object\",\n    \"code\": \"invalid_type\",\n    \"path\": [],\n    \"message\": \"Invalid input: expected object, received string\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["validate", ["object", []], ["object", [["format", "srt"]]]]],
+      [
+        "array",
+        [
+          "extract",
+          "https://video.invalid/fixture",
+          ["undefined"],
+          ["array", ["en"]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "noCaptions: Fixture ends at extraction"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", false],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              ["stderrTail", "noCaptions: Fixture ends at extraction"]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          ["object", [["language", ["undefined"]]]],
+          ["object", [["language", ["undefined"]], ["format", "srt"]]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "extract",
+          "https://video.invalid/fixture",
+          ["undefined"],
+          ["array", ["en"]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "noCaptions: Fixture ends at extraction"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", false],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              ["stderrTail", "noCaptions: Fixture ends at extraction"]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          ["object", [["language", null]]],
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "string"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", ["language"]]],
+                  ["message", "Invalid input: expected string, received null"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received null\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received null\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          ["object", [["language", ["array", ["en"]]]]],
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "string"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", ["language"]]],
+                  ["message", "Invalid input: expected string, received array"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received array\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received array\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          ["object", [["language", false]]],
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "string"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", ["language"]]],
+                  [
+                    "message",
+                    "Invalid input: expected string, received boolean"
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received boolean\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received boolean\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          ["object", [["language", 3]]],
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "string"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", ["language"]]],
+                  ["message", "Invalid input: expected string, received number"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received number\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          ["object", [["language", ["object", []]]]],
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["expected", "string"],
+                  ["code", "invalid_type"],
+                  ["path", ["array", ["language"]]],
+                  ["message", "Invalid input: expected string, received object"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received object\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"expected\": \"string\",\n    \"code\": \"invalid_type\",\n    \"path\": [\n      \"language\"\n    ],\n    \"message\": \"Invalid input: expected string, received object\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          ["object", [["language", "en"], ["format", 1]]],
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["code", "invalid_value"],
+                  ["values", ["array", ["srt", "vtt"]]],
+                  ["path", ["array", ["format"]]],
+                  ["message", "Invalid option: expected one of \"srt\"|\"vtt\""]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"srt\",\n      \"vtt\"\n    ],\n    \"path\": [\n      \"format\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"srt\\\"|\\\"vtt\\\"\"\n  }\n]"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              [
+                "stderrTail",
+                "[\n  {\n    \"code\": \"invalid_value\",\n    \"values\": [\n      \"srt\",\n      \"vtt\"\n    ],\n    \"path\": [\n      \"format\"\n    ],\n    \"message\": \"Invalid option: expected one of \\\"srt\\\"|\\\"vtt\\\"\"\n  }\n]"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "validate",
+          ["object", [["language", "es"], ["format", "vtt"]]],
+          ["object", [["language", "es"], ["format", "vtt"]]]
+        ]
+      ],
+      [
+        "array",
+        ["extract", "https://video.invalid/fixture", "es", ["array", ["es"]]]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "fixture"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          [
+                            "rawMessage",
+                            "noCaptions: Fixture ends at extraction"
+                          ],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", false],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              ["stderrTail", "noCaptions: Fixture ends at extraction"]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ]
+}

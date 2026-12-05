@@ -10,7 +10,8 @@
     "./cloud": "./src/cloud.ts",
     "./cloud-runner": "./src/cloud-runner.ts",
     "./download-mirrors": "./src/download-mirrors.ts",
-    "./worker": "./src/worker/entry.ts"
+    "./worker": "./src/worker/entry.ts",
+    "./attachments": "./src/attachments.ts"
   },
   "types": "./src/index.ts",
   "scripts": {

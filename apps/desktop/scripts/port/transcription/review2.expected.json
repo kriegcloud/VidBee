@@ -1,0 +1,103 @@
+{
+  "invoke-census/open-missing-media-host-reads": [
+    "array",
+    [
+      ["array", ["store"]],
+      ["array", ["heads", "media"]],
+      ["array", ["queue:get", "media"]],
+      ["array", ["file", "media"]]
+    ]
+  ],
+  "invoke-census/malformed-source-cues-error-identity": [
+    {
+      "scenario": "malformed",
+      "args": ["array", [null]],
+      "trace": [
+        [0, "log", "Error in IPC method transcript.getSourceCues:", false],
+        [0, "invoke returned", "function"],
+        [
+          1,
+          "rejected",
+          false,
+          [
+            "object",
+            [
+              ["name", "TypeError"],
+              [
+                "message",
+                "Cannot read properties of null (reading 'downloadId')"
+              ],
+              ["code", ["undefined"]]
+            ]
+          ]
+        ],
+        [
+          "logged error",
+          "TypeError",
+          "Cannot read properties of null (reading 'downloadId')"
+        ]
+      ],
+      "identity": [["rejected value is logged value", true]]
+    },
+    {
+      "scenario": "malformed",
+      "args": ["array", [["undefined"]]],
+      "trace": [
+        [0, "log", "Error in IPC method transcript.getSourceCues:", false],
+        [0, "invoke returned", "function"],
+        [
+          1,
+          "rejected",
+          false,
+          [
+            "object",
+            [
+              ["name", "TypeError"],
+              [
+                "message",
+                "Cannot read properties of undefined (reading 'downloadId')"
+              ],
+              ["code", ["undefined"]]
+            ]
+          ]
+        ],
+        [
+          "logged error",
+          "TypeError",
+          "Cannot read properties of undefined (reading 'downloadId')"
+        ]
+      ],
+      "identity": [["rejected value is logged value", true]]
+    },
+    {
+      "scenario": "malformed",
+      "args": ["array", []],
+      "trace": [
+        [0, "log", "Error in IPC method transcript.getSourceCues:", false],
+        [0, "invoke returned", "function"],
+        [
+          1,
+          "rejected",
+          false,
+          [
+            "object",
+            [
+              ["name", "TypeError"],
+              [
+                "message",
+                "Cannot read properties of undefined (reading 'downloadId')"
+              ],
+              ["code", ["undefined"]]
+            ]
+          ]
+        ],
+        [
+          "logged error",
+          "TypeError",
+          "Cannot read properties of undefined (reading 'downloadId')"
+        ]
+      ],
+      "identity": [["rejected value is logged value", true]]
+    }
+  ]
+}

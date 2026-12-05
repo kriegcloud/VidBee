@@ -120,6 +120,10 @@
     "../../apps/desktop/src/shared/RendererTracePolicy.model.ts",
     "../../apps/desktop/src/shared/RendererTracePolicy.service.ts",
     "../../apps/desktop/src/shared/Thumbnail.rpc.ts",
-    "../../apps/desktop/src/shared/types/CapabilityIpc.model.ts"
+    "../../apps/desktop/src/shared/types/CapabilityIpc.model.ts",
+    "../../apps/desktop/src/shared/Transcript.errors.ts",
+    "../../apps/desktop/src/shared/Transcript.model.ts",
+    "../../apps/desktop/src/shared/Transcript.rpc.ts",
+    "../../apps/desktop/src/shared/TranscriptComposition.model.ts"
   ]
 }

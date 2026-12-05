@@ -476,7 +476,18 @@
       "apps/desktop/test/RendererI4TracingTest.entry.ts",
       "apps/desktop/test/RendererI4BindingOutput.model.ts",
       "apps/desktop/test/renderer-i4-binding-parity.harness.ts",
-      "apps/desktop/test/renderer-i4-binding-parity.spec.ts"
+      "apps/desktop/test/renderer-i4-binding-parity.spec.ts",
+      "apps/desktop/src/shared/Transcript.errors.ts",
+      "apps/desktop/src/shared/Transcript.model.ts",
+      "apps/desktop/src/shared/Transcript.rpc.ts",
+      "apps/desktop/src/shared/TranscriptComposition.model.ts",
+      "apps/desktop/src/main/lib/DesktopTranscript.errors.ts",
+      "apps/desktop/src/main/lib/DesktopTranscript.service.ts",
+      "apps/desktop/src/main/lib/TranscriptionWorkerPath.service.ts",
+      "apps/desktop/src/main/lib/TranscriptionWorkerPath.driver.ts",
+      "apps/desktop/src/main/lib/TranscriptionWorkerPath.layer.ts",
+      "apps/desktop/src/main/lib/DesktopTranscript.layer.ts",
+      "apps/desktop/test/transcription/Transcript.model.test.ts"
     ]
   },
   "css": {

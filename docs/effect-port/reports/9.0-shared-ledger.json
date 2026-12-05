@@ -2,7 +2,7 @@
   "sourceRevision": "aeb83777",
   "architectureApproval": "User-carried architect answers 2, 3, 4, 5 in this implementation continuation",
   "reviewStatus": "Independent implementation review is arranged by the orchestrator; this is not an attestation of that review.",
-  "structuralCount": 255,
+  "structuralCount": 275,
   "structuralSubjects": [
     {
       "file": "apps/desktop/src/shared/AgentAttachment.model.ts",
@@ -507,6 +507,186 @@
       "count": 1,
       "maximum": 1,
       "digest": "473445f9597de80d70f29b3ecfeb27494601e975080a70c5503c6e1ac912f718"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "Changes",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "CloudAccepted",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "CloudCatalog",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "CloudModel",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "CloudObservedPipeline",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "ExportProgress",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "ExportResult",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "ImportResult",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "Insert",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "ListRecord",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "ListState",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "Mode",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "ModelStatus",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "ModelTransfer",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "PartialSegment",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "Patch",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "SourceCue",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "declaration": "SourceCues",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "4cd583606d9c850bf3403d3ef77115e9b71b9c7244cf375c348603a7fdf61dac"
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.rpc.ts",
+      "declaration": "Dependencies",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "dd76a48f68efc1f3f07bffa19e787a9d2db47101338b631dff69e250d210cfec"
+    },
+    {
+      "file": "apps/desktop/src/shared/TranscriptComposition.model.ts",
+      "declaration": "ConversationTarget",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "0913e1a7517e8fd7f4e8662eadd6943d1aec7623ad1ab275dfe86d56f3691711"
     },
     {
       "file": "apps/desktop/src/shared/Tts.model.ts",

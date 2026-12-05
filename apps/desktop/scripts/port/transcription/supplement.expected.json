@@ -1,0 +1,3301 @@
+{
+  "export/process-and-file-failures": [
+    "array",
+    [
+      [
+        "array",
+        ["write", "/fixture/vidbee-export-subtitle-1.srt", "cue", "utf8"]
+      ],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/probe",
+          [
+            "array",
+            [
+              "-v",
+              "error",
+              "-show_entries",
+              "format=duration",
+              "-of",
+              "default=noprint_wrappers=1:nokey=1",
+              "/fixture/source"
+            ]
+          ],
+          ["array", ["undefined"]]
+        ]
+      ],
+      ["array", ["transcript:export-progress", ["object", [["percent", 0]]]]],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/ffmpeg",
+          [
+            "array",
+            [
+              "-hide_banner",
+              "-nostats",
+              "-progress",
+              "pipe:1",
+              "-y",
+              "-i",
+              "/fixture/source",
+              "-i",
+              "/fixture/vidbee-export-subtitle-1.srt",
+              "-map",
+              "0:v:0",
+              "-map",
+              "0:a?",
+              "-map",
+              "1:0",
+              "-c:v",
+              "copy",
+              "-c:a",
+              "copy",
+              "-c:s",
+              "srt",
+              "-disposition:s:0",
+              "default",
+              "-metadata:s:s:0",
+              "language=und",
+              "-metadata:s:s:0",
+              "title=VidBeep",
+              "-f",
+              "matroska",
+              "/fixture/output.stage"
+            ]
+          ],
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "stdio",
+                      [
+                        "array",
+                        ["array", ["array", ["ignore", "pipe", "pipe"]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["detached", true]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["unlink", "/fixture/output.stage"]],
+      ["array", ["error log", 65557]],
+      ["array", ["unlink", "/fixture/vidbee-export-subtitle-1.srt"]],
+      ["array", ["stderr cap", "failed", 65536, "aaab"]],
+      [
+        "array",
+        ["write", "/fixture/vidbee-export-subtitle-2.srt", "cue", "utf8"]
+      ],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/probe",
+          [
+            "array",
+            [
+              "-v",
+              "error",
+              "-show_entries",
+              "format=duration",
+              "-of",
+              "default=noprint_wrappers=1:nokey=1",
+              "/fixture/source"
+            ]
+          ],
+          ["array", ["undefined"]]
+        ]
+      ],
+      ["array", ["transcript:export-progress", ["object", [["percent", 0]]]]],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/ffmpeg",
+          [
+            "array",
+            [
+              "-hide_banner",
+              "-nostats",
+              "-progress",
+              "pipe:1",
+              "-y",
+              "-i",
+              "/fixture/source",
+              "-i",
+              "/fixture/vidbee-export-subtitle-2.srt",
+              "-map",
+              "0:v:0",
+              "-map",
+              "0:a?",
+              "-map",
+              "1:0",
+              "-c:v",
+              "copy",
+              "-c:a",
+              "copy",
+              "-c:s",
+              "srt",
+              "-disposition:s:0",
+              "default",
+              "-metadata:s:s:0",
+              "language=und",
+              "-metadata:s:s:0",
+              "title=VidBeep",
+              "-f",
+              "matroska",
+              "/fixture/output.stage"
+            ]
+          ],
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "stdio",
+                      [
+                        "array",
+                        ["array", ["array", ["ignore", "pipe", "pipe"]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["detached", true]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["unlink", "/fixture/output.stage"]],
+      ["array", ["error log", "export video failed: fixture process failure"]],
+      ["array", ["unlink", "/fixture/vidbee-export-subtitle-2.srt"]],
+      [
+        "array",
+        [
+          "process error",
+          [
+            "object",
+            [["message", "fixture process failure"], ["status", "failed"]]
+          ]
+        ]
+      ],
+      [
+        "array",
+        ["write", "/fixture/vidbee-export-subtitle-3.srt", "cue", "utf8"]
+      ],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/probe",
+          [
+            "array",
+            [
+              "-v",
+              "error",
+              "-show_entries",
+              "format=duration",
+              "-of",
+              "default=noprint_wrappers=1:nokey=1",
+              "/fixture/source"
+            ]
+          ],
+          ["array", ["undefined"]]
+        ]
+      ],
+      ["array", ["transcript:export-progress", ["object", [["percent", 0]]]]],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/ffmpeg",
+          [
+            "array",
+            [
+              "-hide_banner",
+              "-nostats",
+              "-progress",
+              "pipe:1",
+              "-y",
+              "-i",
+              "/fixture/source",
+              "-i",
+              "/fixture/vidbee-export-subtitle-3.srt",
+              "-map",
+              "0:v:0",
+              "-map",
+              "0:a?",
+              "-map",
+              "1:0",
+              "-c:v",
+              "copy",
+              "-c:a",
+              "copy",
+              "-c:s",
+              "srt",
+              "-disposition:s:0",
+              "default",
+              "-metadata:s:s:0",
+              "language=und",
+              "-metadata:s:s:0",
+              "title=VidBeep",
+              "-f",
+              "matroska",
+              "/fixture/output.stage"
+            ]
+          ],
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "stdio",
+                      [
+                        "array",
+                        ["array", ["array", ["ignore", "pipe", "pipe"]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["detached", true]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["unlink", "/fixture/output.stage"]],
+      [
+        "array",
+        ["error log", "export video failed: ffmpeg exited with signal SIGBUS"]
+      ],
+      ["array", ["unlink", "/fixture/vidbee-export-subtitle-3.srt"]],
+      [
+        "array",
+        [
+          "process signal",
+          [
+            "object",
+            [
+              ["message", "ffmpeg exited with signal SIGBUS"],
+              ["status", "failed"]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        ["write", "/fixture/vidbee-export-subtitle-4.srt", "cue", "utf8"]
+      ],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/probe",
+          [
+            "array",
+            [
+              "-v",
+              "error",
+              "-show_entries",
+              "format=duration",
+              "-of",
+              "default=noprint_wrappers=1:nokey=1",
+              "/fixture/source"
+            ]
+          ],
+          ["array", ["undefined"]]
+        ]
+      ],
+      ["array", ["transcript:export-progress", ["object", [["percent", 0]]]]],
+      [
+        "array",
+        [
+          "spawn",
+          "/fixture/ffmpeg",
+          [
+            "array",
+            [
+              "-hide_banner",
+              "-nostats",
+              "-progress",
+              "pipe:1",
+              "-y",
+              "-i",
+              "/fixture/source",
+              "-i",
+              "/fixture/vidbee-export-subtitle-4.srt",
+              "-map",
+              "0:v:0",
+              "-map",
+              "0:a?",
+              "-map",
+              "1:0",
+              "-c:v",
+              "copy",
+              "-c:a",
+              "copy",
+              "-c:s",
+              "srt",
+              "-disposition:s:0",
+              "default",
+              "-metadata:s:s:0",
+              "language=und",
+              "-metadata:s:s:0",
+              "title=VidBeep",
+              "-f",
+              "matroska",
+              "/fixture/output.stage"
+            ]
+          ],
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    [
+                      "stdio",
+                      [
+                        "array",
+                        ["array", ["array", ["ignore", "pipe", "pipe"]]]
+                      ]
+                    ]
+                  ],
+                  ["array", ["detached", true]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["rename", "/fixture/output.stage", "/fixture/output"]],
+      ["array", ["copy", "/fixture/output.stage", "/fixture/output"]],
+      ["array", ["unlink", "/fixture/output.stage"]],
+      ["array", ["error log", "export video failed: fixture copy failure"]],
+      ["array", ["unlink", "/fixture/vidbee-export-subtitle-4.srt"]],
+      [
+        "array",
+        [
+          "copy fails",
+          [
+            "object",
+            [["message", "fixture copy failure"], ["status", "failed"]]
+          ]
+        ]
+      ],
+      [
+        "array",
+        ["write", "/fixture/vidbee-export-subtitle-5.srt", "cue", "utf8"]
+      ],
+      [
+        "array",
+        [
+          "write fails",
+          "rejected",
+          true,
+          "Error",
+          "fixture subtitle cleanup",
+          ["array", ["undefined"]],
+          ["array", ["undefined"]],
+          ["array", ["undefined"]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "busy after write failure",
+          "returned",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  [
+                    "array",
+                    ["message", "Another video export is already running"]
+                  ],
+                  ["array", ["status", "failed"]]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "cloud/legacy-span-tree": [
+    "array",
+    [
+      ["array", ["CloudTranscription.run", null, "Failure"]],
+      ["array", ["Checkpoints.sourceFingerprint", null, "Success"]],
+      ["array", ["Audio.extract", null, "Success"]],
+      ["array", ["TranscriptionProcess.start", "Audio.extract", "Success"]],
+      [
+        "array",
+        ["ProcessCapabilities.start", "TranscriptionProcess.start", "Success"]
+      ],
+      ["array", ["Audio.processEvent", null, "Success"]],
+      ["array", ["TranscriptionProcess.start", "Audio.extract", "Success"]],
+      [
+        "array",
+        ["ProcessCapabilities.start", "TranscriptionProcess.start", "Success"]
+      ],
+      ["array", ["Audio.processEvent", null, "Success"]],
+      ["array", ["TranscriptionProcess.start", "Audio.extract", "Success"]],
+      [
+        "array",
+        ["ProcessCapabilities.start", "TranscriptionProcess.start", "Success"]
+      ],
+      ["array", ["Audio.processEvent", null, "Success"]],
+      ["array", ["TranscriptionProcess.start", "Audio.extract", "Success"]],
+      [
+        "array",
+        ["ProcessCapabilities.start", "TranscriptionProcess.start", "Success"]
+      ],
+      ["array", ["Audio.processEvent", null, "Success"]],
+      [
+        "array",
+        ["CloudTranscription.pcmPayload", "CloudTranscription.run", "Success"]
+      ],
+      ["array", ["CloudTranscription.run", null, "Success"]],
+      ["array", ["Checkpoints.sourceFingerprint", null, "Success"]],
+      ["array", ["Audio.extract", null, "Success"]],
+      ["array", ["TranscriptionProcess.start", "Audio.extract", "Success"]],
+      [
+        "array",
+        ["ProcessCapabilities.start", "TranscriptionProcess.start", "Success"]
+      ],
+      ["array", ["Audio.processEvent", null, "Success"]],
+      ["array", ["TranscriptionProcess.start", "Audio.extract", "Success"]],
+      [
+        "array",
+        ["ProcessCapabilities.start", "TranscriptionProcess.start", "Success"]
+      ],
+      ["array", ["Audio.processEvent", null, "Success"]],
+      [
+        "array",
+        ["CloudTranscription.pcmPayload", "CloudTranscription.run", "Success"]
+      ],
+      ["array", ["CloudTranscription.run", null, "Failure"]],
+      ["array", ["Checkpoints.sourceFingerprint", null, "Success"]],
+      ["array", ["Audio.extract", null, "Success"]],
+      ["array", ["TranscriptionProcess.start", "Audio.extract", "Success"]],
+      [
+        "array",
+        ["ProcessCapabilities.start", "TranscriptionProcess.start", "Success"]
+      ],
+      ["array", ["Audio.processEvent", null, "Success"]],
+      ["array", ["TranscriptionProcess.start", "Audio.extract", "Success"]],
+      [
+        "array",
+        ["ProcessCapabilities.start", "TranscriptionProcess.start", "Success"]
+      ],
+      ["array", ["Audio.processEvent", null, "Success"]],
+      [
+        "array",
+        ["CloudTranscription.pcmPayload", "CloudTranscription.run", "Success"]
+      ]
+    ]
+  ],
+  "selection-lifecycle/activated-local-import": [
+    "array",
+    [
+      ["array", ["activated cursor"]],
+      ["array", ["list", ["object", [["limit", 200], ["cursor", null]]]]],
+      [
+        "array",
+        [
+          "import",
+          [
+            "object",
+            [
+              ["id", "media-1"],
+              ["kind", "audio"],
+              ["status", "completed"],
+              ["parentId", null],
+              ["createdAt", 1],
+              ["updatedAt", 2],
+              ["enteredStatusAt", 2],
+              [
+                "progress",
+                [
+                  "object",
+                  [
+                    ["percent", null],
+                    ["bytesDownloaded", null],
+                    ["bytesTotal", null],
+                    ["speedBps", null],
+                    ["etaMs", null],
+                    ["ticks", 0]
+                  ]
+                ]
+              ],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["url", "file:///fixture/one.wav"],
+                    ["kind", "audio"],
+                    ["title", "one.wav"],
+                    [
+                      "options",
+                      [
+                        "object",
+                        [
+                          ["type", "audio"],
+                          ["origin", "manual"],
+                          ["downloadPath", "/fixture"],
+                          ["savedFileName", "one.wav"],
+                          ["source", "local-import"]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "output",
+                [
+                  "object",
+                  [
+                    ["filePath", "/fixture/one.wav"],
+                    ["size", 16],
+                    ["durationMs", null],
+                    ["sha256", null]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "admit",
+          [
+            "object",
+            [
+              ["downloadTaskId", "media-1"],
+              ["sourceFilePath", "/fixture/one.wav"],
+              ["title", "one.wav"],
+              ["trigger", "manual"],
+              ["language", "en"],
+              ["asrTier", "minimal"],
+              ["provider", ["undefined"]],
+              ["cloudModelId", ["undefined"]]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["while first admission pending", ["array", ["media-1"]]]],
+      ["array", ["project cursor"]],
+      ["array", ["reread", "media-1"]],
+      ["array", ["list", ["object", [["limit", 200], ["cursor", null]]]]],
+      [
+        "array",
+        [
+          "import",
+          [
+            "object",
+            [
+              ["id", "media-2"],
+              ["kind", "video"],
+              ["status", "completed"],
+              ["parentId", null],
+              ["createdAt", 1],
+              ["updatedAt", 2],
+              ["enteredStatusAt", 2],
+              [
+                "progress",
+                [
+                  "object",
+                  [
+                    ["percent", null],
+                    ["bytesDownloaded", null],
+                    ["bytesTotal", null],
+                    ["speedBps", null],
+                    ["etaMs", null],
+                    ["ticks", 0]
+                  ]
+                ]
+              ],
+              [
+                "input",
+                [
+                  "object",
+                  [
+                    ["url", "file:///fixture/two.mkv"],
+                    ["kind", "video"],
+                    ["title", "two.mkv"],
+                    [
+                      "options",
+                      [
+                        "object",
+                        [
+                          ["type", "video"],
+                          ["origin", "manual"],
+                          ["downloadPath", "/fixture"],
+                          ["savedFileName", "two.mkv"],
+                          ["source", "local-import"]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "output",
+                [
+                  "object",
+                  [
+                    ["filePath", "/fixture/two.mkv"],
+                    ["size", 16],
+                    ["durationMs", null],
+                    ["sha256", null]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "admit",
+          [
+            "object",
+            [
+              ["downloadTaskId", "media-2"],
+              ["sourceFilePath", "/fixture/two.mkv"],
+              ["title", "two.mkv"],
+              ["trigger", "manual"],
+              ["language", "en"],
+              ["asrTier", "minimal"],
+              ["provider", ["undefined"]],
+              ["cloudModelId", ["undefined"]]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["project cursor"]],
+      ["array", ["reread", "media-2"]],
+      [
+        "array",
+        [
+          "result",
+          [
+            "object",
+            [
+              [
+                "imported",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["path", "/fixture/one.wav"],
+                        ["downloadId", "media-1"],
+                        ["created", true],
+                        ["reused", false],
+                        [
+                          "historyItem",
+                          [
+                            "object",
+                            [
+                              ["collectionSummary", ["undefined"]],
+                              ["sourceMediaKind", ["undefined"]],
+                              ["configuredCookieSources", ["undefined"]],
+                              ["id", "media-1"],
+                              ["url", "file:///fixture/one.wav"],
+                              ["title", "one.wav"],
+                              ["type", "audio"],
+                              ["status", "completed"],
+                              ["createdAt", 1],
+                              ["startedAt", ["undefined"]],
+                              ["downloadedAt", 1],
+                              ["completedAt", 2],
+                              ["fileSize", 16],
+                              ["downloadPath", "/fixture"],
+                              ["savedFileName", "one.wav"],
+                              ["filePath", "/fixture/one.wav"],
+                              ["origin", "manual"],
+                              ["agentConversation", ["undefined"]],
+                              ["parentId", ["undefined"]],
+                              ["taskKind", "audio"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    [
+                      "object",
+                      [
+                        ["path", "/fixture/two.mkv"],
+                        ["downloadId", "media-2"],
+                        ["created", true],
+                        ["reused", false],
+                        [
+                          "historyItem",
+                          [
+                            "object",
+                            [
+                              ["collectionSummary", ["undefined"]],
+                              ["sourceMediaKind", ["undefined"]],
+                              ["configuredCookieSources", ["undefined"]],
+                              ["id", "media-2"],
+                              ["url", "file:///fixture/two.mkv"],
+                              ["title", "two.mkv"],
+                              ["type", "video"],
+                              ["status", "completed"],
+                              ["createdAt", 1],
+                              ["startedAt", ["undefined"]],
+                              ["downloadedAt", 1],
+                              ["completedAt", 2],
+                              ["fileSize", 16],
+                              ["downloadPath", "/fixture"],
+                              ["savedFileName", "two.mkv"],
+                              ["filePath", "/fixture/two.mkv"],
+                              ["origin", "manual"],
+                              ["agentConversation", ["undefined"]],
+                              ["parentId", ["undefined"]],
+                              ["taskKind", "video"]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              [
+                "rejected",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [["path", "/fixture/missing.wav"], ["reason", "missing"]]
+                    ],
+                    [
+                      "object",
+                      [
+                        ["path", "/fixture/document.txt"],
+                        ["reason", "not-media"]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "subtitle-publication/cancel-after-rename": [
+    "array",
+    [
+      ["array", ["begin", "cancel"]],
+      ["array", ["extract", "https://video.invalid/fixture", "srt", false]],
+      [
+        "array",
+        [
+          "journal",
+          [
+            "object",
+            [
+              ["taskId", "task"],
+              ["attemptId", "attempt"],
+              ["pid", 7],
+              ["pidStartedAt", "start"],
+              ["kind", "yt-dlp"],
+              ["spawnedAt", 1234]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["rename", "task", "proposed title"]],
+      ["array", ["cancel returned before rename"]],
+      ["array", ["rename finished"]],
+      [
+        "array",
+        ["cleanup", "/fixture/published.srt", ["object", [["force", true]]]]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "task"],
+              ["attemptId", "attempt"],
+              ["result", ["object", [["type", "cancelled"]]]],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              ["stderrTail", ""]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["cancel reply", "returned", ["array", ["undefined"]]]]
+    ]
+  ],
+  "read-projectors/paging-and-ties": [
+    "array",
+    [
+      ["array", ["store"]],
+      ["array", ["heads:all"]],
+      [
+        "array",
+        ["queue:list", ["object", [["cursor", null], ["limit", 1000000]]]]
+      ],
+      [
+        "array",
+        ["queue:list", ["object", [["cursor", "second"], ["limit", 1000000]]]]
+      ],
+      ["array", ["queue:get", "secondary"]],
+      ["array", ["file", "secondary"]],
+      ["array", ["queue:get", "media"]],
+      ["array", ["file", "media"]],
+      ["array", ["queue:get", "z-retained"]],
+      ["array", ["queue:get", "a-retained"]],
+      [
+        "array",
+        [
+          "map",
+          [
+            "object",
+            [
+              [
+                "secondary",
+                [
+                  "object",
+                  [
+                    ["asrTier", "minimal"],
+                    ["creation", ["undefined"]],
+                    ["downloadTaskId", "secondary"],
+                    ["error", null],
+                    ["listState", "failed"],
+                    ["record", null],
+                    ["rediarize", false],
+                    ["sourceFilePath", "/fixture/media.mkv"],
+                    ["sourceKind", "asr"],
+                    ["speakerCount", "auto"],
+                    ["stage", "future-stage"],
+                    [
+                      "stageHistory",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["stage", "future-stage"],
+                              ["startedAt", ["number", "-0"]],
+                              ["future", ["undefined"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["title", "fixture title"],
+                    ["transcriptId", null],
+                    ["transcriptionTaskId", "second-child"],
+                    ["updatedAt", 5]
+                  ]
+                ]
+              ],
+              [
+                "media",
+                [
+                  "object",
+                  [
+                    ["asrTier", "minimal"],
+                    ["creation", ["undefined"]],
+                    ["downloadTaskId", "media"],
+                    ["error", null],
+                    ["listState", "running"],
+                    [
+                      "record",
+                      [
+                        "object",
+                        [
+                          ["asrTier", "future-tier"],
+                          ["createdAt", 4],
+                          ["id", "asr-row"],
+                          ["language", "en"],
+                          ["modelVersion", "fixture"],
+                          ["resultKind", "transcript"],
+                          ["sourceKind", "asr"],
+                          ["updatedAt", 5]
+                        ]
+                      ]
+                    ],
+                    ["rediarize", false],
+                    ["sourceFilePath", "/fixture/media.mkv"],
+                    ["sourceKind", "asr"],
+                    ["speakerCount", "auto"],
+                    ["stage", "future-stage"],
+                    [
+                      "stageHistory",
+                      [
+                        "array",
+                        [
+                          [
+                            "object",
+                            [
+                              ["stage", "future-stage"],
+                              ["startedAt", ["number", "-0"]],
+                              ["future", ["undefined"]]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ],
+                    ["title", "fixture title"],
+                    ["transcriptId", "asr-row"],
+                    ["transcriptionTaskId", "tie-first"],
+                    ["updatedAt", 5]
+                  ]
+                ]
+              ],
+              [
+                "z-retained",
+                [
+                  "object",
+                  [
+                    ["asrTier", "minimal"],
+                    ["creation", ["undefined"]],
+                    ["downloadTaskId", "z-retained"],
+                    ["error", null],
+                    ["listState", "completed"],
+                    [
+                      "record",
+                      [
+                        "object",
+                        [
+                          ["asrTier", "future-tier"],
+                          ["createdAt", 4],
+                          ["id", "orphan-z"],
+                          ["language", "en"],
+                          ["modelVersion", "fixture"],
+                          ["resultKind", "transcript"],
+                          ["sourceKind", "asr"],
+                          ["updatedAt", 5]
+                        ]
+                      ]
+                    ],
+                    ["rediarize", false],
+                    ["sourceFilePath", "/fixture/media.mkv"],
+                    ["sourceKind", "asr"],
+                    ["speakerCount", "auto"],
+                    ["stage", null],
+                    ["stageHistory", ["array", []]],
+                    ["title", "media.mkv"],
+                    ["transcriptId", "orphan-z"],
+                    ["transcriptionTaskId", "child"],
+                    ["updatedAt", 5]
+                  ]
+                ]
+              ],
+              [
+                "a-retained",
+                [
+                  "object",
+                  [
+                    ["asrTier", "minimal"],
+                    ["creation", ["undefined"]],
+                    ["downloadTaskId", "a-retained"],
+                    ["error", null],
+                    ["listState", "completed"],
+                    [
+                      "record",
+                      [
+                        "object",
+                        [
+                          ["asrTier", "future-tier"],
+                          ["createdAt", 4],
+                          ["id", "orphan-a"],
+                          ["language", "en"],
+                          ["modelVersion", "fixture"],
+                          ["resultKind", "transcript"],
+                          ["sourceKind", "asr"],
+                          ["updatedAt", 5]
+                        ]
+                      ]
+                    ],
+                    ["rediarize", false],
+                    ["sourceFilePath", "/fixture/media.mkv"],
+                    ["sourceKind", "asr"],
+                    ["speakerCount", "auto"],
+                    ["stage", null],
+                    ["stageHistory", ["array", []]],
+                    ["title", "media.mkv"],
+                    ["transcriptId", "orphan-a"],
+                    ["transcriptionTaskId", "child"],
+                    ["updatedAt", 5]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "read-projectors/sql-restoration": [
+    "array",
+    [
+      "SELECT id, download_task_id, transcription_task_id, result_kind,\n            model_version, asr_tier, language, source_file_path, source_kind, superseded_at,\n            created_at, updated_at\n     FROM transcripts WHERE download_task_id = 'media' ORDER BY created_at DESC",
+      [
+        "array",
+        [
+          "heads",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["asrTier", "future-tier"],
+                  ["createdAt", 17],
+                  ["downloadTaskId", "media"],
+                  ["id", "current"],
+                  ["language", "en"],
+                  ["modelVersion", "fixture"],
+                  ["resultKind", "future-kind"],
+                  ["sourceFilePath", null],
+                  ["sourceKind", "asr"],
+                  ["supersededAt", null],
+                  ["transcriptionTaskId", "task-current"],
+                  ["updatedAt", 17]
+                ]
+              ],
+              [
+                "object",
+                [
+                  ["asrTier", null],
+                  ["createdAt", 17],
+                  ["downloadTaskId", "media"],
+                  ["id", "old"],
+                  ["language", "en"],
+                  ["modelVersion", "fixture"],
+                  ["resultKind", "transcript"],
+                  ["sourceFilePath", null],
+                  ["sourceKind", "asr"],
+                  ["supersededAt", 17],
+                  ["transcriptionTaskId", "task-old"],
+                  ["updatedAt", 17]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "SELECT * FROM transcripts WHERE download_task_id = 'media' AND superseded_at IS NULL ORDER BY created_at DESC LIMIT 1",
+      "SELECT id, speaker_key, display_name, sort_index FROM transcript_speakers WHERE transcript_id = 'current' ORDER BY sort_index ASC",
+      "SELECT id, speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index FROM transcript_segments WHERE transcript_id = 'current' ORDER BY start_ms ASC, sort_index ASC",
+      [
+        "array",
+        [
+          "latest",
+          [
+            "object",
+            [
+              ["id", "current"],
+              ["downloadTaskId", "media"],
+              ["transcriptionTaskId", "task-current"],
+              ["resultKind", "future-kind"],
+              ["modelVersion", "fixture"],
+              ["asrTier", "future-tier"],
+              ["language", "en"],
+              ["sourceFilePath", null],
+              ["sourceKind", "asr"],
+              ["supersededAt", null],
+              ["createdAt", 17],
+              ["updatedAt", 17],
+              ["speakers", ["array", []]],
+              [
+                "segments",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["id", "cue-current"],
+                        ["speakerId", null],
+                        ["startMs", 25],
+                        ["endMs", 90],
+                        ["text", "speech"],
+                        [
+                          "words",
+                          [
+                            "array",
+                            [
+                              [
+                                "object",
+                                [
+                                  ["endMs", 90],
+                                  ["startMs", 25],
+                                  ["text", "speech"]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ],
+                        ["confidence", 0.5],
+                        ["sortIndex", 0]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "SELECT id, speaker_id, start_ms, end_ms, text, confidence, sort_index\n     FROM transcript_segments\n     WHERE transcript_id = 'current'\n     ORDER BY start_ms ASC, sort_index ASC",
+      [
+        "array",
+        [
+          "cues",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["id", "cue-current"],
+                  ["speakerId", null],
+                  ["startMs", 25],
+                  ["endMs", 90],
+                  ["text", "speech"],
+                  ["confidence", 0.5],
+                  ["sortIndex", 0]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      "SELECT * FROM transcripts WHERE id = 'missing'",
+      ["array", ["absent", null]]
+    ]
+  ],
+  "selection-lifecycle/empty-asr-view": [
+    "array",
+    [
+      ["array", ["store"]],
+      ["array", ["heads", "media"]],
+      ["array", ["queue:get", "media"]],
+      ["array", ["file", "media"]],
+      ["array", ["scan", "/fixture/media.mkv"]],
+      ["array", ["heads", "media"]],
+      ["array", ["heads", "media"]],
+      ["array", ["queue:get", "media"]],
+      ["array", ["file", "media"]],
+      ["array", ["scan", "/fixture/media.mkv"]],
+      ["array", ["auto skill", "media"]],
+      [
+        "array",
+        [
+          "window 1",
+          "transcript:updated",
+          [
+            "object",
+            [
+              ["asrTier", "minimal"],
+              ["creation", ["undefined"]],
+              ["downloadTaskId", "media"],
+              ["error", null],
+              ["listState", "running"],
+              ["record", null],
+              ["rediarize", false],
+              ["sourceFilePath", "/fixture/media.mkv"],
+              ["sourceKind", "asr"],
+              ["speakerCount", "auto"],
+              ["stage", "future-stage"],
+              [
+                "stageHistory",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["stage", "future-stage"],
+                        ["startedAt", ["number", "-0"]],
+                        ["future", ["undefined"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["title", "fixture title"],
+              ["transcriptId", null],
+              ["transcriptionTaskId", "child"],
+              ["updatedAt", 5],
+              [
+                "sources",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "captions:es"],
+                        ["kind", "captions"],
+                        ["language", "es"],
+                        ["languageCode", "es"],
+                        ["selected", false]
+                      ]
+                    ],
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "asr"],
+                        ["kind", "asr"],
+                        ["language", null],
+                        ["languageCode", null],
+                        ["selected", true]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "window 2",
+          "transcript:updated",
+          [
+            "object",
+            [
+              ["asrTier", "minimal"],
+              ["creation", ["undefined"]],
+              ["downloadTaskId", "media"],
+              ["error", null],
+              ["listState", "running"],
+              ["record", null],
+              ["rediarize", false],
+              ["sourceFilePath", "/fixture/media.mkv"],
+              ["sourceKind", "asr"],
+              ["speakerCount", "auto"],
+              ["stage", "future-stage"],
+              [
+                "stageHistory",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["stage", "future-stage"],
+                        ["startedAt", ["number", "-0"]],
+                        ["future", ["undefined"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["title", "fixture title"],
+              ["transcriptId", null],
+              ["transcriptionTaskId", "child"],
+              ["updatedAt", 5],
+              [
+                "sources",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "captions:es"],
+                        ["kind", "captions"],
+                        ["language", "es"],
+                        ["languageCode", "es"],
+                        ["selected", false]
+                      ]
+                    ],
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "asr"],
+                        ["kind", "asr"],
+                        ["language", null],
+                        ["languageCode", null],
+                        ["selected", true]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "select empty ASR",
+          "returned",
+          [
+            "array",
+            [
+              "object",
+              [
+                "array",
+                [
+                  ["array", ["asrTier", "minimal"]],
+                  ["array", ["creation", ["array", ["undefined"]]]],
+                  ["array", ["downloadTaskId", "media"]],
+                  ["array", ["error", null]],
+                  ["array", ["listState", "running"]],
+                  ["array", ["record", null]],
+                  ["array", ["rediarize", false]],
+                  ["array", ["sourceFilePath", "/fixture/media.mkv"]],
+                  ["array", ["sourceKind", "asr"]],
+                  ["array", ["speakerCount", "auto"]],
+                  ["array", ["stage", "future-stage"]],
+                  [
+                    "array",
+                    [
+                      "stageHistory",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              [
+                                "array",
+                                [
+                                  "object",
+                                  [
+                                    "array",
+                                    [
+                                      ["array", ["stage", "future-stage"]],
+                                      [
+                                        "array",
+                                        [
+                                          "startedAt",
+                                          ["array", ["number", "-0"]]
+                                        ]
+                                      ],
+                                      [
+                                        "array",
+                                        ["future", ["array", ["undefined"]]]
+                                      ]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ],
+                  ["array", ["title", "fixture title"]],
+                  ["array", ["transcriptId", null]],
+                  ["array", ["transcriptionTaskId", "child"]],
+                  ["array", ["updatedAt", 5]],
+                  [
+                    "array",
+                    [
+                      "sources",
+                      [
+                        "array",
+                        [
+                          "array",
+                          [
+                            "array",
+                            [
+                              [
+                                "array",
+                                [
+                                  "object",
+                                  [
+                                    "array",
+                                    [
+                                      ["array", ["auto", false]],
+                                      ["array", ["key", "captions:es"]],
+                                      ["array", ["kind", "captions"]],
+                                      ["array", ["language", "es"]],
+                                      ["array", ["languageCode", "es"]],
+                                      ["array", ["selected", false]]
+                                    ]
+                                  ]
+                                ]
+                              ],
+                              [
+                                "array",
+                                [
+                                  "object",
+                                  [
+                                    "array",
+                                    [
+                                      ["array", ["auto", false]],
+                                      ["array", ["key", "asr"]],
+                                      ["array", ["kind", "asr"]],
+                                      ["array", ["language", null]],
+                                      ["array", ["languageCode", null]],
+                                      ["array", ["selected", true]]
+                                    ]
+                                  ]
+                                ]
+                              ]
+                            ]
+                          ]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["heads", "media"]],
+      ["array", ["queue:get", "media"]],
+      ["array", ["file", "media"]],
+      ["array", ["scan", "/fixture/media.mkv"]],
+      [
+        "array",
+        [
+          "after ASR stops and captions arrive",
+          [
+            "object",
+            [
+              ["asrTier", "minimal"],
+              ["creation", ["undefined"]],
+              ["downloadTaskId", "media"],
+              ["error", null],
+              ["listState", "completed"],
+              ["record", null],
+              ["rediarize", false],
+              ["sourceFilePath", "/fixture/media.mkv"],
+              ["sourceKind", "asr"],
+              ["speakerCount", "auto"],
+              ["stage", null],
+              ["stageHistory", ["array", []]],
+              ["title", "fixture title"],
+              ["transcriptId", null],
+              ["transcriptionTaskId", null],
+              ["updatedAt", 5],
+              [
+                "sources",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "captions:es"],
+                        ["kind", "captions"],
+                        ["language", "es"],
+                        ["languageCode", "es"],
+                        ["selected", false]
+                      ]
+                    ],
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "asr"],
+                        ["kind", "asr"],
+                        ["language", null],
+                        ["languageCode", null],
+                        ["selected", true]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "model-tasks/reentrant-subscribe": [
+    "array",
+    [
+      ["array", ["subscribe"]],
+      ["array", ["get", "model", "completed"]],
+      ["array", ["subscribe returned"]],
+      ["array", ["get", "model", "completed"]],
+      ["array", ["unsubscribe"]],
+      ["array", ["wait returned", false]],
+      ["array", ["reply", "returned", ["array", ["undefined"]]]]
+    ]
+  ],
+  "model-tasks/executor-outcomes": [
+    "array",
+    [
+      ["array", ["begin", "invalid"]],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          ["rawMessage", "Unknown ASR tier"],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", false],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              ["stderrTail", "Unknown ASR tier"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["run returned"]],
+      ["array", ["begin", "load error"]],
+      ["array", ["load"]],
+      ["array", ["run returned"]],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          ["rawMessage", "fixture load error"],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", ""],
+              ["stderrTail", "fixture load error"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["begin", "ready"]],
+      ["array", ["load"]],
+      ["array", ["run returned"]],
+      [
+        "array",
+        [
+          "std",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["stream", "stdout"],
+              ["line", "Downloading ASR package minimal"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["subscribe"]],
+      [
+        "array",
+        [
+          "progress",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["enteredProcessing", false],
+              [
+                "progress",
+                [
+                  "object",
+                  [
+                    ["percent", null],
+                    ["bytesDownloaded", 14],
+                    ["bytesTotal", null],
+                    ["speedBps", null],
+                    ["etaMs", null],
+                    ["ticks", 1234]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [["groups", ["array", ["asr"]]], ["tiers", ["array", ["minimal"]]]]
+          ]
+        ]
+      ],
+      ["array", ["status", ["array", ["asr"]], ["array", ["minimal"]]]],
+      [
+        "array",
+        [
+          "std",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["stream", "stdout"],
+              ["line", "ASR package minimal is ready"]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "success"],
+                    [
+                      "output",
+                      [
+                        "object",
+                        [
+                          ["filePath", "/fixture/model"],
+                          ["size", 20],
+                          ["durationMs", null],
+                          ["sha256", null]
+                        ]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              [
+                "stdoutTail",
+                "Downloading ASR package minimal\nASR package minimal is ready\n"
+              ],
+              ["stderrTail", ""]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["unsubscribe"]],
+      ["array", ["begin", "missing"]],
+      ["array", ["load"]],
+      ["array", ["run returned"]],
+      [
+        "array",
+        [
+          "std",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["stream", "stdout"],
+              ["line", "Downloading ASR package minimal"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["subscribe"]],
+      [
+        "array",
+        [
+          "progress",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["enteredProcessing", false],
+              [
+                "progress",
+                [
+                  "object",
+                  [
+                    ["percent", null],
+                    ["bytesDownloaded", 14],
+                    ["bytesTotal", null],
+                    ["speedBps", null],
+                    ["etaMs", null],
+                    ["ticks", 1234]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [["groups", ["array", ["asr"]]], ["tiers", ["array", ["minimal"]]]]
+          ]
+        ]
+      ],
+      ["array", ["status", ["array", ["asr"]], ["array", ["minimal"]]]],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "output-missing"],
+                          ["exitCode", null],
+                          [
+                            "rawMessage",
+                            "ASR package is not ready after download"
+                          ],
+                          ["uiMessageKey", "task.error.outputMissing"],
+                          ["uiActionHints", ["array", ["report-bug"]]],
+                          ["retryable", false],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", "Downloading ASR package minimal\n"],
+              ["stderrTail", "ASR package is not ready after download"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["unsubscribe"]],
+      ["array", ["begin", "transfer error"]],
+      ["array", ["load"]],
+      ["array", ["run returned"]],
+      [
+        "array",
+        [
+          "std",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["stream", "stdout"],
+              ["line", "Downloading ASR package minimal"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["subscribe"]],
+      [
+        "array",
+        [
+          "progress",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["enteredProcessing", false],
+              [
+                "progress",
+                [
+                  "object",
+                  [
+                    ["percent", null],
+                    ["bytesDownloaded", 14],
+                    ["bytesTotal", null],
+                    ["speedBps", null],
+                    ["etaMs", null],
+                    ["ticks", 1234]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [["groups", ["array", ["asr"]]], ["tiers", ["array", ["minimal"]]]]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              [
+                "result",
+                [
+                  "object",
+                  [
+                    ["type", "error"],
+                    [
+                      "error",
+                      [
+                        "object",
+                        [
+                          ["category", "unknown"],
+                          ["exitCode", 1],
+                          ["rawMessage", "fixture transfer error"],
+                          ["uiMessageKey", "task.error.unknown"],
+                          ["uiActionHints", ["array", ["retry", "report-bug"]]],
+                          ["retryable", true],
+                          ["suggestedRetryAfterMs", null]
+                        ]
+                      ]
+                    ],
+                    ["exitCode", 1]
+                  ]
+                ]
+              ],
+              ["closedAt", 1234],
+              ["stdoutTail", "Downloading ASR package minimal\n"],
+              ["stderrTail", "fixture transfer error"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["unsubscribe"]],
+      ["array", ["begin", "cancel"]],
+      ["array", ["load"]],
+      ["array", ["run returned"]],
+      [
+        "array",
+        [
+          "std",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["stream", "stdout"],
+              ["line", "Downloading ASR package minimal"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["subscribe"]],
+      [
+        "array",
+        [
+          "progress",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["enteredProcessing", false],
+              [
+                "progress",
+                [
+                  "object",
+                  [
+                    ["percent", null],
+                    ["bytesDownloaded", 14],
+                    ["bytesTotal", null],
+                    ["speedBps", null],
+                    ["etaMs", null],
+                    ["ticks", 1234]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [["groups", ["array", ["asr"]]], ["tiers", ["array", ["minimal"]]]]
+          ]
+        ]
+      ],
+      ["array", ["cancel model", "minimal"]],
+      ["array", ["before transfer cleanup", "cancel model"]],
+      ["array", ["unsubscribe"]],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["result", ["object", [["type", "cancelled"]]]],
+              ["closedAt", 1234],
+              ["stdoutTail", "Downloading ASR package minimal\n"],
+              ["stderrTail", ""]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["cancel reply"]],
+      ["array", ["begin", "pause"]],
+      ["array", ["load"]],
+      ["array", ["run returned"]],
+      [
+        "array",
+        [
+          "std",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["stream", "stdout"],
+              ["line", "Downloading ASR package minimal"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["subscribe"]],
+      [
+        "array",
+        [
+          "progress",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["enteredProcessing", false],
+              [
+                "progress",
+                [
+                  "object",
+                  [
+                    ["percent", null],
+                    ["bytesDownloaded", 14],
+                    ["bytesTotal", null],
+                    ["speedBps", null],
+                    ["etaMs", null],
+                    ["ticks", 1234]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [["groups", ["array", ["asr"]]], ["tiers", ["array", ["minimal"]]]]
+          ]
+        ]
+      ],
+      ["array", ["cancel model", "minimal"]],
+      ["array", ["before transfer cleanup", "cancel model"]],
+      ["array", ["unsubscribe"]],
+      [
+        "array",
+        [
+          "finish",
+          [
+            "object",
+            [
+              ["taskId", "model"],
+              ["attemptId", "attempt"],
+              ["result", ["object", [["type", "cancelled"]]]],
+              ["closedAt", 1234],
+              ["stdoutTail", "Downloading ASR package minimal\n"],
+              ["stderrTail", ""]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["cancel reply"]]
+    ]
+  ],
+  "auto-fill/pending-and-removal": [
+    "array",
+    [
+      ["array", ["get", "queued-z", true]],
+      ["array", ["head", "queued-z"]],
+      ["array", ["captions", "queued-z"]],
+      ["array", ["get", "queued-z", true]],
+      ["array", ["head", "queued-z"]],
+      ["array", ["models", false]],
+      ["array", ["get", "queued-a", true]],
+      ["array", ["head", "queued-a"]],
+      ["array", ["captions", "queued-a"]],
+      ["array", ["get", "queued-a", true]],
+      ["array", ["head", "queued-a"]],
+      ["array", ["models", false]],
+      ["array", ["get", "queued-z", true]],
+      ["array", ["head", "queued-z"]],
+      ["array", ["captions", "queued-z"]],
+      ["array", ["get", "queued-z", true]],
+      ["array", ["head", "queued-z"]],
+      ["array", ["models", false]],
+      ["array", ["get", "removed", true]],
+      ["array", ["head", "removed"]],
+      ["array", ["captions", "removed"]],
+      ["array", ["get", "removed", false]],
+      ["array", ["flush"]],
+      ["array", ["get", "queued-z", true]],
+      ["array", ["head", "queued-z"]],
+      ["array", ["captions", "queued-z"]],
+      ["array", ["get", "queued-z", true]],
+      ["array", ["head", "queued-z"]],
+      ["array", ["models", true]],
+      ["array", ["list", "queued-z"]],
+      ["array", ["list", "queued-z"]],
+      ["array", ["head", "queued-z"]],
+      ["array", ["admit", "queued-z", 20, 3]],
+      ["array", ["get", "queued-a", true]],
+      ["array", ["head", "queued-a"]],
+      ["array", ["captions", "queued-a"]],
+      ["array", ["get", "queued-a", true]],
+      ["array", ["head", "queued-a"]],
+      ["array", ["models", true]],
+      ["array", ["list", "queued-a"]],
+      ["array", ["list", "queued-a"]],
+      ["array", ["head", "queued-a"]],
+      ["array", ["admit", "queued-a", 20, 3]],
+      ["array", ["flush again"]]
+    ]
+  ],
+  "external/extension-job-lifecycle": [
+    "array",
+    [
+      [
+        "array",
+        [
+          "consume start token",
+          "start-token",
+          "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      ],
+      ["array", ["read body"]],
+      [
+        "array",
+        ["extract", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "en"]
+      ],
+      ["array", ["status", 200]],
+      [
+        "array",
+        [
+          "body",
+          [
+            "object",
+            [
+              [
+                "id",
+                "b6882392bdcf4712cb4dbb96abafee9f9fd1c895eff900a401b6ede5ee29a738"
+              ],
+              [
+                "snapshot",
+                ["object", [["status", "running"], ["updatedAt", 1234]]]
+              ],
+              [
+                "token",
+                "0101010101010101010101010101010101010101010101010101010101010101"
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "consume start token",
+          "start-token",
+          "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      ],
+      ["array", ["read body"]],
+      ["array", ["status", 200]],
+      [
+        "array",
+        [
+          "body",
+          [
+            "object",
+            [
+              [
+                "id",
+                "b6882392bdcf4712cb4dbb96abafee9f9fd1c895eff900a401b6ede5ee29a738"
+              ],
+              [
+                "snapshot",
+                ["object", [["status", "running"], ["updatedAt", 1234]]]
+              ],
+              [
+                "token",
+                "0101010101010101010101010101010101010101010101010101010101010101"
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["status", 200]],
+      [
+        "array",
+        ["body", ["object", [["status", "running"], ["updatedAt", 1234]]]]
+      ],
+      ["array", ["status", 401]],
+      [
+        "array",
+        ["body", ["object", [["error", "Transcript session expired"]]]]
+      ],
+      ["array", ["kill", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"]],
+      ["array", ["status", 200]],
+      [
+        "array",
+        [
+          "body",
+          [
+            "object",
+            [
+              ["status", "error"],
+              ["updatedAt", 1234],
+              ["error", "Cancelled"],
+              ["errorCode", "network"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["status", 200]],
+      [
+        "array",
+        [
+          "body",
+          [
+            "object",
+            [
+              ["status", "error"],
+              ["updatedAt", 1234],
+              ["error", "Cancelled"],
+              ["errorCode", "network"]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["status", 200]],
+      [
+        "array",
+        [
+          "body",
+          [
+            "object",
+            [
+              ["status", "ready"],
+              ["updatedAt", 5678],
+              ["cues", ["array", [["object", [["text", "late cue"]]]]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "consume start token",
+          "start-token",
+          "chrome-extension://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ]
+      ],
+      ["array", ["read body"]],
+      [
+        "array",
+        ["extract", "https://www.youtube.com/watch?v=dQw4w9WgXcQ", "en"]
+      ],
+      ["array", ["status", 200]],
+      [
+        "array",
+        [
+          "body",
+          [
+            "object",
+            [
+              [
+                "id",
+                "b6882392bdcf4712cb4dbb96abafee9f9fd1c895eff900a401b6ede5ee29a738"
+              ],
+              [
+                "snapshot",
+                ["object", [["status", "running"], ["updatedAt", 1234]]]
+              ],
+              [
+                "token",
+                "0202020202020202020202020202020202020202020202020202020202020202"
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["status", 401]],
+      [
+        "array",
+        ["body", ["object", [["error", "Transcript session expired"]]]]
+      ],
+      ["array", ["status", 200]],
+      [
+        "array",
+        ["body", ["object", [["status", "running"], ["updatedAt", 1234]]]]
+      ],
+      ["array", ["kill", "https://www.youtube.com/watch?v=dQw4w9WgXcQ"]],
+      ["array", ["status", 401]],
+      ["array", ["body", ["object", [["error", "Transcript session expired"]]]]]
+    ]
+  ],
+  "auto-fill/retry-schedule": [
+    "array",
+    [
+      ["array", ["scheduled", 0, 1]],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [
+              ["groups", ["array", ["vad", "speaker", "asr"]]],
+              ["tiers", ["array", ["minimal"]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "warning",
+          "transcription: minimal model fill failed, will retry",
+          "fixture transfer failure"
+        ]
+      ],
+      ["array", ["scheduled", 5000, 2]],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [
+              ["groups", ["array", ["vad", "speaker", "asr"]]],
+              ["tiers", ["array", ["minimal"]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "warning",
+          "transcription: minimal model fill failed, will retry",
+          "fixture transfer failure"
+        ]
+      ],
+      ["array", ["scheduled", 15000, 3]],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [
+              ["groups", ["array", ["vad", "speaker", "asr"]]],
+              ["tiers", ["array", ["minimal"]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "warning",
+          "transcription: minimal model fill failed, will retry",
+          "fixture transfer failure"
+        ]
+      ],
+      ["array", ["scheduled", 45000, 4]],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [
+              ["groups", ["array", ["vad", "speaker", "asr"]]],
+              ["tiers", ["array", ["minimal"]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "warning",
+          "transcription: minimal model fill failed, will retry",
+          "fixture transfer failure"
+        ]
+      ],
+      ["array", ["scheduled", 120000, 5]],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [
+              ["groups", ["array", ["vad", "speaker", "asr"]]],
+              ["tiers", ["array", ["minimal"]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "warning",
+          "transcription: minimal model fill failed, will retry",
+          "fixture transfer failure"
+        ]
+      ],
+      ["array", ["scheduled", 600000, 6]],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [
+              ["groups", ["array", ["vad", "speaker", "asr"]]],
+              ["tiers", ["array", ["minimal"]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "warning",
+          "transcription: minimal model fill failed, will retry",
+          "fixture transfer failure"
+        ]
+      ],
+      ["array", ["scheduled", 600000, 7]],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [
+              ["groups", ["array", ["vad", "speaker", "asr"]]],
+              ["tiers", ["array", ["minimal"]]]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "warning",
+          "transcription: minimal model fill failed, will retry",
+          "fixture transfer failure"
+        ]
+      ],
+      ["array", ["scheduled", 600000, 8]],
+      [
+        "array",
+        [
+          "ensure",
+          [
+            "object",
+            [
+              ["groups", ["array", ["vad", "speaker", "asr"]]],
+              ["tiers", ["array", ["minimal"]]]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["info", "transcription: minimal model set ready"]],
+      ["array", ["ready"]]
+    ]
+  ],
+  "remote-captions/node-timer-lifetime": [
+    "array",
+    [
+      ["array", ["before abort", ["array", [["array", [90000, true]]]]]],
+      ["array", ["signal", "SIGTERM"]],
+      [
+        "array",
+        [
+          "after abort",
+          ["array", [["array", [90000, true]], ["array", [2000, true]]]]
+        ]
+      ],
+      ["array", ["rm", "/fixture/extractor"]],
+      [
+        "array",
+        [
+          "outcome",
+          "rejected",
+          true,
+          "Error",
+          "fixture abort",
+          ["array", ["undefined"]],
+          ["array", ["undefined"]],
+          ["array", ["undefined"]]
+        ]
+      ]
+    ]
+  ],
+  "remote-captions/sidecar-selection": [
+    "array",
+    [
+      [
+        "array",
+        [
+          "snapshot",
+          [
+            "object",
+            [
+              ["author", "Fixture author"],
+              ["cookieSources", ["array", [["object", [["type", "config"]]]]]],
+              ["duration", 4],
+              ["error", null],
+              ["errorCode", null],
+              [
+                "segments",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [["end", 1.015], ["start", 0.005], ["text", "Español"]]
+                    ]
+                  ]
+                ]
+              ],
+              ["selectedTrackId", "es"],
+              ["status", "completed"],
+              ["title", "Fixture caption video"],
+              [
+                "tracks",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["id", "en"],
+                        ["label", "en"],
+                        ["language", "en"]
+                      ]
+                    ],
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["id", "es"],
+                        ["label", "es"],
+                        ["language", "es"]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["updatedAt", 1234]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["after cleanup", ["array", []]]]
+    ]
+  ],
+  "event-reply-trace/queue-and-model-subscribers": [
+    "array",
+    [
+      ["array", ["queue subscribe"]],
+      ["array", ["event", ["object", [["type", "other"]]]]],
+      [
+        "array",
+        ["event", ["object", [["type", "transition"], ["taskId", "gone"]]]]
+      ],
+      ["array", ["queue:get", "gone"]],
+      [
+        "array",
+        [
+          "event",
+          [
+            "object",
+            [
+              ["type", "snapshot-changed"],
+              ["task", ["object", [["id", "media"]]]]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["queue:get", "media"]],
+      [
+        "array",
+        [
+          "event",
+          [
+            "object",
+            [
+              ["type", "snapshot-changed"],
+              ["task", ["object", [["id", "child"]]]]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["queue:get", "child"]],
+      ["array", ["store"]],
+      ["array", ["heads", "media"]],
+      ["array", ["queue:get", "media"]],
+      ["array", ["file", "media"]],
+      ["array", ["body", "asr-row"]],
+      ["array", ["auto skill", "media"]],
+      [
+        "array",
+        [
+          "window 1",
+          "transcript:updated",
+          [
+            "object",
+            [
+              ["asrTier", "minimal"],
+              ["creation", ["undefined"]],
+              ["downloadTaskId", "media"],
+              ["error", null],
+              ["listState", "running"],
+              [
+                "record",
+                [
+                  "object",
+                  [
+                    ["asrTier", "future-tier"],
+                    ["createdAt", 4],
+                    ["id", "asr-row"],
+                    ["language", "en"],
+                    ["modelVersion", "fixture"],
+                    ["resultKind", "transcript"],
+                    ["sourceKind", "asr"],
+                    ["updatedAt", 5]
+                  ]
+                ]
+              ],
+              ["rediarize", false],
+              ["sourceFilePath", "/fixture/media.mkv"],
+              ["sourceKind", "asr"],
+              ["speakerCount", "auto"],
+              ["stage", "future-stage"],
+              [
+                "stageHistory",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["stage", "future-stage"],
+                        ["startedAt", ["number", "-0"]],
+                        ["future", ["undefined"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["title", "fixture title"],
+              ["transcriptId", "asr-row"],
+              ["transcriptionTaskId", "child"],
+              ["updatedAt", 5],
+              [
+                "sources",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "asr"],
+                        ["kind", "asr"],
+                        ["language", "en"],
+                        ["languageCode", "en"],
+                        ["selected", true]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "window 2",
+          "transcript:updated",
+          [
+            "object",
+            [
+              ["asrTier", "minimal"],
+              ["creation", ["undefined"]],
+              ["downloadTaskId", "media"],
+              ["error", null],
+              ["listState", "running"],
+              [
+                "record",
+                [
+                  "object",
+                  [
+                    ["asrTier", "future-tier"],
+                    ["createdAt", 4],
+                    ["id", "asr-row"],
+                    ["language", "en"],
+                    ["modelVersion", "fixture"],
+                    ["resultKind", "transcript"],
+                    ["sourceKind", "asr"],
+                    ["updatedAt", 5]
+                  ]
+                ]
+              ],
+              ["rediarize", false],
+              ["sourceFilePath", "/fixture/media.mkv"],
+              ["sourceKind", "asr"],
+              ["speakerCount", "auto"],
+              ["stage", "future-stage"],
+              [
+                "stageHistory",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["stage", "future-stage"],
+                        ["startedAt", ["number", "-0"]],
+                        ["future", ["undefined"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["title", "fixture title"],
+              ["transcriptId", "asr-row"],
+              ["transcriptionTaskId", "child"],
+              ["updatedAt", 5],
+              [
+                "sources",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "asr"],
+                        ["kind", "asr"],
+                        ["language", "en"],
+                        ["languageCode", "en"],
+                        ["selected", true]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        ["event", ["object", [["type", "transition"], ["taskId", "media"]]]]
+      ],
+      ["array", ["queue:get", "media"]],
+      ["array", ["heads", "media"]],
+      ["array", ["queue:get", "media"]],
+      ["array", ["file", "media"]],
+      ["array", ["body", "asr-row"]],
+      ["array", ["auto skill", "media"]],
+      [
+        "array",
+        [
+          "window 1",
+          "transcript:updated",
+          [
+            "object",
+            [
+              ["asrTier", "minimal"],
+              ["creation", ["undefined"]],
+              ["downloadTaskId", "media"],
+              ["error", null],
+              ["listState", "running"],
+              [
+                "record",
+                [
+                  "object",
+                  [
+                    ["asrTier", "future-tier"],
+                    ["createdAt", 4],
+                    ["id", "asr-row"],
+                    ["language", "en"],
+                    ["modelVersion", "fixture"],
+                    ["resultKind", "transcript"],
+                    ["sourceKind", "asr"],
+                    ["updatedAt", 5]
+                  ]
+                ]
+              ],
+              ["rediarize", false],
+              ["sourceFilePath", "/fixture/media.mkv"],
+              ["sourceKind", "asr"],
+              ["speakerCount", "auto"],
+              ["stage", "future-stage"],
+              [
+                "stageHistory",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["stage", "future-stage"],
+                        ["startedAt", ["number", "-0"]],
+                        ["future", ["undefined"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["title", "fixture title"],
+              ["transcriptId", "asr-row"],
+              ["transcriptionTaskId", "child"],
+              ["updatedAt", 5],
+              [
+                "sources",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "asr"],
+                        ["kind", "asr"],
+                        ["language", "en"],
+                        ["languageCode", "en"],
+                        ["selected", true]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "window 2",
+          "transcript:updated",
+          [
+            "object",
+            [
+              ["asrTier", "minimal"],
+              ["creation", ["undefined"]],
+              ["downloadTaskId", "media"],
+              ["error", null],
+              ["listState", "running"],
+              [
+                "record",
+                [
+                  "object",
+                  [
+                    ["asrTier", "future-tier"],
+                    ["createdAt", 4],
+                    ["id", "asr-row"],
+                    ["language", "en"],
+                    ["modelVersion", "fixture"],
+                    ["resultKind", "transcript"],
+                    ["sourceKind", "asr"],
+                    ["updatedAt", 5]
+                  ]
+                ]
+              ],
+              ["rediarize", false],
+              ["sourceFilePath", "/fixture/media.mkv"],
+              ["sourceKind", "asr"],
+              ["speakerCount", "auto"],
+              ["stage", "future-stage"],
+              [
+                "stageHistory",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["stage", "future-stage"],
+                        ["startedAt", ["number", "-0"]],
+                        ["future", ["undefined"]]
+                      ]
+                    ]
+                  ]
+                ]
+              ],
+              ["title", "fixture title"],
+              ["transcriptId", "asr-row"],
+              ["transcriptionTaskId", "child"],
+              ["updatedAt", 5],
+              [
+                "sources",
+                [
+                  "array",
+                  [
+                    [
+                      "object",
+                      [
+                        ["auto", false],
+                        ["key", "asr"],
+                        ["kind", "asr"],
+                        ["language", "en"],
+                        ["languageCode", "en"],
+                        ["selected", true]
+                      ]
+                    ]
+                  ]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["model subscribe"]],
+      ["array", ["settings:get", "transcriptionProvider"]],
+      ["array", ["settings:get", "asrTier"]],
+      [
+        "array",
+        [
+          "model status",
+          ["array", ["vad", "speaker", "asr"]],
+          ["array", ["minimal"]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "window 1",
+          "transcript:models",
+          [
+            "object",
+            [["downloading", false], ["ready", true], ["percent", 100]]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "window 2",
+          "transcript:models",
+          [
+            "object",
+            [["downloading", false], ["ready", true], ["percent", 100]]
+          ]
+        ]
+      ],
+      ["array", ["settings:get", "transcriptionProvider"]],
+      ["array", ["fill started"]],
+      ["array", ["settings:get", "transcriptionProvider"]],
+      ["array", ["model progress"]],
+      ["array", ["settings:get", "transcriptionProvider"]],
+      ["array", ["settings:get", "asrTier"]],
+      [
+        "array",
+        [
+          "model status",
+          ["array", ["vad", "speaker", "asr"]],
+          ["array", ["minimal"]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "window 1",
+          "transcript:models",
+          ["object", [["downloading", false], ["ready", false], ["percent", 0]]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "window 2",
+          "transcript:models",
+          ["object", [["downloading", false], ["ready", false], ["percent", 0]]]
+        ]
+      ],
+      ["array", ["model ready"]],
+      ["array", ["settings:get", "transcriptionProvider"]],
+      ["array", ["settings:get", "asrTier"]],
+      [
+        "array",
+        [
+          "model status",
+          ["array", ["vad", "speaker", "asr"]],
+          ["array", ["minimal"]]
+        ]
+      ],
+      [
+        "array",
+        [
+          "window 1",
+          "transcript:models",
+          [
+            "object",
+            [["downloading", false], ["ready", true], ["percent", 100]]
+          ]
+        ]
+      ],
+      [
+        "array",
+        [
+          "window 2",
+          "transcript:models",
+          [
+            "object",
+            [["downloading", false], ["ready", true], ["percent", 100]]
+          ]
+        ]
+      ]
+    ]
+  ],
+  "external/library-path-promise": [
+    "array",
+    [
+      ["array", ["setting", "downloadPath"]],
+      [
+        "array",
+        [
+          "mkdir",
+          "/fixture/downloads/Exports",
+          ["object", [["recursive", true]]]
+        ]
+      ],
+      ["array", ["returned"]],
+      ["array", ["release mkdir"]],
+      ["array", ["uuid"]],
+      [
+        "array",
+        [
+          "default",
+          "returned",
+          "/fixture/downloads/Exports/bad_name_-fixture-1.vtt"
+        ]
+      ],
+      [
+        "array",
+        ["mkdir", "/fixture/explicit", ["object", [["recursive", true]]]]
+      ],
+      ["array", ["uuid"]],
+      [
+        "array",
+        ["fallback", "returned", "/fixture/explicit/VidBeep-fixture-2.srt"]
+      ],
+      ["array", ["setting", "downloadPath"]],
+      [
+        "array",
+        [
+          "mkdir",
+          "/fixture/downloads/Exports",
+          ["object", [["recursive", true]]]
+        ]
+      ],
+      ["array", ["uuid"]],
+      [
+        "array",
+        [
+          "length",
+          "returned",
+          "/fixture/downloads/Exports/字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字字-fixture-3.mkv"
+        ]
+      ]
+    ]
+  ],
+  "renderer/model-picker-reverse-actions": [
+    "array",
+    [
+      ["array", ["read", "getModelStatus", ["array", []]]],
+      ["array", ["interval start", 1, 1500]],
+      ["array", ["read", "setTier", ["array", ["balanced"]]]],
+      ["array", ["interval stop", 1]],
+      ["array", ["read", "getModelStatus", ["array", []]]],
+      ["array", ["interval start", 2, 400]],
+      ["array", ["read", "setTier", ["array", ["whisper-base"]]]],
+      ["array", ["interval stop", 2]],
+      ["array", ["read", "getModelStatus", ["array", []]]],
+      ["array", ["interval start", 3, 400]],
+      ["array", ["both pending", "true", "true"]],
+      ["array", ["selected", "whisper-base"]],
+      ["array", ["read", "getModelStatus", ["array", []]]],
+      ["array", ["interval stop", 3]],
+      ["array", ["read", "getModelStatus", ["array", []]]],
+      ["array", ["interval start", 4, 400]],
+      ["array", ["after second action", "true", "false"]],
+      ["array", ["selected", "balanced"]],
+      ["array", ["read", "getModelStatus", ["array", []]]],
+      ["array", ["interval stop", 4]],
+      ["array", ["read", "getModelStatus", ["array", []]]],
+      ["array", ["interval start", 5, 1500]],
+      ["array", ["after first action", "false", "false"]],
+      ["array", ["interval stop", 5]]
+    ]
+  ],
+  "renderer/reverse-caption-edits": [
+    "array",
+    [
+      [
+        "array",
+        [
+          "read",
+          "updateSegment",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["downloadId", "media"],
+                  ["segmentId", "first"],
+                  ["text", "edited text"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["editor after submit", false]],
+      [
+        "array",
+        [
+          "read",
+          "updateSegment",
+          [
+            "array",
+            [
+              [
+                "object",
+                [
+                  ["downloadId", "media"],
+                  ["segmentId", "first"],
+                  ["speakerId", "speaker"]
+                ]
+              ]
+            ]
+          ]
+        ]
+      ],
+      ["array", ["toast", "transcript.captionSaveFailed"]],
+      ["array", ["speaker rejected with text pending"]],
+      ["array", ["text fulfilled last", false]]
+    ]
+  ],
+  "renderer/player-transfer-and-storage": [
+    "array",
+    [
+      ["array", ["parent", "page", "page", true]],
+      ["array", ["parent", "bar", "bar", true]],
+      ["array", ["parent", "detached", "park", true]],
+      ["array", ["after route removal", "park", true]],
+      ["array", ["read storage", "vidbee.transcript.playlist"]],
+      ["array", ["read storage", "vidbee.transcript.playback-position"]],
+      [
+        "array",
+        [
+          "write storage",
+          "vidbee.transcript.playlist",
+          ["array", ["z", "a"]],
+          false
+        ]
+      ],
+      ["array", ["read storage", "vidbee.transcript.playback-position"]],
+      [
+        "array",
+        [
+          "write storage",
+          "vidbee.transcript.playback-position",
+          [
+            "object",
+            [
+              [
+                "z",
+                [
+                  "object",
+                  [["duration", 120], ["seconds", 37], ["updatedAt", 1234]]
+                ]
+              ]
+            ]
+          ],
+          false
+        ]
+      ],
+      [
+        "array",
+        [
+          "write storage",
+          "vidbee.transcript.playlist",
+          ["array", ["z", "a", "volatile"]],
+          true
+        ]
+      ],
+      ["array", ["after write failure", ["array", ["z", "a", "volatile"]]]],
+      ["array", ["read storage", "vidbee.transcript.playlist"]],
+      ["array", ["read storage", "vidbee.transcript.playback-position"]],
+      ["array", ["read storage", "vidbee.transcript.playback-position"]],
+      [
+        "array",
+        [
+          "new document",
+          ["array", ["z", "a"]],
+          [
+            "object",
+            [["z", ["object", [["currentTime", 37], ["duration", 120]]]]]
+          ],
+          37
+        ]
+      ],
+      ["array", ["read storage", "vidbee.transcript.playlist"]],
+      ["array", ["read storage", "vidbee.transcript.playback-position"]],
+      ["array", ["read storage", "vidbee.transcript.playback-position"]],
+      ["array", ["read denied", ["array", []], ["object", []], null]]
+    ]
+  ]
+}

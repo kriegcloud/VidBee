@@ -3061,6 +3061,174 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/scripts/port/transcription/README.md",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/compare-candidate.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/mutations.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/native.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/native.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/native.visual.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/packaged.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/packaged.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/packaged.review.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/record-current.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/renderer-oracle.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review2.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review2.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review3.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review3.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review4.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review4.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/source-oracle.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/supplement.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/supplement.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/scripts/postinstall.mjs",
       "package": "vidbee",
       "classification": "plan-exclusion",
@@ -40803,6 +40971,45 @@
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
       "executable": false
+    },
+    { "file": "apps/desktop/src/shared/Transcript.errors.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/shared/Transcript.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/shared/Transcript.rpc.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/shared/TranscriptComposition.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopTranscript.errors.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopTranscript.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/TranscriptionWorkerPath.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/TranscriptionWorkerPath.driver.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/TranscriptionWorkerPath.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopTranscript.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/Transcript.model.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    {
+      "file": "packages/transcription-legacy/src/attachments.ts",
+      "package": "@vidbee/transcription-legacy",
+      "classification": "pending-port",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    },
+    {
+      "file": "packages/transcription-legacy/test/desktop-attachments.effect.test.ts",
+      "package": "@vidbee/transcription-legacy",
+      "classification": "pending-port",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    },
+    {
+      "file": "packages/transcription/test/fixtures/executor-layers.ts",
+      "package": "@vidbee/transcription",
+      "classification": "active",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    },
+    {
+      "file": "packages/transcription/test/native/cloud-observed-commit.effect.test.ts",
+      "package": "@vidbee/transcription",
+      "classification": "active",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
     }
   ]
 }

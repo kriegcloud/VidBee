@@ -563,7 +563,18 @@
       "!**/test/RendererI4TracingTest.entry.ts",
       "!**/test/RendererI4BindingOutput.model.ts",
       "!**/test/renderer-i4-binding-parity.harness.ts",
-      "!**/test/renderer-i4-binding-parity.spec.ts"
+      "!**/test/renderer-i4-binding-parity.spec.ts",
+      "!**/src/shared/Transcript.errors.ts",
+      "!**/src/shared/Transcript.model.ts",
+      "!**/src/shared/Transcript.rpc.ts",
+      "!**/src/shared/TranscriptComposition.model.ts",
+      "!**/src/main/lib/DesktopTranscript.errors.ts",
+      "!**/src/main/lib/DesktopTranscript.service.ts",
+      "!**/src/main/lib/TranscriptionWorkerPath.service.ts",
+      "!**/src/main/lib/TranscriptionWorkerPath.driver.ts",
+      "!**/src/main/lib/TranscriptionWorkerPath.layer.ts",
+      "!**/src/main/lib/DesktopTranscript.layer.ts",
+      "!**/test/transcription/Transcript.model.test.ts"
     ]
   },
   "vcs": {

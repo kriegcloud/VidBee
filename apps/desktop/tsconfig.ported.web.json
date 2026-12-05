@@ -183,7 +183,11 @@
     "src/renderer/src/store/i4b-prep/cookie-setup.projection.ts",
     "src/renderer/src/store/i4b-prep/video.bound.ts",
     "src/renderer/src/store/i4b-prep/video.strict.ts",
-    "src/renderer/src/store/transcript-playlist.ts"
+    "src/renderer/src/store/transcript-playlist.ts",
+    "src/shared/Transcript.errors.ts",
+    "src/shared/Transcript.model.ts",
+    "src/shared/Transcript.rpc.ts",
+    "src/shared/TranscriptComposition.model.ts"
   ],
   "include": [],
   "compilerOptions": {

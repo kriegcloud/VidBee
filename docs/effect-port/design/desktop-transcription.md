@@ -593,6 +593,8 @@ Desktop text formats remain `txt/md/srt`; styles remain `transcript/subtitles/se
 
 Production schemas, including small helper schemas, receive identity annotations and the repository-required JSDoc lead, titled Example, category and `@since 0.0.0`. The declaration probes do not establish that textual/documentation gate.
 
+Amendment 2026-11-29 (orchestrator, A2): the source-cue end time may be +Infinity when the ASS sidecar producer emits it; codecs preserve it exactly.
+
 ## 4. Errors
 
 Main failures retain the original thrown value. RPC maps public fields once.
