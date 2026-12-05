@@ -27,19 +27,18 @@ class SetupTest(unittest.TestCase):
         for key in ['CODEX_HOME', 'CLAUDE_CONFIG_DIR', 'KIMI_CODE_HOME',
                     'VIDBEE_MCP_CONFIG', 'VIDBEE_CLAUDE_DESKTOP_CONFIG']:
             self.env.pop(key, None)
-        self.command('op-human', '''import json,sys,os
-from pathlib import Path
-home=Path(os.environ['HOME'])
-item=json.load(sys.stdin)
-(home/'fake-token').write_text(item['fields'][0]['value'])
-with (home/'creations').open('a') as f: f.write('created\\n')
-print(json.dumps({'id':'a'*26}))
-''')
-        self.command('op', '''import os,sys
+        self.command('op', '''import json,os,sys
 from pathlib import Path
 home=Path(os.environ['HOME'])
 assert os.environ['OP_AGENT_BACKEND']=='sa'
 assert 'OP_ALLOW_DESKTOP' not in os.environ
+if sys.argv[1:2] == ['item']:
+    assert sys.argv[1:] == ['item','create','-','--vault','BEEP_SECRETS','--format','json']
+    item=json.load(sys.stdin)
+    (home/'fake-token').write_text(item['fields'][0]['value'])
+    with (home/'creations').open('a') as f: f.write('created\\n')
+    print(json.dumps({'id':'a'*26}))
+    sys.exit(0)
 assert sys.argv[1:] == ['read','op://BEEP_SECRETS/'+'a'*26+'/credential','--no-newline']
 if (home/'fail-op').exists(): sys.exit(1)
 print((home/'fake-token').read_text(),end='')
