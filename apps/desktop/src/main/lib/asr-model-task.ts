@@ -5,6 +5,9 @@ import { getDesktopTaskQueueRef } from './queue-ref'
 
 /** List every model task for a tier so queued work cannot escape deduplication or cancellation. */
 export function listAsrModelTasks(tier?: AsrTierId): Readonly<Task>[] {
+  if (selected) {
+    return selected.listAsrModelTasks(tier)
+  }
   const queue = getDesktopTaskQueueRef()
   const tasks: Readonly<Task>[] = []
   let cursor: string | null = null
@@ -22,11 +25,41 @@ interface Admission {
 }
 const admissions = new Map<AsrTierId, Promise<Admission>>()
 
+export interface LegacyModelTasks {
+  getTranscriptionModelStatus: typeof import('./transcript-host').getTranscriptionModelStatus
+  redownloadTranscriptionModels: typeof import('./transcript-host').redownloadTranscriptionModels
+  ensureAsrTier: typeof import('./transcript-host').ensureAsrTier
+  setActiveAsrTier: typeof import('./transcript-host').setActiveAsrTier
+  deleteAsrTier: typeof import('./transcript-host').deleteAsrTier
+  cancelAsrTier: typeof import('./transcript-host').cancelAsrTier
+  readTranscriptionModelPrep: typeof import('./transcript-host').readTranscriptionModelPrep
+
+  listAsrModelTasks: typeof listAsrModelTasks
+  enqueueAsrModelDownload: typeof enqueueAsrModelDownload
+  waitForAsrModelTask: typeof waitForAsrModelTask
+}
+
+let selected: LegacyModelTasks | undefined
+export const selectedModelTasks = () => selected
+
+/** Point retained ASR task callers at the application's acquired task owner. */
+export const installAsrModelTaskOperations = (operations: LegacyModelTasks): (() => void) => {
+  selected = operations
+  return () => {
+    if (selected === operations) {
+      selected = undefined
+    }
+  }
+}
+
 /** Serialize same-tier admission while persistence is pending. */
 export async function enqueueAsrModelDownload(
   tier: string,
   creation: TaskCreationMetadata = { origin: 'manual' }
 ): Promise<Admission> {
+  if (selected) {
+    return selected.enqueueAsrModelDownload(tier, creation)
+  }
   if (!isAsrTierId(tier)) {
     throw new Error('Unknown ASR tier')
   }
@@ -73,6 +106,9 @@ async function admitAsrModelDownload(
 
 /** Preserve the Settings API's awaitable result while the durable queue owns execution. */
 export async function waitForAsrModelTask(id: string): Promise<void> {
+  if (selected) {
+    return selected.waitForAsrModelTask(id)
+  }
   const queue = getDesktopTaskQueueRef()
   await new Promise<void>((resolve, reject) => {
     let unsubscribe = (): void => {}

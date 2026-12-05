@@ -1,43 +1,28 @@
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemSeparator,
-  ItemTitle
-} from '@renderer/components/ui/item'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@renderer/components/ui/select'
-import { Switch } from '@renderer/components/ui/switch'
-import { ipcServices } from '@renderer/lib/ipc'
-import { logger } from '@renderer/lib/logger'
-import { languageList, normalizeLanguageCode } from '@vidbee/i18n/languages'
-import { ASR_FAMILY_ORDER, ASR_TIERS, type AsrTierId } from '@vidbee/transcription/asr'
-import {
-  CONCURRENT_TRANSCRIPTION_CHOICES,
-  clampMaxConcurrentTranscriptions
-} from '@vidbee/transcription/concurrency'
-import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import { AsrModelRow } from './asr-model-row'
-import {
-  type AsrModelStatusView,
-  displayGpuName,
-  formatBytes,
-  formatRam,
-  isCancelledDownload,
-  toModelStatusView
-} from './asr-model-shared'
+import { languageList, normalizeLanguageCode } from "@vidbee/i18n/languages";
+import { ASR_FAMILY_ORDER, ASR_TIERS } from "@vidbee/transcription/asr";
+import { CONCURRENT_TRANSCRIPTION_CHOICES, clampMaxConcurrentTranscriptions } from "@vidbee/transcription/concurrency";
+import * as A from "effect/Array";
+import * as HashSet from "effect/HashSet";
+import * as O from "effect/Option";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { displayGpuName, formatBytes, formatRam } from "./asr-model-shared";
+import type { AsrTierId } from "@vidbee/transcription/asr";
+import type { AsrModelPickerProps, AsrPickerPorts } from "./AsrSettings.props.js";
+import type { AsrModelStatusView } from "./asr-model-shared";
 
 /**
  * AI settings card: auto-transcribe toggle, concurrency, model status, then the model list.
+ *
+ * **Example** (Expose the model picker component)
+ *
+ * ```ts
+ * import { AsrModelPicker } from "./AsrModelPicker.js"
+ * export const ModelSettings = AsrModelPicker
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export const AsrModelPicker = ({
   activeTier,
@@ -46,126 +31,81 @@ export const AsrModelPicker = ({
   onChangeConcurrency,
   onSelectTier,
   showModels = true,
-  onToggleAutoTranscribe
-}: {
-  activeTier: AsrTierId
-  autoTranscribe?: boolean
-  concurrency?: number
-  onChangeConcurrency?: (value: number) => void
-  onSelectTier: (tier: AsrTierId) => Promise<void> | void
-  showModels?: boolean
-  onToggleAutoTranscribe?: () => void
-}) => {
-  const { t, i18n } = useTranslation()
-  const [status, setStatus] = useState<AsrModelStatusView | null>(null)
-  const [busyTiers, setBusyTiers] = useState<ReadonlySet<AsrTierId>>(() => new Set())
-  const downloadingCount = busyTiers.size + (status?.pendingTiers.length ?? 0)
-  const refresh = useCallback(async () => {
-    try {
-      setStatus(toModelStatusView(await ipcServices.transcript.getModelStatus()))
-    } catch (error) {
-      logger.error('Failed to load transcription model status', error)
-    }
-  }, [])
+  onToggleAutoTranscribe,
+  ports,
+}: AsrModelPickerProps & { readonly ports: AsrPickerPorts }) => {
+  const {
+    AsrModelRow,
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemSeparator,
+    ItemTitle,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    Switch,
+    every,
+    useRefresh,
+    useModelActions,
+  } = ports;
+  const { t, i18n } = useTranslation();
+  const [status, setStatus] = useState<AsrModelStatusView | null>(null);
+  const [busyTiers, setBusyTiers] = useState(() => HashSet.empty<AsrTierId>());
+  const downloadingCount = HashSet.size(busyTiers) + (status?.pendingTiers.length ?? 0);
+  const refresh = useRefresh(setStatus);
 
   useEffect(() => {
-    void refresh()
-    const timer = window.setInterval(
-      () => {
-        void refresh()
-      },
-      downloadingCount > 0 ? 400 : 1500
-    )
-    return () => {
-      window.clearInterval(timer)
-    }
-  }, [downloadingCount, refresh])
+    void refresh();
+    return every(() => void refresh(), downloadingCount > 0 ? 400 : 1500);
+  }, [downloadingCount, every, refresh]);
 
   /**
    * Mark a model as busy so its row can show a ring without blocking others.
    */
   const markBusy = (tier: AsrTierId, busy: boolean) => {
-    setBusyTiers((prev) => {
-      const next = new Set(prev)
-      if (busy) {
-        next.add(tier)
-      } else {
-        next.delete(tier)
-      }
-      return next
-    })
-  }
+    setBusyTiers((previous) => (busy ? HashSet.add(previous, tier) : HashSet.remove(previous, tier)));
+  };
 
-  /**
-   * Download a missing model if needed, then make it the active default.
-   */
-  const handleSelect = async (tier: AsrTierId) => {
-    const ready = status?.tiers.find((item) => item.id === tier)?.ready === true
-    markBusy(tier, true)
-    try {
-      await ipcServices.transcript.setTier(tier)
-      await onSelectTier(tier)
-      await refresh()
-    } catch (error) {
-      if (!ready && isCancelledDownload(error)) {
-        logger.info('ASR model download cancelled', { tier })
-        await refresh()
-        return
-      }
-      logger.error('Failed to download and use ASR tier', error)
-      toast.error(t(ready ? 'settings.asrTierActivateError' : 'settings.asrDownloadError'))
-    } finally {
-      markBusy(tier, false)
-    }
-  }
+  const { handleSelect, handleCancel, handleDelete } = useModelActions({
+    status,
+    onSelectTier,
+    markBusy,
+    refresh,
+  });
 
-  /**
-   * Abort an in-progress model download.
-   */
-  const handleCancel = async (tier: AsrTierId) => {
-    try {
-      await ipcServices.transcript.cancelTier(tier)
-      await refresh()
-    } catch (error) {
-      logger.error('Failed to cancel ASR download', error)
-      toast.error(t('settings.asrCancelError'))
-    }
-  }
-
-  /**
-   * Remove a downloaded model that is not currently in use.
-   */
-  const handleDelete = async (tier: AsrTierId) => {
-    markBusy(tier, true)
-    try {
-      await ipcServices.transcript.deleteTier(tier)
-      await refresh()
-    } catch (error) {
-      logger.error('Failed to delete ASR tier', error)
-      toast.error(t('settings.asrDeleteError'))
-    } finally {
-      markBusy(tier, false)
-    }
-  }
-
-  const recommendedIds = status?.recommended ?? []
+  const recommendedIds = status?.recommended ?? [];
   const downloaded = useMemo(() => {
-    const readyIds = new Set(
-      (status?.tiers ?? []).filter((tier) => tier.ready).map((tier) => tier.id)
-    )
-    if (readyIds.has(activeTier)) {
-      return [
-        activeTier,
-        ...ASR_TIERS.map((tier) => tier.id).filter((id) => id !== activeTier && readyIds.has(id))
-      ]
-    }
-    return ASR_TIERS.map((tier) => tier.id).filter((id) => readyIds.has(id))
-  }, [activeTier, status?.tiers])
+    const readyIds = HashSet.fromIterable(
+      A.map(
+        A.filter(status?.tiers ?? [], (tier) => tier.ready),
+        (tier) => tier.id
+      )
+    );
+    const readyOrder = A.filter(
+      A.map(ASR_TIERS, (tier) => tier.id),
+      (id) => HashSet.has(readyIds, id)
+    );
+    return HashSet.has(readyIds, activeTier)
+      ? [activeTier, ...A.filter(readyOrder, (id) => id !== activeTier)]
+      : readyOrder;
+  }, [activeTier, status?.tiers]);
 
   const languageName =
-    languageList.find(
-      (option) => option.value === normalizeLanguageCode(status?.language ?? i18n.language)
-    )?.name ?? t('settings.asrLanguages.multi')
+    O.getOrUndefined(
+      A.findFirst(languageList, (option) => option.value === normalizeLanguageCode(status?.language ?? i18n.language))
+    )?.name ?? t("settings.asrLanguages.multi");
+  const recommendations: AsrTierId[] = recommendedIds.length > 0 ? recommendedIds : ["minimal"];
+  const firstDownload = status?.downloads[0];
+  const machine = status?.machine;
+  const downloadingFor = (tier: AsrTierId) =>
+    O.getOrUndefined(A.findFirst(status?.downloads ?? [], (item) => item.tier === tier)) ?? null;
+  const rowStatus = (tier: AsrTierId) => O.getOrUndefined(A.findFirst(status?.tiers ?? [], (item) => item.id === tier));
+  const isBusy = (tier: AsrTierId) => HashSet.has(busyTiers, tier) || A.contains(status?.pendingTiers ?? [], tier);
 
   return (
     <>
@@ -174,17 +114,11 @@ export const AsrModelPicker = ({
           <>
             <Item variant="muted">
               <ItemContent>
-                <ItemTitle>{t('settings.autoTranscribeAfterDownload')}</ItemTitle>
-                <ItemDescription>
-                  {t('settings.autoTranscribeAfterDownloadDescription')}
-                </ItemDescription>
+                <ItemTitle>{t("settings.autoTranscribeAfterDownload")}</ItemTitle>
+                <ItemDescription>{t("settings.autoTranscribeAfterDownloadDescription")}</ItemDescription>
               </ItemContent>
               <ItemActions>
-                <Switch
-                  checked={autoTranscribe ?? true}
-                  label=""
-                  onToggle={onToggleAutoTranscribe}
-                />
+                <Switch checked={autoTranscribe ?? true} label="" onToggle={onToggleAutoTranscribe} />
               </ItemActions>
             </Item>
             <ItemSeparator />
@@ -194,15 +128,13 @@ export const AsrModelPicker = ({
           <>
             <Item variant="muted">
               <ItemContent>
-                <ItemTitle>{t('settings.maxConcurrentTranscriptions')}</ItemTitle>
-                <ItemDescription>
-                  {t('settings.maxConcurrentTranscriptionsDescription')}
-                </ItemDescription>
+                <ItemTitle>{t("settings.maxConcurrentTranscriptions")}</ItemTitle>
+                <ItemDescription>{t("settings.maxConcurrentTranscriptionsDescription")}</ItemDescription>
               </ItemContent>
               <ItemActions>
                 <Select
                   onValueChange={(value) => {
-                    onChangeConcurrency(clampMaxConcurrentTranscriptions(Number(value)))
+                    onChangeConcurrency(clampMaxConcurrentTranscriptions(Number(value)));
                   }}
                   value={clampMaxConcurrentTranscriptions(concurrency).toString()}
                 >
@@ -210,7 +142,7 @@ export const AsrModelPicker = ({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {CONCURRENT_TRANSCRIPTION_CHOICES.map((num) => (
+                    {A.map(CONCURRENT_TRANSCRIPTION_CHOICES, (num) => (
                       <SelectItem key={num} value={num.toString()}>
                         {num}
                       </SelectItem>
@@ -225,19 +157,20 @@ export const AsrModelPicker = ({
         {showModels ? (
           <Item variant="muted">
             <ItemContent>
-              <ItemTitle>{t('settings.transcriptModelsTitle')}</ItemTitle>
+              <ItemTitle>{t("settings.transcriptModelsTitle")}</ItemTitle>
               <ItemDescription>
-                {status?.ready
-                  ? t('settings.transcriptModelsReady', { size: formatBytes(status.bytes) })
-                  : t('settings.transcriptModelsMissing')}
-                {status && status.downloads.length > 1
-                  ? ` ${t('settings.asrDownloadingMany', { count: status.downloads.length })}`
-                  : status?.downloads[0]
-                    ? ` ${t('settings.asrDownloading', {
-                        received: formatBytes(status.downloads[0].received),
-                        total: status.downloads[0].total
-                          ? formatBytes(status.downloads[0].total)
-                          : '—'
+                {status?.ready === true
+                  ? t("settings.transcriptModelsReady", { size: formatBytes(status.bytes) })
+                  : t("settings.transcriptModelsMissing")}
+                {status != null && status.downloads.length > 1
+                  ? ` ${t("settings.asrDownloadingMany", { count: status.downloads.length })}`
+                  : firstDownload != null
+                    ? ` ${t("settings.asrDownloading", {
+                        received: formatBytes(firstDownload.received),
+                        total:
+                          firstDownload.total != null && firstDownload.total !== 0
+                            ? formatBytes(firstDownload.total)
+                            : "—",
                       })}`
                     : null}
               </ItemDescription>
@@ -250,22 +183,20 @@ export const AsrModelPicker = ({
         <>
           {downloaded.length > 0 ? (
             <div className="space-y-2">
-              <h3 className="px-1 font-medium text-muted-foreground text-sm">
-                {t('settings.asrDownloaded')}
-              </h3>
+              <h3 className="px-1 font-medium text-muted-foreground text-sm">{t("settings.asrDownloaded")}</h3>
               <ItemGroup>
-                {downloaded.map((tier, index) => (
+                {A.map(downloaded, (tier, index) => (
                   <AsrModelRow
                     activeTier={activeTier}
-                    busy={busyTiers.has(tier) || status?.pendingTiers.includes(tier) === true}
-                    downloading={status?.downloads.find((item) => item.tier === tier) ?? null}
+                    busy={isBusy(tier)}
+                    downloading={downloadingFor(tier)}
                     key={`downloaded-${tier}`}
                     onCancel={(id) => void handleCancel(id)}
                     onDelete={(id) => void handleDelete(id)}
                     onSelect={(id) => void handleSelect(id)}
-                    recommended={recommendedIds.includes(tier)}
+                    recommended={A.contains(recommendedIds, tier)}
                     showSeparator={index > 0}
-                    status={status?.tiers.find((item) => item.id === tier)}
+                    status={rowStatus(tier)}
                     tier={tier}
                   />
                 ))}
@@ -275,83 +206,69 @@ export const AsrModelPicker = ({
 
           <div className="space-y-2">
             <div className="space-y-1 px-1">
-              <h3 className="font-medium text-muted-foreground text-sm">
-                {t('settings.asrRecommended')}
-              </h3>
-              {status?.machine ? (
+              <h3 className="font-medium text-muted-foreground text-sm">{t("settings.asrRecommended")}</h3>
+              {machine != null ? (
                 <p className="text-muted-foreground text-xs leading-relaxed">
-                  {t('settings.asrRecommendedFor', {
-                    ram: formatRam(status.machine.ramBytes),
-                    cores: status.machine.cpuCount,
+                  {t("settings.asrRecommendedFor", {
+                    ram: formatRam(machine.ramBytes),
+                    cores: machine.cpuCount,
                     language: languageName,
-                    os: t(`settings.asrOs.${status.machine.os ?? 'other'}`),
-                    gpu: displayGpuName(status.machine.gpuName, status.machine.gpu, (kind) =>
-                      t(`settings.asrGpu.${kind}`)
-                    )
+                    os: t(`settings.asrOs.${machine.os ?? "other"}`),
+                    gpu: displayGpuName(machine.gpuName, machine.gpu, (kind) => t(`settings.asrGpu.${kind}`)),
                   })}
                 </p>
               ) : null}
             </div>
             <ItemGroup>
-              {(recommendedIds.length > 0 ? recommendedIds : (['minimal'] as AsrTierId[])).map(
-                (tier, index) => (
-                  <AsrModelRow
-                    activeTier={activeTier}
-                    busy={busyTiers.has(tier) || status?.pendingTiers.includes(tier) === true}
-                    downloading={status?.downloads.find((item) => item.tier === tier) ?? null}
-                    key={`recommended-${tier}`}
-                    onCancel={(id) => void handleCancel(id)}
-                    onSelect={(id) => void handleSelect(id)}
-                    recommended
-                    showSeparator={index > 0}
-                    status={status?.tiers.find((item) => item.id === tier)}
-                    tier={tier}
-                  />
-                )
-              )}
+              {A.map(recommendations, (tier, index) => (
+                <AsrModelRow
+                  activeTier={activeTier}
+                  busy={isBusy(tier)}
+                  downloading={downloadingFor(tier)}
+                  key={`recommended-${tier}`}
+                  onCancel={(id) => void handleCancel(id)}
+                  onSelect={(id) => void handleSelect(id)}
+                  recommended
+                  showSeparator={index > 0}
+                  status={rowStatus(tier)}
+                  tier={tier}
+                />
+              ))}
             </ItemGroup>
           </div>
 
           <div className="space-y-3">
-            <h3 className="px-1 font-medium text-muted-foreground text-sm">
-              {t('settings.asrAllModels')}
-            </h3>
-            {ASR_FAMILY_ORDER.map((family) => {
-              const models = ASR_TIERS.filter((tier) => tier.family === family)
+            <h3 className="px-1 font-medium text-muted-foreground text-sm">{t("settings.asrAllModels")}</h3>
+            {A.map(ASR_FAMILY_ORDER, (family) => {
+              const models = A.filter(ASR_TIERS, (tier) => tier.family === family);
               if (models.length === 0) {
-                return null
+                return null;
               }
               return (
                 <div className="space-y-2" key={family}>
-                  <p className="px-1 text-muted-foreground text-xs">
-                    {t(`settings.asrFamily.${family}`)}
-                  </p>
+                  <p className="px-1 text-muted-foreground text-xs">{t(`settings.asrFamily.${family}`)}</p>
                   <ItemGroup>
-                    {models.map((tier, index) => (
+                    {A.map(models, (tier, index) => (
                       <AsrModelRow
                         activeTier={activeTier}
-                        busy={
-                          busyTiers.has(tier.id) || status?.pendingTiers.includes(tier.id) === true
-                        }
-                        downloading={
-                          status?.downloads.find((item) => item.tier === tier.id) ?? null
-                        }
+                        busy={isBusy(tier.id)}
+                        downloading={downloadingFor(tier.id)}
                         key={`all-${tier.id}`}
                         onCancel={(id) => void handleCancel(id)}
                         onSelect={(id) => void handleSelect(id)}
-                        recommended={recommendedIds.includes(tier.id)}
+                        recommended={A.contains(recommendedIds, tier.id)}
                         showSeparator={index > 0}
-                        status={status?.tiers.find((item) => item.id === tier.id)}
+                        status={rowStatus(tier.id)}
                         tier={tier.id}
                       />
                     ))}
                   </ItemGroup>
                 </div>
-              )
+              );
             })}
           </div>
         </>
       ) : null}
     </>
-  )
-}
+  );
+};

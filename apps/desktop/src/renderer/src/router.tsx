@@ -20,7 +20,10 @@ const About = lazyRouteComponent(() => import('./pages/About'), 'About')
 const Chat = lazyRouteComponent(() => import('./pages/Chat'), 'Chat')
 const Settings = lazyRouteComponent(() => import('./pages/Settings'), 'Settings')
 const Subscriptions = lazyRouteComponent(() => import('./pages/Subscriptions'), 'Subscriptions')
-const TranscriptPage = lazyRouteComponent(() => import('./pages/Transcript'), 'TranscriptPage')
+const TranscriptPage = lazyRouteComponent(
+  () => import('./composition/TranscriptRoute'),
+  'TranscriptRoute'
+)
 
 export type SettingsTab =
   | 'account'

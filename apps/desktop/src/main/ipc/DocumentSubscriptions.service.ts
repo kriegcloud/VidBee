@@ -19,6 +19,8 @@ import type { DeliveryError } from "../../renderer/src/transport/DocumentDeliver
 import type { Cut, Token } from "../../renderer/src/transport/DocumentDelivery.model.js";
 import type { RendererTracePolicy } from "../../shared/RendererTracePolicy.model.js";
 
+type BindingPolicy = "require-active" | "retain-clean-closure";
+
 /**
  * Subscription identity and close handle before registration-specific observation state is attached.
  *
@@ -28,6 +30,7 @@ import type { RendererTracePolicy } from "../../shared/RendererTracePolicy.model
 export interface Lifecycle {
   active: boolean;
   close: Effect.Effect<void>;
+  closeReason?: string;
   readonly epoch: string;
   sequence: number;
   readonly token: Token;
@@ -100,6 +103,7 @@ export const makeSubscriptions = ({
   const account = resources?.account ?? local.forWindow(identity.document);
   let serial = 0;
   let live = true;
+  let retiring = false;
   let bytes = 0;
   let slots = HashMap.empty<string, Lifecycle>();
   let states = HashMap.empty<number, { installing: boolean; borrowed: HashSet.HashSet<number>; failed: number }>();
@@ -131,9 +135,11 @@ export const makeSubscriptions = ({
     if (state !== undefined) state.borrowed = HashSet.remove(state.borrowed, sequence);
     retain(sub);
   };
-  const closeCore = Effect.fnUntraced(function* <A>(sub: Registration<A>, reason: string) {
+  const closeCore = Effect.fnUntraced(function* <A>(sub: Registration<A>, requestedReason: string) {
     if (!sub.active) return;
+    const reason = sub.closeReason ?? requestedReason;
     sub.active = false;
+    sub.closeReason = reason;
     // All transitions happen even if terminal publication or a release defects.
     const terminal = yield* Effect.exit(
       Effect.sync(() => {
@@ -182,13 +188,14 @@ export const makeSubscriptions = ({
   };
   const acquireCore = Effect.fnUntraced(function* <A>(
     family: string,
-    install: (publish: (value: A) => void, ownRelease: (release: () => void) => void) => void,
+    install: (publish: (value: A) => void, ownRelease: (release: () => void) => void, reject: () => void) => void,
     snapshot: (value: A) => { readonly value: A; readonly bytes: number },
-    queueCapacity = capacity
+    queueCapacity = capacity,
+    replacePending = false
   ) {
     const selection = yield* Effect.serviceOption(RendererTraceSelection);
     const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
-    if (!live || serial >= Number.MAX_SAFE_INTEGER || failedReleases.length > 0)
+    if (!live || retiring || serial >= Number.MAX_SAFE_INTEGER || failedReleases.length > 0)
       return yield* failure("RegistrationCapacity");
     const old = HashMap.get(slots, family);
     if (O.isSome(old)) yield* old.value.close;
@@ -225,12 +232,17 @@ export const makeSubscriptions = ({
     const terminals = yield* Queue.bounded<string>(1);
     yield* Effect.forkScoped(Effect.flatMap(Queue.take(terminals), (reason) => close(sub, reason)));
     let overflow = false;
+    const terminate = (reason: string) => {
+      overflow = true;
+      sub.closeReason ??= reason;
+      Queue.offerUnsafe(terminals, reason);
+    };
     const installed = yield* Effect.exit(
       Effect.sync(() =>
         install(
           (value) => {
             if (!sub.active || overflow) return;
-            const captured = Result.try({
+            const captureAttempt = Result.try({
               try: () => {
                 const estimate = measureValue(value);
                 const staging = account.reserve(
@@ -245,32 +257,36 @@ export const makeSubscriptions = ({
                 return Result.isFailure(projected) ? Result.fail(projected.failure) : projected.success;
               },
               catch: () => failure("ObservationEncodingFailed"),
-            }).pipe(Result.flatMap((result) => result));
+            });
+            const captured = Result.isFailure(captureAttempt)
+              ? Result.fail(captureAttempt.failure)
+              : captureAttempt.success;
             if (Result.isFailure(captured)) {
-              overflow = true;
-              Queue.offerUnsafe(terminals, captured.failure.reason);
+              terminate(captured.failure.reason);
               return;
             }
             const retained = captured.success;
+            // A replaceable slot keeps its delivery sequence until the consumer takes it.
+            // A value already taken by the stream keeps its separate byte charge.
+            const displaced = replacePending ? Queue.takeUnsafe(queue) : undefined;
+            const pending = displaced !== undefined && Exit.isSuccess(displaced) ? displaced.value : undefined;
+            if (pending !== undefined) releaseValue(sub, pending.sequence);
             if (
               !Number.isSafeInteger(retained.bytes) ||
               retained.bytes < 0 ||
               sub.sequence >= Number.MAX_SAFE_INTEGER ||
-              sub.bytes + retained.bytes > byteLimit ||
-              bytes + retained.bytes > byteLimit
+              sub.bytes + retained.bytes > byteLimit
             ) {
               retained.release();
-              overflow = true;
-              Queue.offerUnsafe(terminals, "StreamOverflow");
+              terminate("StreamOverflow");
               return;
             }
-            if (!retain(sub, retained.bytes)) {
+            if (bytes + retained.bytes > byteLimit || !retain(sub, retained.bytes)) {
               retained.release();
-              overflow = true;
-              Queue.offerUnsafe(terminals, "Capacity");
+              terminate("Capacity");
               return;
             }
-            const sequence = sub.sequence + 1;
+            const sequence = pending?.sequence ?? sub.sequence + 1;
             if (
               !Queue.offerUnsafe(queue, {
                 _tag: "Observation",
@@ -281,8 +297,7 @@ export const makeSubscriptions = ({
               })
             ) {
               retained.release();
-              overflow = true;
-              Queue.offerUnsafe(terminals, "StreamOverflow");
+              terminate("StreamOverflow");
               return;
             }
             retained.release();
@@ -319,10 +334,10 @@ export const makeSubscriptions = ({
               return Result.getOrThrowWith(Result.fail(failure("RegistrationCapacity")), (error) => error);
             }
             if (sub.releases.length > 16 || bytes > byteLimit) {
-              overflow = true;
-              Queue.offerUnsafe(terminals, "RegistrationCapacity");
+              terminate("RegistrationCapacity");
             }
-          }
+          },
+          () => terminate("ObservationEncodingFailed")
         )
       )
     );
@@ -358,8 +373,10 @@ export const makeSubscriptions = ({
     Effect.suspend(() => {
       const sub = HashMap.get(slots, token.family);
       return live &&
+        !retiring &&
         O.isSome(sub) &&
         sub.value.active &&
+        sub.value.closeReason === undefined &&
         sameToken({ left: sub.value.token, right: token }) &&
         !installationSuspended(token)
         ? Effect.succeed(sub.value)
@@ -373,17 +390,20 @@ export const makeSubscriptions = ({
         ? Effect.forEach(tokens, (token) => requireActive(token), { concurrency: 1, discard: true })
         : Effect.fail(failure("RegistrationClosed"))
     );
-  const bindCore = Effect.fnUntraced(function* (tokens: ReadonlyArray<Token>) {
+  const bindCore = Effect.fnUntraced(function* (tokens: ReadonlyArray<Token>, policy: BindingPolicy) {
     if (tokens.length > 16) return yield* failure("DependencyCapacity");
     // Captured objects survive replacement and cannot be rebound at completion.
     const bound = yield* Effect.forEach(tokens, requireActive, { concurrency: 1 });
     return {
       capture: Effect.suspend((): Effect.Effect<ReadonlyArray<Cut>, DeliveryError> => {
+        // Transcript callers can hand a cleanly closed cut to the renderer's applied-watermark ledger.
+        const retainCleanClosure = policy === "retain-clean-closure";
         if (
           !live ||
+          (retiring && !retainCleanClosure) ||
           A.some(
             bound,
-            (sub) => !sub.active || !O.exists(HashMap.get(slots, sub.token.family), (current) => current === sub)
+            (sub) => sub.closeReason !== undefined && !(retainCleanClosure && sub.closeReason === "RegistrationClosed")
           )
         )
           return Effect.fail(failure("RegistrationClosed"));
@@ -392,10 +412,10 @@ export const makeSubscriptions = ({
     };
   });
   const bindNamed = Effect.fn("DocumentSubscriptions.bind")(bindCore);
-  const bind = Effect.fnUntraced(function* (tokens: ReadonlyArray<Token>) {
+  const bind = Effect.fnUntraced(function* (tokens: ReadonlyArray<Token>, policy: BindingPolicy = "require-active") {
     const selection = yield* Effect.serviceOption(RendererTraceSelection);
     const tracePolicy = O.getOrElse(selection, (): RendererTracePolicy => "Foundation");
-    return yield* tracePolicy === "Foundation" ? bindNamed(tokens) : bindCore(tokens);
+    return yield* tracePolicy === "Foundation" ? bindNamed(tokens, policy) : bindCore(tokens, policy);
   });
   const watch = <A>(sub: Registration<A>) =>
     Stream.unwrap(
@@ -442,6 +462,12 @@ export const makeSubscriptions = ({
       }),
     close,
     watch,
+    retireIdle: Effect.gen(function* () {
+      // A client can keep an invocation running after releasing its final watcher.
+      // Retire this generation without discarding cuts already bound to it.
+      retiring = true;
+      for (const sub of HashMap.values(slots)) yield* sub.close;
+    }),
     disconnect: Effect.gen(function* () {
       live = false;
       for (const sub of HashMap.values(slots)) yield* sub.close;

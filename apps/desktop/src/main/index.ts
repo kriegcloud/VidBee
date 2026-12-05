@@ -42,6 +42,7 @@ import {
 } from './lib/ipc-coalescer'
 import { publishDownloadDeeplink } from './lib/legacy/DownloadsDeeplink.entry'
 import * as subscriptionApp from './lib/legacy/SubscriptionOwner.entry'
+import * as transcriptApp from './lib/legacy/TranscriptOwner.entry'
 import { stopPlayerHost } from './lib/player-host'
 import {
   installPrivilegedSchemeCollector,
@@ -237,6 +238,9 @@ const sendToRenderer = (channel: string, ...args: unknown[]): void => {
   }
   try {
     window.webContents.send(channel, ...args)
+    if (channel === 'account:credits-updated') {
+      transcriptApp.publishTranscriptCredits(window.webContents.id)
+    }
     if (channel.startsWith('download:')) {
       publishFoundationKernel(window.webContents, args[0], channel)
     }
@@ -1103,7 +1107,8 @@ app.whenReady().then(async () => {
   startFoundationTransport(
     desktopSubscriptions === undefined
       ? undefined
-      : subscriptionApp.makeDesktopSubscriptionHandlers(desktopSubscriptions)
+      : subscriptionApp.makeDesktopSubscriptionHandlers(desktopSubscriptions),
+    desktopSubscriptions === undefined ? undefined : transcriptApp.makeDesktopTranscriptHandlers()
   )
 
   const ffmpegInitialization = initializeOptionalTool({
@@ -1127,6 +1132,9 @@ app.whenReady().then(async () => {
   startIdleMinimalModelFill()
 
   await Promise.all([ffmpegInitialization, kernelPreparation])
+  if (isAppQuitting()) {
+    return
+  }
 
   // NEX-131 A段: copy any pre-existing download-session.json + legacy
   // download_history rows into the new task-queue tasks table. Idempotent;
@@ -1144,6 +1152,9 @@ app.whenReady().then(async () => {
     } catch (error) {
       log.warn('Video library grouping/backfill failed:', error)
     }
+    if (isAppQuitting()) {
+      return
+    }
     startAutoTranscription()
     subscribeTranscriptBroadcasts()
     startIdleMinimalModelFill()
@@ -1154,6 +1165,9 @@ app.whenReady().then(async () => {
     log.warn('Desktop task-queue / transcription failed to start:', err)
   }
 
+  if (isAppQuitting()) {
+    return
+  }
   await startExtensionApiServer()
 
   if (BACKGROUND_MODE) {

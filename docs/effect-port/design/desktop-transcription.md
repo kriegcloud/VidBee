@@ -71,6 +71,7 @@ Every row below has one writer. Braces enumerate exact files, not a directory ex
 | `M/lib/legacy/asr-model-executor.ts` | New callback attachment over acquired strict services. | M |
 | `M/lib/cloud-transcription.ts` | Port account capture, HTTP orchestration and credit-publication order in place. | C |
 | `M/lib/DesktopCloudTranscription.{model,errors,service,layer,driver}.ts` | New cloud boundary and drivers. | C |
+| `M/lib/legacy/DesktopCloudTranscription.entry.ts` | Acquire the cloud owner and install the retained desktop facade for its lifetime. | C |
 | `M/lib/cloud-subtitle-evidence.ts` | Split acquisition from pure interpretation; retain its synchronous compatibility surface in `M/lib/legacy/cloud-subtitle-evidence.ts`. | C |
 | `M/lib/CloudSubtitleEvidence.model.ts` | New schema and pure evidence decisions. | C |
 | `M/lib/{export-video-subtitles,export-video-subtitles-args}.ts` | Port orchestration and exact argv/progress calculations in place. | X |

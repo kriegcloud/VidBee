@@ -3,6 +3,7 @@ import { ipcServices } from '@renderer/lib/ipc'
 import {
   bindPlaybackCueSyncPorts,
   type PlaybackCueSyncPorts,
+  playbackCueSyncPorts,
   releasePlaybackCueSyncPorts
 } from './transcript-playback-cues'
 
@@ -17,14 +18,10 @@ export const bindPlaybackCueSyncClients = (ports?: PlaybackCueSyncPorts): void =
 
 export { releasePlaybackCueSyncPorts }
 
-let productionCuePortsBound = false
-
 const ensurePlaybackCueSyncClients = (): void => {
-  if (productionCuePortsBound) {
-    return
+  if (playbackCueSyncPorts() === undefined) {
+    bindPlaybackCueSyncClients()
   }
-  bindPlaybackCueSyncClients()
-  productionCuePortsBound = true
 }
 
 /** Production hook: IPC cue sync at the call site. */

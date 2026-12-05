@@ -1,5 +1,7 @@
+import { TranscriptAudioEqualizer } from '@renderer/components/transcript/TranscriptAudioEqualizer'
 import { TranscriptAudioStage } from '@renderer/components/transcript/TranscriptAudioStage'
 import { TranscriptPlayerNotice } from '@renderer/components/transcript/TranscriptPlayerNotice'
+import { RemoteImage } from '@renderer/components/ui/remote-image'
 import { formatPlayerClock } from '@renderer/lib/format-clock'
 import { mediaMimeType } from '@renderer/lib/local-file-src'
 import { clampPlaybackRate, DEFAULT_PLAYBACK_RATE } from '@renderer/lib/transcript-playback'
@@ -623,6 +625,7 @@ export function TranscriptVideoJsPlayer({
               currentSpeakerName={currentSpeakerName}
               currentSpeakerSortIndex={currentSpeakerSortIndex}
               playing={playing}
+              ports={{ RemoteImage, TranscriptAudioEqualizer }}
               subtitle={subtitle}
               thumbnail={thumbnail}
               title={title}

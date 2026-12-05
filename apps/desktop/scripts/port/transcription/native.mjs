@@ -15,18 +15,35 @@ import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import {
+  installBindingTrace,
+  readBindingTrace,
+  removeBindingTrace
+} from '../../../../../scripts/desktop-foundation/binding-observe.mjs'
+import { connectMainInspector } from '../../../../../scripts/desktop-foundation/inspector.mjs'
 import { browserCaptureCdp } from '../golden/browser-capture-cdp.mjs'
 import { FIXTURE_IDS } from '../golden/build-fixture.mjs'
 import { createClient } from '../golden/client.mjs'
 import { auditDns } from '../golden/dns-audit.mjs'
+import { verifyTranscriptionModels } from '../golden/transcription-models.mjs'
+import {
+  fingerprintReplaySeed,
+  readCandidateArtifact,
+  sha256,
+  verifyCandidateArtifact
+} from './candidate-artifact.mjs'
 
 const root = fileURLToPath(new URL('../../../../../', import.meta.url))
+const cliEntry = path.join(root, 'apps/cli/dist/index.mjs')
 const readJson = (file) => JSON.parse(readFileSync(file, 'utf8'))
 const argv = process.argv.slice(2)
 const modelTier = 'whisper-base'
 const modelTask = '10000000-0000-4000-8000-000000000933'
+const typedModelTier = 'balanced'
+const typedModelTask = '10000000-0000-4000-8000-000000000934'
+const transcriptMounted = ` && document.querySelector('[data-testid="transcript-captions-list"]')`
 if (argv[0] === '--worker') {
-  const [, display, media, run, build] = argv
+  const [, display, media, run, build, mode] = argv
   assert.match(display, /^:(9[0-9]|1[012][0-9])$/)
   assert.deepEqual(
     readFileSync('/proc/self/net/dev', 'utf8')
@@ -54,6 +71,9 @@ if (argv[0] === '--worker') {
       `${JSON.stringify({ model, chooser, visual, appearance }, null, 2)}\n`,
       { flag: 'wx' }
     )
+    if (mode === '--candidate') {
+      await observeTypedNative(cdp, x, visible, display, media, run, build)
+    }
   } finally {
     cdp.close()
   }
@@ -61,7 +81,7 @@ if (argv[0] === '--worker') {
   await replay()
 }
 
-async function observeChooser(cdp, x, visible, display, media, run, build) {
+async function observeChooser(cdp, x, visible, display, media, run, build, typed = false) {
   const evidence = []
   const route = `#/downloads/${FIXTURE_IDS.completed}/transcript`
   await cdp.evaluate(`location.hash = ${JSON.stringify(route)}; void 0`)
@@ -78,23 +98,32 @@ async function observeChooser(cdp, x, visible, display, media, run, build) {
     await delay(100)
   }
   const xenv = { DISPLAY: display, PATH: '/usr/bin:/bin' }
-  const appImage = spawnSync('import', ['-window', 'root', path.join(run, 'transcript.png')], {
-    timeout: 5000,
-    env: xenv
-  })
-  assert.equal(appImage.status, 0, String(appImage.stderr))
-  for (const name of ['cancel', 'save', 'reload-and-cancel']) {
+  if (!typed) {
+    const appImage = spawnSync('import', ['-window', 'root', path.join(run, 'transcript.png')], {
+      timeout: 5000,
+      env: xenv
+    })
+    assert.equal(appImage.status, 0, String(appImage.stderr))
+  }
+  const filePrefix = typed ? 'typed-native' : 'native'
+  const cases = typed ? ['reload-and-cancel', 'cancel'] : ['cancel', 'save', 'reload-and-cancel']
+  for (const name of cases) {
     const prior = new Set(visible())
     const input = {
       mode: 'soft',
       sourcePath: media,
       defaultFileName:
-        name === 'reload-and-cancel' ? 'native-reload-fixture.mkv' : 'native-fixture.mkv',
+        name === 'reload-and-cancel'
+          ? `${filePrefix}-reload-fixture.mkv`
+          : `${filePrefix}-fixture.mkv`,
       subtitleText: '1\n00:00:00,100 --> 00:00:01,950\nNative save fixture\n'
     }
+    const invocation = typed
+      ? selectedTranscript('exportVideo', input)
+      : `window.electron.ipcRenderer.invoke('transcript.exportVideo', ${JSON.stringify(input)})`
     const triggered = await cdp.evaluate(`(() => {
         window.laneDialogResult = null
-        window.electron.ipcRenderer.invoke('transcript.exportVideo', ${JSON.stringify(input)}).then(
+        void ${invocation}.then(
           value => { window.laneDialogResult = value },
           error => { window.laneDialogResult = { message: error.message } }
         )
@@ -120,7 +149,7 @@ async function observeChooser(cdp, x, visible, display, media, run, build) {
     assert(dialog, 'Owned Xvfb native save chooser did not appear')
     const grab = spawnSync(
       'import',
-      ['-window', dialog.window, path.join(run, `dialog-${name}.png`)],
+      ['-window', dialog.window, path.join(run, `${typed ? 'typed-' : ''}dialog-${name}.png`)],
       {
         timeout: 5000,
         env: xenv
@@ -138,7 +167,7 @@ async function observeChooser(cdp, x, visible, display, media, run, build) {
           if (
             (
               await cdp.evaluate(
-                'Boolean(window.electron && !Object.hasOwn(window, "laneDialogResult"))'
+                `Boolean(window.electron && !Object.hasOwn(window, "laneDialogResult")${typed ? transcriptMounted : ''})`
               )
             ).result.value
           ) {
@@ -160,7 +189,7 @@ async function observeChooser(cdp, x, visible, display, media, run, build) {
         await delay(100)
       }
       assert(!visible().includes(dialog.window), 'Native chooser did not close after Escape')
-      assert(!existsSync(path.join(path.dirname(media), 'native-reload-fixture.mkv')))
+      assert(!existsSync(path.join(path.dirname(media), input.defaultFileName)))
       evidence.push({ name, dialog: dialog.title, outcome: 'closed without a file' })
       continue
     }
@@ -196,6 +225,7 @@ async function observeChooser(cdp, x, visible, display, media, run, build) {
     assert(value, `Native chooser did not respond to ${name}`)
     if (name === 'cancel') {
       assert.deepEqual(value, { status: 'canceled' })
+      assert(!existsSync(path.join(path.dirname(media), input.defaultFileName)))
     } else {
       assert.deepEqual(value, {
         path: path.join(path.dirname(media), 'native-fixture.mkv'),
@@ -203,6 +233,9 @@ async function observeChooser(cdp, x, visible, display, media, run, build) {
       })
     }
     evidence.push({ name, dialog: dialog.title, outcome: value.status })
+  }
+  if (typed) {
+    return { cases: evidence }
   }
   const saved = spawnSync(
     path.join(build, 'resources/resources/ffmpeg/ffprobe'),
@@ -219,6 +252,97 @@ async function observeChooser(cdp, x, visible, display, media, run, build) {
   )
   assert.equal(saved.status, 0, saved.stderr)
   return { cases: evidence, savedTracks: JSON.parse(saved.stdout).streams }
+}
+
+// Runs in the packaged renderer and borrows the same module instance the app mounts.
+async function invokeSelectedTranscript(method, input) {
+  const entry = document.querySelector('script[type="module"][src]')?.src
+  if (!entry) {
+    throw new Error('Packaged renderer module URL is missing')
+  }
+  const response = await fetch(entry)
+  if (!response.ok) {
+    throw new Error('Packaged renderer module could not be read')
+  }
+  const imports = (await response.text()).matchAll(
+    /import\s*\{([^}]+)\}\s*from\s*["']([^"']+)["']/g
+  )
+  for (const [, names, source] of imports) {
+    const imported = names.match(/(?:^|,)\s*([\w$]+)\s+as\s+transcriptActions\s*(?:,|$)/)
+    if (imported) {
+      const module = await import(new URL(source, entry).href)
+      return module[imported[1]]()[method](input)
+    }
+  }
+  throw new Error('Packaged renderer did not import the transcript action supplier')
+}
+
+function selectedTranscript(method, input) {
+  return `(${invokeSelectedTranscript.toString()})(${JSON.stringify(method)}, ${JSON.stringify(input)})`
+}
+
+async function observeTypedNative(cdp, x, visible, display, media, run, build) {
+  const pid = readFileSync(path.join(run, 'app.pid'), 'utf8').trim()
+  assert.match(pid, /^[1-9][0-9]*$/)
+  assert.equal(readlinkSync(`/proc/${pid}/ns/net`), readlinkSync('/proc/self/ns/net'))
+  assert.equal(readlinkSync(`/proc/${pid}/exe`), path.join(build, 'vidbee'))
+  assert(
+    readFileSync(`/proc/${pid}/cmdline`, 'utf8')
+      .split('\0')
+      .includes(`--user-data-dir=${run}/userdata`)
+  )
+  const main = await connectMainInspector(pid)
+  try {
+    assert.equal(await installBindingTrace(main), 1)
+    const model = await observeModelWait(cdp, run, true)
+    const chooser = await observeChooser(cdp, x, visible, display, media, run, build, true)
+    const trace = await readBindingTrace(main)
+    const procedures = ['Transcript.EnsureTier', 'Transcript.CancelTier', 'Transcript.ExportVideo']
+    const requests = trace
+      .filter((event) => event.kind === 'send' && procedures.includes(event.frame?.procedure))
+      .map((event) => ({ procedure: event.frame.procedure, session: event.frame.session }))
+    assert.deepEqual(
+      requests.map((request) => request.procedure),
+      [
+        'Transcript.EnsureTier',
+        'Transcript.EnsureTier',
+        'Transcript.CancelTier',
+        'Transcript.ExportVideo',
+        'Transcript.ExportVideo'
+      ]
+    )
+    const [beforeModelReload, afterModelReload, cancel, beforeChooserReload, afterChooserReload] =
+      requests.map((request) => request.session)
+    for (const session of requests.map((request) => request.session)) {
+      assert.match(session, /^\d+\/\d+$/)
+    }
+    assert.notEqual(beforeModelReload, afterModelReload)
+    assert.equal(afterModelReload, cancel)
+    assert.equal(cancel, beforeChooserReload)
+    assert.notEqual(beforeChooserReload, afterChooserReload)
+    assert(
+      !trace.some(
+        (event) =>
+          event.kind === 'invoke' &&
+          ['transcript.ensureTier', 'transcript.cancelTier', 'transcript.exportVideo'].includes(
+            event.channel
+          )
+      ),
+      'Typed native case fell back to a retained invocation'
+    )
+    writeFileSync(
+      path.join(run, 'typed-native-receipt.json'),
+      `${JSON.stringify({ model, chooser, requests }, null, 2)}\n`,
+      { flag: 'wx' }
+    )
+    console.log(`PASS packaged typed model wait and native chooser across renderer reload: ${run}`)
+  } finally {
+    try {
+      await removeBindingTrace(main)
+    } finally {
+      main.close()
+    }
+  }
 }
 
 // Runs in the packaged renderer, with CSS, clipping and stacking resolved by Chromium.
@@ -386,25 +510,38 @@ async function observeVisual(cdp, x, display, run) {
 }
 
 async function replay() {
+  const candidateMode = argv[2] === '--candidate'
   assert.equal(
     argv.length,
-    2,
-    'Usage: node native.mjs <linux-unpacked> <packaged receipt directory>'
+    candidateMode ? 5 : 2,
+    'Usage: node native.mjs <linux-unpacked> <packaged receipt directory> [--candidate <expected commit> <build manifest>]'
   )
-  const [build, previous] = argv.map((arg) => path.resolve(arg))
+  const candidate = candidateMode ? await readCandidateArtifact(argv[4], argv[3]) : undefined
+  const [build, previous] = argv.slice(0, 2).map((arg) => path.resolve(arg))
   const expected = readJson(new URL('./native.expected.json', import.meta.url))
   const visualBaseline = readJson(new URL('./native.visual.expected.json', import.meta.url))
   assert.equal(visualBaseline.node, expected.node)
   assert.equal(visualBaseline.revision, expected.revision)
   assert.deepEqual(visualBaseline.input, expected.input)
-  const packaged = readJson(path.join(previous, 'build-receipt.json'))
+  const packagedBytes = readFileSync(path.join(previous, 'build-receipt.json'))
+  const packaged = JSON.parse(packagedBytes)
   assert.equal(packaged.exit, 0)
   assert.equal(packaged.node, process.version)
   assert.equal(expected.node, process.version)
-  assert.equal(packaged.revision, expected.revision)
+  const artifact = candidate?.artifact ?? expected
+  if (candidate) {
+    assert.equal(
+      packaged.manifestSha256,
+      candidate.manifestSha256,
+      'Packaged receipt uses a different candidate manifest'
+    )
+    assert.equal(packaged.baselineRevision, expected.revision)
+    assert.equal(packaged.cliSha256, candidate.artifact.cliSha256)
+  }
+  assert.equal(packaged.revision, artifact.revision)
   assert.deepEqual(
     packaged.input,
-    expected.input,
+    artifact.input,
     'Native fixture seed uses different packaged inputs'
   )
   const hashes = () =>
@@ -416,7 +553,11 @@ async function replay() {
           .digest('hex')
       ])
     )
-  assert.deepEqual(hashes(), expected.input)
+  const verifyBuild = () =>
+    candidate
+      ? verifyCandidateArtifact(build, cliEntry, candidate.artifact)
+      : assert.deepEqual(hashes(), artifact.input)
+  await verifyBuild()
   const base = path.join(root, '.cache/asr-goldens')
   const work = mkdtempSync(path.join(base, 'nativeB-'))
   const wrapper = path.join(work, 'launcher')
@@ -429,10 +570,18 @@ async function replay() {
   const media = path.join(output, 'synthetic.mp4')
   const source = path.join(previous, 'export-files/synthetic.mp4')
   copyFileSync(source, media)
+  if (candidate) {
+    assert.deepEqual(
+      await fingerprintReplaySeed(seed, media),
+      packaged.seed,
+      'Copied native replay seed differs from the packaged receipt'
+    )
+    assert.deepEqual(await verifyTranscriptionModels(path.join(seed, 'models')), packaged.manifest)
+  }
   // The seeded video's synthetic skill outputs can move it into a managed folder.
   // Use an independent fixture for the explicit native export request.
   const chooserSource = path.join(output, 'chooser-source.mp4')
-  copyFileSync(source, chooserSource)
+  copyFileSync(media, chooserSource)
   writeFileSync(
     path.join(output, 'synthetic.es.srt'),
     '1\n00:00:00,000 --> 00:00:08,000\nSubtítulo sintético de prueba\n'
@@ -459,23 +608,29 @@ async function replay() {
       ),
       1
     )
-    db.prepare(`INSERT INTO tasks
+    const insertModel = db.prepare(`INSERT INTO tasks
       (id, kind, status, prev_status, entered_status_at, priority, group_key, attempt,
        max_attempts, next_retry_at, created_at, updated_at, input_json)
       VALUES (?, 'model-download', 'retry-scheduled', 'failed', ?, 0, 'model-download', 1, 3,
-       ?, ?, ?, ?)`).run(
-      modelTask,
-      now,
-      now + 600_000,
-      now,
-      now,
-      JSON.stringify({
-        kind: 'model-download',
-        url: `asr:${modelTier}`,
-        title: 'Fixture pending model',
-        options: { asrTier: modelTier }
-      })
-    )
+       ?, ?, ?, ?)`)
+    const seedModel = (id, tier) =>
+      insertModel.run(
+        id,
+        now,
+        now + 600_000,
+        now,
+        now,
+        JSON.stringify({
+          kind: 'model-download',
+          url: `asr:${tier}`,
+          title: 'Fixture pending model',
+          options: { asrTier: tier }
+        })
+      )
+    seedModel(modelTask, modelTier)
+    if (candidate) {
+      seedModel(typedModelTask, typedModelTier)
+    }
   } finally {
     db.close()
   }
@@ -504,11 +659,20 @@ async function replay() {
   const displayScript = readFileSync(path.join(port, 'golden/browser-capture-display.sh'), 'utf8')
   assert(displayScript.includes('1280x800x24'))
   writeFileSync(screen, displayScript.replace('1280x800x24', '1920x1200x24'))
-  const launcher = spawn(
-    'bash',
-    [path.join(port, 'offline-launch.sh'), wrapper, run, '160', seed, '', screen],
-    { stdio: 'inherit' }
-  )
+  let launch = path.join(port, 'offline-launch.sh')
+  if (candidate) {
+    const original = readFileSync(launch, 'utf8')
+    const anchor = '--remote-debugging-port=9230'
+    assert.equal(original.split(anchor).length, 2, 'Owned launcher debug port changed')
+    launch = path.join(work, 'offline-launch.sh')
+    writeFileSync(launch, original.replace(anchor, `${anchor} --inspect=127.0.0.1:9231`), {
+      flag: 'wx'
+    })
+    copyFileSync(path.join(port, 'dns-logger.py'), path.join(work, 'dns-logger.py'))
+  }
+  const launcher = spawn('bash', [launch, wrapper, run, '160', seed, '', screen], {
+    stdio: 'inherit'
+  })
   const ended = new Promise((resolve) => launcher.once('close', resolve))
   console.log('Owned native dialog work:', work)
   try {
@@ -559,7 +723,8 @@ async function replay() {
         display,
         chooserSource,
         run,
-        build
+        build,
+        ...(candidate ? ['--candidate'] : [])
       ],
       { stdio: 'inherit', timeout: 105_000 }
     )
@@ -569,14 +734,32 @@ async function replay() {
     await ended
   }
   await auditDns(work, ['run'])
-  assert.deepEqual(hashes(), expected.input)
+  await verifyBuild()
   const { appearance, ...observed } = readJson(path.join(run, 'native-receipt.json'))
   assert.deepEqual(observed, expected.observed)
   assert.deepEqual(appearance, visualBaseline.appearance, 'Packaged renderer appearance changed')
+  if (candidate) {
+    writeFileSync(
+      path.join(work, 'build-receipt.json'),
+      `${JSON.stringify(
+        {
+          revision: artifact.revision,
+          baselineRevision: expected.revision,
+          manifestSha256: candidate.manifestSha256,
+          packagedReceiptSha256: sha256(packagedBytes),
+          observationSha256: sha256(readFileSync(path.join(run, 'native-receipt.json'))),
+          typedObservationSha256: sha256(readFileSync(path.join(run, 'typed-native-receipt.json')))
+        },
+        null,
+        2
+      )}\n`,
+      { flag: 'wx' }
+    )
+  }
   console.log(`PASS packaged pending model, native chooser and headed visuals: ${work}`)
 }
 
-async function observeModelWait(cdp, run) {
+async function observeModelWait(cdp, run, typed = false) {
   const client = createClient(run)
   async function evaluate(expression) {
     const result = await cdp.evaluate(expression)
@@ -584,17 +767,21 @@ async function observeModelWait(cdp, run) {
     return result.result.value
   }
   const task = async () => {
-    const response = await client.http('POST', '/automation/v1/get', { id: modelTask })
+    const response = await client.http('POST', '/automation/v1/get', {
+      id: typed ? typedModelTask : modelTask
+    })
     assert.equal(response.status, 200, JSON.stringify(response))
     return response.body.task
   }
   const startedStatus = (await task()).status
   assert.equal(startedStatus, 'retry-scheduled')
   const invoke = (method) =>
-    `window.electron.ipcRenderer.invoke('transcript.${method}', ${JSON.stringify(modelTier)})`
+    typed
+      ? selectedTranscript(method, typedModelTier)
+      : `window.electron.ipcRenderer.invoke('transcript.${method}', ${JSON.stringify(modelTier)})`
   const start = `(() => {
     window.laneModelState = { state: 'pending' }
-    ${invoke('ensureTier')}.then(
+    void ${invoke('ensureTier')}.then(
       () => { window.laneModelState = { state: 'fulfilled' } },
       error => { window.laneModelState = { state: 'rejected', message: error.message } }
     )
@@ -607,7 +794,11 @@ async function observeModelWait(cdp, run) {
   let newDocument = false
   for (let attempt = 0; attempt < 100; attempt++) {
     try {
-      if (await evaluate('Boolean(window.electron && !window.laneModelState)')) {
+      if (
+        await evaluate(
+          `Boolean(window.electron && !window.laneModelState${typed ? transcriptMounted : ''})`
+        )
+      ) {
         newDocument = true
         break
       }
@@ -625,7 +816,11 @@ async function observeModelWait(cdp, run) {
   await delay(150)
   assert.deepEqual(await evaluate('window.laneModelState'), { state: 'pending' })
   await evaluate(`${invoke('cancelTier')}.then(({ pendingTiers }) => pendingTiers)`)
-  const reply = await evaluate('window.laneModelState')
+  let reply = await evaluate('window.laneModelState')
+  for (let attempt = 0; typed && reply.state === 'pending' && attempt < 50; attempt++) {
+    await delay(100)
+    reply = await evaluate('window.laneModelState')
+  }
   assert.equal(reply.state, 'rejected')
   assert.match(reply.message, /ASR model download cancelled or paused/)
   const finalTask = await task()

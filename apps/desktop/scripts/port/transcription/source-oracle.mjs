@@ -1,8 +1,14 @@
 import assert from 'node:assert/strict'
-import { mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
+import * as Cause from 'effect/Cause'
+import * as Context from 'effect/Context'
+import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
+import * as Layer from 'effect/Layer'
+import * as Scope from 'effect/Scope'
 import { root, sourceLoader } from '../../../../../scripts/desktop-foundation/source-harness.mjs'
 
 export const main = 'apps/desktop/src/main/'
@@ -11,6 +17,20 @@ export const registrarPath = path.relative(
   root,
   createRequire(import.meta.url).resolve('electron-ipc-decorator')
 )
+export const forwarderRegistrarPath = `${main}legacy/registrar.ts`
+
+// Historical recordings construct the decorated service. Candidate runs install
+// the production positional forwarders through the same Electron handle double.
+const registerTranscript = (load, inspect) => {
+  const service = load(servicePath)
+  if (service.registerTranscriptForwarders !== undefined) {
+    inspect?.(service.transcriptForwarders)
+    return service.registerTranscriptForwarders()
+  }
+  inspect?.(service.TranscriptService.prototype)
+  return new service.TranscriptService()
+}
+
 const options = { downloadId: 'media', tier: 'tier', key: 'caption:en', speakerCount: 2 }
 const patch = { downloadId: 'media', segmentId: 'caption', text: '', speakerId: null, startMs: -0 }
 const paths = { paths: ['/fixture/clip.wav', '/fixture/next.wav'] }
@@ -189,8 +209,7 @@ async function invocation(row, args, scenario, transform, supplementalTrace) {
     '../../lib/export-video-subtitles': calls,
     $require: (id) => (id === 'electron-ipc-decorator' ? load(registrarPath, true) : undefined)
   })
-  const { TranscriptService } = load(servicePath)
-  const service = new TranscriptService()
+  const service = registerTranscript(load)
   assert.equal(typeof service.getDetail, 'function')
   assert.deepEqual(
     Object.keys(handlers),
@@ -365,22 +384,22 @@ async function malformedSourceCuesErrors(transform) {
     '../../lib/export-video-subtitles': {},
     $require: (id) => (id === 'electron-ipc-decorator' ? load(registrarPath, true) : undefined)
   })
-  const { TranscriptService } = load(servicePath)
-  const read = TranscriptService.prototype.getSourceCues
-  // The installed registrar binds this method at construction. Observe the actual
-  // synchronous throw before it reaches the registrar, without a Promise adapter.
-  TranscriptService.prototype.getSourceCues = function (context, ...args) {
-    active.trace.push([active.turn, 'service entered', observe(args)])
-    try {
-      return Reflect.apply(read, this, [context, ...args])
-    } catch (error) {
-      active.serviceError = error
-      active.servicePrototype = error == null ? undefined : Object.getPrototypeOf(error)
-      active.trace.push([active.turn, 'service threw', error?.name, error?.message])
-      throw error
+  const service = registerTranscript(load, (forwarders) => {
+    const read = forwarders.getSourceCues
+    // Observe the synchronous throw before the registrar handles it, without
+    // inserting a Promise adapter or replacing the original exception.
+    forwarders.getSourceCues = function (context, ...args) {
+      active.trace.push([active.turn, 'service entered', observe(args)])
+      try {
+        return Reflect.apply(read, this, [context, ...args])
+      } catch (error) {
+        active.serviceError = error
+        active.servicePrototype = error == null ? undefined : Object.getPrototypeOf(error)
+        active.trace.push([active.turn, 'service threw', error?.name, error?.message])
+        throw error
+      }
     }
-  }
-  const service = new TranscriptService()
+  })
   assert.equal(typeof service.getSourceCues, 'function')
 
   const traces = []
@@ -494,6 +513,7 @@ async function remoteLifecycle(transform, timeoutError) {
   let directories = 0
   let holdingCleanup = false
   const { EventEmitter } = await import('node:events')
+  const settings = { settingsManager: { getAll: () => ({}), get: () => 'en' } }
   const load = sourceLoader({
     $transform: transform,
     $Date: FixtureDate,
@@ -526,7 +546,8 @@ async function remoteLifecycle(transform, timeoutError) {
         }
       }
     },
-    '../settings.compatibility': { settingsManager: { getAll: () => ({}), get: () => 'en' } },
+    '../settings.compatibility': settings,
+    '../../settings.compatibility': settings,
     './extension-cookies': { applyExtensionCookieSettings: async () => null },
     './command-utils': { buildCaptionExtractArgs: (url, output) => [url, output] },
     '@vidbee/task-queue-legacy/process': {
@@ -709,7 +730,11 @@ sourceCases['export/process-and-file-failures'] = (transform) =>
 sourceCases['export/dialog-overloads-and-audio'] = (transform) =>
   exportLifecycle(transform, 'dialog-and-audio')
 
-async function exportLifecycle(transform, scenario) {
+export async function exportLifecycle(
+  transform,
+  scenario,
+  selected = transform?.useAcquiredExport === true
+) {
   const trace = []
   const children = []
   const { EventEmitter } = await import('node:events')
@@ -718,7 +743,7 @@ async function exportLifecycle(transform, scenario) {
   let mode
   let counter = 0
   const live = new Set(['/fixture/source', '/fixture/probe', '/fixture/busy'])
-  const load = sourceLoader({
+  const primitives = {
     $transform: transform,
     'node:os': { tmpdir: () => '/fixture' },
     'node:crypto': { randomUUID: () => `subtitle-${++counter}` },
@@ -828,112 +853,239 @@ async function exportLifecycle(transform, scenario) {
       resolveFfprobePath: () => '/fixture/probe',
       stagingOutputPath: (file) => `${file}.stage`
     }
+  }
+  const load = sourceLoader({
+    ...primitives,
+    '../playable-media': primitives['./playable-media'],
+    '../../utils/logger': primitives['../utils/logger']
   })
+  const lifetime = Scope.makeUnsafe()
+  if (selected) {
+    const { videoSubtitleExportLive } = load(`${main}lib/legacy/VideoSubtitleExport.entry.ts`)
+    Effect.runSync(Layer.buildWithScope(videoSubtitleExportLive, lifetime))
+  }
   const { exportVideoWithSubtitles, cancelVideoSubtitleExport } = load(
     `${main}lib/export-video-subtitles.ts`
   )
-  const input = {
-    defaultFileName: '../fixture.mkv',
-    mode: 'soft',
-    sourcePath: '/fixture/source',
-    subtitleText: 'cue'
-  }
-  const opts = (name, signal = new AbortController().signal) => ({
-    outputPath: `/fixture/${name}`,
-    signal
-  })
-  if (scenario === 'dialog-and-audio') {
-    for (mode of ['dialog-cancel', 'unparented']) {
-      await capture(exportVideoWithSubtitles(input), trace, mode)
+  try {
+    const input = {
+      defaultFileName: '../fixture.mkv',
+      mode: 'soft',
+      sourcePath: '/fixture/source',
+      subtitleText: 'cue'
     }
-    for (mode of ['aac', 'opus']) {
-      const result = capture(
-        exportVideoWithSubtitles({ ...input, mode: 'hard' }, opts(mode)),
-        trace,
-        mode
-      )
-      await turnsUntil(() => children.length === 1)
-      children.shift().emit('close', 0)
-      await result
-    }
-    return observe(trace)
-  }
-  if (scenario === 'failures') {
-    for (mode of ['stderr cap', 'process error', 'process signal', 'copy fails']) {
+    const opts = (name, signal = new AbortController().signal) => ({
+      outputPath: `/fixture/${name}`,
+      signal
+    })
+    if (scenario === 'application-shutdown') {
+      assert(selected, 'Shutdown uses the selected export facade')
+      const foundation = load(`${main}legacy/foundation-runtime.ts`)
       const outcome = exportVideoWithSubtitles(input, opts('output'))
       await turnsUntil(() => children.length === 1)
-      const child = children.shift()
-      if (mode === 'stderr cap') {
-        child.stderr.emit('data', Buffer.from('a'.repeat(65_535)))
-        child.stderr.emit('data', Buffer.from('bc'))
-        child.stderr.emit('data', Buffer.from('ignored'))
-        child.emit('close', 5)
-      } else if (mode === 'process error') {
-        child.emit('error', new Error('fixture process failure'))
-      } else if (mode === 'process signal') {
-        child.emit('close', null, 'SIGBUS')
-      } else {
-        child.emit('close', 0)
-      }
+      foundation.closeLegacyNativeAdmission()
+      let drained = false
+      const shutdown = Effect.runPromise(foundation.drainLegacyNative).then(() => {
+        drained = true
+      })
+      await Promise.resolve()
+      assert.equal(drained, false, 'Foundation waits for the accepted export')
+      assert(!trace.some(([event]) => event === 'unlink'), 'Inputs remain until ffmpeg closes')
+      children[0].emit('close', 0)
       const result = await outcome
-      if (mode === 'stderr cap') {
-        const { message, status } = result
-        trace.push([mode, status, message.length, message.slice(-4)])
-      } else {
-        trace.push([mode, result])
-      }
+      await shutdown
+      assert.equal(result.status, 'saved')
+      assert(
+        trace.some(([event]) => event === 'unlink'),
+        'Export released its files before draining'
+      )
+      return result
     }
-    mode = 'write fails'
-    await capture(exportVideoWithSubtitles(input, opts('write')), trace, mode, failure)
-    await capture(exportVideoWithSubtitles(input, opts('next')), trace, 'busy after write failure')
+    if (scenario === 'dialog-and-audio') {
+      for (mode of ['dialog-cancel', 'unparented']) {
+        await capture(exportVideoWithSubtitles(input), trace, mode)
+      }
+      for (mode of ['aac', 'opus']) {
+        const result = capture(
+          exportVideoWithSubtitles({ ...input, mode: 'hard' }, opts(mode)),
+          trace,
+          mode
+        )
+        await turnsUntil(() => children.length === 1)
+        children.shift().emit('close', 0)
+        await result
+      }
+      return observe(trace)
+    }
+    if (scenario === 'failures') {
+      for (mode of ['stderr cap', 'process error', 'process signal', 'copy fails']) {
+        const outcome = exportVideoWithSubtitles(input, opts('output'))
+        await turnsUntil(() => children.length === 1)
+        const child = children.shift()
+        if (mode === 'stderr cap') {
+          child.stderr.emit('data', Buffer.from('a'.repeat(65_535)))
+          child.stderr.emit('data', Buffer.from('bc'))
+          child.stderr.emit('data', Buffer.from('ignored'))
+          child.emit('close', 5)
+        } else if (mode === 'process error') {
+          child.emit('error', new Error('fixture process failure'))
+        } else if (mode === 'process signal') {
+          child.emit('close', null, 'SIGBUS')
+        } else {
+          child.emit('close', 0)
+        }
+        const result = await outcome
+        if (mode === 'stderr cap') {
+          const { message, status } = result
+          trace.push([mode, status, message.length, message.slice(-4)])
+        } else {
+          trace.push([mode, result])
+        }
+      }
+      mode = 'write fails'
+      await capture(exportVideoWithSubtitles(input, opts('write')), trace, mode, failure)
+      await capture(
+        exportVideoWithSubtitles(input, opts('next')),
+        trace,
+        'busy after write failure'
+      )
+      return observe(trace)
+    }
+    await capture(exportVideoWithSubtitles({ ...input, sourcePath: '  ' }), trace, 'missing source')
+    await capture(
+      exportVideoWithSubtitles({ ...input, subtitleText: '  ' }),
+      trace,
+      'empty subtitle'
+    )
+    for (mode of ['binary', 'probe', 'dialog-cancel']) {
+      await capture(exportVideoWithSubtitles(input), trace, mode)
+    }
+    await capture(exportVideoWithSubtitles(input, opts('source')), trace, 'same file')
+    await capture(exportVideoWithSubtitles(input, opts('busy')), trace, 'existing output')
+    const abort = new AbortController()
+    mode = 'caller-abort'
+    const canceled = capture(
+      exportVideoWithSubtitles(input, opts('aborted', abort.signal)),
+      trace,
+      mode
+    )
+    await turnsUntil(() => children.length === 1)
+    abort.abort()
+    children.shift().emit('close', 1, 'SIGTERM')
+    await canceled
+    mode = 'empty-output'
+    const empty = capture(exportVideoWithSubtitles(input, opts('empty')), trace, mode)
+    await turnsUntil(() => children.length === 1)
+    children.shift().emit('close', 0)
+    await empty
+    mode = undefined
+    const first = capture(exportVideoWithSubtitles(input, opts('first')), trace, 'first')
+    await turnsUntil(() => children.length === 1)
+    await capture(exportVideoWithSubtitles(input, opts('busy')), trace, 'busy while first')
+    const second = capture(
+      exportVideoWithSubtitles({ ...input, mode: 'hard' }),
+      trace,
+      'second',
+      failure
+    )
+    await turnsUntil(() => children.length === 2)
+    children[0].emit('close', 1, 'SIGTERM')
+    await first
+    await capture(exportVideoWithSubtitles(input, opts('busy')), trace, 'busy after old cleanup')
+    children[1].stdout.emit('data', Buffer.from('out_ti'))
+    children[1].stdout.emit('data', Buffer.from('me=00:00:01.000\n'))
+    children[1].stdout.emit('data', Buffer.from('out_time=00:00:01.200\n'))
+    failingCleanup = true
+    children[1].emit('close', 0)
+    await second
+    await capture(
+      exportVideoWithSubtitles(input, opts('busy')),
+      trace,
+      'busy after cleanup failure'
+    )
+    cancelVideoSubtitleExport()
     return observe(trace)
+  } finally {
+    if (selected) {
+      Effect.runSync(Scope.close(lifetime, Exit.void))
+    }
   }
-  await capture(exportVideoWithSubtitles({ ...input, sourcePath: '  ' }), trace, 'missing source')
-  await capture(exportVideoWithSubtitles({ ...input, subtitleText: '  ' }), trace, 'empty subtitle')
-  for (mode of ['binary', 'probe', 'dialog-cancel']) {
-    await capture(exportVideoWithSubtitles(input), trace, mode)
+}
+
+const modelOperation =
+  (run) =>
+  (...args) =>
+    Effect.sync(() => run(...args))
+const modelQueueShape = (queue) => ({
+  list: modelOperation(queue.list),
+  get: modelOperation(queue.get),
+  subscribe: modelOperation(queue.subscribe),
+  add: (input) =>
+    Effect.tryPromise({ try: () => queue.add(input), catch: (original) => ({ original }) })
+})
+
+function modelFoundation(load) {
+  const original = (error) => load(`${main}lib/OriginalFailure.errors.ts`).unwrapOriginal(error)
+  return {
+    runFoundation: (operation) => {
+      const exit = Effect.runSyncExit(operation())
+      if (exit._tag === 'Failure') {
+        throw original(Cause.squash(exit.cause))
+      }
+      return exit.value
+    },
+    runFoundationPromise: (operation) =>
+      new Promise((resolve, reject) => {
+        Effect.runFork(operation()).addObserver((exit) => {
+          if (exit._tag === 'Failure') {
+            reject(original(Cause.squash(exit.cause)))
+          } else {
+            resolve(exit.value)
+          }
+        })
+      })
   }
-  await capture(exportVideoWithSubtitles(input, opts('source')), trace, 'same file')
-  await capture(exportVideoWithSubtitles(input, opts('busy')), trace, 'existing output')
-  const abort = new AbortController()
-  mode = 'caller-abort'
-  const canceled = capture(
-    exportVideoWithSubtitles(input, opts('aborted', abort.signal)),
-    trace,
-    mode
+}
+
+/** Acquire the application's model service and install its real retained facades in the fixture. */
+function installModelFixture(load, queue) {
+  const { DesktopQueueHost } = load(`${main}lib/DesktopQueueHost.service.ts`)
+  const { asrModelTasksLive } = load(`${main}lib/legacy/AsrModelTasks.entry.ts`)
+  const scope = Scope.makeUnsafe()
+  Effect.runSync(
+    Layer.buildWithScope(
+      asrModelTasksLive.pipe(
+        Layer.provide(
+          Layer.succeed(DesktopQueueHost, { queue: Effect.succeed(modelQueueShape(queue)) })
+        )
+      ),
+      scope
+    )
   )
-  await turnsUntil(() => children.length === 1)
-  abort.abort()
-  children.shift().emit('close', 1, 'SIGTERM')
-  await canceled
-  mode = 'empty-output'
-  const empty = capture(exportVideoWithSubtitles(input, opts('empty')), trace, mode)
-  await turnsUntil(() => children.length === 1)
-  children.shift().emit('close', 0)
-  await empty
-  mode = undefined
-  const first = capture(exportVideoWithSubtitles(input, opts('first')), trace, 'first')
-  await turnsUntil(() => children.length === 1)
-  await capture(exportVideoWithSubtitles(input, opts('busy')), trace, 'busy while first')
-  const second = capture(
-    exportVideoWithSubtitles({ ...input, mode: 'hard' }),
-    trace,
-    'second',
-    failure
-  )
-  await turnsUntil(() => children.length === 2)
-  children[0].emit('close', 1, 'SIGTERM')
-  await first
-  await capture(exportVideoWithSubtitles(input, opts('busy')), trace, 'busy after old cleanup')
-  children[1].stdout.emit('data', Buffer.from('out_ti'))
-  children[1].stdout.emit('data', Buffer.from('me=00:00:01.000\n'))
-  children[1].stdout.emit('data', Buffer.from('out_time=00:00:01.200\n'))
-  failingCleanup = true
-  children[1].emit('close', 0)
-  await second
-  await capture(exportVideoWithSubtitles(input, opts('busy')), trace, 'busy after cleanup failure')
-  cancelVideoSubtitleExport()
-  return observe(trace)
+  return () => Effect.runSync(Scope.close(scope, Exit.void))
+}
+
+function loadModelQueueFixture(queue, randomUUID, transform) {
+  const load = sourceLoader({
+    $transform: transform,
+    './queue-ref': { getDesktopTaskQueueRef: () => queue, peekDesktopTaskQueueRef: () => queue },
+    '../queue-ref': { peekDesktopTaskQueueRef: () => queue },
+    'node:crypto': { randomUUID },
+    ...(transform?.useAcquiredModels
+      ? {
+          '../../legacy/foundation-runtime': {
+            runFoundation: (operation) => modelFoundation(load).runFoundation(operation),
+            runFoundationPromise: (operation) =>
+              modelFoundation(load).runFoundationPromise(operation)
+          },
+          '../../settings.compatibility': { settingsManager: { get: () => 'local' } },
+          '../transcript-host': {}
+        }
+      : {})
+  })
+  const tasks = load(`${main}lib/asr-model-task.ts`)
+  const close = transform?.useAcquiredModels ? installModelFixture(load, queue) : () => {}
+  return { tasks, close }
 }
 
 sourceCases['model-tasks/admission-and-wait'] = async (transform) => {
@@ -965,38 +1117,40 @@ sourceCases['model-tasks/admission-and-wait'] = async (transform) => {
       }
     }
   }
-  const load = sourceLoader({
-    $transform: transform,
-    './queue-ref': { getDesktopTaskQueueRef: () => queue },
-    'node:crypto': { randomUUID: () => `fixture-${++nextId}` }
-  })
-  const { enqueueAsrModelDownload, waitForAsrModelTask } = load(`${main}lib/asr-model-task.ts`)
-  const tier = 'minimal'
-  const admittedFirst = capture(
-    enqueueAsrModelDownload(tier, {
-      origin: 'agent',
-      agentConversation: { downloadId: 'media', threadId: 'thread', promptId: 'prompt' }
-    }),
-    trace,
-    'first'
-  )
-  const admittedSecond = capture(enqueueAsrModelDownload(tier), trace, 'second')
-  persisted.resolve()
-  await Promise.all([admittedFirst, admittedSecond])
-  assert(task, JSON.stringify(trace))
-  const id = task.id
-  const delayed = capture(waitForAsrModelTask(id), trace, 'completed later')
-  task = { ...task, status: 'completed' }
-  listener?.()
-  await delayed
-  await capture(waitForAsrModelTask(id), trace, 'already completed')
-  task = { ...task, status: 'failed', lastError: { rawMessage: 'fixture raw error' } }
-  await capture(waitForAsrModelTask(id), trace, 'failed')
-  task = { ...task, status: 'paused' }
-  await capture(waitForAsrModelTask(id), trace, 'paused')
-  await capture(waitForAsrModelTask('missing'), trace, 'missing')
-  await capture(enqueueAsrModelDownload('unknown'), trace, 'invalid')
-  return observe(trace)
+  const {
+    tasks: { enqueueAsrModelDownload, waitForAsrModelTask },
+    close
+  } = loadModelQueueFixture(queue, () => `fixture-${++nextId}`, transform)
+  try {
+    const tier = 'minimal'
+    const admittedFirst = capture(
+      enqueueAsrModelDownload(tier, {
+        origin: 'agent',
+        agentConversation: { downloadId: 'media', threadId: 'thread', promptId: 'prompt' }
+      }),
+      trace,
+      'first'
+    )
+    const admittedSecond = capture(enqueueAsrModelDownload(tier), trace, 'second')
+    persisted.resolve()
+    await Promise.all([admittedFirst, admittedSecond])
+    assert(task, JSON.stringify(trace))
+    const id = task.id
+    const delayed = capture(waitForAsrModelTask(id), trace, 'completed later')
+    task = { ...task, status: 'completed' }
+    listener?.()
+    await delayed
+    await capture(waitForAsrModelTask(id), trace, 'already completed')
+    task = { ...task, status: 'failed', lastError: { rawMessage: 'fixture raw error' } }
+    await capture(waitForAsrModelTask(id), trace, 'failed')
+    task = { ...task, status: 'paused' }
+    await capture(waitForAsrModelTask(id), trace, 'paused')
+    await capture(waitForAsrModelTask('missing'), trace, 'missing')
+    await capture(enqueueAsrModelDownload('unknown'), trace, 'invalid')
+    return observe(trace)
+  } finally {
+    close()
+  }
 }
 
 sourceCases['read-projectors/retained-stage'] = async (transform) => {
@@ -1043,6 +1197,23 @@ sourceCases['read-projectors/retained-stage'] = async (transform) => {
 sourceCases['cloud/http-boundary'] = (transform) => cloudHttp(transform, false)
 sourceCases['cloud/retry-header'] = (transform) => cloudHttp(transform, true)
 
+function activateCloud(load) {
+  const { desktopCloudLive, acquiredDesktopCloud } = load(
+    `${main}lib/legacy/DesktopCloudTranscription.entry.ts`
+  )
+  const { DesktopCloudTranscription } = load(`${main}lib/DesktopTranscript.service.ts`)
+  const scope = Scope.makeUnsafe()
+  const context = Effect.runSync(Layer.buildWithScope(desktopCloudLive, scope))
+  assert.equal(
+    Effect.runSync(acquiredDesktopCloud),
+    Effect.runSync(DesktopCloudTranscription.pipe(Effect.provideContext(context)))
+  )
+  return () => {
+    Effect.runSync(Scope.close(scope, Exit.void))
+    assert.equal(Effect.runSyncExit(acquiredDesktopCloud)._tag, 'Failure')
+  }
+}
+
 async function cloudHttp(transform, retryHeaders) {
   const { SyntheticModule } = await import('node:vm')
   const trace = []
@@ -1050,6 +1221,11 @@ async function cloudHttp(transform, retryHeaders) {
   const controller = new AbortController()
   let scenario
   let currentCookie = 'before'
+  let clip
+  const acquired = transform?.useAcquiredCloud
+  const { CloudTranscription } = createRequire(import.meta.url)(
+    '@vidbee/transcription/CloudTranscription.service'
+  )
   const auth = new SyntheticModule(['authClient', 'getDesktopAuthApiUrl'], function () {
     this.setExport('authClient', {
       getCookie: () => {
@@ -1070,13 +1246,14 @@ async function cloudHttp(transform, retryHeaders) {
     $window: { URLSearchParams },
     $transform: (source, file) => {
       const candidate = transform ? transform(source, file) : source
-      return file === `${main}lib/cloud-transcription.ts`
+      return file === `${main}lib/cloud-transcription.ts` ||
+        file === `${main}lib/legacy/DesktopCloudTranscription.entry.ts`
         ? `const { URLSearchParams } = window;
 ${candidate}`
         : candidate
     },
     $import: (id) => {
-      assert.equal(id, './auth-client')
+      assert(['./auth-client', '../auth-client'].includes(id))
       return auth
     },
     $fetch: async (url, options) => {
@@ -1154,7 +1331,7 @@ ${candidate}`
         ]
       }
     },
-    './ffmpeg-manager': {
+    [acquired ? '../ffmpeg-manager' : './ffmpeg-manager']: {
       ffmpegManager: {
         ensureInitialized: async () => {
           trace.push(['ffmpeg'])
@@ -1165,47 +1342,93 @@ ${candidate}`
     },
     '@vidbee/transcription-legacy/cloud-runner': {
       runCloudTranscription: async (input) => {
+        assert(!acquired, 'Activated call went through the standalone runner')
         trace.push(['runner', input.accountId, input.ffmpegPath, input.workRoot, input.modelId])
         return await input.transcribe(new Uint8Array([1, 2]), 'request', input.signal)
       }
-    }
+    },
+    ...(acquired
+      ? {
+          '@vidbee/transcription-legacy/attachments': {
+            cloudRunnerLayer: Layer.succeed(CloudTranscription, {
+              run: (input, sink) =>
+                Effect.sync(() => {
+                  trace.push([
+                    'runner',
+                    input.accountId,
+                    input.ffmpegPath,
+                    input.workRoot,
+                    input.modelId
+                  ])
+                }).pipe(
+                  Effect.andThen(sink.transcribe(new Uint8Array([1, 2]), 'request', input.signal)),
+                  Effect.map((value) => {
+                    clip = value
+                    return {
+                      result: {
+                        resultKind: 'no-speech',
+                        sourceKind: 'asr',
+                        language: value.language,
+                        modelVersion: 'cloud:model',
+                        asrTier: 'cloud:model',
+                        speakers: [],
+                        segments: []
+                      },
+                      durationMs: 1,
+                      cleanup: Effect.void
+                    }
+                  })
+                )
+            })
+          }
+        }
+      : {})
   })
   const { loadCloudTranscriptionModels, runDesktopCloudTranscription } = load(
     `${main}lib/cloud-transcription.ts`
   )
-  if (retryHeaders) {
-    for (scenario of ['rate-limit present', 'rate-limit absent']) {
-      await capture(
-        runDesktopCloudTranscription({ modelId: 'model', signal: controller.signal }),
-        trace,
-        scenario
-      )
+  const close = acquired ? activateCloud(load) : () => {}
+  const execute = () => {
+    const action = runDesktopCloudTranscription({ modelId: 'model', signal: controller.signal })
+    if (!acquired) {
+      return action
     }
-    return observe(trace)
+    return action.then((result) => {
+      assert.equal(result.result.language, clip.language)
+      assert.equal(typeof result.cleanup, 'function')
+      // The historical HTTP mock exposed the accepted clip directly.
+      // Observe that same boundary while also requiring the selected runner's result.
+      return clip
+    })
   }
-  for (const mode of ['catalog', 'signed-out-catalog']) {
-    scenario = mode
-    await capture(loadCloudTranscriptionModels(), trace, mode)
-  }
-  for (const mode of ['accepted', 'invalid', 'syntax', 'payment', 'signed-out', 'abort']) {
-    currentCookie = 'before'
-    scenario = mode
-    await capture(
-      runDesktopCloudTranscription({ modelId: 'model', signal: controller.signal }),
-      trace,
-      mode,
-      original
+  try {
+    if (retryHeaders) {
+      for (scenario of ['rate-limit present', 'rate-limit absent']) {
+        await capture(execute(), trace, scenario)
+      }
+      return observe(trace)
+    }
+    for (const mode of ['catalog', 'signed-out-catalog']) {
+      scenario = mode
+      await capture(loadCloudTranscriptionModels(), trace, mode)
+    }
+    for (const mode of ['accepted', 'invalid', 'syntax', 'payment', 'signed-out', 'abort']) {
+      currentCookie = 'before'
+      scenario = mode
+      await capture(execute(), trace, mode, original)
+    }
+    assert(
+      trace.some(([name, outcome]) => name === 'accepted' && outcome === 'returned'),
+      'Cloud HTTP fixture must reach accepted upload'
     )
+    assert(
+      trace.some(([name, outcome, same]) => name === 'syntax' && outcome === 'rejected' && same),
+      'Parser must preserve original error'
+    )
+    return observe(trace)
+  } finally {
+    close()
   }
-  assert(
-    trace.some(([name, outcome]) => name === 'accepted' && outcome === 'returned'),
-    'Cloud HTTP fixture must reach accepted upload'
-  )
-  assert(
-    trace.some(([name, outcome, same]) => name === 'syntax' && outcome === 'rejected' && same),
-    'Parser must preserve original error'
-  )
-  return observe(trace)
 }
 
 function hostFixture(transform) {
@@ -1305,6 +1528,14 @@ function hostFixture(transform) {
       return record
     }
   }
+  let storeAcquired = false
+  const attachStore = () => {
+    if (!storeAcquired) {
+      storeAcquired = true
+      trace.push(['store'])
+    }
+    return store
+  }
   const queue = {
     get: (id) => {
       trace.push(['queue:get', id])
@@ -1322,70 +1553,214 @@ function hostFixture(transform) {
     subscribe(listener) {
       trace.push(['queue subscribe'])
       state.queueListener = listener
+      return () => {
+        state.queueListener = undefined
+      }
     }
   }
   const settings = { asrTier: 'minimal', language: 'en', transcriptionProvider: 'local' }
-  const legacy = createRequire(import.meta.url)('@vidbee/transcription-legacy')
-  const load = sourceLoader({
-    $transform: transform,
-    $Date: FixtureDate,
-    '@vidbee/transcription-legacy': {
-      ...legacy,
-      TranscriptStore: class {
-        constructor() {
-          trace.push(['store'])
-          Object.assign(this, store)
-        }
-      },
-      startMinimalModelFill: (...args) => state.onFill?.(...args),
-      ModelManager: class {
-        subscribe(listener) {
-          trace.push(['model subscribe'])
-          state.modelListener = listener
-          return () => trace.push(['model unsubscribe'])
-        }
+  const settingsManager = {
+    get: (key) => {
+      trace.push(['settings:get', key])
+      return settings[key]
+    },
+    set: (key, value) => {
+      trace.push(['settings:set', key, value])
+      settings[key] = value
+      state.onSettingsWrite?.(key, value)
+    }
+  }
+  const required = createRequire(import.meta.url)
+  const legacy = required('@vidbee/transcription-legacy')
+  const hostCompatibility = {
+    ...legacy,
+    TranscriptStore: class {
+      constructor() {
+        trace.push(['store'])
+        Object.assign(this, store)
+      }
+    },
+    startMinimalModelFill: (...args) => state.onFill?.(...args),
+    ModelManager: class {
+      subscribe(listener) {
+        trace.push(['model subscribe'])
+        state.modelListener = listener
+        return () => trace.push(['model unsubscribe'])
+      }
 
-        status(groups, tiers) {
-          trace.push(['model status', groups, tiers])
-          const ready = (tiers ?? state.modelReadiness).every((tier) =>
-            state.modelReadiness.includes(tier)
-          )
+      status(groups, tiers) {
+        trace.push(['model status', groups, tiers])
+        const ready = (tiers ?? state.modelReadiness).every((tier) =>
+          state.modelReadiness.includes(tier)
+        )
+        return {
+          ready,
+          files: [],
+          downloads: [],
+          downloading: null,
+          tiers: (tiers ?? state.modelReadiness).map((id) => ({
+            id,
+            ready: state.modelReadiness.includes(id)
+          }))
+        }
+      }
+    },
+    transcriptionPartials: {
+      getByDownload: () => undefined,
+      getByTask: () => ({
+        stage: 'future-stage',
+        stageHistory: [{ stage: 'future-stage', startedAt: -0, future: undefined }],
+        segments: [{ startMs: 0, endMs: 1, text: 'partial' }]
+      })
+    },
+    findActiveTranscription: (_queue, id) => (id === 'media' ? state.active : undefined),
+    listTranscriptionChildren: (_queue, id) =>
+      id === 'media' ? state.tasks.filter(({ kind }) => kind === 'transcription') : [],
+    findSidecarCaptionTracks: (source) => {
+      trace.push(['scan', source])
+      return [{ language: 'es', format: 'srt', text: '1\n00:00:00,000 --> 00:00:01,000\nHola\n' }]
+    },
+    importSidecarCaptionsIfPresent: ({ downloadTaskId, sourceFilePath }) =>
+      trace.push(['import', downloadTaskId, sourceFilePath]),
+    switchToCaptionLanguage: ({ downloadTaskId, language }) =>
+      trace.push(['switch', downloadTaskId, language]),
+    enqueueTranscription: async ({ queue: _queue, store: _store, ...input }) => {
+      trace.push(['enqueue', input])
+      await state.onAdmission?.()
+    }
+  }
+  const direct =
+    (run) =>
+    (...args) =>
+      Effect.sync(() => run(...args))
+  const native = () => {
+    const { Enqueue } = required('@vidbee/transcription/Enqueue.service')
+    const { CaptionImport } = required('@vidbee/transcription/CaptionImport.service')
+    const queueShape = {
+      get: direct(queue.get),
+      subscribe: direct(queue.subscribe),
+      cancel: (...args) => Effect.promise(() => queue.cancel(...args)),
+      retryManual: (...args) => Effect.promise(() => queue.retryManual(...args))
+    }
+    return {
+      '@vidbee/transcription-legacy/attachments': {
+        ...required('@vidbee/transcription-legacy/attachments'),
+        nativeModelManager: (manager) => ({
+          subscribe: (sink) =>
+            Effect.sync(() => {
+              const remove = manager.subscribe(() => Effect.runSync(sink.emit()))
+              return Effect.sync(remove)
+            }),
+          ensureReady: () =>
+            Effect.sync(() => {
+              state.nativeEnsure = (state.nativeEnsure ?? 0) + 1
+            })
+        }),
+        getNativeTranscriptionPartials: () => ({
+          getByDownload: direct(hostCompatibility.transcriptionPartials.getByDownload),
+          getByTask: direct(hostCompatibility.transcriptionPartials.getByTask)
+        })
+      },
+      './TranscriptStore.entry': {
+        getNativeTranscriptStore: () => {
+          const owner = attachStore()
           return {
-            ready,
-            files: [],
-            downloads: [],
-            downloading: null,
-            tiers: (tiers ?? state.modelReadiness).map((id) => ({
-              id,
-              ready: state.modelReadiness.includes(id)
-            }))
+            ...Object.fromEntries(Object.entries(owner).map(([name, run]) => [name, direct(run)])),
+            listHeads: Effect.sync(owner.listHeads)
           }
         }
       },
-      transcriptionPartials: {
-        getByDownload: () => undefined,
-        getByTask: () => ({
-          stage: 'future-stage',
-          stageHistory: [{ stage: 'future-stage', startedAt: -0, future: undefined }],
-          segments: [{ startMs: 0, endMs: 1, text: 'partial' }]
+      './DownloadsActivationRegistry': {
+        downloadsActivation: {
+          queue: {
+            runSync: (operation) => {
+              const { DesktopQueueHost } = load(`${main}lib/DesktopQueueHost.service.ts`)
+              return Effect.runSync(
+                Effect.provideService(operation, DesktopQueueHost, {
+                  queue: Effect.succeed(queueShape)
+                })
+              )
+            }
+          }
+        }
+      },
+      '@vidbee/transcription/Enqueue.layer': {
+        layer: Layer.succeed(Enqueue, {
+          children: direct((id) => hostCompatibility.listTranscriptionChildren(queue, id)),
+          active: direct((id) => hostCompatibility.findActiveTranscription(queue, id)),
+          enqueue: (input) => Effect.promise(() => hostCompatibility.enqueueTranscription(input))
         })
       },
-      findActiveTranscription: (_queue, id) => (id === 'media' ? state.active : undefined),
-      listTranscriptionChildren: (_queue, id) =>
-        id === 'media' ? state.tasks.filter(({ kind }) => kind === 'transcription') : [],
-      findSidecarCaptionTracks: (source) => {
-        trace.push(['scan', source])
-        return [{ language: 'es', format: 'srt', text: '1\n00:00:00,000 --> 00:00:01,000\nHola\n' }]
-      },
-      importSidecarCaptionsIfPresent: ({ downloadTaskId, sourceFilePath }) =>
-        trace.push(['import', downloadTaskId, sourceFilePath]),
-      switchToCaptionLanguage: ({ downloadTaskId, language }) =>
-        trace.push(['switch', downloadTaskId, language]),
-      enqueueTranscription: async ({ queue: _queue, store: _store, ...input }) => {
-        trace.push(['enqueue', input])
-        await state.onAdmission?.()
+      '@vidbee/transcription/CaptionImport.layer': {
+        layer: Layer.succeed(CaptionImport, {
+          sidecar: direct(hostCompatibility.importSidecarCaptionsIfPresent),
+          switchLanguage: direct(hostCompatibility.switchToCaptionLanguage)
+        })
       }
+    }
+  }
+  const pendingModels = new Map()
+  const modelListeners = new Set()
+  const waitedModels = new Set()
+  let modelId = 0
+  const modelQueue = {
+    // The tier facade recording observes admission and awaiting, not the queue's
+    // internal list/get calls. Capture those milestones from the actual queue port.
+    list: () => ({ tasks: [...pendingModels.values()], nextCursor: null }),
+    add: async (request) => {
+      const tier = request.input.options.asrTier
+      trace.push(['admit tier', tier])
+      pendingModels.set(request.id, { ...request, status: 'queued' })
     },
+    get: (id) => {
+      const task = pendingModels.get(id)
+      const tier = task?.input.options.asrTier
+      if (tier !== undefined && modelListeners.size > 0 && !waitedModels.has(id)) {
+        waitedModels.add(id)
+        trace.push(['wait tier', tier])
+        state.modelWaits[tier].promise.then(() => {
+          pendingModels.set(id, { ...task, status: 'completed' })
+          for (const listener of modelListeners) {
+            listener()
+          }
+        })
+      }
+      return task
+    },
+    subscribe: (listener) => {
+      modelListeners.add(listener)
+      return () => modelListeners.delete(listener)
+    }
+  }
+  const nativeModels = () => ({
+    'node:crypto': { ...required('node:crypto'), randomUUID: () => `fixture-model-${++modelId}` },
+    '../../legacy/foundation-runtime': {
+      runFoundation: (operation) => modelFoundation(load).runFoundation(operation),
+      runFoundationPromise: (operation) => modelFoundation(load).runFoundationPromise(operation)
+    },
+    '@vidbee/transcription-legacy/attachments': {
+      ...required('@vidbee/transcription-legacy/attachments'),
+      nativeModelManager: (manager) => ({ status: modelOperation(manager.status.bind(manager)) })
+    },
+    '../queue-ref': { peekDesktopTaskQueueRef: () => modelQueue }
+  })
+  const load = sourceLoader({
+    $transform: transform,
+    $Date: FixtureDate,
+    ...(transform?.useAcquiredHost
+      ? {
+          $setTimeout: (callback, delay, ...args) => {
+            if (state.onFill && delay === 0) {
+              state.onFill({ onReady: callback })
+              return {}
+            }
+            return setTimeout(callback, delay, ...args)
+          }
+        }
+      : {}),
+    '@vidbee/transcription-legacy': hostCompatibility,
+    ...(transform?.useAcquiredHost ? native() : {}),
+    ...(transform?.useAcquiredModels ? nativeModels() : {}),
     electron: {
       app: { getPath: () => '/fixture' },
       BrowserWindow: {
@@ -1402,20 +1777,11 @@ function hostFixture(transform) {
         ]
       }
     },
-    '../settings.compatibility': {
-      settingsManager: {
-        get: (key) => {
-          trace.push(['settings:get', key])
-          return settings[key]
-        },
-        set: (key, value) => {
-          trace.push(['settings:set', key, value])
-          state.onSettingsWrite?.(key, value)
-          settings[key] = value
-        }
-      }
-    },
+    '../settings.compatibility': { settingsManager },
+    '../../settings.compatibility': { settingsManager },
+    './settings.compatibility': { settingsManager },
     '../utils/logger': { scopedLoggers: { engine: { info() {}, warn() {} } } },
+    '../../utils/logger': { scopedLoggers: { engine: { info() {}, warn() {} } } },
     './ai-prompt-runner': {},
     './ai-prompt-store': {},
     './ai-skill-auto-run': {
@@ -1424,17 +1790,23 @@ function hostFixture(transform) {
         state.onSkill?.()
       }
     },
-    './asr-model-task': {
-      enqueueAsrModelDownload: async (tier) => {
-        trace.push(['admit tier', tier])
-        return { task: { id: tier, status: 'queued' } }
-      },
-      waitForAsrModelTask: (id) => {
-        trace.push(['wait tier', id])
-        return state.modelWaits?.[id]?.promise ?? Promise.resolve()
-      }
-    },
+    ...(transform?.useAcquiredModels
+      ? {}
+      : {
+          './asr-model-task': {
+            selectedModelTasks: () => undefined,
+            enqueueAsrModelDownload: async (tier) => {
+              trace.push(['admit tier', tier])
+              return { task: { id: tier, status: 'queued' } }
+            },
+            waitForAsrModelTask: (id) => {
+              trace.push(['wait tier', id])
+              return state.modelWaits?.[id]?.promise ?? Promise.resolve()
+            }
+          }
+        }),
     './database': { getDatabaseConnection: () => ({ sqlite: {} }) },
+    './legacy/TranscriptStore.entry': { getTranscriptStore: attachStore },
     './ffmpeg-manager': {},
     './import-local-media': {},
     './queue-ref': { getDesktopTaskQueueRef: () => queue },
@@ -1445,10 +1817,20 @@ function hostFixture(transform) {
       }
     },
     './system-locale': {},
-    './projection': { readTaskCreation: () => undefined }
+    './projection': { readTaskCreation: () => undefined },
+    './DownloadProjection.program.js': { readTaskCreation: () => undefined }
   })
   const host = load(`${main}lib/transcript-host.ts`)
-  return { host, trace, state }
+  if (transform?.useAcquiredHost) {
+    const { transcriptHostLayer } = load(`${main}lib/legacy/TranscriptHost.entry.ts`)
+    const scope = Scope.makeUnsafe()
+    transform.releaseHostWith?.(() => Effect.runSync(Scope.close(scope, Exit.void)))
+    Effect.runSync(Layer.buildWithScope(transcriptHostLayer, scope))
+  }
+  const closeModels = transform?.useAcquiredModels
+    ? installModelFixture(load, modelQueue)
+    : () => {}
+  return { host, trace, state, closeModels }
 }
 
 sourceCases['read-projectors/host-surfaces'] = async (transform) => {
@@ -1508,7 +1890,7 @@ sourceCases['event-reply-trace/edit-and-partial'] = async (transform) => {
   const { host, trace, state } = hostFixture(transform)
   const handlers = Object.create(null)
   // The service and installed registrar must share the same Electron handle double.
-  const registrarLoad = sourceLoader({
+  const load = sourceLoader({
     $transform: transform,
     electron: {
       ipcMain: {
@@ -1517,18 +1899,14 @@ sourceCases['event-reply-trace/edit-and-partial'] = async (transform) => {
         }
       }
     },
-    $console: { error: (...args) => trace.push(['error log', args[0], args[1]?.message]) }
-  })
-  const { TranscriptService } = sourceLoader({
-    $transform: transform,
+    $console: { error: (...args) => trace.push(['error log', args[0], args[1]?.message]) },
     '../../lib/task-queue-host': {},
     '../../lib/cloud-transcription': {},
     '../../lib/export-video-subtitles': {},
     '../../lib/transcript-host': host,
-    $require: (id) =>
-      id === 'electron-ipc-decorator' ? registrarLoad(registrarPath, true) : undefined
-  })(servicePath)
-  const service = new TranscriptService()
+    $require: (id) => (id === 'electron-ipc-decorator' ? load(registrarPath, true) : undefined)
+  })
+  const service = registerTranscript(load)
   assert.equal(typeof service.getDetail, 'function')
   for (const throws of [false, true]) {
     const failure = new Error('fixture skill')
@@ -1549,6 +1927,60 @@ sourceCases['event-reply-trace/edit-and-partial'] = async (transform) => {
   return observe(trace)
 }
 
+function subtitleCandidate(transform) {
+  const require = createRequire(import.meta.url)
+  const Effect = require('effect/Effect')
+  const Layer = require('effect/Layer')
+  const ManagedRuntime = require('effect/ManagedRuntime')
+  const load = sourceLoader({ $transform: transform })
+  const fromLib = (file) => load(`${main}lib/${file}.ts`)
+  const {
+    bindSubtitleDownload,
+    bindSubtitleDownloadExecutor,
+    subtitleDownloadSchema,
+    taskOptionsSchema
+  } = fromLib('legacy/SubtitleDownloadBoundary.entry')
+  const { makeSubtitleFileDriver, subtitlePromise, subtitleSync } =
+    fromLib('SubtitleDownload.driver')
+  const { subtitleDownloadLayer } = fromLib('SubtitleDownload.layer')
+  const { subtitleDownloadExecutorLayer } = fromLib('SubtitleDownloadExecutor.layer')
+  const { SubtitleDownload } = fromLib('SubtitleDownload.service')
+  const { buildSrtDocument, buildVttDocument } = load('apps/desktop/src/shared/subtitle-export.ts')
+  return {
+    subtitleDownloadSchema,
+    makeDownload: ({ files, extract, allocate }) =>
+      subtitleDownloadLayer({
+        ...makeSubtitleFileDriver(files),
+        allocate: (title, format, directory) =>
+          subtitlePromise(() => allocate(title, format, directory)),
+        extract: (url, options) => subtitlePromise(() => extract(url, options)),
+        defaultLanguages: Effect.succeed(['en']),
+        serialize: (format, cues) =>
+          subtitleSync(() => (format === 'srt' ? buildSrtDocument(cues) : buildVttDocument(cues)))
+      }),
+    runDownload: (download) => bindSubtitleDownload(ManagedRuntime.make(download)),
+    makeExecutor: ({ download, fetch, remove, commit, rename }) => {
+      const publication =
+        download ??
+        Layer.succeed(SubtitleDownload, {
+          download: (...args) => subtitlePromise(() => fetch(...args))
+        })
+      const executor = subtitleDownloadExecutorLayer({
+        parse: (options) => subtitleSync(() => taskOptionsSchema.parse(options)),
+        queue: Effect.succeed({
+          title: () => Effect.undefined,
+          rename: (...args) => subtitlePromise(() => rename(...args))
+        }),
+        loadCommit: subtitlePromise(async () => (input) => subtitleSync(() => commit(input))),
+        remove: makeSubtitleFileDriver({ rm: remove }).remove,
+        readPidStartTime: () => 'start',
+        now: () => FixtureDate.now()
+      }).pipe(Layer.provideMerge(publication))
+      return bindSubtitleDownloadExecutor(ManagedRuntime.make(executor))
+    }
+  }
+}
+
 sourceCases['subtitle-publication/file-and-rollback'] = async (transform) => {
   const trace = []
   const failure = new Error('fixture removal replaces write error')
@@ -1562,10 +1994,11 @@ sourceCases['subtitle-publication/file-and-rollback'] = async (transform) => {
     tracks: [{ id: 'track', language: 'en' }],
     segments: [{ start: 0.1235, end: 0.9876, text: 'caption' }]
   }
-  const load = sourceLoader({
-    $transform: transform,
-    './remote-captions': {
-      extractRemoteCaptions: async (url, options) => {
+  const candidate = subtitleCandidate(transform)
+  const { subtitleDownloadSchema } = candidate
+  const downloadSubtitles = candidate.runDownload(
+    candidate.makeDownload({
+      extract: async (url, options) => {
         trace.push([
           'extract',
           url,
@@ -1581,45 +2014,41 @@ sourceCases['subtitle-publication/file-and-rollback'] = async (transform) => {
           controller.abort(failure)
         }
         return snapshot
-      }
-    },
-    './library-export': {
-      libraryExportPath: async (...args) => {
+      },
+      allocate: async (...args) => {
         trace.push(['allocate', ...args])
         return '/fixture/captions'
-      }
-    },
-    '../settings.compatibility': { settingsManager: { get: () => 'en' } },
-    'node:fs/promises': {
-      open: async (file, flags) => {
-        trace.push(['open', file, flags])
-        if (scenario === 'exists') {
-          throw Object.assign(new Error('file exists'), { code: 'EEXIST' })
-        }
-        return {
-          writeFile: async (bytes, options) => {
-            trace.push(['write', bytes, options.encoding, options.signal === controller.signal])
-            if (scenario.startsWith('write-failure')) {
-              throw new Error('fixture write failure')
-            }
-          },
-          close: async () => {
-            trace.push(['close'])
-            if (scenario === 'abort-after-close') {
-              controller.abort(failure)
+      },
+      files: {
+        open: async (file, flags) => {
+          trace.push(['open', file, flags])
+          if (scenario === 'exists') {
+            throw Object.assign(new Error('file exists'), { code: 'EEXIST' })
+          }
+          return {
+            writeFile: async (bytes, options) => {
+              trace.push(['write', bytes, options.encoding, options.signal === controller.signal])
+              if (scenario.startsWith('write-failure')) {
+                throw new Error('fixture write failure')
+              }
+            },
+            close: async () => {
+              trace.push(['close'])
+              if (scenario === 'abort-after-close') {
+                controller.abort(failure)
+              }
             }
           }
-        }
-      },
-      rm: async (file, options) => {
-        trace.push(['remove', file, options])
-        if (scenario === 'write-failure-and-cleanup-failure') {
-          throw failure
+        },
+        rm: async (file, options) => {
+          trace.push(['remove', file, options])
+          if (scenario === 'write-failure-and-cleanup-failure') {
+            throw failure
+          }
         }
       }
-    }
-  })
-  const { downloadSubtitles, subtitleDownloadSchema } = load(`${main}lib/subtitle-download.ts`)
+    })
+  )
   for (const input of [
     {},
     { language: ' en-US ', format: 'vtt' },
@@ -1657,21 +2086,16 @@ sourceCases['subtitle-publication/file-and-rollback'] = async (transform) => {
 
 sourceCases['subtitle-publication/validation-at-executor'] = async (transform) => {
   const trace = []
-  const load = sourceLoader({
-    $transform: transform,
-    $Date: FixtureDate,
-    './queue-ref': {},
-    '../settings.compatibility': { settingsManager: { get: () => 'en' } },
-    './library-export': {},
-    './remote-captions': {
-      extractRemoteCaptions: async (url, options) => {
+  const candidate = subtitleCandidate(transform)
+  const { subtitleDownloadSchema } = candidate
+  const SubtitleDownloadExecutor = candidate.makeExecutor({
+    download: candidate.makeDownload({
+      extract: async (url, options) => {
         trace.push(['extract', url, options.language, options.languages])
         return { status: 'error', errorCode: 'noCaptions', error: 'Fixture ends at extraction' }
       }
-    }
+    })
   })
-  const { subtitleDownloadSchema } = load(`${main}lib/subtitle-download.ts`)
-  const { SubtitleDownloadExecutor } = load(`${main}lib/subtitle-download-executor.ts`)
   for (const options of [
     undefined,
     null,
@@ -1851,8 +2275,13 @@ sourceCases['cloud/legacy-span-tree'] = (transform) => cloudCheckpoint(transform
 
 async function cloudCheckpoint(transform, captureSpans) {
   const trace = []
+  const acquired = transform?.useAcquiredCloud
   const tracing = captureSpans ? await spanCollector() : undefined
-  const workRoot = await mkdtemp(path.join(process.env.TMPDIR, 'cloud-'))
+  const scratch = await mkdtemp(path.join(process.env.TMPDIR, 'cloud-'))
+  const workRoot = acquired ? path.join(scratch, 'transcript-work') : scratch
+  if (acquired) {
+    await mkdir(workRoot)
+  }
   const inputPath = path.join(workRoot, 'source.wav')
   const requestIds = []
   const network = new Error('fixture ambiguous failure')
@@ -1860,14 +2289,76 @@ async function cloudCheckpoint(transform, captureSpans) {
     status: 409,
     code: 'AI_TRANSCRIPTION_FAILED'
   })
+  let scenario
+  let attempts
+  let partials
+  let close
+  let auth
+  if (acquired) {
+    const { SyntheticModule } = await import('node:vm')
+    auth = new SyntheticModule(['authClient', 'getDesktopAuthApiUrl'], function () {
+      this.setExport('authClient', {
+        getCookie: () => 'fixture',
+        getSession: async () => ({ data: { user: { id: 'account' } } })
+      })
+      this.setExport('getDesktopAuthApiUrl', () => 'https://fixture.invalid')
+    })
+    await auth.link(() => assert.fail('Unexpected auth linkage'))
+    await auth.evaluate()
+  }
   const load = sourceLoader({
     ...tracing?.overrides,
+    ...(acquired
+      ? {
+          $window: { URLSearchParams },
+          $import: (id) => {
+            assert.equal(id, '../auth-client')
+            return auth
+          },
+          $fetch: async (url, { body }) => {
+            const parsed = new URL(url)
+            assert.equal(parsed.pathname, '/api/ai/transcription')
+            const modelId = parsed.searchParams.get('modelId')
+            const requestId = parsed.searchParams.get('requestId')
+            assert.equal(modelId, 'model')
+            try {
+              const value = await transcribe(body, requestId)
+              return { ok: true, json: async () => value }
+            } catch (error) {
+              if (error !== conflict) {
+                throw error
+              }
+              return {
+                ok: false,
+                status: 409,
+                headers: { get: () => null },
+                json: async () => ({ code: conflict.code, error: conflict.message })
+              }
+            }
+          },
+          electron: { app: { getPath: () => scratch }, BrowserWindow: { getAllWindows: () => [] } },
+          '../ffmpeg-manager': {
+            ffmpegManager: { ensureInitialized: async () => '/usr/bin/ffmpeg' }
+          },
+          $require(id) {
+            if (id === '@vidbee/transcription-legacy/attachments') {
+              const { cloudRunnerLayer } = load(
+                'packages/transcription-legacy/src/cloud-runner-owner.ts'
+              )
+              return { cloudRunnerLayer }
+            }
+          }
+        }
+      : {}),
     $transform: (source, file) => {
       const candidate = transform ? transform(source, file) : source
-      return candidate.replaceAll(
+      const patched = candidate.replaceAll(
         'import.meta.url',
         JSON.stringify(pathToFileURL(path.join(root, file)).href)
       )
+      return acquired && file === `${main}lib/legacy/DesktopCloudTranscription.entry.ts`
+        ? `const { URLSearchParams } = window;\n${patched}`
+        : patched
     }
   })
   const { cloudClipWav, runCloudTranscription } = load(
@@ -1902,11 +2393,14 @@ async function cloudCheckpoint(transform, captureSpans) {
   }
 
   try {
-    let scenario
-    let attempts
-    let partials
+    const runner = acquired
+      ? load(`${main}lib/cloud-transcription.ts`).runDesktopCloudTranscription
+      : runCloudTranscription
+    if (acquired) {
+      close = activateCloud(load)
+    }
     const execute = () =>
-      runCloudTranscription({
+      runner({
         sourceFilePath: inputPath,
         workRoot,
         ffmpegPath: '/usr/bin/ffmpeg',
@@ -1919,28 +2413,7 @@ async function cloudCheckpoint(transform, captureSpans) {
           trace.push(['partial', segment])
           partials.push(checkpoint())
         },
-        transcribe: async (audio, requestId) => {
-          trace.push([
-            'upload',
-            label(requestId),
-            Buffer.from(audio).subarray(0, 12).toString('hex'),
-            audio.length,
-            await checkpoint()
-          ])
-          if (scenario === 'ambiguous') {
-            throw network
-          }
-          if (scenario === 'recover' && attempts++ === 0) {
-            throw conflict
-          }
-          return {
-            requestId,
-            modelId: 'model',
-            text: 'fixture speech',
-            credits: 1,
-            language: { unchecked: true }
-          }
-        }
+        transcribe
       })
     for (scenario of ['ambiguous', 'recover', 'replay']) {
       trace.push(['begin', scenario])
@@ -1959,8 +2432,32 @@ async function cloudCheckpoint(transform, captureSpans) {
     }
     return observe(tracing ? tracing.read() : trace)
   } finally {
+    close?.()
     await tracing?.dispose()
-    await rm(workRoot, { recursive: true, force: true })
+    await rm(scratch, { recursive: true, force: true })
+  }
+
+  async function transcribe(audio, requestId) {
+    trace.push([
+      'upload',
+      label(requestId),
+      Buffer.from(audio).subarray(0, 12).toString('hex'),
+      audio.length,
+      await checkpoint()
+    ])
+    if (scenario === 'ambiguous') {
+      throw network
+    }
+    if (scenario === 'recover' && attempts++ === 0) {
+      throw conflict
+    }
+    return {
+      requestId,
+      modelId: 'model',
+      text: 'fixture speech',
+      credits: 1,
+      language: { unchecked: true }
+    }
   }
 }
 
@@ -2095,7 +2592,71 @@ sourceCases['auto-fill/completion-coordinator'] = async (transform) => {
       }
     }
   }
+  const scope = Scope.makeUnsafe()
+  const observerHost = {
+    startHostGpuProbe() {},
+    preferredCaptionLanguages: () => [],
+    broadcastModelPrep() {},
+    installRetainedTranscriptHost: () => () => {}
+  }
+  const selected = transform?.useAcquiredCoordinator
+  const require = createRequire(import.meta.url)
+  const { CaptionImport } = require('@vidbee/transcription/CaptionImport.service')
+  const selectedPorts = {
+    '../transcript-host': observerHost,
+    '../ai-skill-auto-run': {},
+    '../import-local-media': {},
+    '../source-file': {
+      resolveTaskSourceFile: ({ id }) => {
+        trace.push(['source', id])
+        return audio
+      }
+    },
+    '../../settings.compatibility': {
+      settingsManager: {
+        get: () => {
+          trace.push(['enabled', enabled])
+          return enabled
+        }
+      }
+    },
+    './DownloadsActivationRegistry': {
+      downloadsActivation: {
+        queue: {
+          runSync: (program) => {
+            const { DesktopQueueHost } = load(`${main}lib/DesktopQueueHost.service.ts`)
+            return Effect.runSync(
+              Effect.provideService(program, DesktopQueueHost, {
+                queue: Effect.succeed({
+                  subscribe: (listener) => Effect.sync(() => queue.subscribe(listener)),
+                  get: (id) => Effect.sync(() => queue.get(id))
+                })
+              })
+            )
+          }
+        }
+      }
+    },
+    './TranscriptStore.entry': {
+      getNativeTranscriptStore: () => ({
+        getLatestForDownload: (id) => Effect.sync(() => store.getLatestForDownload(id))
+      })
+    },
+    '@vidbee/transcription/CaptionImport.layer': {
+      layer: Layer.succeed(CaptionImport, {
+        download: ({ downloadTaskId }) =>
+          Effect.promise(async () => {
+            trace.push(['caption', downloadTaskId])
+            if (downloadTaskId === 'later-2') {
+              await firstCaption.promise
+            }
+            return null
+          })
+      })
+    }
+  }
   const load = sourceLoader({
+    ...(selected ? selectedPorts : {}),
     $transform: (source, file) => {
       const candidate = transform ? transform(source, file) : source
       return candidate.replaceAll(
@@ -2104,24 +2665,37 @@ sourceCases['auto-fill/completion-coordinator'] = async (transform) => {
       )
     }
   })
-  const { AutoTranscriptionCoordinator } = load('packages/transcription-legacy/src/coordinator.ts')
   try {
-    const coordinator = new AutoTranscriptionCoordinator({
-      queue,
-      store,
-      isEnabled: () => {
-        trace.push(['enabled', enabled])
-        return enabled
-      },
-      resolveSourceFile: ({ id }) => {
-        trace.push(['source', id])
-        return audio
-      },
-      tryImportCaptions: ({ downloadTaskId }) => {
-        trace.push(['caption', downloadTaskId])
-        return downloadTaskId === 'later-2' ? firstCaption.promise : Promise.resolve(false)
-      }
-    })
+    const coordinator = selected
+      ? (() => {
+          const { transcriptHostLayer } = load(`${main}lib/legacy/TranscriptHost.entry.ts`)
+          const { TranscriptHost } = load(`${main}lib/DesktopTranscript.service.ts`)
+          const services = Effect.runSync(Layer.buildWithScope(transcriptHostLayer, scope))
+          const owner = Context.get(services, TranscriptHost)
+          return {
+            start: () => Effect.runSync(owner.startAutoTranscription),
+            stop: () => Effect.runSync(owner.stopAutoTranscription),
+            flushPending: () => Effect.runPromise(owner.flushDeferredAutoTranscriptions)
+          }
+        })()
+      : new (load('packages/transcription-legacy/src/coordinator.ts').AutoTranscriptionCoordinator)(
+          {
+            queue,
+            store,
+            isEnabled: () => {
+              trace.push(['enabled', enabled])
+              return enabled
+            },
+            resolveSourceFile: ({ id }) => {
+              trace.push(['source', id])
+              return audio
+            },
+            tryImportCaptions: ({ downloadTaskId }) => {
+              trace.push(['caption', downloadTaskId])
+              return downloadTaskId === 'later-2' ? firstCaption.promise : Promise.resolve(false)
+            }
+          }
+        )
     complete('before')
     coordinator.start()
     await turnsUntil(() =>
@@ -2146,36 +2720,41 @@ sourceCases['auto-fill/completion-coordinator'] = async (transform) => {
     await coordinator.flushPending()
     return observe(trace)
   } finally {
+    await Effect.runPromise(Scope.close(scope, Exit.void))
     await rm(sample, { recursive: true, force: true })
   }
 }
 
 sourceCases['model-tasks/host-tier-overlap'] = async (transform) => {
-  const { host, trace, state } = hostFixture(transform)
-  state.modelWaits = { balanced: deferred(), 'whisper-base': deferred() }
-  const failure = new Error('fixture provider settings failure')
-  state.onSettingsWrite = (key, value) => {
-    if (
-      key === 'transcriptionProvider' &&
-      value === 'local' &&
-      host.readActiveAsrTier() === 'balanced'
-    ) {
-      throw failure
+  const { host, trace, state, closeModels } = hostFixture(transform)
+  try {
+    state.modelWaits = { balanced: deferred(), 'whisper-base': deferred() }
+    const failure = new Error('fixture provider settings failure')
+    state.onSettingsWrite = (key, value) => {
+      if (
+        key === 'transcriptionProvider' &&
+        value === 'local' &&
+        host.readActiveAsrTier() === 'balanced'
+      ) {
+        throw failure
+      }
     }
+    await capture(host.ensureAsrTier('minimal'), trace, 'already ready')
+    const a = capture(host.setActiveAsrTier('balanced'), trace, 'balanced', failure)
+    const b = capture(host.setActiveAsrTier('whisper-base'), trace, 'whisper-base', failure)
+    await turnsUntil(() => trace.filter(([kind]) => kind === 'wait tier').length === 2)
+    state.modelReadiness.push('whisper-base')
+    state.modelWaits['whisper-base'].resolve()
+    await b
+    state.modelReadiness.push('balanced')
+    state.modelWaits.balanced.resolve()
+    await a
+    trace.push(['active after failures', host.readActiveAsrTier()])
+    await capture(host.deleteAsrTier('balanced'), trace, 'delete active guard')
+    return observe(trace)
+  } finally {
+    closeModels()
   }
-  await capture(host.ensureAsrTier('minimal'), trace, 'already ready')
-  const a = capture(host.setActiveAsrTier('balanced'), trace, 'balanced', failure)
-  const b = capture(host.setActiveAsrTier('whisper-base'), trace, 'whisper-base', failure)
-  await turnsUntil(() => trace.filter(([kind]) => kind === 'wait tier').length === 2)
-  state.modelReadiness.push('whisper-base')
-  state.modelWaits['whisper-base'].resolve()
-  await b
-  state.modelReadiness.push('balanced')
-  state.modelWaits.balanced.resolve()
-  await a
-  trace.push(['active after failures', host.readActiveAsrTier()])
-  await capture(host.deleteAsrTier('balanced'), trace, 'delete active guard')
-  return observe(trace)
 }
 
 sourceCases['selection-lifecycle/activation-before-failure'] = async (transform) => {
@@ -2213,7 +2792,6 @@ sourceCases['subtitle-publication/cancel-after-rename'] = (transform) =>
   subtitleExecutor(transform, true)
 
 async function subtitleExecutor(transform, cancellation) {
-  const { SyntheticModule } = await import('node:vm')
   const trace = []
   const cleanupFailure = new Error('fixture cleanup failure')
   let mode
@@ -2221,76 +2799,48 @@ async function subtitleExecutor(transform, cancellation) {
   const cleanupStarted = deferred()
   const renameStarted = deferred()
   const releaseRename = deferred()
-  const host = new SyntheticModule(['getTranscriptStore'], function () {
-    this.setExport('getTranscriptStore', () => ({
-      commit: (input) => {
-        trace.push(['commit', input])
-        if (mode === 'store-fails') {
-          throw new Error('fixture store failure')
-        }
-        return { id: 'transcript' }
+  const SubtitleDownloadExecutor = subtitleCandidate(transform).makeExecutor({
+    commit: (input) => {
+      trace.push(['commit', input])
+      if (mode === 'store-fails') {
+        throw new Error('fixture store failure')
       }
-    }))
+      return { id: 'transcript' }
+    },
+    remove: async (file, options) => {
+      trace.push(['cleanup', file, options])
+      if (mode === 'finish-and-cleanup-fail') {
+        cleanupStarted.resolve()
+        await Promise.resolve()
+        throw cleanupFailure
+      }
+    },
+    fetch: async (url, options, signal) => {
+      trace.push(['extract', url, options.format, signal.aborted])
+      options.onProcess({ pid: 7 })
+      return {
+        path: '/fixture/published.srt',
+        bytes: 41,
+        format: options.format,
+        title: '  proposed title  ',
+        language: 'en',
+        segmentCount: 1,
+        snapshot: {
+          duration: 0.526,
+          segments: [{ start: 0.0015, end: 0.5255, text: 'caption' }],
+          cookieSources: [{ type: 'file' }]
+        }
+      }
+    },
+    rename: async (...args) => {
+      trace.push(['rename', ...args])
+      if (cancellation) {
+        renameStarted.resolve()
+        await releaseRename.promise
+        trace.push(['rename finished'])
+      }
+    }
   })
-  await host.link(() => assert.fail('Unexpected fixture linkage'))
-  await host.evaluate()
-  const load = sourceLoader({
-    $transform: transform,
-    $Date: FixtureDate,
-    $import: (id) => {
-      assert.equal(id, './transcript-host')
-      return host
-    },
-    'node:fs/promises': {
-      rm: async (file, options) => {
-        trace.push(['cleanup', file, options])
-        if (mode === 'finish-and-cleanup-fail') {
-          cleanupStarted.resolve()
-          await Promise.resolve()
-          throw cleanupFailure
-        }
-      }
-    },
-    './subtitle-download': {
-      subtitleDownloadSchema: sourceLoader({
-        './library-export': {},
-        './remote-captions': {},
-        '../settings.compatibility': {}
-      })(`${main}lib/subtitle-download.ts`).subtitleDownloadSchema,
-      downloadSubtitles: async (url, options, signal) => {
-        trace.push(['extract', url, options.format, signal.aborted])
-        options.onProcess({ pid: 7 })
-        return {
-          path: '/fixture/published.srt',
-          bytes: 41,
-          format: options.format,
-          title: '  proposed title  ',
-          language: 'en',
-          segmentCount: 1,
-          snapshot: {
-            duration: 0.526,
-            segments: [{ start: 0.0015, end: 0.5255, text: 'caption' }],
-            cookieSources: [{ type: 'file' }]
-          }
-        }
-      }
-    },
-    './queue-ref': {
-      getDesktopTaskQueueRef: () => ({
-        get: () => ({ input: {} }),
-        rename: async (...args) => {
-          trace.push(['rename', ...args])
-          if (cancellation) {
-            renameStarted.resolve()
-            await releaseRename.promise
-            trace.push(['rename finished'])
-          }
-        }
-      })
-    },
-    '@vidbee/task-queue-legacy/process': { readPidStartTime: () => 'start' }
-  })
-  const { SubtitleDownloadExecutor } = load(`${main}lib/subtitle-download-executor.ts`)
   const modes = cancellation ? ['cancel'] : ['success', 'store-fails', 'finish-and-cleanup-fail']
   for (mode of modes) {
     trace.push(['begin', mode])
@@ -2357,10 +2907,21 @@ sourceCases['read-projectors/sql-restoration'] = (transform) => {
   const trace = []
   const db = new Database(':memory:', { verbose: (sql) => trace.push(sql) })
   try {
-    const { TranscriptStore } = sourceLoader({ $transform: transform })(
-      'packages/transcription-legacy/src/transcript-store.ts'
-    )
-    const store = new TranscriptStore({ db, clock: () => 17 })
+    const load = sourceLoader({
+      $transform: transform,
+      $Date: class extends Date {
+        static now() {
+          return 17
+        }
+      },
+      '../database': { getDatabaseConnection: () => ({ sqlite: db }) }
+    })
+    const store = transform?.useAcquiredStore
+      ? load(`${main}lib/legacy/TranscriptStore.entry.ts`).getTranscriptStore()
+      : new (load('packages/transcription-legacy/src/transcript-store.ts').TranscriptStore)({
+          db,
+          clock: () => 17
+        })
     const result = {
       resultKind: 'transcript',
       modelVersion: 'fixture',
@@ -2448,23 +3009,28 @@ sourceCases['model-tasks/reentrant-subscribe'] = async (transform) => {
       }
     }
   }
-  const { waitForAsrModelTask } = sourceLoader({
-    $transform: transform,
-    './queue-ref': { getDesktopTaskQueueRef: () => queue }
-  })(`${main}lib/asr-model-task.ts`)
-  const done = capture(waitForAsrModelTask('model'), trace, 'reply')
-  trace.push(['wait returned', Boolean(listener)])
-  task = undefined
-  listener?.()
-  await done
-  return observe(trace)
+  const {
+    tasks: { waitForAsrModelTask },
+    close
+  } = loadModelQueueFixture(queue, () => 'unused', transform)
+  try {
+    const done = capture(waitForAsrModelTask('model'), trace, 'reply')
+    trace.push(['wait returned', Boolean(listener)])
+    task = undefined
+    listener?.()
+    await done
+    return observe(trace)
+  } finally {
+    close()
+  }
 }
 
 sourceCases['model-tasks/executor-outcomes'] = async (transform) => {
   const trace = []
-  const { AsrModelExecutor } = sourceLoader({ $transform: transform, $Date: FixtureDate })(
-    `${main}lib/asr-model-executor.ts`
-  )
+  const load = sourceLoader({ $transform: transform, $Date: FixtureDate })
+  const Executor = transform?.useAcquiredModels
+    ? load(`${main}lib/legacy/AsrModelExecutor.entry.ts`).DesktopAsrModelExecutor
+    : load(`${main}lib/asr-model-executor.ts`).AsrModelExecutor
   for (const scenario of [
     'invalid',
     'load error',
@@ -2506,7 +3072,7 @@ sourceCases['model-tasks/executor-outcomes'] = async (transform) => {
         trace.push(['cancel model', tier])
       }
     }
-    const executor = new AsrModelExecutor(() => {
+    const executor = new Executor(() => {
       trace.push(['load'])
       return loaded.promise
     })
@@ -2922,7 +3488,7 @@ sourceCases['remote-captions/sidecar-selection'] = async (transform) => {
   }
 }
 
-sourceCases['event-reply-trace/queue-and-model-subscribers'] = (transform) => {
+sourceCases['event-reply-trace/queue-and-model-subscribers'] = async (transform) => {
   const { host, trace, state } = hostFixture(transform)
   state.onFill = ({ onReady }) => {
     trace.push(['fill started'])
@@ -2947,6 +3513,10 @@ sourceCases['event-reply-trace/queue-and-model-subscribers'] = (transform) => {
   trace.push(['model ready'])
   state.modelReadiness = ['minimal']
   state.fillReady()
+  await turnsUntil(() => trace.filter((entry) => entry[1] === 'transcript:models').length >= 6)
+  if (transform?.useAcquiredHost) {
+    assert.equal(state.nativeEnsure, 1)
+  }
   return observe(trace)
 }
 

@@ -1,48 +1,64 @@
-import type { TranscriptSnapshotView } from '../store/transcripts'
+import * as A from "effect/Array";
+import { dual } from "effect/Function";
+import type { TranscriptSnapshotView } from "../store/TranscriptLibrary.model.js";
 
-/** Result of applying a detail response that may already be stale. */
-export type TranscriptDetailTake =
-  | { stale: true }
-  | { snapshot: TranscriptSnapshotView; stale: false }
+/** Result of applying a detail response that may already be stale.
+ *
+ * **Example** (A rejected detail response)
+ *
+ * ```ts
+ * import type { TranscriptDetailTake } from "./transcript-detail-merge.js"
+ * export const stale: TranscriptDetailTake = { stale: true }
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type TranscriptDetailTake = { stale: true } | { snapshot: TranscriptSnapshotView; stale: false };
 
 /**
  * Identity of the transcript body on screen.
  * Source, language, and record id changes must not keep the previous text.
  *
  * @param snapshot Detail or list snapshot.
+ * **Example** (Read the identity of an absent body)
+ *
+ * ```ts
+ * import { transcriptBodyKey } from "./transcript-detail-merge.js"
+ * transcriptBodyKey(null) // => null
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
 export const transcriptBodyKey = (
-  snapshot: Pick<TranscriptSnapshotView, 'record' | 'sourceKind'> | null | undefined
+  snapshot: Pick<TranscriptSnapshotView, "record" | "sourceKind"> | null | undefined
 ): string | null => {
-  const record = snapshot?.record
-  if (!record) {
-    return null
+  const record = snapshot?.record;
+  if (record == null) {
+    return null;
   }
-  return [
-    record.id,
-    record.sourceKind ?? '',
-    record.language ?? '',
-    snapshot.sourceKind ?? ''
-  ].join('\0')
-}
+  return A.join([record.id, record.sourceKind ?? "", record.language ?? "", snapshot?.sourceKind ?? ""], "\0");
+};
 
 /**
  * Drop caption text, speakers, and detail-only flags before a snapshot enters the library map.
  *
  * @param snapshot Full RPC snapshot or a list snapshot.
+ * **Example** (Project the body to a compact row)
+ *
+ * ```ts
+ * import { stripTranscriptMapSnapshot } from "./transcript-detail-merge.js"
+ * export const compact = stripTranscriptMapSnapshot
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const stripTranscriptMapSnapshot = (
-  snapshot: TranscriptSnapshotView
-): TranscriptSnapshotView => {
-  const {
-    bodyStale: _bodyStale,
-    bodyUpdatedAt: _bodyUpdatedAt,
-    sources: _sources,
-    record,
-    ...rest
-  } = snapshot
-  if (!record) {
-    return { ...rest, record: null }
+export const stripTranscriptMapSnapshot = (snapshot: TranscriptSnapshotView): TranscriptSnapshotView => {
+  const { bodyStale: _bodyStale, bodyUpdatedAt: _bodyUpdatedAt, sources: _sources, record, ...rest } = snapshot;
+  if (record == null) {
+    return { ...rest, record: null };
   }
   return {
     ...rest,
@@ -54,22 +70,42 @@ export const stripTranscriptMapSnapshot = (
       modelVersion: record.modelVersion,
       resultKind: record.resultKind,
       sourceKind: record.sourceKind,
-      updatedAt: record.updatedAt
-    }
-  }
-}
+      updatedAt: record.updatedAt,
+    },
+  };
+};
 
 /**
  * Advance the detail request token. A later response must carry the same token.
  *
  * @param current Token stored for the open transcript page.
+ * **Example** (Advance the route request token)
+ *
+ * ```ts
+ * import { bumpDetailRequest } from "./transcript-detail-merge.js"
+ * bumpDetailRequest(4) // => 5
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const bumpDetailRequest = (current: number): number => current + 1
+export const bumpDetailRequest = (current: number): number => current + 1;
 
-/** List identity and revision a `getDetail` read was started for. */
+/** List identity and revision a `getDetail` read was started for.
+ *
+ * **Example** (Capture a visible revision)
+ *
+ * ```ts
+ * import type { DetailResponseExpect } from "./transcript-detail-merge.js"
+ * export const expected: DetailResponseExpect = { identity: null, updatedAt: 0 }
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
 export interface DetailResponseExpect {
-  identity: string | null
-  updatedAt: number
+  identity: string | null;
+  updatedAt: number;
 }
 
 /**
@@ -78,14 +114,26 @@ export interface DetailResponseExpect {
  *
  * @param previous Body currently on the page.
  * @param incoming List event or RPC snapshot.
+ * **Example** (Detect changed body identity or revision)
+ *
+ * ```ts
+ * import { detailVersionMoved } from "./transcript-detail-merge.js"
+ * export const moved = detailVersionMoved
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const detailVersionMoved = (
-  previous: TranscriptSnapshotView | null,
-  incoming: TranscriptSnapshotView
-): boolean =>
-  transcriptBodyKey(previous) !== transcriptBodyKey(incoming) ||
-  (previous?.record?.updatedAt ?? 0) !== (incoming.record?.updatedAt ?? 0) ||
-  Boolean(previous?.record) !== Boolean(incoming.record)
+export const detailVersionMoved: {
+  (previous: TranscriptSnapshotView | null, incoming: TranscriptSnapshotView): boolean;
+  (incoming: TranscriptSnapshotView): (previous: TranscriptSnapshotView | null) => boolean;
+} = dual(
+  2,
+  (previous: TranscriptSnapshotView | null, incoming: TranscriptSnapshotView) =>
+    transcriptBodyKey(previous) !== transcriptBodyKey(incoming) ||
+    (previous?.record?.updatedAt ?? 0) !== (incoming.record?.updatedAt ?? 0) ||
+    Boolean(previous?.record) !== Boolean(incoming.record)
+);
 
 /**
  * True when a read-only detail body is the identity and revision that was requested.
@@ -93,13 +141,24 @@ export const detailVersionMoved = (
  *
  * @param incoming `getDetail` payload.
  * @param expected Token captured when that read started.
+ * **Example** (Check a response against a captured revision)
+ *
+ * ```ts
+ * import { detailResponseMatchesExpect } from "./transcript-detail-merge.js"
+ * export const matches = detailResponseMatchesExpect
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const detailResponseMatchesExpect = (
-  incoming: TranscriptSnapshotView,
-  expected: DetailResponseExpect
-): boolean =>
-  transcriptBodyKey(incoming) === expected.identity &&
-  (incoming.record?.updatedAt ?? 0) === expected.updatedAt
+export const detailResponseMatchesExpect: {
+  (incoming: TranscriptSnapshotView, expected: DetailResponseExpect): boolean;
+  (expected: DetailResponseExpect): (incoming: TranscriptSnapshotView) => boolean;
+} = dual(
+  2,
+  (incoming: TranscriptSnapshotView, expected: DetailResponseExpect) =>
+    transcriptBodyKey(incoming) === expected.identity && (incoming.record?.updatedAt ?? 0) === expected.updatedAt
+);
 
 /**
  * Merge a list event or a full snapshot into the open transcript page.
@@ -107,30 +166,38 @@ export const detailResponseMatchesExpect = (
  *
  * @param previous Body currently on the page.
  * @param incoming IPC event or RPC result.
+ * **Example** (Apply a full reply or compact update)
+ *
+ * ```ts
+ * import { mergeTranscriptDetail } from "./transcript-detail-merge.js"
+ * export const merge = mergeTranscriptDetail
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const mergeTranscriptDetail = (
-  previous: TranscriptSnapshotView | null,
-  incoming: TranscriptSnapshotView
-): TranscriptSnapshotView => {
-  const sources = incoming.sources === undefined ? previous?.sources : incoming.sources
-  if (!incoming.record) {
-    return { ...incoming, bodyStale: false, bodyUpdatedAt: undefined, record: null, sources }
+export const mergeTranscriptDetail: {
+  (previous: TranscriptSnapshotView | null, incoming: TranscriptSnapshotView): TranscriptSnapshotView;
+  (incoming: TranscriptSnapshotView): (previous: TranscriptSnapshotView | null) => TranscriptSnapshotView;
+} = dual(2, (previous: TranscriptSnapshotView | null, incoming: TranscriptSnapshotView) => {
+  const sources = incoming.sources === undefined ? previous?.sources : incoming.sources;
+  if (incoming.record == null) {
+    return { ...incoming, bodyStale: false, bodyUpdatedAt: undefined, record: null, sources };
   }
-  if (Array.isArray(incoming.record.segments)) {
+  if (A.isArray(incoming.record.segments)) {
     return {
       ...incoming,
       bodyStale: false,
       bodyUpdatedAt: incoming.record.updatedAt,
       record: { ...incoming.record, segmentsLoaded: true },
-      sources
-    }
+      sources,
+    };
   }
-  const sameBody =
-    previous?.record != null && transcriptBodyKey(previous) === transcriptBodyKey(incoming)
+  const sameBody = previous?.record != null && transcriptBodyKey(previous) === transcriptBodyKey(incoming);
   const bodyLoaded = Boolean(
-    sameBody && previous?.record?.segmentsLoaded === true && Array.isArray(previous.record.segments)
-  )
-  if (!(bodyLoaded && previous?.record)) {
+    sameBody && previous?.record?.segmentsLoaded === true && A.isArray(previous.record.segments)
+  );
+  if (!bodyLoaded || previous?.record == null) {
     return {
       ...incoming,
       bodyStale: false,
@@ -146,26 +213,25 @@ export const mergeTranscriptDetail = (
         segmentsLoaded: false,
         sourceKind: incoming.record.sourceKind,
         speakers: [],
-        updatedAt: incoming.record.updatedAt
+        updatedAt: incoming.record.updatedAt,
       },
-      sources
-    }
+      sources,
+    };
   }
-  const bodyUpdatedAt = previous.bodyUpdatedAt ?? previous.record.updatedAt
+  const bodyUpdatedAt = previous.bodyUpdatedAt ?? previous.record.updatedAt;
   return {
     ...incoming,
-    bodyStale:
-      previous.bodyStale === true || (incoming.record.updatedAt ?? 0) !== (bodyUpdatedAt ?? 0),
+    bodyStale: previous.bodyStale === true || (incoming.record.updatedAt ?? 0) !== (bodyUpdatedAt ?? 0),
     bodyUpdatedAt,
     record: {
       ...incoming.record,
       segments: previous.record.segments,
       segmentsLoaded: true,
-      speakers: previous.record.speakers
+      speakers: previous.record.speakers,
     },
-    sources
-  }
-}
+    sources,
+  };
+});
 
 /**
  * Keep a `getDetail` body only when the request token, identity, and `updatedAt` still match.
@@ -177,23 +243,48 @@ export const mergeTranscriptDetail = (
  * @param previous Body currently on the page.
  * @param incoming Full snapshot from `getDetail`.
  * @param expected Identity and revision this read was allowed to apply.
+ * **Example** (Validate a pending detail reply)
+ *
+ * ```ts
+ * import { takeDetailResponse } from "./transcript-detail-merge.js"
+ * export const take = takeDetailResponse
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
-export const takeDetailResponse = (
-  currentRequest: number,
-  responseRequest: number,
-  previous: TranscriptSnapshotView | null,
-  incoming: TranscriptSnapshotView,
-  expected: DetailResponseExpect
-): TranscriptDetailTake => {
-  if (currentRequest !== responseRequest || !detailResponseMatchesExpect(incoming, expected)) {
-    return { stale: true }
+export const takeDetailResponse: {
+  (
+    currentRequest: number,
+    responseRequest: number,
+    previous: TranscriptSnapshotView | null,
+    incoming: TranscriptSnapshotView,
+    expected: DetailResponseExpect
+  ): TranscriptDetailTake;
+  (
+    responseRequest: number,
+    previous: TranscriptSnapshotView | null,
+    incoming: TranscriptSnapshotView,
+    expected: DetailResponseExpect
+  ): (currentRequest: number) => TranscriptDetailTake;
+} = dual(
+  5,
+  (
+    currentRequest: number,
+    responseRequest: number,
+    previous: TranscriptSnapshotView | null,
+    incoming: TranscriptSnapshotView,
+    expected: DetailResponseExpect
+  ) => {
+    if (currentRequest !== responseRequest || !detailResponseMatchesExpect(incoming, expected)) {
+      return { stale: true };
+    }
+    if (
+      previous?.record != null &&
+      (transcriptBodyKey(previous) !== expected.identity || (previous.record.updatedAt ?? 0) !== expected.updatedAt)
+    ) {
+      return { stale: true };
+    }
+    return { snapshot: mergeTranscriptDetail(previous, incoming), stale: false };
   }
-  if (
-    previous?.record &&
-    (transcriptBodyKey(previous) !== expected.identity ||
-      (previous.record.updatedAt ?? 0) !== expected.updatedAt)
-  ) {
-    return { stale: true }
-  }
-  return { snapshot: mergeTranscriptDetail(previous, incoming), stale: false }
-}
+);

@@ -144,6 +144,7 @@
     "./Enqueue.layer": "./src/Enqueue.layer.ts",
     "./Coordinator.model": "./src/Coordinator.model.ts",
     "./Coordinator.service": "./src/Coordinator.service.ts",
+    "./DetachedFailures.service": "./src/DetachedFailures.service.ts",
     "./Coordinator.layer": "./src/Coordinator.layer.ts",
     "./CaptionImport.model": "./src/CaptionImport.model.ts",
     "./CaptionImport.service": "./src/CaptionImport.service.ts",

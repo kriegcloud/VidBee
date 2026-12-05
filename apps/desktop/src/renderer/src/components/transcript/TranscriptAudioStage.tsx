@@ -1,20 +1,40 @@
-import { SpeakerAvatar } from '@renderer/components/transcript/SpeakerAvatar'
-import { TranscriptAudioEqualizer } from '@renderer/components/transcript/TranscriptAudioEqualizer'
-import { RemoteImage } from '@renderer/components/ui/remote-image'
-import { FileAudio } from 'lucide-react'
-import type { ReactNode } from 'react'
+import * as Str from "effect/String";
+import { FileAudio } from "lucide-react";
+import { SpeakerAvatar } from "./SpeakerAvatar.js";
+import type { ComponentType, ReactNode } from "react";
 
 interface TranscriptAudioStageProps {
-  currentSpeakerName?: string | null
-  currentSpeakerSortIndex?: number | null
-  playing?: boolean
-  subtitle?: string | null
-  thumbnail?: string | null
-  title: string
+  currentSpeakerName?: string | null | undefined;
+  currentSpeakerSortIndex?: number | null | undefined;
+  playing?: boolean | undefined;
+  ports: {
+    readonly RemoteImage: ComponentType<{
+      alt: string;
+      className: string;
+      fallbackIcon?: ReactNode | undefined;
+      src?: string | undefined;
+    }>;
+    readonly TranscriptAudioEqualizer: ComponentType<{ playing: boolean }>;
+  };
+  subtitle?: string | null | undefined;
+  thumbnail?: string | null | undefined;
+  title: string;
 }
 
 /**
  * Listening artwork for audio-only transcript playback.
+ *
+ * **Example** (Use the same audio artwork in a standby slot)
+ *
+ * ```ts
+ * import { createElement } from "react"
+ * import { TranscriptAudioStage } from "./TranscriptAudioStage.js"
+ * export const standby = (ports: Parameters<typeof TranscriptAudioStage>[0]["ports"]) =>
+ *   createElement(TranscriptAudioStage, { title: "A recording", ports })
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptAudioStage({
   currentSpeakerName,
@@ -22,19 +42,17 @@ export function TranscriptAudioStage({
   playing = false,
   subtitle,
   thumbnail,
-  title
+  title,
+  ports,
 }: TranscriptAudioStageProps): ReactNode {
-  const speaker = currentSpeakerName?.trim() || null
-  const detail = speaker ?? (subtitle?.trim() || null)
+  const { RemoteImage, TranscriptAudioEqualizer } = ports;
+  const speaker = Str.trim(currentSpeakerName ?? "");
+  const detail = Str.trim(subtitle ?? "");
   return (
     <div className="relative flex min-h-36 flex-1 items-center overflow-hidden">
       <div aria-hidden="true" className="pointer-events-none absolute inset-0">
-        {thumbnail ? (
-          <RemoteImage
-            alt=""
-            className="h-full w-full scale-110 object-cover opacity-30 blur-2xl"
-            src={thumbnail}
-          />
+        {thumbnail != null && thumbnail.length > 0 ? (
+          <RemoteImage alt="" className="h-full w-full scale-110 object-cover opacity-30 blur-2xl" src={thumbnail} />
         ) : (
           <div className="h-full w-full bg-gradient-to-br from-primary/25 via-muted to-sky-500/15" />
         )}
@@ -51,21 +69,16 @@ export function TranscriptAudioStage({
         </div>
         <div className="min-w-0 flex-1">
           <p className="line-clamp-2 font-semibold text-sm">{title}</p>
-          {speaker ? (
+          {speaker.length > 0 ? (
             <div className="mt-2 flex min-w-0 items-center gap-2">
-              <SpeakerAvatar
-                current={playing}
-                name={speaker}
-                size="xs"
-                sortIndex={currentSpeakerSortIndex}
-              />
+              <SpeakerAvatar current={playing} name={speaker} size="xs" sortIndex={currentSpeakerSortIndex} />
               <span className="truncate text-muted-foreground text-sm">{speaker}</span>
             </div>
-          ) : detail ? (
+          ) : detail.length > 0 ? (
             <p className="mt-2 truncate text-muted-foreground text-sm">{detail}</p>
           ) : null}
         </div>
       </div>
     </div>
-  )
+  );
 }

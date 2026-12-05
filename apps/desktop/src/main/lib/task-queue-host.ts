@@ -1,4 +1,5 @@
 import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
+import { stopRemoteCaptionLifetime } from './legacy/RemoteCaptionLifetime.entry'
 /**
  * Desktop host for @vidbee/task-queue-legacy (NEX-131, A1 artifact).
  *
@@ -36,19 +37,25 @@ import {
 } from '@vidbee/downloader-core-legacy'
 import { restoreSocialMediaGroupCaps } from '@vidbee/downloader-core-legacy/social-media-service'
 import {
+  type Executor,
   ExecutorRouter,
   MemoryPersistAdapter,
   SqlitePersistAdapter,
   TaskQueueAPI
 } from '@vidbee/task-queue-legacy'
 import { SourceAdmission } from '@vidbee/task-queue-legacy/source-admission'
+import { HostFailure } from '@vidbee/transcription/Transcription.errors'
+import type { ExecutorHooks } from '@vidbee/transcription/TranscriptionExecutor.service'
 import {
   applyTranscriptionConcurrency,
   mergeLegacyTaskQueueDb,
   nodeBinaryName,
   resolveBundledNodePath,
-  TranscriptionExecutor
+  TranscriptionExecutor,
+  type TranscriptionExecutorOptions
 } from '@vidbee/transcription-legacy'
+import { acquireBorrowedTranscriptionExecutor } from '@vidbee/transcription-legacy/attachments'
+import * as Effect from 'effect/Effect'
 import { app, powerSaveBlocker } from 'electron'
 import { settingsManager } from '../settings.compatibility'
 import { scopedLoggers } from '../utils/logger'
@@ -56,11 +63,14 @@ import { AsrModelExecutor } from './asr-model-executor'
 import { resolveBrowserCaptureSidecarScript } from './browser-capture-sidecar-path'
 import { resolveBundledResourcesPath } from './bundled-resources-path'
 import { runDesktopCloudTranscription } from './cloud-transcription'
+import type { MainFailure as TranscriptFailure } from './DesktopTranscript.errors'
 import { getDatabaseConnection } from './database'
 import { startDownloadPowerSaveGuard } from './download-power-save'
 import { applyExtensionCookieSettings } from './extension-cookies'
 import { ffmpegManager } from './ffmpeg-manager'
 import { galleryDlManager } from './gallery-dl-manager'
+import { DesktopAsrModelExecutor } from './legacy/AsrModelExecutor.entry'
+import { acquiredDesktopCloud } from './legacy/DesktopCloudTranscription.entry'
 import { MediaTransformExecutor } from './media-transform-executor'
 import { setDesktopTaskQueueRef } from './queue-ref'
 import { SubtitleDownloadExecutor } from './subtitle-download-executor'
@@ -113,6 +123,10 @@ const resolveFfmpegLocation = (): string | undefined => {
 let taskQueueInstance: TaskQueueAPI | null = null
 let started = false
 let starting: Promise<void> | undefined
+let selectedStart: Promise<void> | undefined
+let enteringSelectedStart = false
+let stopping: Promise<void> | undefined
+let queueQuitting = false
 const queueLifecycle = new EventEmitter()
 let dbPath: string | null = null
 let persistent = false
@@ -256,10 +270,10 @@ const buildPersistAdapter = (
   }
 }
 
-const buildTranscriptionExecutor = (): TranscriptionExecutor => {
+const transcriptionExecutorOptions = () => {
   const nodeName = nodeBinaryName()
   const resourcesDir = resolveBundledResourcesPath([`node/${nodeName}`])
-  return new TranscriptionExecutor({
+  return {
     store: getTranscriptStore(),
     workerScript: resolveTranscriptionWorkerScript(),
     modelsDir: getModelManager().modelsDir,
@@ -277,7 +291,67 @@ const buildTranscriptionExecutor = (): TranscriptionExecutor => {
       // Stage changes only need the stored heads; sidecar scans belong to detail reads.
       broadcastTranscriptForDownload(downloadTaskId)
     }
-  })
+  } satisfies TranscriptionExecutorOptions
+}
+
+const buildTranscriptionExecutor = (): TranscriptionExecutor =>
+  new TranscriptionExecutor(transcriptionExecutorOptions())
+
+const cloudFailure = ({ original, operation, legacyMessage }: TranscriptFailure) =>
+  HostFailure.make({ cause: original, operation, legacyMessage })
+const runCloudObserved: NonNullable<ExecutorHooks['Service']['cloudObserved']> = (input, sink) =>
+  acquiredDesktopCloud.pipe(
+    Effect.flatMap((service) => service.runDesktopCloudTranscription(input, sink)),
+    Effect.mapError(cloudFailure),
+    Effect.map(({ result, durationMs, cleanup }) => ({
+      result,
+      durationMs,
+      cleanup: cleanup?.pipe(Effect.mapError(cloudFailure))
+    }))
+  )
+
+let transcriptionExecutorOwner: ReturnType<typeof acquireBorrowedTranscriptionExecutor> | undefined
+
+const getDesktopTranscriptionExecutorOwner = () => {
+  transcriptionExecutorOwner ??= acquireBorrowedTranscriptionExecutor(
+    transcriptionExecutorOptions(),
+    runCloudObserved
+  )
+  return transcriptionExecutorOwner
+}
+
+const attachedTranscriptionExecutor: Executor = {
+  run: (context, events) => {
+    if (queueQuitting && transcriptionExecutorOwner === undefined) {
+      throw new Error('Desktop task queue is shutting down')
+    }
+    return getDesktopTranscriptionExecutorOwner().executor.run(context, events)
+  }
+}
+
+const acquireDesktopTranscriptionExecutor = () => {
+  getDesktopTranscriptionExecutorOwner()
+  return attachedTranscriptionExecutor
+}
+
+const disposeDesktopTranscriptionExecutor = (): void | Promise<void> => {
+  const owner = transcriptionExecutorOwner
+  if (owner === undefined) {
+    return
+  }
+  const clear = () => {
+    transcriptionExecutorOwner = undefined
+  }
+  try {
+    const close = owner.dispose()
+    if (close !== undefined) {
+      return close.finally(clear)
+    }
+    clear()
+  } catch (error) {
+    clear()
+    throw error
+  }
 }
 
 export const getDesktopTaskQueue = (): TaskQueueAPI => {
@@ -345,8 +419,30 @@ export async function waitForDesktopTaskQueueReady(signal: AbortSignal): Promise
 
 /** Share initialization so concurrent callers cannot observe a partially recovered task index. */
 export const startDesktopTaskQueue = (): Promise<void> => {
+  if (queueQuitting) {
+    return Promise.reject(new Error('Desktop task queue is shutting down'))
+  }
+  if (stopping !== undefined) {
+    return stopping.then(startDesktopTaskQueue)
+  }
   if (downloadsActivation) {
-    return downloadsActivation.queue.startDesktopTaskQueue()
+    const wasEntering = enteringSelectedStart
+    enteringSelectedStart = true
+    try {
+      const pending = downloadsActivation.queue.startDesktopTaskQueue()
+      if (pending !== selectedStart) {
+        selectedStart = pending
+        const clear = () => {
+          if (selectedStart === pending) {
+            selectedStart = undefined
+          }
+        }
+        void pending.then(clear, clear)
+      }
+      return pending
+    } finally {
+      enteringSelectedStart = wasEntering
+    }
   }
   if (started) {
     return Promise.resolve()
@@ -388,11 +484,57 @@ async function initializeDesktopTaskQueue(): Promise<void> {
 
 export const stopDesktopTaskQueue = async (): Promise<void> => {
   if (downloadsActivation) {
-    if (!downloadsActivation.queue.retained.prepareStop()) {
-      return
+    if (stopping !== undefined) {
+      return stopping
     }
-    await downloadsActivation.queue.retained.stopPrepared()
-    downloadsActivation.queue.retained.finishStop()
+    const queue = downloadsActivation.queue
+    const settled = Promise.withResolvers<void>()
+    stopping = settled.promise
+    // Keep the lead call in this async frame to retain its historical settlement turn.
+    // The separate receipt is only consumed by followers.
+    void settled.promise.catch(() => undefined)
+    try {
+      // Acquisition can publish the executor before queue recovery has finished.
+      // A failed start still owns any resources it managed to acquire.
+      if (enteringSelectedStart) {
+        await Promise.resolve()
+      }
+      if (selectedStart !== undefined) {
+        await selectedStart.catch(() => undefined)
+      }
+      let stopped = false
+      try {
+        if (queueQuitting) {
+          try {
+            await queue.retained.stopAfterStart()
+          } finally {
+            stopped = true
+          }
+        } else if (queue.retained.prepareStop()) {
+          await queue.retained.stopPrepared()
+          stopped = true
+        }
+      } finally {
+        if (stopped || queueQuitting || !queue.retained.started()) {
+          try {
+            const close = disposeDesktopTranscriptionExecutor()
+            if (close !== undefined) {
+              await close
+            }
+          } finally {
+            if (stopped) {
+              queue.retained.finishStop()
+            }
+          }
+        }
+      }
+      settled.resolve()
+    } catch (error) {
+      settled.reject(error)
+      throw error
+    } finally {
+      stopping = undefined
+    }
     return
   }
   if (!started) {
@@ -403,6 +545,32 @@ export const stopDesktopTaskQueue = async (): Promise<void> => {
   stopAutoTranscription()
   await taskQueueInstance?.stop()
   started = false
+}
+
+/** Finish the acquired worker scope before the normal and updater quit paths release foundation. */
+export const stopAcquiredDesktopTranscription = (): Promise<void> | undefined => {
+  queueQuitting = true
+  const nativeStarted = downloadsActivation?.queue.retained.sealStart() ?? false
+  const captions = stopRemoteCaptionLifetime()
+  const hasRetainedWork =
+    enteringSelectedStart ||
+    stopping !== undefined ||
+    transcriptionExecutorOwner !== undefined ||
+    selectedStart !== undefined
+  const queue = nativeStarted || hasRetainedWork ? stopDesktopTaskQueue() : undefined
+  if (captions === undefined) {
+    return queue
+  }
+  if (queue === undefined) {
+    return captions
+  }
+  return Promise.allSettled([queue, captions]).then((results) => {
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        throw result.reason
+      }
+    }
+  })
 }
 
 export const isDesktopTaskQueuePersistent = (): boolean =>
@@ -438,10 +606,10 @@ export const desktopQueueActivationSuppliers = () => ({
     new ExecutorRouter({
       defaultExecutor: buildDownloadExecutor() /* same executor suppliers */,
       byKind: {
-        transcription: buildTranscriptionExecutor(), // Borrow the original shipping supplier.
+        transcription: acquireDesktopTranscriptionExecutor(),
         conversion: new MediaTransformExecutor(), // Borrow the original shipping supplier.
         subtitles: new SubtitleDownloadExecutor(), // Borrow the original shipping supplier.
-        'model-download': new AsrModelExecutor() // Borrow the original shipping supplier.
+        'model-download': new DesktopAsrModelExecutor()
       }
     }),
   publish: setDesktopTaskQueueRef

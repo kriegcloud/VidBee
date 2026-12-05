@@ -1,5 +1,9 @@
+import type * as Cause from 'effect/Cause'
+import type * as Context from 'effect/Context'
 import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
 import * as Scheduler from 'effect/Scheduler'
+import type {SqlClient} from 'effect/sql/SqlClient'
 import * as SqlError from 'effect/sql/SqlError'
 import {runtimeForHandle,rethrowDriverError} from '@vidbee/db/legacy'
 import {runLegacySync} from '@vidbee/task-queue-legacy/runtime'
@@ -40,18 +44,64 @@ export interface TranscriptPlaybackCue {
   startMs: number
   text: string
 }
+type StoreRunner = <A, E>(effect: Effect.Effect<A, E>) => A
+const owners = new WeakMap<TranscriptStore, {store: typeof StoreService.Service; run: StoreRunner}>()
+
+export function originalTranscriptStoreFailure(cause: Cause.Cause<unknown>): unknown {
+  const original = transcriptionCause(cause)
+  if (!SqlError.isSqlError(original)) return original
+  try {
+    return rethrowDriverError(cause)
+  } catch (failure: unknown) {
+    return failure
+  }
+}
+
+export function runTranscriptStoreSync<A, E>(
+  effect: Effect.Effect<A, E, SqlClient>,
+  sqlContext: Context.Context<SqlClient>,
+): A {
+  const exit = Effect.runSyncExitWith(sqlContext)(
+    effect.pipe(Effect.provideService(Scheduler.PreventSchedulerYield, true))
+  )
+  if (Exit.isFailure(exit)) throw originalTranscriptStoreFailure(exit.cause)
+  return exit.value
+}
+
+export function attachTranscriptStore(
+  store: typeof StoreService.Service,
+  sqlContext: Context.Context<SqlClient>,
+  runSync: <A, E>(effect: Effect.Effect<A, E, SqlClient>, context: Context.Context<SqlClient>) => A,
+): TranscriptStore {
+  const facade: TranscriptStore = Object.create(TranscriptStore.prototype)
+  owners.set(facade, {store, run: effect => runSync(effect, sqlContext)})
+  return facade
+}
+
+export function nativeTranscriptStoreFor(facade: TranscriptStore): typeof StoreService.Service {
+  const owner = owners.get(facade)
+  if (owner === undefined) throw new TypeError('Invalid transcript store receiver')
+  return owner.store
+}
+
 export class TranscriptStore {
- private readonly runtime: ReturnType<typeof runtimeForHandle>
- private readonly store: typeof StoreService.Service
  constructor(opts:TranscriptStoreOptions){
-  this.runtime=runtimeForHandle(opts.db as Database.Database)
+  const runtime=runtimeForHandle(opts.db as Database.Database)
   const clock=opts.clock??Date.now
-  this.store=this.run(Effect.flatMap(TranscriptionTime,time=>make().pipe(Effect.provideService(TranscriptionTime,{...time,now:Effect.sync(clock)}))).pipe(Effect.provide(legacyTimeLayer(action=>{this.run(action)})),Effect.provide(TranscriptionIdsLegacy)))
+  function run<A,E>(effect:Effect.Effect<A,E,SqlClient>):A {
+    return runLegacySync(runtime,effect.pipe(Effect.provideService(Scheduler.PreventSchedulerYield,true)),originalTranscriptStoreFailure)
+  }
+  const store=run(Effect.flatMap(TranscriptionTime,time=>make().pipe(Effect.provideService(TranscriptionTime,{...time,now:Effect.sync(clock)}))).pipe(Effect.provide(legacyTimeLayer(action=>{run(action)})),Effect.provide(TranscriptionIdsLegacy)))
+  owners.set(this, {store, run})
   this.applySchema()
  }
- private run<A,E>(effect:Effect.Effect<A,E,import('effect/sql/SqlClient').SqlClient>):A{
-  return runLegacySync(this.runtime,effect.pipe(Effect.provideService(Scheduler.PreventSchedulerYield,true)),cause=>{const mapped=transcriptionCause(cause);if(SqlError.isSqlError(mapped))return rethrowDriverError(cause);return mapped})
+ private get owner() {
+  const owner = owners.get(this)
+  if (owner === undefined) throw new TypeError('Invalid transcript store receiver')
+  return owner
  }
+ private get store() { return nativeTranscriptStoreFor(this) }
+ private run<A,E>(effect:Effect.Effect<A,E>):A { return this.owner.run(effect) }
 applySchema(): void { return this.run(this.store.applySchema) as void }
 getById(id: string): TranscriptRecord | null { return this.run(this.store.getById(id)) as TranscriptRecord | null }
 getByTranscriptionTaskId(taskId: string): TranscriptRecord | null { return this.run(this.store.getByTranscriptionTaskId(taskId)) as TranscriptRecord | null }

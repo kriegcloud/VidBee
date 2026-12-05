@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict'
 import { compareCase } from './compare-candidate.mjs'
-import { main, operations, registrarPath, servicePath } from './source-oracle.mjs'
+import { forwarderRegistrarPath, main, operations, servicePath } from './source-oracle.mjs'
 
 const mutations = operations.map(([method]) => ({
   name: `invoke-census/${method}`,
-  file: registrarPath,
-  needle: 'return await handler(context, ...args);',
-  replacement: `if (channel === "transcript.${method}") await Promise.resolve();\n\t\t\t\treturn await handler(context, ...args);`
+  file: forwarderRegistrarPath,
+  needle: 'const result = await handler(context, ...args)',
+  replacement: `if (channel === "transcript.${method}") await Promise.resolve();\n\t\t\t\tconst result = await handler(context, ...args)`
 }))
 
 mutations.push({
@@ -20,77 +20,82 @@ const lib = (name) => `${main}lib/${name}.ts`
 const originalErrorCase = 'invoke-census/malformed-source-cues-original-error'
 const errorIntegrityCase = 'invoke-census/malformed-source-cues-error-integrity'
 const registrarLogPrefix = 'console.error(`Error in IPC method'
-const registrarLog = `${registrarLogPrefix} \${channel}:\`, error);`
+const registrarLog = `${registrarLogPrefix} \${channel}:\`, error)`
 const malformedError =
   "channel === 'transcript.getSourceCues' && error?.name === 'TypeError' && error?.message?.includes('downloadId')"
 for (const [name, file, needle, replacement] of [
   [
     originalErrorCase,
-    registrarPath,
+    forwarderRegistrarPath,
     registrarLogPrefix,
     `if (${malformedError}) error = new TypeError(error.message); ${registrarLogPrefix}`
   ],
   [
     originalErrorCase,
-    registrarPath,
+    forwarderRegistrarPath,
     registrarLog,
     `if (${malformedError}) error = Object.defineProperties(new TypeError(), Object.getOwnPropertyDescriptors(error)); ${registrarLog}`
   ],
   [
     originalErrorCase,
-    registrarPath,
+    forwarderRegistrarPath,
     registrarLog,
     `if (${malformedError}) error = new TypeError(error.message, { cause: error }); ${registrarLog}`
   ],
   [
     originalErrorCase,
-    registrarPath,
+    forwarderRegistrarPath,
     registrarLog,
     `if (${malformedError}) {
       try { throw new TypeError(error.message); }
-      catch (replacement) { error = replacement; ${registrarLog} throw replacement; }
+      catch (replacement) { error = replacement; ${registrarLog}; throw replacement; }
     } ${registrarLog}`
   ],
   [
     originalErrorCase,
-    registrarPath,
+    forwarderRegistrarPath,
     registrarLog,
     `if (${malformedError} && (handler.calls = (handler.calls ?? 0) + 1) === 2) {
       error = new TypeError(error.message);
     } ${registrarLog}`
   ],
-  [originalErrorCase, registrarPath, registrarLog, `${registrarLog} ${registrarLog}`],
+  [originalErrorCase, forwarderRegistrarPath, registrarLog, `${registrarLog}; ${registrarLog}`],
   [
     originalErrorCase,
-    registrarPath,
+    forwarderRegistrarPath,
     registrarLog,
-    `queueMicrotask(() => ${registrarLog.slice(0, -1)});`
-  ],
-  [originalErrorCase, registrarPath, 'throw error;', 'await Promise.resolve(); throw error;'],
-  [
-    errorIntegrityCase,
-    registrarPath,
-    registrarLog,
-    `${registrarLog} if (${malformedError}) setTimeout(() => { ${registrarLog} }, 0);`
+    `queueMicrotask(() => ${registrarLog});`
   ],
   [
+    originalErrorCase,
+    forwarderRegistrarPath,
+    'throw error',
+    'await Promise.resolve(); throw error'
+  ],
+  [
     errorIntegrityCase,
-    registrarPath,
+    forwarderRegistrarPath,
+    registrarLog,
+    `${registrarLog}; if (${malformedError}) setTimeout(() => { ${registrarLog} }, 0);`
+  ],
+  [
+    errorIntegrityCase,
+    forwarderRegistrarPath,
     registrarLog,
     `if (${malformedError}) { Object.setPrototypeOf(error, Error.prototype); error.name = 'TypeError'; } ${registrarLog}`
   ],
   [
     errorIntegrityCase,
-    registrarPath,
+    forwarderRegistrarPath,
     registrarLog,
-    `${registrarLog} if (${malformedError} && args.length === 0)
+    `${registrarLog}; if (${malformedError} && args.length === 0)
       queueMicrotask(() => setTimeout(() => queueMicrotask(() => { ${registrarLog} }), 0));`
   ],
   [
     errorIntegrityCase,
-    registrarPath,
-    'throw error;',
-    `if (${malformedError}) { Object.setPrototypeOf(error, Error.prototype); error.name = 'TypeError'; } throw error;`
+    forwarderRegistrarPath,
+    'throw error',
+    `if (${malformedError}) { Object.setPrototypeOf(error, Error.prototype); error.name = 'TypeError'; } throw error`
   ],
   [
     'invoke-census/open-missing-media',
@@ -106,43 +111,43 @@ for (const [name, file, needle, replacement] of [
   ],
   [
     'invoke-census/malformed-source-cues-error-identity',
-    registrarPath,
-    'throw error;',
+    forwarderRegistrarPath,
+    'throw error',
     'throw channel === "transcript.getSourceCues" ? new TypeError(error.message) : error;'
   ],
   [
     'invoke-census/malformed-source-cues-error-identity',
-    registrarPath,
-    ', error);',
-    ', channel === "transcript.getSourceCues" ? new TypeError(error.message) : error);'
+    forwarderRegistrarPath,
+    ', error)',
+    ', channel === "transcript.getSourceCues" ? new TypeError(error.message) : error)'
   ],
   [
     'invoke-census/open-missing-media-host-reads',
-    lib('transcript-host'),
+    lib('legacy/transcript-host'),
     '? resolveTaskSourceFile(download)\n    : (latestBeforeImport?.sourceFilePath ?? null)',
     '? null\n    : (latestBeforeImport?.sourceFilePath ?? null)'
   ],
   [
     'remote-captions/error-after-timeout',
-    lib('remote-captions'),
+    lib('legacy/remote-captions'),
     '      reject(error)\n    })',
     "      reject(timedOut ? new Error('Caption extract timed out') : error)\n    })"
   ],
   [
     'export/dialog-overloads-and-audio',
-    lib('export-video-subtitles'),
+    lib('legacy/export-video-subtitles'),
     ': await dialog.showSaveDialog(saveOptions)',
     ': await dialog.showSaveDialog(window!, saveOptions)'
   ],
   [
     'export/dialog-overloads-and-audio',
-    lib('export-video-subtitles'),
+    lib('legacy/export-video-subtitles'),
     "probe.audio && COPY_AUDIO_CODECS.has(probe.audio) ? 'copy' : 'aac'",
     "'copy'"
   ],
   [
     'subtitle-publication/validation-at-executor',
-    lib('subtitle-download'),
+    lib('legacy/SubtitleDownloadBoundary.entry'),
     'language: z\n    .string()',
     'language: z.coerce\n    .string()'
   ],
@@ -154,62 +159,67 @@ for (const [name, file, needle, replacement] of [
   ],
   [
     'subtitle-publication/file-and-rollback',
-    lib('subtitle-download'),
+    lib('SubtitleDownload.layer'),
     'Math.round(segment.start * 1000)',
     'Math.floor(segment.start * 1000)'
   ],
   [
     'export/cleanup-and-ownership',
-    lib('export-video-subtitles'),
+    lib('legacy/export-video-subtitles'),
     "message: activeExport\n        ? 'Another video export is already running'\n        : 'Output file already exists'",
     "message: existsSync(outputPath)\n        ? 'Output file already exists'\n        : 'Another video export is already running'"
   ],
   [
     'remote-captions/admission-lifetime',
-    lib('remote-captions'),
+    lib('legacy/remote-captions'),
     '}, EXTRACT_TIMEOUT_MS)',
     '}, EXTRACT_TIMEOUT_MS).unref()'
   ],
   [
     'remote-captions/admission-lifetime',
-    lib('remote-captions'),
+    lib('legacy/remote-captions'),
     "reject(new Error('Caption extract timed out'))",
     "resolve({ code: 0, stderr: '' })"
   ],
   [
     'export/cleanup-and-ownership',
-    lib('export-video-subtitles'),
+    lib('legacy/export-video-subtitles'),
     "const elapsed = parseFfmpegOutTimeMs(chunk.toString('utf8'))",
     "const text = (child.fixtureProgress ?? '') + chunk.toString('utf8'); child.fixtureProgress = text.slice(text.lastIndexOf('\\n') + 1); const elapsed = parseFfmpegOutTimeMs(text)"
   ],
   [
     'export/cleanup-and-ownership',
-    lib('export-video-subtitles'),
+    lib('legacy/export-video-subtitles'),
     'if (activeExport === abort) {',
     'if (true) {'
   ],
   [
     'export/cleanup-and-ownership',
-    lib('export-video-subtitles'),
+    lib('legacy/export-video-subtitles'),
     '    removeIfExists(subtitlePath)',
     '    activeExport = null\n    removeIfExists(subtitlePath)'
   ],
-  ['export/process-and-file-failures', lib('export-video-subtitles'), '64 * 1024', '128 * 1024'],
+  [
+    'export/process-and-file-failures',
+    lib('legacy/export-video-subtitles'),
+    '64 * 1024',
+    '128 * 1024'
+  ],
   [
     'subtitle-publication/cancel-after-rename',
-    lib('subtitle-download-executor'),
-    'controller.signal.throwIfAborted()',
-    'void controller.signal'
+    lib('SubtitleDownloadExecutor.layer'),
+    'yield* checkSubtitleAbort(signal);',
+    'void signal;'
   ],
   [
     'remote-captions/sidecar-selection',
-    lib('remote-captions'),
+    lib('legacy/remote-captions'),
     'pickExtensionCaptionTrack(tracks, language) ??',
     'pickExtensionCaptionTrack(tracks, "en") ??'
   ],
   [
     'remote-captions/node-timer-lifetime',
-    lib('remote-captions'),
+    lib('legacy/remote-captions'),
     '}, EXTRACT_TIMEOUT_MS)',
     '}, EXTRACT_TIMEOUT_MS).unref()'
   ],
@@ -227,9 +237,9 @@ for (const [name, file, needle, replacement] of [
   ],
   [
     'renderer/reverse-caption-edits',
-    'apps/desktop/src/renderer/src/components/transcript/TranscriptCaptionsPane.tsx',
-    "speakerId: speakerId === '' ? null : speakerId",
-    'speakerId: null'
+    'apps/desktop/src/renderer/src/lib/transcript-caption-edit.ts',
+    'speakerId === "" ? null : speakerId',
+    'null'
   ],
   [
     'read-projectors/paging-and-ties',
@@ -245,7 +255,7 @@ for (const [name, file, needle, replacement] of [
   ],
   [
     'selection-lifecycle/empty-asr-view',
-    lib('transcript-host'),
+    lib('legacy/transcript-host'),
     "  rememberTranscriptView(downloadTaskId, key)\n  if (source.kind === 'asr')",
     "  if (source.kind !== 'asr') rememberTranscriptView(downloadTaskId, key)\n  if (source.kind === 'asr')"
   ],
@@ -282,12 +292,12 @@ for (const [name, file, needle, replacement] of [
   [
     'selection-lifecycle/activated-local-import',
     lib('import-local-media'),
-    'await enqueueTranscription(selectedCursor.transcription())',
-    'void enqueueTranscription(selectedCursor.transcription())'
+    'await (selectedEnqueue?.(request) ?? enqueueTranscription(request))',
+    'void (selectedEnqueue?.(request) ?? enqueueTranscription(request))'
   ],
   [
     'renderer/model-picker-reverse-actions',
-    'apps/desktop/src/renderer/src/components/settings/AsrModelPicker.tsx',
+    'apps/desktop/src/renderer/src/composition/AsrSettings.tsx',
     '      await onSelectTier(tier)\n      await refresh()',
     '      await refresh()\n      await onSelectTier(tier)'
   ],
@@ -311,31 +321,31 @@ for (const [name, file, needle, replacement] of [
   ],
   [
     'read-projectors/host-surfaces',
-    lib('transcript-host'),
+    lib('legacy/transcript-host'),
     '{ importSidecars: false, scanSidecars: true }),\n    true',
     '{ importSidecars: true, scanSidecars: true }),\n    true'
   ],
   [
     'selection-lifecycle/selection-and-actions',
-    lib('transcript-host'),
+    lib('legacy/transcript-host'),
     '    creation,\n    store:',
     '    creation: undefined,\n    store:'
   ],
   [
     'event-reply-trace/queue-and-model-subscribers',
-    lib('transcript-host'),
+    lib('legacy/transcript-host'),
     "    if (task.kind !== 'transcription' && event.type === 'snapshot-changed') {",
     "    if (event.type === 'snapshot-changed') {"
   ],
   [
     'external/library-path-promise',
-    lib('library-export'),
-    'await mkdir(directory, { recursive: true })',
-    'void mkdir(directory, { recursive: true })'
+    lib('LibraryExport.layer'),
+    'yield* host.mkdir(directory);',
+    'yield* Effect.forkDetach(host.mkdir(directory));'
   ],
   [
     'event-reply-trace/edit-and-partial',
-    lib('transcript-host'),
+    lib('legacy/transcript-host'),
     '  partialBroadcasts.flush(snapshot.downloadTaskId)\n  runAutoSkillsForTranscript(snapshot)',
     '  runAutoSkillsForTranscript(snapshot)\n  partialBroadcasts.flush(snapshot.downloadTaskId)'
   ],
@@ -347,9 +357,9 @@ for (const [name, file, needle, replacement] of [
   ],
   [
     'subtitle-publication/file-and-rollback',
-    lib('subtitle-download'),
-    "open(file, 'wx')",
-    "open(file, 'w')"
+    lib('SubtitleDownload.driver'),
+    'files.open(path, "wx")',
+    'files.open(path, "w")'
   ],
   [
     'external/mcp-tools',
@@ -366,12 +376,12 @@ for (const [name, file, needle, replacement] of [
   [
     'renderer/transcript-bilingual',
     'apps/desktop/src/renderer/src/hooks/use-bilingual-captions.ts',
-    'if (!cancelled) {\n          setState({ key, cues,',
-    'if (true) {\n          setState({ key, cues,'
+    'if (!cancelled) setState({ request, cues,',
+    'if (true) setState({ request, cues,'
   ],
   [
     'renderer/model-prep-live-wins',
-    'apps/desktop/src/renderer/src/store/transcript-models.ts',
+    'apps/desktop/src/renderer/src/store/TranscriptModels.atoms.ts',
     'disposed || receivedLiveStatus',
     'disposed'
   ],
@@ -407,31 +417,31 @@ for (const [name, file, needle, replacement] of [
   ],
   [
     'renderer/transcript-page-overlap',
-    'apps/desktop/src/renderer/src/pages/Transcript.tsx',
-    '    void ipcServices.transcript.getPartials(downloadId).then((rows) => {\n      setPartials(toPartialSegmentViews(rows as PartialTranscriptRow[]))\n    })\n  }, [downloadId, snapshot?.listState])',
-    '    let active = true\n    void ipcServices.transcript.getPartials(downloadId).then((rows) => {\n      if (active) setPartials(toPartialSegmentViews(rows as PartialTranscriptRow[]))\n    })\n    return () => { active = false }\n  }, [downloadId, snapshot?.listState])'
+    'apps/desktop/src/renderer/src/hooks/use-transcript-viewport.ts',
+    '    void ports.readPartials(downloadId).then((rows) => {\n      setPartials(toPartialSegmentViews(rows));\n    });\n  }, [downloadId, listState, ports]);',
+    '    let active = true;\n    void ports.readPartials(downloadId).then((rows) => {\n      if (active) setPartials(toPartialSegmentViews(rows));\n    });\n    return () => { active = false };\n  }, [downloadId, listState, ports]);'
   ],
   [
     'model-tasks/host-tier-overlap',
-    'apps/desktop/src/main/lib/transcript-host.ts',
+    'apps/desktop/src/main/lib/legacy/transcript-host.ts',
     "  settingsManager.set('asrTier', tier)\n  settingsManager.set('transcriptionProvider', 'local')\n  broadcastModelPrep()",
     "  settingsManager.set('transcriptionProvider', 'local')\n  settingsManager.set('asrTier', tier)\n  broadcastModelPrep()"
   ],
   [
     'selection-lifecycle/activation-before-failure',
-    'apps/desktop/src/main/lib/transcript-host.ts',
+    'apps/desktop/src/main/lib/legacy/transcript-host.ts',
     '    getTranscriptStore().activate(downloadTaskId, viewed.id)',
     '    void viewed.id'
   ],
   [
     'subtitle-publication/executor-commit',
-    'apps/desktop/src/main/lib/subtitle-download-executor.ts',
-    'await queue.rename(context.taskId, result.title.trim().slice(0, 200))',
-    'void result.title'
+    lib('SubtitleDownloadExecutor.layer'),
+    'yield* queue.rename(context.taskId, Str.slice(0, 200)(title));',
+    'void result.title;'
   ],
   [
     'remote-captions/admission-lifetime',
-    'apps/desktop/src/main/lib/remote-captions.ts',
+    'apps/desktop/src/main/lib/legacy/remote-captions.ts',
     '      timedOut = true\n      child.kill()',
     "      timedOut = true\n      child.kill()\n      reject(new Error('Caption extract timed out'))"
   ]
@@ -465,12 +475,14 @@ mutations.push({
   }
 })
 
-export async function runMutations(cases, expected) {
+export async function runMutations(cases, expected, selected) {
+  const plans = selected === undefined ? mutations : mutations.filter(({ name }) => selected(name))
+  const caseNames = Object.keys(cases)
   assert.deepEqual(
-    [...new Set(mutations.map(({ name }) => name))].sort(),
-    Object.keys(cases).sort()
+    [...new Set(plans.map(({ name }) => name))].sort(),
+    (selected === undefined ? caseNames : caseNames.filter(selected)).sort()
   )
-  for (const { name, file, needle, replacement, edit } of mutations) {
+  for (const { name, file, needle, replacement, edit } of plans) {
     let applied = 0
     const actual = await cases[name]((source, relative) => {
       if (relative !== file) {
@@ -488,5 +500,5 @@ export async function runMutations(cases, expected) {
     )
     console.log(`REJECTED ${name}: ${needle} → ${replacement.replaceAll(/\s+/g, ' ')}`)
   }
-  console.log(`PASS ${mutations.length} rejected transcription mutations`)
+  console.log(`PASS ${plans.length} rejected transcription mutations`)
 }

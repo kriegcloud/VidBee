@@ -45,7 +45,13 @@ import { DesktopRpcs } from '../src/shared/Desktop.rpc.ts'
 import { DownloadsRpcs } from '../src/shared/Downloads.rpc.ts'
 
 const index = 'apps/desktop/src/main/index.ts'
-const transcript = 'apps/desktop/src/main/lib/transcript-host.ts'
+const transcriptSource = (base) =>
+  source(
+    base
+      ? 'apps/desktop/src/main/lib/transcript-host.ts'
+      : 'apps/desktop/src/main/lib/legacy/transcript-host.ts',
+    base
+  )
 const source = (file, base) =>
   base
     ? execFileSync('git', ['show', `bc2af9bb:${file}`], { encoding: 'utf8' })
@@ -105,11 +111,12 @@ const windowEvents = (base) => {
     }
   )
   setup()
-  const host = source(transcript, base)
+  const host = transcriptSource(base)
   const broadcast = evaluate(
     host.slice(host.indexOf('const sendToWindows ='), host.indexOf('// Each partial carries')),
     'sendToWindows',
     {
+      transcriptPublications: undefined,
       BrowserWindow: { getAllWindows: () => (window ? [window] : []) },
       downloadRecipientDelivery,
       logger: {
@@ -239,10 +246,13 @@ const transition = async (fixture, base) => {
       started: (id) => fixture.engine.emit('download-started', id)
     })
     runtime.runSync(events.on('transition', handlers.transition))
-    const host = source(transcript, base)
+    const host = transcriptSource(base)
     const subscribe = evaluate(
       host
-        .slice(host.indexOf('export const subscribeTranscriptBroadcasts ='))
+        .slice(
+          host.indexOf('export const subscribeTranscriptBroadcasts ='),
+          host.indexOf('\n}', host.indexOf('export const subscribeTranscriptBroadcasts =')) + 2
+        )
         .replace('export const', 'const'),
       'subscribeTranscriptBroadcasts',
       {
@@ -400,11 +410,12 @@ const hostWindow = (id) => {
       }
     }
   }
-  const host = source(transcript, false)
+  const host = transcriptSource(false)
   const broadcast = evaluate(
     host.slice(host.indexOf('const sendToWindows ='), host.indexOf('// Each partial carries')),
     'sendToWindows',
     {
+      transcriptPublications: undefined,
       BrowserWindow: { getAllWindows: () => [window] },
       downloadRecipientDelivery,
       logger: { warn: (...args) => warned.push(args) }

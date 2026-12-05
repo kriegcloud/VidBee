@@ -2194,6 +2194,26 @@ const unary = <const Tag extends string, P extends S.Struct.Fields | S.Top = S.V
 const threadId = S.Struct({ threadId: S.String }).pipe(
   $TransportId.annoteSchema("threadId", { description: "thread Id boundary in the desktop transport contract." })
 );
+/** Document subscription for Ai.WatchAgentEvents.
+ * **Example** (Inspect the procedure tag)
+ * ```ts
+ * import { AgentEventsRpc } from "./Ai.rpc.js"
+ * AgentEventsRpc._tag // => "Ai.WatchAgentEvents"
+ * ```
+ * @category rpc
+ * @since 0.0.0
+ */
+export const AgentEventsRpc = Rpc.make("Ai.WatchAgentEvents", {
+  success: Subscription(
+    S.Struct({
+      kind: S.Literal("event"),
+      event: EventRead,
+    })
+  ),
+  error: S.Union([AiOperationError, AiStreamOverflow, DeliveryError]),
+  stream: true,
+});
+
 /**
  * Declares the frozen RPC surface for agent conversations, prompts, providers, UI actions and recovery; share this group between handler layers and clients to keep payload, completion and stream contracts aligned.
  *
@@ -2445,16 +2465,7 @@ export const AiRpcs = RpcGroup.make(
     success: ProviderTest,
     error,
   }),
-  Rpc.make("Ai.WatchAgentEvents", {
-    success: Subscription(
-      S.Struct({
-        kind: S.Literal("event"),
-        event: EventRead,
-      })
-    ),
-    error: S.Union([AiOperationError, AiStreamOverflow, DeliveryError]),
-    stream: true,
-  }),
+  AgentEventsRpc,
   Rpc.make("Ai.WatchSettings", {
     success: Subscription(S.Struct({ kind: S.Literal("changed") })),
     error: S.Union([AiOperationError, AiStreamOverflow, DeliveryError]),

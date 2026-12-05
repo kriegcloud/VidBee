@@ -77,7 +77,16 @@ async function mountHooks(transform, run, boundaries = () => ({})) {
       trace,
       load: (...parameters) => Reflect.apply(load, undefined, parameters)
     }),
+    '@renderer/composition/TranscriptBilingual': {
+      get bilingualCaptionPorts() {
+        return load(`${renderer}composition/TranscriptBilingual.ts`).bilingualCaptionPorts
+      }
+    },
     '@renderer/lib/ipc': fixture,
+    './ipc': fixture,
+    '@renderer/lib/transcript-routes': {
+      transcriptActions: () => load(`${renderer}lib/transcript-routes.ts`).transcriptActions()
+    },
     '../lib/ipc': fixture,
     '../lib/logger': { logger: { error: (...args) => trace.push(['log', ...args]) } },
     '@renderer/lib/transcript-bilingual': {
@@ -116,8 +125,15 @@ export const rendererCases = {
     mountHooks(transform, async (fixture) => {
       const { load, trace, listeners, reads, render, act } = fixture
       const { useBilingualCaptions } = load(bilingualPath)
+      const { bilingualCaptionPorts } = load(`${renderer}composition/TranscriptBilingual.ts`)
       function Probe({ id }) {
-        const { retry: _retry, ...status } = useBilingualCaptions(id, primary, 'captions:es', true)
+        const { retry: _retry, ...status } = useBilingualCaptions({
+          downloadId: id,
+          primary,
+          sourceKey: 'captions:es',
+          enabled: true,
+          ports: bilingualCaptionPorts
+        })
         trace.push(['render', id, status])
         return null
       }
@@ -296,13 +312,13 @@ rendererCases['renderer/transcript-page-overlap'] = async (transform) => {
   return mountHooks(
     transform,
     async ({ load, trace, listeners, reads, render, act, container }) => {
-      const { TranscriptPage } = load(`${renderer}pages/Transcript.tsx`)
+      const { TranscriptRoute } = load(`${renderer}composition/TranscriptRoute.tsx`)
       const output = () => container.querySelector('[data-fixture-captions]').textContent
-      await render(TranscriptPage)
+      await render(TranscriptRoute)
       await act(async () => reads[0].resolve(inputs('first', 'running', 1, null)))
       assert.equal(reads.length, 2)
       route = 'second'
-      await render(TranscriptPage)
+      await render(TranscriptRoute)
       await act(async () => reads[2].resolve(inputs('second', 'running', 1, null)))
       assert.equal(reads.length, 5)
       const partial = (text) => [
@@ -406,11 +422,35 @@ rendererCases['renderer/transcript-page-overlap'] = async (transform) => {
           ResizablePanel: childrenOnly,
           ResizableHandle: renderNull
         },
-        '@renderer/components/transcript/TranscriptSidePanel': { TranscriptSidePanel: View },
+        '@renderer/composition/TranscriptCaptions': { TranscriptCaptionsPane: View },
+        '@renderer/composition/TranscriptConversation': {
+          useTranscriptConversation: () => ({
+            activePrompt: null,
+            tabs: null,
+            history: null,
+            onTranslate: noop
+          })
+        },
+        '@renderer/composition/TranscriptWidgets': {
+          transcriptWidgetPorts: {
+            source: {},
+            speakers: {},
+            export: {},
+            upgrade: {},
+            speakerCount: {}
+          }
+        },
         '@renderer/components/transcript/TranscriptSourceSwitch': {
           TranscriptSourceSwitch: renderNull
         },
         '@renderer/components/transcript/TranscriptInfoPane': { fileNameFromPath: noop },
+        '@renderer/components/transcript/TranscriptSpeakersPane': {
+          TranscriptSpeakersPane: renderNull
+        },
+        '@renderer/components/transcript/TranscriptExportDialog': {
+          TranscriptExportDialog: renderNull
+        },
+        '@renderer/components/transcript/SpeakerCountDialog': { SpeakerCountDialog: renderNull },
         '@renderer/components/transcript/AsrUpgradeDialog': { AsrUpgradeDialog: renderNull }
       }
       options['@renderer/desktop-chrome'].useTitleBar = (header) => {
@@ -421,6 +461,9 @@ rendererCases['renderer/transcript-page-overlap'] = async (transform) => {
       return {
         ...options,
         $require: (id) => {
+          if (id === '@renderer/components/transcript/TranscriptSidePanel') {
+            return load(`${renderer}components/transcript/TranscriptSidePanel.tsx`)
+          }
           if (id.startsWith('@renderer/lib/')) {
             return load(`${renderer}lib/${id.split('/').at(-1)}.ts`)
           }
@@ -441,7 +484,7 @@ rendererCases['renderer/model-picker-reverse-actions'] = (transform) =>
   mountHooks(
     transform,
     async ({ load, trace, reads, render, act, container }) => {
-      const { AsrModelPicker } = load(`${renderer}components/settings/AsrModelPicker.tsx`)
+      const { AsrModelPicker } = load(`${renderer}composition/AsrSettings.tsx`)
       let nextTimer = 0
       const window = container.ownerDocument.defaultView
       window.setInterval = (_run, delay) => {
@@ -494,7 +537,12 @@ rendererCases['renderer/model-picker-reverse-actions'] = (transform) =>
         },
         'react-i18next': { useTranslation: () => ({ t: (key) => key, i18n: { language: 'en' } }) },
         sonner: { toast: { error: (message) => trace.push(['toast', message]) } },
-        './asr-model-row': {
+        '@renderer/components/ui/badge': { Badge: passthrough },
+        '@renderer/components/ui/button': { Button: passthrough },
+        '@renderer/hooks/use-cloud-account': {
+          useCloudAccount: () => ({ user: null, credits: null, loading: false })
+        },
+        '../components/settings/asr-model-row': {
           AsrModelRow: ({ tier, busy, onSelect }) =>
             React.createElement(
               'button',
@@ -511,7 +559,7 @@ rendererCases['renderer/reverse-caption-edits'] = async (transform) => {
   return mountHooks(
     transform,
     async ({ load, trace, reads, render, act, container }) => {
-      const { TranscriptCaptionsPane } = load(captionsPanePath)
+      const { TranscriptCaptionsPane } = load(`${renderer}composition/TranscriptCaptions.tsx`)
       await render(TranscriptCaptionsPane, {
         collapsed: false,
         currentSegmentId: null,

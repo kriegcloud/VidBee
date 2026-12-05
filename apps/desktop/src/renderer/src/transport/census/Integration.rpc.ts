@@ -382,6 +382,21 @@ export const McpRpcs = RpcGroup.make(
   Rpc.make("Mcp.SetEnabled", { payload: { enabled: S.Boolean }, success: mcp(McpStatus), error: DeliveryError }),
   Rpc.make("Mcp.RotateToken", { success: mcp(McpStatus), error: DeliveryError })
 );
+/** Document subscription for Account.WatchCreditsUpdated.
+ * **Example** (Inspect the procedure tag)
+ * ```ts
+ * import { CreditsUpdatedRpc } from "./Integration.rpc.js"
+ * CreditsUpdatedRpc._tag // => "Account.WatchCreditsUpdated"
+ * ```
+ * @category rpc
+ * @since 0.0.0
+ */
+export const CreditsUpdatedRpc = Rpc.make("Account.WatchCreditsUpdated", {
+  success: Subscription(ObservedValue),
+  error: S.Union([AccountOperationError, DeliveryError]),
+  stream: true,
+});
+
 /**
  * Declares the frozen RPC surface for account credits, authentication and history; share this group between handler layers and clients to keep payload, completion and stream contracts aligned.
  *
@@ -429,11 +444,7 @@ export const AccountRpcs = RpcGroup.make(
     success: account(AccountPassthrough),
     error: DeliveryError,
   }),
-  Rpc.make("Account.WatchCreditsUpdated", {
-    success: Subscription(ObservedValue),
-    error: S.Union([AccountOperationError, DeliveryError]),
-    stream: true,
-  }),
+  CreditsUpdatedRpc,
   Rpc.make("Account.WatchAuthContinue", {
     success: Subscription(ObservedValue),
     error: S.Union([AccountOperationError, DeliveryError]),

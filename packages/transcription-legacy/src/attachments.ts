@@ -1,6 +1,4 @@
 import * as Effect from 'effect/Effect'
-import type * as Context from 'effect/Context'
-import type {SqlClient} from 'effect/sql/SqlClient'
 import type {ExecutorEvent} from '@vidbee/task-queue/TaskExecutor.service'
 import type {ExecutorEvents} from '@vidbee/task-queue-legacy'
 import type {TaskExecutor} from '@vidbee/task-queue/TaskExecutor.service'
@@ -11,21 +9,26 @@ import type {Models} from '../../transcription/src/Models.service'
 import type {Partials} from '../../transcription/src/Partials.service'
 import type {PartialTranscript as ObservedPartial} from '../../transcription/src/Store.model'
 import {HostFailure} from '../../transcription/src/Transcription.errors'
-import type {StoredTranscriptHead, StoredTranscriptRecord} from '../../transcription/src/Transcript.model'
-import type {TranscriptStore as StoreService} from '../../transcription/src/TranscriptStore.service'
 import type {CloudTranscriptionRunInput} from './cloud-runner'
 import type {AutoTranscriptionCoordinator} from './coordinator'
 import type {TranscriptionExecutor} from './executor'
 import type {ModelManager} from './model-manager'
 import type {PartialTranscript} from './partial-buffer'
-import type {TranscriptHead} from './transcript-sources'
 import type {TranscriptStore} from './transcript-store'
-import type {ModelStatus, PipelineResult, PipelineSegment, TranscriptRecord, TranscriptionStage} from './types'
+import type {ModelStatus, PipelineResult, PipelineSegment, TranscriptionStage} from './types'
 
+export {acquireBorrowedTranscriptionExecutor, acquireTranscriptionExecutor} from './executor'
+export {getNativeTranscriptionPartials} from './partial-buffer'
+export {transcriptionCause} from './bridge/errors'
+export {CaptionFilesLegacy as desktopCaptionFilesLayer} from './host/caption-files'
+export {TranscriptionFilesLegacySync as transcriptFilesSyncLayer} from './host/files'
 export type AttachedTranscriptionCoordinator = Pick<AutoTranscriptionCoordinator, keyof AutoTranscriptionCoordinator>
 export type AttachedTranscriptionExecutor = Pick<TranscriptionExecutor, keyof TranscriptionExecutor>
 export type AttachedModelManager = Pick<ModelManager, keyof ModelManager>
-export type AttachedTranscriptStore = Pick<TranscriptStore, keyof TranscriptStore>
+export type AttachedTranscriptStore = TranscriptStore
+export {attachTranscriptStore, originalTranscriptStoreFailure, runTranscriptStoreSync} from './transcript-store'
+export {modelCause,modelsLayerFor,nativeModelManager} from './model-manager'
+export {cloudRunnerLayer} from './cloud-runner-owner'
 type SyncRunner = <A, E>(effect: Effect.Effect<A, E>) => A
 type PromiseRunner = <A, E>(effect: Effect.Effect<A, E>) => Promise<A>
 const failure = (operation: string) => (cause: unknown) =>
@@ -69,50 +72,6 @@ export function attachModelManager(
     async redownload() { return runPromise(models.redownload) },
     removeTier: tier => runSync(models.removeTier(tier)),
     cancelDownload: tier => runSync(models.cancelDownload(tier)),
-  }
-}
-
-// Old declarations narrow resultKind, although persisted rows can contain a
-// future kind. Preserve the same value and mutable nested fields at this seam.
-function legacyRecord(record: StoredTranscriptRecord): TranscriptRecord
-function legacyRecord(record: StoredTranscriptRecord | null): TranscriptRecord | null
-function legacyRecord(record: StoredTranscriptRecord | null): StoredTranscriptRecord | null {
-  return record
-}
-
-function legacyRecords(records: StoredTranscriptRecord[]): TranscriptRecord[]
-function legacyRecords(records: StoredTranscriptRecord[]): StoredTranscriptRecord[] { return records }
-
-function legacyHeads(heads: StoredTranscriptHead[]): TranscriptHead[]
-function legacyHeads(heads: StoredTranscriptHead[]): StoredTranscriptHead[] { return heads }
-
-function legacyInsertion(value: { record: StoredTranscriptRecord; segmentId: string } | null): { record: TranscriptRecord; segmentId: string } | null
-function legacyInsertion(value: { record: StoredTranscriptRecord; segmentId: string } | null) { return value }
-
-export function attachTranscriptStore(
-  store: typeof StoreService.Service,
-  sqlContext: Context.Context<SqlClient>,
-  runSync: <A, E>(effect: Effect.Effect<A, E, SqlClient>, context: Context.Context<SqlClient>) => A,
-): AttachedTranscriptStore {
-  const run = <A, E>(effect: Effect.Effect<A, E>) => runSync(effect, sqlContext)
-  return {
-    applySchema: () => run(store.applySchema),
-    getById: id => legacyRecord(run(store.getById(id))),
-    getByTranscriptionTaskId: id => legacyRecord(run(store.getByTranscriptionTaskId(id))),
-    getLatestForDownload: id => legacyRecord(run(store.getLatestForDownload(id))),
-    listForDownload: id => legacyRecords(run(store.listForDownload(id))),
-    listLatest: () => legacyRecords(run(store.listLatest)),
-    listHeads: () => legacyHeads(run(store.listHeads)),
-    listHeadsForDownload: id => legacyHeads(run(store.listHeadsForDownload(id))),
-    hasCurrent: id => run(store.hasCurrent(id)),
-    listPlaybackCues: id => run(store.listPlaybackCues(id)),
-    commit: input => legacyRecord(run(store.commit(input))),
-    appendCaptionCues: (id, cues) => legacyRecord(run(store.appendCaptionCues(id, cues))),
-    deleteByDownload: id => run(store.deleteByDownload(id)),
-    activate: (downloadId, id) => legacyRecord(run(store.activate(downloadId, id))),
-    updateSegment: (id, segmentId, patch) => legacyRecord(run(store.updateSegment(id, segmentId, patch))),
-    deleteSegments: (id, segmentIds) => legacyRecord(run(store.deleteSegments(id, segmentIds))),
-    insertSegment: (id, input) => legacyInsertion(run(store.insertSegment(id, input))),
   }
 }
 

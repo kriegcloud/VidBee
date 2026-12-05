@@ -1,0 +1,484 @@
+// @vitest-environment happy-dom
+import { it } from '@effect/vitest'
+import * as A from 'effect/Array'
+import * as Effect from 'effect/Effect'
+import { createStore, Provider } from 'jotai'
+import { createElement } from 'react'
+import { createRoot } from 'react-dom/client'
+import { expect, vi } from 'vitest'
+import { makeVisibleRendererBinding } from '../../src/renderer/src/legacy/RendererBinding.entry.js'
+import { makeTranscriptBinding } from '../../src/renderer/src/runtime/TranscriptBinding.entry.js'
+import { bindTranscriptRegistry } from '../../src/renderer/src/store/transcript-map.atom.js'
+import { TranscriptOperationError } from '../../src/shared/Transcript.errors.js'
+import { fromPromise } from '../LegacyRejectionTest.driver.js'
+import {
+  completion,
+  detail,
+  hasTag,
+  makeBridgeHarness,
+  tick,
+  until
+} from './TranscriptRenderer.fixture.js'
+
+it.live(
+  'mounted transcript views preserve partial, detail, cue, edit, bilingual, and dependency delivery order',
+  () =>
+    Effect.scoped(
+      Effect.gen(function* () {
+        const world = makeBridgeHarness()
+        yield* Effect.addFinalizer(() => fromPromise(() => Promise.resolve(world.document.close())))
+        const store = createStore()
+        const host = window.document.createElement('div')
+        window.document.body.append(host)
+        const root = createRoot(host)
+        const legacyTranscriptCalls = []
+        const legacyTranscriptEvents = []
+        let creditRefreshes = 0
+        const invoke = (channel) => {
+          if (channel.startsWith('transcript.')) {
+            legacyTranscriptCalls.push(channel)
+          }
+          if (channel === 'account.getAiCredits') {
+            creditRefreshes++
+            return Promise.resolve({ remaining: creditRefreshes })
+          }
+          if (channel === 'ai.listAgentHistory') {
+            return Promise.resolve([])
+          }
+          return Promise.resolve(undefined)
+        }
+        vi.stubGlobal('electron', { ipcRenderer: { invoke } })
+        vi.stubGlobal('api', {
+          on: (channel) => {
+            if (channel.startsWith('transcript:')) {
+              legacyTranscriptEvents.push(channel)
+            }
+            return () => {}
+          },
+          removeListener: () => {},
+          send: () => {}
+        })
+        vi.stubGlobal('getUser', () => Promise.resolve({ id: 'account' }))
+        const boundary = '@renderer/composition/TranscriptCaptions'
+        const conversationBoundary = '@renderer/composition/TranscriptConversation'
+        vi.doMock(conversationBoundary, () => ({
+          useTranscriptConversation: () => ({
+            activePrompt: null,
+            tabs: null,
+            history: null,
+            onTranslate: () => {}
+          })
+        }))
+        const iconBoundary = '@renderer/components/settings/asr-family-icon'
+        vi.doMock(iconBoundary, () => ({ AsrFamilyIcon: () => null }))
+        vi.doMock(boundary, async (importOriginal) => {
+          const [{ useTranscriptPlaybackCues }, { TranscriptCaptionsPane }] = await Promise.all([
+            import('../../src/renderer/src/store/transcript-playback-cues.clients.js'),
+            importOriginal()
+          ])
+          return {
+            TranscriptCaptionsPane: (props) => {
+              const cues = useTranscriptPlaybackCues()
+              return createElement(
+                'section',
+                null,
+                createElement(
+                  'output',
+                  { 'data-testid': 'visible-caption-workspace', 'data-download': props.downloadId },
+                  A.map(props.segments, (segment) => segment.text).join(', ')
+                ),
+                createElement(
+                  'output',
+                  { 'data-testid': 'visible-cues' },
+                  A.map(cues, (cue) => cue.text).join(', ')
+                ),
+                props.ready && !props.running
+                  ? createElement(TranscriptCaptionsPane, { ...props, embedded: true })
+                  : null
+              )
+            }
+          }
+        })
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            root.unmount()
+            host.remove()
+            vi.doUnmock(boundary)
+            vi.doUnmock(conversationBoundary)
+            vi.doUnmock(iconBoundary)
+            vi.unstubAllGlobals()
+          })
+        )
+        const [ipc, typedRoutes, router, page, cloud, agent, tasks, playback, reading, sonner] =
+          yield* fromPromise(() =>
+            Promise.all([
+              import('../../src/renderer/src/lib/ipc.js'),
+              import('../../src/renderer/src/lib/transcript-routes.js'),
+              import('@tanstack/react-router'),
+              import('../../src/renderer/src/composition/TranscriptRoute.js'),
+              import('../../src/renderer/src/hooks/use-cloud-account.js'),
+              import('../../src/renderer/src/hooks/use-agent-task-events.js'),
+              import('../../src/renderer/src/store/agent-tasks.js'),
+              import('../../src/renderer/src/store/transcript-playback.js'),
+              import('../../src/renderer/src/store/transcript-reading.js'),
+              import('sonner'),
+              import('../../src/renderer/src/i18n.js')
+            ])
+          )
+        const transcript = yield* fromPromise(() => makeTranscriptBinding(world.document))
+        if (transcript === undefined) {
+          throw new Error('Mounted transcript routes missing')
+        }
+        const visible = yield* fromPromise(() => makeVisibleRendererBinding(world.document, store))
+        const releaseState = bindTranscriptRegistry({ registry: world.document.registry, store })
+        const releaseActions = typedRoutes.bindTranscriptActions(transcript.actions)
+        const { facade } = visible.makeSuppliers(ipc.visibleLegacyPorts())
+        const releaseIpc = ipc.publishVisibleIpc(facade, visible.events, undefined, transcript)
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            releaseIpc()
+            releaseActions()
+            releaseState()
+          })
+        )
+        const Observers = () => {
+          cloud.useCloudAccount()
+          agent.useAgentTaskEvents()
+          return createElement(router.Outlet)
+        }
+        const top = router.createRootRoute({ component: Observers })
+        const route = router.createRoute({
+          getParentRoute: () => top,
+          path: '/downloads/$downloadId/transcript',
+          validateSearch: () => ({}),
+          component: page.TranscriptRoute
+        })
+        const app = router.createRouter({
+          routeTree: top.addChildren([route]),
+          history: router.createMemoryHistory({ initialEntries: ['/downloads/a/transcript'] })
+        })
+        root.render(
+          createElement(Provider, { store }, createElement(router.RouterProvider, { router: app }))
+        )
+        const opened = (index) => world.request('Transcript.GetForDownload', index)
+        const watch = 'Transcript.WatchChanges'
+        const count = (tag, n = 1) => hasTag({ frames: world.frames, tag, count: n })
+        const caption = () =>
+          host.querySelector('[data-testid="visible-caption-workspace"]')?.textContent
+        yield* until(() => count(watch))
+        const changes = world.request(watch)
+        const token = changes.register('transcript')
+        yield* until(() => count('Transcript.GetForDownload'))
+        expect(opened(0).payload).toMatchObject({ downloadId: 'a', token })
+        opened(0).reply(completion({ value: { ...detail('a'), listState: 'running' } }))
+        yield* until(() => count('Transcript.GetPartials'))
+        yield* fromPromise(() =>
+          app.navigate({ to: '/downloads/$downloadId/transcript', params: { downloadId: 'b' } })
+        )
+        yield* until(() => count('Transcript.GetForDownload', 2))
+        expect(opened(1).payload).toMatchObject({ downloadId: 'b', token })
+        opened(1).reply(completion({ value: { ...detail('b'), listState: 'running' } }))
+        yield* until(() => count('Transcript.GetPartials', 2))
+        const partial = (text) => [
+          { startMs: 0, endMs: 100, text, speakerKey: null, confidence: null }
+        ]
+        world
+          .request('Transcript.GetPartials', 1)
+          .reply(completion({ value: partial('Current B partial') }))
+        yield* until(() => caption() === 'Current B partial')
+        world
+          .request('Transcript.GetPartials')
+          .reply(completion({ value: partial('Late A partial') }))
+        yield* until(() => caption() === 'Late A partial')
+        expect(
+          host
+            .querySelector('[data-testid="visible-caption-workspace"]')
+            ?.getAttribute('data-download')
+        ).toBe('b')
+
+        const compact = (updatedAt) => ({
+          ...detail('b'),
+          listState: 'completed',
+          sourceKind: 'asr',
+          transcriptId: 'record-b',
+          sources: [
+            {
+              key: 'asr',
+              kind: 'asr',
+              selected: true,
+              auto: true,
+              language: 'English',
+              languageCode: 'en'
+            },
+            {
+              key: 'es',
+              kind: 'captions',
+              selected: false,
+              auto: false,
+              language: 'Spanish',
+              languageCode: 'es'
+            }
+          ],
+          record: {
+            id: 'record-b',
+            asrTier: null,
+            createdAt: 1,
+            updatedAt,
+            language: 'en',
+            modelVersion: 'model',
+            resultKind: 'transcript',
+            sourceKind: 'asr'
+          }
+        })
+        const loaded = (updatedAt, text) => {
+          const value = compact(updatedAt)
+          return {
+            ...value,
+            record: {
+              ...value.record,
+              downloadTaskId: 'b',
+              transcriptionTaskId: 'run',
+              supersededAt: null,
+              sourceFilePath: null,
+              speakers: [],
+              segments: [
+                {
+                  id: 's',
+                  startMs: 0,
+                  endMs: 100,
+                  text,
+                  speakerId: null,
+                  confidence: null,
+                  words: [],
+                  sortIndex: 0
+                }
+              ]
+            }
+          }
+        }
+        store.set(playback.playbackClockAtom, (clock) => ({ ...clock, playing: true }))
+        changes.observe(token, 1, { kind: 'updated', value: compact(1) })
+        yield* until(() => count('Transcript.GetDetail') && count('Transcript.GetPlaybackCues'))
+        changes.observe(token, 2, { kind: 'updated', value: compact(2) })
+        yield* until(
+          () => count('Transcript.GetDetail', 2) && count('Transcript.GetPlaybackCues', 2)
+        )
+        const cueText = () => host.querySelector('[data-testid="visible-cues"]')?.textContent
+        const cues = (updatedAt, text) => ({
+          language: 'en',
+          sourceKind: 'asr',
+          snapshotSourceKind: 'asr',
+          transcriptId: 'record-b',
+          updatedAt,
+          segments: [
+            {
+              id: 'cue',
+              startMs: 0,
+              endMs: 100,
+              text,
+              speakerId: null,
+              confidence: null,
+              sortIndex: 0
+            }
+          ]
+        })
+        world
+          .request('Transcript.GetPlaybackCues', 1)
+          .reply(completion({ value: cues(2, 'Fresh B cue') }))
+        yield* until(() => cueText() === 'Fresh B cue')
+        world
+          .request('Transcript.GetPlaybackCues')
+          .reply(completion({ value: cues(1, 'Stale B cue') }))
+        yield* tick
+        expect(cueText()).toBe('Fresh B cue')
+        world
+          .request('Transcript.GetDetail', 1)
+          .reply(completion({ value: loaded(2, 'Fresh B body') }))
+        yield* until(() => caption() === 'Fresh B body')
+        world
+          .request('Transcript.GetDetail')
+          .reply(completion({ value: loaded(1, 'Stale B body') }))
+        yield* tick
+        expect(caption()).toBe('Fresh B body')
+        const toastError = vi.spyOn(sonner.toast, 'error')
+        yield* Effect.addFinalizer(() =>
+          Effect.sync(() => {
+            toastError.mockRestore()
+          })
+        )
+        const editor = () => host.querySelector('[data-testid="transcript-caption-editor"]')
+        const textButton = () =>
+          A.findFirst(
+            Array.from(host.querySelectorAll('[data-segment-id="s"] button')),
+            (button) =>
+              button.hasAttribute('data-caption-token') || button.textContent === 'Fresh B body'
+          )
+        const commit = Effect.fnUntraced(function* (text) {
+          yield* until(() => textButton()._tag === 'Some', 'caption edit button')
+          const target = textButton()
+          if (target._tag === 'None') {
+            throw new Error('Missing caption text button')
+          }
+          target.value.dispatchEvent(new window.MouseEvent('dblclick', { bubbles: true }))
+          yield* until(() => editor() !== null, 'caption editor opened')
+          const textarea = editor()
+          if (textarea === null) {
+            throw new Error('Missing caption editor')
+          }
+          const write = Object.getOwnPropertyDescriptor(
+            window.HTMLTextAreaElement.prototype,
+            'value'
+          )?.set
+          if (write === undefined) {
+            throw new Error('Missing textarea setter')
+          }
+          write.call(textarea, text)
+          textarea.dispatchEvent(new window.Event('input', { bubbles: true }))
+          yield* tick
+          textarea.dispatchEvent(
+            new window.KeyboardEvent('keydown', { key: 'Enter', bubbles: true })
+          )
+          yield* until(() => editor() === null, 'caption editor closed')
+        })
+        yield* commit('First caption edit')
+        yield* until(() => count('Transcript.UpdateSegment'), 'first edit dispatched')
+        yield* commit('Second caption edit')
+        yield* until(() => count('Transcript.UpdateSegment', 2), 'second edit dispatched')
+        const firstEdit = world.request('Transcript.UpdateSegment')
+        const secondEdit = world.request('Transcript.UpdateSegment', 1)
+        expect(firstEdit.payload).toMatchObject({
+          downloadId: 'b',
+          segmentId: 's',
+          text: 'First caption edit'
+        })
+        expect(secondEdit.payload).toMatchObject({
+          downloadId: 'b',
+          segmentId: 's',
+          text: 'Second caption edit'
+        })
+        secondEdit.reply(completion({ value: loaded(2, 'Second caption edit') }))
+        yield* tick
+        expect(toastError).not.toHaveBeenCalled()
+        firstEdit.reply({
+          exit: {
+            _tag: 'Failure',
+            error: TranscriptOperationError.make({
+              operation: 'updateSegment',
+              legacyName: 'Error',
+              message: 'first edit failed'
+            })
+          },
+          cuts: []
+        })
+        yield* until(() => toastError.mock.calls.length === 1)
+
+        store.set(reading.transcriptBilingualPreferencesAtom, {
+          b: { enabled: true, secondaryKey: 'es' }
+        })
+        yield* until(() => count('Transcript.GetSourceCues'), 'first bilingual read')
+        changes.observe(token, 3, { kind: 'updated', value: compact(3) })
+        yield* until(() => count('Transcript.GetSourceCues', 2), 'fresh bilingual read')
+        const secondaryCaption = () =>
+          host.querySelector('[data-testid="transcript-secondary-caption"]')?.textContent
+        world
+          .request('Transcript.GetSourceCues', 1)
+          .reply(completion({ value: [{ startMs: 0, endMs: 100, text: 'Subtítulo nuevo' }] }))
+        yield* until(() => secondaryCaption() === 'Subtítulo nuevo', 'fresh bilingual result')
+        world
+          .request('Transcript.GetSourceCues')
+          .reply(completion({ value: [{ startMs: 0, endMs: 100, text: 'Subtítulo anterior' }] }))
+        yield* tick
+        expect(secondaryCaption()).toBe('Subtítulo nuevo')
+
+        yield* until(() => count('Ai.WatchAgentEvents') && count('Account.WatchCreditsUpdated'))
+        const agentWatcher = world.request('Ai.WatchAgentEvents')
+        const creditsWatcher = world.request('Account.WatchCreditsUpdated')
+        const agentToken = agentWatcher.register('ai.agent')
+        const accountToken = creditsWatcher.register('account.credits')
+        yield* until(() => creditRefreshes === 1)
+        store.set(tasks.agentTaskMapAtom, {
+          thread: {
+            threadId: 'thread',
+            downloadId: 'b',
+            promptId: 'chat',
+            status: 'running',
+            title: 'Working',
+            model: 'model',
+            updatedAt: 1
+          }
+        })
+        let delivery
+        const forced = typedRoutes
+          .transcriptActions()
+          .start({ downloadId: 'b', force: true })
+          .then(() => {
+            delivery = { creditRefreshes, thread: store.get(tasks.agentTaskMapAtom).thread }
+          })
+        yield* until(() => count('Transcript.Start'))
+        world.request('Transcript.Start').reply(
+          completion({
+            value: loaded(2, 'Forced result'),
+            cuts: [
+              { token: agentToken, epoch: world.epoch, through: 1 },
+              { token: accountToken, epoch: world.epoch, through: 1 }
+            ]
+          })
+        )
+        yield* tick
+        expect(delivery).toBeUndefined()
+        agentWatcher.observe(agentToken, 1, {
+          kind: 'event',
+          event: {
+            threadId: 'thread',
+            runId: 'run',
+            messageId: null,
+            seq: 1,
+            type: 'catalog',
+            createdAt: 0,
+            catalog: { kind: 'remove', id: 'thread', downloadId: 'b', revision: 1 }
+          }
+        })
+        yield* until(() => store.get(tasks.agentTaskMapAtom).thread === undefined)
+        expect(delivery).toBeUndefined()
+        creditsWatcher.observe(accountToken, 1, undefined)
+        yield* fromPromise(() => forced)
+        expect(delivery).toEqual({ creditRefreshes: 2, thread: undefined })
+        const { CloudTranscriptionSettings } = yield* fromPromise(
+          () => import('../../src/renderer/src/composition/AsrSettings.js')
+        )
+        root.render(
+          createElement(
+            Provider,
+            { store },
+            createElement(CloudTranscriptionSettings, {
+              settings: {
+                transcriptionProvider: 'cloud',
+                cloudTranscriptionModelId: 'fixture-cloud-model'
+              },
+              onChange: () => Promise.resolve(),
+              onOpenAccount: () => {}
+            })
+          )
+        )
+        yield* until(() => count('Transcript.GetCloudModels'))
+        world.request('Transcript.GetCloudModels').reply(
+          completion({
+            value: {
+              defaultModelId: 'fixture-cloud-model',
+              models: [
+                {
+                  id: 'fixture-cloud-model',
+                  name: 'Fixture Cloud model',
+                  creditsPerSecond: 0.25
+                }
+              ]
+            }
+          })
+        )
+        yield* until(() => host.textContent.includes('Fixture Cloud model'))
+        expect(legacyTranscriptCalls).toEqual([])
+        expect(legacyTranscriptEvents).toEqual([])
+        expect(count(watch, 2)).toBe(false)
+      })
+    )
+)

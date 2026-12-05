@@ -1,8 +1,8 @@
-import { atom } from 'jotai'
+import { transcriptPromptHandoff } from './TranscriptPromptTab.atoms'
+import { projectTranscriptAtom } from './transcript-map.atom'
 
 /** Conversation to open after navigating to another video from history. */
-export const pendingPromptTabAtom = atom<{
-  downloadId: string
-  promptId: string
-  threadId?: string
-} | null>(null)
+export const pendingPromptTabAtom = projectTranscriptAtom({
+  source: transcriptPromptHandoff,
+  initial: null
+})

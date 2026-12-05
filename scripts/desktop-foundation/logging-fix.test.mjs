@@ -97,7 +97,7 @@ for(const outcome of ['off','resolve','reject','throw','timeout','repeat-quit','
   const dispose=()=>{disposeCalls++;trace.push('telemetry');if(outcome==='throw')throw Error('DISPOSAL_HEADER_CANARY');return outcome==='reject'?Promise.reject(Error('DISPOSAL_HEADER_CANARY')):['timeout','during-disposal','late-reject'].includes(outcome)?pending.promise:Promise.resolve()}
   const log={initialize(){},error(){},warn:(...args)=>trace.push(['warn',...args]),info(){},transports:{console:{},file:{getFile:()=>({path:'/synthetic/main.log'})},ipc:{}},errorHandler:{startCatching(){}}}
   const noop=()=>{}
-  const overrides={electron:{app:Object.assign(app,{isPackaged:true,getVersion:()=> 'test',getPath:()=>'/synthetic/profile',setPath:noop,setName:noop,commandLine:{appendSwitch:noop},requestSingleInstanceLock:()=>true,whenReady:()=>new Promise(()=>{})}),ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:{getAllWindows:()=>[]}},$process:{argv:['fixture'],platform:'linux',on:noop,env:{NODE_ENV:'production',VIDBEE_OTLP_ENABLED:outcome==='off'?'0':'1',VIDBEE_OTLP_ENDPOINT:'http://127.0.0.1/unused'}},'@vidbee/logger/legacy':{initVidbeeLogger(){}},'../logging/ElectronLog.driver':{electronLog:log,receiveDesktopLog(){}},'../logging/DesktopLogging.entry':{createDesktopLogging:()=>({dispose})},'../utils/logger':log,'./quit-confirmation-host':{allowAppQuit:()=>trace.push('allow')},'./ai-prompt-runner':{stopAllPromptRuns:()=>{trace.push('prompts');return Promise.resolve()}},'./agent-chat-runner':{stopAllAgentRuns:()=>{trace.push('agents');return Promise.resolve()}},'./task-queue-host':{stopDesktopInstagramProfileMappings:()=>{trace.push('mappings');return Promise.resolve()}}}
+  const overrides={electron:{app:Object.assign(app,{isPackaged:true,getVersion:()=> 'test',getPath:()=>'/synthetic/profile',setPath:noop,setName:noop,commandLine:{appendSwitch:noop},requestSingleInstanceLock:()=>true,whenReady:()=>new Promise(()=>{})}),ipcMain,protocol:{registerSchemesAsPrivileged:noop},BrowserWindow:{getAllWindows:()=>[]}},$process:{argv:['fixture'],platform:'linux',on:noop,env:{NODE_ENV:'production',VIDBEE_OTLP_ENABLED:outcome==='off'?'0':'1',VIDBEE_OTLP_ENDPOINT:'http://127.0.0.1/unused'}},'@vidbee/logger/legacy':{initVidbeeLogger(){}},'../logging/ElectronLog.driver':{electronLog:log,receiveDesktopLog(){}},'../logging/DesktopLogging.entry':{createDesktopLogging:()=>({dispose})},'../utils/logger':log,'./quit-confirmation-host':{allowAppQuit:()=>trace.push('allow')},'./ai-prompt-runner':{stopAllPromptRuns:()=>{trace.push('prompts');return Promise.resolve()}},'./agent-chat-runner':{stopAllAgentRuns:()=>{trace.push('agents');return Promise.resolve()}},'./task-queue-host':{stopAcquiredDesktopTranscription:()=>undefined,stopDesktopInstagramProfileMappings:()=>{trace.push('mappings');return Promise.resolve()}}}
   const load=sourceLoader(overrides),owner=load('apps/desktop/src/main/lib/app-quit.ts')
   load('apps/desktop/src/main/config/logger-config.ts').configureLogger()
   Object.assign(overrides,{'./logging/ElectronLog.driver':{electronLog:log},'./config/logger-config':{configureLogger:noop},'./lib/app-quit':owner,'./lib/auth-client':{setupDesktopAuth:noop},'./lib/privileged-schemes':{installPrivilegedSchemeCollector:()=>noop},'./lib/ipc-coalescer':{createKeyedCoalescer:()=>({})},'./lib/quit-confirmation-host':{deferAppQuitIfNeeded:()=>false},'./lib/ytdlp-kernel-host':{stopYtDlpKernelService:()=>trace.push('kernel')},'./lib/download-facade':{downloadEngine:{on:noop,flushDownloadSession:()=>trace.push('session flush')}},'./lib/player-host':{stopPlayerHost:()=>trace.push('player')},'./lib/share-capture-window':{destroyShareCaptureWindow:()=>{mainCleanup++;trace.push('share window')}},'./tray':{destroyTray:()=>trace.push('tray')},'./local-api':{stopExtensionApiServer:()=>{trace.push('extension');return Promise.resolve()}},'./lib/subscriptions-host':{getDesktopSubscriptions:()=>({on:noop}),stopDesktopSubscriptions:()=>{trace.push('subscriptions');return Promise.resolve()}},$require:id=>id.startsWith('node:')||id.startsWith('@shared/')?undefined:{}})
@@ -218,4 +218,40 @@ it('rejects an application Error.stack accessor without calling it',()=>{
  const packet=encodeDesktopLog(DesktopLogEntry.make({level:'info',scope:'',args:[error]}))
  receiveDesktopLog(packet)
  expect(calls).toBe(0);expect(host.calls).toHaveLength(1);expect(host.calls[0].args).toEqual([DesktopLogTruncation])
+})
+
+it('waits for the acquired transcript executor before releasing the foundation on quit', async () => {
+  const events = []
+  const worker = Promise.withResolvers()
+  const started = Promise.withResolvers()
+  const load = sourceLoader({
+    '../utils/logger': { warn: (...args) => events.push(args) },
+    './quit-confirmation-host': { allowAppQuit: () => events.push('allow') },
+    './ai-prompt-runner': { stopAllPromptRuns: async () => {} },
+    './agent-chat-runner': { stopAllAgentRuns: async () => {} },
+    './task-queue-host': {
+      stopDesktopInstagramProfileMappings: async () => {},
+      stopAcquiredDesktopTranscription: () => {
+        events.push('transcription')
+        started.resolve()
+        return worker.promise
+      }
+    },
+    './foundation-disposal': {
+      takeFoundationDisposal: () => async () => { events.push('foundation') }
+    }
+  })
+  const owner = load('apps/desktop/src/main/lib/app-quit.ts')
+  const preparation = owner.prepareAppQuit()
+  try {
+    await started.promise
+    expect(owner.isAppQuitPrepared()).toBe(false)
+    expect(owner.prepareAppQuit()).toBe(preparation)
+    expect(events).toEqual(['allow', 'transcription'])
+  } finally {
+    worker.resolve()
+    await preparation
+  }
+  expect(owner.isAppQuitPrepared()).toBe(true)
+  expect(events).toEqual(['allow', 'transcription', 'foundation'])
 })

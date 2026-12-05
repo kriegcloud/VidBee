@@ -14,3 +14,12 @@ export function publishAgentEvent(event: AgentRunEvent): void {
     listener(event)
   }
 }
+
+let recipientAgentEvent: ((windowId: number, event: AgentRunEvent) => void) | undefined
+export const installRecipientAgentEvent = (publish: typeof recipientAgentEvent): void => {
+  recipientAgentEvent = publish
+}
+
+export const publishRecipientAgentEvent = (windowId: number, event: AgentRunEvent): void => {
+  recipientAgentEvent?.(windowId, event)
+}

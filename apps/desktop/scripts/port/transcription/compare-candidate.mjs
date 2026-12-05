@@ -13,6 +13,48 @@ export function compareCase(name, actual, expected) {
   assert.deepEqual(actual, expected, name)
 }
 
+export async function compareCandidateFamilies(families, requireComplete = false) {
+  const expected = readExpected()
+  const selected = new Set()
+  const failures = []
+  for (const [family, cases] of Object.entries(families)) {
+    const entries = Object.entries(cases)
+    assert(entries.length > 0, `Empty candidate family ${family}`)
+    for (const [name, run] of entries) {
+      assert(Object.hasOwn(expected, name), `No frozen trace for ${name}`)
+      assert(!selected.has(name), `Candidate trace selected twice: ${name}`)
+      assert.equal(typeof run, 'function', `Missing candidate runner for ${name}`)
+      selected.add(name)
+    }
+  }
+  for (const [family, cases] of Object.entries(families)) {
+    let passed = 0
+    for (const [name, run] of Object.entries(cases)) {
+      try {
+        compareCase(name, await run(), expected[name])
+        passed++
+      } catch (cause) {
+        failures.push(new Error(`Candidate ${family} trace failed: ${name}`, { cause }))
+      }
+    }
+    const total = Object.keys(cases).length
+    console.log(
+      `${passed === total ? 'PASS' : 'FAIL'} ${family}: ${passed}/${total} traces matched`
+    )
+  }
+  if (requireComplete) {
+    verifyInventory(Object.fromEntries([...selected].map((name) => [name, true])), expected)
+  }
+  const residual = Object.keys(expected).filter((name) => !selected.has(name))
+  console.log(`Compared ${selected.size}/${Object.keys(expected).length} immutable traces`)
+  if (residual.length > 0) {
+    console.log(`Outside this candidate run:\n${residual.join('\n')}`)
+  }
+  if (failures.length > 0) {
+    throw new AggregateError(failures, `${failures.length} candidate traces failed`)
+  }
+}
+
 export function readExpected(through = 'review4') {
   const baseline = readRecording('expected.json', 'provenance.json')
   const traces = { ...baseline.traces }

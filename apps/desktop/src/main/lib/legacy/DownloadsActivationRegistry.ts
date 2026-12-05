@@ -1,3 +1,4 @@
+import type { enqueueTranscription } from '@vidbee/transcription-legacy'
 import type { makeDesktopQueueHost } from '../../legacy/desktop-queue-host'
 import type { historyActivation } from './HistoryManager.entry'
 import type { localImportCursor } from './LocalImport.entry'
@@ -90,4 +91,14 @@ export const installDownloadsBindings = (
   } finally {
     preparing = false
   }
+}
+
+type ImportedEnqueue = (
+  input: Parameters<typeof enqueueTranscription>[0]
+) => Promise<void> | undefined
+export let selectedEnqueue: ImportedEnqueue | undefined
+
+/** Select the native desktop enqueuer for imports borrowing its queue and store. */
+export const installImportedEnqueue = (enqueue: ImportedEnqueue): void => {
+  selectedEnqueue = enqueue
 }

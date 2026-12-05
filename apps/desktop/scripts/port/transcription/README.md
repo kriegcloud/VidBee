@@ -37,6 +37,26 @@ task CLI envelopes. The CLI makes real requests through a loopback observer
 that captures method, route, body, authorization presence and reply status in
 order. The packaged command rejects dropped and substituted CLI results.
 
+## Candidate build and replay
+
+Run in a fresh checkout of the candidate commit with the pinned Node and Bun.
+Set `CANDIDATE_COMMIT` to the full commit from the build request and
+`BUILD_MANIFEST` to a new path outside the checkout. The command checks the
+source revision and cleanliness, then builds the desktop package and CLI.
+
+```sh
+node apps/desktop/scripts/port/transcription/build-candidate.mjs "$CANDIDATE_COMMIT" "$BUILD_MANIFEST"
+node apps/desktop/scripts/port/transcription/packaged.mjs apps/desktop/dist/linux-unpacked "$TRANSCRIPTION_MODELS" --candidate "$CANDIDATE_COMMIT" "$BUILD_MANIFEST"
+node apps/desktop/scripts/port/transcription/native.mjs apps/desktop/dist/linux-unpacked "$PACKAGED_RECEIPT_DIR" --candidate "$CANDIDATE_COMMIT" "$BUILD_MANIFEST"
+```
+
+Use the receipt directory printed by the candidate packaged run. Both replays
+verify the desktop executable, ASAR, yt-dlp, Node runtime, FFmpeg tools, Sherpa
+runtime files, CLI bundle, and the strict renderer dependency report against the build manifest. Candidate mode also requires its harness checkout to match the manifest commit. The native runner
+checks the exact manifest and copied seed from the packaged receipt before
+launching. The retained consumer and headed assertions use the frozen baseline
+observations. The build and replay receipts record candidate provenance.
+
 The contained source runner uses the installed decorator and actual capability
 source with controlled external boundaries. Each mutation uses a fresh module
 instance and an in-memory source edit. The command requires a baseline match, an
@@ -59,3 +79,22 @@ consecutive equivalent process-event spans collapsed because native pipe reads
 can split or coalesce.
 Candidate observers must derive their own traces. Compare their JSON with
 `node apps/desktop/scripts/port/transcription/compare-candidate.mjs observations.json`.
+
+Run the selected host and model source comparisons inside the same containment
+with `node apps/desktop/scripts/port/transcription/record-current.mjs --candidate-hm`.
+The runner compares the actual retained Electron invoke adapters with controlled
+owner dependencies, then separately exercises the acquired host and model
+implementations, including native automatic completion and model fill. It reports
+matches per family and lists frozen cases outside the run. It also checks that changes to the selected detail projection, compact status order,
+publication order, model-fill admission and tier write order change the corresponding frozen observations. The
+command reads the immutable recordings and emits no replacement traces.
+
+
+Run the complete selected source replay with the pinned Node version:
+
+```sh
+node apps/desktop/scripts/port/transcription/record-current.mjs --candidate
+node apps/desktop/scripts/port/transcription/record-current.mjs --mutations
+```
+
+The first command requires every frozen case exactly once and checks mutations against the selected implementations. The second checks the original 98 discriminators. Both use isolated source fixtures.

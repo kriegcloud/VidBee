@@ -2,7 +2,10 @@ import * as HashMap from "effect/HashMap";
 import * as O from "effect/Option";
 import * as Result from "effect/Result";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
+import type { ModelPrepStatus } from "@vidbee/transcription/Model.model";
+import type { EventRead } from "../renderer/src/transport/census/Ai.rpc.js";
 import type { DesktopSubscriptionList } from "../shared/subscriptions/Subscription.model.js";
+import type { Changes, ExportProgress } from "../shared/Transcript.model.js";
 import type { YtDlpKernelStatus } from "../shared/types/ytdlp-kernel.js";
 
 /** Foundation source events are emitted at the existing native recipient step; account selects a particular window rather than caching a recipient set.
@@ -16,12 +19,15 @@ export interface FoundationEventValues {
 }
 const makeSource = <A>() => {
   let serial = 0;
-  let listeners = HashMap.empty<number, { readonly account: string; readonly receive: (value: A) => void }>();
-  const listen = (account: string, receive: (value: A) => void) => {
+  let listeners = HashMap.empty<
+    number,
+    { readonly account: string; readonly receive: (value: A) => void; readonly reject: () => void }
+  >();
+  const listen = (account: string, receive: (value: A) => void, reject: () => void = () => {}) => {
     if (HashMap.size(listeners) >= 16384 || serial >= Number.MAX_SAFE_INTEGER)
       return Result.getOrThrowWith(Result.fail(failure("SourceListenerCapacity")), (error) => error);
     const id = ++serial;
-    listeners = HashMap.set(listeners, id, { account, receive });
+    listeners = HashMap.set(listeners, id, { account, receive, reject });
     return () => {
       listeners = HashMap.remove(listeners, id);
     };
@@ -32,7 +38,17 @@ const makeSource = <A>() => {
       if (listener.account === account && O.isSome(HashMap.get(listeners, id))) listener.receive(value);
     }
   };
-  return { listen, publish, size: () => HashMap.size(listeners) };
+  const publishObserved = (account: string, observe: () => A) => {
+    let projected: Result.Result<A, unknown> | undefined;
+    const current = listeners;
+    for (const [id, listener] of current) {
+      if (listener.account !== account || O.isNone(HashMap.get(listeners, id))) continue;
+      projected ??= Result.try(observe);
+      if (Result.isFailure(projected)) listener.reject();
+      else listener.receive(projected.success);
+    }
+  };
+  return { listen, publish, publishObserved, size: () => HashMap.size(listeners) };
 };
 /** Maintains bounded source listeners without replaying events. Each source registration owns its release callback and the transport charges that callback to the document budget.
  * **Example** (Install and release an invalidation listener)
@@ -53,4 +69,9 @@ export const makeFoundationEvents = () => ({
   kernel: makeSource<YtDlpKernelStatus>(),
   home: makeSource<undefined>(),
   subscriptions: makeSource<DesktopSubscriptionList>(),
+  transcriptChanges: makeSource<Changes>(),
+  transcriptModels: makeSource<ModelPrepStatus>(),
+  transcriptExport: makeSource<ExportProgress>(),
+  agentEvents: makeSource<{ readonly kind: "event"; readonly event: EventRead }>(),
+  accountCredits: makeSource<undefined>(),
 });

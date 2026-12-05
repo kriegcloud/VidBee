@@ -45,10 +45,22 @@ const parseWordsJson = (raw: string | null): TranscriptSegment["words"] => {
   if (O.isNone(parsed) || !A.isArray(parsed.value)) return [];
   return A.filterMap(parsed.value, (item) => S.decodeUnknownResult(TranscriptWord)(item));
 };
-export const make = Effect.fnUntraced(function* () {
+/**
+ * Builds the store using a caller's borrowed SQL client and synchronous clock and ID operations.
+ *
+ * **Example** (Use a deterministic clock when composing the store)
+ *
+ * ```ts
+ * import { makeWith } from "@vidbee/transcription/TranscriptStore.layer"
+ * import * as Effect from "effect/Effect"
+ * const buildStore = makeWith(Effect.succeed(0), Effect.succeed("fixture"))
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+export const makeWith = Effect.fnUntraced(function* (nowMillis: Effect.Effect<number>, uuid: Effect.Effect<string>) {
   const sql = yield* Client.SqlClient;
-  const time = yield* TranscriptionTime;
-  const ids = yield* TranscriptionIds;
   const rows = (query: string, params: readonly unknown[] = []) => sql.unsafe(query, params);
   const exec = Effect.fnUntraced(function* (ddl: string) {
     for (const statement of Str.split(";")(ddl))
@@ -156,7 +168,7 @@ export const make = Effect.fnUntraced(function* () {
   const writeWords = S.encodeEffect(S.fromJsonString(S.Unknown));
   const serializeWords = (words: TranscriptSegment["words"]) => writeWords(words).pipe(Effect.orDie);
   const replaceSegments = Effect.fnUntraced(function* (record: StoredTranscriptRecord, segments: TranscriptSegment[]) {
-    const now = yield* time.now;
+    const now = yield* nowMillis;
     yield* transaction(
       Effect.gen(function* () {
         yield* rows("DELETE FROM transcript_segments WHERE transcript_id = ?", [record.id]);
@@ -188,8 +200,8 @@ export const make = Effect.fnUntraced(function* () {
   const unavailable = (operation: string, message: string) =>
     TranscriptUnavailable.make({ operation, legacyMessage: message });
   const commit = Effect.fnUntraced(function* (input: CloudObservedCommit) {
-    const now = yield* time.now;
-    const transcriptId = input.transcriptId ?? (yield* ids.uuid);
+    const now = yield* nowMillis;
+    const transcriptId = input.transcriptId ?? (yield* uuid);
     const existing = yield* getByTranscriptionTaskId(input.transcriptionTaskId);
     if (existing !== null && (input.activate === false || existing.supersededAt == null)) return existing;
     yield* transaction(
@@ -219,7 +231,7 @@ export const make = Effect.fnUntraced(function* () {
         let speakerIds = HashMap.empty<string, string>();
         let index = 0;
         for (const speaker of input.result.speakers) {
-          const id = yield* ids.uuid;
+          const id = yield* uuid;
           speakerIds = HashMap.set(speakerIds, speaker.speakerKey, id);
           yield* rows(
             "INSERT INTO transcript_speakers (id, transcript_id, speaker_key, display_name, sort_index) VALUES (?, ?, ?, ?, ?)",
@@ -234,7 +246,7 @@ export const make = Effect.fnUntraced(function* () {
             segment.speakerKey === null || !hasSpeaker
               ? null
               : O.getOrNull(HashMap.get(speakerIds, segment.speakerKey));
-          const id = yield* ids.uuid;
+          const id = yield* uuid;
           const json = yield* serializeWords(segment.words ?? []);
           yield* rows(
             "INSERT INTO transcript_segments (id, transcript_id, speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -293,14 +305,14 @@ export const make = Effect.fnUntraced(function* () {
         Effect.gen(function* () {
           let index = 0;
           for (const cue of cues) {
-            const cueId = yield* ids.uuid;
+            const cueId = yield* uuid;
             yield* rows(
               "INSERT INTO transcript_segments (id, transcript_id, speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index) VALUES (?, ?, NULL, ?, ?, ?, '[]', NULL, ?)",
               [cueId, id, cue.startMs, cue.endMs, cue.text, first + index]
             );
             index += 1;
           }
-          const now = yield* time.now;
+          const now = yield* nowMillis;
           yield* rows("UPDATE transcripts SET updated_at = ? WHERE id = ?", [now, id]);
         })
       );
@@ -327,7 +339,7 @@ export const make = Effect.fnUntraced(function* () {
       if (target === null || target.downloadTaskId !== downloadId) return null;
       const current = yield* getLatestForDownload(downloadId);
       if (current?.id === target.id) return current;
-      const now = yield* time.now;
+      const now = yield* nowMillis;
       yield* transaction(
         Effect.gen(function* () {
           yield* rows(
@@ -358,12 +370,17 @@ export const make = Effect.fnUntraced(function* () {
     insertSegment: Effect.fnUntraced(function* (id: string, input: InsertTranscriptSegmentInput) {
       const record = yield* getById(id);
       if (record === null) return null;
-      const segmentId = yield* ids.uuid;
+      const segmentId = yield* uuid;
       const inserted = insertTranscriptSegmentInList(record.segments, input, () => segmentId);
       yield* replaceSegments(record, inserted.segments);
       const next = yield* getById(id);
       return next === null ? null : { record: next, segmentId: inserted.segmentId };
     }),
   });
+});
+export const make = Effect.fnUntraced(function* () {
+  const time = yield* TranscriptionTime;
+  const ids = yield* TranscriptionIds;
+  return yield* makeWith(time.now, ids.uuid);
 });
 export const layer = Layer.effect(TranscriptStore, make());

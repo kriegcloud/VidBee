@@ -59,7 +59,7 @@ import {
 import { Input, Output } from "../src/renderer/src/transport/ElectronRpc.model.js";
 import { DesktopRpcConnection, makeClientProtocol } from "../src/renderer/src/transport/ElectronRpcClient.layer.js";
 import { BrowserCookiesRpcs } from "../src/shared/BrowserCookies.rpc.js";
-import { DesktopRpcs } from "../src/shared/Desktop.rpc.js";
+import { DesktopTranscriptRpcs } from "../src/shared/Desktop.rpc.js";
 import {
   AppIconMenuState,
   DownloadHistoryItem,
@@ -418,7 +418,7 @@ const pair = Effect.fnUntraced(function* (
       onRequest: main.onRequest,
     }).pipe(Effect.provideContext(handlers), Effect.provideService(RpcServer.Protocol, main.protocol))
   );
-  const client = yield* renderer.makeClient(DesktopRpcs);
+  const client = yield* renderer.makeClient(DesktopTranscriptRpcs);
   const downloadsReady =
     yield* Deferred.make<import("../src/renderer/src/transport/DocumentDelivery.model.js").Token>();
   if (options.downloadsLayer !== undefined) {
@@ -486,6 +486,7 @@ const pair = Effect.fnUntraced(function* (
       "BrowserCookies.ValidateBrowserProfilePath": (payload) =>
         observeView(client["BrowserCookies.ValidateBrowserProfilePath"](payload)),
     },
+    downloadsToken: () => historyRegistration?.token,
     downloadsRegistered:
       options.downloadsLayer !== undefined
         ? Deferred.await(downloadsReady)

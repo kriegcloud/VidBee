@@ -70,6 +70,12 @@ export function sourceLoader(overrides = {}) {
     cache[filename] = module
     const nativeRequire = createRequire(filename)
     const require = (id) => {
+      if (/\/main\/lib\/legacy\/(?:transcript-host|library-export|remote-captions|export-video-subtitles)\.ts$/.test(filename)) {
+        // Existing fixtures inject boundaries by their pre-relocation spellings.
+        const former = id.startsWith('../') ? id.replace(/^\.\.\//, './').replace(/^\.\/\.\.\//, '../')
+          : id === './TranscriptStore.entry' ? './legacy/TranscriptStore.entry' : id
+        if (Object.hasOwn(overrides, former)) return overrides[former]
+      }
       const originalId = id.replace(/\/(bundled-resources-path|browser-capture-sidecar-path|path-helpers|ytdlp-kernel-(?:model|service|command|host)|ytdlp-manager|ffmpeg-manager|gallery-dl-manager)\.compatibility$/, '/$1')
       if (originalId !== id && Object.hasOwn(overrides, originalId)) return overrides[originalId]
 

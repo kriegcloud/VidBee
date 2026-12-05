@@ -1,5 +1,6 @@
+import { readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
-import { dirname, join, resolve } from 'node:path'
+import { dirname, join, relative, resolve } from 'node:path'
 import tailwindcss from '@tailwindcss/vite'
 import react from '@vitejs/plugin-react'
 import { defineConfig } from 'electron-vite'
@@ -90,7 +91,7 @@ export default defineConfig(({ mode }) => {
             index: resolve(import.meta.dirname, 'src/main/index.ts'),
             'transcription-worker': resolve(
               import.meta.dirname,
-              '../../packages/transcription-legacy/src/worker/entry.ts'
+              '../../packages/transcription-legacy/src/worker/native-entry.ts'
             ),
             'browser-capture-sidecar': resolve(
               import.meta.dirname,
@@ -219,6 +220,96 @@ export default defineConfig(({ mode }) => {
       },
       resolve: rendererResolve,
       plugins: [
+        {
+          name: 'verify-transcript-renderer-imports',
+          apply: 'build',
+          generateBundle(_options, bundle) {
+            const report = process.env.VIDBEE_TRANSCRIPT_BUNDLE_REPORT
+            if (!report) {
+              return
+            }
+            const root = resolve(import.meta.dirname, '../..')
+            const inventory: {
+              files: Array<{ file: string; capability: string; partition: string }>
+            } = JSON.parse(readFileSync(join(import.meta.dirname, 'port-units.json'), 'utf8'))
+            const owners = new Map(inventory.files.map((row) => [row.file, row]))
+            const included = new Set(
+              Object.values(bundle).flatMap((chunk) =>
+                chunk.type === 'chunk' ? Object.keys(chunk.modules) : []
+              )
+            )
+            const required = [
+              'pages/Transcript.tsx',
+              'components/settings/AsrModelPicker.tsx',
+              'components/settings/CloudTranscriptionSettings.tsx',
+              'components/transcript/TranscriptSidePanel.tsx',
+              'components/transcript/TranscriptCaptionsPane.tsx',
+              'runtime/TranscriptBinding.entry.ts',
+              'runtime/TranscriptClient.service.ts',
+              'store/Transcript.atoms.ts',
+              'store/TranscriptModels.atoms.ts'
+            ]
+            const roots = [...included].filter((id) => {
+              const file = relative(root, id)
+              const owner = owners.get(file)
+              return (
+                file.startsWith('apps/desktop/src/renderer/') &&
+                owner?.partition === 'strict' &&
+                (owner.capability === '9.3-transcription' ||
+                  required.includes(relative(resolve(import.meta.dirname, 'src/renderer/src'), id)))
+              )
+            })
+            for (const file of required) {
+              const id = resolve(import.meta.dirname, 'src/renderer/src', file)
+              if (!roots.includes(id)) {
+                this.error(`The packaged renderer omitted the strict transcript root ${file}`)
+              }
+            }
+            const checked = new Set<string>()
+            const pending = [...roots]
+            while (pending.length) {
+              const id = pending.pop()
+              if (!id || checked.has(id)) {
+                continue
+              }
+              checked.add(id)
+              const file = relative(root, id)
+              if (
+                file.startsWith('apps/desktop/src/main/') ||
+                owners.get(file)?.partition === 'legacy' ||
+                /(?:^|\/)(?:legacy|[^/]+-legacy)(?:\/|$)/.test(file) ||
+                /^packages\/(?!transcription\/|task-queue\/|identity\/|schema\/|i18n\/|downloader-core\/|logger\/|ui\/|subscriptions-core\/|browser-capture\/)/.test(
+                  file
+                )
+              ) {
+                this.error(`Strict transcript renderer imports ${file}`)
+              }
+              const info = this.getModuleInfo(id)
+              if (info) {
+                pending.push(
+                  ...[...info.importedIds, ...info.dynamicallyImportedIds].filter((next) =>
+                    included.has(next)
+                  )
+                )
+              }
+            }
+            writeFileSync(
+              report,
+              JSON.stringify(
+                {
+                  roots: roots.map((id) => relative(root, id)).sort(),
+                  workspaceModules: [...checked]
+                    .map((id) => relative(root, id))
+                    .filter((file) => file.startsWith('apps/') || file.startsWith('packages/'))
+                    .sort()
+                },
+                null,
+                2
+              ),
+              { flag: 'wx' }
+            )
+          }
+        },
         {
           name: 'dev-csp-inline-scripts',
           transformIndexHtml(html) {

@@ -7,7 +7,7 @@ import * as Layer from "effect/Layer";
 import * as O from "effect/Option";
 import * as S from "effect/Schema";
 import * as Scope from "effect/Scope";
-import { DesktopSubscriptionsRpcs } from "../../../shared/Desktop.rpc.js";
+import { DesktopTranscriptRpcs } from "../../../shared/Desktop.rpc.js";
 import { DownloadsRpcs } from "../../../shared/Downloads.rpc.js";
 import { RendererTraceSelection } from "../../../shared/RendererTracePolicy.service.js";
 import { RendererDownloads } from "../store/RendererDownloads.service.js";
@@ -53,7 +53,7 @@ const endedByOwner = (cause: Cause.Cause<unknown>) =>
 
 const makeCapabilityClient = DesktopRpcClient.use((transport) =>
   transport
-    .makeClient(DesktopSubscriptionsRpcs, { disableTracing: true })
+    .makeClient(DesktopTranscriptRpcs, { disableTracing: true })
     .pipe(Effect.provideService(RendererTraceSelection, "LegacyCapability"))
 );
 
@@ -115,6 +115,7 @@ const make = Effect.fnUntraced(function* () {
       readonly registration: Deferred.Deferred<Token, CapabilityCallError>;
       readonly retirement: Deferred.Deferred<never, CapabilityCallError>;
       readonly scope: Scope.Closeable;
+      token?: Token;
     }
     let current: Generation | undefined;
     // Detach synchronously because scope teardown can yield while another layout opens a generation.
@@ -155,6 +156,7 @@ const make = Effect.fnUntraced(function* () {
             if (event._tag === "Registered") {
               transport.delivery.applied({ ...event, through: 0 });
               registered = true;
+              generation.token = event.token;
               yield* Deferred.succeed(generation.registration, event.token);
             } else {
               yield* Effect.sync(() => {
@@ -202,6 +204,7 @@ const make = Effect.fnUntraced(function* () {
             )
           : awaitLive()
       ),
+      token: () => (current?.ended === true ? undefined : current?.token),
       stop: () => (current === undefined ? Effect.void : detach(current, replaced)),
       close: Effect.gen(function* () {
         if (current !== undefined) yield* detach(current, closedError);
@@ -311,6 +314,7 @@ const make = Effect.fnUntraced(function* () {
   return RendererCapabilities.of({
     client,
     downloadsRegistered: watch.registered,
+    downloadsToken: watch.token,
     startVisible,
     stopIdleVisible: Effect.fnUntraced(function* (idle: typeof IdleVisibleObservers.Type) {
       yield* Effect.all(

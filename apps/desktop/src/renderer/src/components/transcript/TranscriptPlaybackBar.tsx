@@ -1,6 +1,6 @@
 import { TranscriptPlaybackBarView } from '@renderer/components/transcript/TranscriptPlaybackBarView'
 import { TranscriptPlaylistPopover } from '@renderer/components/transcript/TranscriptPlaylistPopover'
-import { prefersReducedMotion } from '@renderer/lib/transcript-follow'
+import { prefersReducedMotion } from '@renderer/lib/TranscriptFollow.model'
 import { segmentAtTime } from '@renderer/lib/transcript-index'
 import {
   clampPlaybackRate,

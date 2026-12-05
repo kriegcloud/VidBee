@@ -1,5 +1,4 @@
 import { CookiesSetupDialog } from '@renderer/components/download/CookiesSetupDialog'
-import { TranscriptModelsBanner } from '@renderer/components/transcript/TranscriptModelsBanner'
 import { TranscriptPlaybackBar } from '@renderer/components/transcript/TranscriptPlaybackBar'
 import { TranscriptPlaybackHost } from '@renderer/components/transcript/TranscriptPlaybackHost'
 import { Sidebar } from '@renderer/components/ui/sidebar'
@@ -26,6 +25,7 @@ import {
   SubscriptionCapabilitiesProvider,
   selectSubscriptionCapabilities
 } from './composition/SubscriptionCapabilitiesProvider'
+import { TranscriptModelsBanner } from './composition/TranscriptModelsBanner'
 import { DesktopChromeContext } from './desktop-chrome'
 import { bindRendererDownloadClients } from './hooks/renderer-download-clients'
 import { useAgentTaskEvents } from './hooks/use-agent-task-events'
@@ -49,8 +49,10 @@ import {
   shouldCollapsePlaybackBar,
   shouldShowPlaybackBar
 } from './lib/transcript-playback'
+import { bindTranscriptActions } from './lib/transcript-routes'
 import { withDesktopUtm } from './lib/url'
 import { BindingFailure } from './runtime/RendererCapabilities.model'
+import { makeTranscriptBinding } from './runtime/TranscriptBinding.entry'
 import {
   activeDownloadsArrayAtom,
   addDownloadAtom,
@@ -58,6 +60,8 @@ import {
   replaceHistoryRecordsAtom
 } from './store/downloads'
 import { loadSettingsAtom, settingsAtom } from './store/settings'
+import { bindTranscriptCueReader } from './store/TranscriptCues.atoms'
+import { bindTranscriptRegistry } from './store/transcript-map.atom'
 import { playbackSessionAtom } from './store/transcript-playback'
 import { playbackPlaylistAtom } from './store/transcript-playlist'
 import {
@@ -112,7 +116,11 @@ const selectVisibleDocument = (store: LayoutStore) => {
     return existing.binding
   }
   const binding = makeVisibleRendererBinding(document, store).then(async (owner) => {
-    const legacy = visibleLegacyPorts()
+    const transcript = await makeTranscriptBinding(document)
+    const legacyPorts = visibleLegacyPorts()
+    const legacy = transcript
+      ? { ...legacyPorts, importLocal: transcript.importLocal }
+      : legacyPorts
     const { facade, hookClients } = owner.makeSuppliers(legacy, {
       downloadsResync: () => {
         void resyncDownloads(store, legacy.loadHistory)
@@ -134,9 +142,21 @@ const selectVisibleDocument = (store: LayoutStore) => {
         return legacy.loadHistory()
       }
     })
-    const releaseIpc = publishVisibleIpc(facade, owner.events, owner.downloadsReady)
+    const releaseTranscriptRegistry = transcript
+      ? bindTranscriptRegistry({ registry: document.registry, store })
+      : undefined
+    const releaseTranscriptActions = transcript
+      ? bindTranscriptActions(transcript.actions)
+      : undefined
+    const releaseCueReader = transcript
+      ? bindTranscriptCueReader(transcript.actions.getPlaybackCues)
+      : undefined
+    const releaseIpc = publishVisibleIpc(facade, owner.events, owner.downloadsReady, transcript)
     release = () => {
       releaseIpc()
+      releaseTranscriptRegistry?.()
+      releaseTranscriptActions?.()
+      releaseCueReader?.()
       releaseHooks()
     }
     return {
@@ -350,13 +370,13 @@ function VisibleLayout({ binding }: { binding: VisibleBinding }) {
   }, [loadSettings])
 
   useEffect(() => {
-    void loadTranscripts()
     const off = ipcEvents.on('transcript:updated', (...args: unknown[]) => {
       const snapshot = args[0] as TranscriptSnapshotView
       if (snapshot?.downloadTaskId) {
         upsertTranscript(snapshot)
       }
     })
+    void loadTranscripts().catch(() => {})
     return () => {
       ipcEvents.removeListener('transcript:updated', off as (...args: unknown[]) => void)
     }

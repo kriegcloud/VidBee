@@ -1,7 +1,16 @@
 import { runInNewContext } from "node:vm";
 import * as NodeServices from "@effect/platform-node/NodeServices";
 import { it } from "@effect/vitest";
+import { Task } from "@vidbee/task-queue/Task.model";
+import { EMPTY_PROGRESS } from "@vidbee/task-queue/types";
+import { CloudTranscription } from "@vidbee/transcription/CloudTranscription.service";
 import { parseCaptionTrack } from "@vidbee/transcription/captions";
+import { layer as enqueueLayer } from "@vidbee/transcription/Enqueue.layer";
+import { Enqueue } from "@vidbee/transcription/Enqueue.service";
+import { HostFailure } from "@vidbee/transcription/Transcription.errors";
+import { TranscriptionFiles } from "@vidbee/transcription/TranscriptionFiles.service";
+import { TranscriptionQueue } from "@vidbee/transcription/TranscriptionQueue.service";
+import { TranscriptionRecords } from "@vidbee/transcription/TranscriptionRecords.service";
 import { TranscriptStore } from "@vidbee/transcription/TranscriptStore.service";
 import * as A from "effect/Array";
 import * as Context from "effect/Context";
@@ -21,14 +30,18 @@ import * as RpcGroup from "effect/rpc/RpcGroup";
 import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as S from "effect/Schema";
+import * as Scope from "effect/Scope";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
 import { transformSync } from "esbuild";
 import { expect, expectTypeOf } from "vitest";
 import { makeDownloadsStreams } from "../../src/main/DownloadsStreams.service.js";
+import { makeFoundationEvents } from "../../src/main/FoundationEvents.service.js";
 import { ElectronRpcAdmission, makeAdmission } from "../../src/main/ipc/ElectronRpcAdmission.service.js";
-import { ElectronRpcWire, makeServerProtocol } from "../../src/main/ipc/ElectronRpcServer.layer.js";
-import { DownloadsFamily, TranscriptFamily } from "../../src/main/ipc/RegistrationPolicy.model.js";
+import { ElectronRpcServer, ElectronRpcWire, makeServerProtocol } from "../../src/main/ipc/ElectronRpcServer.layer.js";
+import { DownloadsFamily } from "../../src/main/ipc/RegistrationPolicy.model.js";
+import { transcriptDeliveryLayer } from "../../src/main/ipc/TranscriptDelivery.layer.js";
+import { desktopCloudTranscriptionLayer } from "../../src/main/lib/DesktopCloudTranscription.layer.js";
 import { DesktopQueueHost } from "../../src/main/lib/DesktopQueueHost.service.js";
 import { toTranscriptOperationError } from "../../src/main/lib/DesktopTranscript.errors.js";
 import { contentLayer, layer } from "../../src/main/lib/DesktopTranscript.layer.js";
@@ -42,8 +55,11 @@ import {
 } from "../../src/main/lib/DesktopTranscript.service.js";
 import { MainFailure } from "../../src/main/lib/MainFailure.errors.js";
 import { originalFailure, unwrapOriginal } from "../../src/main/lib/OriginalFailure.errors.js";
+import { makeTranscriptCommands } from "../../src/main/lib/TranscriptHost.layer.js";
 import { layer as workerPathLayer } from "../../src/main/lib/TranscriptionWorkerPath.layer.js";
 import { TranscriptionWorkerPath } from "../../src/main/lib/TranscriptionWorkerPath.service.js";
+import { makeOperations } from "../../src/main/runtime/ApplicationOperations.layer.js";
+import { ApplicationOperations } from "../../src/main/runtime/ApplicationOperations.service.js";
 import { AiRpcs } from "../../src/renderer/src/transport/census/Ai.rpc.js";
 import { AccountRpcs } from "../../src/renderer/src/transport/census/Integration.rpc.js";
 import { DeliveryError, failure } from "../../src/renderer/src/transport/DocumentDelivery.errors.js";
@@ -56,6 +72,8 @@ import { TranscriptOperationError } from "../../src/shared/Transcript.errors.js"
 import * as M from "../../src/shared/Transcript.model.js";
 import { TranscriptRpcs } from "../../src/shared/Transcript.rpc.js";
 import { ConversationTarget } from "../../src/shared/TranscriptComposition.model.js";
+import type { CloudRunInput } from "@vidbee/transcription/CloudRun.model";
+import type { CloudRunResult } from "@vidbee/transcription/CloudTranscription.service";
 import type { AsrTierId } from "@vidbee/transcription/Literal.model";
 import type { MainFailure as TranscriptFailure } from "../../src/main/lib/DesktopTranscript.errors.js";
 import type {
@@ -591,7 +609,8 @@ interface AdapterFixture {
 
 const adapterFixture = (
   { snapshot, next, imported, queued, original, waitForQueue = Effect.void, throwFrom }: AdapterFixture,
-  rediarize?: Context.Service.Shape<typeof TranscriptHost>["rediarizeTranscription"]
+  rediarize?: Context.Service.Shape<typeof TranscriptHost>["rediarizeTranscription"],
+  commands?: ReturnType<typeof makeTranscriptCommands>
 ) => {
   const calls: unknown[] = [];
   const ownerResults: unknown[] = [];
@@ -724,6 +743,7 @@ const adapterFixture = (
     broadcastTranscript: effect(broadcastTranscript),
     broadcastTranscriptForDownload: unexpected,
     subscribeTranscriptBroadcasts: unused,
+    ...commands,
   });
   const models = Layer.succeed(AsrModelTasks, {
     getTranscriptionModelStatus: effect(getTranscriptionModelStatus)(),
@@ -750,6 +770,8 @@ const adapterFixture = (
     instagramProfiles: unused,
     prepareStop: unused,
     stop: unused,
+    sealStart: Effect.succeed(false),
+    stopAfterStart: unused,
     waitReady: unexpected,
     persistent: unused,
     dbPath: unused,
@@ -1123,30 +1145,233 @@ interface Observation<A> {
   readonly value: A;
 }
 
-const makeComposedProbe = Effect.fnUntraced(function* () {
+const makeForcedCloudFixture = Effect.fnUntraced(function* (
+  events: ReturnType<typeof makeFoundationEvents>,
+  snapshot: M.Detail,
+  recipient: string,
+  admissionError: Error | null
+) {
+  const cancellation = yield* Effect.acquireRelease(Scope.make(), (owner) => Scope.close(owner, Exit.void));
+  const signal = yield* Effect.abortSignal.pipe(Scope.provide(cancellation));
+  const running = Deferred.makeUnsafe<void>();
+  const atFinalizer = Deferred.makeUnsafe<void>();
+  const releaseFinalizer = Deferred.makeUnsafe<void>();
+  const stopped = Deferred.makeUnsafe<void>();
+  const aborted = HostFailure.make({ operation: "CloudTranscribe", legacyMessage: "cancelled cloud attempt" });
+  const packageRunner = Layer.succeed(CloudTranscription, {
+    run: Effect.fn("CloudTranscription.run")(({ signal }: CloudRunInput) =>
+      Effect.callback<CloudRunResult, HostFailure>((resume) => {
+        const onAbort = () => resume(Effect.fail(aborted));
+        signal.addEventListener("abort", onAbort, { once: true });
+        Deferred.doneUnsafe(running, Effect.void);
+        return Effect.sync(() => signal.removeEventListener("abort", onAbort));
+      })
+    ),
+  });
+  const unused = Effect.die("Unexpected cloud HTTP request");
+  const cloud = yield* Layer.build(
+    desktopCloudTranscriptionLayer({
+      catalogSession: unused,
+      session: Effect.succeed({ accountId: recipient, cookie: "fixture", baseUrl: "https://fixture.invalid" }),
+      catalogResponse: () => unused,
+      upload: () => unused,
+      json: () => unused,
+      attachCancellation: () => unused,
+      ffmpegPath: Effect.succeed("fixture"),
+      workRoot: Effect.succeed("fixture"),
+      refreshCredits: Effect.gen(function* () {
+        yield* Deferred.succeed(atFinalizer, undefined);
+        yield* Deferred.await(releaseFinalizer);
+        events.accountCredits.publish(recipient, undefined);
+      }),
+    }).pipe(Layer.provide(packageRunner))
+  );
+  const { runDesktopCloudTranscription } = Context.get(cloud, DesktopCloudTranscription);
+  yield* runDesktopCloudTranscription(
+    {
+      taskId: "old-cloud",
+      sourceFilePath: "/fixture/media",
+      modelId: "old-model",
+      signal,
+    },
+    { partial: () => Effect.void, progress: () => Effect.void }
+  ).pipe(
+    Effect.exit,
+    Effect.tap((exit) => {
+      expect(Exit.isFailure(exit)).toBe(true);
+      return Deferred.succeed(stopped, undefined);
+    }),
+    Effect.forkScoped
+  );
+  yield* Deferred.await(running);
+
+  const parent = Task.make({
+    id: "parent",
+    kind: "video",
+    parentId: null,
+    input: { kind: "video", url: "https://fixture.invalid/video" },
+    priority: 10,
+    groupKey: "download",
+    status: "completed",
+    prevStatus: null,
+    statusReason: null,
+    enteredStatusAt: 1,
+    attempt: 1,
+    maxAttempts: 1,
+    nextRetryAt: null,
+    progress: EMPTY_PROGRESS,
+    output: null,
+    lastError: null,
+    pid: null,
+    pidStartedAt: null,
+    createdAt: 1,
+    updatedAt: 1,
+  });
+  const latest = Task.make({
+    ...parent,
+    id: "previous",
+    kind: "transcription",
+    parentId: "parent",
+    status: "failed",
+    input: {
+      kind: "transcription",
+      url: "https://fixture.invalid/video",
+      options: { provider: "cloud", asrTier: "minimal", cloudModelId: "old-model" },
+    },
+  });
+  let previousAttempt: Task = { ...latest, id: "old-cloud", status: "running" };
+  const unexpected = () => unused;
+  const queue = Layer.succeed(TranscriptionQueue, {
+    get: Effect.fn("TranscriptionQueue.get")(() => Effect.succeed(previousAttempt)),
+    list: Effect.fn("TranscriptionQueue.list")(() =>
+      Effect.sync(() => ({ tasks: [previousAttempt], nextCursor: null }))
+    ),
+    cancel: Effect.fnUntraced(function* (id, reason) {
+      expect([id, reason]).toEqual(["old-cloud", "user"]);
+      yield* Scope.close(cancellation, Exit.void);
+      yield* Deferred.await(stopped);
+      previousAttempt = { ...previousAttempt, status: "cancelled" };
+    }),
+    add: Effect.fn("TranscriptionQueue.add")(
+      (): Effect.Effect<{ id: string }, HostFailure> =>
+        admissionError === null
+          ? Effect.succeed({ id: "replacement" })
+          : Effect.fail(
+              HostFailure.make({ operation: "add", legacyMessage: admissionError.message, cause: admissionError })
+            )
+    ),
+    retryManual: unexpected,
+    subscribe: unexpected,
+  });
+  const dependencies = Layer.mergeAll(
+    queue,
+    Layer.succeed(TranscriptionRecords, {
+      latest: Effect.fn("TranscriptionRecords.latest")(() => Effect.succeed(null)),
+      list: unexpected,
+      commit: unexpected,
+      activate: unexpected,
+    }),
+    Layer.succeed(TranscriptionFiles, {
+      exists: Effect.fn("TranscriptionFiles.exists")(() => Effect.succeed(true)),
+      stat: Effect.fn("TranscriptionFiles.stat")(() =>
+        Effect.succeed({ size: 42, mtimeMs: 0, isFile: true, isDirectory: false })
+      ),
+      readBytes: unexpected,
+      readText: unexpected,
+      readDirectory: unexpected,
+      write: unexpected,
+      mkdir: unexpected,
+      rename: unexpected,
+      remove: unexpected,
+      openRead: unexpected,
+    })
+  );
+  const services = yield* Layer.build(enqueueLayer.pipe(Layer.provide(dependencies)));
+  const admission = Context.get(services, Enqueue);
+  const commands = makeTranscriptCommands({
+    host: {
+      getTranscriptSnapshot: () => Effect.succeed(snapshot),
+      broadcastTranscript: () => Effect.void,
+      readUiLanguage: Effect.succeed("en"),
+      readActiveAsrTier: Effect.succeed("whisper-base"),
+    },
+    ops: {
+      activate: () => Effect.void,
+      adopt: (effect) => effect,
+      announceOverlay: () => unused,
+      announceRediarize: () => Effect.void,
+      awaitCommand: (effect) => effect,
+      clearLiveAsrView: () => unused,
+      cloudModel: Effect.succeed("new-model"),
+      latestRecord: () => Effect.succeed(null),
+      listHeads: () => Effect.succeed([]),
+      prepareStore: Effect.void,
+      provider: Effect.succeed("cloud"),
+      remember: () => Effect.void,
+      sourceFile: () => Effect.succeed("/fixture/media"),
+      switchCaption: () => unused,
+      updateDefaultTier: () => Effect.void,
+      queue: Effect.succeed({
+        active: () => unused,
+        cancel: () => unused,
+        children: () => Effect.succeed([latest]),
+        get: () => Effect.succeed(parent),
+        retry: () => unused,
+        enqueue: Effect.fnUntraced(function* (input) {
+          expect(input.trigger).toBe("force");
+          if (input.rediarize !== true) expect(input.provider).toBe(input.asrTier === "minimal" ? "local" : "cloud");
+          yield* admission.enqueue(input).pipe(
+            Effect.mapError((error) =>
+              originalFailure({
+                original: error._tag === "HostFailure" ? error.cause : error,
+                operation: "startTranscriptionForDownload",
+                legacyMessage: error._tag === "HostFailure" ? error.legacyMessage : error.message,
+              })
+            )
+          );
+        }),
+      }),
+    },
+  });
+  return { commands, atFinalizer, releaseFinalizer };
+});
+
+const makeComposedProbe = Effect.fnUntraced(function* (forcedAdmissionError?: Error | null) {
   const changes = procedure("WatchChanges");
+  const retry = procedure("Retry");
+  const start = procedure("Start");
   const rediarize = procedure("Rediarize");
+  const upgrade = procedure("Upgrade");
   const cancel = procedure("CancelVideoExport");
   const downloads = DownloadsRpcs.requests.get("Downloads.Watch");
   const agent = AiRpcs.requests.get("Ai.WatchAgentEvents");
   const account = AccountRpcs.requests.get("Account.WatchCreditsUpdated");
   if (
     changes._tag !== "Transcript.WatchChanges" ||
+    retry._tag !== "Transcript.Retry" ||
+    start._tag !== "Transcript.Start" ||
     rediarize._tag !== "Transcript.Rediarize" ||
+    upgrade._tag !== "Transcript.Upgrade" ||
     cancel._tag !== "Transcript.CancelVideoExport" ||
     downloads?._tag !== "Downloads.Watch" ||
     agent?._tag !== "Ai.WatchAgentEvents" ||
     account?._tag !== "Account.WatchCreditsUpdated"
   )
     return yield* Effect.die(new Error("Incomplete composed group"));
-  const group = RpcGroup.make(changes, rediarize, cancel, downloads, agent, account);
+  const group = RpcGroup.make(changes, retry, start, rediarize, upgrade, cancel, downloads, agent, account);
   const enter = yield* Deferred.make<void>();
   const release = yield* Deferred.make<void>();
   const firstAccountClose = yield* Deferred.make<void>();
   const secondAccountClose = yield* Deferred.make<void>();
   const accountClosures = [firstAccountClose, secondAccountClose] as const;
+  const documents = ["transcript-document", "other-document"] as const;
+  const events = makeFoundationEvents();
   let accountsOpened = 0;
   const nativeDetail = yield* S.decodeUnknownEffect(S.toType(M.Detail))(detail);
+  const forced =
+    forcedAdmissionError === undefined
+      ? undefined
+      : yield* makeForcedCloudFixture(events, nativeDetail, documents[0], forcedAdmissionError);
   const rejectedRediarize = Object.assign(new Error("fixture admission rejected"), {
     name: "AbortError",
     code: "EIO",
@@ -1168,12 +1393,12 @@ const makeComposedProbe = Effect.fnUntraced(function* () {
           legacyMessage: rejectedRediarize.message,
         });
       return nativeDetail;
-    })
+    }),
+    forced?.commands
   );
   const applicationContext = yield* Layer.build(native.application);
   const application = Context.get(applicationContext, DesktopTranscript);
   const admission = makeAdmission();
-  const documents = ["transcript-document", "other-document"] as const;
   for (const document of documents) admission.connectNow(document, document);
   let toServer = (_value: unknown, _session: string, _account: string) => {};
   const receivers = MutableHashMap.empty<string, (value: unknown) => void>();
@@ -1217,70 +1442,58 @@ const makeComposedProbe = Effect.fnUntraced(function* () {
       publish(value);
       return () => {};
     };
-  const handlerContext = yield* Layer.build(
-    group.toLayer({
-      "Transcript.WatchChanges": (_payload, { headers }) =>
-        streams.watchFamily(
-          headers,
-          TranscriptFamily,
-          listen(
-            M.Changes.make({
-              kind: "partial",
-              value: M.Partial.make({ downloadTaskId: "parent", taskId: "", segments: [] }),
-            })
-          )
-        ),
+  const serviceEvents = {
+    ...events,
+    transcriptChanges: {
+      ...events.transcriptChanges,
+      listen: (_id: string, publish: (value: M.Changes) => void) =>
+        listen(
+          M.Changes.make({
+            kind: "partial",
+            value: M.Partial.make({ downloadTaskId: "parent", taskId: "", segments: [] }),
+          })
+        )(publish),
+    },
+    agentEvents: {
+      ...events.agentEvents,
+      listen: (_id: string, publish: Parameters<typeof events.agentEvents.listen>[1]) =>
+        listen({
+          kind: "event",
+          event: { threadId: "thread", runId: "run", messageId: "message", seq: 1, type: "run", createdAt: 1 },
+        } as const)(publish),
+    },
+    accountCredits:
+      forced === undefined
+        ? {
+            ...events.accountCredits,
+            listen: (_id: string, publish: (value: undefined) => void) => {
+              const closed = accountClosures[accountsOpened++];
+              publish(undefined);
+              return () => {
+                if (closed !== undefined) Deferred.doneUnsafe(closed, Effect.void);
+              };
+            },
+          }
+        : events.accountCredits,
+  };
+  const downloadsHandlers = yield* Layer.build(
+    RpcGroup.make(downloads).toLayer({
       "Downloads.Watch": (_payload, { headers }) =>
         streams.watchFamily(headers, DownloadsFamily, listen(DownloadEvent.make({ _tag: "Started", id: "parent" }))),
-      "Ai.WatchAgentEvents": (_payload, { headers }) =>
-        streams.watchFamily(
-          headers,
-          "agent",
-          listen({
-            kind: "event",
-            event: { threadId: "thread", runId: "run", messageId: "message", seq: 1, type: "run", createdAt: 1 },
-          } as const)
-        ),
-      "Account.WatchCreditsUpdated": (_payload, { headers }) =>
-        streams.watchFamily(headers, "account", (publish) => {
-          const closed = accountClosures[accountsOpened++];
-          publish({ credits: 24 });
-          return () => {
-            if (closed !== undefined) Deferred.doneUnsafe(closed, Effect.void);
-          };
-        }),
-      "Transcript.CancelVideoExport": () =>
-        application["Transcript.CancelVideoExport"]({}).pipe(
-          Effect.match({
-            onFailure: (cause) => ({ exit: { _tag: "Failure", error: toTranscriptOperationError(cause) }, cuts: [] }),
-            onSuccess: (value) => ({ exit: { _tag: "Success", value }, cuts: [] }),
-          })
-        ),
-      "Transcript.Rediarize": Effect.fnUntraced(function* ({ dependencies, downloadId, speakerCount }, { headers }) {
-        const owner = yield* streams.owner(headers);
-        const tokens = [];
-        for (const [family, token] of [
-          [TranscriptFamily, dependencies.changes],
-          [DownloadsFamily, dependencies.downloads],
-          ["agent", dependencies.agent],
-          ["account", dependencies.account],
-        ] as const) {
-          if (token === undefined) return yield* failure("RegistrationClosed");
-          yield* owner.requireFamily(token, family);
-          tokens.push(token);
-        }
-        const bound = yield* owner.bind(tokens);
-        const result = yield* application["Transcript.Rediarize"]({ downloadId, speakerCount }).pipe(Effect.result);
-        return {
-          cuts: yield* bound.capture,
-          exit:
-            result._tag === "Failure"
-              ? { _tag: "Failure", error: toTranscriptOperationError(result.failure) }
-              : { _tag: "Success", value: result.success },
-        } as const;
-      }),
     })
   );
+  const transcriptHandlers = yield* Layer.build(
+    transcriptDeliveryLayer({ streams, events: serviceEvents }).pipe(
+      Layer.provide(
+        Layer.mergeAll(
+          Layer.succeed(DesktopTranscript, application),
+          Layer.succeed(ElectronRpcServer, server),
+          Layer.effect(ApplicationOperations, makeOperations({ reserve: () => true, release: () => {} }))
+        )
+      )
+    )
+  );
+  const handlerContext = Context.merge(downloadsHandlers, transcriptHandlers);
   yield* RpcServer.make(group, { disableFatalDefects: true, onRequest: server.onRequest }).pipe(
     Effect.provideContext(handlerContext),
     Effect.provideService(RpcServer.Protocol, server.protocol),
@@ -1304,8 +1517,70 @@ const makeComposedProbe = Effect.fnUntraced(function* () {
   });
   const renderer = yield* connection(documents[0]);
   const other = yield* connection(documents[1]);
-  return { renderer, other, group, enter, release, accountClosures, dispatches: () => dispatches, calls: native.calls };
+  return {
+    renderer,
+    other,
+    group,
+    enter,
+    release,
+    accountClosures,
+    forced,
+    dispatches: () => dispatches,
+    calls: native.calls,
+  };
 });
+
+for (const mode of ["Start", "Retry", "Rediarize", "Upgrade"] as const) {
+  for (const rejected of [false, true]) {
+    it.effect(
+      `retains the cancelled Cloud attempt's account cut before forced ${mode} ${rejected ? "failure" : "success"}`,
+      () =>
+        Effect.gen(function* () {
+          const original = rejected ? new Error("forced queue admission failed") : null;
+          const { renderer, group, forced } = yield* makeComposedProbe(original);
+          if (forced === undefined) return yield* Effect.die("Missing forced cloud fixture");
+          const client = yield* renderer.makeClient(group);
+          const account = yield* captureRegistration(client["Account.WatchCreditsUpdated"]());
+          const payload = { downloadId: "parent", dependencies: { account: account.registered.token } };
+          const invoke = {
+            Retry: () => client["Transcript.Retry"](payload),
+            Start: () => client["Transcript.Start"]({ ...payload, force: true }),
+            Rediarize: () => client["Transcript.Rediarize"]({ ...payload, speakerCount: 3 }),
+            Upgrade: () => client["Transcript.Upgrade"]({ ...payload, tier: "minimal" }),
+          }[mode]();
+          let replied = false;
+          const main = yield* invoke.pipe(
+            Effect.tap(() =>
+              Effect.sync(() => {
+                replied = true;
+              })
+            ),
+            Effect.forkScoped
+          );
+          yield* Deferred.await(forced.atFinalizer);
+          const unrelated = yield* client["Transcript.CancelVideoExport"]({ dependencies: {} });
+          expect(unrelated.exit._tag).toBe("Success");
+          expect(replied).toBe(false);
+          yield* Deferred.succeed(forced.releaseFinalizer, undefined);
+          const completion = yield* Fiber.join(main);
+          expect(completion.exit._tag).toBe(rejected ? "Failure" : "Success");
+          if (completion.exit._tag === "Failure") expect(completion.exit.error.message).toBe(original?.message);
+
+          const credit = yield* account.cut;
+          expect(completion.cuts).toEqual([credit]);
+          const held = yield* renderer.delivery
+            .awaitCuts(completion.cuts)
+            .pipe(Effect.forkScoped({ startImmediately: true }));
+          const withoutAccount = A.filter(completion.cuts, (cut) => cut.token.family !== credit.token.family);
+          yield* renderer.delivery.awaitCuts(withoutAccount);
+          expect(renderer.delivery.stats().pending).toBe(1);
+          renderer.delivery.applied(credit);
+          yield* Fiber.join(held);
+          expect(renderer.delivery.stats().pending).toBe(0);
+        })
+    );
+  }
+}
 
 it.effect("composes actual capability declarations with one logical client over production protocols", () =>
   Effect.gen(function* () {
@@ -1379,7 +1654,10 @@ it.effect("composes actual capability declarations with one logical client over 
     expect(replacement.registered.token.serial).not.toBe(dependencies.account.serial);
     yield* Deferred.succeed(release, undefined);
     const replacedResult = yield* Fiber.join(racing);
-    expect(replacedResult).toMatchObject({ _tag: "Failure", failure: { reason: "RegistrationClosed" } });
+    expect(replacedResult).toMatchObject({ _tag: "Success", success: { cuts } });
+    if (replacedResult._tag === "Failure") throw replacedResult.failure;
+    renderer.delivery.end(accountCut);
+    yield* renderer.delivery.awaitCuts(replacedResult.success.cuts);
     expect(dispatches()).toBe(3);
   })
 );
@@ -1400,6 +1678,13 @@ it.effect("rejects an authentic prior generation and preserves an in-flight obli
     const oldAccount = yield* captureRegistration(client["Account.WatchCreditsUpdated"]());
     yield* oldAccount.close;
     yield* Deferred.await(firstAccountClose);
+    const closed = yield* client["Transcript.Rediarize"]({
+      downloadId: "parent",
+      speakerCount: 2,
+      dependencies: { account: oldAccount.registered.token },
+    }).pipe(Effect.result);
+    expect(closed).toMatchObject({ _tag: "Failure", failure: { reason: "RegistrationClosed" } });
+    expect(dispatches()).toBe(0);
     const account = yield* captureRegistration(client["Account.WatchCreditsUpdated"]());
     const oldToken = oldAccount.registered.token;
     const accountToken = account.registered.token;
@@ -1432,7 +1717,14 @@ it.effect("rejects an authentic prior generation and preserves an in-flight obli
     yield* Deferred.await(secondAccountClose);
     yield* Deferred.succeed(release, undefined);
     const closedResult = yield* Fiber.join(racing);
-    expect(closedResult).toMatchObject({ _tag: "Failure", failure: { reason: "RegistrationClosed" } });
+    expect(closedResult).toMatchObject({
+      _tag: "Success",
+      success: { cuts: expect.arrayContaining([expect.objectContaining({ token: accountToken, through: 1 })]) },
+    });
+    if (closedResult._tag === "Failure") throw closedResult.failure;
+    renderer.delivery.end({ token: accountToken, epoch: account.registered.epoch, through: 0 });
+    const lost = yield* renderer.delivery.awaitCuts(closedResult.success.cuts).pipe(Effect.flip);
+    expect(lost.reason).toBe("DeliveryLost");
     expect(dispatches()).toBe(1);
   })
 );

@@ -20,6 +20,7 @@ export interface ApplicationAuthority {
   readonly developmentRendererUrl?: string;
   readonly packagedRendererUrl: string;
   readonly registeredRole: (contents: WebContents) => "visible" | "capture" | undefined;
+  readonly transcriptMounted?: boolean;
 }
 interface Document {
   readonly contents: WebContents;
@@ -182,7 +183,12 @@ export const makeElectronWire = ({
                   const document: Document = { contents, frame, role, session };
                   documents = HashMap.set(documents, session, document);
                   byWindow = HashMap.set(byWindow, contents.id, session);
-                  return { session, generation, version: 1 };
+                  return {
+                    session,
+                    generation,
+                    version: 1,
+                    ...(role === "visible" && authority.transcriptMounted === true ? { transcript: true } : {}),
+                  };
                 }),
               () => ipc.removeHandler(channels.connect)
             );

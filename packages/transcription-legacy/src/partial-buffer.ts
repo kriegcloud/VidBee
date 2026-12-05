@@ -23,4 +23,5 @@ const run=<A,E>(effect:Effect.Effect<A,E>):A=>runLegacySync(runtime,effect,trans
 const partials=run(make().pipe(Effect.provide(legacyTimeLayer(action=>{run(action)})),Effect.provideService(PartialsManifest,{load:(workDir)=>Effect.try({try:()=>{
  return runStateless(PartialsManifest.use(service=>service.load(workDir)))
 },catch:cause=>HostFailure.make({operation:'restoreFromManifest',legacyMessage:cause instanceof Error?cause.message:String(cause),cause})})})))
+export const getNativeTranscriptionPartials = () => partials
 export const transcriptionPartials = attachTranscriptionPartials(partials, run)

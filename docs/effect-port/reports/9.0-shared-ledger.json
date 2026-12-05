@@ -1874,7 +1874,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "31064a2dd710ce2c9e3ddaea826689134f60028dcba06d2739d3b5e62ab43f75"
+      "digest": "2599ae9317d7e015bf7b2d6c3547e5fd83dfbc9d771de1b1544b11b2e5ddc041"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1883,7 +1883,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1892,7 +1892,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1901,7 +1901,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1910,7 +1910,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1919,7 +1919,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1928,7 +1928,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1937,7 +1937,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1946,7 +1946,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1955,7 +1955,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
@@ -1964,7 +1964,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "e5594d9e1d80d9e271fdc085267df49bb44e57031800d8a9fea3b785508abbc9"
+      "digest": "357bc3a8d3dc7fa7ac7223c768f70efa53a8332f4b9f9a3d0ed00e431c9febba"
     },
     {
       "file": "apps/desktop/src/shared/tts-models.ts",
@@ -2662,7 +2662,7 @@
         "apps/desktop/src/main/lib/agent-run-context.ts",
         "apps/desktop/src/main/lib/agent-subtitles.ts",
         "apps/desktop/src/main/lib/agent-tools.ts",
-        "apps/desktop/src/main/lib/cloud-subtitle-evidence.ts"
+        "apps/desktop/src/main/lib/legacy/cloud-subtitle-evidence.ts"
       ],
       "originalSignatures": [],
       "characterizationConsumers": [
@@ -2734,7 +2734,7 @@
         "apps/desktop/src/main/lib/agent-run-event.ts",
         "apps/desktop/src/main/lib/extension-chat.ts",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptPromptHistory.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptSidePanel.tsx",
+        "apps/desktop/src/renderer/src/composition/TranscriptConversation.tsx",
         "apps/desktop/src/renderer/src/hooks/use-agent-chat.ts"
       ],
       "originalSignatures": [
@@ -2843,7 +2843,7 @@
         "apps/desktop/src/renderer/src/components/download/DownloadTroubleshootButton.tsx",
         "apps/desktop/src/renderer/src/components/settings/AiPromptsPanel.tsx",
         "apps/desktop/src/renderer/src/components/settings/SkillDetailsDialog.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptSidePanel.tsx",
+        "apps/desktop/src/renderer/src/composition/TranscriptConversation.tsx",
         "apps/desktop/src/renderer/src/lib/ai-prompt-label.ts",
         "apps/desktop/src/renderer/src/pages/Chat.tsx"
       ],
@@ -2975,7 +2975,7 @@
       "digest": "b56ce1c21b74ebe7362b45fb33e771343406391e36d959924fb8a4c8efc9c1a3",
       "consumers": [
         "apps/desktop/src/main/lib/extension-transcript.ts",
-        "apps/desktop/src/main/lib/remote-captions.ts"
+        "apps/desktop/src/main/lib/legacy/remote-captions.ts"
       ],
       "originalSignatures": [
         "function parseCaptionSidecarName(\n  fileName: string\n): { auto: boolean; format: CaptionSidecarFormat; language: string } | null",
@@ -3099,8 +3099,7 @@
       "digest": "f22da1cf5872a4a3a5144301730e56a34749a1d43a277f72bfdb6544f9acc1ec",
       "consumers": [
         "apps/desktop/src/main/mcp/transcript-tools.ts",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
-        "apps/desktop/src/renderer/src/lib/transcript-vtt.ts"
+        "apps/desktop/src/renderer/src/composition/TranscriptWidgets.ts"
       ],
       "originalSignatures": [
         "formatExportClock (ms: number): string =>",
@@ -3200,8 +3199,8 @@
         "apps/desktop/src/main/mcp/export-tools.ts",
         "apps/desktop/src/renderer/src/components/agent/AgentChat.tsx",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
-        "apps/desktop/src/renderer/src/main.tsx",
-        "apps/desktop/src/renderer/src/pages/Transcript.tsx"
+        "apps/desktop/src/renderer/src/composition/TranscriptRoute.tsx",
+        "apps/desktop/src/renderer/src/main.tsx"
       ],
       "originalSignatures": [
         "shareCardSourceByline (\n  platform?: string | null,\n  channel?: string | null\n): string =>",
@@ -3655,7 +3654,7 @@
         "apps/desktop/src/main/lib/agent-run-context.ts",
         "apps/desktop/src/main/lib/agent-subtitles.ts",
         "apps/desktop/src/main/lib/agent-tools.ts",
-        "apps/desktop/src/main/lib/cloud-subtitle-evidence.ts"
+        "apps/desktop/src/main/lib/legacy/cloud-subtitle-evidence.ts"
       ],
       "tests": [
         "scripts/desktop-foundation/shared-complete.test.mjs",
@@ -3693,7 +3692,7 @@
         "apps/desktop/src/main/lib/agent-run-event.ts",
         "apps/desktop/src/main/lib/extension-chat.ts",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptPromptHistory.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptSidePanel.tsx",
+        "apps/desktop/src/renderer/src/composition/TranscriptConversation.tsx",
         "apps/desktop/src/renderer/src/hooks/use-agent-chat.ts"
       ],
       "tests": [
@@ -3750,7 +3749,7 @@
         "apps/desktop/src/renderer/src/components/download/DownloadTroubleshootButton.tsx",
         "apps/desktop/src/renderer/src/components/settings/AiPromptsPanel.tsx",
         "apps/desktop/src/renderer/src/components/settings/SkillDetailsDialog.tsx",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptSidePanel.tsx",
+        "apps/desktop/src/renderer/src/composition/TranscriptConversation.tsx",
         "apps/desktop/src/renderer/src/lib/ai-prompt-label.ts",
         "apps/desktop/src/renderer/src/pages/Chat.tsx"
       ],
@@ -3823,7 +3822,7 @@
       "digest": "b56ce1c21b74ebe7362b45fb33e771343406391e36d959924fb8a4c8efc9c1a3",
       "consumers": [
         "apps/desktop/src/main/lib/extension-transcript.ts",
-        "apps/desktop/src/main/lib/remote-captions.ts"
+        "apps/desktop/src/main/lib/legacy/remote-captions.ts"
       ],
       "tests": [
         "scripts/desktop-foundation/shared-complete.test.mjs",
@@ -3910,8 +3909,7 @@
       "digest": "f22da1cf5872a4a3a5144301730e56a34749a1d43a277f72bfdb6544f9acc1ec",
       "consumers": [
         "apps/desktop/src/main/mcp/transcript-tools.ts",
-        "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
-        "apps/desktop/src/renderer/src/lib/transcript-vtt.ts"
+        "apps/desktop/src/renderer/src/composition/TranscriptWidgets.ts"
       ],
       "tests": [
         "scripts/desktop-foundation/shared-complete.test.mjs",
@@ -3957,8 +3955,8 @@
         "apps/desktop/src/main/mcp/export-tools.ts",
         "apps/desktop/src/renderer/src/components/agent/AgentChat.tsx",
         "apps/desktop/src/renderer/src/components/transcript/TranscriptShareImageDialog.tsx",
-        "apps/desktop/src/renderer/src/main.tsx",
-        "apps/desktop/src/renderer/src/pages/Transcript.tsx"
+        "apps/desktop/src/renderer/src/composition/TranscriptRoute.tsx",
+        "apps/desktop/src/renderer/src/main.tsx"
       ],
       "tests": [
         "scripts/desktop-foundation/shared-complete.test.mjs",

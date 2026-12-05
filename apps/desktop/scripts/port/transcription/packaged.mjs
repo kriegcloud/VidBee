@@ -17,6 +17,12 @@ import { createServer } from 'node:http'
 import path from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { fileURLToPath } from 'node:url'
+import {
+  installBindingTrace,
+  readBindingTrace,
+  removeBindingTrace
+} from '../../../../../scripts/desktop-foundation/binding-observe.mjs'
+import { connectMainInspector } from '../../../../../scripts/desktop-foundation/inspector.mjs'
 import { browserCaptureCdp } from '../golden/browser-capture-cdp.mjs'
 import { FIXTURE_IDS } from '../golden/build-fixture.mjs'
 import { capture } from '../golden/capture.mjs'
@@ -24,23 +30,30 @@ import { createClient } from '../golden/client.mjs'
 import { auditDns } from '../golden/dns-audit.mjs'
 import { verifyTranscriptionCpuBuild } from '../golden/transcription-cpu.mjs'
 import { verifyTranscriptionModels } from '../golden/transcription-models.mjs'
+import {
+  fingerprintReplaySeed,
+  readCandidateArtifact,
+  verifyCandidateArtifact
+} from './candidate-artifact.mjs'
 
 const root = fileURLToPath(new URL('../../../../../', import.meta.url))
 const cliEntry = path.join(root, 'apps/cli/dist/index.mjs')
 const args = process.argv.slice(2)
 if (args[0] === '--export-worker') {
-  await worker(args[1], args[2], args[3])
+  await worker(args[1], args[2], args[3], args[4] === '--candidate')
 } else {
   await packaged(args)
 }
 
 async function packaged(args) {
   const recordReview = args[2] === '--record-review'
+  const candidateMode = args[2] === '--candidate'
   assert.equal(
     args.length,
-    recordReview ? 3 : 2,
-    'Usage: node packaged.mjs <linux-unpacked> <verified models parent> [--record-review]'
+    candidateMode ? 5 : recordReview ? 3 : 2,
+    'Usage: node packaged.mjs <linux-unpacked> <verified models parent> [--record-review | --candidate <expected commit> <build manifest>]'
   )
+  const candidate = candidateMode ? await readCandidateArtifact(args[4], args[3]) : undefined
   const reviewPath = new URL('./packaged.review.expected.json', import.meta.url)
   const baseline = JSON.parse(
     readFileSync(new URL('./packaged.expected.json', import.meta.url), 'utf8')
@@ -48,11 +61,6 @@ async function packaged(args) {
   const review = recordReview ? undefined : JSON.parse(readFileSync(reviewPath, 'utf8'))
   assert.equal(process.version, 'v22.23.4')
   const [build, models] = args.slice(0, 2).map((entry) => path.resolve(entry))
-  const cache = path.join(root, '.cache', 'asr-goldens')
-  mkdirSync(cache, { recursive: true })
-  const work = mkdtempSync(path.join(cache, 'laneB-'))
-  const tmp = path.join(work, 'tmp')
-  mkdirSync(tmp)
   const inputHashes = () =>
     Object.fromEntries(
       ['vidbee', 'resources/app.asar', 'resources/resources/yt-dlp_linux'].map((file) => [
@@ -62,20 +70,34 @@ async function packaged(args) {
           .digest('hex')
       ])
     )
-  const input = inputHashes()
-  assert.deepEqual(input, baseline.input, 'Expected the pinned Linux baseline build')
+  const artifact = candidate?.artifact ?? baseline
+  const input = artifact.input
+  const verifyBuild = () =>
+    candidate
+      ? verifyCandidateArtifact(build, cliEntry, candidate.artifact)
+      : assert.deepEqual(inputHashes(), input, 'Expected the pinned Linux baseline build')
+  await verifyBuild()
   assert.equal(process.version, baseline.node)
-  const cliSha256 = createHash('sha256').update(readFileSync(cliEntry)).digest('hex')
+  const cliSha256 =
+    candidate?.artifact.cliSha256 ??
+    createHash('sha256').update(readFileSync(cliEntry)).digest('hex')
   if (review) {
-    assert.deepEqual(review.input, input)
+    assert.deepEqual(review.input, baseline.input)
     assert.equal(review.revision, baseline.revision)
     assert.equal(review.node, baseline.node)
-    assert.equal(review.cliSha256, cliSha256, 'Expected the pinned CLI bundle')
+    if (!candidate) {
+      assert.equal(cliSha256, review.cliSha256, 'CLI bundle fingerprint')
+    }
   }
   const manifest = await verifyTranscriptionModels(models)
   const providers = await verifyTranscriptionCpuBuild(build)
   const revision = spawnSync('git', ['rev-parse', 'HEAD'], { cwd: root, encoding: 'utf8' })
   assert.equal(revision.status, 0, revision.stderr)
+  const cache = path.join(root, '.cache', 'asr-goldens')
+  mkdirSync(cache, { recursive: true })
+  const work = mkdtempSync(path.join(cache, 'laneB-'))
+  const tmp = path.join(work, 'tmp')
+  mkdirSync(tmp)
   const observed = spawnSync(
     process.execPath,
     [
@@ -100,34 +122,17 @@ async function packaged(args) {
       }
     }
   )
-  assert.deepEqual(inputHashes(), input, 'Packaged executable/resources changed during observation')
-  writeFileSync(
-    path.join(work, 'build-receipt.json'),
-    JSON.stringify(
-      {
-        revision: baseline.revision,
-        harnessRevision: revision.stdout.trim(),
-        node: process.version,
-        input,
-        manifest,
-        providers,
-        exit: observed.status,
-        signal: observed.signal
-      },
-      null,
-      2
-    ),
-    { flag: 'wx' }
-  )
+  if (!candidate) {
+    await verifyBuild()
+  }
   assert.equal(
     observed.status,
     0,
     observed.error?.message ?? observed.signal ?? 'Packaged characterization failed'
   )
-  console.log(`PASS packaged transcription receipt: ${work}`)
 
-  const supplemental = await exportInOwnedProfile(work, build, baseline)
-  assert.deepEqual(inputHashes(), input, 'Packaged executable/resources changed during export')
+  const supplemental = await exportInOwnedProfile(work, build, baseline, candidateMode)
+  await verifyBuild()
   if (recordReview) {
     writeFileSync(
       reviewPath,
@@ -154,9 +159,41 @@ async function packaged(args) {
     }
     console.log('REJECTED CLI plants: dropped task and wrong task identity')
   }
+  assert.equal(createHash('sha256').update(readFileSync(cliEntry)).digest('hex'), cliSha256)
+  let candidateEvidence
+  if (candidate) {
+    const seed = path.join(work, 'export-seed')
+    assert.deepEqual(await verifyTranscriptionModels(path.join(seed, 'models')), manifest)
+    candidateEvidence = {
+      manifestSha256: candidate.manifestSha256,
+      seed: await fingerprintReplaySeed(seed, path.join(work, 'export-files/synthetic.mp4'))
+    }
+  }
+  writeFileSync(
+    path.join(work, 'build-receipt.json'),
+    JSON.stringify(
+      {
+        revision: artifact.revision,
+        baselineRevision: baseline.revision,
+        ...candidateEvidence,
+        cliSha256,
+        harnessRevision: revision.stdout.trim(),
+        node: process.version,
+        input,
+        manifest,
+        providers,
+        exit: observed.status,
+        signal: observed.signal
+      },
+      null,
+      2
+    ),
+    { flag: 'wx' }
+  )
+  console.log(`PASS packaged transcription receipt: ${work}`)
 }
 
-async function exportInOwnedProfile(work, build, baseline) {
+async function exportInOwnedProfile(work, build, baseline, candidateMode) {
   const suite = readdirSync(work).find((entry) => entry.startsWith('suite-'))
   assert(suite, 'The golden runner must create its fixture seed')
   const seed = path.join(work, 'export-seed')
@@ -204,7 +241,18 @@ async function exportInOwnedProfile(work, build, baseline) {
   }
 
   const launch = fileURLToPath(new URL('../offline-launch.sh', import.meta.url))
-  const child = spawn('bash', [launch, build, run, '140', seed], {
+  let ownedLaunch = launch
+  if (candidateMode) {
+    ownedLaunch = path.join(work, 'offline-launch.sh')
+    const original = readFileSync(launch, 'utf8')
+    const anchor = '--remote-debugging-port=9230'
+    assert.equal(original.split(anchor).length, 2, 'Owned launcher debug port changed')
+    writeFileSync(ownedLaunch, original.replace(anchor, `${anchor} --inspect=127.0.0.1:9231`), {
+      flag: 'wx'
+    })
+    copyFileSync(path.join(path.dirname(launch), 'dns-logger.py'), path.join(work, 'dns-logger.py'))
+  }
+  const child = spawn('bash', [ownedLaunch, build, run, '140', seed], {
     stdio: ['ignore', 'ignore', 'inherit']
   })
   const ended = new Promise((resolve) => child.once('close', resolve))
@@ -247,7 +295,8 @@ async function exportInOwnedProfile(work, build, baseline) {
         '--export-worker',
         run,
         build,
-        sourcePath
+        sourcePath,
+        ...(candidateMode ? ['--candidate'] : [])
       ],
       110_000
     )
@@ -286,7 +335,7 @@ async function commands(command, args, timeoutMs = 30_000) {
   return result.stdout
 }
 
-async function worker(run, build, sourcePath) {
+async function worker(run, build, sourcePath, candidateMode) {
   const interfaces = readFileSync('/proc/self/net/dev', 'utf8').trim().split('\n').slice(2)
   assert.deepEqual(
     interfaces.map((line) => line.split(':')[0].trim()),
@@ -300,6 +349,20 @@ async function worker(run, build, sourcePath) {
   })
   await client.rpc('notifications/initialized', {}, true)
   const cdp = await browserCaptureCdp()
+  let main
+  if (candidateMode) {
+    const pid = readFileSync(path.join(run, 'app.pid'), 'utf8').trim()
+    assert.match(pid, /^[1-9][0-9]*$/)
+    assert.equal(readlinkSync(`/proc/${pid}/ns/net`), readlinkSync('/proc/self/ns/net'))
+    assert.equal(readlinkSync(`/proc/${pid}/exe`), path.join(build, 'vidbee'))
+    assert(
+      readFileSync(`/proc/${pid}/cmdline`, 'utf8')
+        .split('\0')
+        .includes(`--user-data-dir=${run}/userdata`)
+    )
+    main = await connectMainInspector(pid)
+    assert.equal(await installBindingTrace(main), 1)
+  }
   const transcriptId = FIXTURE_IDS.completed
   assert(transcriptId, 'Synthetic fixture download id')
   try {
@@ -463,8 +526,36 @@ async function worker(run, build, sourcePath) {
         frameChanged: frame(decoded) !== frame(original)
       })
     }
+    if (main) {
+      const trace = await readBindingTrace(main)
+      const requests = trace.filter((event) => event.kind === 'send' && event.frame?.procedure)
+      const tags = requests.map((event) => event.frame.procedure)
+      writeFileSync(
+        path.join(run, 'selected-transcript-rpc.json'),
+        JSON.stringify({ requests: tags }),
+        { flag: 'wx' }
+      )
+      for (const tag of [
+        'Transcript.WatchChanges',
+        'Transcript.GetForDownload',
+        'Transcript.GetPlaybackCues',
+        'Transcript.WatchExportProgress'
+      ]) {
+        assert(tags.includes(tag), `Packaged transcript screen did not invoke ${tag}`)
+      }
+      assert(
+        trace.some((event) => event.kind === 'invoke' && event.channel === 'transcript.getDetail')
+      )
+    }
     process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`)
   } finally {
+    if (main) {
+      try {
+        await removeBindingTrace(main)
+      } finally {
+        main.close()
+      }
+    }
     cdp.close()
   }
 }

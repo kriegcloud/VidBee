@@ -1,91 +1,130 @@
-import { collapseTimedStages, formatElapsedClock } from '@renderer/lib/transcript-library'
-import {
-  ThinkingStep,
-  ThinkingSteps,
-  ThinkingStepsContent,
-  ThinkingStepsHeader
-} from '@vidbee/ui/components/ui/thinking-steps'
-import { useEffect, useRef, useState } from 'react'
-import { useTranslation } from 'react-i18next'
+import * as A from "effect/Array";
+import * as Str from "effect/String";
+import { useEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { collapseTimedStages, formatElapsedClock } from "../../lib/transcript-library.js";
+import type { ComponentType, ReactNode } from "react";
 
 interface TranscriptProgressThinkingProps {
   /** Download this run belongs to, used to remember collapse across remounts. */
-  downloadId?: string
-  running: boolean
-  runningLabel: string
-  stage?: string | null
-  stageHistory?: Array<{ stage: string; startedAt: number }>
+  downloadId?: string | undefined;
+  ports: {
+    readonly now: () => number;
+    readonly ThinkingSteps: ComponentType<{
+      className: string;
+      children: ReactNode;
+      defaultOpen: true;
+      size: "compact";
+      storageKey?: string | undefined;
+    }>;
+    readonly ThinkingStepsHeader: ComponentType<{ children: ReactNode; icon: "loader" }>;
+    readonly ThinkingStepsContent: ComponentType<{ children: ReactNode }>;
+    readonly ThinkingStep: ComponentType<{
+      description: string;
+      isLast: boolean;
+      label: string;
+      showIcon: false;
+      status: "active" | "complete";
+    }>;
+  };
+  running: boolean;
+  runningLabel: string;
+  stage?: string | null | undefined;
+  stageHistory?: Array<{ stage: string; startedAt: number }> | undefined;
 }
 
 /**
  * localStorage key for this download's thinking-step open/collapsed state.
  *
- * @param downloadId Host download id.
+ * **Example** (Find the collapse preference for one download)
+ *
+ * ```ts
+ * import { transcriptProgressThinkingStorageKey } from "./TranscriptProgressThinking.js"
+ * export const key = transcriptProgressThinkingStorageKey("download-1")
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
  */
 export const transcriptProgressThinkingStorageKey = (downloadId: string): string =>
-  `vidbee:transcript-progress-thinking:${downloadId}`
+  `vidbee:transcript-progress-thinking:${downloadId}`;
 
-const TICK_MS = 1000
+const TICK_MS = 1000;
 
 /**
  * Show ASR pipeline stages as thinking steps while a transcript is running.
  *
- * @param props Live stage, persisted timings, and whether work is still in flight.
+ * **Example** (Render the progress list with the route's controls)
+ *
+ * ```ts
+ * import { createElement } from "react"
+ * import { TranscriptProgressThinking } from "./TranscriptProgressThinking.js"
+ * export const steps = (ports: Parameters<typeof TranscriptProgressThinking>[0]["ports"]) =>
+ *   createElement(TranscriptProgressThinking, { running: true, runningLabel: "Preparing", ports })
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptProgressThinking({
   downloadId,
   running,
   runningLabel,
   stage,
-  stageHistory = []
+  stageHistory = [],
+  ports,
 }: TranscriptProgressThinkingProps) {
-  const { t } = useTranslation()
-  const [now, setNow] = useState(() => Date.now())
-  const fallbackStartedAt = useRef(Date.now())
+  const { t } = useTranslation();
+  const { now: readClock, ThinkingStep, ThinkingSteps, ThinkingStepsContent, ThinkingStepsHeader } = ports;
+  const [now, setNow] = useState(() => readClock());
+  const fallbackStartedAt = useRef(readClock());
   useEffect(() => {
     if (!running) {
-      fallbackStartedAt.current = Date.now()
-      return
+      fallbackStartedAt.current = readClock();
+      return;
     }
     const timer = window.setInterval(() => {
-      setNow(Date.now())
-    }, TICK_MS)
+      setNow(readClock());
+    }, TICK_MS);
     return () => {
-      window.clearInterval(timer)
-    }
-  }, [running])
+      window.clearInterval(timer);
+    };
+  }, [readClock, running]);
 
   if (!running) {
-    return null
+    return null;
   }
 
+  const reportedStage = Str.trim(stage ?? "");
   const history =
     stageHistory.length > 0
       ? stageHistory
       : [
           {
-            stage: stage?.trim() || 'preparing-audio',
-            startedAt: fallbackStartedAt.current
-          }
-        ]
-  const rows = collapseTimedStages(history, now)
-  const startedAt = rows[0]?.startedAt ?? now
-  const current = rows.at(-1)
-  const currentLabel = current ? t(current.labelKey) : runningLabel
-  const totalLabel = `${currentLabel} · ${formatElapsedClock(now - startedAt)}`
+            stage: reportedStage.length > 0 ? reportedStage : "preparing-audio",
+            startedAt: fallbackStartedAt.current,
+          },
+        ];
+  const rows = collapseTimedStages(history, now);
+  const startedAt = rows[0]?.startedAt ?? now;
+  const current = rows.at(-1);
+  const currentLabel = current !== undefined ? t(current.labelKey) : runningLabel;
+  const totalLabel = `${currentLabel} · ${formatElapsedClock(now - startedAt)}`;
   return (
     <ThinkingSteps
       className="w-full px-4 pt-4 font-sans"
       data-testid="transcript-streaming-status"
       defaultOpen
       size="compact"
-      storageKey={downloadId ? transcriptProgressThinkingStorageKey(downloadId) : undefined}
+      storageKey={
+        downloadId !== undefined && downloadId.length > 0 ? transcriptProgressThinkingStorageKey(downloadId) : undefined
+      }
     >
       <ThinkingStepsHeader data-testid="transcript-streaming-toggle" icon="loader">
         {totalLabel}
       </ThinkingStepsHeader>
       <ThinkingStepsContent>
-        {rows.map((row, index) => (
+        {A.map(rows, (row, index) => (
           <ThinkingStep
             description={formatElapsedClock(row.endedAt - row.startedAt)}
             isLast={index === rows.length - 1}
@@ -97,5 +136,5 @@ export function TranscriptProgressThinking({
         ))}
       </ThinkingStepsContent>
     </ThinkingSteps>
-  )
+  );
 }

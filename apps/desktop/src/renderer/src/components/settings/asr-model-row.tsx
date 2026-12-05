@@ -1,38 +1,39 @@
-import { Badge } from '@renderer/components/ui/badge'
-import { Button } from '@renderer/components/ui/button'
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemMedia,
-  ItemSeparator,
-  ItemTitle
-} from '@renderer/components/ui/item'
-import { type AsrTierId, asrTierInfo } from '@vidbee/transcription/asr'
-import { Check, Trash2 } from 'lucide-react'
-import { useTranslation } from 'react-i18next'
-import { AsrFamilyIcon } from './asr-family-icon'
-import { type AsrDownloadView, type AsrTierRow, formatBytes } from './asr-model-shared'
+import { asrTierInfo } from "@vidbee/transcription/asr";
+import { Check, Trash2 } from "lucide-react";
+import { useTranslation } from "react-i18next";
+import { AsrFamilyIcon } from "./asr-family-icon";
+import { formatBytes } from "./asr-model-shared";
+import type { AsrModelRowControls, AsrModelRowProps } from "./AsrSettings.props";
 
 /**
  * Small ring that fills as a model archive downloads.
+ *
+ * **Example** (Show progress for an unknown archive size)
+ *
+ * ```ts
+ * import { createElement } from "react"
+ * import { AsrDownloadRing } from "./asr-model-row.js"
+ * export const Downloading = () => createElement(AsrDownloadRing, { label: "Downloading model", received: 1024, total: null })
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export const AsrDownloadRing = ({
   label,
   received,
-  total
+  total,
 }: {
-  label: string
-  received: number
-  total: number | null
+  label: string;
+  received: number;
+  total: number | null;
 }) => {
-  const size = 20
-  const stroke = 2
-  const radius = (size - stroke) / 2
-  const circumference = 2 * Math.PI * radius
-  const known = total != null && total > 0
-  const ratio = known ? Math.min(1, Math.max(0, received / total)) : 0.22
+  const size = 20;
+  const stroke = 2;
+  const radius = (size - stroke) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const known = total != null && total > 0;
+  const ratio = known ? Math.min(1, Math.max(0, received / total)) : 0.22;
   return (
     <span
       aria-label={label}
@@ -43,7 +44,7 @@ export const AsrDownloadRing = ({
       role="progressbar"
     >
       <svg
-        className={known ? undefined : 'animate-spin motion-reduce:animate-none'}
+        className={known ? undefined : "animate-spin motion-reduce:animate-none"}
         height={size}
         viewBox={`0 0 ${size} ${size}`}
         width={size}
@@ -73,11 +74,21 @@ export const AsrDownloadRing = ({
         />
       </svg>
     </span>
-  )
-}
+  );
+};
 
 /**
  * Render one ASR model row with status, tags, and the use/download action.
+ *
+ * **Example** (Use the row in model settings)
+ *
+ * ```ts
+ * import { AsrModelRow } from "./asr-model-row.js"
+ * export const ModelRow = AsrModelRow
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export const AsrModelRow = ({
   activeTier,
@@ -90,37 +101,28 @@ export const AsrModelRow = ({
   recommended,
   showSeparator,
   status,
-  tier
-}: {
-  activeTier: AsrTierId
-  busy: boolean
-  disabled?: boolean
-  downloading: AsrDownloadView | null
-  onCancel?: (tier: AsrTierId) => void
-  onDelete?: (tier: AsrTierId) => void
-  onSelect: (tier: AsrTierId) => void
-  recommended: boolean
-  showSeparator: boolean
-  status: AsrTierRow | undefined
-  tier: AsrTierId
-}) => {
-  const { t } = useTranslation()
-  const info = asrTierInfo(tier)
-  const isActive = activeTier === tier
-  const ready = status?.ready === true
-  const showRing = busy && !ready
+  tier,
+  controls,
+}: AsrModelRowProps & { readonly controls: AsrModelRowControls }) => {
+  const { Badge, Button, Item, ItemActions, ItemContent, ItemDescription, ItemMedia, ItemSeparator, ItemTitle } =
+    controls;
+  const { t } = useTranslation();
+  const info = asrTierInfo(tier);
+  const isActive = activeTier === tier;
+  const ready = status?.ready === true;
+  const showRing = busy && !ready;
   const state = ready
     ? isActive
-      ? t('settings.asrStatusActive')
-      : t('settings.asrStatusReady')
+      ? t("settings.asrStatusActive")
+      : t("settings.asrStatusReady")
     : showRing
-      ? t('settings.asrStatusDownloading')
-      : t('settings.asrStatusMissing')
+      ? t("settings.asrStatusDownloading")
+      : t("settings.asrStatusMissing");
   const actionLabel = isActive
-    ? t('settings.asrUseCurrent')
+    ? t("settings.asrUseCurrent")
     : ready
-      ? t('settings.asrUse')
-      : t('settings.asrDownloadAndUse')
+      ? t("settings.asrUse")
+      : t("settings.asrDownloadAndUse");
   return (
     <>
       {showSeparator ? <ItemSeparator /> : null}
@@ -134,27 +136,27 @@ export const AsrModelRow = ({
             {isActive ? (
               <Badge variant="secondary">
                 <Check aria-hidden className="size-3" />
-                {t('settings.asrStatusActive')}
+                {t("settings.asrStatusActive")}
               </Badge>
             ) : null}
-            {recommended && !isActive ? (
-              <Badge variant="outline">{t('settings.asrBestMatch')}</Badge>
-            ) : null}
+            {recommended && !isActive ? <Badge variant="outline">{t("settings.asrBestMatch")}</Badge> : null}
           </ItemTitle>
           <ItemDescription className="line-clamp-none">
             {t(`settings.asrTier.${tier}.tag`)} · {t(`settings.asrTier.${tier}.size`)} · {state}
-            {status?.bytes ? ` (${formatBytes(status.bytes)})` : ''}
+            {status != null && status.bytes !== 0 && !Number.isNaN(status.bytes)
+              ? ` (${formatBytes(status.bytes)})`
+              : ""}
           </ItemDescription>
         </ItemContent>
         <ItemActions>
-          {onDelete && ready && !isActive ? (
+          {onDelete != null && ready && !isActive ? (
             <Button
-              aria-label={t('settings.asrDelete')}
+              aria-label={t("settings.asrDelete")}
               className="size-8"
               disabled={busy || disabled}
               onClick={() => onDelete(tier)}
               size="icon"
-              title={t('settings.asrDelete')}
+              title={t("settings.asrDelete")}
               type="button"
               variant="ghost"
             >
@@ -164,13 +166,13 @@ export const AsrModelRow = ({
           {showRing ? (
             <div className="flex items-center gap-2">
               <AsrDownloadRing
-                label={t('settings.asrStatusDownloading')}
+                label={t("settings.asrStatusDownloading")}
                 received={downloading?.received ?? 0}
                 total={downloading?.total ?? null}
               />
-              {onCancel ? (
+              {onCancel != null ? (
                 <Button onClick={() => onCancel(tier)} size="sm" type="button" variant="outline">
-                  {t('settings.asrCancel')}
+                  {t("settings.asrCancel")}
                 </Button>
               ) : null}
             </div>
@@ -179,7 +181,7 @@ export const AsrModelRow = ({
               disabled={isActive || busy || disabled}
               onClick={() => onSelect(tier)}
               size="sm"
-              variant={isActive ? 'default' : 'outline'}
+              variant={isActive ? "default" : "outline"}
             >
               {actionLabel}
             </Button>
@@ -187,5 +189,5 @@ export const AsrModelRow = ({
         </ItemActions>
       </Item>
     </>
-  )
-}
+  );
+};
