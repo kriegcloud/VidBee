@@ -116,6 +116,10 @@ export async function observe(mutation) {
       getVisibleRendererDocument: () => document,
       makeVisibleRendererBinding: async () => binding
     },
+    './composition/TranscriptModelsBanner': { TranscriptModelsBanner: noop },
+    './runtime/TranscriptBinding.entry': { makeTranscriptBinding: async () => undefined },
+    './store/TranscriptCues.atoms': { bindTranscriptCueReader: () => noop },
+    './store/transcript-map.atom': { bindTranscriptRegistry: () => noop },
     './lib/foundation': {
       foundationEvents: ipcEvents,
       foundationClients: { app: { getVersion: async () => 'fixture' } }
@@ -136,7 +140,7 @@ export async function observe(mutation) {
     },
     './store/transcript-playlist': { playbackPlaylistAtom: Jotai.atom([]) },
     './store/transcripts': {
-      loadTranscriptMapAtom: write(),
+      loadTranscriptMapAtom: Jotai.atom(null, async () => {}),
       upsertTranscriptAtom: write(),
       transcriptMapAtom: Jotai.atom({})
     },

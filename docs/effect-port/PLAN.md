@@ -203,7 +203,7 @@ Modules this plan relies on, confirmed present in effect 4.1.4: `effect/rpc` (`R
 | 9.0 | Desktop foundation | | yes | goldens | | merged ([report](reports/9.0.md), fork PR #15, `379b8ab0`) |
 | 9.1 | Desktop: downloads | | | goldens | | local and packaged acceptance complete ([phase report](reports/9.1.md), [allocation](reports/9.1-allocation.md)) |
 | 9.2 | Desktop: subscriptions | | | goldens | 9.3 | [Phase report](reports/9.2.md), [allocation](reports/9.2-allocation.md) |
-| 9.3 | Desktop: transcription | | | goldens | 9.2 | [Phase report](reports/9.3.md), cutover under verification |
+| 9.3 | Desktop: transcription | | | goldens | 9.2 | [Phase report](reports/9.3.md), [cutover PR #23](https://github.com/kriegcloud/VidBee/pull/23) |
 | 9.4 | Desktop: AI chat | | | goldens | | in progress (not merged) |
 | 9.5 | Desktop: MCP, local API, account | | | goldens | | in progress (not merged) |
 | 10 | Closeout | | | | | not started |
