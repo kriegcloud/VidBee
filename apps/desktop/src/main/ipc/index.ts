@@ -32,7 +32,7 @@ import { McpService } from './services/mcp-service'
 import { PlayerService } from './services/player-service'
 import { SubscriptionService } from './services/subscription-service'
 import { ThumbnailService } from './services/thumbnail-service'
-import { TranscriptService } from './services/transcript-service'
+import { registerTranscriptForwarders } from './services/transcript-service'
 
 /**
  * Replace a live channel instead of throwing, so main HMR can attach methods
@@ -64,11 +64,12 @@ const beforeSettings = createServices([
 const settingsService = new SettingsService()
 const beforeWindow =
   SubscriptionService.registerForwarders === undefined
-    ? createServices([SubscriptionService, ThumbnailService, TranscriptService])
+    ? createServices([SubscriptionService, ThumbnailService])
     : {
         subscriptions: SubscriptionService.registerForwarders(),
-        ...createServices([ThumbnailService, TranscriptService])
+        ...createServices([ThumbnailService])
       }
+const transcriptService = registerTranscriptForwarders()
 const windowService = new WindowService()
 export const services = {
   ...beforeApp,
@@ -76,6 +77,7 @@ export const services = {
   ...beforeSettings,
   settings: settingsService,
   ...beforeWindow,
+  transcript: transcriptService,
   window: windowService
 }
 

@@ -62,7 +62,7 @@ import { AgentSummaryUnavailableError } from './agent-compaction'
 import { buildAgentHistory, buildAgentSystemPrompt } from './agent-context'
 import { prepareAgentDocument } from './agent-document'
 import type { VideoAgentSession } from './agent-durable-session'
-import { publishAgentEvent } from './agent-events'
+import { publishAgentEvent, publishRecipientAgentEvent } from './agent-events'
 import { AgentEvidence } from './agent-evidence'
 import {
   importAgentImageData,
@@ -208,6 +208,7 @@ function broadcast(event: AgentRunEvent): void {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('ai:agent-event', event)
+      publishRecipientAgentEvent(window.webContents.id, event)
     }
   }
 }

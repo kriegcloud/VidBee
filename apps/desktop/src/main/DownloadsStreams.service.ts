@@ -201,10 +201,10 @@ export const makeDownloadsStreams = ({
   }, traceRendererCall("DownloadsStreams.owner"));
   const streamProgram = Effect.fnUntraced(function* <A>(
     headers: Readonly<Record<string, string>>,
-    install: (publish: (value: A) => void, ownRelease: (release: () => void) => void) => void,
+    install: (publish: (value: A) => void, ownRelease: (release: () => void) => void, reject: () => void) => void,
     snapshot: (value: A) => { readonly value: A; readonly bytes: number },
     family: string = DownloadsFamily,
-    options?: { readonly capacity: number; readonly terminateOnOverflow: boolean }
+    options?: { readonly capacity: number; readonly terminateOnOverflow: boolean; readonly replacePending?: boolean }
   ) {
     const lease = yield* server.requestLease(headers);
     const id = key(lease);
@@ -238,14 +238,14 @@ export const makeDownloadsStreams = ({
       Effect.fnUntraced(function* () {
         captured.references--;
         if (captured.references === 0) {
-          yield* captured.owner.disconnect;
+          yield* captured.owner.retireIdle;
           if (captured.owner.stats().failedReleases === 0) {
             clients = HashMap.remove(clients, id);
           }
         }
       })
     );
-    const sub = yield* captured.owner.acquire<A>(family, install, snapshot, options?.capacity);
+    const sub = yield* captured.owner.acquire<A>(family, install, snapshot, options?.capacity, options?.replacePending);
     yield* server.ownSubscription(headers, {
       registered: { _tag: "Registered", token: sub.token, epoch: sub.epoch },
       close: sub.close,
@@ -300,7 +300,7 @@ export const makeDownloadsStreams = ({
       Effect.fnUntraced(function* () {
         captured.references--;
         if (captured.references === 0) {
-          yield* captured.owner.disconnect;
+          yield* captured.owner.retireIdle;
           if (captured.owner.stats().failedReleases === 0) {
             clients = HashMap.remove(clients, id);
           }
@@ -412,14 +412,14 @@ export const makeDownloadsStreams = ({
   const watchFamily = <A>(
     headers: Readonly<Record<string, string>>,
     family: string,
-    listen: (publish: (value: A) => void) => () => void,
-    options?: { readonly capacity: number; readonly terminateOnOverflow: boolean }
+    listen: (publish: (value: A) => void, reject: () => void) => () => void,
+    options?: { readonly capacity: number; readonly terminateOnOverflow: boolean; readonly replacePending?: boolean }
   ) =>
     Stream.unwrap(
       streamProgram<A>(
         headers,
-        (publish, ownRelease) => {
-          ownRelease(listen(publish));
+        (publish, ownRelease, reject) => {
+          ownRelease(listen(publish, reject));
         },
         (value) => ({ value, bytes: 0 }),
         family,

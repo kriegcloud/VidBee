@@ -47,7 +47,8 @@ let foundationTransportRuntime: ReturnType<typeof makeTransportRuntime> | undefi
 let server: ReturnType<ReturnType<typeof makeTransportRuntime>['runFork']> | undefined
 let stopping: Promise<void> | undefined
 export const startFoundationTransport = (
-  subscriptions?: Parameters<typeof runFoundationServer>[0]['subscriptions']
+  subscriptions?: Parameters<typeof runFoundationServer>[0]['subscriptions'],
+  transcript?: Parameters<typeof runFoundationServer>[0]['transcript']
 ): void => {
   if (server) {
     return
@@ -59,6 +60,7 @@ export const startFoundationTransport = (
       ...(process.env.ELECTRON_RENDERER_URL
         ? { developmentRendererUrl: process.env.PORTLESS_URL || process.env.ELECTRON_RENDERER_URL }
         : {}),
+      transcriptMounted: transcript !== undefined && subscriptions !== undefined,
       registeredRole: foundationWindowRole,
       allowsProcedure: allowsCaptureProcedure
     }
@@ -82,6 +84,7 @@ export const startFoundationTransport = (
       recipientDownloads: true,
       capabilities: capabilitySuppliers,
       ...(subscriptions === undefined ? {} : { subscriptions }),
+      ...(transcript === undefined ? {} : { transcript }),
       coalesce: createKeyedCoalescer,
       ready: () => {
         ready = true

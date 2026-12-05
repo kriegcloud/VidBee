@@ -43,7 +43,7 @@ export interface EnsureReadyOptions {
 
 
 const failure = (operation:string) => (cause:unknown) => HostFailure.make({operation,cause,legacyMessage:cause instanceof Error?cause.message:String(cause)})
-const modelCause = (cause:Cause.Cause<unknown>):unknown => {
+export const modelCause = (cause:Cause.Cause<unknown>):unknown => {
   const found=Cause.findErrorOption(cause)
   if(Option.isSome(found)&&typeof found.value==='object'&&found.value!==null&&'operation'in found.value&&found.value.operation==='cancel'&&'cause'in found.value)return found.value.cause
   return transcriptionCause(cause)
@@ -81,6 +81,11 @@ export const modelsLayerFor = (manager:ModelManager,runSink:(action:Effect.Effec
  })
 }
 
+const modelServices = new WeakMap<ModelManager, typeof Models.Service>()
+
+export const nativeModelManager = (manager: ModelManager): typeof Models.Service | undefined =>
+ modelServices.get(manager)
+
 export class ModelManager {
  readonly modelsDir:string
  private readonly runtime:ManagedRuntime.ManagedRuntime<Models,TranscriptionError>
@@ -106,6 +111,7 @@ export class ModelManager {
    Layer.provide(Layer.mergeAll(modelFilesLayer,hooks,transport,timing,Layer.succeed(Scheduler.PreventSchedulerYield,true))))
   this.runtime=ManagedRuntime.make(Layer.merge(layer,Layer.succeed(Scheduler.PreventSchedulerYield,true)))
   this.models=runLegacySync(this.runtime,Models,modelCause)
+  modelServices.set(this,this.models)
  }
  subscribe(listener:(status:ModelStatus)=>void):()=>void {
   let entry=this.listeners.find(item=>item.listener===listener)

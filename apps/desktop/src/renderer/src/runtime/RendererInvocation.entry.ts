@@ -140,13 +140,16 @@ export const makeInvocationOwner = ({
     callbackBytes = 0;
     disposeRegistry();
   };
-  const invokePromise = <A, E>(effect: Effect.Effect<A, E>): Promise<A> => {
+  const invokePromise = <A, E>(effect: Effect.Effect<A, E>, rejection?: (cause: unknown) => unknown): Promise<A> => {
     const result = Promise.withResolvers<A>();
     invoke({
       effect,
       settle: (exit) => {
         if (Exit.isSuccess(exit)) result.resolve(exit.value);
-        else result.reject(Cause.squash(exit.cause));
+        else {
+          const cause = Cause.squash(exit.cause);
+          result.reject(rejection === undefined ? cause : rejection(cause));
+        }
       },
     });
     return result.promise;

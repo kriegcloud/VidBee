@@ -22,6 +22,7 @@ import type { IpcServices } from '@shared/types/ipc'
 
 import { createIpcProxy } from 'electron-ipc-decorator/client'
 import type { makeVisibleRendererBinding } from '../legacy/RendererBinding.entry'
+import type { makeTranscriptBinding } from '../runtime/TranscriptBinding.entry'
 
 type VisibleBinding = Awaited<ReturnType<typeof makeVisibleRendererBinding>>
 type VisibleSuppliers = ReturnType<VisibleBinding['makeSuppliers']>
@@ -84,10 +85,12 @@ const requireLegacyIpc = () => {
 export const visibleLegacyPorts = () => requireLegacyIpc().ports
 
 type Invocation = (...args: never[]) => Promise<unknown>
+type TranscriptRoutes = NonNullable<Awaited<ReturnType<typeof makeTranscriptBinding>>>
 let visible:
   | {
       invocations: Readonly<Record<string, Invocation>>
       events: VisibleBinding['events']
+      transcript?: TranscriptRoutes
     }
   | undefined
 
@@ -95,7 +98,8 @@ let visible:
 export const publishVisibleIpc = (
   facade: VisibleSuppliers['facade'],
   events: VisibleBinding['events'],
-  beforeActiveSnapshot?: () => Promise<unknown>
+  beforeActiveSnapshot?: () => Promise<unknown>,
+  transcript?: TranscriptRoutes
 ): (() => void) => {
   const { ports, download, history } = requireLegacyIpc()
   const groups = {
@@ -120,7 +124,11 @@ export const publishVisibleIpc = (
       Object.entries<Invocation>(methods).map(([method, invoke]) => [`${group}.${method}`, invoke])
     )
   )
-  const selection = { invocations, events }
+  const selection = {
+    invocations: { ...invocations, ...transcript?.invocations },
+    events,
+    transcript
+  }
   visible = selection
   return () => {
     if (visible === selection) {
@@ -160,14 +168,14 @@ export const ipcServices = createIpcProxy<IpcServices>(
 // Export event listening utilities
 export const ipcEvents = {
   on: (channel: string, callback: (...args: unknown[]) => void) => {
-    const listeners = visible?.events(channel)
+    const listeners = visible?.transcript?.events(channel) ?? visible?.events(channel)
     if (listeners) {
       return listeners.on(channel, callback)
     }
     return window.api.on(channel, callback)
   },
   removeListener: (channel: string, callback: (...args: unknown[]) => void) => {
-    const listeners = visible?.events(channel)
+    const listeners = visible?.transcript?.events(channel) ?? visible?.events(channel)
     if (listeners) {
       listeners.removeListener(channel, callback)
       return

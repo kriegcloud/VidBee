@@ -3061,6 +3061,174 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/scripts/port/transcription/README.md",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/compare-candidate.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/mutations.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/native.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/native.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/native.visual.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/packaged.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/packaged.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/packaged.review.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/record-current.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/renderer-oracle.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review2.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review2.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review3.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review3.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review4.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/review4.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/source-oracle.mjs",
+      "package": "vidbee",
+      "classification": "plan-exclusion",
+      "reason": "PLAN D7 desktop JavaScript build/harness scripts or A9 vendored Python.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/supplement.expected.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
+      "file": "apps/desktop/scripts/port/transcription/supplement.provenance.json",
+      "package": "vidbee",
+      "classification": "data",
+      "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
+      "executable": false
+    },
+    {
       "file": "apps/desktop/scripts/postinstall.mjs",
       "package": "vidbee",
       "classification": "plan-exclusion",
@@ -5961,22 +6129,22 @@
     {
       "file": "apps/desktop/src/main/lib/transcript-list-snapshot.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/main/lib/transcript-queue-index.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/main/lib/transcript-stage-history.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -6731,8 +6899,8 @@
     {
       "file": "apps/desktop/src/renderer/src/components/settings/AsrModelPicker.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -6745,8 +6913,8 @@
     {
       "file": "apps/desktop/src/renderer/src/components/settings/CloudTranscriptionSettings.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -6850,22 +7018,29 @@
     {
       "file": "apps/desktop/src/renderer/src/components/settings/asr-family-icon.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/asr-model-row.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/AsrSettings.props.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/asr-model-shared.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -6955,8 +7130,8 @@
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/AsrUpgradeDialog.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -6976,15 +7151,15 @@
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/SpeakerAvatar.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/SpeakerCountDialog.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -7011,8 +7186,8 @@
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptAudioStage.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -7025,22 +7200,22 @@
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptCaptionsPane.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptInfoPane.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -7109,8 +7284,8 @@
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptProgressThinking.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -7165,22 +7340,22 @@
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptSidePanel.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptSourceSwitch.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptSpeakersPane.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -8061,8 +8236,43 @@
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-caption-selection.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptWidgets.props.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/TranscriptWidgets.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/TranscriptInfo.model.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/TranscriptRoute.props.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/transcript-caption-edit.ts",
+      "package": "vidbee",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -8082,8 +8292,8 @@
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-index.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -8096,8 +8306,8 @@
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-library.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -8145,15 +8355,15 @@
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-search.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-speakers.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -8173,8 +8383,8 @@
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-tab-search.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -8292,8 +8502,8 @@
     {
       "file": "apps/desktop/src/renderer/src/pages/Transcript.tsx",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -8712,8 +8922,8 @@
     {
       "file": "apps/desktop/src/shared/ArrayHelpers.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Phase 9.0 shared foundation port; strict scratch compilation proves source until the ratchet lane admits it.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -9237,15 +9447,15 @@
     {
       "file": "apps/desktop/src/shared/subtitle-export.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
       "package": "vidbee",
-      "classification": "pending-port",
-      "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "classification": "active",
+      "reason": "Executable source subject to applicable compiler and standards stages.",
       "executable": true
     },
     {
@@ -40803,6 +41013,112 @@
       "classification": "data",
       "reason": "Non-executable tracked or locally added asset/configuration/guidance; metadata checks remain applicable.",
       "executable": false
+    },
+    { "file": "apps/desktop/src/shared/Transcript.errors.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/shared/Transcript.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/shared/Transcript.rpc.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/shared/TranscriptComposition.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopTranscript.errors.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopTranscript.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/TranscriptionWorkerPath.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/TranscriptionWorkerPath.driver.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/TranscriptionWorkerPath.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/ipc/TranscriptDelivery.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/scripts/port/transcription/build-candidate.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/scripts/port/transcription/candidate-artifact.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/scripts/port/transcription/candidate-artifact.test.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/TranscriptHost.driver.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/TranscriptHost.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/VideoSubtitleExport.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/TranscriptHost.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/TranscriptStore.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/renderer/src/runtime/TranscriptBinding.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/renderer/src/runtime/TranscriptClient.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/renderer/src/store/Transcript.atoms.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    {"file": "apps/desktop/src/renderer/src/store/TranscriptModels.atoms.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/store/TranscriptReading.atoms.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/store/TranscriptPromptTab.atoms.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/store/TranscriptCues.atoms.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/hooks/use-transcript-viewport.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/composition/TranscriptViewport.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/composition/TranscriptStreaming.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/composition/TranscriptCaptions.tsx", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/composition/TranscriptConversation.tsx", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/composition/AsrSettings.tsx", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/composition/TranscriptRoute.tsx", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/composition/TranscriptModelsBanner.tsx", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    {"file": "apps/desktop/src/renderer/src/composition/TranscriptBilingual.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true},
+    { "file": "apps/desktop/test/transcription/TranscriptRenderer.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/TranscriptStoreOwner.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopCloudTranscription.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopCloudTranscription.driver.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/AsrModelTasks.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/TranscriptOwner.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/renderer/src/lib/transcript-routes.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/TranscriptRenderer.fixture.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/TranscriptScreen.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/AsrModelTasks.executor.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/DesktopCloudTranscription.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/VideoSubtitleExport.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/LibraryExport.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/RemoteCaptions.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/RemoteCaptions.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/AsrModelTasks.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/DesktopCloudTranscription.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/cloud-subtitle-evidence.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/VideoSubtitleExport.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/AsrModelTasks.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/TranscriptCommands.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/AsrModelExecutor.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/SubtitleDownload.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/SubtitleDownload.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/SubtitleDownload.service.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/SubtitleDownload.driver.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/SubtitleDownloadExecutor.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/SubtitleDownload.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/CloudSubtitleEvidence.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/SubtitleDownloadBoundary.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/SubtitleDownload.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/TranscriptFacades.spec.mjs", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/transcript-host.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/RemoteCaptionLifetime.entry.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/LibraryExport.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/library-export.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/export-video-subtitles.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/legacy/remote-captions.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/LibraryExport.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/renderer/src/lib/TranscriptFollow.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/renderer/src/lib/TranscriptVirtual.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/renderer/src/lib/TranscriptTabScroll.model.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/src/main/lib/DesktopTranscript.layer.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    { "file": "apps/desktop/test/transcription/Transcript.model.test.ts", "package": "vidbee", "classification": "active", "reason": "Executable source subject to applicable compiler and standards stages.", "executable": true },
+    {
+      "file": "packages/transcription-legacy/src/attachments.ts",
+      "package": "@vidbee/transcription-legacy",
+      "classification": "pending-port",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    },
+    {
+      "file": "packages/transcription-legacy/test/desktop-attachments.effect.test.ts",
+      "package": "@vidbee/transcription-legacy",
+      "classification": "pending-port",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    },
+    {
+      "file": "packages/transcription/test/fixtures/executor-layers.ts",
+      "package": "@vidbee/transcription",
+      "classification": "active",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
+    },
+    {
+      "file": "packages/transcription/test/native/cloud-observed-commit.effect.test.ts",
+      "package": "@vidbee/transcription",
+      "classification": "active",
+      "reason": "Phase 9.3 package attachment or observed cloud composition.",
+      "executable": true
     }
   ]
 }

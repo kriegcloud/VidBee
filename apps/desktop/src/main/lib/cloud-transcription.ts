@@ -8,8 +8,29 @@ import { runCloudTranscription } from '@vidbee/transcription-legacy/cloud-runner
 import { app, BrowserWindow } from 'electron'
 import { ffmpegManager } from './ffmpeg-manager'
 
+type LegacyCloudRun = NonNullable<TranscriptionExecutorOptions['runCloud']>
+interface RetainedCloud {
+  catalog: () => Promise<CloudTranscriptionCatalog>
+  run: LegacyCloudRun
+}
+let retained: RetainedCloud | undefined
+
+/** Route the retained calls to the desktop cloud owner for its acquired lifetime. */
+export const installDesktopCloudOperations = (owner: RetainedCloud): (() => void) => {
+  retained = owner
+  return () => {
+    if (retained === owner) {
+      retained = undefined
+    }
+  }
+}
+
 /** Validate an authenticated speech catalog before it controls prices and model selection in Settings. */
-export async function loadCloudTranscriptionModels(): Promise<CloudTranscriptionCatalog> {
+export function loadCloudTranscriptionModels(): Promise<CloudTranscriptionCatalog> {
+  return retained?.catalog() ?? standaloneCatalog()
+}
+
+async function standaloneCatalog(): Promise<CloudTranscriptionCatalog> {
   const { authClient, getDesktopAuthApiUrl } = await import('./auth-client')
   const response = await fetch(`${getDesktopAuthApiUrl()}/api/ai/transcription/capabilities`, {
     headers: { Cookie: authClient.getCookie() },
@@ -39,19 +60,28 @@ export async function loadCloudTranscriptionModels(): Promise<CloudTranscription
   return catalog
 }
 
+let publishCredits: ((windowId: number) => void) | undefined
+
+/** Install the account source publisher for the application owner's lifetime. */
+export const installDesktopCloudCredits = (publish: typeof publishCredits): void => {
+  publishCredits = publish
+}
+
 /** Publish billing changes to account views without revealing cookies or provider credentials. */
-function refreshCloudCredits(): void {
+export function refreshCloudCredits(): void {
   for (const window of BrowserWindow.getAllWindows()) {
     if (!window.isDestroyed()) {
       window.webContents.send('account:credits-updated')
+      publishCredits?.(window.webContents.id)
     }
   }
 }
 
 /** Run a queued Cloud transcription with the signed-in account and isolated task checkpoints. */
-export const runDesktopCloudTranscription: NonNullable<
-  TranscriptionExecutorOptions['runCloud']
-> = async (input) => {
+export const runDesktopCloudTranscription: LegacyCloudRun = (input) =>
+  retained?.run(input) ?? standaloneRun(input)
+
+const standaloneRun: LegacyCloudRun = async (input) => {
   const { authClient, getDesktopAuthApiUrl } = await import('./auth-client')
   const session = await authClient.getSession()
   if (!session.data?.user) {

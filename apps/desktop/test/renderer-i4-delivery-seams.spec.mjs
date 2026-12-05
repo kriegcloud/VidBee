@@ -40,12 +40,13 @@ const evaluate = (code, result, bindings) =>
     ...Object.keys(bindings),
     `${transformSync(code, { loader: 'ts' }).code}\nreturn ${result}`
   )(...Object.values(bindings))
-const host = readFileSync('apps/desktop/src/main/lib/transcript-host.ts', 'utf8')
+const host = readFileSync('apps/desktop/src/main/lib/legacy/transcript-host.ts', 'utf8')
 const makeBroadcast = (windows, warn = () => {}) =>
   evaluate(
     host.slice(host.indexOf('const sendToWindows ='), host.indexOf('// Each partial carries')),
     'sendToWindows',
     {
+      transcriptPublications: undefined,
       BrowserWindow: { getAllWindows: () => windows() },
       downloadRecipientDelivery,
       logger: { warn }

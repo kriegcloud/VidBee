@@ -41,6 +41,7 @@ export { CaptionFiles } from "./CaptionFiles.service.js";
 export { CaptionImport } from "./CaptionImport.service.js";
 export { CaptionProcessOwner } from "./CaptionProcessOwner.service.js";
 export { Checkpoints } from "./Checkpoints.service.js";
+export { CloudAccepted, CloudObservedPipeline } from "./CloudRun.model.js";
 export { CloudFileIO, CloudTranscription } from "./CloudTranscription.service.js";
 export { ConcurrencyQueue, TranscriptionConcurrency } from "./Concurrency.service.js";
 export { Coordinator, CoordinatorHooks } from "./Coordinator.service.js";
@@ -134,6 +135,7 @@ export { DEFAULT_MAX_WORKER_RESTARTS, formatRuntimeLog, isElectronBinary, nodeBi
 export { SeedFiles } from "./SeedFiles.service.js";
 export { SeedStore, Seeds } from "./Seeds.service.js";
 export { Sherpa, SherpaLoader } from "./Sherpa.service.js";
+export { CloudObservedCommit } from "./Store.model.js";
 export {
   assignSpeakersToSegments,
   captionRecordNeedsSpeakers,
@@ -209,6 +211,7 @@ export {
   shouldTrustSpeechIntervals,
   turnsForAsr,
 } from "./speaker-refine.js";
+export { CloudExecutionResult } from "./TranscriptionExecutor.model.js";
 export { ExecutorCommit, ExecutorHooks } from "./TranscriptionExecutor.service.js";
 export { TranscriptionFiles } from "./TranscriptionFiles.service.js";
 export { TranscriptionHost, TranscriptionHostPrimitives } from "./TranscriptionHost.service.js";
@@ -248,6 +251,7 @@ export type { GpuDeviceHint, GpuKind, MachineProfile, OsKind, RecommendAsrInput 
 export type { AsrFamily, AsrLanguageGroup, AsrTierId, AsrTierInfo, MachineClass } from "./asr-tiers.js";
 export type { AsrRecognizerResult, AsrWord } from "./asr-words.js";
 export type { ExtractedAudio } from "./audio.js";
+export type { CloudRunResult, CloudRunSink } from "./CloudTranscription.service.js";
 export type { CaptionCue, CaptionTrack } from "./captions.js";
 export type { ChineseScript } from "./chinese-script.js";
 export type { ChunkManifest, ManifestChunk } from "./chunk-manifest.js";
@@ -264,6 +268,7 @@ export type { DiarizeWindow, SpeakerEmbed } from "./speaker-chunks.js";
 export type { SpeakerEmbedItem } from "./speaker-cluster.js";
 export type { SpeakerCount } from "./speaker-count.js";
 export type { TimedTurn, TimeInterval } from "./speaker-refine.js";
+export type { ExecutionResult } from "./TranscriptionExecutor.service.js";
 export type { InsertTranscriptSegmentInput, TranscriptSegmentPatch } from "./transcript-edit.js";
 export type { TranscriptHead, TranscriptSourceMeta } from "./transcript-sources.js";
 export type { TranscriptPlaybackCue } from "./transcript-store.js";

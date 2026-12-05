@@ -1,3 +1,4 @@
+import { TranscriptAudioEqualizer } from '@renderer/components/transcript/TranscriptAudioEqualizer'
 import { TranscriptAudioStage } from '@renderer/components/transcript/TranscriptAudioStage'
 import { Button } from '@renderer/components/ui/button'
 import { RemoteImage } from '@renderer/components/ui/remote-image'
@@ -58,6 +59,7 @@ export function TranscriptPlaybackStandby({
         {isAudio ? (
           <TranscriptAudioStage
             playing={false}
+            ports={{ RemoteImage, TranscriptAudioEqualizer }}
             subtitle={subtitle}
             thumbnail={thumbnail}
             title={title}

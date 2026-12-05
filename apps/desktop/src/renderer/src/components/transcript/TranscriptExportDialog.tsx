@@ -1,260 +1,262 @@
-import { Badge } from '@renderer/components/ui/badge'
-import { Button } from '@renderer/components/ui/button'
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle
-} from '@renderer/components/ui/dialog'
-import { Label } from '@renderer/components/ui/label'
-import { Progress } from '@renderer/components/ui/progress'
-import { ScrollArea } from '@renderer/components/ui/scroll-area'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@renderer/components/ui/select'
-import { Switch } from '@renderer/components/ui/switch'
-import { ipcEvents, ipcServices } from '@renderer/lib/ipc'
-import { cn } from '@renderer/lib/utils'
-import type { TranscriptSegmentView } from '@renderer/store/transcripts'
-import { buildAssDocument, buildSrtDocument } from '@shared/subtitle-export'
-import { AlignLeft, Captions, Copy, FileText, Flame, Layers, List, Mic, Video } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
-import {
-  buildExportUnits,
-  buildTranscriptExportFileName,
-  buildTranscriptExportText,
-  buildVideoSubtitleExportFileName,
-  type TranscriptExportFormat,
-  type TranscriptExportGrouping,
-  type TranscriptExportStyle,
-  type TranscriptVideoEncode
-} from '../../../../compatibility/shared/transcript-export'
+import * as A from "effect/Array";
+import * as Match from "effect/Match";
+import { AlignLeft, Captions, Copy, FileText, Flame, Layers, List, Mic, Video } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
+import { toast } from "sonner";
+import type { TranscriptSegmentView } from "../../store/TranscriptLibrary.model.js";
+import type { TranscriptWidgetPorts } from "./TranscriptWidgets.props.js";
+
+type ExportPorts = TranscriptWidgetPorts["export"];
+type TranscriptExportStyle = Parameters<ExportPorts["buildText"]>[0]["style"];
+type TranscriptExportFormat = Parameters<ExportPorts["buildText"]>[0]["format"];
+type TranscriptExportGrouping = Parameters<ExportPorts["buildText"]>[0]["grouping"];
+type TranscriptVideoEncode = Parameters<ExportPorts["exportVideo"]>[0]["mode"];
 
 interface TranscriptExportDialogProps {
-  isAudio?: boolean
-  mediaPath?: string | null
-  onOpenChange: (open: boolean) => void
-  open: boolean
-  resolveSpeaker: (speakerId: string | null) => string
-  segments: TranscriptSegmentView[]
-  title: string
-  sourceUrl?: string | null
+  isAudio?: boolean;
+  mediaPath?: string | null;
+  onOpenChange: (open: boolean) => void;
+  open: boolean;
+  ports: ExportPorts;
+  resolveSpeaker: (speakerId: string | null) => string;
+  segments: TranscriptSegmentView[];
+  sourceUrl?: string | null;
+  title: string;
 }
 
 const STYLES: Array<{
-  icon: typeof AlignLeft
-  id: TranscriptExportStyle
+  icon: typeof AlignLeft;
+  id: TranscriptExportStyle;
 }> = [
-  { icon: AlignLeft, id: 'transcript' },
-  { icon: Captions, id: 'subtitles' },
-  { icon: List, id: 'segments' },
-  { icon: Mic, id: 'whisper' },
-  { icon: Video, id: 'video' }
-]
+  { icon: AlignLeft, id: "transcript" },
+  { icon: Captions, id: "subtitles" },
+  { icon: List, id: "segments" },
+  { icon: Mic, id: "whisper" },
+  { icon: Video, id: "video" },
+];
 
 const FORMATS: Array<{ icon: typeof FileText; id: TranscriptExportFormat }> = [
-  { icon: FileText, id: 'txt' },
-  { icon: FileText, id: 'md' }
-]
+  { icon: FileText, id: "txt" },
+  { icon: FileText, id: "md" },
+];
 
-const SUBTITLE_FORMATS: typeof FORMATS = [{ icon: Captions, id: 'srt' }, ...FORMATS]
+const SUBTITLE_FORMATS: typeof FORMATS = [{ icon: Captions, id: "srt" }, ...FORMATS];
 
 const ENCODES: Array<{ icon: typeof Layers; id: TranscriptVideoEncode }> = [
-  { icon: Layers, id: 'soft' },
-  { icon: Flame, id: 'hard' }
-]
+  { icon: Layers, id: "soft" },
+  { icon: Flame, id: "hard" },
+];
 
-const GROUPINGS: TranscriptExportGrouping[] = ['none', 'words', 'sentences']
+const GROUPINGS: TranscriptExportGrouping[] = ["none", "words", "sentences"];
 
 /**
  * Preview and export a transcript as text, or as a video with subtitles.
+ *
+ * **Example** (Render the preview dialog)
+ *
+ * ```ts
+ * import { TranscriptExportDialog } from "./TranscriptExportDialog.js"
+ * export const example = TranscriptExportDialog
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
  */
 export function TranscriptExportDialog({
   isAudio = false,
   mediaPath = null,
   onOpenChange,
   open,
+  ports,
   resolveSpeaker,
   segments,
   title,
-  sourceUrl
+  sourceUrl,
 }: TranscriptExportDialogProps) {
-  const { t } = useTranslation()
-  const [style, setStyle] = useState<TranscriptExportStyle>('transcript')
-  const [format, setFormat] = useState<TranscriptExportFormat>('txt')
-  const [encode, setEncode] = useState<TranscriptVideoEncode>('soft')
-  const [grouping, setGrouping] = useState<TranscriptExportGrouping>('none')
-  const [showTimestamp, setShowTimestamp] = useState(true)
-  const [saving, setSaving] = useState(false)
-  const [progress, setProgress] = useState<number | null>(null)
-  const isVideo = style === 'video'
-  const formats = style === 'subtitles' ? SUBTITLE_FORMATS : FORMATS
-  const videoBlocked = isVideo && (isAudio || !mediaPath)
-  const units = useMemo(() => buildExportUnits(segments, grouping), [grouping, segments])
+  const { t } = useTranslation();
+  const {
+    run,
+    Badge,
+    Button,
+    Dialog,
+    DialogClose,
+    DialogContent,
+    DialogDescription,
+    DialogFooter,
+    DialogHeader,
+    DialogTitle,
+    Label,
+    Progress,
+    ScrollArea,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    Switch,
+    cn,
+    buildUnits,
+    buildText,
+    onProgress,
+    saveText,
+    openFileLocation,
+    exportVideo: requestExport,
+    cancelVideoExport,
+    buildSrt,
+    buildAss,
+    textFilename,
+    videoFilename,
+  } = ports;
+  const [style, setStyle] = useState<TranscriptExportStyle>("transcript");
+  const [format, setFormat] = useState<TranscriptExportFormat>("txt");
+  const [encode, setEncode] = useState<TranscriptVideoEncode>("soft");
+  const [grouping, setGrouping] = useState<TranscriptExportGrouping>("none");
+  const [showTimestamp, setShowTimestamp] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const [progress, setProgress] = useState<number | null>(null);
+  const isVideo = style === "video";
+  const formats = style === "subtitles" ? SUBTITLE_FORMATS : FORMATS;
+  const videoBlocked = isVideo && (isAudio || mediaPath === null || mediaPath.length === 0);
+  const units = useMemo(() => buildUnits(segments, grouping), [buildUnits, grouping, segments]);
   const preview = useMemo(
     () =>
-      buildTranscriptExportText({
+      buildText({
         format,
         grouping,
         resolveSpeaker,
         segments,
         showTimestamp,
-        style
+        style,
       }),
-    [format, grouping, resolveSpeaker, segments, showTimestamp, style]
-  )
+    [buildText, format, grouping, resolveSpeaker, segments, showTimestamp, style]
+  );
 
   useEffect(() => {
     if (!open) {
-      setSaving(false)
-      setProgress(null)
-      return
+      setSaving(false);
+      setProgress(null);
+      return;
     }
-    const onProgress = (...args: unknown[]) => {
-      const payload = args[0] as { percent?: number | null }
-      setProgress(typeof payload?.percent === 'number' ? payload.percent : null)
-    }
-    const off = ipcEvents.on('transcript:export-progress', onProgress)
-    return () => {
-      ipcEvents.removeListener(
-        'transcript:export-progress',
-        (off as (...args: unknown[]) => void) ?? onProgress
-      )
-    }
-  }, [open])
+    return onProgress(setProgress);
+  }, [open, onProgress]);
 
   /** Select the default subtitle format and keep other styles in text formats. */
   const handleStyleChange = (next: TranscriptExportStyle) => {
-    if (next === 'subtitles') {
-      setFormat('srt')
-    } else if (format === 'srt') {
-      setFormat('txt')
+    if (next === "subtitles") {
+      setFormat("srt");
+    } else if (format === "srt") {
+      setFormat("txt");
     }
-    setStyle(next)
-  }
+    setStyle(next);
+  };
 
   /** Copy the current export preview. */
-  const handleCopy = async () => {
-    if (!preview) {
-      toast.error(t('transcript.export.empty'))
-      return
+  const handleCopy = () => {
+    if (preview.length === 0) {
+      toast.error(t("transcript.export.empty"));
+      return;
     }
-    try {
-      await navigator.clipboard.writeText(preview)
-      toast.success(t('transcript.export.copied'))
-    } catch {
-      toast.error(t('transcript.export.copyFailed'))
+    run(
+      () => navigator.clipboard.writeText(preview),
+      () => toast.success(t("transcript.export.copied")),
+      () => toast.error(t("transcript.export.copyFailed"))
+    );
+  };
+
+  /** Mux or burn the current cues into a new video file. */
+  const exportVideo = () => {
+    if (mediaPath === null || mediaPath.length === 0 || isAudio) {
+      toast.error(t(isAudio ? "transcript.export.audioOnly" : "transcript.export.noMedia"));
+      return;
     }
-  }
+    setSaving(true);
+    setProgress(null);
+    run(
+      () =>
+        requestExport({
+          defaultFileName: videoFilename(title, encode),
+          mode: encode,
+          sourcePath: mediaPath,
+          subtitleText: encode === "hard" ? buildAss(units) : buildSrt(units),
+        }),
+      (result) =>
+        Match.value(result).pipe(
+          Match.when({ status: "canceled" }, () => {
+            toast.info(t("transcript.export.cancelled"));
+          }),
+          Match.when({ status: "unavailable" }, ({ reason }) => {
+            toast.error(t(reason === "audio-only" ? "transcript.export.audioOnly" : "transcript.export.noMedia"));
+          }),
+          Match.when({ status: "failed" }, () => {
+            toast.error(t("transcript.export.videoSaveFailed"));
+          }),
+          Match.when({ status: "saved" }, ({ path }) => {
+            toast.success(t("transcript.export.videoSaved"));
+            onOpenChange(false);
+            void openFileLocation(path);
+          }),
+          Match.exhaustive
+        ),
+      () => toast.error(t("transcript.export.videoSaveFailed")),
+      () => {
+        setSaving(false);
+        setProgress(null);
+      }
+    );
+  };
 
   /** Save the current preview using its selected file extension. */
-  const handleExport = async () => {
-    if (!preview) {
-      toast.error(t('transcript.export.empty'))
-      return
+  const handleExport = () => {
+    if (preview.length === 0) {
+      toast.error(t("transcript.export.empty"));
+      return;
     }
     if (isVideo) {
-      await exportVideo()
-      return
+      exportVideo();
+      return;
     }
-    setSaving(true)
-    try {
-      const saved = await ipcServices.fs.saveTextFile({
-        content: preview,
-        defaultFileName: buildTranscriptExportFileName(title, format, style === 'subtitles'),
-        ...(format === 'md' && sourceUrl
-          ? { source: { url: sourceUrl, label: t('transcript.info.url') } }
-          : {})
-      })
-      if (!saved) {
-        return
-      }
-      toast.success(t('transcript.export.saved'))
-      onOpenChange(false)
-      void ipcServices.fs.openFileLocation(saved.path)
-    } catch {
-      toast.error(t('transcript.export.saveFailed'))
-    } finally {
-      setSaving(false)
-    }
-  }
-
-  /**
-   * Mux or burn the current cues into a new video file.
-   */
-  const exportVideo = async () => {
-    if (!mediaPath || isAudio) {
-      toast.error(t(isAudio ? 'transcript.export.audioOnly' : 'transcript.export.noMedia'))
-      return
-    }
-    setSaving(true)
-    setProgress(null)
-    try {
-      const subtitleText = encode === 'hard' ? buildAssDocument(units) : buildSrtDocument(units)
-      const result = await ipcServices.transcript.exportVideo({
-        defaultFileName: buildVideoSubtitleExportFileName(title, encode),
-        mode: encode,
-        sourcePath: mediaPath,
-        subtitleText
-      })
-      if (result.status === 'canceled') {
-        toast.info(t('transcript.export.cancelled'))
-        return
-      }
-      if (result.status === 'unavailable') {
-        toast.error(
-          t(
-            result.reason === 'audio-only'
-              ? 'transcript.export.audioOnly'
-              : 'transcript.export.noMedia'
-          )
-        )
-        return
-      }
-      if (result.status === 'failed') {
-        toast.error(t('transcript.export.videoSaveFailed'))
-        return
-      }
-      toast.success(t('transcript.export.videoSaved'))
-      onOpenChange(false)
-      void ipcServices.fs.openFileLocation(result.path)
-    } catch {
-      toast.error(t('transcript.export.videoSaveFailed'))
-    } finally {
-      setSaving(false)
-      setProgress(null)
-    }
-  }
+    setSaving(true);
+    run(
+      () =>
+        saveText({
+          content: preview,
+          defaultFileName: textFilename(title, format, style === "subtitles"),
+          ...(format === "md" && sourceUrl != null && sourceUrl.length > 0
+            ? { source: { url: sourceUrl, label: t("transcript.info.url") } }
+            : {}),
+        }),
+      (saved) => {
+        if (saved === null) return;
+        toast.success(t("transcript.export.saved"));
+        onOpenChange(false);
+        void openFileLocation(saved.path);
+      },
+      () => toast.error(t("transcript.export.saveFailed")),
+      () => setSaving(false)
+    );
+  };
 
   /**
    * Close the dialog, cancelling an in-flight video export first.
    */
   const handleOpenChange = (next: boolean) => {
     if (!next && saving && isVideo) {
-      ipcServices.transcript.cancelVideoExport()
+      cancelVideoExport();
     }
     if (!next && saving && !isVideo) {
-      return
+      return;
     }
-    onOpenChange(next)
-  }
+    onOpenChange(next);
+  };
 
-  const formatBadge = isVideo
-    ? t(`transcript.export.encode.${encode}`)
-    : t(`transcript.export.format.${format}`)
+  const formatBadge = isVideo ? t(`transcript.export.encode.${encode}`) : t(`transcript.export.format.${format}`);
   const previewMessage = videoBlocked
-    ? t(isAudio ? 'transcript.export.audioOnly' : 'transcript.export.noMedia')
-    : preview || t('transcript.export.empty')
-  const canExport = Boolean(preview) && !saving && !videoBlocked
+    ? t(isAudio ? "transcript.export.audioOnly" : "transcript.export.noMedia")
+    : preview.length > 0
+      ? preview
+      : t("transcript.export.empty");
+  const canExport = preview.length > 0 && !saving && !videoBlocked;
   return (
     <Dialog onOpenChange={handleOpenChange} open={open}>
       <DialogContent
@@ -265,15 +267,13 @@ export function TranscriptExportDialog({
           <div className="flex min-h-0 flex-col border-r p-6">
             <DialogHeader className="gap-3">
               <div className="flex items-center justify-between gap-3">
-                <DialogTitle>{t('transcript.export.preview')}</DialogTitle>
+                <DialogTitle>{t("transcript.export.preview")}</DialogTitle>
                 <div className="flex items-center gap-1.5">
                   <Badge variant="secondary">{t(`transcript.export.style.${style}`)}</Badge>
                   <Badge variant="secondary">{formatBadge}</Badge>
                 </div>
               </div>
-              <DialogDescription className="sr-only">
-                {t('transcript.export.description')}
-              </DialogDescription>
+              <DialogDescription className="sr-only">{t("transcript.export.description")}</DialogDescription>
             </DialogHeader>
             {isVideo ? (
               <p className="mt-4 text-muted-foreground text-xs leading-relaxed">
@@ -281,25 +281,23 @@ export function TranscriptExportDialog({
               </p>
             ) : null}
             <ScrollArea className="mt-4 h-[min(52vh,28rem)] rounded-md border">
-              <pre className="whitespace-pre-wrap p-4 font-sans text-sm leading-relaxed">
-                {previewMessage}
-              </pre>
+              <pre className="whitespace-pre-wrap p-4 font-sans text-sm leading-relaxed">{previewMessage}</pre>
             </ScrollArea>
           </div>
 
           <div className="flex min-h-0 flex-col gap-6 overflow-y-auto p-6">
             <section className="space-y-3">
-              <h3 className="font-medium text-sm">{t('transcript.export.styleLabel')}</h3>
+              <h3 className="font-medium text-sm">{t("transcript.export.styleLabel")}</h3>
               <div className="grid grid-cols-3 gap-2">
-                {STYLES.map((item) => {
-                  const Icon = item.icon
-                  const selected = style === item.id
+                {A.map(STYLES, (item) => {
+                  const Icon = item.icon;
+                  const selected = style === item.id;
                   return (
                     <Button
                       aria-pressed={selected}
                       className={cn(
-                        'h-auto flex-col gap-2 px-2 py-3 font-normal',
-                        selected && 'border-primary bg-primary/5'
+                        "h-auto flex-col gap-2 px-2 py-3 font-normal",
+                        selected && "border-primary bg-primary/5"
                       )}
                       data-testid={`transcript-export-style-${item.id}`}
                       disabled={saving}
@@ -311,66 +309,60 @@ export function TranscriptExportDialog({
                       <Icon />
                       <span className="text-xs">{t(`transcript.export.style.${item.id}`)}</span>
                     </Button>
-                  )
+                  );
                 })}
               </div>
             </section>
 
             <section className="space-y-3">
               <h3 className="font-medium text-sm">
-                {t(isVideo ? 'transcript.export.encodeLabel' : 'transcript.export.formatLabel')}
+                {t(isVideo ? "transcript.export.encodeLabel" : "transcript.export.formatLabel")}
               </h3>
-              <div className={cn('grid gap-2', isVideo ? 'grid-cols-2' : 'grid-cols-3')}>
-                {(isVideo ? ENCODES : formats).map((item) => {
-                  const Icon = item.icon
-                  const selected = isVideo ? encode === item.id : format === item.id
+              <div className={cn("grid gap-2", isVideo ? "grid-cols-2" : "grid-cols-3")}>
+                {A.map(isVideo ? ENCODES : formats, (item) => {
+                  const Icon = item.icon;
+                  const selected = isVideo ? encode === item.id : format === item.id;
                   return (
                     <Button
                       aria-pressed={selected}
                       className={cn(
-                        'h-auto flex-col gap-2 px-2 py-3 font-normal',
-                        selected && 'border-primary bg-primary/5'
+                        "h-auto flex-col gap-2 px-2 py-3 font-normal",
+                        selected && "border-primary bg-primary/5"
                       )}
                       data-testid={
-                        isVideo
-                          ? `transcript-export-encode-${item.id}`
-                          : `transcript-export-format-${item.id}`
+                        isVideo ? `transcript-export-encode-${item.id}` : `transcript-export-format-${item.id}`
                       }
                       disabled={saving}
                       key={item.id}
                       onClick={() => {
                         if (isVideo) {
-                          setEncode(item.id as TranscriptVideoEncode)
-                          return
+                          setEncode(item.id as TranscriptVideoEncode);
+                          return;
                         }
-                        setFormat(item.id as TranscriptExportFormat)
+                        setFormat(item.id as TranscriptExportFormat);
                       }}
                       type="button"
                       variant="outline"
                     >
                       <Icon />
                       <span className="text-xs">
-                        {isVideo
-                          ? t(`transcript.export.encode.${item.id}`)
-                          : t(`transcript.export.format.${item.id}`)}
+                        {isVideo ? t(`transcript.export.encode.${item.id}`) : t(`transcript.export.format.${item.id}`)}
                       </span>
                       {isVideo ? (
                         <span className="text-[10px] text-muted-foreground">
-                          {item.id === 'soft' ? '.mkv' : '.mp4'}
+                          {item.id === "soft" ? ".mkv" : ".mp4"}
                         </span>
                       ) : null}
                     </Button>
-                  )
+                  );
                 })}
               </div>
             </section>
 
             <section className="space-y-4">
-              <h3 className="font-medium text-sm">{t('transcript.export.options')}</h3>
+              <h3 className="font-medium text-sm">{t("transcript.export.options")}</h3>
               <div className="flex items-center justify-between gap-3">
-                <Label htmlFor="transcript-export-grouping">
-                  {t('transcript.export.grouping')}
-                </Label>
+                <Label htmlFor="transcript-export-grouping">{t("transcript.export.grouping")}</Label>
                 <Select
                   disabled={saving}
                   onValueChange={(value) => setGrouping(value as TranscriptExportGrouping)}
@@ -380,7 +372,7 @@ export function TranscriptExportDialog({
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent className="z-[60]">
-                    {GROUPINGS.map((value) => (
+                    {A.map(GROUPINGS, (value) => (
                       <SelectItem key={value} value={value}>
                         {t(`transcript.export.groupingValue.${value}`)}
                       </SelectItem>
@@ -388,11 +380,9 @@ export function TranscriptExportDialog({
                   </SelectContent>
                 </Select>
               </div>
-              {isVideo || format === 'srt' ? null : (
+              {isVideo || format === "srt" ? null : (
                 <div className="flex items-center justify-between gap-3">
-                  <Label htmlFor="transcript-export-timestamp">
-                    {t('transcript.export.showTimestamp')}
-                  </Label>
+                  <Label htmlFor="transcript-export-timestamp">{t("transcript.export.showTimestamp")}</Label>
                   <Switch
                     checked={showTimestamp}
                     disabled={saving}
@@ -409,9 +399,7 @@ export function TranscriptExportDialog({
         <DialogFooter className="border-t px-6 py-4 sm:justify-between">
           <DialogClose asChild>
             <Button disabled={saving && !isVideo} type="button" variant="outline">
-              {saving && isVideo
-                ? t('transcript.export.cancelExport')
-                : t('transcript.export.close')}
+              {saving && isVideo ? t("transcript.export.cancelExport") : t("transcript.export.close")}
             </Button>
           </DialogClose>
           <div className="flex items-center gap-2">
@@ -420,14 +408,14 @@ export function TranscriptExportDialog({
                 <Progress value={progress ?? 0} />
                 <span className="text-muted-foreground text-xs">
                   {progress === null
-                    ? t('transcript.export.exporting')
-                    : t('transcript.export.progress', { percent: progress })}
+                    ? t("transcript.export.exporting")
+                    : t("transcript.export.progress", { percent: progress })}
                 </span>
               </div>
             ) : null}
             <Button
-              aria-label={t('transcript.export.copy')}
-              disabled={saving || !preview || videoBlocked}
+              aria-label={t("transcript.export.copy")}
+              disabled={saving || preview.length === 0 || videoBlocked}
               onClick={() => void handleCopy()}
               size="icon"
               type="button"
@@ -441,11 +429,11 @@ export function TranscriptExportDialog({
               onClick={() => void handleExport()}
               type="button"
             >
-              {saving ? t('transcript.export.exporting') : t('transcript.export.action')}
+              {saving ? t("transcript.export.exporting") : t("transcript.export.action")}
             </Button>
           </div>
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  )
+  );
 }

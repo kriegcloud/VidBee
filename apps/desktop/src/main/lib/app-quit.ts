@@ -3,7 +3,10 @@ import { stopAllAgentRuns } from './agent-chat-runner'
 import { stopAllPromptRuns } from './ai-prompt-runner'
 import { takeFoundationDisposal } from './foundation-disposal'
 import { allowAppQuit } from './quit-confirmation-host'
-import { stopDesktopInstagramProfileMappings } from './task-queue-host'
+import {
+  stopAcquiredDesktopTranscription,
+  stopDesktopInstagramProfileMappings
+} from './task-queue-host'
 import { takeTelemetryDisposal } from './telemetry-disposal'
 
 let preparation: Promise<void> | null = null
@@ -53,6 +56,16 @@ const finishFoundation = (
   foundation: (() => Promise<void>) | undefined
 ): Promise<void> | undefined => (foundation ? foundation().then(finishQuit) : finishQuit())
 
+const finishPreparedFoundation = (): Promise<void> | undefined =>
+  finishFoundation(takeFoundationDisposal())
+
+const finishTranscriptionBeforeQuit = (transcription: Promise<void>): Promise<void> =>
+  transcription
+    .catch((error) => {
+      log.warn('Failed to finish desktop transcription before quitting:', error)
+    })
+    .then(finishPreparedFoundation)
+
 /** Stop AI work once before either normal quit or the updater closes windows. */
 export const prepareAppQuit = (): Promise<void> => {
   if (!preparation) {
@@ -67,8 +80,10 @@ export const prepareAppQuit = (): Promise<void> => {
           log.warn('Failed to stop AI work before quitting:', result.reason)
         }
       }
-      const foundation = takeFoundationDisposal()
-      return finishFoundation(foundation)
+      const transcription = stopAcquiredDesktopTranscription()
+      return transcription === undefined
+        ? finishPreparedFoundation()
+        : finishTranscriptionBeforeQuit(transcription)
     })
   }
   return preparation

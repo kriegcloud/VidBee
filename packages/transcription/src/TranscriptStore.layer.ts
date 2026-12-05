@@ -29,7 +29,7 @@ import {
   updateTranscriptSegmentList,
 } from "./transcript-edit.js";
 import { TRANSCRIPT_HEAD_SQL, TRANSCRIPT_PLAYBACK_CUE_SQL } from "./transcript-store.js";
-import type { CaptionCue, TranscriptCommit } from "./Store.model.js";
+import type { CaptionCue, CloudObservedCommit } from "./Store.model.js";
 import type {
   InsertTranscriptSegmentInput,
   StoredTranscriptHead,
@@ -45,10 +45,22 @@ const parseWordsJson = (raw: string | null): TranscriptSegment["words"] => {
   if (O.isNone(parsed) || !A.isArray(parsed.value)) return [];
   return A.filterMap(parsed.value, (item) => S.decodeUnknownResult(TranscriptWord)(item));
 };
-export const make = Effect.fnUntraced(function* () {
+/**
+ * Builds the store using a caller's borrowed SQL client and synchronous clock and ID operations.
+ *
+ * **Example** (Use a deterministic clock when composing the store)
+ *
+ * ```ts
+ * import { makeWith } from "@vidbee/transcription/TranscriptStore.layer"
+ * import * as Effect from "effect/Effect"
+ * const buildStore = makeWith(Effect.succeed(0), Effect.succeed("fixture"))
+ * ```
+ *
+ * @category layers
+ * @since 0.0.0
+ */
+export const makeWith = Effect.fnUntraced(function* (nowMillis: Effect.Effect<number>, uuid: Effect.Effect<string>) {
   const sql = yield* Client.SqlClient;
-  const time = yield* TranscriptionTime;
-  const ids = yield* TranscriptionIds;
   const rows = (query: string, params: readonly unknown[] = []) => sql.unsafe(query, params);
   const exec = Effect.fnUntraced(function* (ddl: string) {
     for (const statement of Str.split(";")(ddl))
@@ -156,7 +168,7 @@ export const make = Effect.fnUntraced(function* () {
   const writeWords = S.encodeEffect(S.fromJsonString(S.Unknown));
   const serializeWords = (words: TranscriptSegment["words"]) => writeWords(words).pipe(Effect.orDie);
   const replaceSegments = Effect.fnUntraced(function* (record: StoredTranscriptRecord, segments: TranscriptSegment[]) {
-    const now = yield* time.now;
+    const now = yield* nowMillis;
     yield* transaction(
       Effect.gen(function* () {
         yield* rows("DELETE FROM transcript_segments WHERE transcript_id = ?", [record.id]);
@@ -187,6 +199,67 @@ export const make = Effect.fnUntraced(function* () {
   });
   const unavailable = (operation: string, message: string) =>
     TranscriptUnavailable.make({ operation, legacyMessage: message });
+  const commit = Effect.fnUntraced(function* (input: CloudObservedCommit) {
+    const now = yield* nowMillis;
+    const transcriptId = input.transcriptId ?? (yield* uuid);
+    const existing = yield* getByTranscriptionTaskId(input.transcriptionTaskId);
+    if (existing !== null && (input.activate === false || existing.supersededAt == null)) return existing;
+    yield* transaction(
+      Effect.gen(function* () {
+        if (input.activate !== false)
+          yield* rows(
+            "UPDATE transcripts SET superseded_at = ?, updated_at = ? WHERE download_task_id = ? AND superseded_at IS NULL",
+            [now, now, input.downloadTaskId]
+          );
+        yield* rows(
+          "INSERT INTO transcripts (id, download_task_id, transcription_task_id, result_kind, model_version, asr_tier, language, source_file_path, source_kind, superseded_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+          [
+            transcriptId,
+            input.downloadTaskId,
+            input.transcriptionTaskId,
+            input.result.resultKind,
+            input.result.modelVersion,
+            input.result.asrTier,
+            input.result.language,
+            input.sourceFilePath,
+            input.result.sourceKind ?? "asr",
+            input.activate === false ? now : null,
+            now,
+            now,
+          ]
+        );
+        let speakerIds = HashMap.empty<string, string>();
+        let index = 0;
+        for (const speaker of input.result.speakers) {
+          const id = yield* uuid;
+          speakerIds = HashMap.set(speakerIds, speaker.speakerKey, id);
+          yield* rows(
+            "INSERT INTO transcript_speakers (id, transcript_id, speaker_key, display_name, sort_index) VALUES (?, ?, ?, ?, ?)",
+            [id, transcriptId, speaker.speakerKey, speaker.displayName, index]
+          );
+          index += 1;
+        }
+        index = 0;
+        for (const segment of input.result.segments) {
+          const hasSpeaker = Boolean(segment.speakerKey);
+          const speakerId =
+            segment.speakerKey === null || !hasSpeaker
+              ? null
+              : O.getOrNull(HashMap.get(speakerIds, segment.speakerKey));
+          const id = yield* uuid;
+          const json = yield* serializeWords(segment.words ?? []);
+          yield* rows(
+            "INSERT INTO transcript_segments (id, transcript_id, speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            [id, transcriptId, speakerId, segment.startMs, segment.endMs, segment.text, json, segment.confidence, index]
+          );
+          index += 1;
+        }
+      })
+    );
+    const record = yield* getById(transcriptId);
+    if (record === null) return yield* unavailable("commit", `transcript commit failed for ${transcriptId}`);
+    return record;
+  });
   return TranscriptStore.of({
     applySchema,
     getById,
@@ -221,77 +294,8 @@ export const make = Effect.fnUntraced(function* () {
         sortIndex: r.sort_index,
       }));
     }),
-    commit: Effect.fnUntraced(function* (input: TranscriptCommit) {
-      const now = yield* time.now;
-      const transcriptId = input.transcriptId ?? (yield* ids.uuid);
-      const existing = yield* getByTranscriptionTaskId(input.transcriptionTaskId);
-      if (existing !== null && (input.activate === false || existing.supersededAt == null)) return existing;
-      yield* transaction(
-        Effect.gen(function* () {
-          if (input.activate !== false)
-            yield* rows(
-              "UPDATE transcripts SET superseded_at = ?, updated_at = ? WHERE download_task_id = ? AND superseded_at IS NULL",
-              [now, now, input.downloadTaskId]
-            );
-          yield* rows(
-            "INSERT INTO transcripts (id, download_task_id, transcription_task_id, result_kind, model_version, asr_tier, language, source_file_path, source_kind, superseded_at, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-            [
-              transcriptId,
-              input.downloadTaskId,
-              input.transcriptionTaskId,
-              input.result.resultKind,
-              input.result.modelVersion,
-              input.result.asrTier,
-              input.result.language,
-              input.sourceFilePath,
-              input.result.sourceKind ?? "asr",
-              input.activate === false ? now : null,
-              now,
-              now,
-            ]
-          );
-          let speakerIds = HashMap.empty<string, string>();
-          let index = 0;
-          for (const speaker of input.result.speakers) {
-            const id = yield* ids.uuid;
-            speakerIds = HashMap.set(speakerIds, speaker.speakerKey, id);
-            yield* rows(
-              "INSERT INTO transcript_speakers (id, transcript_id, speaker_key, display_name, sort_index) VALUES (?, ?, ?, ?, ?)",
-              [id, transcriptId, speaker.speakerKey, speaker.displayName, index]
-            );
-            index += 1;
-          }
-          index = 0;
-          for (const segment of input.result.segments) {
-            const hasSpeaker = Boolean(segment.speakerKey);
-            const speakerId =
-              segment.speakerKey === null || !hasSpeaker
-                ? null
-                : O.getOrNull(HashMap.get(speakerIds, segment.speakerKey));
-            const id = yield* ids.uuid;
-            const json = yield* serializeWords(segment.words ?? []);
-            yield* rows(
-              "INSERT INTO transcript_segments (id, transcript_id, speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-              [
-                id,
-                transcriptId,
-                speakerId,
-                segment.startMs,
-                segment.endMs,
-                segment.text,
-                json,
-                segment.confidence,
-                index,
-              ]
-            );
-            index += 1;
-          }
-        })
-      );
-      const record = yield* getById(transcriptId);
-      if (record === null) return yield* unavailable("commit", `transcript commit failed for ${transcriptId}`);
-      return record;
-    }),
+    commit,
+    commitCloudObserved: commit,
     appendCaptionCues: Effect.fnUntraced(function* (id: string, cues: readonly CaptionCue[]) {
       const record = yield* getById(id);
       if (record?.sourceKind !== "captions")
@@ -301,14 +305,14 @@ export const make = Effect.fnUntraced(function* () {
         Effect.gen(function* () {
           let index = 0;
           for (const cue of cues) {
-            const cueId = yield* ids.uuid;
+            const cueId = yield* uuid;
             yield* rows(
               "INSERT INTO transcript_segments (id, transcript_id, speaker_id, start_ms, end_ms, text, words_json, confidence, sort_index) VALUES (?, ?, NULL, ?, ?, ?, '[]', NULL, ?)",
               [cueId, id, cue.startMs, cue.endMs, cue.text, first + index]
             );
             index += 1;
           }
-          const now = yield* time.now;
+          const now = yield* nowMillis;
           yield* rows("UPDATE transcripts SET updated_at = ? WHERE id = ?", [now, id]);
         })
       );
@@ -335,7 +339,7 @@ export const make = Effect.fnUntraced(function* () {
       if (target === null || target.downloadTaskId !== downloadId) return null;
       const current = yield* getLatestForDownload(downloadId);
       if (current?.id === target.id) return current;
-      const now = yield* time.now;
+      const now = yield* nowMillis;
       yield* transaction(
         Effect.gen(function* () {
           yield* rows(
@@ -366,12 +370,17 @@ export const make = Effect.fnUntraced(function* () {
     insertSegment: Effect.fnUntraced(function* (id: string, input: InsertTranscriptSegmentInput) {
       const record = yield* getById(id);
       if (record === null) return null;
-      const segmentId = yield* ids.uuid;
+      const segmentId = yield* uuid;
       const inserted = insertTranscriptSegmentInList(record.segments, input, () => segmentId);
       yield* replaceSegments(record, inserted.segments);
       const next = yield* getById(id);
       return next === null ? null : { record: next, segmentId: inserted.segmentId };
     }),
   });
+});
+export const make = Effect.fnUntraced(function* () {
+  const time = yield* TranscriptionTime;
+  const ids = yield* TranscriptionIds;
+  return yield* makeWith(time.now, ids.uuid);
 });
 export const layer = Layer.effect(TranscriptStore, make());

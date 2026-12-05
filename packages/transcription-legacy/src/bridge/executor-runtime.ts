@@ -36,11 +36,18 @@ import {transcriptionPartials} from '../partial-buffer'
 import {getWorkerRuntimeRuntime} from './worker-runtime'
 import {getStatelessRuntime} from './stateless'
 import {transcriptionCause} from './errors'
+import {originalTranscriptStoreFailure} from '../transcript-store'
 import type {TranscriptionExecutorOptions} from '../executor'
+import type {TranscriptStore} from '../../../transcription/src/TranscriptStore.service'
 export const executorCause=(cause:Cause.Cause<unknown>):unknown=>{const value=Cause.squash(cause);return value instanceof QueueHostFailure?value.original:transcriptionCause(cause)}
 const failure=(operation:string)=>(cause:unknown)=>HostFailure.make({operation,legacyMessage:cause instanceof Error?cause.message:String(cause),cause})
 export const removeScratch=async(path:string):Promise<void>=>{if(!path.includes(`${sep}vidbee-transcript${sep}`))return;try{await rm(path,{recursive:true,force:true})}catch{}}
-export function makeExecutorRuntime(options:TranscriptionExecutorOptions){
+export interface BorrowedExecutorServices {
+ readonly store: typeof TranscriptStore.Service
+ readonly partials: typeof Partials.Service
+ readonly cloudObserved?: NonNullable<typeof ExecutorHooks.Service.cloudObserved>
+}
+export function makeExecutorRuntime(options:TranscriptionExecutorOptions, owners?:BorrowedExecutorServices){
  let runtime:ManagedRuntime.ManagedRuntime<TaskExecutor,never>
  const run=<A,E>(effect:Effect.Effect<A,E,TaskExecutor>):A=>runLegacySync(runtime,effect,executorCause)
  const capabilities=makeProcessCapabilitiesLayer(()=>runtime,executorCause,(command,argv,spawnOptions)=>{const child=spawn(command,[...argv],{env:spawnOptions.env,stdio:['pipe','pipe','pipe'],...backgroundChildSpawnOptions()});lowerChildPriority(child.pid);child.stdout?.setEncoding('utf8');child.stderr?.setEncoding('utf8');child.stdin?.on('error',()=>{});return child})
@@ -52,15 +59,28 @@ export function makeExecutorRuntime(options:TranscriptionExecutorOptions){
   ffmpegPath:Effect.try({try:options.resolveFfmpegPath,catch:failure('ffmpegPath')}),
   gpuKinds:options.resolveGpuKinds?Effect.tryPromise({try:options.resolveGpuKinds,catch:failure('gpuKinds')}):Effect.callback<readonly import("../asr-recommend").GpuKind[]>(resume=>queueMicrotask(()=>resume(Effect.succeed([])))),
   cloud:options.runCloud?((input,sink)=>Effect.tryPromise({try:()=>options.runCloud!({...input,...callbacks(sink)}),catch:failure('runCloud')}).pipe(Effect.map(output=>({...output,cleanup:output.cleanup?Effect.tryPromise({try:output.cleanup,catch:failure('cleanup')}):undefined})))):undefined,
+  cloudObserved:owners?.cloudObserved,
   inProcess:options.runInProcess?((input,sink)=>Effect.tryPromise({try:()=>options.runInProcess!({...input,...callbacks(sink)}),catch:failure('runInProcess')})):undefined,
   onPartial:input=>Effect.sync(()=>options.onPartial?.(input)),onStage:input=>Effect.sync(()=>options.onStage?.(input)),removeScratch:path=>Effect.promise(()=>removeScratch(path)),
  })
  const borrowed=getStatelessRuntime(),discovery=getWorkerRuntimeRuntime()
+ const preserveBorrowedCommit = <A,E>(action:Effect.Effect<A,E>) =>
+  action.pipe(Effect.catchCause(cause=>Effect.die(originalTranscriptStoreFailure(cause))))
+ const commitObserved = owners?.store.commitCloudObserved
+ const commitLayer = Layer.succeed(ExecutorCommit, owners ? {
+  commit:input=>preserveBorrowedCommit(owners.store.commit(input)),
+  ...(commitObserved===undefined?{}:{commitCloudObserved:input=>preserveBorrowedCommit(commitObserved(input))})
+ } : {commit:input=>Effect.sync(()=>options.store.commit(input))})
+ const readBorrowed = <A,E>(operation:string,action:Effect.Effect<A,E>) =>
+  action.pipe(Effect.catchCause(cause=>Effect.fail(failure(operation)(originalTranscriptStoreFailure(cause)))))
  const services=Layer.mergeAll(Layer.succeed(DetachedFailures,{listener:cause=>Effect.die(executorCause(cause)),rejection:cause=>Effect.sync(()=>{void Promise.reject(executorCause(cause))})}),host,time,hooks,aborts,TranscriptionFilesLegacySync,NodePath.layer,Layer.succeed(Scheduler.PreventSchedulerYield,true),Layer.succeed(LegacyTiming,{turn:()=>Effect.callback<void>(resume=>queueMicrotask(()=>resume(Effect.void)))}),
   Layer.succeed(WorkerRuntime,discovery.runSync(WorkerRuntime)),Layer.succeed(ComputeProvider,discovery.runSync(ComputeProvider)),Layer.succeed(Checkpoints,borrowed.runSync(Checkpoints)),Layer.succeed(SeedFiles,borrowed.runSync(SeedFiles)),Layer.succeed(WorkerProtocol,borrowed.runSync(WorkerProtocol)),
-  Layer.succeed(ExecutorCommit,{commit:input=>Effect.sync(()=>options.store.commit(input))}),
-  Layer.succeed(SeedStore,{latest:id=>Effect.try({try:()=>options.store.getLatestForDownload?.(id)??null,catch:failure('latestTranscript')}),list:id=>Effect.try({try:()=>options.store.listForDownload(id),catch:failure('listTranscripts')})}),
-  Layer.succeed(Partials,{set:(...args)=>Effect.sync(()=>transcriptionPartials.set(...args)),setStage:(...args)=>Effect.sync(()=>transcriptionPartials.setStage(...args)),append:(...args)=>Effect.sync(()=>transcriptionPartials.append(...args)),getByTask:id=>Effect.sync(()=>transcriptionPartials.getByTask(id)),getByDownload:id=>Effect.sync(()=>transcriptionPartials.getByDownload(id)),clear:id=>Effect.sync(()=>transcriptionPartials.clear(id)),clearByDownload:id=>Effect.sync(()=>transcriptionPartials.clearByDownload(id)),restoreFromManifest:input=>Effect.try({try:()=>transcriptionPartials.restoreFromManifest(input),catch:failure('restorePartials')})}))
+  commitLayer,
+  Layer.succeed(SeedStore,owners?{
+   latest:id=>readBorrowed('latestTranscript',owners.store.getLatestForDownload(id)),
+   list:id=>readBorrowed('listTranscripts',owners.store.listForDownload(id))
+  }:{latest:id=>Effect.try({try:()=>options.store.getLatestForDownload?.(id)??null,catch:failure('latestTranscript')}),list:id=>Effect.try({try:()=>options.store.listForDownload(id),catch:failure('listTranscripts')})}),
+  Layer.succeed(Partials,owners?.partials??{set:(...args)=>Effect.sync(()=>transcriptionPartials.set(...args)),setStage:(...args)=>Effect.sync(()=>transcriptionPartials.setStage(...args)),append:(...args)=>Effect.sync(()=>transcriptionPartials.append(...args)),getByTask:id=>Effect.sync(()=>transcriptionPartials.getByTask(id)),getByDownload:id=>Effect.sync(()=>transcriptionPartials.getByDownload(id)),clear:id=>Effect.sync(()=>transcriptionPartials.clear(id)),clearByDownload:id=>Effect.sync(()=>transcriptionPartials.clearByDownload(id)),restoreFromManifest:input=>Effect.try({try:()=>transcriptionPartials.restoreFromManifest(input),catch:failure('restorePartials')})}))
  const attempts=attemptLayer.pipe(Layer.provideMerge(services),Layer.provide(processLayer.pipe(Layer.provide(capabilities))))
  const all=executorLayer(options).pipe(Layer.provide(attempts),Layer.provide(SeedsLive.pipe(Layer.provide(services))))
  runtime=ManagedRuntime.make(all);run(TaskExecutor);return runtime

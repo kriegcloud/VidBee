@@ -2,7 +2,7 @@ import * as Context from "effect/Context";
 import type { DbRowDecodeError } from "@vidbee/db";
 import type * as Effect from "effect/Effect";
 import type { SqlError } from "effect/sql/SqlError";
-import type { CaptionCue, InsertedTranscriptSegment, TranscriptCommit } from "./Store.model.js";
+import type { CaptionCue, CloudObservedCommit, InsertedTranscriptSegment, TranscriptCommit } from "./Store.model.js";
 import type {
   InsertTranscriptSegmentInput,
   StoredTranscriptHead,
@@ -26,6 +26,7 @@ export class TranscriptStore extends Context.Service<
     readonly hasCurrent: (id: string) => Effect.Effect<boolean, StoreError>;
     readonly listPlaybackCues: (id: string) => Effect.Effect<TranscriptPlaybackCue[], StoreError>;
     readonly commit: (input: TranscriptCommit) => Effect.Effect<StoredTranscriptRecord, StoreError>;
+    readonly commitCloudObserved?: (input: CloudObservedCommit) => Effect.Effect<StoredTranscriptRecord, StoreError>;
     readonly appendCaptionCues: (
       id: string,
       cues: readonly CaptionCue[]

@@ -3,12 +3,12 @@ import { EventEmitter } from 'node:events'
 import { sourceLoader, root } from './source-harness.mjs'
 const deferred=()=>{let resolve,reject;const promise=new Promise((yes,no)=>{resolve=yes;reject=no});return{promise,resolve,reject}}
 const turns=async()=>{for(let i=0;i<40;i++)await Promise.resolve()}
-export async function bootObservations() {
+export async function bootObservations(onlyMode) {
   const out=[]
-  for(const mode of ['normal','background','from-cli','windows-login','nonfatal','queue-failure','ffmpeg-failure','renderer-failure','kernel-first','renderer-first','fallback','macos','auth-pending']) {
+  for(const mode of onlyMode ? [onlyMode] : ['normal','background','from-cli','windows-login','nonfatal','queue-failure','ffmpeg-failure','renderer-failure','kernel-first','renderer-first','fallback','macos','auth-pending']) {
     const trace=[],windows=[],app=new EventEmitter(),ipcMain=new EventEmitter(),readiness=deferred(),ffmpeg=deferred(),kernel=deferred()
-    let confirm=false,closeToTray=true,kernelCallback;const timers=[],shutdown=[deferred(),deferred(),deferred()]
-    const quitHost=sourceLoader({'../utils/logger':{warn:(...args)=>trace.push(['quit:warn',...args])},'./quit-confirmation-host':{allowAppQuit:()=>trace.push(['allowQuit'])},'./ai-prompt-runner':{stopAllPromptRuns:()=>{trace.push(['stop:prompts']);return shutdown[0].promise}},'./agent-chat-runner':{stopAllAgentRuns:()=>{trace.push(['stop:agents']);return shutdown[1].promise}},'./task-queue-host':{stopDesktopInstagramProfileMappings:()=>{trace.push(['stop:mappings']);return shutdown[2].promise}}})('apps/desktop/src/main/lib/app-quit.ts')
+    const library=deferred();let confirm=false,closeToTray=true,kernelCallback;const timers=[],shutdown=[deferred(),deferred(),deferred()]
+    const quitHost=sourceLoader({'../utils/logger':{warn:(...args)=>trace.push(['quit:warn',...args])},'./quit-confirmation-host':{allowAppQuit:()=>trace.push(['allowQuit'])},'./ai-prompt-runner':{stopAllPromptRuns:()=>{trace.push(['stop:prompts']);return shutdown[0].promise}},'./agent-chat-runner':{stopAllAgentRuns:()=>{trace.push(['stop:agents']);return shutdown[1].promise}},'./task-queue-host':{stopAcquiredDesktopTranscription:()=>undefined,stopDesktopInstagramProfileMappings:()=>{trace.push(['stop:mappings']);return shutdown[2].promise}}})('apps/desktop/src/main/lib/app-quit.ts')
     const record=name=>(...args)=>trace.push([name,...args])
     Object.assign(app,{focus:record('app:focus'),isPackaged:true,getPath:()=>'/synthetic/profile',setPath:record('setPath'),setName:record('name'),
       commandLine:{appendSwitch:record('switch')},requestSingleInstanceLock:()=>{trace.push(['lock']);return true},
@@ -49,7 +49,7 @@ export async function bootObservations() {
       './lib/download-facade':{downloadEngine:{restoreActiveDownloads:record('download:restore'),on:record('download:on'),flushDownloadSession:record('download:flush')}},
       './lib/task-queue-migrate':{runDesktopTaskQueueMigration:()=>{trace.push(['migration']);if(mode==='nonfatal')throw Error('migration')}},
       './lib/task-queue-host':{startDesktopTaskQueue:async()=>{trace.push(['queue:start']);if(mode==='queue-failure')throw Error('queue')}},
-      './lib/video-library-host':{startVideoLibraryFiles:async()=>{trace.push(['library:start']);if(mode==='nonfatal')throw Error('library')}},
+      './lib/video-library-host':{startVideoLibraryFiles:async()=>{trace.push(['library:start']);if(mode==='quit-during-library')await library.promise;if(mode==='nonfatal')throw Error('library')}},
       './lib/transcript-host':{startIdleMinimalModelFill:record('idle'),startAutoTranscription:record('transcription'),subscribeTranscriptBroadcasts:record('transcript:broadcast')},
       './local-api':{startExtensionApiServer:async()=>record('api:start')(),stopExtensionApiServer:async()=>record('api:stop')()},
       './tray':{createTray:record('tray'),destroyTray:record('tray:destroy')},
@@ -67,6 +67,17 @@ export async function bootObservations() {
     if(mode==='kernel-first'){kernel.resolve();await turns();assert(!trace.some(x=>x[0]==='migration'));trace.push(['kernelDoneFfmpegPending']);ffmpeg.resolve()}
     else {if(mode==='ffmpeg-failure')ffmpeg.reject(Error('ffmpeg'));else ffmpeg.resolve();await turns();assert(!trace.some(x=>x[0]==='migration'));kernel.resolve()}
     await turns()
+    if(mode==='quit-during-library'){
+      assert(trace.some(([event])=>event==='library:start'))
+      const quit=quitHost.prepareAppQuit()
+      library.resolve()
+      await turns()
+      assert(!trace.some(([event])=>['transcription','transcript:broadcast','api:start'].includes(event)))
+      assert.equal(trace.filter(([event])=>event==='idle').length,1)
+      shutdown.forEach(item=>item.resolve())
+      await quit
+      continue
+    }
     for(const status of [{ready:false,state:'preparing',source:null,progress:20,preparationStep:'copying',error:null,nodeVersion:null,ytDlpVersion:null},{ready:true,state:'up-to-date',source:'bundled',progress:null,preparationStep:null,error:null,nodeVersion:'fixture-node',ytDlpVersion:'fixture-ytdlp'}]){kernelCallback(status);kernelCallback(status)}
     const window=windows[0],visibility=[]
     visibility.push(window.visible);

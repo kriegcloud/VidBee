@@ -872,6 +872,8 @@ it.layer(NodeServices.layer)((it) => {
                 assert.equal(replacement.token.serial, acquired.value.token.serial + 1);
                 const obsolete = yield* Effect.exit(bound.capture);
                 assert.equal(Exit.isFailure(obsolete), true);
+                const stale = yield* Effect.exit(owner.requireActive(acquired.value.token));
+                assert.equal(Exit.isFailure(stale), true);
               }
             } else assert.equal(ending, "failed-install");
             if (ending === "disconnect")

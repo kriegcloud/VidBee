@@ -199,7 +199,7 @@ type Expectation<K extends string, M, E = MainFailure> = K extends "rawProfileSt
         ? ReturnsUnsubscribe<M>
         : K extends "isAppWindow" | "isShareCaptureWindow"
           ? ReturnsBoolean<M>
-          : K extends "persistent" | "dbPath"
+          : K extends "persistent" | "dbPath" | "sealStart"
             ? ExactError<M, never>
             : ExactError<M, E>,
       And<NoDeliveryToken<M>, PublicFailureExcluded<M>>
@@ -341,8 +341,10 @@ const queueChannels = channels<DesktopQueueHost["Service"]>()({
   onlyFansProfiles: true,
   instagramProfiles: true,
   start: true,
+  sealStart: true,
   prepareStop: true,
   stop: true,
+  stopAfterStart: true,
   waitReady: true,
   persistent: true,
   dbPath: true,
@@ -1005,10 +1007,10 @@ const inertCapabilityRendererSites = [
 // The original fixture retains the pre-cutover source locations. Keep the exact
 // procedure, file, kind and occurrence for every call moved by phase 9.2.
 const rendererRoot = "apps/desktop/src/renderer/src/";
-const layoutSite = rendererRoot + "app-layout.tsx";
-const pageSite = rendererRoot + "pages/Subscriptions.tsx";
-const formSite = rendererRoot + "components/subscription/SubscriptionFormDialog.tsx";
-const bindingSite = rendererRoot + "legacy/RendererBinding.entry.ts";
+const layoutSite = `${rendererRoot}app-layout.tsx`;
+const pageSite = `${rendererRoot}pages/Subscriptions.tsx`;
+const formSite = `${rendererRoot}components/subscription/SubscriptionFormDialog.tsx`;
+const bindingSite = `${rendererRoot}legacy/RendererBinding.entry.ts`;
 const subscriptionRendererMoves = [
   { procedure: "Downloads.WatchDeeplink", path: layoutSite, from: 362, to: 374 },
   { procedure: "Downloads.GetActiveDownloads", path: layoutSite, from: 85, to: 91 },
@@ -1020,6 +1022,52 @@ const subscriptionRendererMoves = [
   { procedure: "ShareCapture.Watch", path: bindingSite, from: 507, to: 519 },
   { procedure: "ShareCapture.WatchMermaid", path: bindingSite, from: 526, to: 538 },
 ];
+// Phase 9.3 moves existing call sites and supplies both export reveal actions
+// through the same renderer callback. The frozen rows still check the full census.
+type SiteMove = readonly [path: string, kind: string, from: number, to: number, destination?: string];
+const ipcProxySite = `${rendererRoot}lib/ipc.ts`;
+const capabilitySite = `${rendererRoot}runtime/RendererCapabilities.layer.ts`;
+const exportDialogSite = `${rendererRoot}components/transcript/TranscriptExportDialog.tsx`;
+const exportCompositionSite = `${rendererRoot}composition/TranscriptWidgets.ts`;
+const mainSite = "apps/desktop/src/main/index.ts";
+const transcriptionRendererMoves: ReadonlyArray<SiteMove> = [
+  [ipcProxySite, "invoke-proxy", 55, 56],
+  [ipcProxySite, "invoke-proxy", 156, 164],
+  [layoutSite, "invoke", 91, 95],
+  [layoutSite, "invoke", 146, 166],
+  [layoutSite, "subscribe", 374, 394],
+  [capabilitySite, "invoke", 216, 219],
+  [capabilitySite, "invoke", 223, 226],
+  [capabilitySite, "invoke", 229, 232],
+  [capabilitySite, "invoke", 236, 239],
+  [capabilitySite, "invoke", 241, 244],
+  [exportDialogSite, "invoke", 171, 118, exportCompositionSite],
+  [exportDialogSite, "invoke", 183, 119, exportCompositionSite],
+  [exportDialogSite, "invoke", 229, 119, exportCompositionSite],
+];
+const transcriptionProducerMoves: ReadonlyArray<SiteMove> = [
+  [mainSite, "send", 405, 409],
+  [mainSite, "send", 422, 426],
+  [mainSite, "send", 760, 764],
+  [mainSite, "send", 768, 772],
+  [mainSite, "send", 799, 803],
+  [mainSite, "send", 807, 819],
+  [mainSite, "send", 828, 832],
+  [mainSite, "send", 833, 837],
+  [mainSite, "send", 838, 842],
+];
+const relocateSites = (sites: ReadonlyArray<CensusAnchor>, moves: ReadonlyArray<SiteMove>) =>
+  uniqueSorted(
+    A.map(sites, (site) => {
+      const move = A.findFirst(
+        moves,
+        ([path, kind, from]) => path === site.path && kind === site.kind && from === site.line
+      );
+      if (Option.isNone(move)) return site;
+      const [, , , to, destination] = move.value;
+      return anchor(destination ?? site.path, to, site.kind);
+    })
+  );
 const inertCapabilityFacadeSites = [
   { procedure: "Downloads.FanslyProfileCommand", line: 109 },
   { procedure: "Downloads.ListFanslyProfiles", line: 113 },
@@ -1300,6 +1348,13 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
                   )
                 )
               ),
+            };
+          }
+          if (expectedRow !== undefined) {
+            expectedRow = {
+              ...expectedRow,
+              producer: relocateSites(expectedRow.producer, transcriptionProducerMoves),
+              renderer: relocateSites(expectedRow.renderer, transcriptionRendererMoves),
             };
           }
           assert.deepEqual(row, expectedRow, row.procedure);

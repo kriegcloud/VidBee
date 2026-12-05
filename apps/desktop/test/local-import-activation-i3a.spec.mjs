@@ -415,18 +415,22 @@ it.layer(NodeServices.layer)((it2) => {
           ])
         )
         const currentCallerSource = readFileSync(
-          'apps/desktop/src/main/lib/transcript-host.ts',
+          'apps/desktop/src/main/lib/legacy/transcript-host.ts',
           'utf8'
         )
         const callerFor = (text, api) => {
-          const start = text.indexOf('export const importLocalMediaForTranscription =')
-          const end = text.indexOf('\n/**', start)
+          const source = text.replace(
+            'const legacyImportLocalMediaForTranscription =',
+            'export const importLocalMediaForTranscription ='
+          )
+          const start = source.indexOf('export const importLocalMediaForTranscription =')
+          const end = source.indexOf('\n/**', start)
           if (start < 0 || end < 0) {
             throw new Error('Missing transcript import caller')
           }
           const module = { exports: {} }
           vm.compileFunction(
-            transformSync(text.slice(start, end), { loader: 'ts', format: 'cjs' }).code,
+            transformSync(source.slice(start, end), { loader: 'ts', format: 'cjs' }).code,
             [
               'module',
               'exports',

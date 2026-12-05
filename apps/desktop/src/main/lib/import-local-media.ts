@@ -5,7 +5,7 @@ import type { AsrTierId } from '@vidbee/transcription'
 import type { TranscriptionProvider } from '@vidbee/transcription/cloud'
 import { enqueueTranscription, type TranscriptStore } from '@vidbee/transcription-legacy'
 import type { DownloadHistoryItem } from '../../shared/types'
-import { downloadsActivation } from './legacy/DownloadsActivationRegistry'
+import { downloadsActivation, selectedEnqueue } from './legacy/DownloadsActivationRegistry'
 import { projectTaskForRendererHistory } from './projection'
 
 export const LOCAL_AUDIO_EXTENSIONS = [
@@ -173,7 +173,8 @@ export const importLocalMediaFiles = async (
       if (!selectedAccepted) {
         continue
       }
-      await enqueueTranscription(selectedCursor.transcription())
+      const request = selectedCursor.transcription()
+      await (selectedEnqueue?.(request) ?? enqueueTranscription(request))
       selectedCursor.project()
     }
     return selectedCursor.finish()

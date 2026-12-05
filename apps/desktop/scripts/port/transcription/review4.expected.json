@@ -1,0 +1,34 @@
+{
+  "invoke-census/malformed-source-cues-error-integrity": [
+    {
+      "args": ["array", [null]],
+      "logs": [
+        {
+          "afterSettlement": false,
+          "samePrototype": true
+        }
+      ],
+      "rejectionPrototypeMatches": true
+    },
+    {
+      "args": ["array", [["undefined"]]],
+      "logs": [
+        {
+          "afterSettlement": false,
+          "samePrototype": true
+        }
+      ],
+      "rejectionPrototypeMatches": true
+    },
+    {
+      "args": ["array", []],
+      "logs": [
+        {
+          "afterSettlement": false,
+          "samePrototype": true
+        }
+      ],
+      "rejectionPrototypeMatches": true
+    }
+  ]
+}

@@ -58,6 +58,7 @@ export class DesktopRpcConnection extends Context.Service<
     readonly onFailure?: (error: import("./DocumentDelivery.errors.js").TransportFailure) => void;
     readonly retention?: import("./ElectronRpc.model.js").RetentionAccount;
     readonly session: string;
+    readonly transcriptMounted?: boolean;
     readonly listen: (receive: (frame: unknown) => void) => Effect.Effect<void, never, Scope.Scope>;
     readonly send: (frame: string) => Effect.Effect<void, RpcClientError>;
   }
@@ -660,6 +661,7 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
     );
   return {
     protocol,
+    transcriptMounted: connection.transcriptMounted === true,
     ownedStream,
     makeClient: <Rpcs extends Rpc.Any, const Flatten extends boolean = false>(
       group: RpcGroup.RpcGroup<Rpcs>,

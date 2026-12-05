@@ -359,7 +359,7 @@ it.effect("review3 finding 4: replacement cannot erase a successful or failed op
         (publish) => publish(1),
         (value) => ({ value, bytes: 8 })
       );
-      const bound = yield* owner.bind([first.token]);
+      const bound = yield* owner.bind([first.token], "retain-clean-closure");
       const initial = yield* bound.capture;
       expect(initial[0]?.through).toBe(1);
       yield* owner.acquire(
@@ -367,10 +367,104 @@ it.effect("review3 finding 4: replacement cannot erase a successful or failed op
         () => {},
         (value) => ({ value, bytes: 8 })
       );
-      const actual6 = yield* Effect.exit(bound.capture);
-      expect(Exit.isFailure(actual6)).toBe(true);
+      const afterReplacement = yield* bound.capture;
+      expect(afterReplacement).toEqual(initial);
       const actual7 = yield* Effect.exit(owner.requireActive(first.token));
       expect(Exit.isFailure(actual7)).toBe(true);
+    })
+  )
+);
+
+it.effect("a pending model slot replaces its value while preserving the bound cut and releasing retained bytes", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const owner = makeSubscriptions({
+        identity: { document: "visible", client: "renderer", generation: 1, epoch: "e" },
+        onTerminal: () => {},
+      });
+      let publish = (_: number) => {};
+      const sub = yield* owner.acquire<number>(
+        "transcript.models",
+        (send) => {
+          publish = send;
+        },
+        (value) => ({ value, bytes: 8 }),
+        1,
+        true
+      );
+      publish(10);
+      const bound = yield* owner.bind([sub.token], "retain-clean-closure");
+      const before = yield* bound.capture;
+      publish(20);
+      publish(30);
+      const replacedCut = yield* bound.capture;
+      expect(replacedCut).toEqual(before);
+      const emitted = yield* Stream.runCollect(owner.watch(sub).pipe(Stream.take(2)));
+      expect(emitted[1]).toMatchObject({ sequence: 1, value: 30 });
+      publish(40);
+      expect((yield* bound.capture)[0]?.through).toBe(2);
+      yield* owner.retireIdle;
+      expect((yield* bound.capture)[0]?.through).toBe(2);
+      expect(owner.stats().bytes).toBe(0);
+      yield* owner.disconnect;
+      const endedCut = yield* Effect.exit(bound.capture);
+      expect(Exit.isFailure(endedCut)).toBe(true);
+    })
+  )
+);
+
+it.effect("two admissible stream backlogs exhaust the logical client byte budget", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const outcomes: string[] = [];
+      const owner = makeSubscriptions({
+        identity: { document: "visible", client: "client", generation: 1, epoch: "e" },
+        resources: makeResourceBudget(makeRetentionLedger({ windowBytes: 1_000_000 }).forWindow("visible")),
+        byteLimit: 20_000,
+        onTerminal: (_token, failure) => {
+          outcomes.push(failure.reason);
+        },
+      });
+      const publishers: Array<(value: string) => void> = [];
+      const install = (send: (value: string) => void) => {
+        publishers.push(send);
+      };
+      const copy = (value: string) => ({ value, bytes: value.length * 2 });
+      yield* owner.acquire<string>("a", install, copy);
+      yield* owner.acquire<string>("b", install, copy);
+      publishers[0]?.(Str.repeat(3500)("a"));
+      yield* Effect.yieldNow;
+      expect(outcomes).toEqual([]);
+      publishers[1]?.(Str.repeat(3500)("b"));
+      yield* Effect.yieldNow;
+      expect([...outcomes]).toEqual(["Capacity"]);
+    })
+  )
+);
+
+it.effect("replacement in the overflow turn cannot repair an already failed registration", () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const owner = makeSubscriptions({
+        identity: { document: "visible", client: "renderer", generation: 1, epoch: "e" },
+        onTerminal: () => {},
+      });
+      let publish = (_: number) => {};
+      const snapshot = (value: number) => ({ value, bytes: 8 });
+      const sub = yield* owner.acquire<number>(
+        "transcript",
+        (send) => {
+          publish = send;
+        },
+        snapshot,
+        1
+      );
+      const bound = yield* owner.bind([sub.token], "retain-clean-closure");
+      publish(1);
+      publish(2);
+      yield* owner.acquire<number>("transcript", () => {}, snapshot, 1);
+      const endedCut = yield* Effect.exit(bound.capture);
+      expect(Exit.isFailure(endedCut)).toBe(true);
     })
   )
 );

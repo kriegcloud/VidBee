@@ -248,6 +248,8 @@ const make = Effect.fnUntraced(function* () {
   let stopGuard: (() => void) | undefined;
   let attempts = 0;
   let started = false;
+  let kernelStartAttempted = false;
+  let startSealed = false;
   let stopPrepared = false;
   let ready = false;
   let disposed = false;
@@ -401,6 +403,7 @@ const make = Effect.fnUntraced(function* () {
     const current = yield* acquire();
     attempts += 1;
     yield* note(["start", attempts]);
+    kernelStartAttempted = true;
     const recovered = yield* current.queue.start.pipe(Effect.mapError(carry("start")), Effect.exit);
     if (Option.isSome(hostTiming)) yield* hostTiming.value.turn("host.awaitQueueStart");
     yield* recovered;
@@ -416,6 +419,7 @@ const make = Effect.fnUntraced(function* () {
   });
   const start = Effect.fnUntraced(function* () {
     if (disposed) return yield* disposedError;
+    if (startSealed) return yield* failure("start", new Error("Desktop task queue is shutting down"));
     if (started) return;
     const reserved = yield* Effect.sync(() => {
       if (starting !== undefined) return { lead: false as const, deferred: starting };
@@ -443,17 +447,30 @@ const make = Effect.fnUntraced(function* () {
     yield* lifecycle.stopAutoTranscription;
     stopPrepared = true;
   });
-  const stop = Effect.fnUntraced(function* () {
-    if (disposed) return yield* disposedError;
-    if (!started) return;
-    if (!stopPrepared) yield* prepareStop();
+  const stopKernel = Effect.fnUntraced(function* () {
     stopPrepared = false;
     const current = yield* acquire();
     yield* note(["stop"]);
     yield* current.queue.stop.pipe(Effect.mapError(carry("stop")));
+    kernelStartAttempted = false;
     started = false;
     ready = false;
     readyWait = Deferred.makeUnsafe<void, MainFailure>();
+  });
+  const stop = Effect.fnUntraced(function* () {
+    if (disposed) return yield* disposedError;
+    if (!started) return;
+    if (!stopPrepared) yield* prepareStop();
+    yield* stopKernel();
+  });
+  const stopAfterStart = Effect.fnUntraced(function* () {
+    const startup = starting;
+    if (startup !== undefined) yield* Deferred.await(startup).pipe(Effect.exit);
+    // The kernel can be running even though recovery or later host setup failed.
+    if (!kernelStartAttempted) return;
+    const preparation = yield* Effect.exit(stopPrepared ? Effect.void : prepareStop());
+    yield* stopKernel();
+    yield* preparation;
   });
   const abortWait = (signal: AbortSignal) =>
     Effect.callback<never, MainFailure>((resume) => {
@@ -519,8 +536,13 @@ const make = Effect.fnUntraced(function* () {
     onlyFansProfiles: profile("onlyfans", profiles.onlyFans),
     instagramProfiles: instagramProfiles(),
     start: start(),
+    sealStart: Effect.sync(() => {
+      startSealed = true;
+      return starting !== undefined || kernelStartAttempted;
+    }),
     prepareStop: prepareStop(),
     stop: stop(),
+    stopAfterStart: stopAfterStart(),
     waitReady,
     persistent: Effect.sync(() => persistentFlag),
     dbPath: Effect.sync(() => dbPathValue),

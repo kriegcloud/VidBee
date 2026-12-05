@@ -267,9 +267,12 @@ export type Output = typeof Output.Type;
  * @category schemas
  * @since 0.0.0
  */
-export const Connect = S.Struct({ session: S.String, generation: Counter, version: S.Literal(1) }).pipe(
-  $TransportId.annoteSchema("Connect", { description: "Connect boundary in the desktop transport contract." })
-);
+export const Connect = S.Struct({
+  session: S.String,
+  generation: Counter,
+  version: S.Literal(1),
+  transcript: S.optionalKey(S.Literal(true)),
+}).pipe($TransportId.annoteSchema("Connect", { description: "Connect boundary in the desktop transport contract." }));
 /**
  * Decoded representation validated by {@link Connect}; use the runtime codec at untrusted boundaries before passing values to typed consumers.
  *

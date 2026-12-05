@@ -259,12 +259,16 @@ it.layer(NodeServices.layer)((it) => {
         ChildProcess.make('git', ['show', '1427e7aa:apps/desktop/src/main/lib/transcript-host.ts'])
       )
       const currentCallerSource = readFileSync(
-        'apps/desktop/src/main/lib/transcript-host.ts',
+        'apps/desktop/src/main/lib/legacy/transcript-host.ts',
         'utf8'
       )
       const callerFor = (text: string, api: Importer) => {
-        const start = text.indexOf('export const importLocalMediaForTranscription =')
-        const end = text.indexOf('\n/**', start)
+        const source = text.replace(
+          'const legacyImportLocalMediaForTranscription =',
+          'export const importLocalMediaForTranscription ='
+        )
+        const start = source.indexOf('export const importLocalMediaForTranscription =')
+        const end = source.indexOf('\n/**', start)
         if (start < 0 || end < 0) {
           throw new Error('Missing transcript import caller')
         }
@@ -272,7 +276,7 @@ it.layer(NodeServices.layer)((it) => {
           exports: { importLocalMediaForTranscription?: (paths: string[]) => Promise<unknown> }
         } = { exports: {} }
         vm.compileFunction(
-          transformSync(text.slice(start, end), { loader: 'ts', format: 'cjs' }).code,
+          transformSync(source.slice(start, end), { loader: 'ts', format: 'cjs' }).code,
           [
             'module',
             'exports',

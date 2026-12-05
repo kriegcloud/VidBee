@@ -1,14 +1,18 @@
 import * as Effect from 'effect/Effect'
+import * as Exit from 'effect/Exit'
 import {TaskExecutor} from '@vidbee/task-queue/TaskExecutor.service'
 import {runLegacySync,runLegacyPromise} from '@vidbee/task-queue-legacy/runtime'
 import type {Executor,ExecutorContext,ExecutorEvents,ExecutorRun} from '@vidbee/task-queue-legacy'
 import type {GpuKind} from './asr-recommend'
 import type {WorkerRuntimeLayer} from './runtime'
 import type {MemoryTranscriptStore} from './memory-store'
-import type {TranscriptStore} from './transcript-store'
+import {nativeTranscriptStoreFor,type TranscriptStore} from './transcript-store'
+import {getNativeTranscriptionPartials} from './partial-buffer'
 import type {PipelineSeed} from './speaker-assign'
 import type {PipelineResult,PipelineSegment,TranscriptionStage} from './types'
+import {attachTranscriptionExecutor,emitLegacyEvent} from './attachments'
 import {makeExecutorRuntime,executorCause,removeScratch} from './bridge/executor-runtime'
+import type {BorrowedExecutorServices} from './bridge/executor-runtime'
 export const removeTranscriptionWorkDir=(workDir:string):Promise<void>=>removeScratch(workDir)
 export type TranscriptionBackend = 'sherpa' | 'fake'
 
@@ -62,14 +66,46 @@ export class TranscriptionExecutor implements Executor {
  private readonly runtime:ReturnType<typeof makeExecutorRuntime>
  constructor(options:TranscriptionExecutorOptions){this.runtime=makeExecutorRuntime(options)}
  run(ctx:ExecutorContext,events:ExecutorEvents):ExecutorRun {
-  const handle=runLegacySync(this.runtime,Effect.flatMap(TaskExecutor,service=>service.run(ctx,{emit:event=>Effect.sync(()=>{
-   const {type,...payload}=event
-   if(type==='spawn')events.onSpawn(payload as Parameters<ExecutorEvents['onSpawn']>[0])
-   else if(type==='progress')events.onProgress(payload as Parameters<ExecutorEvents['onProgress']>[0])
-   else if(type==='processing')events.onProcessing?.(payload)
-   else if(type==='std')events.onStd(payload as Parameters<ExecutorEvents['onStd']>[0])
-   else events.onFinish(payload as Parameters<ExecutorEvents['onFinish']>[0])
-  })})),executorCause)
+  const handle = runLegacySync(this.runtime, Effect.flatMap(TaskExecutor, service =>
+    service.run(ctx, { emit: event => Effect.sync(() => emitLegacyEvent(events, event)) })), executorCause)
   return {cancel:()=>runLegacyPromise(this.runtime,handle.cancel(),executorCause),pause:()=>runLegacyPromise(this.runtime,handle.pause,executorCause)}
  }
+}
+
+export function acquireTranscriptionExecutor(
+  options: TranscriptionExecutorOptions,
+  services: BorrowedExecutorServices
+) {
+  const runtime = makeExecutorRuntime(options, services)
+  const executor = attachTranscriptionExecutor(
+    runLegacySync(runtime, TaskExecutor, executorCause),
+    action => runLegacySync(runtime, action, executorCause),
+    action => runLegacyPromise(runtime, action, executorCause)
+  )
+  const dispose = (): void | Promise<void> => {
+    const closing = Effect.runFork(runtime.disposeEffect)
+    const done = closing.pollUnsafe()
+    if (done !== undefined) {
+      if (Exit.isFailure(done)) throw executorCause(done.cause)
+      return
+    }
+    return new Promise((resolve, reject) => {
+      closing.addObserver((exit) => {
+        if (Exit.isSuccess(exit)) resolve()
+        else reject(executorCause(exit.cause))
+      })
+    })
+  }
+  return { executor, dispose }
+}
+
+export function acquireBorrowedTranscriptionExecutor(
+  options: TranscriptionExecutorOptions & { store: TranscriptStore },
+  cloudObserved: NonNullable<BorrowedExecutorServices['cloudObserved']>
+) {
+  return acquireTranscriptionExecutor(options, {
+    store: nativeTranscriptStoreFor(options.store),
+    partials: getNativeTranscriptionPartials(),
+    cloudObserved
+  })
 }

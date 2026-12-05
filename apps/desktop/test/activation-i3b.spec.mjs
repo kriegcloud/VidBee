@@ -433,7 +433,10 @@ const joinedQuit = async (revision, scenario, reenter, original) => {
       '../utils/logger': { warn: (...args) => trace.push(['warn', ...args]) },
       './agent-chat-runner': { stopAllAgentRuns: stop('agents') },
       './ai-prompt-runner': { stopAllPromptRuns: stop('prompts') },
-      './task-queue-host': { stopDesktopInstagramProfileMappings: stop('profiles') },
+      './task-queue-host': {
+        stopDesktopInstagramProfileMappings: stop('profiles'),
+        stopAcquiredDesktopTranscription: () => undefined
+      },
       './quit-confirmation-host': { allowAppQuit: () => stage('allow') },
       './foundation-disposal': disposal,
       './telemetry-disposal': telemetry
@@ -909,7 +912,12 @@ it('literal transcript module factory flushes partials before skills and full de
     vi.useFakeTimers()
     try {
       const body = section(
-        sourceAt('apps/desktop/src/main/lib/transcript-host.ts', revision),
+        sourceAt(
+          revision
+            ? 'apps/desktop/src/main/lib/transcript-host.ts'
+            : 'apps/desktop/src/main/lib/legacy/transcript-host.ts',
+          revision
+        ),
         'const partialBroadcasts =',
         '/**\n * Publish the stored state'
       )
@@ -923,6 +931,7 @@ it('literal transcript module factory flushes partials before skills and full de
         'sendToWindows',
         'runAutoSkillsForTranscript',
         'toTranscriptListSnapshot',
+        'retainedTranscriptHost',
         transformSync(body, { loader: 'ts', format: 'cjs' }).code
       )(
         module,
@@ -932,7 +941,8 @@ it('literal transcript module factory flushes partials before skills and full de
         { getByDownload: () => ({ taskId: 'transcription' }) },
         (...args) => trace.push(['send', ...args]),
         (...args) => trace.push(['skills', ...args]),
-        (snapshot) => ({ downloadTaskId: snapshot.downloadTaskId })
+        (snapshot) => ({ downloadTaskId: snapshot.downloadTaskId }),
+        undefined
       )
       const first = [{ text: 'first' }]
       const second = [{ text: 'second' }]

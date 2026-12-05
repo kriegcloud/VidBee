@@ -11,15 +11,19 @@ import { releaseHandle } from '@vidbee/db/legacy'
 import * as AdmissionLayer from '@vidbee/task-queue/SourceAdmission.layer'
 import * as Queue from '@vidbee/task-queue-legacy'
 import * as Transcription from '@vidbee/transcription-legacy'
+import * as TranscriptAttachments from '@vidbee/transcription-legacy/attachments'
 import Database from 'better-sqlite3'
 import { drizzle } from 'drizzle-orm/better-sqlite3'
 import * as Effect from 'effect/Effect'
+import * as Layer from 'effect/Layer'
 import * as Option from 'effect/Option'
 import * as RpcSerialization from 'effect/rpc/RpcSerialization'
 import * as S from 'effect/Schema'
 import * as SqlClient from 'effect/sql/SqlClient'
 import * as Tracer from 'effect/Tracer'
 import { build, transformSync } from 'esbuild'
+import { LibraryExport } from '../src/main/lib/LibraryExport.service.js'
+import { subtitlePromise } from '../src/main/lib/SubtitleDownload.driver.js'
 
 const nativeRequire = createRequire(import.meta.url)
 const root = resolve('apps/desktop/src/main')
@@ -268,6 +272,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
     databasePath: { getDatabaseFilePath: () => '/fixture/unified.db' },
     transcript: {
       stopAutoTranscription: () => trace.push(['auto-stop']),
+      installRetainedTranscriptHost: () => () => {},
       getTranscriptStore: () => transcriptStore,
       getTranscriptSnapshot: snapshot,
       readTranscriptDetail: snapshot,
@@ -321,6 +326,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
     },
     executors: {
       AsrModelExecutor: EmptyExecutor,
+      DesktopAsrModelExecutor: EmptyExecutor,
       MediaTransformExecutor: EmptyExecutor,
       SubtitleDownloadExecutor: EmptyExecutor
     },
@@ -349,6 +355,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
     },
     approval: { isOutsideDownloadPath: () => false },
     videoExport: {
+      resolveFfmpegPath: async () => '/fixture/ffmpeg',
       exportVideoWithSubtitles: () => {
         throw new Error('Unexercised encode fixture')
       }
@@ -384,6 +391,15 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
     }
   }
   configure(providers, trace, sqlite)
+  // Match the composed executor acquisition boundary. Queue fixtures exercise
+  // the actual router and owner while using inert executors for unrelated work.
+  providers.transcriptAttachments = {
+    ...TranscriptAttachments,
+    acquireBorrowedTranscriptionExecutor: (options) => ({
+      executor: new providers.transcription.TranscriptionExecutor(options),
+      dispose: () => {}
+    })
+  }
   const fixtureIds = new Map([
     ['electron', 'electron'],
     ['@vidbee/db/legacy', 'db'],
@@ -392,6 +408,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
     ['fs', 'fs'],
     ['@vidbee/task-queue-legacy', 'queue'],
     ['@vidbee/transcription-legacy', 'transcription'],
+    ['@vidbee/transcription-legacy/attachments', 'transcriptAttachments'],
     ['@vidbee/browser-capture-legacy', 'capture'],
     ['@vidbee/browser-capture-legacy/onlyfans-profile', 'onlyFans'],
     ['@vidbee/browser-capture-legacy/fansly-profile', 'fansly'],
@@ -411,6 +428,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
       'lib/gallery-dl-manager': 'managers',
       'lib/ffmpeg-manager': 'managers',
       'lib/asr-model-executor': 'executors',
+      'lib/legacy/AsrModelExecutor.entry': 'executors',
       'lib/media-transform-executor': 'executors',
       'lib/subtitle-download-executor': 'executors',
       'lib/markdown-export': 'markdown',
@@ -510,10 +528,15 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
           }))
           builder.onLoad({ filter: /.*/, namespace: 'service' }, (args) => {
             const [name, group] = unrelated[args.path]
+            const forwarders =
+              name === 'TranscriptService'
+                ? 'export const registerTranscriptForwarders = () => new TranscriptService()'
+                : ''
             return {
               contents: `export class ${name} { static groupName = '${group}';
           saveMarkdownPdf(context, options) { return { context, options }; }
-        }`
+        }
+        ${forwarders}`
             }
           })
           // Expand Vite's eager raw-file macro from the real repository skills.
@@ -562,6 +585,16 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
                 source = source.replace(
                   'installMediaActivation()',
                   'require("fixture").observeMediaInstallation(installMediaActivation())'
+                )
+              }
+              if (
+                !revision &&
+                providers.observeTranscriptStore &&
+                args.path === resolve(root, 'lib/legacy/TranscriptStore.entry.ts')
+              ) {
+                source = source.replace(
+                  'owner = acquire(sql)',
+                  'owner = acquire(sql); require("fixture").observeTranscriptStore(sqlite)'
                 )
               }
               if (
@@ -2522,11 +2555,18 @@ for (const outcome of ['success', 'held', 'failure', 'cancelled']) {
           'lib/library-export': 'exportPath'
         }
         providers.extraModules = { 'node:fs/promises': 'filePromises' }
+        if (!revision) {
+          providers.extraFiles['lib/legacy/TranscriptStore.entry'] = 'transcript'
+        }
+        const allocate = (title, format) => {
+          calls.push(['path', title, format])
+          return '/fixture/captions.srt'
+        }
         providers.exportPath = {
-          libraryExportPath: async (title, format) => {
-            calls.push(['path', title, format])
-            return '/fixture/captions.srt'
-          }
+          libraryExportPath: async (title, format) => allocate(title, format),
+          libraryExportLive: Layer.succeed(LibraryExport, {
+            allocate: (title, format) => Effect.sync(() => allocate(title, format))
+          })
         }
         providers.filePromises = {
           open: async (file, mode) => {
@@ -2559,6 +2599,8 @@ for (const outcome of ['success', 'held', 'failure', 'cancelled']) {
             segments: [{ start: 0, end: 2, text: 'Saved captions' }]
           }
         }
+        providers.remote.remoteCaptionsEffect = (url, options) =>
+          subtitlePromise(() => providers.remote.extractRemoteCaptions(url, options))
       })
       try {
         expect(f.ref.peekDesktopTaskQueueRef()).toBeNull()
@@ -4075,6 +4117,10 @@ for (const outcome of ['success', 'missing', 'failure', 'cancelled']) {
       const f = await graph(revision, true, (providers) => {
         providers.extraEntries = [['asrExecutor', './lib/asr-model-executor']]
         providers.extraFiles = { 'lib/asr-model-executor': null }
+        if (!revision) {
+          providers.extraEntries.push(['nativeAsrExecutor', './lib/legacy/AsrModelExecutor.entry'])
+          providers.extraFiles['lib/legacy/AsrModelExecutor.entry'] = null
+        }
         providers.transcript.getModelManager = () => {
           calls.push(['models'])
           return models
@@ -4085,7 +4131,9 @@ for (const outcome of ['success', 'missing', 'failure', 'cancelled']) {
         expect(calls).toEqual([])
         const q = f.queue.getDesktopTaskQueue()
         const executor = f.routerInputs[0].byKind['model-download']
-        expect(executor).toBeInstanceOf(f.asrExecutor.AsrModelExecutor)
+        expect(executor).toBeInstanceOf(
+          revision ? f.asrExecutor.AsrModelExecutor : f.nativeAsrExecutor.DesktopAsrModelExecutor
+        )
         expect(f.routerInputs).toHaveLength(1)
         let finish
         const finished = new Promise((resolve) => {
@@ -5703,6 +5751,26 @@ test('activated default foundation and Downloads protocol shares the installed q
 // Cold graph comparisons build and boot both revisions. The two-core replay exceeded 10 s.
 const COLD_BOOT_COMPARISON_TIMEOUT_MS = 30_000
 
+// Preserve the actual import-only SDK namespaces at the CJS fixture boundary.
+const loadBootSdkModules = () =>
+  Promise.all(
+    [
+      '@earendil-works/chord',
+      '@earendil-works/pi-agent-core',
+      '@earendil-works/chord/context',
+      '@earendil-works/pi-ai',
+      '@earendil-works/pi-ai/compat',
+      '@earendil-works/pi-ai/models',
+      '@earendil-works/pi-durable',
+      '@earendil-works/pi-durable/env/node',
+      '@earendil-works/pi-durable/storage/jsonl/node',
+      '@earendil-works/pi-durable/tool-search',
+      '@earendil-works/pi-durable/tools',
+      '@earendil-works/pi-coding-agent',
+      '@earendil-works/pi-tui'
+    ].map(async (name) => [name, await import(name)])
+  )
+
 for (const [migrated, settingsMode, emittedChunks] of [
   [false, null],
   [true, null],
@@ -5718,23 +5786,7 @@ for (const [migrated, settingsMode, emittedChunks] of [
   test(
     `activated cold AI and skill import preserves ${migrated ? 'conditional database migration' : 'empty library'} and watcher lifetime with ${settingsMode ?? 'provided'} settings${emittedChunks ? ' in emitted Vite chunks' : ''}`,
     async () => {
-      const sdkModules = await Promise.all(
-        [
-          '@earendil-works/chord',
-          '@earendil-works/pi-agent-core',
-          '@earendil-works/chord/context',
-          '@earendil-works/pi-ai',
-          '@earendil-works/pi-ai/compat',
-          '@earendil-works/pi-ai/models',
-          '@earendil-works/pi-durable',
-          '@earendil-works/pi-durable/env/node',
-          '@earendil-works/pi-durable/storage/jsonl/node',
-          '@earendil-works/pi-durable/tool-search',
-          '@earendil-works/pi-durable/tools',
-          '@earendil-works/pi-coding-agent',
-          '@earendil-works/pi-tui'
-        ].map(async (name) => [name, await import(name)])
-      )
+      const sdkModules = await loadBootSdkModules()
       const run = async (revision) => {
         const calls = []
         const portable = settingsMode === 'portable-moved'
@@ -5773,6 +5825,10 @@ for (const [migrated, settingsMode, emittedChunks] of [
             }
           }
           providers.resolveModuleMeta = true
+          providers.observeTranscriptStore = (handle) => {
+            calls.push(['transcript-store'])
+            storeOptions = { db: handle }
+          }
           providers.transcription.TranscriptStore = class extends Transcription.TranscriptStore {
             constructor(options) {
               calls.push(['transcript-store'])
@@ -6318,6 +6374,10 @@ test('activated cold transcript cycle keeps store and model lazy and one partial
       providers.promptRunner = { stopPromptRunsForDownload: () => {} }
       providers.promptStore = { deletePersistedPromptRunsForDownload: () => {} }
       providers.autoSkills = { runAutoSkillsForTranscript: () => {} }
+      providers.observeTranscriptStore = (handle) => {
+        calls.push(['transcript-store'])
+        storeOptions = { db: handle }
+      }
       providers.transcription = {
         ...Transcription,
         TranscriptStore: class extends Transcription.TranscriptStore {
@@ -7524,6 +7584,7 @@ for (const mode of ['success', 'cancel', 'throw', 'reject', 'thenable', 'deferre
 }
 
 test('activated full main entry owns two process coalescers across window replacement and recipient failure', async () => {
+  const sdkModules = await loadBootSdkModules()
   const sendError = new Error('fixture send failure')
   const run = async (revision) => {
     const calls = []
@@ -7542,7 +7603,11 @@ test('activated full main entry owns two process coalescers across window replac
       providers.extraModules = {
         '@shared/constants': 'constants',
         '@electron-toolkit/utils': 'toolkit',
-        '../../build/icon.png?asset': 'asset'
+        '../../build/icon.png?asset': 'asset',
+        ...Object.fromEntries(sdkModules.map(([name], index) => [name, `sdk${index}`]))
+      }
+      for (const [index, [, module]] of sdkModules.entries()) {
+        providers[`sdk${index}`] = module
       }
       providers.constants = { APP_PROTOCOL: 'vidbee', APP_PROTOCOL_SCHEME: 'vidbee://' }
       providers.toolkit = {}

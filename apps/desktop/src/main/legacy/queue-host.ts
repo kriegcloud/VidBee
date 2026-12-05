@@ -283,6 +283,7 @@ export const makeQueueHost = <E>(
     retained: {
       started: () => started,
       ready: (signal: AbortSignal) => once(lifecycle, 'ready', { signal }),
+      sealStart: () => sync(DesktopQueueHost.use((host) => host.sealStart)),
       prepareStop: () => {
         if (!started) {
           return false
@@ -291,6 +292,7 @@ export const makeQueueHost = <E>(
         return true
       },
       stopPrepared: () => promise(DesktopQueueHost.use((host) => host.stop)),
+      stopAfterStart: () => promise(DesktopQueueHost.use((host) => host.stopAfterStart)),
       finishStop: () => {
         started = false
       }

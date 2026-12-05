@@ -4,9 +4,11 @@ import * as HashMap from "effect/HashMap";
 import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
 import { captionLanguageForMatch, captionLanguageKey, isPlatformAiCaptionTag } from "./captions.js";
-import type { TranscriptHead, TranscriptSourceMeta, TranscriptSourceOption } from "./Transcript.model.js";
+import type { StoredTranscriptHead, TranscriptSourceMeta, TranscriptSourceOption } from "./Transcript.model.js";
 
 export type { TranscriptHead, TranscriptSourceMeta } from "./Transcript.model.js";
+
+type ObservedSource = Omit<TranscriptSourceMeta, "resultKind"> & { readonly resultKind: string | null };
 /**
  * Build the captions-language and ASR choices for one download.
  *
@@ -14,9 +16,9 @@ export type { TranscriptHead, TranscriptSourceMeta } from "./Transcript.model.js
  */
 export const buildTranscriptSources = (input: {
   asrActive?: boolean | undefined;
-  current: TranscriptSourceMeta | null;
+  current: ObservedSource | null;
   preferredKey?: string | null | undefined;
-  stored: readonly TranscriptSourceMeta[];
+  stored: readonly ObservedSource[];
   tracks: ReadonlyArray<{
     language: string | null;
   }>;
@@ -97,18 +99,18 @@ export const buildTranscriptSources = (input: {
  * @param fallback Latest row when a captions source has no finished record.
  */
 export const recordForTranscriptSource: {
-  <T extends TranscriptSourceMeta>(
+  <T extends ObservedSource>(
     selected: TranscriptSourceOption | undefined,
     stored: readonly T[],
     fallback: T | null
   ): T | null;
-  <T extends TranscriptSourceMeta>(
+  <T extends ObservedSource>(
     stored: readonly T[],
     fallback: T | null
   ): (selected: TranscriptSourceOption | undefined) => T | null;
 } = Fn.dual(
   3,
-  <T extends TranscriptSourceMeta>(
+  <T extends ObservedSource>(
     selected: TranscriptSourceOption | undefined,
     stored: readonly T[],
     fallback: T | null
@@ -144,9 +146,9 @@ export const recordForTranscriptSource: {
  * @param latestTaskId Newest transcription child, if any.
  */
 export const latestTranscriptHead: {
-  <T extends TranscriptHead>(heads: readonly T[], latestTaskId: string | null): T | null;
-  <T extends TranscriptHead>(latestTaskId: string | null): (heads: readonly T[]) => T | null;
-} = Fn.dual(2, <T extends TranscriptHead>(heads: readonly T[], latestTaskId: string | null): T | null => {
+  <T extends StoredTranscriptHead>(heads: readonly T[], latestTaskId: string | null): T | null;
+  <T extends StoredTranscriptHead>(latestTaskId: string | null): (heads: readonly T[]) => T | null;
+} = Fn.dual(2, <T extends StoredTranscriptHead>(heads: readonly T[], latestTaskId: string | null): T | null => {
   const current = Option.getOrUndefined(Arr.findFirst(heads, (head) => head.supersededAt == null));
   if (current !== undefined && Boolean(current) === true) {
     return current;
@@ -161,7 +163,7 @@ export const latestTranscriptHead: {
  *
  * @param input Newest-first heads, sidecar languages, and the viewing key.
  */
-export const resolveTranscriptHeads = <T extends TranscriptHead>(input: {
+export const resolveTranscriptHeads = <T extends StoredTranscriptHead>(input: {
   asrActive: boolean;
   heads: readonly T[];
   latestTaskId: string | null;
@@ -194,8 +196,10 @@ export const resolveTranscriptHeads = <T extends TranscriptHead>(input: {
  *
  * @param heads Library heads, newest first.
  */
-export const groupTranscriptHeads = (heads: readonly TranscriptHead[]): HashMap.HashMap<string, TranscriptHead[]> => {
-  let grouped = HashMap.empty<string, TranscriptHead[]>();
+export const groupTranscriptHeads = <Head extends StoredTranscriptHead>(
+  heads: readonly Head[]
+): HashMap.HashMap<string, Head[]> => {
+  let grouped = HashMap.empty<string, Head[]>();
   for (const head of heads) {
     const rows = HashMap.get(grouped, head.downloadTaskId).pipe(Option.getOrUndefined);
     if (rows !== undefined) {

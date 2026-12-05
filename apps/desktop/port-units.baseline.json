@@ -807,9 +807,9 @@
     },
     {
       "file": "apps/desktop/src/main/lib/export-video-subtitles-args.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["node"]
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/export-video-subtitles.ts",
@@ -1203,21 +1203,21 @@
     },
     {
       "file": "apps/desktop/src/main/lib/transcript-list-snapshot.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["node"]
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/transcript-queue-index.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["node"]
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/transcript-stage-history.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["node"]
+      "environments": ["node", "test"]
     },
     {
       "file": "apps/desktop/src/main/lib/transcription-worker-path.ts",
@@ -1659,9 +1659,9 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/AsrModelPicker.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.0-foundation",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/CloudCacheStatistics.tsx",
@@ -1671,9 +1671,9 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/CloudTranscriptionSettings.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.0-foundation",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/CookiesSetupPanel.tsx",
@@ -1749,21 +1749,27 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/asr-family-icon.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/asr-model-row.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/settings/AsrSettings.props.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/settings/asr-model-shared.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/subscription/SubscriptionFormDialog.tsx",
@@ -1826,10 +1832,22 @@
       "environments": ["web"]
     },
     {
-      "file": "apps/desktop/src/renderer/src/components/transcript/AsrUpgradeDialog.tsx",
+      "file": "apps/desktop/src/renderer/src/composition/TranscriptWidgets.ts",
       "partition": "legacy",
       "capability": "9.3-transcription",
       "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptWidgets.props.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/components/transcript/AsrUpgradeDialog.tsx",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/PromptClockText.tsx",
@@ -1839,15 +1857,15 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/SpeakerAvatar.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
       "environments": ["web"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/SpeakerCountDialog.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TabUnderline.tsx",
@@ -1869,7 +1887,7 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptAudioStage.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
       "environments": ["web"]
     },
@@ -1881,27 +1899,27 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptCaptionsPane.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
       "environments": ["web"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptExportDialog.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptInfoPane.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptModelsBanner.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptOverviewResult.tsx",
@@ -1953,7 +1971,7 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptProgressThinking.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
       "environments": ["web"]
     },
@@ -2001,21 +2019,21 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptSidePanel.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptSourceSwitch.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptSpeakersPane.tsx",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/components/transcript/TranscriptVideoJsPlayer.tsx",
@@ -2313,9 +2331,9 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/hooks/use-bilingual-captions.ts",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["web"]
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/hooks/use-cached-thumbnail.ts",
@@ -2385,9 +2403,9 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/hooks/use-streaming-transcript.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/hooks/use-transcript-media-player.ts",
@@ -2583,21 +2601,39 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-bilingual.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-caption-selection.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/TranscriptInfo.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/TranscriptRoute.props.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/transcript-caption-edit.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-detail-merge.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-follow.ts",
@@ -2607,21 +2643,21 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-index.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-karaoke.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-library.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-playback-position.ts",
@@ -2661,21 +2697,21 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-search.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-speakers.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-stream.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-tab-scroll.ts",
@@ -2685,15 +2721,15 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-tab-search.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-view-transition.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-virtual.ts",
@@ -2703,9 +2739,9 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/transcript-vtt.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["web"]
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/lib/url.ts",
@@ -2763,9 +2799,9 @@
     },
     {
       "file": "apps/desktop/src/renderer/src/pages/Transcript.tsx",
-      "partition": "legacy",
-      "capability": "9.0-foundation",
-      "environments": ["web"]
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
     },
     {
       "file": "apps/desktop/src/renderer/src/router.tsx",
@@ -3261,15 +3297,15 @@
     },
     {
       "file": "apps/desktop/src/shared/subtitle-export.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["node", "web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/shared/transcript-export.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.3-transcription",
-      "environments": ["node", "web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/shared/tts-models.ts",
@@ -3747,9 +3783,9 @@
     },
     {
       "file": "apps/desktop/src/shared/ArrayHelpers.ts",
-      "partition": "legacy",
+      "partition": "strict",
       "capability": "9.0-foundation",
-      "environments": ["node", "web"]
+      "environments": ["node", "web", "test"]
     },
     {
       "file": "apps/desktop/src/shared/BuiltinSkill.model.ts",
@@ -6402,6 +6438,438 @@
       "partition": "strict",
       "capability": "9.1-downloads",
       "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.errors.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/Transcript.rpc.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/shared/TranscriptComposition.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopTranscript.errors.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopTranscript.service.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TranscriptionWorkerPath.service.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TranscriptionWorkerPath.driver.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TranscriptionWorkerPath.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/ipc/TranscriptDelivery.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopTranscript.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/transcription/Transcript.model.test.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TranscriptHost.driver.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/TranscriptHost.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/VideoSubtitleExport.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/TranscriptHost.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/TranscriptStore.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/TranscriptBinding.entry.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/runtime/TranscriptClient.service.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/Transcript.atoms.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptModels.atoms.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptReading.atoms.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptPromptTab.atoms.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/store/TranscriptCues.atoms.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/hooks/use-transcript-viewport.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/TranscriptViewport.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/TranscriptStreaming.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/TranscriptCaptions.tsx",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/TranscriptConversation.tsx",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/AsrSettings.tsx",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/TranscriptRoute.tsx",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/TranscriptModelsBanner.tsx",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/composition/TranscriptBilingual.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/transcription/TranscriptRenderer.test.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/transcription/TranscriptStoreOwner.test.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopCloudTranscription.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/DesktopCloudTranscription.driver.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/AsrModelTasks.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/TranscriptOwner.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/transcript-routes.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/test/transcription/TranscriptRenderer.fixture.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/AsrModelTasks.executor.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/test/transcription/DesktopCloudTranscription.test.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/transcription/VideoSubtitleExport.test.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LibraryExport.service.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/RemoteCaptions.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/RemoteCaptions.service.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/AsrModelTasks.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/DesktopCloudTranscription.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/cloud-subtitle-evidence.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/VideoSubtitleExport.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/test/transcription/AsrModelTasks.test.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/test/transcription/TranscriptCommands.test.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/AsrModelExecutor.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubtitleDownload.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubtitleDownload.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubtitleDownload.service.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubtitleDownload.driver.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/SubtitleDownloadExecutor.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/SubtitleDownload.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/CloudSubtitleEvidence.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/SubtitleDownloadBoundary.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/transcript-host.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/RemoteCaptionLifetime.entry.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LibraryExport.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/library-export.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/export-video-subtitles.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/legacy/remote-captions.ts",
+      "partition": "legacy",
+      "capability": "9.3-transcription",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/LibraryExport.layer.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["node", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptFollow.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptVirtual.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/TranscriptTabScroll.model.ts",
+      "partition": "strict",
+      "capability": "9.3-transcription",
+      "environments": ["web", "test"]
     }
   ],
   "renames": [

@@ -1,148 +1,160 @@
-import { Button } from '@renderer/components/ui/button'
-import {
-  Item,
-  ItemActions,
-  ItemContent,
-  ItemDescription,
-  ItemGroup,
-  ItemTitle
-} from '@renderer/components/ui/item'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@renderer/components/ui/select'
-import { useCloudAccount } from '@renderer/hooks/use-cloud-account'
-import { ipcServices } from '@renderer/lib/ipc'
-import type { AppSettings } from '@shared/types'
-import type { CloudTranscriptionCatalog } from '@vidbee/transcription/cloud'
-import { useEffect, useState } from 'react'
-import { useTranslation } from 'react-i18next'
-import { toast } from 'sonner'
+import * as A from "effect/Array";
+import * as O from "effect/Option";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import type { CloudCatalog } from "@shared/Transcript.model";
+import type { AppSettings } from "@shared/types/Desktop.model";
+import type { CloudTranscriptionPorts } from "./AsrSettings.props.js";
 
-/** Configure paid Cloud recognition alongside the free local transcription option. */
+/**
+ * Configure paid Cloud recognition alongside the free local transcription option.
+ *
+ * **Example** (Expose the Cloud settings component)
+ *
+ * ```ts
+ * import { CloudTranscriptionSettings } from "./CloudTranscriptionSettings.js"
+ * export const CloudSettings = CloudTranscriptionSettings
+ * ```
+ *
+ * @category components
+ * @since 0.0.0
+ */
 export function CloudTranscriptionSettings({
   settings,
   onChange,
-  onOpenAccount
+  onOpenAccount,
+  ports,
 }: {
-  settings: AppSettings
-  onChange: <K extends keyof AppSettings>(key: K, value: AppSettings[K]) => void | Promise<void>
-  onOpenAccount: () => void
+  settings: Pick<AppSettings, "transcriptionProvider" | "cloudTranscriptionModelId">;
+  onChange: <K extends "transcriptionProvider" | "cloudTranscriptionModelId">(
+    key: K,
+    value: AppSettings[K]
+  ) => void | Promise<void>;
+  onOpenAccount: () => void;
+  ports: CloudTranscriptionPorts;
 }) {
-  const { t, i18n } = useTranslation()
-  const { user, credits, loading } = useCloudAccount()
-  const [catalog, setCatalog] = useState<CloudTranscriptionCatalog | null>(null)
-  const [error, setError] = useState(false)
-  const [refresh, setRefresh] = useState(0)
-  // biome-ignore lint/correctness/useExhaustiveDependencies: The retry counter explicitly refreshes the remote catalog.
+  const {
+    Button,
+    Item,
+    ItemActions,
+    ItemContent,
+    ItemDescription,
+    ItemGroup,
+    ItemTitle,
+    Select,
+    SelectContent,
+    SelectItem,
+    SelectTrigger,
+    SelectValue,
+    readCatalog,
+    useAccount,
+    signIn,
+    showError,
+  } = ports;
+  const { t, i18n } = useTranslation();
+  const { user, credits, loading } = useAccount();
+  const [catalog, setCatalog] = useState<CloudCatalog | null>(null);
+  const [error, setError] = useState(false);
+  const [loadCatalog, setLoadCatalog] = useState(() => readCatalog);
   useEffect(() => {
-    let active = true
-    setCatalog(null)
-    setError(false)
-    if (user) {
-      void ipcServices.transcript
-        .getCloudModels()
+    let active = true;
+    setCatalog(null);
+    setError(false);
+    if (user != null) {
+      void loadCatalog()
         .then((value) => {
           if (active) {
-            setCatalog(value)
+            setCatalog(value);
           }
         })
         .catch(() => {
           if (active) {
-            setError(true)
+            setError(true);
           }
-        })
+        });
     }
     return () => {
-      active = false
-    }
-  }, [user, refresh])
-  const model = catalog?.models.find((item) => item.id === settings.cloudTranscriptionModelId)
-  const number = new Intl.NumberFormat(i18n.language)
-  /** Report sign-in failures through the existing account feedback UI. */
-  const signIn = async (): Promise<void> => {
-    try {
-      await window.requestAuth()
-    } catch {
-      toast.error(t('settings.account.error'))
-    }
-  }
+      active = false;
+    };
+  }, [user, loadCatalog]);
+  const model = O.getOrUndefined(
+    A.findFirst(catalog?.models ?? [], (item) => item.id === settings.cloudTranscriptionModelId)
+  );
+  const number = new Intl.NumberFormat(i18n.language);
   return (
     <ItemGroup>
       <Item variant="muted">
         <ItemContent>
-          <ItemTitle>{t('settings.cloudTranscription.title')}</ItemTitle>
-          <ItemDescription>{t('settings.cloudTranscription.description')}</ItemDescription>
-          <ItemDescription>{t('settings.cloudTranscription.billing')}</ItemDescription>
+          <ItemTitle>{t("settings.cloudTranscription.title")}</ItemTitle>
+          <ItemDescription>{t("settings.cloudTranscription.description")}</ItemDescription>
+          <ItemDescription>{t("settings.cloudTranscription.billing")}</ItemDescription>
         </ItemContent>
         <ItemActions>
           <Select
-            onValueChange={(value) =>
-              void onChange('transcriptionProvider', value === 'cloud' ? 'cloud' : 'local')
-            }
+            onValueChange={(value) => void onChange("transcriptionProvider", value === "cloud" ? "cloud" : "local")}
             value={settings.transcriptionProvider}
           >
-            <SelectTrigger aria-label={t('settings.cloudTranscription.provider')} className="w-48">
+            <SelectTrigger aria-label={t("settings.cloudTranscription.provider")} className="w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="local">{t('settings.cloudTranscription.local')}</SelectItem>
-              <SelectItem value="cloud">{t('settings.cloudTranscription.cloud')}</SelectItem>
+              <SelectItem value="local">{t("settings.cloudTranscription.local")}</SelectItem>
+              <SelectItem value="cloud">{t("settings.cloudTranscription.cloud")}</SelectItem>
             </SelectContent>
           </Select>
         </ItemActions>
       </Item>
-      {settings.transcriptionProvider === 'cloud' ? (
+      {settings.transcriptionProvider === "cloud" ? (
         <Item variant="muted">
           <ItemContent>
-            <ItemTitle>{model?.name ?? t('settings.cloudTranscription.cloud')}</ItemTitle>
+            <ItemTitle>{model?.name ?? t("settings.cloudTranscription.cloud")}</ItemTitle>
             <ItemDescription>
-              {model
-                ? t('settings.cloudTranscription.price', {
-                    credits: number.format(model.creditsPerSecond * 60)
+              {model != null
+                ? t("settings.cloudTranscription.price", {
+                    credits: number.format(model.creditsPerSecond * 60),
                   })
-                : t(user ? 'download.loading' : 'settings.cloudTranscription.signInDescription')}
+                : t(user != null ? "download.loading" : "settings.cloudTranscription.signInDescription")}
             </ItemDescription>
-            {user && credits ? (
+            {user != null && credits != null ? (
               <ItemDescription>
-                {t('settings.cloudTranscription.balance', {
-                  credits: number.format(credits.remainingCredits)
+                {t("settings.cloudTranscription.balance", {
+                  credits: number.format(credits.remainingCredits),
                 })}
               </ItemDescription>
             ) : null}
-            <ItemDescription>{t('settings.cloudTranscription.automatic')}</ItemDescription>
-            <ItemDescription>{t('settings.cloudTranscription.timing')}</ItemDescription>
-            {error ? (
-              <ItemDescription>{t('settings.cloudTranscription.unavailable')}</ItemDescription>
-            ) : null}
-            {catalog && !model ? (
-              <ItemDescription>{t('settings.cloudTranscription.modelUnavailable')}</ItemDescription>
+            <ItemDescription>{t("settings.cloudTranscription.automatic")}</ItemDescription>
+            <ItemDescription>{t("settings.cloudTranscription.timing")}</ItemDescription>
+            {error ? <ItemDescription>{t("settings.cloudTranscription.unavailable")}</ItemDescription> : null}
+            {catalog != null && model == null ? (
+              <ItemDescription>{t("settings.cloudTranscription.modelUnavailable")}</ItemDescription>
             ) : null}
           </ItemContent>
           <ItemActions>
-            {user ? null : (
-              <Button disabled={loading} onClick={() => void signIn()} size="sm" variant="outline">
-                {t('settings.account.signIn')}
+            {user != null ? null : (
+              <Button
+                disabled={loading}
+                onClick={() => signIn(() => showError(t("settings.account.error")))}
+                size="sm"
+                variant="outline"
+              >
+                {t("settings.account.signIn")}
               </Button>
             )}
-            {user ? (
+            {user != null ? (
               <Button onClick={onOpenAccount} size="sm" variant="outline">
-                {t('settings.account.creditsTopUp')}
+                {t("settings.account.creditsTopUp")}
               </Button>
             ) : null}
-            {catalog ? (
+            {catalog != null ? (
               <Select
-                onValueChange={(value) => void onChange('cloudTranscriptionModelId', value)}
+                onValueChange={(value) => void onChange("cloudTranscriptionModelId", value)}
                 value={settings.cloudTranscriptionModelId}
               >
-                <SelectTrigger aria-label={t('settings.cloudTranscription.model')} className="w-48">
+                <SelectTrigger aria-label={t("settings.cloudTranscription.model")} className="w-48">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {catalog.models.map((item) => (
+                  {A.map(catalog.models, (item) => (
                     <SelectItem key={item.id} value={item.id}>
                       {item.name}
                     </SelectItem>
@@ -151,13 +163,13 @@ export function CloudTranscriptionSettings({
               </Select>
             ) : null}
             {error ? (
-              <Button onClick={() => setRefresh((value) => value + 1)} size="sm" variant="outline">
-                {t('transcript.retry')}
+              <Button onClick={() => setLoadCatalog(() => () => readCatalog())} size="sm" variant="outline">
+                {t("transcript.retry")}
               </Button>
             ) : null}
           </ItemActions>
         </Item>
       ) : null}
     </ItemGroup>
-  )
+  );
 }

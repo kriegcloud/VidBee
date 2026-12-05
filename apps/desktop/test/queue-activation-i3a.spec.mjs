@@ -8,7 +8,11 @@ import { releaseHandle } from '@vidbee/db/legacy'
 import { TASK_QUEUE_DDL_V1 } from '@vidbee/db/task-queue'
 import { QueueRandom } from '@vidbee/task-queue/QueueRandom.service'
 import { TaskExecutor } from '@vidbee/task-queue/TaskExecutor.service'
-import { MemoryPersistAdapter, SqlitePersistAdapter } from '@vidbee/task-queue-legacy'
+import {
+  ExecutorRouter,
+  MemoryPersistAdapter,
+  SqlitePersistAdapter
+} from '@vidbee/task-queue-legacy'
 import { SourceAdmission as LegacyAdmission } from '@vidbee/task-queue-legacy/source-admission'
 import Database from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
@@ -16,11 +20,13 @@ import * as Layer from 'effect/Layer'
 import * as Tracer from 'effect/Tracer'
 import { build, transformSync } from 'esbuild'
 import { makeQueueHost, queueProcessPorts } from '../src/main/legacy/queue-host.ts'
-import { queueHostPorts } from '../src/main/legacy/queue-host-ports.ts'
+import { queueExecutorRouter, queueHostPorts } from '../src/main/legacy/queue-host-ports.ts'
+import { DesktopPowerSave } from '../src/main/lib/DesktopPowerSave.service.ts'
 import {
   DesktopQueueObservation,
   DesktopQueuePolicy
 } from '../src/main/lib/DesktopQueueHost.model.ts'
+import { DesktopQueueHost } from '../src/main/lib/DesktopQueueHost.service.ts'
 
 // Same I/O fixture as I1; the queue, cap policies, SQL adapter and attachment are real.
 const scratch = resolve('.cache/i3a/queue')
@@ -221,7 +227,9 @@ const baseHost = (objects, supplied = {}, revision = 'f28d553c', sourceOverride 
     ...supplied
   }
   const module = { exports: {} }
-  runInThisContext(`(function(require,module,exports){${code}\n})`)(
+  runInThisContext(`(function(require,module,exports){${code}\n})`, {
+    filename: 'apps/desktop/src/main/lib/task-queue-host.ts'
+  })(
     (id) => (id.startsWith('node:') ? nativeRequire(id) : (modules[id] ?? {})),
     module,
     module.exports
@@ -418,6 +426,14 @@ const fullHostPair = async (
           resolveBundledNodePath: () => '/fixture/node',
           TranscriptionExecutor: EmptyExecutor
         },
+        '@vidbee/transcription-legacy/attachments': {
+          acquireBorrowedTranscriptionExecutor: () => ({
+            executor: new EmptyExecutor(),
+            dispose: () => {}
+          })
+        },
+        './legacy/AsrModelExecutor.entry': { DesktopAsrModelExecutor: EmptyExecutor },
+        './legacy/DesktopCloudTranscription.entry': { desktopCloudLive: Layer.empty },
         './bundled-resources-path': { resolveBundledResourcesPath: () => '/fixture/resources' },
         './transcript-host': {
           getTranscriptStore: () => ({}),
@@ -487,7 +503,7 @@ const borrowedSurface = (surface) => {
     }
   })
 }
-const guarded = (f) => {
+const guarded = (f, modules = {}) => {
   const registry = loadRegistry()
   const reads = []
   const selected = new Proxy(f.host, {
@@ -525,7 +541,7 @@ const guarded = (f) => {
   )
   const surface = baseHost(
     f.objects,
-    { './legacy/DownloadsActivationRegistry': registry },
+    { './legacy/DownloadsActivationRegistry': registry, ...modules },
     'f28d553c',
     readFileSync('apps/desktop/src/main/lib/task-queue-host.ts', 'utf8')
   )
@@ -599,6 +615,349 @@ const seedFinalRestore = (q) => {
 
 const capabilities = await frozenCapabilities()
 const Base = await base()
+
+const shutdownFixture = ({
+  holdRecovery = false,
+  recoveryError,
+  duringRecovery,
+  powerGuardFailure,
+  prepareFailure,
+  stopFailure
+} = {}) => {
+  const f = fixture()
+  if (prepareFailure) {
+    f.objects.stopAutoTranscription = () => {
+      throw prepareFailure
+    }
+  }
+  const recoveryEntered = Promise.withResolvers()
+  const recovery = Promise.withResolvers()
+  const disposeEntered = Promise.withResolvers()
+  const dispose = Promise.withResolvers()
+  const counts = { acquired: 0, disposed: 0 }
+  const observations = []
+  let host
+  const graph = makeQueueHost(
+    Layer.mergeAll(
+      queueHostPorts(f.objects),
+      queueExecutorRouter(
+        () => host.desktopQueueActivationSuppliers().executor(),
+        (effect) => graph.runSync(effect)
+      ),
+      Layer.succeed(DesktopQueuePolicy, { idleQueueKickMs: 0 }),
+      ...(powerGuardFailure
+        ? [
+            Layer.succeed(DesktopPowerSave, {
+              readActive: unavailable,
+              startGuard: () => Effect.die(powerGuardFailure)
+            })
+          ]
+        : []),
+      Layer.succeed(DesktopQueueObservation, {
+        event: (event) => {
+          observations.push(event)
+          if (event[0] === 'stop' && stopFailure) {
+            return Effect.die(stopFailure)
+          }
+          if (event[0] === 'start' && holdRecovery) {
+            duringRecovery?.(host)
+            recoveryEntered.resolve()
+            return Effect.promise(() => recovery.promise)
+          }
+          return Effect.void
+        }
+      })
+    ),
+    (queue) => f.published.push(queue),
+    () => 1000
+  )
+
+  if (recoveryError !== undefined) {
+    const prepare = f.sqlite.prepare.bind(f.sqlite)
+    f.sqlite.prepare = (sql) => {
+      if (sql.includes('SELECT tasks.*')) {
+        throw recoveryError
+      }
+      return prepare(sql)
+    }
+  }
+
+  class UnusedExecutor {}
+  host = guarded(
+    { ...f, host: graph },
+    {
+      '@vidbee/task-queue-legacy': { ExecutorRouter },
+      '../utils/logger': { scopedLoggers: { engine: f.objects.logger } },
+      '@vidbee/transcription-legacy': {
+        nodeBinaryName: () => 'node',
+        resolveBundledNodePath: () => '/fixture/node'
+      },
+      '@vidbee/transcription-legacy/attachments': {
+        acquireBorrowedTranscriptionExecutor: () => {
+          counts.acquired++
+          return {
+            executor: new UnusedExecutor(),
+            dispose: () => {
+              counts.disposed++
+              disposeEntered.resolve()
+              return dispose.promise
+            }
+          }
+        }
+      },
+      '@vidbee/browser-capture-legacy': {
+        BrowserCaptureExecutor: UnusedExecutor,
+        DrmFallbackExecutor: UnusedExecutor
+      },
+      '@vidbee/browser-capture-legacy/onlyfans-profile': {
+        OnlyFansBrowserExecutor: UnusedExecutor,
+        OnlyFansProfiles: UnusedExecutor
+      },
+      '@vidbee/browser-capture-legacy/fansly-profile': { FanslyProfiles: UnusedExecutor },
+      '@vidbee/downloader-core-legacy': {
+        YtDlpExecutor: UnusedExecutor,
+        GalleryDlExecutor: UnusedExecutor,
+        HostRoutingExecutor: UnusedExecutor
+      },
+      './bundled-resources-path': { resolveBundledResourcesPath: () => '/fixture/resources' },
+      './legacy/AsrModelExecutor.entry': { DesktopAsrModelExecutor: UnusedExecutor },
+      './legacy/RemoteCaptionLifetime.entry': { stopRemoteCaptionLifetime: () => undefined },
+      './media-transform-executor': { MediaTransformExecutor: UnusedExecutor },
+      './subtitle-download-executor': { SubtitleDownloadExecutor: UnusedExecutor },
+      './transcript-host': {
+        getTranscriptStore: () => ({}),
+        getModelManager: () => ({ modelsDir: '/fixture/models' }),
+        resolveTranscriptionWorkerScript: () => '/fixture/worker',
+        resolveTranscriptionBackend: () => 'sherpa'
+      }
+    }
+  ).surface
+
+  return {
+    host,
+    graph,
+    counts,
+    startNative: () => Effect.runPromise(graph.runSync(DesktopQueueHost).start),
+    observations,
+    recoveryEntered: recoveryEntered.promise,
+    releaseRecovery: recovery.resolve,
+    disposeEntered: disposeEntered.promise,
+    releaseDispose: dispose.resolve,
+    rejectDispose: dispose.reject,
+    close: async () => {
+      recovery.resolve()
+      dispose.resolve()
+      await host.stopDesktopTaskQueue().catch(() => {})
+      await graph.dispose()
+      await f.close()
+    }
+  }
+}
+
+const turn = () => new Promise((resolve2) => setImmediate(resolve2))
+
+for (const result of ['success', 'failure']) {
+  test(`concurrent selected stops share one acquired executor disposal: ${result}`, async () => {
+    const f = shutdownFixture()
+    try {
+      await f.host.startDesktopTaskQueue()
+      const settlements = []
+      const observeStop = (pending, label) =>
+        pending.then(
+          () => {
+            settlements.push(label)
+            return undefined
+          },
+          (error) => {
+            settlements.push(label)
+            return error
+          }
+        )
+      const first = observeStop(f.host.stopDesktopTaskQueue(), 'first')
+      await f.disposeEntered
+      const second = observeStop(f.host.stopDesktopTaskQueue(), 'second')
+      const quit = observeStop(f.host.stopAcquiredDesktopTranscription(), 'quit')
+      await turn()
+      expect(f.counts).toEqual({ acquired: 1, disposed: 1 })
+      expect(f.observations.filter(([kind]) => kind === 'stop')).toHaveLength(1)
+      expect(f.graph.retained.started()).toBe(true)
+      expect(settlements).toEqual([])
+      const failure = result === 'failure' ? new Error('executor dispose failed') : undefined
+      if (failure === undefined) {
+        f.releaseDispose()
+      } else {
+        f.rejectDispose(failure)
+      }
+      const lateQuit = await new Promise((resolve2) =>
+        queueMicrotask(() =>
+          resolve2({
+            pending: f.host.stopAcquiredDesktopTranscription(),
+            started: f.graph.retained.started()
+          })
+        )
+      )
+      expect(lateQuit.started).toBe(true)
+      expect(lateQuit.pending).toBeInstanceOf(Promise)
+      const closing = observeStop(lateQuit.pending, 'closing')
+      for (const outcome of await Promise.all([first, second, quit, closing])) {
+        expect(outcome).toBe(failure)
+      }
+      expect(settlements).toEqual(['first', 'second', 'quit', 'closing'])
+      expect(f.graph.retained.started()).toBe(false)
+    } finally {
+      await f.close()
+    }
+  })
+}
+
+for (const outcome of ['success', 'failure']) {
+  test(`quit awaits actual selected recovery and executor close after recovery ${outcome}`, async () => {
+    const original = new Error('fixture recovery failure')
+    const f = shutdownFixture({
+      holdRecovery: true,
+      recoveryError: outcome === 'failure' ? original : undefined
+    })
+    try {
+      const startup = f.host.startDesktopTaskQueue().then(
+        () => undefined,
+        (error) => error
+      )
+      await Promise.race([
+        f.recoveryEntered,
+        startup.then((error) => {
+          throw new Error('Startup settled before entering the held recovery', { cause: error })
+        })
+      ])
+      let quitSettled = false
+      const quitting = f.host.stopAcquiredDesktopTranscription()
+      expect(quitting).toBeInstanceOf(Promise)
+      const receipt = quitting.then(
+        () => {
+          quitSettled = true
+          return undefined
+        },
+        (error) => {
+          quitSettled = true
+          return error
+        }
+      )
+      await turn()
+      expect(f.counts).toEqual({ acquired: 1, disposed: 0 })
+      expect(quitSettled).toBe(false)
+      f.releaseRecovery()
+      expect(await startup).toBe(outcome === 'failure' ? original : undefined)
+      await Promise.race([
+        f.disposeEntered,
+        receipt.then((error) => {
+          throw new Error('Quit settled before executor disposal', { cause: error })
+        })
+      ])
+      await turn()
+      expect(f.counts).toEqual({ acquired: 1, disposed: 1 })
+      expect(quitSettled).toBe(false)
+      f.releaseDispose()
+      expect(await receipt).toBeUndefined()
+      expect(f.graph.retained.started()).toBe(false)
+    } finally {
+      await f.close()
+    }
+  })
+}
+
+test('a quit reentering selected startup still waits for recovery', async () => {
+  let quitting
+  const f = shutdownFixture({
+    holdRecovery: true,
+    duringRecovery: (host) => {
+      quitting = host.stopAcquiredDesktopTranscription()
+    }
+  })
+  try {
+    const startup = f.host.startDesktopTaskQueue()
+    await f.recoveryEntered
+    expect(quitting).toBeInstanceOf(Promise)
+    await turn()
+    expect(f.counts).toEqual({ acquired: 1, disposed: 0 })
+    f.releaseRecovery()
+    await startup
+    await f.disposeEntered
+    f.releaseDispose()
+    await quitting
+    expect(f.graph.retained.started()).toBe(false)
+  } finally {
+    await f.close()
+  }
+})
+
+for (const outcome of ['ready', 'failure after kernel start']) {
+  test(`quit seals both start paths and drains a native-only startup: ${outcome}`, async () => {
+    const guardError = outcome === 'ready' ? undefined : new Error('power guard did not start')
+    const f = shutdownFixture({ holdRecovery: true, powerGuardFailure: guardError })
+    try {
+      const startup = f.startNative().then(
+        () => undefined,
+        (error) => error
+      )
+      await f.recoveryEntered
+      expect(f.graph.retained.started()).toBe(false)
+      const quitting = f.host.stopAcquiredDesktopTranscription()
+      let quitSettled = false
+      void quitting.then(() => {
+        quitSettled = true
+      })
+
+      await expect(f.host.startDesktopTaskQueue()).rejects.toThrow(
+        'Desktop task queue is shutting down'
+      )
+      await expect(f.startNative()).rejects.toMatchObject({
+        original: { message: 'Desktop task queue is shutting down' }
+      })
+      expect(quitSettled).toBe(false)
+      expect(f.counts).toEqual({ acquired: 1, disposed: 0 })
+      f.releaseRecovery()
+      expect(await startup).toBe(guardError)
+
+      await f.disposeEntered
+      expect(f.observations.filter(([kind]) => kind === 'stop')).toHaveLength(1)
+      expect(quitSettled).toBe(false)
+      f.releaseDispose()
+      await quitting
+      await expect(f.host.startDesktopTaskQueue()).rejects.toThrow(
+        'Desktop task queue is shutting down'
+      )
+      expect(f.counts).toEqual({ acquired: 1, disposed: 1 })
+      expect(f.observations.filter(([kind]) => kind === 'start')).toHaveLength(1)
+    } finally {
+      await f.close()
+    }
+  })
+}
+
+for (const edge of ['prepareFailure', 'stopFailure']) {
+  test(`quit closes the executor after ${edge} and reports the original failure`, async () => {
+    const original = new Error(edge)
+    const f = shutdownFixture({ [edge]: original })
+    try {
+      await f.host.startDesktopTaskQueue()
+      const quit = f.host.stopAcquiredDesktopTranscription().then(
+        () => undefined,
+        (error) => error
+      )
+      await Promise.race([
+        f.disposeEntered,
+        quit.then(() => {
+          throw new Error('Quit settled before releasing the executor')
+        })
+      ])
+      expect(f.observations.filter(([kind]) => kind === 'stop')).toHaveLength(1)
+      f.releaseDispose()
+      expect(await quit).toBe(original)
+      expect(f.counts).toEqual({ acquired: 1, disposed: 1 })
+    } finally {
+      await f.close()
+    }
+  })
+}
 
 for (const mode of ['success', 'stop-throw', 'reentry']) {
   test(`queue retained guards and real I1 lifecycle match git base: ${mode}`, async () => {

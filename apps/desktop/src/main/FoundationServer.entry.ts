@@ -8,7 +8,7 @@ import * as RpcSerialization from "effect/rpc/RpcSerialization";
 import * as RpcServer from "effect/rpc/RpcServer";
 import * as S from "effect/Schema";
 import { failure } from "../renderer/src/transport/DocumentDelivery.errors.js";
-import { DesktopRpcs, DesktopSubscriptionsRpcs } from "../shared/Desktop.rpc.js";
+import { DesktopRpcs, DesktopSubscriptionsRpcs, DesktopTranscriptRpcs } from "../shared/Desktop.rpc.js";
 import { DownloadsRpcs } from "../shared/Downloads.rpc.js";
 import { FoundationRpcs } from "../shared/Foundation.rpc.js";
 import { makeDownloadsStreams } from "./DownloadsStreams.service.js";
@@ -18,6 +18,7 @@ import { ElectronRpcAdmission } from "./ipc/ElectronRpcAdmission.service.js";
 import { ElectronRpcServer, ElectronRpcWire, makeServerProtocol } from "./ipc/ElectronRpcServer.layer.js";
 import { OperationCohortSelection } from "./runtime/ApplicationOperations.service.js";
 import type * as RpcGroup from "effect/rpc/RpcGroup";
+import type { TranscriptCapabilityRpcs } from "../shared/Desktop.rpc.js";
 import type { SubscriptionRpcs } from "../shared/subscriptions/Subscription.rpc.js";
 import type { Coalesce } from "./DownloadsStreams.service.js";
 import type { CapabilityRpcs } from "./ipc/CapabilityRpc.layer.js";
@@ -60,11 +61,26 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
     never,
     ElectronRpcServer | ApplicationOperations
   >;
+  readonly transcript?: (
+    streams: ReturnType<typeof makeDownloadsStreams>
+  ) => Layer.Layer<
+    Rpc.ToHandler<typeof TranscriptCapabilityRpcs extends RpcGroup.RpcGroup<infer Member> ? Member : never>,
+    never,
+    ElectronRpcServer | ApplicationOperations
+  >;
   readonly coalesce: Coalesce;
   readonly ready: () => void;
 }) {
   const mountDownloads = options.mountDownloads === true;
-  const expandedRpcs = options.subscriptions === undefined ? DesktopRpcs : DesktopSubscriptionsRpcs;
+  if (options.transcript !== undefined && (options.capabilities === undefined || options.subscriptions === undefined)) {
+    return yield* Effect.die(new Error("Transcript requires the complete desktop capability group"));
+  }
+  const expandedRpcs =
+    options.transcript !== undefined
+      ? DesktopTranscriptRpcs
+      : options.subscriptions === undefined
+        ? DesktopRpcs
+        : DesktopSubscriptionsRpcs;
   const scoped = Effect.scoped(
     Effect.gen(function* () {
       const server = yield* makeServerProtocol({
@@ -126,8 +142,14 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
           options.subscriptions === undefined
             ? undefined
             : yield* Layer.build(options.subscriptions(sharedStreams).pipe(withServer(server)));
-        const completeHandlers =
+        const subscriptionGroup =
           subscriptionHandlers === undefined ? capabilities : Context.merge(capabilities, subscriptionHandlers);
+        const transcriptHandlers =
+          options.transcript === undefined
+            ? undefined
+            : yield* Layer.build(options.transcript(sharedStreams).pipe(withServer(server)));
+        const completeHandlers =
+          transcriptHandlers === undefined ? subscriptionGroup : Context.merge(subscriptionGroup, transcriptHandlers);
         // RpcServer resolves handlers lazily; validate complete membership before publication.
         for (const rpc of expandedRpcs.requests.values()) {
           const handler = Context.getOrUndefined(completeHandlers, Context.Service<Rpc.ToHandler<typeof rpc>>(rpc.key));
@@ -135,7 +157,12 @@ export const runFoundationServer = Effect.fn("FoundationServer.run")(function* (
             return yield* Effect.die(new Error(`Missing capability handler: ${rpc._tag}`));
           }
         }
-        if (subscriptionHandlers === undefined) {
+        if (transcriptHandlers !== undefined && subscriptionHandlers !== undefined) {
+          yield* serve(
+            DesktopTranscriptRpcs,
+            Context.merge(Context.merge(capabilities, subscriptionHandlers), transcriptHandlers)
+          );
+        } else if (subscriptionHandlers === undefined) {
           yield* serve(DesktopRpcs, capabilities);
         } else {
           yield* serve(DesktopSubscriptionsRpcs, Context.merge(capabilities, subscriptionHandlers));

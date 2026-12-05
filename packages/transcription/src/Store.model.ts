@@ -1,5 +1,6 @@
 import * as S from "effect/Schema";
 import { ManifestChunk } from "./Checkpoint.model.js";
+import { CloudObservedPipeline } from "./CloudRun.model.js";
 import { PipelineResult, PipelineSegment } from "./Pipeline.model.js";
 import { StoredTranscriptRecord, TranscriptStageTiming } from "./Transcript.model.js";
 export const TranscriptCommit = S.Struct({
@@ -11,6 +12,24 @@ export const TranscriptCommit = S.Struct({
   activate: S.optional(S.Boolean),
 });
 export type TranscriptCommit = typeof TranscriptCommit.Type;
+/**
+ * Borrowed SQL write for a cloud result with the original language binding.
+ *
+ * **Example** (Use the observed commit schema)
+ * ```ts
+ * import { CloudObservedCommit } from "@vidbee/transcription/Store.model"
+ * const resultSchema = CloudObservedCommit.fields.result
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const CloudObservedCommit = S.Struct({ ...TranscriptCommit.fields, result: CloudObservedPipeline }).annotate({
+  identifier: "@vidbee/transcription/Store.model/CloudObservedCommit",
+  description: "Cloud transcript write carrying the original SQL binding value.",
+});
+/** Input to the observed cloud commit. @category models @since 0.0.0 */
+export type CloudObservedCommit = typeof CloudObservedCommit.Type;
 export const CaptionCue = S.Struct({ startMs: S.Finite, endMs: S.Finite, text: S.String });
 export type CaptionCue = typeof CaptionCue.Type;
 export const InsertedTranscriptSegment = S.Struct({ record: StoredTranscriptRecord, segmentId: S.String });

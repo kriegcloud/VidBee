@@ -20,44 +20,73 @@ const failure = (operation: string) => (cause: unknown) =>
 const invalid = (operation: string) =>
   BoundaryDecodeError.make({ operation, legacyMessage: `Invalid transcription data at ${operation}.` });
 const attempt = <A>(operation: string, action: () => A) => Effect.try({ try: action, catch: failure(operation) });
+// Repair depends on the original Node SyntaxError. The platform owner supplies
+// that parser, and the driver checks the decoded native shape before returning it.
+export const readNativeAsrJson = ({
+  raw,
+  parse,
+}: {
+  readonly raw: unknown;
+  readonly parse: (text: string) => unknown;
+}) => {
+  if (!S.is(S.String)(raw)) throw invalid("native-asr");
+  let value: unknown;
+  try {
+    value = parse(raw);
+  } catch (cause) {
+    if (!isJsonControlCharError(cause)) throw cause;
+    value = parse(escapeJsonStringControlChars(raw));
+  }
+  if (!S.is(NativeAsrResult)(value)) throw invalid("native-asr");
+  return value;
+};
+
+const makeLoaderLayer = (readJson: (raw: unknown) => unknown) =>
+  Layer.sync(SherpaLoader, () => {
+    let addon: import("sherpa-onnx-node").Addon | undefined;
+    let readRaw: ((handle: unknown) => unknown) | undefined;
+    const load = Effect.gen(function* () {
+      if (addon !== undefined) return addon;
+      const module = yield* Effect.tryPromise({
+        try: () => import("sherpa-onnx-node"),
+        catch: (cause) =>
+          ModelUnavailable.make({
+            operation: "loadAddon",
+            cause,
+            legacyMessage: `sherpa-onnx-node native addon is not available: ${cause instanceof Error ? cause.message : String(cause)}`,
+          }),
+      });
+      const raw = yield* Effect.tryPromise({
+        try: () => import("sherpa-onnx-node/addon.js"),
+        catch: failure("loadRawAddon"),
+      });
+      addon = module.default;
+      readRaw = raw.default.getOfflineStreamResultAsJson;
+      return addon;
+    });
+    return SherpaLoader.of({
+      load,
+      readResult: (_recognizer, stream) => {
+        if (readRaw === undefined) throw invalid("native-asr-reader");
+        return readJson(readRaw(stream.handle));
+      },
+    });
+  });
 const resultJson = S.fromJsonString(NativeAsrResult);
-export const SherpaNativeLoader = Layer.sync(SherpaLoader, () => {
-  let addon: import("sherpa-onnx-node").Addon | undefined;
-  let readRaw: ((handle: unknown) => unknown) | undefined;
-  const load = Effect.gen(function* () {
-    if (addon !== undefined) return addon;
-    const module = yield* Effect.tryPromise({
-      try: () => import("sherpa-onnx-node"),
-      catch: (cause) =>
-        ModelUnavailable.make({
-          operation: "loadAddon",
-          cause,
-          legacyMessage: `sherpa-onnx-node native addon is not available: ${cause instanceof Error ? cause.message : String(cause)}`,
-        }),
-    });
-    const raw = yield* Effect.tryPromise({
-      try: () => import("sherpa-onnx-node/addon.js"),
-      catch: failure("loadRawAddon"),
-    });
-    addon = module.default;
-    readRaw = raw.default.getOfflineStreamResultAsJson;
-    return addon;
-  });
-  return SherpaLoader.of({
-    load,
-    readResult: (_recognizer, stream) => {
-      if (readRaw === undefined) throw invalid("native-asr-reader");
-      const text = S.decodeUnknownResult(S.String)(readRaw(stream.handle));
-      if (Result.isFailure(text)) throw invalid("native-asr");
-      const first = S.decodeResult(resultJson)(text.success);
-      if (Result.isSuccess(first)) return first.success;
-      if (!isJsonControlCharError(new Error(first.failure.message))) throw invalid("native-asr");
-      const repaired = S.decodeResult(resultJson)(escapeJsonStringControlChars(text.success));
-      if (Result.isFailure(repaired)) throw invalid("native-asr");
-      return repaired.success;
-    },
-  });
+export const SherpaNativeLoader = makeLoaderLayer((raw) => {
+  const text = S.decodeUnknownResult(S.String)(raw);
+  if (Result.isFailure(text)) throw invalid("native-asr");
+  const first = S.decodeResult(resultJson)(text.success);
+  if (Result.isSuccess(first)) return first.success;
+  if (!isJsonControlCharError(new Error(first.failure.message))) throw invalid("native-asr");
+  const repaired = S.decodeResult(resultJson)(escapeJsonStringControlChars(text.success));
+  if (Result.isFailure(repaired)) throw invalid("native-asr");
+  return repaired.success;
 });
+
+export const makeQualifiedSherpaNativeLoader = (parse: (text: string) => unknown) =>
+  makeLoaderLayer((raw) => readNativeAsrJson({ raw, parse }));
+
 const makeOperations = (
   load: Effect.Effect<Addon, TranscriptionError>,
   readResult: (recognizer: Recognizer, stream: OfflineStream) => unknown,

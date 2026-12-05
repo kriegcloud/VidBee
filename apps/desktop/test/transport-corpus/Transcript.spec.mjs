@@ -1,5 +1,4 @@
-import { Transpiler } from 'bun'
-// Frozen design corpus: native source-extraction oracle; production declarations/codecs are strict TS.
+// Frozen design corpus for production Transcript declarations, codecs and producers.
 
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
@@ -13,11 +12,8 @@ import * as RS from 'effect/rpc/RpcSchema'
 import * as Ser from 'effect/rpc/RpcSerialization'
 import * as S from 'effect/Schema'
 import * as Stream from 'effect/Stream'
-import {
-  buildTranscriptListSnapshot,
-  toTranscriptListSnapshot
-} from '../../src/main/lib/transcript-list-snapshot.ts'
-import { transcriptStageHistory } from '../../src/main/lib/transcript-stage-history.ts'
+import { projectTranscriptDetail } from '../../src/main/lib/TranscriptHost.layer.ts'
+import { toTranscriptListSnapshot } from '../../src/main/lib/transcript-list-snapshot.ts'
 import {
   CloudAccepted,
   CloudObservedPipeline
@@ -34,7 +30,6 @@ import { DeliveryError } from '../../src/renderer/src/transport/DocumentDelivery
 import { RpcObserved } from '../../src/renderer/src/transport/RpcObservation.model.js'
 
 it('frozen Transcript complete declaration and real producer codec census', async () => {
-  const V = process.cwd()
   const G = process.cwd()
   const compare = (a, b, path = '$') => {
     assert.equal(typeof a, typeof b, path)
@@ -123,27 +118,7 @@ it('frozen Transcript complete declaration and real producer codec census', asyn
     task,
     title: 'fixture'
   }
-  const hostSource = fs.readFileSync(`${V}/apps/desktop/src/main/lib/transcript-host.ts`, 'utf8')
-  const finishSource = hostSource.slice(
-    hostSource.indexOf('const finishTranscriptSnapshot ='),
-    hostSource.indexOf('/**\n * Read one transcript without')
-  )
-  const js = new Transpiler({ loader: 'ts' }).transformSync(finishSource)
-  const finish = new Function(
-    'getTranscriptStore',
-    'transcriptionPartials',
-    'stageFromTask',
-    'buildTranscriptListSnapshot',
-    'transcriptStageHistory',
-    `${js}; return finishTranscriptSnapshot`
-  )(
-    () => ({ getById: () => record }),
-    { getByTask: () => restored },
-    () => null,
-    buildTranscriptListSnapshot,
-    transcriptStageHistory
-  )
-  const detail = finish(view, true)
+  const detail = projectTranscriptDetail({ view, record, partial: restored })
   const status = toTranscriptListSnapshot(detail)
   const updated = { ...status, sources: detail.sources }
   assert.equal(detail.stage, 'future-stage')
