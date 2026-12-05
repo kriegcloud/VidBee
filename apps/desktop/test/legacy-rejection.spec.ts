@@ -870,12 +870,8 @@ it.layer(NodeServices.layer)((it) => {
                     )
                   );
                 assert.equal(replacement.token.serial, acquired.value.token.serial + 1);
-                const finalCut = yield* Effect.exit(bound.capture);
-                if (make === base.subscriptions) assert.equal(Exit.isFailure(finalCut), true);
-                else {
-                  assert(Exit.isSuccess(finalCut));
-                  assert.deepEqual(finalCut.value, cuts);
-                }
+                const obsolete = yield* Effect.exit(bound.capture);
+                assert.equal(Exit.isFailure(obsolete), true);
                 const stale = yield* Effect.exit(owner.requireActive(acquired.value.token));
                 assert.equal(Exit.isFailure(stale), true);
               }

@@ -31,6 +31,7 @@ import {
   LOG_IPC_INTERVAL_MS,
   PROGRESS_IPC_INTERVAL_MS
 } from '../src/main/lib/ipc-coalescer.ts'
+import { makeTranscriptQueueSubscription } from '../src/main/lib/TranscriptHost.layer.ts'
 import { makeVisibleRendererBinding } from '../src/renderer/src/legacy/RendererBinding.entry.ts'
 import { makeDesktopDocument } from '../src/renderer/src/runtime/DesktopAtomRuntime.entry.ts'
 import { failure } from '../src/renderer/src/transport/DocumentDelivery.errors.ts'
@@ -234,7 +235,7 @@ const watch = (fixture) => {
   }
 }
 
-const transition = async (fixture, base) => {
+const transition = async (fixture, base, selected = !base) => {
   const runtime = ManagedRuntime.make(taskEventsLayer)
   try {
     const events = runtime.runSync(TaskEvents)
@@ -246,6 +247,20 @@ const transition = async (fixture, base) => {
       started: (id) => fixture.engine.emit('download-started', id)
     })
     runtime.runSync(events.on('transition', handlers.transition))
+    const broadcast = (id) => fixture.broadcast('transcript:updated', id)
+    const retainedTranscriptHost = selected
+      ? {
+          subscribeTranscriptBroadcasts: () =>
+            runtime.runSync(
+              makeTranscriptQueueSubscription({
+                subscribe: (listener) =>
+                  events.subscribe((event) => runtime.runSync(listener(event))).pipe(Effect.asVoid),
+                get: () => Effect.succeed(task),
+                broadcast: (id) => Effect.sync(() => broadcast(id))
+              })
+            )
+        }
+      : undefined
     const host = transcriptSource(base)
     const subscribe = evaluate(
       host
@@ -256,11 +271,12 @@ const transition = async (fixture, base) => {
         .replace('export const', 'const'),
       'subscribeTranscriptBroadcasts',
       {
+        retainedTranscriptHost,
         getDesktopTaskQueueRef: () => ({
           get: () => task,
           subscribe: (listener) => runtime.runSync(events.subscribe(listener))
         }),
-        broadcastTranscriptForDownload: (id) => fixture.broadcast('transcript:updated', id)
+        broadcastTranscriptForDownload: broadcast
       }
     )
     subscribe()
@@ -282,9 +298,9 @@ const observations = (fixture) =>
   )
 
 it('keeps every positional send synchronous and byte-identical for a window without Watch', async () => {
-  const run = async (base) => {
+  const run = async (base, selected) => {
     const fixture = windowEvents(base)
-    await transition(fixture, base)
+    await transition(fixture, base, selected)
     fixture.engine.emit('download-log', 'task', 'A')
     fixture.engine.emit('download-progress', 'task', { percent: 37 })
     fixture.engine.emit('download-log', 'task', 'B')
@@ -300,33 +316,37 @@ it('keeps every positional send synchronous and byte-identical for a window with
   // The recreated window receives the base duplicate Error from both registrations.
   expect(baseline.filter(([, channel]) => channel === 'download:error')).toHaveLength(2)
   expect(baseline).toHaveLength(9)
-  expect(await run(false)).toEqual(baseline)
+  expect(await run(false, true)).toEqual(baseline)
+  expect(await run(false, false)).toEqual(baseline)
 })
 
-it('sends Started before the real wildcard transcript broadcast on the same task transition', async () => {
-  const base = windowEvents(true)
-  await transition(base, true)
-  expect(base.raw).toEqual([
-    [71, 'download:started', 'task'],
-    [71, 'transcript:updated', 'task']
-  ])
-  const candidate = windowEvents(false)
-  const client = watch(candidate)
-  try {
-    await client.open('71/1')
-    await transition(candidate, false)
-    expect(candidate.raw).toEqual([[71, 'download:started', 'task']])
-    expect(observations(candidate)).toEqual([])
-    client.ack('71/1')
-    await expect.poll(() => candidate.raw).toEqual(base.raw)
-    expect(observations(candidate)).toEqual([
-      ['71/1', { _tag: 'Started', id: 'task' }],
-      ['71/1', { _tag: 'Transcript', id: 'task' }]
+it.each([true, false])(
+  'sends Started before the real wildcard transcript broadcast with selected ownership %s',
+  async (selected) => {
+    const base = windowEvents(true)
+    await transition(base, true)
+    expect(base.raw).toEqual([
+      [71, 'download:started', 'task'],
+      [71, 'transcript:updated', 'task']
     ])
-  } finally {
-    await client.stop()
+    const candidate = windowEvents(false)
+    const client = watch(candidate)
+    try {
+      await client.open('71/1')
+      await transition(candidate, false, selected)
+      expect(candidate.raw).toEqual([[71, 'download:started', 'task']])
+      expect(observations(candidate)).toEqual([])
+      client.ack('71/1')
+      await expect.poll(() => candidate.raw).toEqual(base.raw)
+      expect(observations(candidate)).toEqual([
+        ['71/1', { _tag: 'Started', id: 'task' }],
+        ['71/1', { _tag: 'Transcript', id: 'task' }]
+      ])
+    } finally {
+      await client.stop()
+    }
   }
-})
+)
 
 it('flushes pending progress and joined log at the terminal recipient across Watch installation', async () => {
   const fixture = windowEvents(false)
