@@ -7961,6 +7961,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/lib/ImageEditor.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Strict edited-image format rules for the image editor (2026-12-06).",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/lib/LocalFiles.model.ts",
       "package": "vidbee",
       "classification": "pending-port",

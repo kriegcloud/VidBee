@@ -64,6 +64,11 @@ export class Files extends Context.Service<
       readonly data: Uint8Array;
       readonly defaultFileName: string;
     }) => Effect.Effect<PathResult | null, MainFailure | LegacyOwnerRejection>;
+    readonly saveImageCopy: (options: {
+      readonly data: Uint8Array;
+      readonly sourcePath: string;
+      readonly extension: "jpg" | "png";
+    }) => Effect.Effect<PathResult | null, MainFailure | LegacyOwnerRejection>;
     readonly saveSplitShareImage: (options: {
       readonly payload: SharePayload;
       readonly defaultFileName: string;

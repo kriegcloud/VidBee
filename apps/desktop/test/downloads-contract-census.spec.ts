@@ -292,6 +292,7 @@ const filesChannels = channels<Files["Service"], MainFailure | LegacyOwnerReject
   saveTextFile: true,
   saveMarkdownPdf: true,
   saveBinaryFile: true,
+  saveImageCopy: true,
   saveSplitShareImage: true,
   shareFile: true,
   validateCookiesFile: true,
@@ -1106,7 +1107,13 @@ const mappingQueueLineShifts: ReadonlyArray<LineShift> = [
   [mappingHistorySite, 178, 179, 2],
   [mappingHistorySite, 218, 513, 3],
   // The renderer capabilities: the two facade methods after cancelInstagramProfileMapping.
-  [mappingCapabilitySite, 166, 344, 3], // 2026-12-05 (fix/media-kind-ui): the history row gains the media-kind and image-detail
+  // 2026-12-06 (feat/image-editor): the saveImageCopy facade method after saveBinaryFile adds 7.
+  [mappingCapabilitySite, 166, 248, 3],
+  [mappingCapabilitySite, 249, 344, 10],
+  // 2026-12-06 (feat/image-editor): Files.SaveImageCopy follows Files.SaveBinaryFile in the wire
+  // group and in the legacy file system service.
+  ["apps/desktop/src/shared/Files.rpc.ts", 118, 138, 12],
+  ["apps/desktop/src/main/ipc/services/file-system-service.ts", 411, 1399, 42], // 2026-12-05 (fix/media-kind-ui): the history row gains the media-kind and image-detail
   // imports and helpers, then the reveal and open-detail rules.
   // 2026-12-06 (fix/image-view-load): the first file check moves inside a try block.
   [`${rendererRoot}components/download/DownloadItem.tsx`, 249, 249, 11],
@@ -1154,6 +1161,7 @@ const mappingQueueRows = [
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
 const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
+const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
 // Mapping one Instagram category now also inspects through the queue callback.
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;
 const mappingQueueRendererSites = [
@@ -1167,11 +1175,14 @@ const mappingQueueRendererSites = [
   { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 151, "invoke") },
   { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 203, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
   // file procedures; no procedure is added.
-  { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 85, "invoke") },
-  { procedure: "Files.FileExists", site: anchor(imageDetailSite, 166, "invoke") },
-  { procedure: "Files.OpenExternal", site: anchor(imageDetailSite, 293, "invoke") },
-  { procedure: "Files.OpenFile", site: anchor(imageDetailSite, 419, "invoke") },
-  { procedure: "Files.OpenFileLocation", site: anchor(imageDetailSite, 427, "invoke") },
+  // 2026-12-06 (feat/image-editor): the editor import, icon and state move these down.
+  { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 87, "invoke") },
+  { procedure: "Files.FileExists", site: anchor(imageDetailSite, 170, "invoke") },
+  { procedure: "Files.OpenExternal", site: anchor(imageDetailSite, 297, "invoke") },
+  { procedure: "Files.OpenFile", site: anchor(imageDetailSite, 423, "invoke") },
+  { procedure: "Files.OpenFileLocation", site: anchor(imageDetailSite, 431, "invoke") },
+  // 2026-12-06 (feat/image-editor): the saved-copy toast reveals the new file.
+  { procedure: "Files.OpenFileLocation", site: anchor(imageEditorSite, 212, "invoke") },
   {
     procedure: "Files.OpenExternal",
     site: anchor(`${rendererRoot}components/download/PostDownloadGroup.tsx`, 116, "invoke"),
@@ -1186,6 +1197,32 @@ const withMappingQueueTags = <Entry>(
   if (Option.isNone(anchorIndex)) throw new Error("Missing frozen Downloads.CancelInstagramProfileMapping");
   const at = anchorIndex.value + 1;
   return [...entries.slice(0, at), ...added, ...entries.slice(at)];
+};
+// Owner-approved addition (PLAN.md amendments 2026-12-06): the image editor saves an edited copy
+// through one new procedure, pinned in full here; it follows Files.SaveBinaryFile in every order.
+const imageEditorTag = "Files.SaveImageCopy";
+const withImageEditorTag = <Entry>(entries: ReadonlyArray<Entry>, key: (entry: Entry) => string, added: Entry) => {
+  const anchorIndex = A.findFirstIndex(entries, (entry) => key(entry) === "Files.SaveBinaryFile");
+  if (Option.isNone(anchorIndex)) throw new Error("Missing frozen Files.SaveBinaryFile");
+  const at = anchorIndex.value + 1;
+  return [...entries.slice(0, at), added, ...entries.slice(at)];
+};
+const imageEditorRow = {
+  procedure: imageEditorTag,
+  kind: "unary",
+  wire: anchor("apps/desktop/src/shared/Files.rpc.ts", 119, "rpc-make"),
+  producer: [anchor("apps/desktop/src/main/ipc/services/file-system-service.ts", 418, "ipc-method")],
+  producerGap: null,
+  preload: [anchor("apps/desktop/src/preload/index.ts", 18, "invoke-proxy")],
+  renderer: [
+    anchor(imageEditorSite, 201, "invoke"),
+    anchor(ipcProxySite, 56, "invoke-proxy"),
+    anchor(ipcProxySite, 164, "invoke-proxy"),
+    anchor(mappingCapabilitySite, 254, "invoke"),
+  ],
+  rendererGap: null,
+  channels: [],
+  channelGaps: [],
 };
 const inertCapabilityFacadeSites = [
   { procedure: "Downloads.FanslyProfileCommand", line: 109 },
@@ -1361,7 +1398,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
           }))
         );
         const derived = deriveCensus({ procedures, sources });
-        assert.equal(derived.length, 77 + mappingQueueRows.length);
+        assert.equal(derived.length, 77 + mappingQueueRows.length + 1);
         assert.equal(
           A.some(
             derived,
@@ -1398,19 +1435,27 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
         assert.deepEqual(order, {
           ...fixture.order,
           Downloads: withMappingQueueTags(fixture.order.Downloads, (tag) => tag, mappingQueueTags),
+          Files: withImageEditorTag(fixture.order.Files, (tag) => tag, imageEditorTag),
         });
         assert.deepEqual(
           ledger,
-          withMappingQueueTags(
-            fixture.procedureDependencies,
+          withImageEditorTag(
+            withMappingQueueTags(
+              fixture.procedureDependencies,
+              (row) => row.procedure,
+              A.map(mappingQueueTags, (procedure) => ({ procedure, families: [], requiredTokens: [] }))
+            ),
             (row) => row.procedure,
-            A.map(mappingQueueTags, (procedure) => ({ procedure, families: [], requiredTokens: [] }))
+            { procedure: imageEditorTag, families: [], requiredTokens: [] }
           )
         );
         assert.deepEqual(streams, fixture.streamDependencies);
-        assert.equal(derived.length, fixture.rows.length + mappingQueueRows.length);
+        assert.equal(derived.length, fixture.rows.length + mappingQueueRows.length + 1);
         for (const row of derived) {
-          const pinned = A.findFirst(mappingQueueRows, (candidate) => candidate.procedure === row.procedure);
+          const pinned = A.findFirst(
+            [...mappingQueueRows, imageEditorRow],
+            (candidate) => candidate.procedure === row.procedure
+          );
           if (Option.isSome(pinned)) {
             assert.deepEqual(row, { ...pinned.value, renderer: uniqueSorted(pinned.value.renderer) }, row.procedure);
             continue;
@@ -1505,7 +1550,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
         }
         const decodedLedger = yield* S.decodeEffect(S.Array(ProcedureDependency))([...procedureDependencies]);
         const decodedStreams = yield* S.decodeEffect(S.Array(StreamDependency))([...streamDependencies]);
-        assert.equal(decodedLedger.length, 72 + mappingQueueTags.length);
+        assert.equal(decodedLedger.length, 72 + mappingQueueTags.length + 1);
         assert.equal(decodedStreams.length, 5);
 
         const nanProgress = { percent: { t: "n", v: "NaN" } } as const;

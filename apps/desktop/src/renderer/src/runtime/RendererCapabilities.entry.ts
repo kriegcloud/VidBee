@@ -247,6 +247,13 @@ export const makeCapabilityFacade = ({
             client["Files.SaveBinaryFile"]({ options: { ...options, data: new Uint8Array(options.data) } })
           )
         ),
+      saveImageCopy: (options) =>
+        call("fs.saveImageCopy", () =>
+          viewReply(
+            S.NullOr(S.Struct({ path: S.String.pipe(S.mutableKey) })),
+            client["Files.SaveImageCopy"]({ options: { ...options, data: new Uint8Array(options.data) } })
+          )
+        ),
       saveSplitShareImage: (options) =>
         call("fs.saveSplitShareImage", () =>
           viewReply(S.NullOr(SplitImageView), client["Files.SaveSplitShareImage"]({ options }))

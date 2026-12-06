@@ -11,6 +11,7 @@ import {
   parentGroupIdOf,
   postGroupIdOf,
 } from "../src/renderer/src/lib/DownloadList.model.js";
+import { EditedImageFormat, editedImageFormat, editorImageType } from "../src/renderer/src/lib/ImageEditor.model.js";
 import {
   clampImageView,
   compareGroupMembers,
@@ -370,5 +371,23 @@ describe("post sub-groups", () => {
 
   it("estimates post header rows", () => {
     assert.equal(estimateDownloadHistoryRowSize("post", 0), downloadHistoryPostRowEstimatePx);
+  });
+});
+
+describe("ImageEditor", () => {
+  it("keeps JPEG sources as JPEG and saves every other source as PNG", () => {
+    assert.equal(editedImageFormat("/d/photo.jpg"), "jpg");
+    assert.equal(editedImageFormat("C:\\d\\PHOTO.JPEG"), "jpg");
+    assert.equal(editedImageFormat("/d/photo.png"), "png");
+    assert.equal(editedImageFormat("/d/photo.webp"), "png");
+    assert.equal(editedImageFormat("/d/no-extension"), "png");
+    assert.equal(editedImageFormat("/d/photo.jpg#draft.png"), "png");
+    assert.equal(editedImageFormat("/d/photo#draft.jpg"), "jpg");
+  });
+
+  it("names the formats the way the editor library expects", () => {
+    assert.equal(editorImageType("jpg"), "jpeg");
+    assert.equal(editorImageType("png"), "png");
+    assert.equal(S.is(EditedImageFormat)("gif"), false);
   });
 });

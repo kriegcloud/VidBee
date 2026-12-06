@@ -1927,6 +1927,7 @@ const makeCandidateFiles = Effect.fnUntraced(function* (
       shareFile: (options) => owner("shareFile", { ...options, data: options.data.slice().buffer }),
       saveSplitShareImage: (options) => owner("saveSplitShareImage", options),
       saveBinaryFile: (options) => owner("saveBinaryFile", { ...options, data: options.data.slice().buffer }),
+      saveImageCopy: () => unused,
       showDownloadCompletedNotification: (input) =>
         owner("showDownloadCompletedNotification", input.title, input.body, input.filePaths, input.downloadPath),
       selectMediaFiles: owner("selectMediaFiles"),

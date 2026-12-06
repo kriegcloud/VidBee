@@ -437,6 +437,7 @@ export const procedureDependencies = [
   { procedure: "Files.SaveTextFile", families: [], requiredTokens: [] },
   { procedure: "Files.SaveMarkdownPdf", families: [], requiredTokens: [] },
   { procedure: "Files.SaveBinaryFile", families: [], requiredTokens: [] },
+  { procedure: "Files.SaveImageCopy", families: [], requiredTokens: [] },
   { procedure: "Files.SaveSplitShareImage", families: [], requiredTokens: [] },
   { procedure: "Files.ShareFile", families: [], requiredTokens: [] },
   { procedure: "Files.ShowDownloadCompletedNotification", families: [], requiredTokens: [] },

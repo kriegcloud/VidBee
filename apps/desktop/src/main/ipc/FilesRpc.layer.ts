@@ -106,6 +106,11 @@ export const makeFilesHandlers = FilesRpcs.toLayer(
           channel: "fs.saveBinaryFile",
           kind: "registrar",
         }),
+      "Files.SaveImageCopy": ({ options }, invocation) =>
+        complete(invocation.headers, () => service.saveImageCopy(options), "file", {
+          channel: "fs.saveImageCopy",
+          kind: "registrar",
+        }),
       "Files.SaveSplitShareImage": ({ options }, invocation) =>
         complete(invocation.headers, () => service.saveSplitShareImage(options), "file", {
           channel: "fs.saveSplitShareImage",

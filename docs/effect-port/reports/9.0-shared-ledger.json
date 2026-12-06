@@ -227,7 +227,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "9ff18b6ca64dafe3f3fb502a26865fd7343c9a10afb5dc49adc1b314bfbb988f"
+      "digest": "d2b039e19dc21ad2d68fe04e7fb0717405e13fb84a8ceef995898137f9089e50"
     },
     {
       "file": "apps/desktop/src/shared/Downloads.rpc.ts",
@@ -236,7 +236,7 @@
       "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
       "count": 1,
       "maximum": 1,
-      "digest": "9ff18b6ca64dafe3f3fb502a26865fd7343c9a10afb5dc49adc1b314bfbb988f"
+      "digest": "d2b039e19dc21ad2d68fe04e7fb0717405e13fb84a8ceef995898137f9089e50"
     },
     {
       "file": "apps/desktop/src/shared/LegacyRejection.model.ts",
@@ -4041,7 +4041,7 @@
       "decision": "D1",
       "deletionPhase": 10,
       "executable": true,
-      "digest": "4b4e9f131e241a57cf29ea85b6c31c957b50298f38c6b565dbf7c6bf9effc30e",
+      "digest": "56acc92323bd46636c2015d047eb348b888cb0f931c64753c3187bdb8657bd2a",
       "consumers": [
         "apps/desktop/src/renderer/src/lib/ipc.ts",
         "scripts/desktop-foundation/shared-type-parity.ts"
@@ -4163,7 +4163,7 @@
       "decision": "D1",
       "deletionPhase": 10,
       "executable": true,
-      "digest": "46f7e8c79c734131009a05757dfc0cde07f5dd6215b2e7d5722e6370367f3d87",
+      "digest": "51252630f642c4efaba39301548338847bbd7aaff38b0ee97b55dba553ef5010",
       "consumers": [
         "scripts/desktop-foundation/fixtures/frozen-ipc/index.ts"
       ],

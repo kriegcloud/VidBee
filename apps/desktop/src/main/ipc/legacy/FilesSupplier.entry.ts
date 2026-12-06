@@ -112,6 +112,16 @@ export const filesSupplierHosts: FilesHosts<Buffer[]> = {
   stat: (target) => fs.stat(target),
   writeText: (target, text) => fs.writeFile(target, text, 'utf8'),
   writeBytes: (target, bytes) => fs.writeFile(target, Buffer.from(bytes)),
+  createBytes: (target, bytes) =>
+    fs.writeFile(target, Buffer.from(bytes), { flag: 'wx' }).then(
+      () => true,
+      (error: unknown) => {
+        if (error instanceof Error && 'code' in error && error.code === 'EEXIST') {
+          return false
+        }
+        throw error
+      }
+    ),
   openCookieFile: async (target) => {
     const handle = await fs.open(target, 'r')
     return {

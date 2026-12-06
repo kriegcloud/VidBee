@@ -157,6 +157,7 @@
       "apps/desktop/src/renderer/src/lib/DownloadGuidance.model.ts",
       "apps/desktop/src/renderer/src/lib/DownloadList.model.ts",
       "apps/desktop/src/renderer/src/lib/ImageViewer.model.ts",
+      "apps/desktop/src/renderer/src/lib/ImageEditor.model.ts",
       "apps/desktop/src/renderer/src/lib/MediaKind.model.ts",
       "apps/desktop/src/renderer/src/lib/LocalFiles.model.ts",
       "apps/desktop/src/renderer/src/hooks/RendererDownload.program.ts",

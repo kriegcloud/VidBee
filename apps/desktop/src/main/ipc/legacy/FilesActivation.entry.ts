@@ -292,6 +292,47 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       return pathValue(normalizedPath)
     }
 
+    /**
+     * Write an edited image beside its source file under a new name.
+     *
+     * @param _context IPC call context.
+     * @param options Image bytes, the source file path and the output format.
+     */
+    async saveImageCopy(
+      _context: IpcContext,
+      options: { data: ArrayBuffer; sourcePath: string; extension: 'jpg' | 'png' }
+    ): Promise<{ path: string } | null> {
+      if (!options.sourcePath || (options.extension !== 'jpg' && options.extension !== 'png')) {
+        return null
+      }
+      const sourcePath = path.normalize(this.sanitizePath(options.sourcePath))
+      const isFile = await fs.stat(sourcePath).then(
+        (stats) => stats.isFile(),
+        () => false
+      )
+      if (!isFile) {
+        return null
+      }
+      const stem = path.basename(sourcePath, path.extname(sourcePath))
+      // Exclusive creation never replaces a file; a taken name moves on to the next number.
+      for (let copy = 1; copy <= 999; copy += 1) {
+        const suffix = copy === 1 ? '' : `-${copy}`
+        const target = path.join(
+          path.dirname(sourcePath),
+          `${stem}-edited${suffix}.${options.extension}`
+        )
+        try {
+          await fs.writeFile(target, Buffer.from(new Uint8Array(options.data)), { flag: 'wx' })
+          return { path: target }
+        } catch (error) {
+          if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+            throw error
+          }
+        }
+      }
+      return null
+    }
+
     /** Choose one destination and save all numbered share-image parts in a new folder. */
     async saveSplitShareImage(
       _context: IpcContext,

@@ -115,6 +115,18 @@ export const FilesRpcs = RpcGroup.make(
     success: Completion({ success: S.NullOr(PathResult).pipe(RpcObserved), error: DownloadsFailure }),
     error: DeliveryError,
   }),
+  // Owner-approved surface addition (PLAN.md amendments 2026-12-06): an edited image saved beside its source.
+  Rpc.make("Files.SaveImageCopy", {
+    payload: {
+      options: S.Struct({
+        data: S.Uint8ArrayFromBase64,
+        sourcePath: S.String,
+        extension: S.Literals(["jpg", "png"]),
+      }),
+    },
+    success: Completion({ success: S.NullOr(PathResult).pipe(RpcObserved), error: DownloadsFailure }),
+    error: DeliveryError,
+  }),
   Rpc.make("Files.SaveSplitShareImage", {
     payload: {
       options: S.Struct({ payload: SharePayload, defaultFileName: S.String, imageCount: S.Finite.pipe(RpcOptional) }),

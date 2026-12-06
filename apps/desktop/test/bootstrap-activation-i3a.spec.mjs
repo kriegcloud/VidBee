@@ -9062,6 +9062,15 @@ const joinedInstalled = async (lifecycle) => {
             expect(nativeCalls, `${tag} provider observations`).toStrictEqual(expectedCalls)
             mediaExecuted.push(tag)
           }
+          // Owner-approved addition (PLAN.md amendments 2026-12-06): the frozen legacy
+          // registration has no saveImageCopy channel. Without a source path the candidate
+          // answers null and writes nothing.
+          expect(
+            yield* value(visible, 'Files.SaveImageCopy', {
+              options: { data: new Uint8Array([1, 2]), sourcePath: '', extension: 'png' }
+            })
+          ).toBeNull()
+          mediaExecuted.push('Files.SaveImageCopy')
           // Keep the installed native supplier graph and wire alive while each host changes
           // outcome. The old registered handler supplies the result, raw rejection and trace.
           // Reentry reads the same selected queue through its real registered channel.

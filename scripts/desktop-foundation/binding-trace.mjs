@@ -55,6 +55,7 @@ export const facadeRoutes = Object.freeze({
   'fs.saveTextFile': 'Files.SaveTextFile',
   'fs.saveMarkdownPdf': 'Files.SaveMarkdownPdf',
   'fs.saveBinaryFile': 'Files.SaveBinaryFile',
+  'fs.saveImageCopy': 'Files.SaveImageCopy',
   'fs.saveSplitShareImage': 'Files.SaveSplitShareImage',
   'fs.shareFile': 'Files.ShareFile',
   'fs.validateCookiesFile': 'Files.ValidateCookiesFile',

@@ -26,6 +26,10 @@ export interface FilesActivationChannels extends FilesChannels {
     context: IpcContext,
     options: { data: ArrayBuffer; defaultFileName: string }
   ): Promise<{ path: string } | null>
+  saveImageCopy(
+    context: IpcContext,
+    options: { data: ArrayBuffer; sourcePath: string; extension: 'jpg' | 'png' }
+  ): Promise<{ path: string } | null>
   saveMarkdownPdf(
     context: IpcContext,
     options: {
@@ -150,6 +154,7 @@ export const installMediaBindings = (
           'openMacFilesAndFoldersSettings',
           'readClipboardFilePaths',
           'saveBinaryFile',
+          'saveImageCopy',
           'saveMarkdownPdf',
           'saveSplitShareImage',
           'saveTextFile',
