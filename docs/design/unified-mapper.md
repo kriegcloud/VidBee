@@ -958,6 +958,10 @@ separately from static and unit checks (repo `CLAUDE.md`). No step touches the l
 
 ## 9. Open decisions for the owner
 
+Decided by the owner on 2026-12-05: 1 (a) sidecar file, 2 (a) attempt unless a healthy full map
+locked the item in the last 24 h, 4 (a) posts and unique media with the repost count, 6 (a) one read
+amendment. Decisions 3 and 5 are still open.
+
 1. **Where the unified map lives.**
    (a) Sidecar `<name>.map.json` next to each legacy file, legacy file still written as a projection
    (recommended: rollback-safe under D16, keeps the Instagram extractor and subscriptions working,
