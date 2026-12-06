@@ -1070,6 +1070,83 @@ const relocateSites = (sites: ReadonlyArray<CensusAnchor>, moves: ReadonlyArray<
       return anchor(destination ?? site.path, to, site.kind);
     })
   );
+// Owner-approved additions (PLAN.md amendments 2026-12-05): the profile-mapping job queue.
+// The frozen census stays immutable. The two procedures are pinned in full, and the frozen
+// anchors below the inserted lines shift by a fixed count per file:
+// [path, first frozen line, last frozen line, shift].
+type LineShift = readonly [path: string, from: number, through: number, by: number];
+const mappingDialogSite = `${rendererRoot}components/download/DownloadDialog.tsx`;
+const mappingHistorySite = `${rendererRoot}components/download/UnifiedDownloadHistory.tsx`;
+const mappingCapabilitySite = `${rendererRoot}runtime/RendererCapabilities.entry.ts`;
+const mappingHookSite = `${rendererRoot}hooks/use-mapping-jobs.ts`;
+const mappingServiceSite = "apps/desktop/src/main/ipc/services/download-service.ts";
+const mappingWireSite = "apps/desktop/src/shared/Downloads.rpc.ts";
+const mappingQueueLineShifts: ReadonlyArray<LineShift> = [
+  // The MappingJob import, then the two Rpc.make declarations after CancelInstagramProfileMapping.
+  [mappingWireSite, 45, 123, 1],
+  [mappingWireSite, 128, 240, 11],
+  // The legacy service: its import, then the two decorated methods.
+  [mappingServiceSite, 30, 113, 1],
+  [mappingServiceSite, 117, 189, 9],
+  // The dialog: imports, the job-list hooks and queue callback, and the queue-aware props.
+  [mappingDialogSite, 83, 438, 2],
+  [mappingDialogSite, 596, 660, 71],
+  [mappingDialogSite, 684, 684, 76],
+  [mappingDialogSite, 712, 1304, 84],
+  [mappingDialogSite, 1552, 1587, 112],
+  [mappingDialogSite, 1596, 1598, 118],
+  [mappingDialogSite, 1601, 1601, 119],
+  [mappingDialogSite, 1608, 1608, 121],
+  [mappingDialogSite, 1609, 1609, 122],
+  // The home list: two imports, then the job-list hook.
+  [mappingHistorySite, 178, 179, 2],
+  [mappingHistorySite, 218, 513, 3],
+  // The renderer capabilities: the two facade methods after cancelInstagramProfileMapping.
+  [mappingCapabilitySite, 166, 344, 3],
+];
+const shiftMappingQueueSite = (site: CensusAnchor): CensusAnchor => {
+  const shift = A.findFirst(
+    mappingQueueLineShifts,
+    ([path, from, through]) => path === site.path && site.line >= from && site.line <= through
+  );
+  return Option.isNone(shift) ? site : anchor(site.path, site.line + shift.value[3], site.kind);
+};
+const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
+const mappingQueueRow = (procedure: string, wire: number, producer: number, hook: number, capability: number) => ({
+  procedure,
+  kind: "unary",
+  wire: anchor(mappingWireSite, wire, "rpc-make"),
+  producer: [anchor(mappingServiceSite, producer, "ipc-method")],
+  producerGap: null,
+  preload: [anchor("apps/desktop/src/preload/index.ts", 18, "invoke-proxy")],
+  renderer: [
+    anchor(mappingHookSite, hook, "invoke"),
+    anchor(ipcProxySite, 56, "invoke-proxy"),
+    anchor(ipcProxySite, 164, "invoke-proxy"),
+    anchor(mappingCapabilitySite, capability, "invoke"),
+  ],
+  rendererGap: null,
+  channels: [],
+  channelGaps: [],
+});
+const mappingQueueRows = [
+  mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164),
+  mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
+];
+// Mapping one Instagram category now also inspects through the queue callback.
+const mappingQueueRendererSites = [
+  { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 515, "invoke") },
+];
+const withMappingQueueTags = <Entry>(
+  entries: ReadonlyArray<Entry>,
+  key: (entry: Entry) => string,
+  added: ReadonlyArray<Entry>
+) => {
+  const anchorIndex = A.findFirstIndex(entries, (entry) => key(entry) === "Downloads.CancelInstagramProfileMapping");
+  if (Option.isNone(anchorIndex)) throw new Error("Missing frozen Downloads.CancelInstagramProfileMapping");
+  const at = anchorIndex.value + 1;
+  return [...entries.slice(0, at), ...added, ...entries.slice(at)];
+};
 const inertCapabilityFacadeSites = [
   { procedure: "Downloads.FanslyProfileCommand", line: 109 },
   { procedure: "Downloads.ListFanslyProfiles", line: 113 },
@@ -1244,7 +1321,7 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
           }))
         );
         const derived = deriveCensus({ procedures, sources });
-        assert.equal(derived.length, 77);
+        assert.equal(derived.length, 77 + mappingQueueRows.length);
         assert.equal(
           A.some(
             derived,
@@ -1278,11 +1355,26 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
           repoPath("apps/desktop/test/downloads-contract-census.fixture.json")
         );
         const fixture = yield* S.decodeEffect(S.fromJsonString(FixtureSchema))(fixtureText);
-        assert.deepEqual(order, fixture.order);
-        assert.deepEqual(ledger, fixture.procedureDependencies);
+        assert.deepEqual(order, {
+          ...fixture.order,
+          Downloads: withMappingQueueTags(fixture.order.Downloads, (tag) => tag, mappingQueueTags),
+        });
+        assert.deepEqual(
+          ledger,
+          withMappingQueueTags(
+            fixture.procedureDependencies,
+            (row) => row.procedure,
+            A.map(mappingQueueTags, (procedure) => ({ procedure, families: [], requiredTokens: [] }))
+          )
+        );
         assert.deepEqual(streams, fixture.streamDependencies);
-        assert.equal(derived.length, fixture.rows.length);
+        assert.equal(derived.length, fixture.rows.length + mappingQueueRows.length);
         for (const row of derived) {
+          const pinned = A.findFirst(mappingQueueRows, (candidate) => candidate.procedure === row.procedure);
+          if (Option.isSome(pinned)) {
+            assert.deepEqual(row, { ...pinned.value, renderer: uniqueSorted(pinned.value.renderer) }, row.procedure);
+            continue;
+          }
           const expected = A.findFirst(fixture.rows, (candidate) => candidate.procedure === row.procedure);
           let expectedRow = Option.getOrUndefined(expected);
           if (expectedRow !== undefined) {
@@ -1358,12 +1450,22 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               producer: relocateSites(expectedRow.producer, transcriptionProducerMoves),
               renderer: relocateSites(expectedRow.renderer, transcriptionRendererMoves),
             };
+            const added = A.map(
+              A.filter(mappingQueueRendererSites, (entry) => entry.procedure === row.procedure),
+              (entry) => entry.site
+            );
+            expectedRow = {
+              ...expectedRow,
+              wire: shiftMappingQueueSite(expectedRow.wire),
+              producer: uniqueSorted(A.map(expectedRow.producer, shiftMappingQueueSite)),
+              renderer: uniqueSorted([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added]),
+            };
           }
           assert.deepEqual(row, expectedRow, row.procedure);
         }
         const decodedLedger = yield* S.decodeEffect(S.Array(ProcedureDependency))([...procedureDependencies]);
         const decodedStreams = yield* S.decodeEffect(S.Array(StreamDependency))([...streamDependencies]);
-        assert.equal(decodedLedger.length, 72);
+        assert.equal(decodedLedger.length, 72 + mappingQueueTags.length);
         assert.equal(decodedStreams.length, 5);
 
         const nanProgress = { percent: { t: "n", v: "NaN" } } as const;

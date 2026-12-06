@@ -488,6 +488,10 @@ export function DownloadDialog({
       ),
     [mappingJobs, inspectedProfileUrl]
   )
+  // Until the shared job list reports a job for the open profile (the first poll
+  // lags a map request by up to one interval), the Instagram mapper keeps its
+  // historical single-map controls: the in-flight request shows Stop and the scan status.
+  const profileQueueKnown = profileCategoryJobs.size > 0
   const socialProfilePlatform = socialProfileSource?.platform
   const socialProfileOwner = socialProfileSource?.owner.toLowerCase()
   const socialProfileJobs = useMemo(
@@ -1519,11 +1523,18 @@ export function DownloadDialog({
         playlistTabLabel={t('download.metadata.playlist')}
         profileTabContent={
           <InstagramProfilePreview
-            categoryJobs={profileCategoryJobs}
+            categoryJobs={profileQueueKnown ? profileCategoryJobs : undefined}
             error={profileError}
             inspection={profileInspection}
-            loading={profileInspectionLoading}
-            mappingCategory={mappingCategory}
+            loading={
+              profileInspectionLoading ||
+              (!profileQueueKnown && Boolean(profileInspection?.mapping))
+            }
+            mappingCategory={
+              profileQueueKnown
+                ? mappingCategory
+                : (profileInspection?.mapping?.category ?? mappingCategory)
+            }
             onCancelCategory={(category) => {
               const job = profileCategoryJobs.get(category)?.job
               if (job) {
@@ -1542,7 +1553,10 @@ export function DownloadDialog({
               }
             }}
             onMapCategory={(category) => {
-              void queueInstagramCategory(profileUrl, category)
+              void (profileQueueKnown ? queueInstagramCategory : inspectInstagramProfile)(
+                profileUrl,
+                category
+              )
             }}
             onStopMapping={() => {
               void stopProfileMapping()

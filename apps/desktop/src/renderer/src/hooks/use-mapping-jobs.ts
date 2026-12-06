@@ -27,8 +27,10 @@ export const refreshMappingJobs = async (): Promise<void> => {
   }
   inFlight = true
   try {
-    const next = await ipcServices.download.listMappingJobs()
-    if (!sameJobs(snapshot, next)) {
+    const next: unknown = await ipcServices.download.listMappingJobs()
+    // A reply that is not a list is treated like a failed poll: the views keep iterating
+    // the last known list instead of a value they cannot render.
+    if (Array.isArray(next) && !sameJobs(snapshot, next)) {
       snapshot = next.length === 0 ? EMPTY : next
       for (const listener of listeners) {
         listener()

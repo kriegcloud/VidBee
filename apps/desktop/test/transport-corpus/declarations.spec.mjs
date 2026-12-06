@@ -112,7 +112,10 @@ it('frozen five-capability exact declaration census: 183 procedures, 168 unary a
     [
       ...frozen.declarations.map((entry) =>
         entry.tag === 'Subscriptions.Create'
-          ? { ...entry, payload: 'e55a3cefb906b54cd0b1baee9ef986137e56f1261156f3c0976f62a690cd49e5' }
+          ? {
+              ...entry,
+              payload: 'e55a3cefb906b54cd0b1baee9ef986137e56f1261156f3c0976f62a690cd49e5'
+            }
           : entry
       ),
       ...mappingQueue

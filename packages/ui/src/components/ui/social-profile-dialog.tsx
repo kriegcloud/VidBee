@@ -136,12 +136,11 @@ export function SocialProfileDialog({
   const items = mapped?.items ?? []
   const queueAware = jobs !== undefined && cancelJob !== undefined
   const job = jobs?.get(category)
-  // The open category is mid-traversal; its list is still growing.
-  const mapping = queueAware
-    ? job !== undefined && job.position === undefined
-    : mapped?.state === 'mapping'
+  // The open category is mid-traversal; its list is still growing. Until the shared job
+  // list reports the category (its poll lags a map request), the saved state tells.
+  const mapping = job ? job.position === undefined : mapped?.state === 'mapping'
   // Any traversal for this profile holds its signed-in session.
-  const profileBusy = queueAware ? (jobs?.size ?? 0) > 0 : mapping
+  const profileBusy = queueAware ? (jobs?.size ?? 0) > 0 || mapping : mapping
   const allSelected = items.length > 0 && items.every((item) => selected.has(item.id))
   const stateKey = {
     unscanned: 'instagramResume.unscanned',
@@ -188,10 +187,16 @@ export function SocialProfileDialog({
             <>
               <Button
                 disabled={busy}
-                onClick={() => void act(job ? 'cancel' : 'map')}
+                onClick={() => void act(job ? 'cancel' : mapping ? 'stop' : 'map')}
                 variant="outline"
               >
-                {t(job ? 'instagramResume.cancelJob' : 'instagramResume.map')}
+                {t(
+                  job
+                    ? 'instagramResume.cancelJob'
+                    : mapping
+                      ? 'instagramResume.stop'
+                      : 'instagramResume.map'
+                )}
               </Button>
               {(source?.categories.length ?? 0) > 1 && (
                 <Button

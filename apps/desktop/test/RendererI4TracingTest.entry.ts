@@ -767,6 +767,10 @@ const downloadArguments = {
   getVideoInfo: [videoUrl],
   getVideoInfoWithCommand: [videoUrl],
 } satisfies Record<keyof typeof downloadValues, ReadonlyArray<unknown>>;
+// Owner-approved additions (PLAN.md amendments 2026-12-05): the historical
+// engine predates the profile-mapping job queue, so only the candidate
+// exercises these two procedures. The spec pins their candidate outcomes.
+const amendedDownloadMethods: ReadonlyArray<string> = ["listMappingJobs", "cancelMappingJob"];
 const downloadCalls = A.map(Record.keys(downloadArguments), (method) => ({
   method,
   tag: `Downloads.${Str.capitalize(method)}` as const,
@@ -783,7 +787,10 @@ const makeDownloadTracePorts = () => {
   const observeEntry = (method: string, args: ReadonlyArray<unknown>) => {
     if (current?.method === method) entered.push({ method, args });
   };
-  const fixture = exerciseUnaryCalls(downloadCalls, (call) => {
+  const exercised = __VIDBEE_TRACING_BASE__
+    ? A.filter(downloadCalls, ({ method }) => !A.contains(amendedDownloadMethods, method))
+    : downloadCalls;
+  const fixture = exerciseUnaryCalls(exercised, (call) => {
     current = call;
   });
   const step = <Value>(method: DownloadMethod, value: Value): Value =>

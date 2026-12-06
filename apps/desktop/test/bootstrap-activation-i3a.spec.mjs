@@ -35,6 +35,54 @@ let serial = 0
 // bundles and module instances still belong to each graph.
 const frozenTrees = new Map()
 
+// Owner-approved additions (PLAN.md amendments 2026-12-05): the profile-mapping job
+// queue registers two download channels right after cancelInstagramProfileMapping.
+// The git-base receipts stay immutable; pin the additions into them at that place.
+const mappingQueueAnchor = 'download.cancelInstagramProfileMapping'
+const mappingQueueChannels = ['download.listMappingJobs', 'download.cancelMappingJob']
+const mappingQueueTags = ['Downloads.ListMappingJobs', 'Downloads.CancelMappingJob']
+const withMappingQueueChannels = (value) => {
+  if (Array.isArray(value)) {
+    const result = []
+    let run = []
+    const flush = () => {
+      for (const channel of mappingQueueChannels) {
+        result.push(
+          ...run.map((entry) => entry.map((part) => (part === mappingQueueAnchor ? channel : part)))
+        )
+      }
+      run = []
+    }
+    for (const entry of value) {
+      const anchored = Array.isArray(entry) && entry[1] === mappingQueueAnchor
+      if (!anchored && run.length > 0) {
+        flush()
+      }
+      result.push(anchored ? entry : withMappingQueueChannels(entry))
+      if (anchored) {
+        run.push(entry)
+      }
+      if (entry === mappingQueueAnchor) {
+        result.push(...mappingQueueChannels)
+      }
+    }
+    if (run.length > 0) {
+      flush()
+    }
+    return result
+  }
+  if (
+    value !== null &&
+    typeof value === 'object' &&
+    Object.getPrototypeOf(value) === Object.prototype
+  ) {
+    return Object.fromEntries(
+      Object.entries(value).map(([key, entry]) => [key, withMappingQueueChannels(entry)])
+    )
+  }
+  return value
+}
+
 const frozenTree = (revision) => {
   const cached = frozenTrees.get(revision)
   if (cached !== undefined) {
@@ -990,7 +1038,7 @@ test('real History registration and empty reads preserve git-loaded behavioral b
       await f.close()
     }
   }
-  expect(await run()).toStrictEqual(await run('f28d553c'))
+  expect(await run()).toStrictEqual(withMappingQueueChannels(await run('f28d553c')))
 })
 
 test('importing all real candidate entries alone acquires no queue, SQL, profile or publication', async () => {
@@ -1237,7 +1285,7 @@ test('activated extension source publication and cloud provenance use the same q
       await f.close()
     }
   }
-  expect(await run()).toStrictEqual(await run('f28d553c'))
+  expect(await run()).toStrictEqual(withMappingQueueChannels(await run('f28d553c')))
 })
 
 const eventResponse = () => {
@@ -4771,6 +4819,11 @@ test('activated default foundation and Downloads protocol shares the installed q
           inspect(...args) {
             return denied(`${family}.inspect`, this, args)
           }
+          // The candidate's mapping-job listing reads the Instagram inspector's jobs; the git
+          // base never calls it.
+          jobs() {
+            return []
+          }
         }
       }
       providers.extraModules = {
@@ -4827,6 +4880,10 @@ test('activated default foundation and Downloads protocol shares the installed q
           }
           stop(...args) {
             return denied('social.stop', this, args)
+          }
+          // The candidate's mapping-job listing reads this; the git base never calls it.
+          jobs() {
+            return []
           }
         }
       }
@@ -5390,12 +5447,27 @@ test('activated default foundation and Downloads protocol shares the installed q
               q.add = add
               Math.random = random
             }
+            // The git base has no handler for the two amended procedures. Exercise them on the
+            // candidate only, outside the receipt that is compared with the base.
+            if (revision === undefined) {
+              const listed = yield* client['Downloads.ListMappingJobs']()
+              expect(listed.exit, JSON.stringify(listed)).toEqual({ _tag: 'Success', value: [] })
+              const cancelled = yield* client['Downloads.CancelMappingJob']({ id: 'missing' })
+              expect(cancelled.exit, JSON.stringify(cancelled)).toEqual({
+                _tag: 'Success',
+                value: false
+              })
+            }
             // Enumerate the real group so newly added unary methods cannot silently escape this matrix.
             const called = new Set(replies.map(([tag]) => tag))
             expect(
               [...DownloadsRpcs.requests.keys()].filter(
                 (tag) =>
-                  !(['Downloads.Watch', 'Downloads.WatchDeeplink'].includes(tag) || called.has(tag))
+                  !(
+                    ['Downloads.Watch', 'Downloads.WatchDeeplink'].includes(tag) ||
+                    called.has(tag) ||
+                    mappingQueueTags.includes(tag)
+                  )
               )
             ).toEqual([])
             expect(boundaryCalls.map(([name]) => name)).toEqual([
@@ -6999,7 +7071,7 @@ test('compiled ipc reevaluation retains every installed owner and replaces regis
       await f.close()
     }
   }
-  expect(await run()).toEqual(await run('7d3ca56e'))
+  expect(await run()).toEqual(withMappingQueueChannels(await run('7d3ca56e')))
 })
 
 // Execute the installed development watcher, replacing only build/process I/O.
