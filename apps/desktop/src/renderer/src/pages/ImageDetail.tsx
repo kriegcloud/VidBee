@@ -143,7 +143,12 @@ export function ImageDetail() {
     }
     return [...members.values()].sort(compareGroupMembers).map((member) => member.id)
   }, [record, records])
-  const position = imageSequencePosition({ currentId: downloadId, ids: sequenceIds })
+  // A fresh object each render would rebuild the title bar header, and setting
+  // the header re-renders this page: an endless update loop.
+  const position = useMemo(
+    () => imageSequencePosition({ currentId: downloadId, ids: sequenceIds }),
+    [downloadId, sequenceIds]
+  )
 
   const filePath = record?.filePath ?? null
   const src = filePath ? toLocalFileSrc(filePath) : null
@@ -165,8 +170,10 @@ export function ImageDetail() {
         }
       })
       .catch(() => {
+        // A failed check says nothing about the file: try to show it, and let
+        // the image's own load error report a file that is really gone.
         if (active) {
-          setFileExists(false)
+          setFileExists(true)
         }
       })
     return () => {
