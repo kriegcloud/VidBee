@@ -1,5 +1,6 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
-import { fileExtensionOf } from "./MediaKind.model.js";
+import * as Option from "effect/Option";
+import * as Str from "effect/String";
 
 /**
  * File format of an edited image copy. The save procedure accepts only these.
@@ -34,13 +35,17 @@ export type EditedImageFormat = typeof EditedImageFormat.Type;
  * import { editedImageFormat } from "./ImageEditor.model.js"
  * editedImageFormat("/d/photo.JPEG") // => "jpg"
  * editedImageFormat("/d/photo.webp") // => "png"
+ * editedImageFormat("/d/photo#draft.png") // => "png"
  * ```
  *
  * @category utilities
  * @since 0.0.0
  */
 export const editedImageFormat = (sourcePath: string): EditedImageFormat => {
-  const extension = fileExtensionOf(sourcePath);
+  // A file name may contain "#" or "?", so the extension comes from the base name as written.
+  const base = Str.split(sourcePath, /[\\/]/).at(-1) ?? "";
+  const dot = Option.getOrElse(Str.lastIndexOf(".")(base), () => -1);
+  const extension = dot > 0 ? Str.toLowerCase(Str.slice(dot + 1)(base)) : "";
   return extension === "jpg" || extension === "jpeg" ? "jpg" : "png";
 };
 

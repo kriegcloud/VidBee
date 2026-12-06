@@ -160,7 +160,33 @@ export function ImageEditorDialog({ filePath, src, title, onClose }: ImageEditor
   const { t } = useTranslation()
   const [theme] = useState(buildEditorTheme)
   const savingRef = useRef(false)
+  const dialogRef = useRef<HTMLDivElement>(null)
   const format = editedImageFormat(filePath)
+
+  // A pending save keeps the editor open, so its completion cannot close a later session.
+  const requestClose = useCallback(() => {
+    if (!savingRef.current) {
+      onClose()
+    }
+  }, [onClose])
+
+  // Modal focus: the app behind the editor leaves the tab order and focus returns on close.
+  useEffect(() => {
+    const previous = document.activeElement
+    const root = document.getElementById('root')
+    if (root) {
+      root.inert = true
+    }
+    dialogRef.current?.focus()
+    return () => {
+      if (root) {
+        root.inert = false
+      }
+      if (previous instanceof HTMLElement) {
+        previous.focus()
+      }
+    }
+  }, [])
 
   const handleSave = useCallback(
     async (imageBase64: string | undefined) => {
@@ -199,14 +225,14 @@ export function ImageEditorDialog({ filePath, src, title, onClose }: ImageEditor
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape' && !savingRef.current) {
+      if (event.key === 'Escape') {
         event.preventDefault()
-        onClose()
+        requestClose()
       }
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [onClose])
+  }, [requestClose])
 
   const handleEditorSave = useCallback<NonNullable<FilerobotImageEditorConfig['onSave']>>(
     (imageData) => handleSave(imageData.imageBase64),
@@ -217,8 +243,10 @@ export function ImageEditorDialog({ filePath, src, title, onClose }: ImageEditor
     <div
       aria-label={t('imageDetail.editorLabel', { title })}
       aria-modal="true"
-      className="fixed inset-0 z-50 flex flex-col bg-background text-foreground [&_.FIE_tools-bar-wrapper_input]:text-foreground"
+      className="fixed inset-0 z-50 flex flex-col bg-background text-foreground outline-none [&_.FIE_tools-bar-wrapper_input]:text-foreground"
+      ref={dialogRef}
       role="dialog"
+      tabIndex={-1}
     >
       <Suspense
         fallback={
@@ -231,7 +259,7 @@ export function ImageEditorDialog({ filePath, src, title, onClose }: ImageEditor
         <EditorCanvas
           imageType={editorImageType(format)}
           name={`${baseName(filePath).replace(/\.[^.]+$/, '')}-edited`}
-          onClose={onClose}
+          onClose={requestClose}
           onSave={handleEditorSave}
           source={src}
           theme={theme}

@@ -381,6 +381,8 @@ describe("ImageEditor", () => {
     assert.equal(editedImageFormat("/d/photo.png"), "png");
     assert.equal(editedImageFormat("/d/photo.webp"), "png");
     assert.equal(editedImageFormat("/d/no-extension"), "png");
+    assert.equal(editedImageFormat("/d/photo.jpg#draft.png"), "png");
+    assert.equal(editedImageFormat("/d/photo#draft.jpg"), "jpg");
   });
 
   it("names the formats the way the editor library expects", () => {

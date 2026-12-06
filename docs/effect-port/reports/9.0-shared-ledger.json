@@ -4163,7 +4163,7 @@
       "decision": "D1",
       "deletionPhase": 10,
       "executable": true,
-      "digest": "d8f733c87492504a01194860e43ce4ebdb73901cfa842d9e8a97836eb00c820e",
+      "digest": "51252630f642c4efaba39301548338847bbd7aaff38b0ee97b55dba553ef5010",
       "consumers": [
         "scripts/desktop-foundation/fixtures/frozen-ipc/index.ts"
       ],

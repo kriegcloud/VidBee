@@ -68,6 +68,7 @@ const hosts = (overrides: Partial<FilesHosts> = {}): FilesHosts => ({
   stat: () => Promise.resolve(statFile),
   writeText: () => Promise.resolve(undefined),
   writeBytes: () => Promise.resolve(undefined),
+  createBytes: () => Promise.resolve(true),
   readSample: () => Promise.resolve(new Uint8Array()),
   unlink: () => Promise.resolve(undefined),
   rmdir: () => Promise.resolve(undefined),

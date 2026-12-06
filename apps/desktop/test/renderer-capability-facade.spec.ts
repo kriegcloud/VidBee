@@ -909,6 +909,7 @@ it.layer(NodeServices.layer)((it) => {
     stat: () => Promise.resolve({ isFile: () => true, isDirectory: () => false }),
     writeText: () => Promise.resolve(),
     writeBytes: () => Promise.resolve(),
+    createBytes: () => Promise.resolve(true),
     writePdf: () => Promise.resolve(),
     readSample: () => Promise.resolve(new Uint8Array()),
     unlink: () => Promise.resolve(),

@@ -1205,14 +1205,20 @@ it('Files native supplier retains dialog, capture image array and result referen
 // so the candidate legacy entry and the native owner are compared with each other.
 it('Files saveImageCopy legacy entry and native owner agree on outcomes and host order', async () => {
   const options = { sourcePath: '/fixture/photo.jpg', extension: 'jpg' }
-  for (const mode of ['success', 'absent']) {
+  const taken = Object.assign(new Error('taken'), { code: 'EEXIST' })
+  for (const [mode, sentinel, expected] of [
+    ['success', new Error('success'), { path: '/fixture/photo-edited.jpg' }],
+    ['absent', new Error('absent'), null],
+    // Every name is taken: the loop moves through all of them and gives up.
+    ['writeFile-reject', taken, null]
+  ]) {
     const traces = [[], []]
     const results = []
     for (let side = 0; side < 2; side++) {
-      const env = setup('guarded', 'saveImageCopy', mode, 'linux', traces[side], new Error(mode), {
+      const env = setup('guarded', 'saveImageCopy', mode, 'linux', traces[side], sentinel, {
         window: {}
       })
-      // The copy-name loop awaits up to 999 checks, beyond observe's microtask budget.
+      // The copy-name loop awaits up to 999 writes, beyond observe's microtask budget.
       results.push(
         await (side === 0
           ? env.service.saveImageCopy(context, { ...options, data: new Uint8Array([1, 2]).buffer })
@@ -1221,9 +1227,19 @@ it('Files saveImageCopy legacy entry and native owner agree on outcomes and host
             ]))
       )
     }
+    assert.deepEqual(results[0], expected, mode)
     assert.deepEqual(results[1], results[0], mode)
     assert.deepEqual(traces[1], traces[0], mode)
   }
+  const refused = setup('guarded', 'saveImageCopy', 'success', 'linux', [], new Error('x'), {})
+  assert.equal(
+    await refused.service.saveImageCopy(context, {
+      sourcePath: '/fixture/photo.jpg',
+      extension: 'png/../../outside',
+      data: new Uint8Array([1]).buffer
+    }),
+    null
+  )
 })
 
 for (const method of ['saveTextFile', 'saveMarkdownPdf', 'saveBinaryFile']) {

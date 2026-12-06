@@ -110,6 +110,8 @@ export interface FilesHosts<Images extends ReadonlyArray<Uint8Array> = ReadonlyA
   readonly attributeMarkdown: (content: string, thinkingLabel: string | undefined) => string;
   readonly captureShare: (payload: SharePayload, imageCount: number | undefined) => Promise<Images>;
   readonly clipboardRead: (format: string) => string;
+  /** Create a file exclusively; false when the name is already taken. */
+  readonly createBytes: (filePath: string, bytes: Uint8Array) => Promise<boolean>;
   readonly embedMarkdown: (content: string, threadId: string | undefined) => Promise<string>;
   readonly execFile: (command: string, args: ReadonlyArray<string>) => Promise<void>;
   readonly fileUrlToPath: (url: string) => string;
@@ -382,21 +384,19 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     readonly sourcePath: string;
     readonly extension: "jpg" | "png";
   }): Effect.fn.Return<PathResult | null, MainFailure | LegacyOwnerRejection> {
-    if (!hasValue(options.sourcePath)) return null;
+    if (!hasValue(options.sourcePath) || (options.extension !== "jpg" && options.extension !== "png")) return null;
     const source = paths.normalize(sanitizePath(options.sourcePath));
     const sourceStats = yield* nullableStat(source);
     const isFile = yield* attempt("stat", () => sourceStats?.isFile() ?? false);
     if (!isFile) return null;
     const stem = paths.basename(source, paths.extname(source));
-    // An existing copy is never replaced: later copies take the next number.
+    // Exclusive creation never replaces a file; a taken name moves on to the next number.
     for (let copy = 1; copy <= 999; copy += 1) {
       const suffix = copy === 1 ? "" : `-${copy}`;
       const target = paths.join(paths.dirname(source), `${stem}-edited${suffix}.${options.extension}`);
-      const taken = yield* nullableStat(target);
-      if (taken !== null) continue;
       hosts.trace("write");
-      yield* tryHost("write", () => hosts.writeBytes(target, options.data));
-      return yield* decodePath(target);
+      const created = yield* tryHost("write", () => hosts.createBytes(target, options.data));
+      if (created) return yield* decodePath(target);
     }
     return null;
   });

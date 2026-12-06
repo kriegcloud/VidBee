@@ -419,7 +419,7 @@ class FileSystemService extends IpcService {
     _context: IpcContext,
     options: { data: ArrayBuffer; sourcePath: string; extension: 'jpg' | 'png' }
   ): Promise<{ path: string } | null> {
-    if (!options.sourcePath) {
+    if (!options.sourcePath || (options.extension !== 'jpg' && options.extension !== 'png')) {
       return null
     }
     const sourcePath = path.normalize(this.sanitizePath(options.sourcePath))
@@ -431,22 +431,21 @@ class FileSystemService extends IpcService {
       return null
     }
     const stem = path.basename(sourcePath, path.extname(sourcePath))
-    // An existing copy is never replaced: later copies take the next number.
+    // Exclusive creation never replaces a file; a taken name moves on to the next number.
     for (let copy = 1; copy <= 999; copy += 1) {
       const suffix = copy === 1 ? '' : `-${copy}`
       const target = path.join(
         path.dirname(sourcePath),
         `${stem}-edited${suffix}.${options.extension}`
       )
-      const taken = await fs.stat(target).then(
-        () => true,
-        () => false
-      )
-      if (taken) {
-        continue
+      try {
+        await fs.writeFile(target, Buffer.from(new Uint8Array(options.data)), { flag: 'wx' })
+        return { path: target }
+      } catch (error) {
+        if (!(error instanceof Error && 'code' in error && error.code === 'EEXIST')) {
+          throw error
+        }
       }
-      await fs.writeFile(target, Buffer.from(new Uint8Array(options.data)), { flag: 'wx' })
-      return { path: target }
     }
     return null
   }

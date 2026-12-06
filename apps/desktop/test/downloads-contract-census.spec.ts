@@ -1113,7 +1113,7 @@ const mappingQueueLineShifts: ReadonlyArray<LineShift> = [
   // 2026-12-06 (feat/image-editor): Files.SaveImageCopy follows Files.SaveBinaryFile in the wire
   // group and in the legacy file system service.
   ["apps/desktop/src/shared/Files.rpc.ts", 118, 138, 12],
-  ["apps/desktop/src/main/ipc/services/file-system-service.ts", 411, 1399, 43], // 2026-12-05 (fix/media-kind-ui): the history row gains the media-kind and image-detail
+  ["apps/desktop/src/main/ipc/services/file-system-service.ts", 411, 1399, 42], // 2026-12-05 (fix/media-kind-ui): the history row gains the media-kind and image-detail
   // imports and helpers, then the reveal and open-detail rules.
   // 2026-12-06 (fix/image-view-load): the first file check moves inside a try block.
   [`${rendererRoot}components/download/DownloadItem.tsx`, 249, 249, 11],
@@ -1182,7 +1182,7 @@ const mappingQueueRendererSites = [
   { procedure: "Files.OpenFile", site: anchor(imageDetailSite, 423, "invoke") },
   { procedure: "Files.OpenFileLocation", site: anchor(imageDetailSite, 431, "invoke") },
   // 2026-12-06 (feat/image-editor): the saved-copy toast reveals the new file.
-  { procedure: "Files.OpenFileLocation", site: anchor(imageEditorSite, 186, "invoke") },
+  { procedure: "Files.OpenFileLocation", site: anchor(imageEditorSite, 212, "invoke") },
   {
     procedure: "Files.OpenExternal",
     site: anchor(`${rendererRoot}components/download/PostDownloadGroup.tsx`, 116, "invoke"),
@@ -1215,7 +1215,7 @@ const imageEditorRow = {
   producerGap: null,
   preload: [anchor("apps/desktop/src/preload/index.ts", 18, "invoke-proxy")],
   renderer: [
-    anchor(imageEditorSite, 175, "invoke"),
+    anchor(imageEditorSite, 201, "invoke"),
     anchor(ipcProxySite, 56, "invoke-proxy"),
     anchor(ipcProxySite, 164, "invoke-proxy"),
     anchor(mappingCapabilitySite, 254, "invoke"),
