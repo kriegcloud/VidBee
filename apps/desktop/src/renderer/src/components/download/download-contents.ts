@@ -16,8 +16,6 @@ type ContentTranscript = Pick<
 export interface DownloadContents {
   /** Kind of the saved media file, or null when the row holds subtitles only. */
   media: 'audio' | 'video' | null
-  /** What the saved file actually is; images have no subtitle track to report. */
-  mediaKind: MediaKind | null
   notes: string[]
   parts: DownloadContentPart[]
 }
@@ -50,14 +48,12 @@ export const resolveDownloadContents = (input: {
   if (input.mediaKind === 'image' && contents.media !== null) {
     return {
       media: contents.media,
-      mediaKind: 'image',
       notes: [],
       parts: [{ kind: 'image', label: input.t('download.image'), state: 'ready' }]
     }
   }
   return {
     media: contents.media,
-    mediaKind: contents.media === null ? null : (input.mediaKind ?? contents.media),
     notes: [...contents.notes],
     parts: contents.parts.map((part) => ({
       detail: part.detail,
