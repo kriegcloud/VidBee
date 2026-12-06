@@ -291,6 +291,10 @@
     "troubleshoot": "Diagnosticar",
     "troubleshootPrompt": "Ayúdame a diagnosticar el problema de la tarea de descarga {{taskId}}. Revisa su estado actual, los detalles del error y los registros, explica la causa probable y recomienda los siguientes pasos antes de realizar cualquier acción.",
     "troubleshootFailed": "No se pudo iniciar el diagnóstico. Inténtalo de nuevo.",
+    "image": "Imagen",
+    "queueTitle": "Descargas actuales",
+    "queueFailed": "{{count}} fallidas",
+    "queueCancelled": "{{count}} canceladas",
     "mappingQueueTitle": "Mapeo de perfiles",
     "mappingQueueSummary": "{{running}} en curso · {{queued}} en cola",
     "mappingQueueMore": "Mostrar {{count}} más",
@@ -394,6 +398,36 @@
       "error": "Error"
     },
     "title": "Historial de Descargas"
+  },
+  "imageDetail": {
+    "back": "Volver a la biblioteca",
+    "previous": "Imagen anterior",
+    "next": "Imagen siguiente",
+    "position": "{{index}} de {{total}}",
+    "notFound": "Esta descarga ya no está en la biblioteca",
+    "notDownloaded": "Esta imagen no se ha descargado",
+    "fileMissing": "El archivo de imagen ya no está en el disco",
+    "loadFailed": "No se pudo mostrar la imagen",
+    "imageCopied": "Imagen copiada al portapapeles",
+    "copyImage": "Copiar imagen",
+    "viewerRegion": "Vista previa de la imagen",
+    "viewerLabel": "Visor de imágenes. Desplázate para hacer zoom, arrastra para mover y haz doble clic para alternar entre ajustar y tamaño real.",
+    "zoomIn": "Acercar",
+    "zoomOut": "Alejar",
+    "fit": "Ajustar a la ventana",
+    "actualSize": "Tamaño real (100%)",
+    "zoomLevel": "Ampliación {{percent}}%",
+    "shortcuts": "Teclas: + y − hacen zoom, 0 ajusta, 1 muestra el tamaño real, ← y → cambian de imagen, Esc vuelve atrás.",
+    "details": "Detalles",
+    "dimensions": "Dimensiones",
+    "fileSize": "Tamaño del archivo",
+    "format": "Formato",
+    "creator": "Creador",
+    "postId": "ID de publicación",
+    "mediaId": "ID del medio",
+    "downloaded": "Descargado",
+    "savedTo": "Guardado en",
+    "sourceUrl": "URL de origen"
   },
   "menu": {
     "about": "Acerca de",
@@ -516,7 +550,12 @@
     "title": "Descargar Lista de Reproducción",
     "totalVideos": "Total de videos: {{count}}",
     "untitled": "Lista de reproducción sin título",
-    "fetchingInfo": "Obteniendo información de la lista de reproducción..."
+    "fetchingInfo": "Obteniendo información de la lista de reproducción...",
+    "groupCancelled": "{{count}} cancelados",
+    "groupNotStarted": "{{count}} sin empezar",
+    "groupOther": "{{count}} otros",
+    "postTitle": "Publicación {{id}}",
+    "postItems": "{{count}} elementos"
   },
   "settings": {
     "account": {

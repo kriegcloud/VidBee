@@ -100,3 +100,71 @@ export const playlistGroupActiveStatuses = PlaylistGroupActiveStatus.literals;
  */
 export const playlistGroupRecordIsActive = (status: string | undefined): boolean =>
   status !== undefined && Arr.some(playlistGroupActiveStatuses, (active) => active === status);
+
+/**
+ * Per-status counts for a group header. The buckets always add up to `total`:
+ * statuses the header has no word for land in `other`, and members the group
+ * expects but has not listed yet (a playlist still being expanded) land in
+ * `notStarted`.
+ *
+ * **Example** (Every member is counted)
+ *
+ * ```ts
+ * import { summarizePlaylistGroup } from "./PlaylistDownloadGroupPresentation.model.js"
+ * summarizePlaylistGroup({ statuses: ["completed", "cancelled"], totalCount: 3 }).notStarted // => 1
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type PlaylistGroupSummary = {
+  readonly total: number;
+  readonly completed: number;
+  readonly active: number;
+  readonly failed: number;
+  readonly cancelled: number;
+  readonly other: number;
+  readonly notStarted: number;
+};
+
+/**
+ * Count a group's members by status so the header can account for every one.
+ *
+ * **Example** (Cancelled items are no longer dropped)
+ *
+ * ```ts
+ * import { summarizePlaylistGroup } from "./PlaylistDownloadGroupPresentation.model.js"
+ * summarizePlaylistGroup({ statuses: ["completed", "error", "cancelled", "pending"], totalCount: 4 })
+ * // => { total: 4, completed: 1, active: 1, failed: 1, cancelled: 1, other: 0, notStarted: 0 }
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const summarizePlaylistGroup = (input: {
+  readonly statuses: ReadonlyArray<string | undefined>;
+  readonly totalCount: number;
+}): PlaylistGroupSummary => {
+  const counts = Arr.reduce(
+    input.statuses,
+    { active: 0, cancelled: 0, completed: 0, failed: 0, other: 0 },
+    (sum, status) => {
+      if (status === "completed") {
+        return { ...sum, completed: sum.completed + 1 };
+      }
+      if (status === "error") {
+        return { ...sum, failed: sum.failed + 1 };
+      }
+      if (status === "cancelled") {
+        return { ...sum, cancelled: sum.cancelled + 1 };
+      }
+      if (playlistGroupRecordIsActive(status)) {
+        return { ...sum, active: sum.active + 1 };
+      }
+      return { ...sum, other: sum.other + 1 };
+    }
+  );
+  const listed = input.statuses.length;
+  const total = Math.max(listed, Number.isFinite(input.totalCount) ? Math.trunc(input.totalCount) : 0);
+  return { ...counts, notStarted: total - listed, total };
+};

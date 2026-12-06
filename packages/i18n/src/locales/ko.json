@@ -291,6 +291,10 @@
     "troubleshoot": "문제 진단",
     "troubleshootPrompt": "다운로드 작업 {{taskId}}의 문제를 진단해 주세요. 현재 상태, 오류 세부 정보와 로그를 확인하고, 예상 원인과 해결 방법을 설명해 주세요. 작업을 수행하기 전에 먼저 다음 단계를 제안해 주세요.",
     "troubleshootFailed": "문제 진단을 시작하지 못했습니다. 다시 시도해 주세요.",
+    "image": "이미지",
+    "queueTitle": "현재 다운로드",
+    "queueFailed": "{{count}}개 실패",
+    "queueCancelled": "{{count}}개 취소됨",
     "mappingQueueTitle": "프로필 매핑",
     "mappingQueueSummary": "실행 중 {{running}} · 대기 중 {{queued}}",
     "mappingQueueMore": "{{count}}개 더 보기",
@@ -394,6 +398,36 @@
       "error": "오류"
     },
     "title": "다운로드 기록"
+  },
+  "imageDetail": {
+    "back": "라이브러리로 돌아가기",
+    "previous": "이전 이미지",
+    "next": "다음 이미지",
+    "position": "{{total}}개 중 {{index}}번째",
+    "notFound": "이 다운로드는 더 이상 라이브러리에 없습니다",
+    "notDownloaded": "이 이미지는 다운로드되지 않았습니다",
+    "fileMissing": "이미지 파일이 더 이상 디스크에 없습니다",
+    "loadFailed": "이미지를 표시할 수 없습니다",
+    "imageCopied": "이미지를 클립보드에 복사했습니다",
+    "copyImage": "이미지 복사",
+    "viewerRegion": "이미지 미리보기",
+    "viewerLabel": "이미지 뷰어. 스크롤하여 확대/축소하고, 드래그하여 이동하며, 두 번 클릭하여 창 맞춤과 실제 크기를 전환합니다.",
+    "zoomIn": "확대",
+    "zoomOut": "축소",
+    "fit": "창에 맞추기",
+    "actualSize": "실제 크기 (100%)",
+    "zoomLevel": "확대 {{percent}}%",
+    "shortcuts": "키: + 와 − 확대/축소, 0 창에 맞추기, 1 실제 크기, ← 와 → 이미지 전환, Esc 뒤로 가기.",
+    "details": "세부 정보",
+    "dimensions": "크기",
+    "fileSize": "파일 크기",
+    "format": "형식",
+    "creator": "크리에이터",
+    "postId": "게시물 ID",
+    "mediaId": "미디어 ID",
+    "downloaded": "다운로드 날짜",
+    "savedTo": "저장 위치",
+    "sourceUrl": "원본 URL"
   },
   "menu": {
     "about": "정보",
@@ -516,7 +550,12 @@
     "title": "재생목록 다운로드",
     "totalVideos": "총 동영상 수: {{count}}",
     "untitled": "제목 없는 재생목록",
-    "fetchingInfo": "재생목록 정보를 가져오는 중..."
+    "fetchingInfo": "재생목록 정보를 가져오는 중...",
+    "groupCancelled": "{{count}}개 취소됨",
+    "groupNotStarted": "{{count}}개 시작 안 됨",
+    "groupOther": "기타 {{count}}개",
+    "postTitle": "게시물 {{id}}",
+    "postItems": "{{count}}개 항목"
   },
   "settings": {
     "account": {

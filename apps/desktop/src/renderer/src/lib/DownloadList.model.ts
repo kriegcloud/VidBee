@@ -5,6 +5,7 @@ import * as MutableHashMap from "effect/MutableHashMap";
 import * as MutableHashSet from "effect/MutableHashSet";
 import * as Option from "effect/Option";
 import * as Str from "effect/String";
+import { postKeyOf } from "./MediaKind.model.js";
 
 /** JavaScript truthiness as a boolean, so zero and empty strings stay absent. */
 const present = (value: unknown): boolean => {
@@ -436,12 +437,87 @@ export interface DownloadListPlaylistModel<T> {
 }
 
 /**
- * One rendered list row, either a single task or a playlist header.
+ * Header of the items one source post saved, nested inside a profile or batch group.
+ * Only posts with two or more items get one; single-item posts stay plain task rows.
+ *
+ * **Example** (A gallery post header)
+ *
+ * ```ts
+ * import type { DownloadListPostModel } from "./DownloadList.model.js"
+ * const row: DownloadListPostModel<{ readonly id: string }> = {
+ *   kind: "post",
+ *   key: "post:g#post:example.test/p/1",
+ *   groupId: "g#post:example.test/p/1",
+ *   parentGroupId: "g",
+ *   postKey: "example.test/p/1",
+ *   url: "https://example.test/p/1",
+ *   records: [{ id: "a" }, { id: "b" }],
+ * };
+ * row.records.length // => 2
+ * ```
  *
  * @category models
  * @since 0.0.0
  */
-export type DownloadListRowModel<T> = DownloadListTaskModel<T> | DownloadListPlaylistModel<T>;
+export interface DownloadListPostModel<T> {
+  readonly groupId: string;
+  readonly key: string;
+  readonly kind: "post";
+  readonly parentGroupId: string;
+  readonly postKey: string;
+  readonly records: ReadonlyArray<T>;
+  readonly url: string;
+}
+
+/**
+ * One rendered list row: a task, a playlist header, or a post header inside a group.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type DownloadListRowModel<T> =
+  | DownloadListTaskModel<T>
+  | DownloadListPlaylistModel<T>
+  | DownloadListPostModel<T>;
+
+const postGroupSeparator = "#post:";
+
+/**
+ * Expansion id of a post sub-group. It embeds the parent group id so a locator
+ * can expand both levels from the one id a location carries.
+ *
+ * **Example** (Post inside a profile group)
+ *
+ * ```ts
+ * import { postGroupIdOf } from "./DownloadList.model.js"
+ * postGroupIdOf({ parentGroupId: "creator", postKey: "onlyfans.com/1/creator" })
+ * // => "creator#post:onlyfans.com/1/creator"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const postGroupIdOf = (input: { readonly parentGroupId: string; readonly postKey: string }): string =>
+  `${input.parentGroupId}${postGroupSeparator}${input.postKey}`;
+
+/**
+ * Parent group of a post sub-group id, or `null` for any other group id.
+ *
+ * **Example** (Back to the profile group)
+ *
+ * ```ts
+ * import { parentGroupIdOf } from "./DownloadList.model.js"
+ * parentGroupIdOf("creator#post:onlyfans.com/1/creator") // => "creator"
+ * parentGroupIdOf("creator") // => null
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const parentGroupIdOf = (groupId: string): string | null => {
+  const index = Option.getOrElse(Str.lastIndexOf(postGroupSeparator)(groupId), () => -1);
+  return index > 0 ? Str.slice(0, index)(groupId) : null;
+};
 
 /**
  * Filtered task position before playlist expansion hides any rows.
@@ -496,6 +572,8 @@ interface PlaylistGroup<T> {
   isPlaylist: boolean;
   platformDomain: string | null;
   platformLabel: string | null;
+  /** Members by source post, for groups that nest multi-item posts. */
+  posts: MutableHashMap.MutableHashMap<string, Array<T>>;
   records: Array<T>;
   title: string;
   totalCount: number;
@@ -582,6 +660,7 @@ export const buildDownloadListModelOrdered = <T extends DownloadTreeRecord>(inpu
         group = {
           id: groupId,
           isPlaylist: !(present(savedGroup) || present(record.batchId)),
+          posts: MutableHashMap.empty<string, Array<T>>(),
           platformDomain: platform.domain,
           platformLabel: present(platform.domain) ? platform.label : null,
           records: [],
@@ -621,6 +700,15 @@ export const buildDownloadListModelOrdered = <T extends DownloadTreeRecord>(inpu
       return right.createdAt - left.createdAt;
     });
     if (!present(group.totalCount)) group.totalCount = group.records.length;
+    // Playlist entries are separate videos; only profile and batch groups nest posts.
+    if (group.isPlaylist) continue;
+    for (const record of group.records) {
+      const postKey = postKeyOf(record.url);
+      if (postKey === null) continue;
+      const members = optionValue(MutableHashMap.get(group.posts, postKey));
+      if (members === undefined) MutableHashMap.set(group.posts, postKey, [record]);
+      else members.push(record);
+    }
   }
   const locations: Array<DownloadListLocationModel> = [];
   const seenLocations = MutableHashSet.empty<string>();
@@ -654,16 +742,47 @@ export const buildDownloadListModelOrdered = <T extends DownloadTreeRecord>(inpu
         totalCount: group.totalCount,
       });
       if (!(collectLocations || input.isExpanded(group.id))) continue;
+      const emittedPosts = MutableHashSet.empty<string>();
       for (const record of group.records) {
-        appendTasks(
-          record,
-          0,
-          tree.childrenOf,
-          into,
-          collectLocations ? locations : null,
-          collectLocations ? seenLocations : null,
-          group.id
-        );
+        const postKey = postKeyOf(record.url);
+        const members = postKey === null ? undefined : optionValue(MutableHashMap.get(group.posts, postKey));
+        if (postKey === null || members === undefined || members.length < 2) {
+          appendTasks(
+            record,
+            0,
+            tree.childrenOf,
+            into,
+            collectLocations ? locations : null,
+            collectLocations ? seenLocations : null,
+            group.id
+          );
+          continue;
+        }
+        // A multi-item post renders once, where its first member sorts.
+        if (MutableHashSet.has(emittedPosts, postKey)) continue;
+        MutableHashSet.add(emittedPosts, postKey);
+        const postGroupId = postGroupIdOf({ parentGroupId: group.id, postKey });
+        into.push({
+          groupId: postGroupId,
+          key: `post:${postGroupId}`,
+          kind: "post",
+          parentGroupId: group.id,
+          postKey,
+          records: members,
+          url: record.url,
+        });
+        if (!(collectLocations || input.isExpanded(postGroupId))) continue;
+        for (const member of members) {
+          appendTasks(
+            member,
+            1,
+            tree.childrenOf,
+            into,
+            collectLocations ? locations : null,
+            collectLocations ? seenLocations : null,
+            postGroupId
+          );
+        }
       }
     }
   };

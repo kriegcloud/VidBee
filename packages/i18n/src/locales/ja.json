@@ -291,6 +291,10 @@
     "troubleshoot": "問題を調べる",
     "troubleshootPrompt": "ダウンロードタスク {{taskId}} の問題を調べてください。現在の状態、エラーの詳細、ログを確認し、考えられる原因と対処方法を説明してください。操作を行う前に、まず次の手順を提案してください。",
     "troubleshootFailed": "問題の調査を開始できませんでした。もう一度お試しください。",
+    "image": "画像",
+    "queueTitle": "現在のダウンロード",
+    "queueFailed": "{{count}} 件失敗",
+    "queueCancelled": "{{count}} 件キャンセル",
     "mappingQueueTitle": "プロフィールのマッピング",
     "mappingQueueSummary": "実行中 {{running}} · 待機中 {{queued}}",
     "mappingQueueMore": "さらに {{count}} 件を表示",
@@ -394,6 +398,36 @@
       "error": "エラー"
     },
     "title": "ダウンロード履歴"
+  },
+  "imageDetail": {
+    "back": "ライブラリに戻る",
+    "previous": "前の画像",
+    "next": "次の画像",
+    "position": "{{total}} 件中 {{index}} 件目",
+    "notFound": "このダウンロードはライブラリにありません",
+    "notDownloaded": "この画像はダウンロードされていません",
+    "fileMissing": "画像ファイルがディスク上にありません",
+    "loadFailed": "画像を表示できませんでした",
+    "imageCopied": "画像をクリップボードにコピーしました",
+    "copyImage": "画像をコピー",
+    "viewerRegion": "画像プレビュー",
+    "viewerLabel": "画像ビューアー。スクロールで拡大縮小、ドラッグで移動、ダブルクリックでウィンドウに合わせる表示と実寸表示を切り替えます。",
+    "zoomIn": "拡大",
+    "zoomOut": "縮小",
+    "fit": "ウィンドウに合わせる",
+    "actualSize": "実寸 (100%)",
+    "zoomLevel": "ズーム {{percent}}%",
+    "shortcuts": "キー: + と − で拡大縮小、0 でウィンドウに合わせる、1 で実寸、← と → で画像を切り替え、Esc で戻る。",
+    "details": "詳細",
+    "dimensions": "サイズ",
+    "fileSize": "ファイルサイズ",
+    "format": "形式",
+    "creator": "クリエイター",
+    "postId": "投稿 ID",
+    "mediaId": "メディア ID",
+    "downloaded": "ダウンロード日時",
+    "savedTo": "保存先",
+    "sourceUrl": "元の URL"
   },
   "menu": {
     "about": "について",
@@ -516,7 +550,12 @@
     "title": "プレイリストをダウンロード",
     "totalVideos": "合計動画: {{count}}",
     "untitled": "無題のプレイリスト",
-    "fetchingInfo": "プレイリスト情報を取得中..."
+    "fetchingInfo": "プレイリスト情報を取得中...",
+    "groupCancelled": "{{count}} 件キャンセル",
+    "groupNotStarted": "{{count}} 件未開始",
+    "groupOther": "その他 {{count}} 件",
+    "postTitle": "投稿 {{id}}",
+    "postItems": "{{count}} 件"
   },
   "settings": {
     "account": {

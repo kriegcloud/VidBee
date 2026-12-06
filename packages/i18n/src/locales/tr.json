@@ -291,6 +291,10 @@
     "troubleshoot": "Sorunu incele",
     "troubleshootPrompt": "{{taskId}} indirme görevinin sorununu incelememe yardımcı ol. Mevcut durumunu, hata ayrıntılarını ve günlüklerini kontrol et, olası nedeni açıkla ve herhangi bir işlem yapmadan önce sonraki adımları öner.",
     "troubleshootFailed": "Sorun incelemesi başlatılamadı. Lütfen tekrar deneyin.",
+    "image": "Görsel",
+    "queueTitle": "Geçerli indirmeler",
+    "queueFailed": "{{count}} başarısız",
+    "queueCancelled": "{{count}} iptal edildi",
     "mappingQueueTitle": "Profil tarama",
     "mappingQueueSummary": "{{running}} çalışıyor · {{queued}} sırada",
     "mappingQueueMore": "{{count}} tane daha göster",
@@ -394,6 +398,36 @@
       "error": "Hata"
     },
     "title": "İndirme Geçmişi"
+  },
+  "imageDetail": {
+    "back": "Kitaplığa dön",
+    "previous": "Önceki görsel",
+    "next": "Sonraki görsel",
+    "position": "{{index}} / {{total}}",
+    "notFound": "Bu indirme artık kitaplıkta değil",
+    "notDownloaded": "Bu görsel indirilmedi",
+    "fileMissing": "Görsel dosyası artık diskte değil",
+    "loadFailed": "Görsel gösterilemedi",
+    "imageCopied": "Görsel panoya kopyalandı",
+    "copyImage": "Görseli Kopyala",
+    "viewerRegion": "Görsel önizlemesi",
+    "viewerLabel": "Görsel görüntüleyici. Yakınlaştırmak için kaydırın, taşımak için sürükleyin, pencereye sığdırma ile gerçek boyut arasında geçmek için çift tıklayın.",
+    "zoomIn": "Yakınlaştır",
+    "zoomOut": "Uzaklaştır",
+    "fit": "Pencereye sığdır",
+    "actualSize": "Gerçek boyut (%100)",
+    "zoomLevel": "Yakınlaştırma %{{percent}}",
+    "shortcuts": "Tuşlar: + ve − yakınlaştırır, 0 sığdırır, 1 gerçek boyutu gösterir, ← ve → görseli değiştirir, Esc geri döner.",
+    "details": "Ayrıntılar",
+    "dimensions": "Boyutlar",
+    "fileSize": "Dosya boyutu",
+    "format": "Biçim",
+    "creator": "İçerik üreticisi",
+    "postId": "Gönderi kimliği",
+    "mediaId": "Medya kimliği",
+    "downloaded": "İndirilme tarihi",
+    "savedTo": "Kaydedildiği yer",
+    "sourceUrl": "Kaynak URL"
   },
   "menu": {
     "about": "Hakkında",
@@ -516,7 +550,12 @@
     "title": "Oynatma listesini indirin",
     "totalVideos": "Toplam video: {{count}}",
     "untitled": "Adsız oynatma listesi",
-    "fetchingInfo": "Oynatma listesi bilgileri alınıyor..."
+    "fetchingInfo": "Oynatma listesi bilgileri alınıyor...",
+    "groupCancelled": "{{count}} iptal edildi",
+    "groupNotStarted": "{{count}} başlamadı",
+    "groupOther": "{{count}} diğer",
+    "postTitle": "Gönderi {{id}}",
+    "postItems": "{{count}} öğe"
   },
   "settings": {
     "account": {

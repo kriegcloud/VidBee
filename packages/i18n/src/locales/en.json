@@ -291,6 +291,10 @@
     "troubleshoot": "Troubleshoot",
     "troubleshootPrompt": "Help me troubleshoot download task {{taskId}}. Inspect its current status, error details and logs, explain the likely cause, and recommend next steps before taking any action.",
     "troubleshootFailed": "Could not start troubleshooting. Please try again.",
+    "image": "Image",
+    "queueTitle": "Current downloads",
+    "queueFailed": "{{count}} failed",
+    "queueCancelled": "{{count}} cancelled",
     "mappingQueueTitle": "Profile mapping",
     "mappingQueueSummary": "{{running}} running · {{queued}} queued",
     "mappingQueueMore": "Show {{count}} more",
@@ -394,6 +398,36 @@
       "error": "Error"
     },
     "title": "Download History"
+  },
+  "imageDetail": {
+    "back": "Back to library",
+    "previous": "Previous image",
+    "next": "Next image",
+    "position": "{{index}} of {{total}}",
+    "notFound": "This download is no longer in the library",
+    "notDownloaded": "This image has not been downloaded",
+    "fileMissing": "The image file is no longer on disk",
+    "loadFailed": "The image could not be displayed",
+    "imageCopied": "Image copied to clipboard",
+    "copyImage": "Copy Image",
+    "viewerRegion": "Image preview",
+    "viewerLabel": "Image viewer. Scroll to zoom, drag to pan, double-click to switch between fit and actual size.",
+    "zoomIn": "Zoom in",
+    "zoomOut": "Zoom out",
+    "fit": "Fit to window",
+    "actualSize": "Actual size (100%)",
+    "zoomLevel": "Zoom {{percent}}%",
+    "shortcuts": "Keys: + and − zoom, 0 fits, 1 shows actual size, ← and → change image, Esc goes back.",
+    "details": "Details",
+    "dimensions": "Dimensions",
+    "fileSize": "File size",
+    "format": "Format",
+    "creator": "Creator",
+    "postId": "Post ID",
+    "mediaId": "Media ID",
+    "downloaded": "Downloaded",
+    "savedTo": "Saved to",
+    "sourceUrl": "Source URL"
   },
   "menu": {
     "about": "About",
@@ -516,7 +550,12 @@
     "title": "Download Playlist",
     "totalVideos": "Total videos: {{count}}",
     "untitled": "Untitled playlist",
-    "fetchingInfo": "Fetching playlist information..."
+    "fetchingInfo": "Fetching playlist information...",
+    "groupCancelled": "{{count}} cancelled",
+    "groupNotStarted": "{{count}} not started",
+    "groupOther": "{{count}} other",
+    "postTitle": "Post {{id}}",
+    "postItems": "{{count}} items"
   },
   "settings": {
     "account": {

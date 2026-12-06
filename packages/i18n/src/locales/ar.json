@@ -291,6 +291,10 @@
     "troubleshoot": "استكشاف المشكلة",
     "troubleshootPrompt": "ساعدني في تشخيص مشكلة مهمة التنزيل {{taskId}}. افحص حالتها الحالية وتفاصيل الخطأ والسجلات، واشرح السبب المحتمل واقترح الخطوات التالية قبل اتخاذ أي إجراء.",
     "troubleshootFailed": "تعذّر بدء استكشاف المشكلة. يُرجى المحاولة مرة أخرى.",
+    "image": "صورة",
+    "queueTitle": "التنزيلات الحالية",
+    "queueFailed": "{{count}} فشلت",
+    "queueCancelled": "{{count}} ملغاة",
     "mappingQueueTitle": "مسح الملفات الشخصية",
     "mappingQueueSummary": "{{running}} قيد التشغيل · {{queued}} في الانتظار",
     "mappingQueueMore": "عرض {{count}} أخرى",
@@ -394,6 +398,36 @@
       "error": "خطأ"
     },
     "title": "سجل التحميل"
+  },
+  "imageDetail": {
+    "back": "العودة إلى المكتبة",
+    "previous": "الصورة السابقة",
+    "next": "الصورة التالية",
+    "position": "{{index}} من {{total}}",
+    "notFound": "لم يعد هذا التنزيل موجودًا في المكتبة",
+    "notDownloaded": "لم يتم تنزيل هذه الصورة",
+    "fileMissing": "لم يعد ملف الصورة موجودًا على القرص",
+    "loadFailed": "تعذر عرض الصورة",
+    "imageCopied": "تم نسخ الصورة إلى الحافظة",
+    "copyImage": "نسخ الصورة",
+    "viewerRegion": "معاينة الصورة",
+    "viewerLabel": "عارض الصور. مرّر للتكبير، واسحب للتحريك، وانقر نقرًا مزدوجًا للتبديل بين الملاءمة والحجم الفعلي.",
+    "zoomIn": "تكبير",
+    "zoomOut": "تصغير",
+    "fit": "ملاءمة النافذة",
+    "actualSize": "الحجم الفعلي (100%)",
+    "zoomLevel": "التكبير {{percent}}%",
+    "shortcuts": "المفاتيح: + و − للتكبير والتصغير، 0 للملاءمة، 1 للحجم الفعلي، ← و → لتغيير الصورة، Esc للرجوع.",
+    "details": "التفاصيل",
+    "dimensions": "الأبعاد",
+    "fileSize": "حجم الملف",
+    "format": "التنسيق",
+    "creator": "المنشئ",
+    "postId": "معرّف المنشور",
+    "mediaId": "معرّف الوسائط",
+    "downloaded": "تاريخ التنزيل",
+    "savedTo": "محفوظ في",
+    "sourceUrl": "رابط المصدر"
   },
   "menu": {
     "about": "حول",
@@ -516,7 +550,12 @@
     "title": "تحميل قائمة التشغيل",
     "totalVideos": "إجمالي الفيديوهات: {{count}}",
     "untitled": "قائمة تشغيل بدون عنوان",
-    "fetchingInfo": "جارٍ جلب معلومات قائمة التشغيل..."
+    "fetchingInfo": "جارٍ جلب معلومات قائمة التشغيل...",
+    "groupCancelled": "{{count}} ملغاة",
+    "groupNotStarted": "{{count}} لم تبدأ",
+    "groupOther": "{{count}} أخرى",
+    "postTitle": "المنشور {{id}}",
+    "postItems": "{{count}} عناصر"
   },
   "settings": {
     "account": {

@@ -282,6 +282,8 @@
     "src/renderer/src/components/download/format-presentation.strict.ts",
     "src/renderer/src/lib/DownloadGuidance.model.ts",
     "src/renderer/src/lib/DownloadList.model.ts",
+    "src/renderer/src/lib/ImageViewer.model.ts",
+    "src/renderer/src/lib/MediaKind.model.ts",
     "src/renderer/src/lib/LocalFiles.model.ts",
     "src/renderer/src/hooks/RendererDownload.program.ts",
     "src/renderer/src/components/download/DownloadPresentation.model.ts",

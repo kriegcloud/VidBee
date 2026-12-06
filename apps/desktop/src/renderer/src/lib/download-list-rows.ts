@@ -26,7 +26,18 @@ export interface DownloadListPlaylistRow {
   records: DownloadRecord[]
 }
 
-export type DownloadListRow = DownloadListTaskRow | DownloadListPlaylistRow
+/** Header of a multi-item source post nested inside a profile or batch group. */
+export interface DownloadListPostRow {
+  kind: 'post'
+  key: string
+  groupId: string
+  parentGroupId: string
+  postKey: string
+  url: string
+  records: DownloadRecord[]
+}
+
+export type DownloadListRow = DownloadListTaskRow | DownloadListPlaylistRow | DownloadListPostRow
 
 /** Filtered task position before playlist expansion hides any rows. */
 export interface DownloadListLocation {
@@ -90,6 +101,17 @@ const projectRow = (
 ): DownloadListRow => {
   if (row.kind === 'task') {
     return { kind: 'task', key: row.key, depth: row.depth, record: row.record }
+  }
+  if (row.kind === 'post') {
+    return {
+      kind: 'post',
+      key: row.key,
+      groupId: row.groupId,
+      parentGroupId: row.parentGroupId,
+      postKey: row.postKey,
+      url: row.url,
+      records: [...row.records]
+    }
   }
   return {
     kind: 'playlist',

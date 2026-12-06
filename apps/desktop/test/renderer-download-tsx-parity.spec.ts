@@ -294,12 +294,46 @@ const normalizeObservation = (value: unknown): unknown => {
 };
 const normalizeTrace = (trace: unknown[]): unknown => normalizeObservation(trace);
 
+/**
+ * Deliberate markup additions made after the f28d553c base. Each entry rewrites the base
+ * expectation by exactly the added markup, so every other byte stays pinned to the base.
+ */
+const pinnedAdditions: ReadonlyArray<{
+  readonly since: string;
+  readonly reason: string;
+  readonly apply: (markup: string) => string;
+}> = [
+  {
+    // 2026-12-05 (fix/media-kind-ui): the queue progress bar gains a visible title that also
+    // prefixes its accessible label.
+    since: "2026-12-05",
+    reason: "queue progress bar title",
+    apply: (markup) =>
+      markup
+        .replace(
+          /(<p class="truncate text-muted-foreground text-xs">)(download\.queueProgress:)/g,
+          '$1<span class="font-medium text-foreground">download.queueTitle</span> · $2'
+        )
+        .replace(/aria-label="(download\.queueProgress:)/g, 'aria-label="download.queueTitle: $1'),
+  },
+];
+
+const withPinnedAdditions = (markup: string): string =>
+  pinnedAdditions.reduce((current, addition) => addition.apply(current), markup);
+
+/** Apply the pinned additions to the markup snapshots a legacy trace records. */
+const pinTraceMarkup = (value: unknown): unknown => {
+  if (typeof value === "string") return withPinnedAdditions(value);
+  if (Array.isArray(value)) return value.map(pinTraceMarkup);
+  return value;
+};
+
 const assertPair = (legacy: MountResult, port: MountResult, label: string) => {
   assert.ok(typeof legacy.markup === "string", `${label}: legacy markup`);
   assert.ok(typeof port.markup === "string", `${label}: port markup`);
   assert.ok(!legacy.markup.includes("Something went wrong!") && !port.markup.includes("Something went wrong!"));
   const actual = normalizeMarkup(port.markup);
-  const expected = normalizeMarkup(legacy.markup);
+  const expected = withPinnedAdditions(normalizeMarkup(legacy.markup));
   if (actual !== expected) {
     let index = 0;
     while (actual[index] === expected[index] && index < actual.length) index++;
@@ -315,7 +349,7 @@ const assertPair = (legacy: MountResult, port: MountResult, label: string) => {
   }
   assert.deepEqual(
     structuredClone(normalizeTrace(port.trace)),
-    structuredClone(normalizeTrace(legacy.trace)),
+    structuredClone(pinTraceMarkup(normalizeTrace(legacy.trace))),
     `${label}: traces`
   );
 };

@@ -291,6 +291,10 @@
     "troubleshoot": "Problem untersuchen",
     "troubleshootPrompt": "Hilf mir, das Problem mit der Download-Aufgabe {{taskId}} zu untersuchen. Prüfe ihren aktuellen Status, die Fehlerdetails und Protokolle, erkläre die wahrscheinliche Ursache und schlage die nächsten Schritte vor, bevor du etwas unternimmst.",
     "troubleshootFailed": "Die Problemanalyse konnte nicht gestartet werden. Bitte versuche es erneut.",
+    "image": "Bild",
+    "queueTitle": "Aktuelle Downloads",
+    "queueFailed": "{{count}} fehlgeschlagen",
+    "queueCancelled": "{{count}} abgebrochen",
     "mappingQueueTitle": "Profilerfassung",
     "mappingQueueSummary": "{{running}} aktiv · {{queued}} wartend",
     "mappingQueueMore": "{{count}} weitere anzeigen",
@@ -394,6 +398,36 @@
       "error": "Fehler"
     },
     "title": "Download-Verlauf"
+  },
+  "imageDetail": {
+    "back": "Zurück zur Bibliothek",
+    "previous": "Vorheriges Bild",
+    "next": "Nächstes Bild",
+    "position": "{{index}} von {{total}}",
+    "notFound": "Dieser Download ist nicht mehr in der Bibliothek",
+    "notDownloaded": "Dieses Bild wurde nicht heruntergeladen",
+    "fileMissing": "Die Bilddatei ist nicht mehr auf dem Datenträger",
+    "loadFailed": "Das Bild konnte nicht angezeigt werden",
+    "imageCopied": "Bild in die Zwischenablage kopiert",
+    "copyImage": "Bild kopieren",
+    "viewerRegion": "Bildvorschau",
+    "viewerLabel": "Bildbetrachter. Scrollen zum Zoomen, Ziehen zum Verschieben, Doppelklick wechselt zwischen Einpassen und Originalgröße.",
+    "zoomIn": "Vergrößern",
+    "zoomOut": "Verkleinern",
+    "fit": "An Fenster anpassen",
+    "actualSize": "Originalgröße (100 %)",
+    "zoomLevel": "Zoom {{percent}} %",
+    "shortcuts": "Tasten: + und − zoomen, 0 passt ein, 1 zeigt die Originalgröße, ← und → wechseln das Bild, Esc geht zurück.",
+    "details": "Details",
+    "dimensions": "Abmessungen",
+    "fileSize": "Dateigröße",
+    "format": "Format",
+    "creator": "Ersteller",
+    "postId": "Beitrags-ID",
+    "mediaId": "Medien-ID",
+    "downloaded": "Heruntergeladen",
+    "savedTo": "Gespeichert unter",
+    "sourceUrl": "Quell-URL"
   },
   "menu": {
     "about": "Über",
@@ -516,7 +550,12 @@
     "title": "Playlist herunterladen",
     "totalVideos": "Gesamt Videos: {{count}}",
     "untitled": "Unbenannte Playlist",
-    "fetchingInfo": "Playlist-Informationen werden abgerufen..."
+    "fetchingInfo": "Playlist-Informationen werden abgerufen...",
+    "groupCancelled": "{{count}} abgebrochen",
+    "groupNotStarted": "{{count}} nicht gestartet",
+    "groupOther": "{{count}} sonstige",
+    "postTitle": "Beitrag {{id}}",
+    "postItems": "{{count}} Elemente"
   },
   "settings": {
     "account": {

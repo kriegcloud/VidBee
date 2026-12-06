@@ -291,6 +291,10 @@
     "troubleshoot": "Diagnostiquer",
     "troubleshootPrompt": "Aide-moi à diagnostiquer le problème de la tâche de téléchargement {{taskId}}. Examine son état actuel, les détails de l’erreur et les journaux, explique la cause probable et recommande les prochaines étapes avant toute action.",
     "troubleshootFailed": "Impossible de lancer le diagnostic. Veuillez réessayer.",
+    "image": "Image",
+    "queueTitle": "Téléchargements en cours",
+    "queueFailed": "{{count}} en échec",
+    "queueCancelled": "{{count}} annulés",
     "mappingQueueTitle": "Cartographie des profils",
     "mappingQueueSummary": "{{running}} en cours · {{queued}} en file",
     "mappingQueueMore": "Afficher {{count}} de plus",
@@ -394,6 +398,36 @@
       "error": "Erreur"
     },
     "title": "Historique de Téléchargement"
+  },
+  "imageDetail": {
+    "back": "Retour à la bibliothèque",
+    "previous": "Image précédente",
+    "next": "Image suivante",
+    "position": "{{index}} sur {{total}}",
+    "notFound": "Ce téléchargement ne figure plus dans la bibliothèque",
+    "notDownloaded": "Cette image n'a pas été téléchargée",
+    "fileMissing": "Le fichier image n'est plus sur le disque",
+    "loadFailed": "Impossible d'afficher l'image",
+    "imageCopied": "Image copiée dans le presse-papiers",
+    "copyImage": "Copier l'image",
+    "viewerRegion": "Aperçu de l'image",
+    "viewerLabel": "Visionneuse d'images. Faites défiler pour zoomer, glissez pour déplacer, double-cliquez pour basculer entre l'ajustement et la taille réelle.",
+    "zoomIn": "Zoom avant",
+    "zoomOut": "Zoom arrière",
+    "fit": "Ajuster à la fenêtre",
+    "actualSize": "Taille réelle (100 %)",
+    "zoomLevel": "Zoom {{percent}} %",
+    "shortcuts": "Touches : + et − zooment, 0 ajuste, 1 affiche la taille réelle, ← et → changent d'image, Échap revient en arrière.",
+    "details": "Détails",
+    "dimensions": "Dimensions",
+    "fileSize": "Taille du fichier",
+    "format": "Format",
+    "creator": "Créateur",
+    "postId": "ID de la publication",
+    "mediaId": "ID du média",
+    "downloaded": "Téléchargé le",
+    "savedTo": "Enregistré dans",
+    "sourceUrl": "URL source"
   },
   "menu": {
     "about": "À propos",
@@ -516,7 +550,12 @@
     "title": "Télécharger la Playlist",
     "totalVideos": "Nombre total de vidéos : {{count}}",
     "untitled": "Liste de lecture sans titre",
-    "fetchingInfo": "Récupération des informations de la playlist..."
+    "fetchingInfo": "Récupération des informations de la playlist...",
+    "groupCancelled": "{{count}} annulés",
+    "groupNotStarted": "{{count}} non démarrés",
+    "groupOther": "{{count}} autres",
+    "postTitle": "Publication {{id}}",
+    "postItems": "{{count}} éléments"
   },
   "settings": {
     "account": {

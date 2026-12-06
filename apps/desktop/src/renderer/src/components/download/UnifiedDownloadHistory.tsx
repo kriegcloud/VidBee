@@ -676,15 +676,26 @@ export function UnifiedDownloadHistory({
         {queueProgress && (
           <DownloadQueueStatus
             active={queueProgress.active}
-            label={t('download.queueProgress', {
-              finished: queueProgress.finished,
-              total: queueProgress.total,
-              active: queueProgress.active
-            })}
+            label={[
+              t('download.queueProgress', {
+                finished: queueProgress.finished,
+                total: queueProgress.total,
+                active: queueProgress.active
+              }),
+              queueProgress.failed > 0
+                ? t('download.queueFailed', { count: queueProgress.failed })
+                : null,
+              queueProgress.cancelled > 0
+                ? t('download.queueCancelled', { count: queueProgress.cancelled })
+                : null
+            ]
+              .filter(Boolean)
+              .join(' · ')}
             onStopAll={() => setStopAllOpen(true)}
             percent={queueProgress.percent}
             stopLabel={t('download.stopAllJobs')}
             stopping={stoppingAll}
+            title={t('download.queueTitle')}
           />
         )}
       </CardHeader>

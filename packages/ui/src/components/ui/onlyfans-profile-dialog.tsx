@@ -8,6 +8,7 @@ import {
 import { useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { resolveProfileMappingSources } from '../../lib/download-workflow'
+import { profileMapStatus } from '../../lib/profile-map-status'
 import { Button } from './button'
 import { Checkbox } from './checkbox'
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from './dialog'
@@ -223,13 +224,14 @@ export function OnlyFansProfileDialog({ url, destination, onClose, command, down
           {profile
             ? t(
                 stateLabels[
-                  !(isFansly || targetIsPurchased) &&
-                  profile.category &&
-                  profile.category !== 'media' &&
-                  profile.category !== category &&
-                  !mapping
-                    ? 'idle'
-                    : profile.state
+                  profileMapStatus({
+                    categoryScoped: !(isFansly || targetIsPurchased),
+                    listedCount: items.length,
+                    mapCategory: profile.category,
+                    mapping,
+                    state: profile.state,
+                    tab: category
+                  })
                 ]
               )
             : t('download.loading')}

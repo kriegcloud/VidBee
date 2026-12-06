@@ -291,6 +291,10 @@
     "troubleshoot": "Diagnosticar",
     "troubleshootPrompt": "Ajude-me a diagnosticar o problema da tarefa de download {{taskId}}. Verifique o estado atual, os detalhes do erro e os registros, explique a causa provável e recomende os próximos passos antes de realizar qualquer ação.",
     "troubleshootFailed": "Não foi possível iniciar o diagnóstico. Tente novamente.",
+    "image": "Imagem",
+    "queueTitle": "Downloads atuais",
+    "queueFailed": "{{count}} com falha",
+    "queueCancelled": "{{count}} cancelados",
     "mappingQueueTitle": "Mapeamento de perfis",
     "mappingQueueSummary": "{{running}} em andamento · {{queued}} na fila",
     "mappingQueueMore": "Mostrar mais {{count}}",
@@ -394,6 +398,36 @@
       "error": "Erro"
     },
     "title": "Histórico de Downloads"
+  },
+  "imageDetail": {
+    "back": "Voltar à biblioteca",
+    "previous": "Imagem anterior",
+    "next": "Próxima imagem",
+    "position": "{{index}} de {{total}}",
+    "notFound": "Este download não está mais na biblioteca",
+    "notDownloaded": "Esta imagem não foi baixada",
+    "fileMissing": "O arquivo de imagem não está mais no disco",
+    "loadFailed": "Não foi possível exibir a imagem",
+    "imageCopied": "Imagem copiada para a área de transferência",
+    "copyImage": "Copiar imagem",
+    "viewerRegion": "Pré-visualização da imagem",
+    "viewerLabel": "Visualizador de imagens. Role para ampliar, arraste para mover e clique duas vezes para alternar entre ajustar e tamanho real.",
+    "zoomIn": "Ampliar",
+    "zoomOut": "Reduzir",
+    "fit": "Ajustar à janela",
+    "actualSize": "Tamanho real (100%)",
+    "zoomLevel": "Zoom de {{percent}}%",
+    "shortcuts": "Teclas: + e − ampliam e reduzem, 0 ajusta, 1 mostra o tamanho real, ← e → trocam de imagem, Esc volta.",
+    "details": "Detalhes",
+    "dimensions": "Dimensões",
+    "fileSize": "Tamanho do arquivo",
+    "format": "Formato",
+    "creator": "Criador",
+    "postId": "ID da publicação",
+    "mediaId": "ID da mídia",
+    "downloaded": "Baixado em",
+    "savedTo": "Salvo em",
+    "sourceUrl": "URL de origem"
   },
   "menu": {
     "about": "Sobre",
@@ -516,7 +550,12 @@
     "title": "Baixar Playlist",
     "totalVideos": "Total de vídeos: {{count}}",
     "untitled": "Playlist sem título",
-    "fetchingInfo": "Buscando informações da playlist..."
+    "fetchingInfo": "Buscando informações da playlist...",
+    "groupCancelled": "{{count}} cancelados",
+    "groupNotStarted": "{{count}} não iniciados",
+    "groupOther": "{{count}} outros",
+    "postTitle": "Publicação {{id}}",
+    "postItems": "{{count}} itens"
   },
   "settings": {
     "account": {

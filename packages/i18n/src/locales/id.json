@@ -291,6 +291,10 @@
     "troubleshoot": "Periksa masalah",
     "troubleshootPrompt": "Bantu saya memeriksa masalah pada tugas unduhan {{taskId}}. Periksa status saat ini, detail kesalahan, dan log, jelaskan kemungkinan penyebabnya, lalu sarankan langkah berikutnya sebelum melakukan tindakan apa pun.",
     "troubleshootFailed": "Tidak dapat memulai pemeriksaan masalah. Silakan coba lagi.",
+    "image": "Gambar",
+    "queueTitle": "Unduhan saat ini",
+    "queueFailed": "{{count}} gagal",
+    "queueCancelled": "{{count}} dibatalkan",
     "mappingQueueTitle": "Pemetaan profil",
     "mappingQueueSummary": "{{running}} berjalan · {{queued}} dalam antrean",
     "mappingQueueMore": "Tampilkan {{count}} lagi",
@@ -394,6 +398,36 @@
       "error": "Kesalahan"
     },
     "title": "Riwayat Unduhan"
+  },
+  "imageDetail": {
+    "back": "Kembali ke pustaka",
+    "previous": "Gambar sebelumnya",
+    "next": "Gambar berikutnya",
+    "position": "{{index}} dari {{total}}",
+    "notFound": "Unduhan ini sudah tidak ada di pustaka",
+    "notDownloaded": "Gambar ini belum diunduh",
+    "fileMissing": "File gambar sudah tidak ada di disk",
+    "loadFailed": "Gambar tidak dapat ditampilkan",
+    "imageCopied": "Gambar disalin ke papan klip",
+    "copyImage": "Salin Gambar",
+    "viewerRegion": "Pratinjau gambar",
+    "viewerLabel": "Penampil gambar. Gulir untuk memperbesar, seret untuk menggeser, klik dua kali untuk beralih antara pas layar dan ukuran asli.",
+    "zoomIn": "Perbesar",
+    "zoomOut": "Perkecil",
+    "fit": "Pas dengan jendela",
+    "actualSize": "Ukuran asli (100%)",
+    "zoomLevel": "Perbesaran {{percent}}%",
+    "shortcuts": "Tombol: + dan − untuk zoom, 0 untuk pas layar, 1 untuk ukuran asli, ← dan → untuk ganti gambar, Esc untuk kembali.",
+    "details": "Detail",
+    "dimensions": "Dimensi",
+    "fileSize": "Ukuran file",
+    "format": "Format",
+    "creator": "Kreator",
+    "postId": "ID postingan",
+    "mediaId": "ID media",
+    "downloaded": "Diunduh",
+    "savedTo": "Disimpan di",
+    "sourceUrl": "URL sumber"
   },
   "menu": {
     "about": "Tentang",
@@ -516,7 +550,12 @@
     "title": "Unduh Playlist",
     "totalVideos": "Total video: {{count}}",
     "untitled": "Playlist tanpa judul",
-    "fetchingInfo": "Mengambil informasi playlist..."
+    "fetchingInfo": "Mengambil informasi playlist...",
+    "groupCancelled": "{{count}} dibatalkan",
+    "groupNotStarted": "{{count}} belum dimulai",
+    "groupOther": "{{count}} lainnya",
+    "postTitle": "Postingan {{id}}",
+    "postItems": "{{count}} item"
   },
   "settings": {
     "account": {

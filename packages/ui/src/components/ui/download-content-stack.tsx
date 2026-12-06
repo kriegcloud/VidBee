@@ -1,11 +1,11 @@
 'use client'
 
-import { Captions, CaptionsOff, type LucideIcon, Music, Video } from 'lucide-react'
+import { Captions, CaptionsOff, Image, type LucideIcon, Music, Video } from 'lucide-react'
 import { Fragment } from 'react'
 import { cn } from '../../lib/cn'
 import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 
-export type DownloadContentKind = 'audio' | 'subtitles' | 'video'
+export type DownloadContentKind = 'audio' | 'image' | 'subtitles' | 'video'
 
 /** `busy` is still being produced; `warning` and `danger` were attempted but are missing. */
 export type DownloadContentState = 'busy' | 'danger' | 'ready' | 'warning'
@@ -50,6 +50,9 @@ const contentIcon = (part: DownloadContentPart): LucideIcon => {
   }
   if (part.kind === 'audio') {
     return Music
+  }
+  if (part.kind === 'image') {
+    return Image
   }
   return part.state === 'danger' || part.state === 'warning' ? CaptionsOff : Captions
 }

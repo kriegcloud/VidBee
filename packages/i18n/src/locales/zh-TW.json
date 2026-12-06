@@ -291,6 +291,10 @@
     "troubleshoot": "協助排查",
     "troubleshootPrompt": "幫我排查下載任務 {{taskId}} 的問題。請查看目前狀態、錯誤詳情和日誌，分析可能的原因，並在採取任何操作前先給出解決建議。",
     "troubleshootFailed": "無法開始排查，請重試。",
+    "image": "圖片",
+    "queueTitle": "目前下載",
+    "queueFailed": "{{count}} 個失敗",
+    "queueCancelled": "{{count}} 個已取消",
     "mappingQueueTitle": "個人檔案映射",
     "mappingQueueSummary": "{{running}} 個進行中 · {{queued}} 個排隊中",
     "mappingQueueMore": "再顯示 {{count}} 個",
@@ -394,6 +398,36 @@
       "error": "錯誤"
     },
     "title": "下載歷史"
+  },
+  "imageDetail": {
+    "back": "返回媒體庫",
+    "previous": "上一張圖片",
+    "next": "下一張圖片",
+    "position": "第 {{index}} 張，共 {{total}} 張",
+    "notFound": "此下載已不在媒體庫中",
+    "notDownloaded": "此圖片尚未下載",
+    "fileMissing": "圖片檔案已不在磁碟上",
+    "loadFailed": "無法顯示圖片",
+    "imageCopied": "圖片已複製到剪貼簿",
+    "copyImage": "複製圖片",
+    "viewerRegion": "圖片預覽",
+    "viewerLabel": "圖片檢視器。捲動以縮放，拖曳以平移，按兩下可在符合視窗與實際大小之間切換。",
+    "zoomIn": "放大",
+    "zoomOut": "縮小",
+    "fit": "符合視窗",
+    "actualSize": "實際大小 (100%)",
+    "zoomLevel": "縮放 {{percent}}%",
+    "shortcuts": "快速鍵：+ 和 − 縮放，0 符合視窗，1 顯示實際大小，← 和 → 切換圖片，Esc 返回。",
+    "details": "詳細資訊",
+    "dimensions": "尺寸",
+    "fileSize": "檔案大小",
+    "format": "格式",
+    "creator": "創作者",
+    "postId": "貼文 ID",
+    "mediaId": "媒體 ID",
+    "downloaded": "下載時間",
+    "savedTo": "儲存位置",
+    "sourceUrl": "來源連結"
   },
   "menu": {
     "about": "關於",
@@ -516,7 +550,12 @@
     "title": "下載播放清單",
     "totalVideos": "視頻總數：{{count}}",
     "untitled": "無標題播放列表",
-    "fetchingInfo": "正在取得播放清單資訊..."
+    "fetchingInfo": "正在取得播放清單資訊...",
+    "groupCancelled": "{{count}} 個已取消",
+    "groupNotStarted": "{{count}} 個未開始",
+    "groupOther": "{{count}} 個其他",
+    "postTitle": "貼文 {{id}}",
+    "postItems": "{{count}} 項"
   },
   "settings": {
     "account": {

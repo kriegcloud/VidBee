@@ -291,6 +291,10 @@
     "troubleshoot": "协助排查",
     "troubleshootPrompt": "帮我排查下载任务 {{taskId}} 的问题。请查看当前状态、错误详情和日志，分析可能的原因，并在采取任何操作前先给出解决建议。",
     "troubleshootFailed": "无法开始排查，请重试。",
+    "image": "图片",
+    "queueTitle": "当前下载",
+    "queueFailed": "{{count}} 个失败",
+    "queueCancelled": "{{count}} 个已取消",
     "mappingQueueTitle": "主页映射",
     "mappingQueueSummary": "{{running}} 个进行中 · {{queued}} 个排队中",
     "mappingQueueMore": "再显示 {{count}} 个",
@@ -394,6 +398,36 @@
       "error": "错误"
     },
     "title": "下载历史"
+  },
+  "imageDetail": {
+    "back": "返回媒体库",
+    "previous": "上一张图片",
+    "next": "下一张图片",
+    "position": "第 {{index}} 张，共 {{total}} 张",
+    "notFound": "此下载已不在媒体库中",
+    "notDownloaded": "此图片尚未下载",
+    "fileMissing": "图片文件已不在磁盘上",
+    "loadFailed": "无法显示图片",
+    "imageCopied": "图片已复制到剪贴板",
+    "copyImage": "复制图片",
+    "viewerRegion": "图片预览",
+    "viewerLabel": "图片查看器。滚动缩放，拖动平移，双击在适应窗口和实际大小之间切换。",
+    "zoomIn": "放大",
+    "zoomOut": "缩小",
+    "fit": "适应窗口",
+    "actualSize": "实际大小 (100%)",
+    "zoomLevel": "缩放 {{percent}}%",
+    "shortcuts": "快捷键：+ 和 − 缩放，0 适应窗口，1 显示实际大小，← 和 → 切换图片，Esc 返回。",
+    "details": "详细信息",
+    "dimensions": "尺寸",
+    "fileSize": "文件大小",
+    "format": "格式",
+    "creator": "创作者",
+    "postId": "帖子 ID",
+    "mediaId": "媒体 ID",
+    "downloaded": "下载时间",
+    "savedTo": "保存位置",
+    "sourceUrl": "来源链接"
   },
   "menu": {
     "about": "关于",
@@ -516,7 +550,12 @@
     "title": "下载播放列表",
     "totalVideos": "视频总数：{{count}}",
     "untitled": "无标题播放列表",
-    "fetchingInfo": "正在获取播放列表信息..."
+    "fetchingInfo": "正在获取播放列表信息...",
+    "groupCancelled": "{{count}} 个已取消",
+    "groupNotStarted": "{{count}} 个未开始",
+    "groupOther": "{{count}} 个其他",
+    "postTitle": "帖子 {{id}}",
+    "postItems": "{{count}} 项"
   },
   "settings": {
     "account": {

@@ -1102,7 +1102,10 @@ const mappingQueueLineShifts: ReadonlyArray<LineShift> = [
   [mappingHistorySite, 178, 179, 2],
   [mappingHistorySite, 218, 513, 3],
   // The renderer capabilities: the two facade methods after cancelInstagramProfileMapping.
-  [mappingCapabilitySite, 166, 344, 3],
+  [mappingCapabilitySite, 166, 344, 3], // 2026-12-05 (fix/media-kind-ui): the history row gains the media-kind and image-detail
+  // imports and helpers, then the reveal and open-detail rules.
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 249, 541, 10],
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 750, 750, 34],
 ];
 const shiftMappingQueueSite = (site: CensusAnchor): CensusAnchor => {
   const shift = A.findFirst(
@@ -1133,9 +1136,20 @@ const mappingQueueRows = [
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
+const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
 // Mapping one Instagram category now also inspects through the queue callback.
 const mappingQueueRendererSites = [
-  { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 520, "invoke") },
+  { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 520, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
+  // file procedures; no procedure is added.
+  { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 85, "invoke") },
+  { procedure: "Files.FileExists", site: anchor(imageDetailSite, 161, "invoke") },
+  { procedure: "Files.OpenExternal", site: anchor(imageDetailSite, 286, "invoke") },
+  { procedure: "Files.OpenFile", site: anchor(imageDetailSite, 412, "invoke") },
+  { procedure: "Files.OpenFileLocation", site: anchor(imageDetailSite, 420, "invoke") },
+  {
+    procedure: "Files.OpenExternal",
+    site: anchor(`${rendererRoot}components/download/PostDownloadGroup.tsx`, 116, "invoke"),
+  },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,
