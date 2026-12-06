@@ -558,3 +558,11 @@ extra file operations; if it does, the case gets an amendment comment rather tha
 Changes from the draft: pnpm to Bun and the catalog are already done; the React binding is
 `@effect/atom-react`, not `@effect/react-atom`; `react-hook-form` is unused, so it is deleted
 instead of migrated (D32).
+
+## Amendments (2026-12-06)
+
+Asked for by the owner.
+
+| Plan | Changed to |
+| --- | --- |
+| A finished profile map waits for someone to select and download its media | A map started from a profile dialog (Instagram, the generic social dialog, OnlyFans and Fansly) queues what it found when it ends: Instagram items not yet downloaded, every post of a completed social category (the queue drops the ones already saved), and available browser-profile items not yet downloaded. A stopped, failed or signed-out map queues nothing. Each dialog has a checkbox, remembered in the window's local storage and on by default, that turns this off. The follow-up runs in the renderer through existing procedures, so no IPC method, RPC procedure or setting is added; it is lost if the window closes before the map ends. Subscription maps are unchanged. Pinned test changes, dated in place: `downloads-contract-census.spec.ts` (shifted dialog lines and four new call sites in `lib/map-auto-download.ts`) and `RendererI4BindingScenario.entry.ts` (the scenario turns the follow-up off, so it keeps pinning the calls a map makes on its own). |
