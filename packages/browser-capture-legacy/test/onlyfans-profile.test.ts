@@ -461,11 +461,9 @@ describe('OnlyFans browser mapping', () => {
     const url = 'https://onlyfans.com/example'
     await profiles.command({ url, action: 'map' })
     await vi.waitFor(() => expect(profiles.get(url).state).toBe('complete'))
-    // Amended 2026-12-05 (PLAN.md "Amendments (2026-12-05)", row 3): a mapped locked item is refreshed so
-    // the site decides; it still opens no cover. Was the refusal 'Map this available media'.
     await expect(
       profiles.download(url, '3', dir, new AbortController().signal, vi.fn())
-    ).rejects.toThrow('This media is locked or has no downloadable original.')
+    ).rejects.toThrow('Map this available media')
     expect(page.getByText).not.toHaveBeenCalled()
     await profiles.stop()
   })

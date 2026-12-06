@@ -14,9 +14,11 @@ import * as Fiber from "effect/Fiber";
 import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
 import * as MutableHashMap from "effect/MutableHashMap";
+import * as MutableHashSet from "effect/MutableHashSet";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as P from "effect/Predicate";
+import * as R from "effect/Record";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { BrowserProfiles, ProfileCodec, ProfileHost } from "./BrowserProfiles.service.js";
@@ -37,6 +39,7 @@ import { CaptureHost } from "./CaptureHost.service.js";
 import { CaptureTimers } from "./CaptureTimers.service.js";
 import { MediaTransport } from "./MediaTransport.service.js";
 import { Playwright } from "./Playwright.service.js";
+import { LockProvenance, nextLockProvenance, trustedLock } from "./Profile.model.js";
 import type { ProcessRun } from "@vidbee/downloader-core/DownloadProcess.service";
 import type { DownloadQueueOperations } from "@vidbee/downloader-core/DownloadQueue.service";
 import type * as OnlyFans from "@vidbee/downloader-core/onlyfans-profile";
@@ -48,6 +51,8 @@ import type { BrowserPage, BrowserSession, LocatorRef, ResponseRef } from "./Pla
 const Json = S.fromJsonString(S.Unknown);
 /** Pacing waits at least this long are announced to the task (log line and watchdog allowance). */
 const announcedWaitMs = 10_000;
+const ProvenanceJson = S.fromJsonString(LockProvenance);
+const noProvenance = (): LockProvenance => ({ lockedAt: {} });
 const record = (value: unknown): Record<string, unknown> => (P.isObject(value) ? value : {});
 const failure = (operation: string, cause: unknown) =>
   HostFailure.make({
@@ -145,6 +150,35 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         yield* files.rename(`${target}.tmp`, target, {
           sync: true,
         });
+      });
+      const provenanceDir = path.join(storageDir, "lock-provenance");
+      const provenanceFile = (key: string) => path.join(provenanceDir, `${key}.json`);
+      // Unreadable or missing provenance means no trusted lock: the download asks the site again.
+      const readProvenance = Effect.fnUntraced(function* (key: string) {
+        const file = provenanceFile(key);
+        if (!(yield* files.exists(file))) return noProvenance();
+        const text = yield* files.readText(file, { sync: true });
+        return yield* S.decodeEffect(ProvenanceJson)(text);
+      });
+      const loadProvenance = (key: string) => readProvenance(key).pipe(Effect.orElseSucceed(noProvenance));
+      /** Stamps the locks a healthy full map saw; written only when there is something to keep. */
+      const recordLocks = Effect.fnUntraced(function* (
+        profile: OnlyFans.OnlyFansProfile,
+        seen: MutableHashSet.MutableHashSet<string>
+      ) {
+        const key = keyOf(profile);
+        const file = provenanceFile(key);
+        const existed = yield* files.exists(file);
+        const previous = existed ? yield* loadProvenance(key) : noProvenance();
+        const now = yield* timers.now;
+        const next = nextLockProvenance(previous, profile.items, (id) => MutableHashSet.has(seen, id), now);
+        if (!existed && R.isEmptyRecord(next.lockedAt)) return;
+        const text = yield* S.encodeUnknownEffect(ProvenanceJson)(next).pipe(
+          Effect.mapError((cause) => failure("encode lock provenance", cause))
+        );
+        yield* files.mkdir(provenanceDir, { recursive: true, mode: 0o700, sync: true });
+        yield* files.write(`${file}.tmp`, text, { mode: 0o600, sync: true });
+        yield* files.rename(`${file}.tmp`, file, { sync: true });
       });
       const get = Effect.fn("BrowserProfiles.get")(function* (url: string) {
         const normalized = yield* attempt("normalize profile", () => adapter.normalize(url));
@@ -373,6 +407,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         }
         profile.items = ordered;
         yield* save(profile);
+        return A.map(entries, (entry) => entry.item.id);
       });
       const map = Effect.fn("BrowserProfiles.map")(function* (
         profile: OnlyFans.OnlyFansProfile,
@@ -385,6 +420,8 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         let ownerId: string | null = profile.chatId ?? profile.purchasedUserId ?? null;
         const observed: string[] = [];
         let unreadable = 0;
+        // Items this run's feed responses listed, for lock provenance.
+        const seen = MutableHashSet.empty<string>();
         let closing: Fiber.Fiber<void, CaptureError> | undefined;
         const pending: Array<{
           done: Deferred.Deferred<void, CaptureError>;
@@ -460,7 +497,8 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             finished = true;
             return;
           }
-          yield* collect(profile, payload);
+          const listedIds = yield* collect(profile, payload);
+          for (const id of listedIds) MutableHashSet.add(seen, id);
           profile.pages += 1;
           lastResponse = yield* timers.now;
           if (adapter.sideList?.(url) === true) return;
@@ -611,6 +649,8 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           if (closing !== undefined) yield* Fiber.join(closing);
           if (signal.aborted && profile.state === "mapping") profile.state = "partial";
           yield* save(profile);
+          // Only a map that finished without an error or rate limit vouches for its locks.
+          if (profile.state === "complete") yield* recordLocks(profile, seen);
         });
         yield* finalize(recover, cleanup());
       });
@@ -892,9 +932,16 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         if (profile === undefined) return yield* unavailable("Saved profile is unavailable.");
         // Every mapped item is refreshed, whatever its saved state: a saved lock may be the
         // trace of a throttled response, so the site's current answer decides.
+        // The exception is a lock a healthy full map recorded within the last 24 hours.
         const item = Option.getOrUndefined(A.findFirst(profile.items, (entry) => entry.id === mediaId));
         if (item === undefined)
           return yield* MediaUnavailable.make({ operation: "media", legacyMessage: notMappedMessage });
+        if (item.state !== "available" && !item.downloaded) {
+          const provenance = yield* loadProvenance(keyOf(profile));
+          const now = yield* timers.now;
+          if (trustedLock(provenance, item.id, now))
+            return yield* MediaUnavailable.make({ operation: "media", legacyMessage: notMappedMessage });
+        }
         const listed = (entry: OnlyFans.OnlyFansItem | undefined) =>
           entry !== undefined && (entry.state === "available" || entry.downloaded);
         const savedAvailable = listed(item);

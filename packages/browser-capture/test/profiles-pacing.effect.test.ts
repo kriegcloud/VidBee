@@ -1,4 +1,4 @@
-import { describe, expect, layer } from "@effect/vitest";
+import { describe, expect, layer, it as test } from "@effect/vitest";
 import { DownloadProcess } from "@vidbee/downloader-core/DownloadProcess.service";
 import { OnlyFansItemSchema } from "@vidbee/downloader-core/onlyfans-profile";
 import { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
@@ -22,6 +22,7 @@ import { CaptureTimers } from "../src/CaptureTimers.service.js";
 import { MediaTransport } from "../src/MediaTransport.service.js";
 import { onlyFansAdapter } from "../src/onlyfans-profile.js";
 import { Playwright } from "../src/Playwright.service.js";
+import { lockTrustMs, nextLockProvenance, trustedLock } from "../src/Profile.model.js";
 import { ProfileCodecLive } from "../src/ProfileCodec.layer.js";
 import type { DownloadQueueOperations } from "@vidbee/downloader-core/DownloadQueue.service";
 import type { OnlyFansItem } from "@vidbee/downloader-core/onlyfans-profile";
@@ -89,16 +90,23 @@ const task = (id: string, status: Task["status"]): Task => ({
   updatedAt: 1,
 });
 
-const makeFixture = (items: ReadonlyArray<OnlyFansItem>, options: { readonly shared?: boolean } = {}) => {
+const makeFixture = (
+  items: ReadonlyArray<OnlyFansItem>,
+  options: { readonly shared?: boolean; readonly lockedAt?: Record<string, number> } = {}
+) => {
   const files = MutableHashMap.empty<string, string>();
   const profileFile = `${storageDir}/example.json`;
+  const provenanceFile = `${storageDir}/lock-provenance/example.json`;
+  const seeded = (file: string) => file === profileFile || (file === provenanceFile && options.lockedAt !== undefined);
   const initial = { username: "example", profileUrl, state: "complete", updatedAt: 1, pages: 1, items };
   // The saved map is encoded on first read, then lives in the in-memory file table.
   const readFile = Effect.fn("fixture.readFile")(function* (file: string) {
     const stored = MutableHashMap.get(files, file);
     if (Option.isSome(stored)) return stored.value;
-    return file === profileFile ? yield* S.encodeUnknownEffect(Json)(initial).pipe(Effect.orDie) : "";
-  });
+    if (file === provenanceFile && options.lockedAt !== undefined)
+      return yield* S.encodeUnknownEffect(Json)({ lockedAt: options.lockedAt });
+    return file === profileFile ? yield* S.encodeUnknownEffect(Json)(initial) : "";
+  }, Effect.orDie);
   const replies: Reply[] = [];
   const mediaStatuses: Array<{ readonly status: number; readonly retryAfter?: string }> = [];
   const delays: number[] = [];
@@ -180,7 +188,7 @@ const makeFixture = (items: ReadonlyArray<OnlyFansItem>, options: { readonly sha
   const dependencies = Layer.mergeAll(
     Layer.succeed(CaptureFiles, {
       exists: Effect.fn("fixture.exists")((file: string) =>
-        Effect.sync(() => file === profileFile || MutableHashMap.has(files, file))
+        Effect.sync(() => seeded(file) || MutableHashMap.has(files, file))
       ),
       mkdir: Effect.fn("fixture.mkdir")(() => Effect.void),
       write: Effect.fn("fixture.write")((file: string, data: string | Uint8Array) =>
@@ -509,4 +517,58 @@ describe("browser profile enqueue", () => {
       );
     });
   }
+  {
+    const fixture = makeFixture([item("1"), item("2", "locked")], { lockedAt: { "2": 0 } });
+    layer(fixture.layer)((it) => {
+      it.effect("a lock a healthy full map recorded within 24 hours is refused without asking the site", () =>
+        Effect.gen(function* () {
+          yield* TestClock.adjust(lockTrustMs - 1);
+          const failure = yield* Effect.flip(fixture.download("2"));
+          expect(failure._tag).toBe("MediaUnavailable");
+          expect(failure.legacyMessage).toBe("Map this available media before downloading.");
+          expect(fixture.visited).toEqual([]);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1"), item("2", "locked")], { lockedAt: { "2": 0 } });
+    layer(fixture.layer)((it) => {
+      it.effect("a full-map lock older than 24 hours is refreshed and upgraded when the site serves it", () =>
+        Effect.gen(function* () {
+          yield* TestClock.adjust(lockTrustMs);
+          fixture.replies.push({ post: post(["1", "2"]) });
+          yield* fixture.download("2");
+          expect(fixture.opened).toEqual([signed("2")]);
+          const stored = yield* fixture.savedStates;
+          expect(stored).toEqual([
+            ["1", "available", false],
+            ["2", "available", true],
+          ]);
+        })
+      );
+    });
+  }
+});
+
+describe("lock provenance", () => {
+  const locked = (id: string) => item(id, "locked");
+  test("a healthy full map stamps the locks it saw, clears what it saw available and keeps the rest", () => {
+    const previous = { lockedAt: { "1": 5, "2": 5, "3": 5 } };
+    const items = [item("1"), locked("2"), locked("3"), locked("4")];
+    const seen = (id: string) => id !== "3";
+    expect(nextLockProvenance(previous, items, seen, 100)).toEqual({ lockedAt: { "2": 100, "3": 5, "4": 100 } });
+    expect(nextLockProvenance(items, seen, 100)(previous)).toEqual(nextLockProvenance(previous, items, seen, 100));
+  });
+
+  test("trusts a stamp for 24 hours and never one from the future", () => {
+    const provenance = { lockedAt: { "1": 1000 } };
+    expect(trustedLock(provenance, "1", 1000)).toBe(true);
+    expect(trustedLock(provenance, "1", 1000 + lockTrustMs - 1)).toBe(true);
+    expect(trustedLock(provenance, "1", 1000 + lockTrustMs)).toBe(false);
+    expect(trustedLock(provenance, "1", 999)).toBe(false);
+    expect(trustedLock(provenance, "2", 1000)).toBe(false);
+    expect(trustedLock("1", 1000)(provenance)).toBe(true);
+  });
 });
