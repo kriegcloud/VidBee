@@ -62,6 +62,11 @@ import { cancelMappingJob, refreshMappingJobs, useMappingJobs } from '../../hook
 import { resolveDownloadTargetUrl } from '../../lib/download-url'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
+import {
+  downloadBrowserProfileWhenMapped,
+  downloadInstagramWhenMapped,
+  downloadSocialWhenMapped
+} from '../../lib/map-auto-download'
 import { addDownloadAtom, removeDownloadAtom } from '../../store/downloads'
 import { loadSettingsAtom, saveSettingAtom, settingsAtom } from '../../store/settings'
 import {
@@ -74,6 +79,7 @@ import {
   videoInfoLoadingAtom
 } from '../../store/video'
 import { useProfileSubscribe } from '../subscription/useProfileSubscribe'
+import { MapAutoDownloadToggle } from './MapAutoDownloadToggle'
 import { PlaylistDownload } from './PlaylistDownload'
 import { SingleVideoDownload, type SingleVideoState } from './SingleVideoDownload'
 
@@ -96,6 +102,10 @@ const onlyFansDownload = (
   fanslyProfile(input.url)
     ? ipcServices.download.downloadFanslyProfile(input)
     : ipcServices.download.downloadOnlyFansProfile(input)
+/** A finished browser-profile map hands its new media to the downloader. */
+const followOnlyFansMap = (url: string, customDownloadPath?: string): void => {
+  downloadBrowserProfileWhenMapped(url, customDownloadPath, onlyFansCommand, onlyFansDownload)
+}
 
 export function DownloadDialog({
   onOpenSupportedSites,
@@ -430,6 +440,9 @@ export function DownloadDialog({
     [invalidateMetadataRequests, fetchVideoInfo]
   )
 
+  // Read when a map is requested, so a map queued earlier keeps the folder chosen then.
+  const profileDownloadPathRef = useRef<string | undefined>(undefined)
+  profileDownloadPathRef.current = profileCustomDownloadPath.trim() || undefined
   const inspectInstagramProfile = useCallback(
     async (targetUrl: string, category?: InstagramProfileCategory) => {
       const requestId = ++profileRequestId.current
@@ -437,10 +450,14 @@ export function DownloadDialog({
       setMappingCategory(category ?? null)
       setProfileError(null)
       try {
-        const inspection = await ipcServices.download.inspectInstagramProfile(
+        const pending = ipcServices.download.inspectInstagramProfile(
           targetUrl,
           category ? [category] : []
         )
+        if (category) {
+          downloadInstagramWhenMapped(pending, category, profileDownloadPathRef.current)
+        }
+        const inspection = await pending
         if (requestId !== profileRequestId.current) {
           return
         }
@@ -518,6 +535,7 @@ export function DownloadDialog({
       const current = () =>
         profileRequestId.current === session && profileUrlRef.current === targetUrl
       const pending = ipcServices.download.inspectInstagramProfile(targetUrl, [category])
+      downloadInstagramWhenMapped(pending, category, profileDownloadPathRef.current)
       void refreshMappingJobs()
       try {
         const inspection = await pending
@@ -1535,6 +1553,7 @@ export function DownloadDialog({
               profileInspectionLoading ||
               (!profileQueueKnown && Boolean(profileInspection?.mapping))
             }
+            mapOptions={<MapAutoDownloadToggle />}
             mappingCategory={
               profileQueueKnown
                 ? mappingCategory
@@ -1655,7 +1674,9 @@ export function DownloadDialog({
           destination={settings.downloadPath}
           download={onlyFansDownload}
           key={onlyFansUrl}
+          mapOptions={<MapAutoDownloadToggle />}
           onClose={() => setOnlyFansUrl(null)}
+          onMapStarted={followOnlyFansMap}
           url={onlyFansUrl}
         />
       )}
@@ -1721,8 +1742,10 @@ export function DownloadDialog({
           getProfile={(profileUrl) => ipcServices.download.getSocialProfile(profileUrl)}
           jobs={socialProfileJobs}
           key={socialProfileUrl}
-          mapProfile={async (profileUrl, category) => {
+          mapOptions={<MapAutoDownloadToggle />}
+          mapProfile={async (profileUrl, category, directory) => {
             const profile = await ipcServices.download.mapSocialProfile(profileUrl, category)
+            downloadSocialWhenMapped(profileUrl, category, profile, directory)
             void refreshMappingJobs()
             return profile
           }}

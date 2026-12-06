@@ -59,6 +59,8 @@ interface InstagramProfilePreviewProps {
   onCancelCategory?: (category: InstagramProfileCategory) => void
   /** Queue every category that has no job yet. */
   onMapAll?: () => void
+  /** Extra mapping controls, shown above the category list. */
+  mapOptions?: ReactNode
   onStopMapping?: () => void
   stopping?: boolean
   selectedItems?: ReadonlySet<string>
@@ -88,6 +90,7 @@ export const InstagramProfilePreview = ({
   categoryJobs,
   onCancelCategory,
   onMapAll,
+  mapOptions,
   onStopMapping,
   stopping,
   selectedItems,
@@ -253,6 +256,7 @@ export const InstagramProfilePreview = ({
         </div>
       )}
 
+      {mapOptions && <div className="mb-3">{mapOptions}</div>}
       <div className="grid gap-2">
         {inspection.categories.map((summary) => {
           const selectable =
