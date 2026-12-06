@@ -93,6 +93,10 @@ try {
   const currentTarget = new URL('../../../.cache/d1x-registration-current.mjs', import.meta.url)
   writeFileSync(currentTarget, currentCode.code)
   const current = await import(currentTarget.href)
+  // Owner-approved additions (PLAN.md amendments 2026-12-05): the profile-mapping job queue
+  // registers two channels after cancelInstagramProfileMapping. The base has neither, so the
+  // parity receipt leaves them out; they run afterwards on a fresh trace and pin their forwarding.
+  const mappingQueueChannels = ['download.listMappingJobs', 'download.cancelMappingJob']
   const run = async (Service) => {
     mode = 'success'
     registered = []
@@ -101,84 +105,128 @@ try {
     const first = new Service()
     const second = new Service()
     const channels = registered.map(([channel]) => channel)
-    const results = []
     const event = { sender: { id: 7 } }
-    for (const [channel, invoke] of registered) {
-      const method = channel.slice('download.'.length)
-      const direct = first[method].bind(first)
-      first[method] = () => 'replacement first'
-      second[method] = () => 'replacement second'
-      for (const path of ['direct', 'registered']) {
-        for (mode of method === 'updateDownloadInfo'
-          ? ['success', 'throw', 'acquire-throw']
-          : [
-              'success',
-              'resolved',
-              'throw',
-              'acquire-throw',
-              'reject',
-              'held-success',
-              'held-reject'
-            ]) {
-          phase = []
-          release = undefined
-          const snapshots = []
-          const snapshot = () => ({ calls: [...calls], logs: [...logs], phase: [...phase] })
-          try {
-            const value = (path === 'direct' ? direct : invoke)(
-              event,
-              'id',
-              { value: 1 },
-              ['extra'],
-              undefined
-            )
-            phase.push(['return', value instanceof Promise ? 'promise' : value])
-            Promise.resolve(value).then(
-              (result) => phase.push(['value', result]),
-              (error) => {
-                assert.equal(error, original, 'failure object identity')
-                phase.push(['rejection', error])
+    const historical = registered.filter(([channel]) => !mappingQueueChannels.includes(channel))
+    const added = registered.filter(([channel]) => mappingQueueChannels.includes(channel))
+    const exercise = async (entries) => {
+      const results = []
+      for (const [channel, invoke] of entries) {
+        const method = channel.slice('download.'.length)
+        const direct = first[method].bind(first)
+        first[method] = () => 'replacement first'
+        second[method] = () => 'replacement second'
+        for (const path of ['direct', 'registered']) {
+          for (mode of method === 'updateDownloadInfo'
+            ? ['success', 'throw', 'acquire-throw']
+            : [
+                'success',
+                'resolved',
+                'throw',
+                'acquire-throw',
+                'reject',
+                'held-success',
+                'held-reject'
+              ]) {
+            phase = []
+            release = undefined
+            const snapshots = []
+            // Each scenario records only its own engine calls, so an earlier scenario's
+            // forwarding cannot stand in for a later one that never reached the engine.
+            const offset = calls.length
+            const snapshot = () => ({
+              calls: calls.slice(offset),
+              logs: [...logs],
+              phase: [...phase]
+            })
+            try {
+              const value = (path === 'direct' ? direct : invoke)(
+                event,
+                'id',
+                { value: 1 },
+                ['extra'],
+                undefined
+              )
+              phase.push(['return', value instanceof Promise ? 'promise' : value])
+              Promise.resolve(value).then(
+                (result) => phase.push(['value', result]),
+                (error) => {
+                  assert.equal(error, original, 'failure object identity')
+                  phase.push(['rejection', error])
+                }
+              )
+            } catch (error) {
+              if (error !== original) {
+                throw error
               }
-            )
-          } catch (error) {
-            if (error !== original) {
-              throw error
+              assert.equal(error, original, 'synchronous failure object identity')
+              phase.push(['throw', error])
             }
-            assert.equal(error, original, 'synchronous failure object identity')
-            phase.push(['throw', error])
-          }
-          snapshots.push(snapshot())
-          for (let turn = 0; turn < 60; turn += 1) {
-            if (turn === 12 && release) {
-              release()
-            }
-            await Promise.resolve()
             snapshots.push(snapshot())
+            for (let turn = 0; turn < 60; turn += 1) {
+              if (turn === 12 && release) {
+                release()
+              }
+              await Promise.resolve()
+              snapshots.push(snapshot())
+            }
+            assert.ok(
+              phase.some(
+                (entry) =>
+                  Array.isArray(entry) && ['value', 'rejection', 'throw'].includes(entry[0])
+              ),
+              `${channel} ${path} ${mode} must settle`
+            )
+            results.push([channel, path, mode, snapshots])
           }
-          assert.ok(
-            phase.some(
-              (entry) => Array.isArray(entry) && ['value', 'rejection', 'throw'].includes(entry[0])
-            ),
-            `${channel} ${path} ${mode} must settle`
-          )
-          results.push([channel, path, mode, snapshots])
         }
       }
+      return results
     }
-    return { channels, calls, results, logs }
+    const results = await exercise(historical)
+    const receipt = { channels, calls: [...calls], results, logs: [...logs] }
+    calls = []
+    logs = []
+    return { receipt, added: await exercise(added) }
   }
-  const expected = await run(base.DownloadService)
-  const actual = await run(current.DownloadService)
+  const { receipt: expected, added: none } = await run(base.DownloadService)
+  const { receipt: actual, added } = await run(current.DownloadService)
+  assert.equal(none.length, 0, 'the base registers no mapping-queue channel')
   assert.equal(expected.channels.length, 32, 'all historical channels constructed')
   assert.equal(
     expected.results.length,
     440,
     'all methods, paths and provider timing scenarios executed'
   )
+  const anchor = expected.channels.indexOf('download.cancelInstagramProfileMapping') + 1
+  assert.ok(anchor > 0, 'historical cancelInstagramProfileMapping channel')
   assert.ok(
-    isDeepStrictEqual(actual, expected),
+    isDeepStrictEqual(actual, {
+      ...expected,
+      channels: [
+        ...expected.channels.slice(0, anchor),
+        ...mappingQueueChannels,
+        ...expected.channels.slice(anchor)
+      ]
+    }),
     'registration, capture, forwarding and wrapper parity'
   )
+  assert.equal(added.length, 28, 'both added methods, paths and timing scenarios executed')
+  for (const [channel, path, scenario, snapshots] of added) {
+    const method = channel.slice('download.'.length)
+    const last = snapshots.at(-1)
+    assert.ok(
+      last.calls.some((entry) => isDeepStrictEqual(entry, ['acquire', method])),
+      `${channel} ${path} ${scenario} acquires the engine method`
+    )
+    if (scenario !== 'acquire-throw') {
+      assert.ok(
+        last.calls.some((entry) =>
+          isDeepStrictEqual(entry, [method, method === 'listMappingJobs' ? [] : ['id'], true])
+        ),
+        `${channel} ${path} ${scenario} forwards to the engine`
+      )
+    }
+  }
 } finally {
   console.error = oldConsole
 }

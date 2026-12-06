@@ -26,6 +26,8 @@ export const facadeRoutes = Object.freeze({
   'download.getPlaylistInfo': 'Downloads.GetPlaylistInfo',
   'download.listInstagramProfiles': 'Downloads.ListInstagramProfiles',
   'download.cancelInstagramProfileMapping': 'Downloads.CancelInstagramProfileMapping',
+  'download.listMappingJobs': 'Downloads.ListMappingJobs',
+  'download.cancelMappingJob': 'Downloads.CancelMappingJob',
   'download.inspectInstagramProfile': 'Downloads.InspectInstagramProfile',
   'download.startDownload': 'Downloads.StartDownload',
   'download.cancelDownload': 'Downloads.CancelDownload',

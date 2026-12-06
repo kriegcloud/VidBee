@@ -678,6 +678,8 @@ const downloadValues = {
     totalAssetCount: 0,
   },
   cancelInstagramProfileMapping: true,
+  listMappingJobs: [],
+  cancelMappingJob: true,
   startInstagramProfileDownload: {
     groupId: "fixture-group",
     username: "fixture",
@@ -741,6 +743,8 @@ const downloadArguments = {
   startDownload: [downloadId, startOptions],
   inspectInstagramProfile: [instagramUrl, undefined],
   cancelInstagramProfileMapping: [instagramUrl],
+  listMappingJobs: [],
+  cancelMappingJob: ["fixture-job"],
   startInstagramProfileDownload: [instagramItems],
   listInstagramProfiles: [],
   listFanslyProfiles: [],
@@ -763,6 +767,10 @@ const downloadArguments = {
   getVideoInfo: [videoUrl],
   getVideoInfoWithCommand: [videoUrl],
 } satisfies Record<keyof typeof downloadValues, ReadonlyArray<unknown>>;
+// Owner-approved additions (PLAN.md amendments 2026-12-05): the historical
+// engine predates the profile-mapping job queue, so only the candidate
+// exercises these two procedures. The spec pins their candidate outcomes.
+const amendedDownloadMethods: ReadonlyArray<string> = ["listMappingJobs", "cancelMappingJob"];
 const downloadCalls = A.map(Record.keys(downloadArguments), (method) => ({
   method,
   tag: `Downloads.${Str.capitalize(method)}` as const,
@@ -779,7 +787,10 @@ const makeDownloadTracePorts = () => {
   const observeEntry = (method: string, args: ReadonlyArray<unknown>) => {
     if (current?.method === method) entered.push({ method, args });
   };
-  const fixture = exerciseUnaryCalls(downloadCalls, (call) => {
+  const exercised = __VIDBEE_TRACING_BASE__
+    ? A.filter(downloadCalls, ({ method }) => !A.contains(amendedDownloadMethods, method))
+    : downloadCalls;
+  const fixture = exerciseUnaryCalls(exercised, (call) => {
     current = call;
   });
   const step = <Value>(method: DownloadMethod, value: Value): Value =>
@@ -911,6 +922,8 @@ const makeDownloadTracePorts = () => {
     enqueueOnlyFansProfile: onlyFans.enqueue,
     listInstagramProfiles: instagram.list,
     cancelInstagramProfileMapping: instagram.cancel,
+    listMappingJobs: provider("listMappingJobs"),
+    cancelMappingJob: asyncProvider("cancelMappingJob"),
     acquireInstagramInspect: () => instagram.inspect,
     interactiveStartHost: () => ({
       restore: noop,
@@ -1727,6 +1740,8 @@ const makeCandidateDownloads = Effect.fnUntraced(function* (
       startDownload: () => client["Downloads.StartDownload"]({ id: downloadId, options: startOptions }),
       inspectInstagramProfile: () => client["Downloads.InspectInstagramProfile"]({ url: instagramUrl }),
       cancelInstagramProfileMapping: () => client["Downloads.CancelInstagramProfileMapping"]({ url: instagramUrl }),
+      listMappingJobs: () => client["Downloads.ListMappingJobs"](),
+      cancelMappingJob: () => client["Downloads.CancelMappingJob"]({ id: "fixture-job" }),
       startInstagramProfileDownload: () => client["Downloads.StartInstagramProfileDownload"]({ input: instagramItems }),
       listInstagramProfiles: () => client["Downloads.ListInstagramProfiles"](),
       listFanslyProfiles: () => client["Downloads.ListFanslyProfiles"](),

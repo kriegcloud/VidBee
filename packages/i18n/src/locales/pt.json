@@ -290,7 +290,11 @@
     "sourceFile": "Arquivo de origem",
     "troubleshoot": "Diagnosticar",
     "troubleshootPrompt": "Ajude-me a diagnosticar o problema da tarefa de download {{taskId}}. Verifique o estado atual, os detalhes do erro e os registros, explique a causa provável e recomende os próximos passos antes de realizar qualquer ação.",
-    "troubleshootFailed": "Não foi possível iniciar o diagnóstico. Tente novamente."
+    "troubleshootFailed": "Não foi possível iniciar o diagnóstico. Tente novamente.",
+    "mappingQueueTitle": "Mapeamento de perfis",
+    "mappingQueueSummary": "{{running}} em andamento · {{queued}} na fila",
+    "mappingQueueMore": "Mostrar mais {{count}}",
+    "mappingQueueLess": "Mostrar menos"
   },
   "error": {
     "title": "Algo deu errado",
@@ -2273,7 +2277,11 @@
     "chooseItems": "Escolher itens ({{count}})",
     "noStory": "Nenhum story ativo encontrado. Os stories expiram após 24 horas.",
     "savedHint": "As referências são salvas neste dispositivo. Selecione itens agora ou reabra este perfil depois. Atualize uma categoria após atualizar os cookies. Os links salvos não recuperam stories expirados.",
-    "alreadySaved": "Já na fila ou baixado"
+    "alreadySaved": "Já na fila ou baixado",
+    "mapAll": "Mapear tudo",
+    "cancelJob": "Cancelar",
+    "queuedPosition": "Na fila · #{{position}}",
+    "stopAll": "Parar tudo"
   },
   "onlyFans": {
     "routes": {

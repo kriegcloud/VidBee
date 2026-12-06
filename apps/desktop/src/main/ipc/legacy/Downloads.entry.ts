@@ -4,6 +4,7 @@ import type {
   InstagramProfileDownloadResult,
   InstagramProfileInspection
 } from '@vidbee/downloader-core'
+import type { MappingJob } from '@vidbee/downloader-core/MappingJob.model'
 import type { OnlyFansCommand, OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
 import type { SocialMediaDownloadRequest } from '@vidbee/downloader-core/social-media-service'
 import type { IpcContext } from 'electron-ipc-decorator'
@@ -46,6 +47,8 @@ export interface DownloadsChannels {
   getPlaylistInfo(context: IpcContext, url: string): Promise<PlaylistInfo>
   listInstagramProfiles(context: IpcContext): unknown
   cancelInstagramProfileMapping(context: IpcContext, url: string): boolean
+  listMappingJobs(context: IpcContext): MappingJob[]
+  cancelMappingJob(context: IpcContext, id: string): Promise<boolean>
   inspectInstagramProfile(
     context: IpcContext,
     url: string,
@@ -118,6 +121,8 @@ export const bindDownloads = (source: DownloadsChannels): void => {
     getPlaylistInfo: source.getPlaylistInfo.bind(source),
     listInstagramProfiles: source.listInstagramProfiles.bind(source),
     cancelInstagramProfileMapping: source.cancelInstagramProfileMapping.bind(source),
+    listMappingJobs: source.listMappingJobs.bind(source),
+    cancelMappingJob: source.cancelMappingJob.bind(source),
     inspectInstagramProfile: source.inspectInstagramProfile.bind(source),
     startDownload: source.startDownload.bind(source),
     cancelDownload: source.cancelDownload.bind(source),
@@ -189,6 +194,10 @@ export const bindDownloads = (source: DownloadsChannels): void => {
   )
   once('download.cancelInstagramProfileMapping', (context: IpcContext, url: string) =>
     service.cancelInstagramProfileMapping(context, url)
+  )
+  once('download.listMappingJobs', (context: IpcContext) => service.listMappingJobs(context))
+  once('download.cancelMappingJob', (context: IpcContext, id: string) =>
+    service.cancelMappingJob(context, id)
   )
   once(
     'download.inspectInstagramProfile',

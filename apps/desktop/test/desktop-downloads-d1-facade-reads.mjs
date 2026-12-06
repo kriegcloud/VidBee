@@ -1483,6 +1483,9 @@ const loadActualSupplier = (f) => {
     'node:path': path,
     '@vidbee/downloader-core-legacy': {},
     '@vidbee/downloader-core-legacy/fansly-profile': { FanslyCommandSchema },
+    // Owner-approved addition (PLAN.md amendments 2026-12-05): the profile-mapping job queue
+    // helpers. These reads never list or cancel a mapping job.
+    '@vidbee/downloader-core-legacy/mapping-jobs': {},
     '@vidbee/downloader-core-legacy/social-media': { SocialMediaOptionsSchema },
     '@vidbee/downloader-core-legacy/social-media-service': { downloadSocialMedia: f.enqueueSocial },
     'effect/Layer': Layer,

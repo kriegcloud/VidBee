@@ -147,6 +147,9 @@ export async function observe(mutation) {
             'subscribe'
           )
       },
+      // Owner-approved addition (PLAN.md amendments 2026-12-05): the profile-mapping job
+      // queue. No fixture profile maps, so the dialog sees an empty job list.
+      '@vidbee/ui/lib/mapping-queue': { jobsByCategory: () => new Map() },
       '@vidbee/ui/lib/download-metadata': {
         createMetadataRequestCoordinator: () => ({ invalidate: noop }),
         hasPlaylistEntries: () => false
@@ -197,6 +200,13 @@ export async function observe(mutation) {
         }
         if (id.startsWith('@renderer/components/ui/')) {
           return id.endsWith('download-dialog-layout') ? inert : h.ui
+        }
+        if (id.includes('use-mapping-jobs')) {
+          return {
+            useMappingJobs: () => [],
+            refreshMappingJobs: async () => {},
+            cancelMappingJob: async () => {}
+          }
         }
         if (id.includes('use-import-local-media')) {
           return {

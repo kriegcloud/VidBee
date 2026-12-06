@@ -137,6 +137,8 @@ const downloadsFault = (original: unknown, mode: "raw" | "die" | "construct" = "
     getPlaylistInfo: invoke,
     listInstagramProfiles: Effect.suspend(invoke),
     cancelInstagramProfileMapping: invoke,
+    listMappingJobs: Effect.suspend(invoke),
+    cancelMappingJob: invoke,
     inspectInstagramProfile: invoke,
     startDownload: invoke,
     cancelDownload: invoke,
@@ -2033,6 +2035,8 @@ const downloadBoundaryCases = [
   { name: "getPlaylistInfo", invoke: (api) => api.getPlaylistInfo("https://example.org") },
   { name: "listInstagramProfiles", invoke: (api) => api.listInstagramProfiles() },
   { name: "cancelInstagramProfileMapping", invoke: (api) => api.cancelInstagramProfileMapping("https://example.org") },
+  { name: "listMappingJobs", invoke: (api) => api.listMappingJobs() },
+  { name: "cancelMappingJob", invoke: (api) => api.cancelMappingJob("fixture-job") },
   { name: "inspectInstagramProfile", invoke: (api) => api.inspectInstagramProfile("https://example.org") },
   { name: "startDownload", invoke: (api) => api.startDownload("item", { url: "https://example.org", type: "video" }) },
   { name: "cancelDownload", invoke: (api) => api.cancelDownload("https://example.org") },
@@ -4034,6 +4038,20 @@ const checkdownloadcancelInstagramProfileMappingReverse = (
   value: import("../src/shared/types/CapabilityIpc.model.js").LegacyCapabilityShape["download"]["cancelInstagramProfileMapping"]
 ): Facade["download"]["cancelInstagramProfileMapping"] => value;
 void [checkdownloadcancelInstagramProfileMappingForward, checkdownloadcancelInstagramProfileMappingReverse];
+const checkdownloadlistMappingJobsForward = (
+  value: Facade["download"]["listMappingJobs"]
+): import("../src/shared/types/CapabilityIpc.model.js").LegacyCapabilityShape["download"]["listMappingJobs"] => value;
+const checkdownloadlistMappingJobsReverse = (
+  value: import("../src/shared/types/CapabilityIpc.model.js").LegacyCapabilityShape["download"]["listMappingJobs"]
+): Facade["download"]["listMappingJobs"] => value;
+void [checkdownloadlistMappingJobsForward, checkdownloadlistMappingJobsReverse];
+const checkdownloadcancelMappingJobForward = (
+  value: Facade["download"]["cancelMappingJob"]
+): import("../src/shared/types/CapabilityIpc.model.js").LegacyCapabilityShape["download"]["cancelMappingJob"] => value;
+const checkdownloadcancelMappingJobReverse = (
+  value: import("../src/shared/types/CapabilityIpc.model.js").LegacyCapabilityShape["download"]["cancelMappingJob"]
+): Facade["download"]["cancelMappingJob"] => value;
+void [checkdownloadcancelMappingJobForward, checkdownloadcancelMappingJobReverse];
 const checkdownloadinspectInstagramProfileForward = (
   value: Facade["download"]["inspectInstagramProfile"]
 ): import("../src/shared/types/CapabilityIpc.model.js").LegacyCapabilityShape["download"]["inspectInstagramProfile"] =>

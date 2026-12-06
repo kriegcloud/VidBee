@@ -290,7 +290,11 @@
     "sourceFile": "Berkas sumber",
     "troubleshoot": "Periksa masalah",
     "troubleshootPrompt": "Bantu saya memeriksa masalah pada tugas unduhan {{taskId}}. Periksa status saat ini, detail kesalahan, dan log, jelaskan kemungkinan penyebabnya, lalu sarankan langkah berikutnya sebelum melakukan tindakan apa pun.",
-    "troubleshootFailed": "Tidak dapat memulai pemeriksaan masalah. Silakan coba lagi."
+    "troubleshootFailed": "Tidak dapat memulai pemeriksaan masalah. Silakan coba lagi.",
+    "mappingQueueTitle": "Pemetaan profil",
+    "mappingQueueSummary": "{{running}} berjalan · {{queued}} dalam antrean",
+    "mappingQueueMore": "Tampilkan {{count}} lagi",
+    "mappingQueueLess": "Tampilkan lebih sedikit"
   },
   "error": {
     "title": "Terjadi kesalahan",
@@ -2273,7 +2277,11 @@
     "chooseItems": "Pilih item ({{count}})",
     "noStory": "Tidak ada cerita aktif. Cerita kedaluwarsa setelah 24 jam.",
     "savedHint": "Referensi disimpan di perangkat ini. Pilih item sekarang atau buka kembali profil nanti. Segarkan kategori setelah memperbarui cookie. Tautan tersimpan tidak dapat memulihkan cerita yang kedaluwarsa.",
-    "alreadySaved": "Sudah di antrean atau diunduh"
+    "alreadySaved": "Sudah di antrean atau diunduh",
+    "mapAll": "Petakan semua",
+    "cancelJob": "Batal",
+    "queuedPosition": "Dalam antrean · #{{position}}",
+    "stopAll": "Hentikan semua"
   },
   "onlyFans": {
     "routes": {

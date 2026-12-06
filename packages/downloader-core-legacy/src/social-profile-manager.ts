@@ -28,6 +28,7 @@ import { DownloadHostLegacy } from './DownloadHost.layer.js'
 import { argumentError } from './arguments-runtime.js'
 import { DownloadTiming } from '../../downloader-core/src/DownloadTiming.service.js'
 import { HostFailure } from '../../downloader-core/src/Downloader.errors.js'
+import type { MappingJob } from '../../downloader-core/src/MappingJob.model.js'
 import { SocialInventoryCodec } from '../../downloader-core/src/SocialInventoryCodec.service.js'
 import { SocialTraversal } from '../../downloader-core/src/SocialTraversal.service.js'
 import { SocialProfileManager as NativeManager, socialProfileManagerLayer } from '../../downloader-core/src/social-profile-manager.js'
@@ -109,7 +110,8 @@ export class SocialProfileManager {
   constructor(options: SocialProfileManagerOptions) { this.runtime = runtimeFor(options) }
   get(url: string): SocialMappedProfile { return runLegacySync(this.runtime, Effect.flatMap(NativeManager, manager => manager.get(url)), argumentError) }
   list(): SocialMappedProfile[] { return runLegacySync(this.runtime, Effect.flatMap(NativeManager, manager => manager.list), argumentError) }
-  stop(url: string): Promise<SocialMappedProfile> { return runLegacyPromise(this.runtime, Effect.flatMap(NativeManager, manager => manager.stop(url)), argumentError) }
+  stop(url: string, category?: string): Promise<SocialMappedProfile> { return runLegacyPromise(this.runtime, Effect.flatMap(NativeManager, manager => manager.stop(url, category)), argumentError) }
+  jobs(): MappingJob[] { return runLegacySync(this.runtime, Effect.flatMap(NativeManager, manager => manager.jobs), argumentError) }
   map(url: string, category: string, settings?: DownloadRuntimeSettings, options: { incremental?: boolean } = {}): SocialMappedProfile { return runLegacySync(this.runtime, Effect.flatMap(NativeManager, manager => manager.map(url, category, settings, options)), argumentError) }
   mapAndWait(url: string, category: string, settings?: DownloadRuntimeSettings, options: { incremental?: boolean; signal?: AbortSignal } = {}): Promise<SocialMappedProfile> { return runLegacyPromise(this.runtime, Effect.flatMap(NativeManager, manager => manager.mapAndWait(url, category, settings, options)), argumentError) }
 }
