@@ -19,7 +19,8 @@ interface Props {
   onClose: () => void
   getProfile: (url: string) => Promise<SocialMappedProfile>
   openLogin?: (url: string) => Promise<unknown>
-  mapProfile: (url: string, category: string) => Promise<SocialMappedProfile>
+  /** `directory` is the folder chosen in the dialog when the map was asked for. */
+  mapProfile: (url: string, category: string, directory?: string) => Promise<SocialMappedProfile>
   stopProfile: (url: string) => Promise<SocialMappedProfile>
   downloadItems: (
     url: string,
@@ -116,11 +117,11 @@ export function SocialProfileDialog({
       if (action === 'open') {
         await openLogin?.(url)
       } else if (action === 'map') {
-        setProfile(await mapProfile(url, category))
+        setProfile(await mapProfile(url, category, directory.trim() || undefined))
       } else if (action === 'map-all') {
         for (const entry of source?.categories ?? []) {
           if (!jobs?.has(entry.key)) {
-            setProfile(await mapProfile(url, entry.key))
+            setProfile(await mapProfile(url, entry.key, directory.trim() || undefined))
           }
         }
       } else if (action === 'cancel') {

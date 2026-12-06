@@ -1090,18 +1090,18 @@ const mappingQueueLineShifts: ReadonlyArray<LineShift> = [
   [mappingServiceSite, 117, 189, 9],
   // The dialog: imports, the job-list hooks and queue callback, and the queue-aware props.
   // 2026-12-06 (feat/map-autodownload): the follow-up imports, the OnlyFans command wrapper,
-  // the download-path ref and the map option slots add to every shift below.
+  // the download-path ref, the map option slots and the dialog folder add to every shift below.
   [mappingDialogSite, 83, 96, 8],
-  [mappingDialogSite, 97, 430, 16],
-  [mappingDialogSite, 431, 438, 19],
-  [mappingDialogSite, 596, 660, 98],
-  [mappingDialogSite, 684, 684, 103],
-  [mappingDialogSite, 712, 1304, 111],
-  [mappingDialogSite, 1552, 1587, 141],
-  [mappingDialogSite, 1596, 1598, 147],
-  [mappingDialogSite, 1601, 1601, 149],
-  [mappingDialogSite, 1608, 1608, 157],
-  [mappingDialogSite, 1609, 1609, 158],
+  [mappingDialogSite, 97, 430, 12],
+  [mappingDialogSite, 431, 438, 15],
+  [mappingDialogSite, 596, 660, 94],
+  [mappingDialogSite, 684, 684, 99],
+  [mappingDialogSite, 712, 1304, 107],
+  [mappingDialogSite, 1552, 1587, 138],
+  [mappingDialogSite, 1596, 1598, 144],
+  [mappingDialogSite, 1601, 1601, 146],
+  [mappingDialogSite, 1608, 1608, 149],
+  [mappingDialogSite, 1609, 1609, 150],
   // The home list: two imports, then the job-list hook.
   [mappingHistorySite, 178, 179, 2],
   [mappingHistorySite, 218, 513, 3],
@@ -1147,7 +1147,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 149, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 183, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
@@ -1155,12 +1155,15 @@ const imageDetailSite = `${rendererRoot}pages/ImageDetail.tsx`;
 // Mapping one Instagram category now also inspects through the queue callback.
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;
 const mappingQueueRendererSites = [
-  { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 541, "invoke") },
+  { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 537, "invoke") },
   // 2026-12-06 (feat/map-autodownload): a finished map queues its downloads through existing
   // procedures; no procedure is added.
-  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 125, "invoke") },
-  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 159, "invoke") },
-  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 164, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
+  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 134, "invoke") },
+  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 198, "invoke") },
+  // It skips posts the download list already holds.
+  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 150, "invoke") },
+  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 151, "invoke") },
+  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 203, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
   // file procedures; no procedure is added.
   { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 85, "invoke") },
   { procedure: "Files.FileExists", site: anchor(imageDetailSite, 161, "invoke") },

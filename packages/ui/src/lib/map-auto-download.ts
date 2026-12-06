@@ -8,25 +8,55 @@ import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-s
  * stopped it is not surprised by downloads.
  */
 
-/** The category to download, or null when the map did not finish or found nothing new. */
+/**
+ * The category to download, or null when the map did not finish or found nothing new.
+ * A request that was cancelled before it ran resolves with the map saved earlier, so
+ * the category must have been mapped at or after `since`, when the request was made.
+ */
 export const instagramAutoDownload = (
   inspection: InstagramProfileInspection,
-  category: InstagramProfileCategory
+  category: InstagramProfileCategory,
+  since: number
 ): { inspectionId: string; categories: InstagramProfileCategory[] } | null => {
   const mapped = inspection.categories.find((entry) => entry.category === category)
-  if (mapped?.state !== 'ready' || !mapped.items?.some((item) => !item.downloaded)) {
+  if (
+    mapped?.state !== 'ready' ||
+    (mapped.mappedAt ?? 0) < since ||
+    !mapped.items?.some((item) => !item.downloaded)
+  ) {
     return null
   }
   return { inspectionId: inspection.inspectionId, categories: [category] }
 }
 
 /**
- * Every mapped post of a finished category. The task queue drops a post whose
- * download is already saved or under way, so only new media is fetched.
+ * The posts of a finished category that are not saved or downloading yet. The task
+ * queue does not match gallery posts against earlier downloads, so `known` carries
+ * the post URLs the download list already holds.
  */
-export const socialAutoDownloadIds = (profile: SocialMappedProfile, category: string): string[] => {
+export const socialAutoDownloadIds = (
+  profile: SocialMappedProfile,
+  category: string,
+  known: ReadonlySet<string>
+): string[] => {
   const mapped = profile.categories[category]
-  return mapped?.state === 'complete' ? mapped.items.map((item) => item.id) : []
+  return mapped?.state === 'complete'
+    ? mapped.items
+        .filter((item) => !(item.downloaded || known.has(item.url)))
+        .map((item) => item.id)
+    : []
+}
+
+/** A download request accepts at most this many items. */
+export const BROWSER_DOWNLOAD_BATCH = 10_000
+
+/** Splits ids into requests the download procedure accepts. */
+export const downloadBatches = (ids: readonly string[]): string[][] => {
+  const batches: string[][] = []
+  for (let start = 0; start < ids.length; start += BROWSER_DOWNLOAD_BATCH) {
+    batches.push(ids.slice(start, start + BROWSER_DOWNLOAD_BATCH))
+  }
+  return batches
 }
 
 /** Unlocked media of a finished browser-profile map that is not saved yet. */

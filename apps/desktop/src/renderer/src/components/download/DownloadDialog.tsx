@@ -102,13 +102,9 @@ const onlyFansDownload = (
   fanslyProfile(input.url)
     ? ipcServices.download.downloadFanslyProfile(input)
     : ipcServices.download.downloadOnlyFansProfile(input)
-/** The dialog's command, with a finished map handing its new media to the downloader. */
-const onlyFansDialogCommand: typeof onlyFansCommand = async (input) => {
-  const profile = await onlyFansCommand(input)
-  if (input.action === 'map') {
-    downloadBrowserProfileWhenMapped(input.url, onlyFansCommand, onlyFansDownload)
-  }
-  return profile
+/** A finished browser-profile map hands its new media to the downloader. */
+const followOnlyFansMap = (url: string, customDownloadPath?: string): void => {
+  downloadBrowserProfileWhenMapped(url, customDownloadPath, onlyFansCommand, onlyFansDownload)
 }
 
 export function DownloadDialog({
@@ -1674,12 +1670,13 @@ export function DownloadDialog({
       />
       {onlyFansUrl && (
         <OnlyFansProfileDialog
-          command={onlyFansDialogCommand}
+          command={onlyFansCommand}
           destination={settings.downloadPath}
           download={onlyFansDownload}
           key={onlyFansUrl}
           mapOptions={<MapAutoDownloadToggle />}
           onClose={() => setOnlyFansUrl(null)}
+          onMapStarted={followOnlyFansMap}
           url={onlyFansUrl}
         />
       )}
@@ -1746,14 +1743,9 @@ export function DownloadDialog({
           jobs={socialProfileJobs}
           key={socialProfileUrl}
           mapOptions={<MapAutoDownloadToggle />}
-          mapProfile={async (profileUrl, category) => {
+          mapProfile={async (profileUrl, category, directory) => {
             const profile = await ipcServices.download.mapSocialProfile(profileUrl, category)
-            downloadSocialWhenMapped(
-              profileUrl,
-              category,
-              profile,
-              socialProfileDestination || undefined
-            )
+            downloadSocialWhenMapped(profileUrl, category, profile, directory)
             void refreshMappingJobs()
             return profile
           }}

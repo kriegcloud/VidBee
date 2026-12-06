@@ -22,6 +22,8 @@ interface Props {
   download: (input: OnlyFansDownload) => Promise<{ count: number }>
   /** Extra mapping controls, shown under the Map buttons. */
   mapOptions?: ReactNode
+  /** Called once a map has started, with the folder chosen in the dialog. */
+  onMapStarted?: (url: string, customDownloadPath?: string) => void
 }
 
 /** Shared profile controls; desktop IPC and web RPC supply the same contract. */
@@ -31,7 +33,8 @@ export function OnlyFansProfileDialog({
   onClose,
   command,
   download,
-  mapOptions
+  mapOptions,
+  onMapStarted
 }: Props) {
   const { t } = useTranslation()
   const isFansly = Boolean(fanslyProfile(url))
@@ -120,6 +123,9 @@ export function OnlyFansProfileDialog({
       setProfile(mapped)
       setCreatorUsername((current) => mapped.creatorUsername ?? current)
       setLinkedChatId((current) => mapped.linkedChatId ?? mapped.chatId ?? current)
+      if (action === 'map') {
+        onMapStarted?.(targetUrl, directory.trim() || undefined)
+      }
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : t('notifications.downloadFailed'))
     } finally {

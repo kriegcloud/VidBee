@@ -3,6 +3,7 @@ import type { OnlyFansCommand, OnlyFansProfile } from '@vidbee/downloader-core/o
 import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-service'
 import {
   browserAutoDownloadIds,
+  downloadBatches,
   instagramAutoDownload,
   socialAutoDownloadIds
 } from '@vidbee/ui/lib/map-auto-download'
@@ -23,15 +24,22 @@ const POLL_MS = 1500
 const GIVE_UP_MS = 12 * 60 * 60 * 1000
 const listeners = new Set<() => void>()
 
+/** The choice for this window; storage only carries it to the next one. */
+let preference: boolean | undefined
+
 const readPreference = (): boolean => {
-  try {
-    return globalThis.localStorage?.getItem(PREFERENCE_KEY) !== 'off'
-  } catch {
-    return true
+  if (preference === undefined) {
+    try {
+      preference = globalThis.localStorage?.getItem(PREFERENCE_KEY) !== 'off'
+    } catch {
+      preference = true
+    }
   }
+  return preference
 }
 
 export const setMapAutoDownload = (enabled: boolean): void => {
+  preference = enabled
   try {
     globalThis.localStorage?.setItem(PREFERENCE_KEY, enabled ? 'on' : 'off')
   } catch {
@@ -110,6 +118,7 @@ export const downloadInstagramWhenMapped = (
   if (!readPreference()) {
     return
   }
+  const since = Date.now()
   void (async () => {
     let inspection: InstagramProfileInspection
     try {
@@ -117,7 +126,7 @@ export const downloadInstagramWhenMapped = (
     } catch {
       return
     }
-    const input = instagramAutoDownload(inspection, category)
+    const input = instagramAutoDownload(inspection, category, since)
     if (!(input && readPreference())) {
       return
     }
@@ -135,7 +144,31 @@ export const downloadInstagramWhenMapped = (
   })()
 }
 
-/** Follows one queued social category through the shared job list, then queues its posts. */
+/** Post URLs the download list already holds as saved, waiting or running. */
+const knownDownloadUrls = async (): Promise<Set<string>> => {
+  const [history, active] = await Promise.all([
+    ipcServices.history.getHistory(),
+    ipcServices.download.getActiveDownloads()
+  ])
+  const known = new Set<string>()
+  for (const item of history) {
+    if (item.status === 'completed') {
+      known.add(item.url)
+    }
+  }
+  for (const item of active) {
+    if (item.status !== 'error' && item.status !== 'cancelled') {
+      known.add(item.url)
+    }
+  }
+  return known
+}
+
+/**
+ * Follows one queued social category through the shared job list, then queues the
+ * posts that are not saved yet. A job that leaves the list without ever running was
+ * cancelled while it waited, and queues nothing.
+ */
 export const downloadSocialWhenMapped = (
   url: string,
   category: string,
@@ -143,21 +176,27 @@ export const downloadSocialWhenMapped = (
   destination?: string
 ): void => {
   const owner = mapped.owner.toLowerCase()
+  let ran = false
   follow(
     `social:${mapped.platform}:${owner}:${category}`,
     async () => {
       const jobs = await ipcServices.download.listMappingJobs()
-      return jobs.some(
-        (job) =>
-          job.mapper === 'social' &&
-          job.platform === mapped.platform &&
-          job.owner.toLowerCase() === owner &&
-          job.category === category
+      const job = jobs.find(
+        (entry) =>
+          entry.mapper === 'social' &&
+          entry.platform === mapped.platform &&
+          entry.owner.toLowerCase() === owner &&
+          entry.category === category
       )
+      ran ||= job?.state === 'running'
+      return job !== undefined
     },
     async () => {
+      if (!ran) {
+        return
+      }
       const profile = await ipcServices.download.getSocialProfile(url)
-      const ids = socialAutoDownloadIds(profile, category)
+      const ids = socialAutoDownloadIds(profile, category, await knownDownloadUrls())
       if (ids.length === 0) {
         return
       }
@@ -174,13 +213,35 @@ export const downloadSocialWhenMapped = (
   )
 }
 
+/** A map marks itself complete a moment before it lets go of the profile. */
+const RELEASE_TRIES = 20
+const STILL_MAPPING = /mapping before downloading/
+
 /** Follows a browser-profile (OnlyFans, Fansly) map by its saved state. */
 export const downloadBrowserProfileWhenMapped = (
   url: string,
+  customDownloadPath: string | undefined,
   command: (input: OnlyFansCommand) => Promise<OnlyFansProfile>,
-  download: (input: { url: string; itemIds: string[] }) => Promise<{ count: number }>
+  download: (input: {
+    url: string
+    itemIds: string[]
+    customDownloadPath?: string
+  }) => Promise<{ count: number }>
 ): void => {
   let latest: OnlyFansProfile | undefined
+  const send = async (itemIds: string[]): Promise<number> => {
+    for (let attempt = 1; ; attempt += 1) {
+      try {
+        return (await download({ url, itemIds, customDownloadPath })).count
+      } catch (error) {
+        const releasing = error instanceof Error && STILL_MAPPING.test(error.message)
+        if (!releasing || attempt >= RELEASE_TRIES) {
+          throw error
+        }
+        await wait(POLL_MS)
+      }
+    }
+  }
   follow(
     `browser:${url}`,
     async () => {
@@ -188,12 +249,11 @@ export const downloadBrowserProfileWhenMapped = (
       return latest.state === 'mapping'
     },
     async () => {
-      const itemIds = latest ? browserAutoDownloadIds(latest) : []
-      if (itemIds.length === 0) {
-        return
+      let count = 0
+      for (const itemIds of downloadBatches(latest ? browserAutoDownloadIds(latest) : [])) {
+        count += await send(itemIds)
       }
-      const result = await download({ url, itemIds })
-      if (result.count > 0) {
+      if (count > 0) {
         started(`@${latest?.creatorUsername ?? latest?.username ?? ''}`)
       }
     }
