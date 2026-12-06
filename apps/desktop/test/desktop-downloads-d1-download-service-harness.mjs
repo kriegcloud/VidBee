@@ -130,7 +130,14 @@ try {
             phase = []
             release = undefined
             const snapshots = []
-            const snapshot = () => ({ calls: [...calls], logs: [...logs], phase: [...phase] })
+            // Each scenario records only its own engine calls, so an earlier scenario's
+            // forwarding cannot stand in for a later one that never reached the engine.
+            const offset = calls.length
+            const snapshot = () => ({
+              calls: calls.slice(offset),
+              logs: [...logs],
+              phase: [...phase]
+            })
             try {
               const value = (path === 'direct' ? direct : invoke)(
                 event,
