@@ -1,0 +1,71 @@
+import type { MappingJob } from '@vidbee/downloader-core/MappingJob.model'
+import { useSyncExternalStore } from 'react'
+import { ipcServices } from '../lib/ipc'
+
+const POLL_MS = 1500
+const EMPTY: readonly MappingJob[] = []
+
+let snapshot: readonly MappingJob[] = EMPTY
+let timer: ReturnType<typeof setInterval> | null = null
+let inFlight = false
+let again = false
+const listeners = new Set<() => void>()
+
+const sameJobs = (left: readonly MappingJob[], right: readonly MappingJob[]): boolean =>
+  left.length === right.length &&
+  left.every((job, index) => {
+    const other = right[index]
+    return job.id === other?.id && job.state === other.state && job.category === other.category
+  })
+
+/** Reads the main-process job list now; callers use it right after queueing or cancelling. */
+export const refreshMappingJobs = async (): Promise<void> => {
+  if (inFlight) {
+    // A read already under way may predate the caller's change; read once more after it.
+    again = true
+    return
+  }
+  inFlight = true
+  try {
+    const next = await ipcServices.download.listMappingJobs()
+    if (!sameJobs(snapshot, next)) {
+      snapshot = next.length === 0 ? EMPTY : next
+      for (const listener of listeners) {
+        listener()
+      }
+    }
+  } catch {
+    // A failed poll keeps the last known list; the next tick retries.
+  } finally {
+    inFlight = false
+    if (again) {
+      again = false
+      void refreshMappingJobs()
+    }
+  }
+}
+
+const subscribe = (listener: () => void): (() => void) => {
+  listeners.add(listener)
+  if (timer === null) {
+    void refreshMappingJobs()
+    timer = setInterval(() => void refreshMappingJobs(), POLL_MS)
+  }
+  return () => {
+    listeners.delete(listener)
+    if (listeners.size === 0 && timer !== null) {
+      clearInterval(timer)
+      timer = null
+    }
+  }
+}
+
+/** Queued and running profile-mapping jobs, shared by every open view through one poller. */
+export const useMappingJobs = (): readonly MappingJob[] =>
+  useSyncExternalStore(subscribe, () => snapshot)
+
+/** Stops one queued or running job, then refreshes the shared list. */
+export const cancelMappingJob = async (id: string): Promise<void> => {
+  await ipcServices.download.cancelMappingJob(id)
+  await refreshMappingJobs()
+}

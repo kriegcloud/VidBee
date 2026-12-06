@@ -290,7 +290,11 @@
     "sourceFile": "元のファイル",
     "troubleshoot": "問題を調べる",
     "troubleshootPrompt": "ダウンロードタスク {{taskId}} の問題を調べてください。現在の状態、エラーの詳細、ログを確認し、考えられる原因と対処方法を説明してください。操作を行う前に、まず次の手順を提案してください。",
-    "troubleshootFailed": "問題の調査を開始できませんでした。もう一度お試しください。"
+    "troubleshootFailed": "問題の調査を開始できませんでした。もう一度お試しください。",
+    "mappingQueueTitle": "プロフィールのマッピング",
+    "mappingQueueSummary": "実行中 {{running}} · 待機中 {{queued}}",
+    "mappingQueueMore": "さらに {{count}} 件を表示",
+    "mappingQueueLess": "表示を減らす"
   },
   "error": {
     "title": "問題が発生しました",
@@ -2273,7 +2277,11 @@
     "chooseItems": "項目を選択（{{count}}）",
     "noStory": "公開中のストーリーはありません。ストーリーは24時間で期限切れになります。",
     "savedHint": "参照リンクはこの端末に保存されます。今すぐ項目を選択するか、後でプロフィールを開き直してください。Cookieを更新したらカテゴリを再取得できます。保存したリンクでは期限切れのストーリーを復元できません。",
-    "alreadySaved": "すでにキューに追加済み、またはダウンロード済み"
+    "alreadySaved": "すでにキューに追加済み、またはダウンロード済み",
+    "mapAll": "すべてマップ",
+    "cancelJob": "キャンセル",
+    "queuedPosition": "待機中 · #{{position}}",
+    "stopAll": "すべて停止"
   },
   "onlyFans": {
     "routes": {

@@ -496,6 +496,15 @@ Made by the orchestrator in the owner's place and listed in `OWNER-REVIEW.md` (e
 | Section 6, phase gate | A package port keeps a differential oracle as a permanent test: the pre-port functions and schemas, run from git, against the ported ones over generated inputs (each field of each options object substituted in turn), with the old results stored as a fixture. |
 | A2, A6: parity | For inputs outside a function's declared types, parity is owed where the old code returned a result for `null`, a JSON scalar of the wrong kind or `NaN`. Where the old code threw an engine error, the port only has to fail. `PORT-GUIDE.md` has the rule. |
 
+## Amendments (2026-12-05)
+
+Decided by the owner.
+
+| Plan | Changed to |
+| --- | --- |
+| Frozen legacy IPC surface (`scripts/desktop-foundation/fixtures/frozen-ipc`) | Admits two intended additions for the profile-mapping job queue: `download.listMappingJobs` and `download.cancelMappingJob`. The frozen download service, its manifest digest, the shared ledger and the audit oracle record them. Existing method signatures stay frozen. Both move to Effect RPC with the rest of the download IPC in phase 10. |
+| Profile mapping concurrency | A second map request for a busy profile is queued, not refused with `ProfileBusy`. Jobs for one saved profile run one at a time because they share its file. Instagram requests keep their single first-in, first-out line across accounts. Source admission still limits network concurrency. A repeat request for a category that is already queued or running joins that job. |
+
 ## 10. Deferred to the architecture session (phase 11)
 
 - Package layout and organization, and whether VidBee adopts beep-effect's slice topology.

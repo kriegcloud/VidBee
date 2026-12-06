@@ -5,6 +5,7 @@ import {
 } from '@vidbee/downloader-core/mapped-profile-source'
 import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-service'
 import { isProfilePlatform } from '@vidbee/subscriptions-core/types'
+import { Clock, Loader2 } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './button'
@@ -26,13 +27,20 @@ interface Props {
     ids: string[],
     destination?: string
   ) => Promise<{ count: number }>
+  /**
+   * Queued and running jobs for this profile, by category. When given, categories queue
+   * independently instead of one map at a time.
+   */
+  jobs?: ReadonlyMap<string, { readonly position?: number }>
+  /** Cancels the queued or running job for one category. */
+  cancelJob?: (category: string) => Promise<unknown>
   /** Subscribe to this account; receives the profile URL and the open category. */
   onSubscribe?: (profileUrl: string, category: string) => void
   subscribed?: boolean
 }
 
 /** Category names live in three i18n namespaces, by the platform that owns them. */
-const categoryLabelKey = (platform: string | undefined, key: string): string => {
+export const categoryLabelKey = (platform: string | undefined, key: string): string => {
   if (key === 'reels') {
     return 'instagramProfile.categories.reels'
   }
@@ -53,7 +61,9 @@ export function SocialProfileDialog({
   stopProfile,
   downloadItems,
   onSubscribe,
-  subscribed = false
+  subscribed = false,
+  jobs,
+  cancelJob
 }: Props) {
   const { t } = useTranslation()
   const inputId = useId()
@@ -95,7 +105,7 @@ export function SocialProfileDialog({
     }
   }, [t, url])
 
-  const act = async (action: 'open' | 'map' | 'stop') => {
+  const act = async (action: 'open' | 'map' | 'map-all' | 'cancel' | 'stop') => {
     setBusy(true)
     setError('')
     setNotice('')
@@ -104,6 +114,15 @@ export function SocialProfileDialog({
         await openLogin?.(url)
       } else if (action === 'map') {
         setProfile(await mapProfile(url, category))
+      } else if (action === 'map-all') {
+        for (const entry of source?.categories ?? []) {
+          if (!jobs?.has(entry.key)) {
+            setProfile(await mapProfile(url, entry.key))
+          }
+        }
+      } else if (action === 'cancel') {
+        await cancelJob?.(category)
+        setProfile(await getProfileRef.current(url))
       } else {
         setProfile(await stopProfile(url))
       }
@@ -115,7 +134,14 @@ export function SocialProfileDialog({
   }
   const mapped = profile?.categories[category]
   const items = mapped?.items ?? []
-  const mapping = mapped?.state === 'mapping'
+  const queueAware = jobs !== undefined && cancelJob !== undefined
+  const job = jobs?.get(category)
+  // The open category is mid-traversal; its list is still growing.
+  const mapping = queueAware
+    ? job !== undefined && job.position === undefined
+    : mapped?.state === 'mapping'
+  // Any traversal for this profile holds its signed-in session.
+  const profileBusy = queueAware ? (jobs?.size ?? 0) > 0 : mapping
   const allSelected = items.length > 0 && items.every((item) => selected.has(item.id))
   const stateKey = {
     unscanned: 'instagramResume.unscanned',
@@ -150,17 +176,49 @@ export function SocialProfileDialog({
         )}
         <div className="flex flex-wrap gap-2">
           {usesDedicatedSession && (
-            <Button disabled={busy || mapping} onClick={() => void act('open')} variant="outline">
+            <Button
+              disabled={busy || profileBusy}
+              onClick={() => void act('open')}
+              variant="outline"
+            >
               {t('onlyFans.openBrowser')}
             </Button>
           )}
-          <Button
-            disabled={busy}
-            onClick={() => void act(mapping ? 'stop' : 'map')}
-            variant="outline"
-          >
-            {t(mapping ? 'instagramResume.stop' : 'instagramResume.map')}
-          </Button>
+          {queueAware ? (
+            <>
+              <Button
+                disabled={busy}
+                onClick={() => void act(job ? 'cancel' : 'map')}
+                variant="outline"
+              >
+                {t(job ? 'instagramResume.cancelJob' : 'instagramResume.map')}
+              </Button>
+              {(source?.categories.length ?? 0) > 1 && (
+                <Button
+                  disabled={
+                    busy || (source?.categories.every((entry) => jobs?.has(entry.key)) ?? true)
+                  }
+                  onClick={() => void act('map-all')}
+                  variant="outline"
+                >
+                  {t('instagramResume.mapAll')}
+                </Button>
+              )}
+              {(jobs?.size ?? 0) > 1 && (
+                <Button disabled={busy} onClick={() => void act('stop')} variant="outline">
+                  {t('instagramResume.stopAll')}
+                </Button>
+              )}
+            </>
+          ) : (
+            <Button
+              disabled={busy}
+              onClick={() => void act(mapping ? 'stop' : 'map')}
+              variant="outline"
+            >
+              {t(mapping ? 'instagramResume.stop' : 'instagramResume.map')}
+            </Button>
+          )}
           {onSubscribe && source && isProfilePlatform(source.platform) && (
             <Button
               disabled={subscribed}
@@ -184,12 +242,24 @@ export function SocialProfileDialog({
               size="sm"
               variant={category === entry.key ? 'default' : 'outline'}
             >
+              {jobs?.get(entry.key) &&
+                (jobs.get(entry.key)?.position === undefined ? (
+                  <Loader2 aria-hidden className="size-3.5 animate-spin" />
+                ) : (
+                  <Clock aria-hidden className="size-3.5" />
+                ))}
               {t(categoryLabelKey(source?.platform, entry.key))}
             </Button>
           ))}
         </div>
         <p aria-live="polite" className="text-muted-foreground text-sm" role="status">
-          {mapped ? t(stateKey[mapped.state]) : t('download.loading')}
+          {job?.position === undefined
+            ? job
+              ? t('onlyFans.mapping')
+              : mapped
+                ? t(stateKey[mapped.state])
+                : t('download.loading')
+            : t('instagramResume.queuedPosition', { position: job.position })}
           {' · '}
           {t('instagramProfile.sourceTotal', { count: items.length })}
         </p>

@@ -11,6 +11,7 @@ import type { InspectionCacheEntry, InstagramInspectionListEntry, InspectionRequ
 import { buildGalleryDlRuntimeArgs as nativeGalleryArgs } from '../../downloader-core/src/gallery-runtime-args.js'
 import { DownloadTiming } from '../../downloader-core/src/DownloadTiming.service.js'
 import { HostFailure } from '../../downloader-core/src/Downloader.errors.js'
+import type { MappingJob } from '../../downloader-core/src/MappingJob.model.js'
 import { DownloadFilesLegacy } from './DownloadFiles.layer.js'
 import { DownloadHostLegacy } from './DownloadHost.layer.js'
 import { makeProcessLayer } from './Process.layer.js'
@@ -62,7 +63,8 @@ export class InstagramProfileInspector {
   get(id: string): InspectionCacheEntry | null { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.get(id)), argumentError) }
   list(): InstagramInspectionListEntry[] { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.list), argumentError) }
   stop(): Promise<void> { return runLegacyPromise(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.stop), argumentError) }
-  cancel(url: string): boolean { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.cancel(url)), argumentError) }
+  cancel(url: string, category?: InstagramProfileCategory): boolean { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.cancel(url, category)), argumentError) }
+  jobs(): MappingJob[] { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.jobs), argumentError) }
   inspect(url: string, settings?: DownloadRuntimeSettings, categories?: readonly InstagramProfileCategory[]): Promise<InstagramProfileInspection> {
     return this.inspectStoredProfile(url, settings, categories)
   }

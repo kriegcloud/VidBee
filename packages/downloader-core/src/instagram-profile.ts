@@ -28,6 +28,7 @@ import { InstagramProfileCategory as Category } from "./Profile.model.js";
 import { InstagramInventory } from "./ProfilePersistence.model.js";
 import type { InstagramInspectionKeys } from "./DownloadLiterals.model.js";
 import type { GalleryDlProfileMapRuntime } from "./gallery-dl-json-run.js";
+import type { MappingJob } from "./MappingJob.model.js";
 import type {
   DownloadRuntimeSettings,
   InstagramCategorySummary,
@@ -82,7 +83,10 @@ export class InstagramProfileInspector extends Context.Service<
       settings?: DownloadRuntimeSettings,
       categories?: readonly string[]
     ) => Effect.Effect<InspectionRequest, InspectionError>;
-    readonly cancel: (url: string) => Effect.Effect<boolean, InvalidDownload>;
+    /** Cancels every queued or running request for the profile, or only those covering `category`. */
+    readonly cancel: (url: string, category?: InstagramProfileCategory) => Effect.Effect<boolean, InvalidDownload>;
+    /** Queued and running category requests, in queue order. */
+    readonly jobs: Effect.Effect<MappingJob[]>;
     readonly stop: Effect.Effect<void>;
   }
 >()("@vidbee/downloader-core/instagram-profile/InstagramProfileInspector") {}
@@ -156,8 +160,12 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
       let cache = HashMap.empty<string, InspectionCacheEntry>();
       let cacheOrder: string[] = [];
       const controllers: {
+        id: string;
         controller: AbortController;
         url: string;
+        owner: string;
+        categories: readonly InstagramProfileCategory[];
+        enqueuedAt: number;
         mapping: NonNullable<InstagramProfileInspection["mapping"]>;
       }[] = [];
       let pending = HashMap.empty<string, Deferred.Deferred<InstagramProfileInspection, InspectionError>>();
@@ -505,7 +513,15 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
           category: S.is(Category)(firstCategory) ? firstCategory : "posts",
           state: "queued",
         };
-        controllers.push({ controller, url: normalized.profileUrl, mapping });
+        controllers.push({
+          id: host.uuid(),
+          controller,
+          url: normalized.profileUrl,
+          owner: normalized.username,
+          categories: categories ?? [],
+          enqueuedAt: options.clock(),
+          mapping,
+        });
         const prepared = yield* Effect.exit(scan(normalized.profileUrl, settings, []));
         const previous = tail;
         const result = yield* Deferred.make<InstagramProfileInspection, InspectionError>();
@@ -553,11 +569,17 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         const inspection = yield* scheduled.result;
         return yield* scheduled.snapshot(inspection);
       });
-      const cancel = Effect.fn("InstagramInspector.cancel")(function* (url: string) {
+      const cancel = Effect.fn("InstagramInspector.cancel")(function* (
+        url: string,
+        category?: InstagramProfileCategory
+      ) {
         const normalized = yield* normalize(url);
         let cancelled = false;
         for (const state of controllers) {
-          if (state.url === normalized.profileUrl) {
+          if (
+            state.url === normalized.profileUrl &&
+            (category === undefined || state.mapping.category === category || A.contains(state.categories, category))
+          ) {
             state.controller.abort();
             cancelled = true;
           }
@@ -571,7 +593,25 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
           discard: true,
         });
       });
-      return InstagramProfileInspector.of({ get, list: list(), request, inspect, cancel, stop });
+      const jobs = Effect.sync(() =>
+        A.flatMap(controllers, (state): MappingJob[] =>
+          state.controller.signal.aborted
+            ? []
+            : [
+                {
+                  id: state.id,
+                  mapper: "instagram",
+                  platform: "instagram",
+                  owner: state.owner,
+                  profileUrl: state.url,
+                  category: state.mapping.category,
+                  state: state.mapping.state,
+                  enqueuedAt: state.enqueuedAt,
+                },
+              ]
+        )
+      );
+      return InstagramProfileInspector.of({ get, list: list(), request, inspect, cancel, jobs, stop });
     })
   );
 export { enqueueInstagramProfileDownload, restoreInstagramProfileGroupCaps } from "./InstagramEnqueue.service.js";

@@ -34,7 +34,7 @@ for (const body of ['null', '{bad json}', '123', '[]', '"text"']) test(`Redgifs 
     assert.equal(value?.state, 'complete'); assert.deepEqual(value?.items, [])
   }
 })
-test('Redgifs streams final unterminated Unicode item before child exit; active exclusion, clone, stop/release', { timeout: 5000 }, async (t) => {
+test('Redgifs streams final unterminated Unicode item before child exit; repeat-request join, clone, stop/release', { timeout: 5000 }, async (t) => {
   const root = mkdtempSync(join(tmpdir(), 'vidbee-redgifs-unicode-')); t.after(() => rmSync(root, { recursive: true, force: true }))
   const bin = join(root, 'fake.cjs'); const log = join(root, 'argv.json')
   const record = JSON.stringify({ extractor_key: 'RedGifs', id: 'FixtureClip', title: 'café €' })
@@ -44,7 +44,9 @@ test('Redgifs streams final unterminated Unicode item before child exit; active 
   const api = new SocialProfileManager({ storageDir: join(root, 'profiles'), resolveYtDlpPath: () => bin, runtime: { resolveBinaryPath: () => bin, admission: new RecordingAdmission(() => { acquired++ }, () => { released++ }) } })
   t.after(() => api.stop(redgifs))
   const initial = api.map(redgifs, 'posts'); assert.equal(initial.categories.posts?.state, 'mapping')
-  assert.throws(() => api.map(redgifs, 'posts'), { message: 'This profile is already mapping. Stop it or wait for completion.' })
+  // A repeat request joins the running job instead of failing or starting a second traversal.
+  assert.equal(api.map(redgifs, 'posts').categories.posts?.state, 'mapping')
+  assert.deepEqual(api.jobs().map((job) => [job.mapper, job.platform, job.category, job.state]), [['social', 'redgifs', 'posts', 'running']])
   initial.owner = 'mutated'; assert.equal(api.get(redgifs).owner, 'fixture')
   const category = await until(() => api.get(redgifs).categories.posts, (v) => (v?.items.length ?? 0) > 0)
   assert.equal(category?.state, 'mapping'); assert.equal(category?.items[0]?.title, 'café €')

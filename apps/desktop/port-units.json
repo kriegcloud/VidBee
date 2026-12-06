@@ -2396,6 +2396,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/hooks/use-mapping-jobs.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/hooks/use-prompt-run.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",

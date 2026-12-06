@@ -290,7 +290,11 @@
     "sourceFile": "源文件",
     "troubleshoot": "协助排查",
     "troubleshootPrompt": "帮我排查下载任务 {{taskId}} 的问题。请查看当前状态、错误详情和日志，分析可能的原因，并在采取任何操作前先给出解决建议。",
-    "troubleshootFailed": "无法开始排查，请重试。"
+    "troubleshootFailed": "无法开始排查，请重试。",
+    "mappingQueueTitle": "主页映射",
+    "mappingQueueSummary": "{{running}} 个进行中 · {{queued}} 个排队中",
+    "mappingQueueMore": "再显示 {{count}} 个",
+    "mappingQueueLess": "收起"
   },
   "error": {
     "title": "出了点问题",
@@ -2273,7 +2277,11 @@
     "chooseItems": "选择项目（{{count}}）",
     "noStory": "未找到有效快拍。快拍会在24小时后过期。",
     "savedHint": "引用链接保存在此设备上。现在选择项目，或稍后重新打开此主页。更新 Cookie 后可刷新分类。已保存的链接无法恢复过期快拍。",
-    "alreadySaved": "已排队或已下载"
+    "alreadySaved": "已排队或已下载",
+    "mapAll": "全部映射",
+    "cancelJob": "取消",
+    "queuedPosition": "排队中 · 第 {{position}} 位",
+    "stopAll": "全部停止"
   },
   "onlyFans": {
     "routes": {
