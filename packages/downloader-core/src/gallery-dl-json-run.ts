@@ -186,3 +186,18 @@ export const galleryDlUrlMetadata = (line: string): Record<string, unknown> | nu
   const metadata: unknown = message.success[2];
   return Option.getOrNull(S.decodeUnknownOption(S.Record(S.String, S.Unknown))(metadata));
 };
+
+const ExtractorFailure = S.Struct({ error: S.optionalKey(S.String), message: S.optionalKey(S.String) });
+/**
+ * With `-j` gallery-dl reports an aborted extraction as a `[-1, {error, message}]`
+ * line and still exits 0, so the exit code alone cannot tell a failed map from
+ * an empty one.
+ */
+export const galleryDlFailureMessage = (line: string): string | null => {
+  const message = S.decodeResult(json)(line);
+  if (Result.isFailure(message) || !A.isArray(message.success) || message.success[0] !== -1) return null;
+  const failure = Option.getOrNull(S.decodeUnknownOption(ExtractorFailure)(message.success[1]));
+  if (failure === null) return null;
+  const text = Str.trim(failure.message ?? "");
+  return text !== "" ? text : (failure.error ?? null);
+};
