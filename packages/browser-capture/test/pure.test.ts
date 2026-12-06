@@ -48,7 +48,8 @@ it("treats the OnlyFans pinned-posts list as a side list that cannot end a map",
 
 it("treats the OnlyFans sidebar's recent lists as side lists that cannot end a map", () => {
   const base = "https://onlyfans.com/api2/v2/users/7/posts";
-  const recent = "limit=3&order=publish_date_desc&skip_users=all&only_can_view=1&format=infinite&pinned_sort=0&counters=1";
+  const recent =
+    "limit=3&order=publish_date_desc&skip_users=all&only_can_view=1&format=infinite&pinned_sort=0&counters=1";
   // A creator with no videos answers the sidebar's video list with `hasMore: false`.
   expect(onlyFansAdapter.sideList?.(new URL(`${base}/videos?${recent}`))).toBe(true);
   expect(onlyFansAdapter.sideList?.(new URL(`${base}/photos?${recent}`))).toBe(true);
