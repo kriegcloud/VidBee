@@ -18,6 +18,7 @@ import { Home } from './pages/Home'
 // first navigation instead of at every launch.
 const About = lazyRouteComponent(() => import('./pages/About'), 'About')
 const Chat = lazyRouteComponent(() => import('./pages/Chat'), 'Chat')
+const ImageDetail = lazyRouteComponent(() => import('./pages/ImageDetail'), 'ImageDetail')
 const Settings = lazyRouteComponent(() => import('./pages/Settings'), 'Settings')
 const Subscriptions = lazyRouteComponent(() => import('./pages/Subscriptions'), 'Subscriptions')
 const TranscriptPage = lazyRouteComponent(
@@ -134,6 +135,12 @@ const transcriptRoute = createRoute({
   component: TranscriptPage
 })
 
+const imageDetailRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/downloads/$downloadId/image',
+  component: ImageDetail
+})
+
 const notFoundRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/$',
@@ -150,6 +157,7 @@ const routeTree = rootRoute.addChildren([
   aboutRoute,
   transcriptsRoute,
   transcriptRoute,
+  imageDetailRoute,
   notFoundRoute
 ])
 

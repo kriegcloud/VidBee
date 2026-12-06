@@ -575,6 +575,15 @@ export function DownloadItem({
    * files rather than one media page.
    */
   const handleOpenDetail = () => {
+    // A single still opens the image viewer; multi-file collections keep their folder.
+    if (isImage && (download.fileCount ?? 1) <= 1) {
+      rememberDownloadListFocus(download.id)
+      void navigate({
+        to: '/downloads/$downloadId/image',
+        params: { downloadId: download.id }
+      })
+      return
+    }
     if (download.collectionSummary) {
       void handleOpenFolder()
       return

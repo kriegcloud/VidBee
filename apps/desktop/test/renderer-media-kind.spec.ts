@@ -2,6 +2,19 @@ import { strict as assert } from "node:assert";
 import { describe, it } from "@effect/vitest";
 import * as S from "effect/Schema";
 import {
+  clampImageView,
+  compareGroupMembers,
+  formatImageByteSize,
+  IMAGE_MAX_SCALE,
+  ImageKeyAction,
+  imageDoubleClickScale,
+  imageFitScale,
+  imageKeyAction,
+  imageSequencePosition,
+  imageWheelFactor,
+  zoomImageAt,
+} from "../src/renderer/src/lib/ImageViewer.model.js";
+import {
   describeSourcePost,
   fileExtensionOf,
   MediaKind,
@@ -111,5 +124,115 @@ describe("MediaKind", () => {
       postId: null,
       mediaId: null,
     });
+  });
+});
+
+describe("ImageViewer", () => {
+  const image = { width: 2000, height: 1000 };
+  const viewport = { width: 1000, height: 1000 };
+
+  it("fits large images and never upscales small ones", () => {
+    assert.equal(imageFitScale({ image, viewport }), 0.5);
+    assert.equal(imageFitScale({ image: { width: 200, height: 100 }, viewport }), 1);
+    assert.equal(imageFitScale({ image: { width: 0, height: 0 }, viewport }), 1);
+  });
+
+  it("keeps the point under the cursor while zooming and clamps panning", () => {
+    const zoomed = zoomImageAt({
+      current: { scale: 0.5, x: 0, y: 0 },
+      nextScale: 1,
+      point: { x: 200, y: 0 },
+      image,
+      viewport,
+    });
+    assert.equal(zoomed.isFit, false);
+    assert.deepEqual(zoomed.view, { scale: 1, x: -200, y: 0 });
+    const clamped = clampImageView({ view: { scale: 1, x: 5000, y: 5000 }, image, viewport });
+    assert.deepEqual(clamped, { scale: 1, x: 500, y: 0 });
+  });
+
+  it("snaps back to fit below the fit scale and caps the maximum", () => {
+    const below = zoomImageAt({
+      current: { scale: 1, x: 100, y: 0 },
+      nextScale: 0.1,
+      point: { x: 0, y: 0 },
+      image,
+      viewport,
+    });
+    assert.deepEqual(below, { view: { scale: 0.5, x: 0, y: 0 }, isFit: true });
+    const above = zoomImageAt({
+      current: { scale: 1, x: 0, y: 0 },
+      nextScale: 1000,
+      point: { x: 0, y: 0 },
+      image,
+      viewport,
+    });
+    assert.equal(above.view.scale, IMAGE_MAX_SCALE);
+  });
+
+  it("maps wheel and double-click to zoom targets", () => {
+    assert.ok(imageWheelFactor({ deltaY: -100, deltaMode: 0, ctrlKey: false }) > 1);
+    assert.ok(imageWheelFactor({ deltaY: 100, deltaMode: 0, ctrlKey: false }) < 1);
+    assert.equal(
+      imageWheelFactor({ deltaY: 1, deltaMode: 1, ctrlKey: false }),
+      imageWheelFactor({ deltaY: 16, deltaMode: 0, ctrlKey: false })
+    );
+    assert.ok(
+      imageWheelFactor({ deltaY: -10, deltaMode: 0, ctrlKey: true }) >
+        imageWheelFactor({ deltaY: -10, deltaMode: 0, ctrlKey: false })
+    );
+    assert.equal(imageDoubleClickScale(0.25), 1);
+    assert.equal(imageDoubleClickScale(1), 2);
+  });
+
+  it("maps keys to viewer commands and ignores modified presses", () => {
+    const press = (key: string, modifiers: Partial<Record<"ctrlKey" | "metaKey" | "altKey", boolean>> = {}) =>
+      imageKeyAction({ key, ctrlKey: false, metaKey: false, altKey: false, ...modifiers });
+    assert.equal(press("+"), "zoomIn");
+    assert.equal(press("="), "zoomIn");
+    assert.equal(press("-"), "zoomOut");
+    assert.equal(press("0"), "fit");
+    assert.equal(press("1"), "actualSize");
+    assert.equal(press("ArrowLeft"), "previous");
+    assert.equal(press("ArrowRight"), "next");
+    assert.equal(press("Escape"), "close");
+    assert.equal(press("x"), null);
+    assert.equal(press("+", { ctrlKey: true }), null);
+    assert.equal(press("0", { metaKey: true }), null);
+    for (const action of ImageKeyAction.literals) assert.equal(S.is(ImageKeyAction)(action), true);
+  });
+
+  it("formats sizes and positions within a group", () => {
+    assert.equal(formatImageByteSize(1572864), "1.5 MB");
+    assert.equal(formatImageByteSize(512), "512 B");
+    assert.equal(formatImageByteSize(0), null);
+    assert.equal(formatImageByteSize(Number.NaN), null);
+    assert.deepEqual(imageSequencePosition({ ids: ["a", "b", "c"], currentId: "b" }), {
+      index: 1,
+      total: 3,
+      previousId: "a",
+      nextId: "c",
+    });
+    assert.deepEqual(imageSequencePosition({ ids: ["a"], currentId: "a" }), {
+      index: 0,
+      total: 1,
+      previousId: null,
+      nextId: null,
+    });
+    assert.equal(imageSequencePosition({ ids: ["a"], currentId: "z" }), null);
+  });
+
+  it("orders group members like the history list", () => {
+    const members = [
+      { id: "old", createdAt: 1 },
+      { id: "second", createdAt: 5, batchOrder: 2 },
+      { id: "new", createdAt: 9 },
+      { id: "first", createdAt: 3, batchOrder: 1 },
+    ];
+    assert.deepEqual(
+      [...members].sort(compareGroupMembers).map((member) => member.id),
+      ["first", "second", "new", "old"]
+    );
+    assert.equal(compareGroupMembers({ createdAt: 1 })({ createdAt: 2 }), -1);
   });
 });

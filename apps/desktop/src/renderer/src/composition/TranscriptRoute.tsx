@@ -26,7 +26,7 @@ import {
 } from '@renderer/store/transcript-playback'
 import { seedPlaybackCuesAtom } from '@renderer/store/transcript-playback-cues'
 import { upsertTranscriptAtom } from '@renderer/store/transcripts'
-import { useNavigate, useParams, useSearch } from '@tanstack/react-router'
+import { Navigate, useNavigate, useParams, useSearch } from '@tanstack/react-router'
 import { DragRegion, NoDrag } from '@vidbee/ui/components/ui/drag-region'
 import {
   downloadPlatformDisplayLabel,
@@ -40,6 +40,7 @@ import {
   getFormatLabel,
   getQualityLabel
 } from '../components/download/download-item-utils'
+import { resolveMediaKind } from '../lib/MediaKind.model'
 import { TranscriptPage } from '../pages/Transcript'
 import type { TranscriptInfoFields } from '../pages/TranscriptInfo.model'
 import type { TranscriptRouteProps } from '../pages/TranscriptRoute.props'
@@ -224,8 +225,30 @@ const sidePanelPorts = {
   useConversation: useTranscriptConversation
 }
 
+/**
+ * True when the record is a single saved still, which has no media to play or
+ * transcribe and opens the image detail instead.
+ */
+const useIsSingleImage = (downloadId: string): boolean => {
+  const records = useAtomValue(downloadRecordsAtom)
+  return useMemo(() => {
+    for (const record of records.values()) {
+      if (record.id === downloadId) {
+        return resolveMediaKind(record) === 'image' && (record.fileCount ?? 1) <= 1
+      }
+    }
+    return false
+  }, [downloadId, records])
+}
+
 /** Supply the existing playback and conversation views at the transcript route boundary. */
 export function TranscriptRoute() {
+  const { downloadId } = useParams({ from: '/downloads/$downloadId/transcript' })
+  // Links from chats, playlists and older entry points still target the
+  // transcript URL; images go to their own view instead of the video player.
+  if (useIsSingleImage(downloadId)) {
+    return <Navigate params={{ downloadId }} replace to="/downloads/$downloadId/image" />
+  }
   return (
     <TranscriptPage
       Button={Button}
