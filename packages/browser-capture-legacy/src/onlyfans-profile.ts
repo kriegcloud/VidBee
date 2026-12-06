@@ -11,6 +11,7 @@ import { onlyFansAdapter } from '../../browser-capture/src/onlyfans-profile.js'
 import type { BrowserProfileAdapter } from '../../browser-capture/src/onlyfans-profile.js'
 import { makeProfileRuntime } from './profile-runtime.js'
 import { captureError } from './errors.js'
+import { waitingOf } from './progress-waiting.js'
 import * as Pure from '@vidbee/browser-capture/onlyfans-profile'
 import type { OnlyFansChatRoute } from '@vidbee/downloader-core/onlyfans-profile'
 export { onlyFansMediaUrl, onlyFansItems, chatVideoAttachments } from '@vidbee/browser-capture/onlyfans-profile'
@@ -40,7 +41,8 @@ export class OnlyFansProfiles {
   command(input:OnlyFansCommand):Promise<OnlyFansProfile> {return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.command(input)),captureError)}
   enqueue(queue:TaskQueueAPI,input:OnlyFansDownload):Promise<{count:number}> {return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.enqueue(queueBridge(queue),input)),captureError)}
   download(profileUrl:string,mediaId:string,destination:string,signal:AbortSignal,progress:(bytes:number,total:number)=>void):Promise<{filePath:string,size:number}> {
-    return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.download(profileUrl,mediaId,destination,signal,{emit:(bytes,total)=>Effect.sync(()=>progress(bytes,total))})),captureError)
+    const waiting=waitingOf(progress)
+    return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.download(profileUrl,mediaId,destination,signal,{emit:(bytes,total)=>Effect.sync(()=>progress(bytes,total)),waiting:waiting===undefined?undefined:(ms,line)=>Effect.sync(()=>waiting(ms,line))})),captureError)
   }
   stop():Promise<void> {return runLegacyPromise(this.runtime,Effect.flatMap(BrowserProfiles,profiles=>profiles.stop),captureError)}
 }

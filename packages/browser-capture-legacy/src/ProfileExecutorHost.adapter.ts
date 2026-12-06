@@ -13,7 +13,8 @@ import type { TransferSink } from '../../browser-capture/src/BrowserProfiles.ser
 import type { BrowserProfileAdapter } from '../../browser-capture/src/onlyfans-profile.js'
 import { makeCapturePlatformLayer } from './CapturePlatform.layer.js'
 import { executorBridge, executorSink } from './executor-bridge.js'
-import { captureError } from './errors.js'
+import { captureError, captureOrigin } from './errors.js'
+import { withWaiting } from './progress-waiting.js'
 interface ProfileManager {
   readonly adapter: BrowserProfileAdapter
   readonly download: (profileUrl:string,mediaId:string,destination:string,signal:AbortSignal,progress:(bytes:number,total:number)=>void)=>Promise<{filePath:string;size:number}>
@@ -36,7 +37,8 @@ export const makeProfileExecutorRuntime = (profiles:ProfileManager,fallback:Exec
       const done=runLegacyPromise(owner,effect,captureError)
       return {wait: promise('profile attempt',()=>done)}
     }),
-    download:(profileUrl,mediaId,destination,signal,sink:TransferSink)=>promise('profile download',()=>profiles.download(profileUrl,mediaId,destination,signal,(bytes,total)=>runLegacySync(owner,sink.emit(bytes,total),captureError)))
+    // A typed download failure crosses the Promise boundary intact so the executor can classify it.
+    download:(profileUrl,mediaId,destination,signal,sink:TransferSink)=>promise('profile download',()=>profiles.download(profileUrl,mediaId,destination,signal,withWaiting((bytes:number,total:number)=>runLegacySync(owner,sink.emit(bytes,total),captureError),(ms,line)=>{if(sink.waiting!==undefined)runLegacySync(owner,sink.waiting(ms,line),captureError)}))).pipe(Effect.mapError(error=>captureOrigin(error.cause) ?? error))
   })
   owner=ManagedRuntime.make(ProfileExecutorLive.pipe(Layer.provide(Layer.merge(platform,dependencies)),Layer.provideMerge(Layer.succeed(Scheduler.PreventSchedulerYield,true))))
   owner.runSync(Effect.void)

@@ -17,7 +17,7 @@ const failure=(operation:string)=>(cause:unknown)=>HostFailure.make({operation,c
 export const makeMediaTransportLayer=<R,E>(runtime:()=>ManagedRuntime.ManagedRuntime<R,E>,mapError:(cause:Cause.Cause<E>)=>unknown)=>Layer.succeed(MediaTransport,{
   open:(url,referer,signal)=>Effect.tryPromise({try:async()=> {
     const response=await fetch(url,{headers:{Referer:referer},redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(30*60*1000)])})
-    return {release:Effect.void,ok:response.ok,status:response.status,hasBody:response.body!==null,contentType:response.headers.get('content-type'),contentLength:response.headers.get('content-length'),copy:(path:string,signal:AbortSignal,sink:{emit:(bytes:number,total:number)=>Effect.Effect<void>})=>Effect.tryPromise({try:async()=>{
+    return {release:Effect.void,ok:response.ok,status:response.status,hasBody:response.body!==null,contentType:response.headers.get('content-type'),contentLength:response.headers.get('content-length'),retryAfter:response.headers.get('retry-after'),copy:(path:string,signal:AbortSignal,sink:{emit:(bytes:number,total:number)=>Effect.Effect<void>})=>Effect.tryPromise({try:async()=>{
       const body=response.body
       if(!body)throw new Error('Media body is unavailable.')
       let bytes=0

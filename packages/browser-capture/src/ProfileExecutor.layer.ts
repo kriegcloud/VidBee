@@ -8,12 +8,19 @@ import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as S from "effect/Schema";
-import { HostFailure, ProfileUnavailable } from "./Capture.errors.js";
+import {
+  HostFailure,
+  MediaUnavailable,
+  MediaWithheld,
+  notMappedMessage,
+  ProfileUnavailable,
+  SiteRateLimited,
+} from "./Capture.errors.js";
 import { CaptureFiles } from "./CaptureFiles.service.js";
 import { CaptureHost } from "./CaptureHost.service.js";
 import { CaptureTimers } from "./CaptureTimers.service.js";
 import { ProfileExecutorDependencies } from "./ProfileExecutor.service.js";
-import type { SocialCollectionSummary, TaskOutput } from "@vidbee/task-queue/Task.model";
+import type { ClassifiedError, SocialCollectionSummary, TaskOutput } from "@vidbee/task-queue/Task.model";
 import type { CaptureError } from "./Capture.errors.js";
 
 const Json = S.fromJsonString(S.Unknown);
@@ -25,6 +32,23 @@ const originalFailure = (cause: Cause.Cause<CaptureError>): unknown => {
   const error = found.value;
   if (S.is(HostFailure)(error) && "cause" in error) return error.cause;
   return new Error(error.legacyMessage);
+};
+/**
+ * Task error category for a failed browser-profile download. Rate limits and withheld
+ * media are retryable; media missing from the map is not an authentication problem.
+ */
+const classifyFailure = (cause: Cause.Cause<CaptureError>, message: string): ClassifiedError => {
+  const error = Cause.findErrorOption(cause).pipe(Option.getOrUndefined);
+  const rateLimited = (retryAfterMs: number | undefined): ClassifiedError => {
+    const base = virtualError("http-429", message);
+    return { ...base, suggestedRetryAfterMs: retryAfterMs ?? base.suggestedRetryAfterMs };
+  };
+  if (S.is(SiteRateLimited)(error)) return rateLimited(error.retryAfterMs);
+  if (S.is(MediaWithheld)(error))
+    return error.throttled ? rateLimited(error.retryAfterMs) : virtualError("network-transient", message);
+  if (S.is(MediaUnavailable)(error) && error.legacyMessage === notMappedMessage)
+    return virtualError("not-found", message);
+  return virtualError("auth-required", message);
 };
 const makeProfileExecutor = Effect.fn("makeProfileExecutor")(function* () {
   const dependencies = yield* ProfileExecutorDependencies;
@@ -73,6 +97,8 @@ const makeProfileExecutor = Effect.fn("makeProfileExecutor")(function* () {
                 },
               });
             }),
+            waiting: (ms, line) =>
+              sink.emit({ type: "std", ...identity, stream: "stderr", line, expectedSilenceMs: ms }),
           }
         );
         const completed: TaskOutput = { ...output, durationMs: null, sha256: null };
@@ -134,7 +160,7 @@ const makeProfileExecutor = Effect.fn("makeProfileExecutor")(function* () {
                 stderrTail: "",
                 result: controller.signal.aborted
                   ? { type: "cancelled" }
-                  : { type: "error", error: virtualError("auth-required", message), exitCode: null },
+                  : { type: "error", error: classifyFailure(cause, message), exitCode: null },
               });
             })
           )

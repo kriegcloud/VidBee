@@ -84,6 +84,7 @@ const wrapResponse = (response: Response): ResponseRef => ({
   url: () => response.url(),
   ok: () => response.ok(),
   status: () => response.status(),
+  header: (name) => response.headers()[name] ?? null,
   json: host("response.json", () => response.json()),
 });
 const wrapLocator = (locator: Locator): LocatorRef => ({

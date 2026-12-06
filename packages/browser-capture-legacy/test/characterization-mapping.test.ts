@@ -239,8 +239,10 @@ describe('refresh status and covered-media characterization', () => {
     fixture.page.waitForResponse.mockResolvedValue(response('https://onlyfans.com/api2/v2/posts/100', {}, status))
     const fetchMedia = vi.fn(); vi.stubGlobal('fetch', fetchMedia)
     await expect(fixture.profiles.download(url, '1', fixture.directory, new AbortController().signal, vi.fn())).rejects.toThrow(status === 429 ? 'OnlyFans asked to slow down. Retry later.' : `The post request failed (HTTP ${status}). Check access in the dedicated browser.`)
-    expect(fixture.page.goto).toHaveBeenCalledTimes(status === 429 ? 1 : 2)
-    expect(seams.delays).toEqual(status === 429 ? [] : [1500])
+    // Amended 2026-12-05 (PLAN.md "Amendments (2026-12-05)", row 1): a 429 pauses the site and the
+    // same attempt waits it out three times (30 s, 60 s, 120 s) before failing; was 1 goto and no delay.
+    expect(fixture.page.goto).toHaveBeenCalledTimes(status === 429 ? 4 : 2)
+    expect(seams.delays).toEqual(status === 429 ? [30_000, 60_000, 120_000] : [1500])
     expect(fetchMedia).not.toHaveBeenCalled()
   }, 15_000)
 
@@ -266,9 +268,54 @@ describe('refresh status and covered-media characterization', () => {
     const click = vi.fn()
     for (let index = 0; index < count; index += 1) fixture.covers.push({ isVisible: async () => true, boundingBox: async () => ({ x: 1, y: 1, width: 100, height: 20 }), click })
     fixture.page.evaluate.mockResolvedValue({ width: 1920, height: 1080 })
-    await expect(fixture.profiles.download(url, '1', fixture.directory, new AbortController().signal, vi.fn())).rejects.toThrow('This media is locked or has no downloadable original.')
+    // Amended 2026-12-05 (PLAN.md "Amendments (2026-12-05)", row 2): an available item whose refreshed
+    // post has no media is withheld (retryable), not locked; was 'This media is locked or has no downloadable original.'
+    await expect(fixture.profiles.download(url, '1', fixture.directory, new AbortController().signal, vi.fn())).rejects.toThrow('OnlyFans returned the post without its media, as it does when rate limiting or signed out. Retry later.')
+    expect(fixture.profiles.get(url).items[0].state).toBe('available')
     expect(click).not.toHaveBeenCalled()
     expect(fixture.page.waitForResponse).toHaveBeenCalledOnce()
+  }, 15_000)
+})
+
+// Added 2026-12-05 (PLAN.md "Amendments (2026-12-05)", row 7): a healthy full map records when it
+// saw each lock, and a download refuses a locked item without asking the site only within 24 hours.
+describe('full-map lock provenance', () => {
+  const lockedFeed = { list: [{ id: 100, media: [
+    { id: 1, type: 'photo', canView: true, files: { full: { url: mediaUrl } } },
+    { id: 2, type: 'photo', canView: false, files: {} }
+  ] }], hasMore: false }
+  const provenance = (fixture: ReturnType<typeof setup>) => path.join(fixture.directory, 'lock-provenance', 'example.json')
+  const mapWith = async (fixture: ReturnType<typeof setup>, ...feeds: Array<ReturnType<typeof response>>) => {
+    fixture.page.goto.mockImplementation(async () => {
+      fixture.events.emit('response', response(ownerUrl, { id: 7 }))
+      for (const feed of feeds) fixture.events.emit('response', feed)
+    })
+    await fixture.profiles.command({ url, action: 'map' })
+    return settled(fixture)
+  }
+
+  it('stamps locks from a complete map, refuses them for 24 hours, then refreshes them', async () => {
+    const fixture = setup()
+    const mapped = await mapWith(fixture, response(feedUrl, lockedFeed))
+    expect(mapped.state).toBe('complete')
+    expect(mapped.items.map((item) => [item.id, item.state])).toEqual([['1', 'available'], ['2', 'locked']])
+    const mappedAt = seams.now
+    expect(JSON.parse(readFileSync(provenance(fixture), 'utf8'))).toEqual({ lockedAt: { 2: mappedAt } })
+    fixture.page.goto.mockReset()
+    await expect(fixture.profiles.download(url, '2', fixture.directory, new AbortController().signal, vi.fn())).rejects.toThrow('Map this available media before downloading.')
+    expect(fixture.page.goto).not.toHaveBeenCalled()
+    seams.now = mappedAt + 24 * 60 * 60 * 1000
+    fixture.page.waitForResponse.mockResolvedValue(response('https://onlyfans.com/api2/v2/posts/100', lockedFeed.list[0]))
+    await expect(fixture.profiles.download(url, '2', fixture.directory, new AbortController().signal, vi.fn())).rejects.toThrow('This media is locked or has no downloadable original.')
+    expect(fixture.page.goto).toHaveBeenCalledOnce()
+  }, 15_000)
+
+  it('writes no provenance when the map ends in a rate limit', async () => {
+    const fixture = setup()
+    const mapped = await mapWith(fixture, response(feedUrl, { ...lockedFeed, hasMore: true }), response(feedUrl, {}, 429))
+    expect(mapped.state).toBe('error')
+    expect(mapped.items.map((item) => item.state)).toEqual(['available', 'locked'])
+    expect(existsSync(provenance(fixture))).toBe(false)
   }, 15_000)
 })
 

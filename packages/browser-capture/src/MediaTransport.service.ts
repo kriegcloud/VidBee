@@ -13,6 +13,8 @@ export interface MediaResponse {
   readonly hasBody: boolean;
   readonly ok: boolean;
   readonly release: Effect.Effect<void>;
+  /** The raw Retry-After header, when the transport exposes it. */
+  readonly retryAfter?: string | null | undefined;
   readonly status: number;
 }
 export class MediaTransport extends Context.Service<
