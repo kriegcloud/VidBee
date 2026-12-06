@@ -360,6 +360,19 @@ it('frozen Downloads complete declaration and real producer codec census', async
   put(`${D}GetVideoInfoWithCommand`, { url: options.url }, { info, ytDlpCommand: 'yt-dlp' })
   put(`${D}GetPlaylistInfo`, { url: options.url }, playlist)
   put(`${D}CancelInstagramProfileMapping`, { url: options.url }, false)
+  put(`${D}ListMappingJobs`, undefined, [
+    {
+      id: 'job',
+      mapper: 'social',
+      platform: 'facebook',
+      owner: 'owner',
+      profileUrl: 'https://www.facebook.com/owner',
+      category: 'posts',
+      state: 'running',
+      enqueuedAt: 1
+    }
+  ])
+  put(`${D}CancelMappingJob`, { id: 'job' }, true)
   put(
     `${D}DownloadSocialProfileItems`,
     { url: social.profileUrl, category: 'posts', ids: ['1'], destination: undefined },
@@ -605,7 +618,7 @@ it('frozen Downloads complete declaration and real producer codec census', async
     }
   }
   assert.deepEqual(fail, [])
-  assert.equal(count, 77)
+  assert.equal(count, 79)
   compare(
     [unusual],
     (

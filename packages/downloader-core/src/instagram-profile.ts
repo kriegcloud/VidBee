@@ -4,6 +4,7 @@ import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as HashMap from "effect/HashMap";
+import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
@@ -27,6 +28,7 @@ import { INSTAGRAM_PROFILE_CATEGORIES, normalizeInstagramProfileUrl } from "./in
 import { InstagramInventory } from "./ProfilePersistence.model.js";
 import type { InstagramInspectionKeys } from "./DownloadLiterals.model.js";
 import type { GalleryDlProfileMapRuntime } from "./gallery-dl-json-run.js";
+import type { MappingJob } from "./MappingJob.model.js";
 import type {
   DownloadRuntimeSettings,
   InstagramCategorySummary,
@@ -81,7 +83,15 @@ export class InstagramProfileInspector extends Context.Service<
       settings?: DownloadRuntimeSettings,
       categories?: readonly InstagramProfileCategory[]
     ) => Effect.Effect<InspectionRequest, InspectionError>;
-    readonly cancel: (url: string) => Effect.Effect<boolean, InvalidDownload>;
+    /** Cancels every queued or running request for the profile, or only those covering `category`. */
+    readonly cancel: (url: string, category?: InstagramProfileCategory) => Effect.Effect<boolean, InvalidDownload>;
+    /**
+     * Cancels one listed job: its category is skipped, or stopped if it is being mapped, and the
+     * request's other categories keep running. A request with nothing left is cancelled whole.
+     */
+    readonly cancelJob: (id: string) => Effect.Effect<boolean>;
+    /** One job per category a request has still to map, in queue order. */
+    readonly jobs: Effect.Effect<MappingJob[]>;
     readonly stop: Effect.Effect<void>;
   }
 >()("@vidbee/downloader-core/instagram-profile/InstagramProfileInspector") {}
@@ -154,11 +164,34 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
       >();
       let cache = HashMap.empty<string, InspectionCacheEntry>();
       let cacheOrder: string[] = [];
-      const controllers: {
-        controller: AbortController;
-        url: string;
-        mapping: NonNullable<InstagramProfileInspection["mapping"]>;
-      }[] = [];
+      interface RequestJob {
+        /** The categories the request maps, in order; every category when none were named. */
+        readonly categories: readonly InstagramProfileCategory[];
+        /** Stops the whole request. */
+        readonly controller: AbortController;
+        /** Stops only the category being mapped now. */
+        current: AbortController | undefined;
+        readonly enqueuedAt: number;
+        readonly id: string;
+        readonly mapping: NonNullable<InstagramProfileInspection["mapping"]>;
+        readonly owner: string;
+        /** The category the scan has reached; earlier categories are done. */
+        reached: InstagramProfileCategory | undefined;
+        /** Categories whose job was cancelled on its own; the scan passes over them. */
+        skipped: HashSet.HashSet<InstagramProfileCategory>;
+        readonly url: string;
+      }
+      const controllers: RequestJob[] = [];
+      /** Categories the request has still to map: the reached one onwards, less the skipped ones. */
+      const remaining = (state: RequestJob): InstagramProfileCategory[] =>
+        A.filter(
+          A.drop(
+            state.categories,
+            state.reached === undefined ? 0 : Math.max(0, state.categories.indexOf(state.reached))
+          ),
+          (category) => !HashSet.has(state.skipped, category)
+        );
+      const jobId = (state: RequestJob, category: InstagramProfileCategory): string => `${state.id}:${category}`;
       let pending = HashMap.empty<string, Deferred.Deferred<InstagramProfileInspection, InspectionError>>();
       let tail: Effect.Effect<void> = Effect.void;
       let rateLimitedUntil = 0;
@@ -278,8 +311,9 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         settings?: DownloadRuntimeSettings,
         requestedCategories?: readonly InstagramProfileCategory[],
         signal?: AbortSignal,
-        mapping?: NonNullable<InstagramProfileInspection["mapping"]>
+        job?: RequestJob
       ) {
+        const mapping = job?.mapping;
         const normalized = yield* normalize(url);
         const id = instagramInspectionId(normalized.username);
         const cached = yield* get(id);
@@ -313,6 +347,8 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
               operation: "instagram.scan",
               legacyMessage: "Unsupported Instagram category.",
             });
+          if (job !== undefined && HashSet.has(job.skipped, category)) continue;
+          if (job !== undefined) job.reached = category;
           const previous = Option.getOrUndefined(
             A.findFirst(inspection.categories, (entry) => entry.category === category)
           );
@@ -331,6 +367,10 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
               assetCount: previous?.assetCount ?? 0,
             };
           else {
+            // A category of its own to abort, so one job can stop without ending its request.
+            const categoryController = job === undefined ? undefined : host.makeAbortController();
+            const categorySignal = categoryController?.signal ?? signal;
+            const forward = (): void => categoryController?.abort();
             const attempt = Effect.fn("InstagramInspector.category")(function* () {
               const hasStorageDir = Boolean(options.storageDir);
               const categoryArgs = [
@@ -346,8 +386,8 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
                 mapping.state = "queued";
               }
               const release =
-                options.admission === undefined ? Effect.void : yield* options.admission.acquire(url, signal);
-              if (release === undefined || (signal?.aborted ?? false)) {
+                options.admission === undefined ? Effect.void : yield* options.admission.acquire(url, categorySignal);
+              if (release === undefined || (categorySignal?.aborted ?? false)) {
                 if (release !== undefined) yield* release;
                 return undefined;
               }
@@ -357,7 +397,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
                 categoryUrls[category],
                 categoryArgs,
                 true,
-                signal,
+                categorySignal,
                 Effect.fn("InstagramInspector.checkpoint")(function* (progress) {
                   const priorItems = previous?.items ?? [];
                   let discovered = HashMap.fromIterable(A.map(priorItems, (item) => [item.id, item] as const));
@@ -426,7 +466,20 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
                 readString(user, "profile_pic_url_hd", "profile_pic_url") ?? inspection.profile.avatarUrl;
               return next;
             });
-            const outcome = yield* attempt().pipe(
+            const outcome = yield* Effect.suspend(() => {
+              if (job !== undefined && categoryController !== undefined) {
+                job.current = categoryController;
+                signal?.addEventListener("abort", forward, { once: true });
+                if (signal?.aborted ?? false) forward();
+              }
+              return attempt();
+            }).pipe(
+              Effect.ensuring(
+                Effect.sync(() => {
+                  signal?.removeEventListener("abort", forward);
+                  if (job !== undefined && job.current === categoryController) job.current = undefined;
+                })
+              ),
               Effect.catch((failure) => {
                 const message = failure.legacyMessage;
                 return Effect.succeed<InstagramCategorySummary>({
@@ -442,7 +495,11 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
                 });
               })
             );
-            if (outcome === undefined) break;
+            if (outcome === undefined) {
+              // Only this category's job was cancelled; the request goes on to its next category.
+              if (categoryController?.signal.aborted === true && !(signal?.aborted ?? false)) continue;
+              break;
+            }
             summary = outcome;
             if (summary.errorCode === "rate-limited") {
               rateLimitedUntil = options.clock() + INSTAGRAM_RATE_LIMIT_COOLDOWN_MS;
@@ -503,7 +560,19 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
           category: categories?.[0] ?? "posts",
           state: "queued",
         };
-        controllers.push({ controller, url: normalized.profileUrl, mapping });
+        const job: RequestJob = {
+          id: host.uuid(),
+          controller,
+          url: normalized.profileUrl,
+          owner: normalized.username,
+          categories: A.filter(categories ?? INSTAGRAM_PROFILE_CATEGORIES, S.is(Category)),
+          enqueuedAt: options.clock(),
+          mapping,
+          skipped: HashSet.empty(),
+          reached: undefined,
+          current: undefined,
+        };
+        controllers.push(job);
         const prepared = yield* Effect.exit(scan(normalized.profileUrl, settings, []));
         const previous = tail;
         const result = yield* Deferred.make<InstagramProfileInspection, InspectionError>();
@@ -521,7 +590,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
           yield* prepared;
           yield* Effect.raceFirst(previous, stopped);
           yield* timing.turn("instagram.inspect.ready");
-          return yield* scan(normalized.profileUrl, settings, categories, controller.signal, mapping);
+          return yield* scan(normalized.profileUrl, settings, categories, controller.signal, job);
         });
         yield* Effect.forkIn(
           Effect.gen(function* () {
@@ -551,16 +620,34 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
         const inspection = yield* scheduled.result;
         return yield* scheduled.snapshot(inspection);
       });
-      const cancel = Effect.fn("InstagramInspector.cancel")(function* (url: string) {
+      const cancel = Effect.fn("InstagramInspector.cancel")(function* (
+        url: string,
+        category?: InstagramProfileCategory
+      ) {
         const normalized = yield* normalize(url);
         let cancelled = false;
         for (const state of controllers) {
-          if (state.url === normalized.profileUrl) {
+          if (
+            state.url === normalized.profileUrl &&
+            (category === undefined || state.mapping.category === category || A.contains(state.categories, category))
+          ) {
             state.controller.abort();
             cancelled = true;
           }
         }
         return cancelled;
+      });
+      const cancelJob = Effect.fn("InstagramInspector.cancelJob")(function* (id: string) {
+        for (const state of controllers) {
+          if (state.controller.signal.aborted) continue;
+          const category = A.findFirst(remaining(state), (entry) => jobId(state, entry) === id);
+          if (Option.isNone(category)) continue;
+          state.skipped = HashSet.add(state.skipped, category.value);
+          if (remaining(state).length === 0) state.controller.abort();
+          else if (state.reached === category.value) state.current?.abort();
+          return true;
+        }
+        return false;
       });
       const stop = Effect.gen(function* () {
         for (const state of controllers) state.controller.abort();
@@ -569,7 +656,23 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
           discard: true,
         });
       });
-      return InstagramProfileInspector.of({ get, list: list(), request, inspect, cancel, stop });
+      const jobs = Effect.sync(() =>
+        A.flatMap(controllers, (state): MappingJob[] =>
+          state.controller.signal.aborted
+            ? []
+            : A.map(remaining(state), (category) => ({
+                id: jobId(state, category),
+                mapper: "instagram",
+                platform: "instagram",
+                owner: state.owner,
+                profileUrl: state.url,
+                category,
+                state: category === state.reached ? state.mapping.state : "queued",
+                enqueuedAt: state.enqueuedAt,
+              }))
+        )
+      );
+      return InstagramProfileInspector.of({ get, list: list(), request, inspect, cancel, cancelJob, jobs, stop });
     })
   );
 export { enqueueInstagramProfileDownload, restoreInstagramProfileGroupCaps } from "./InstagramEnqueue.service.js";

@@ -290,7 +290,11 @@
     "sourceFile": "Archivo de origen",
     "troubleshoot": "Diagnosticar",
     "troubleshootPrompt": "Ayúdame a diagnosticar el problema de la tarea de descarga {{taskId}}. Revisa su estado actual, los detalles del error y los registros, explica la causa probable y recomienda los siguientes pasos antes de realizar cualquier acción.",
-    "troubleshootFailed": "No se pudo iniciar el diagnóstico. Inténtalo de nuevo."
+    "troubleshootFailed": "No se pudo iniciar el diagnóstico. Inténtalo de nuevo.",
+    "mappingQueueTitle": "Mapeo de perfiles",
+    "mappingQueueSummary": "{{running}} en curso · {{queued}} en cola",
+    "mappingQueueMore": "Mostrar {{count}} más",
+    "mappingQueueLess": "Mostrar menos"
   },
   "error": {
     "title": "Algo salió mal",
@@ -2273,7 +2277,11 @@
     "chooseItems": "Elegir elementos ({{count}})",
     "noStory": "No se encontró ninguna historia activa. Las historias caducan a las 24 horas.",
     "savedHint": "Las referencias se guardan en este dispositivo. Selecciona elementos ahora o vuelve a abrir este perfil más tarde. Actualiza una categoría después de renovar las cookies. Los enlaces guardados no recuperan historias caducadas.",
-    "alreadySaved": "Ya en cola o descargado"
+    "alreadySaved": "Ya en cola o descargado",
+    "mapAll": "Mapear todo",
+    "cancelJob": "Cancelar",
+    "queuedPosition": "En cola · #{{position}}",
+    "stopAll": "Detener todo"
   },
   "onlyFans": {
     "routes": {

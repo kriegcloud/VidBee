@@ -630,6 +630,10 @@ interface LegacyServices {
       _context: IpcContext
     ): import('@vidbee/downloader-core/instagram-profile').InstagramInspectionListEntry[]
     cancelInstagramProfileMapping(_context: IpcContext, url: string): boolean
+    listMappingJobs(
+      _context: IpcContext
+    ): import('@vidbee/downloader-core/MappingJob.model').MappingJob[]
+    cancelMappingJob(_context: IpcContext, id: string): Promise<boolean>
     inspectInstagramProfile(
       _context: IpcContext,
       url: string,

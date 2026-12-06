@@ -55,6 +55,7 @@
     "./Cookie.model": "./src/Cookie.model.ts",
     "./YtDlpProcess.service": "./src/YtDlpProcess.service.ts",
     "./YtDlpProcess.layer": "./src/YtDlpProcess.layer.ts",
+    "./MappingJob.model": "./src/MappingJob.model.ts",
     "./ProfilePersistence.model": "./src/ProfilePersistence.model.ts",
     "./YtDlpExecutorHost.service": "./src/YtDlpExecutorHost.service.ts",
     "./SocialTraversal.service": "./src/SocialTraversal.service.ts",
