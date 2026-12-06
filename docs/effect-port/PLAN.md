@@ -502,7 +502,7 @@ Decided by the owner.
 
 | Plan | Changed to |
 | --- | --- |
-| Frozen legacy IPC surface (`scripts/desktop-foundation/fixtures/frozen-ipc`) | Admits two intended additions for the profile-mapping job queue: `download.listMappingJobs` and `download.cancelMappingJob`. The frozen download service, its manifest digest, the shared ledger and the audit oracle record them. Existing method signatures stay frozen. Both move to Effect RPC with the rest of the download IPC in phase 10. |
+| Frozen legacy IPC surface (`scripts/desktop-foundation/fixtures/frozen-ipc`) | Admits two intended additions for the profile-mapping job queue: `download.listMappingJobs` and `download.cancelMappingJob`, with their `Downloads.ListMappingJobs` and `Downloads.CancelMappingJob` RPC procedures. The frozen download service, its manifest digest, the shared ledger, the audit oracle and the transport corpora record them. Existing method signatures stay frozen. Both move to Effect RPC with the rest of the download IPC in phase 10. |
 | Profile mapping concurrency | A second map request for a busy profile is queued, not refused with `ProfileBusy`. Jobs for one saved profile run one at a time because they share its file. Instagram requests keep their single first-in, first-out line across accounts. Source admission still limits network concurrency. A repeat request for a category that is already queued or running joins that job. |
 
 ## 10. Deferred to the architecture session (phase 11)

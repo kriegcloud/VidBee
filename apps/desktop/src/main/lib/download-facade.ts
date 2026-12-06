@@ -30,7 +30,6 @@ import {
   resolveDownloadTaskKind,
   shouldUseGalleryDl
 } from '@vidbee/downloader-core'
-import { INSTAGRAM_PROFILE_CATEGORIES } from '@vidbee/downloader-core/instagram-url'
 import type { MappingJob } from '@vidbee/downloader-core/MappingJob.model'
 import { isMappedProfilePostUrl } from '@vidbee/downloader-core/mapped-profile-source'
 import type { OnlyFansCommand, OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
@@ -41,6 +40,7 @@ import {
   expandTikTokShortLink
 } from '@vidbee/downloader-core-legacy'
 import { FanslyCommandSchema } from '@vidbee/downloader-core-legacy/fansly-profile'
+import { cancelMappingJob, listMappingJobs } from '@vidbee/downloader-core-legacy/mapping-jobs'
 import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-media'
 import {
   downloadSocialMedia,
@@ -579,24 +579,18 @@ class DownloadFacade extends EventEmitter {
 
   /** Queued and running profile-mapping jobs across every mapper, oldest first. */
   listMappingJobs(): MappingJob[] {
-    return [
-      ...getDesktopInstagramProfileInspector().jobs(),
-      ...getSocialProfileManager().jobs()
-    ].sort((left, right) => left.enqueuedAt - right.enqueuedAt)
+    return listMappingJobs({
+      instagram: getDesktopInstagramProfileInspector(),
+      social: getSocialProfileManager()
+    })
   }
 
   /** Stops one job, queued or running; the profile's other jobs keep their places. */
-  async cancelMappingJob(id: string): Promise<boolean> {
-    const job = this.listMappingJobs().find((entry) => entry.id === id)
-    if (!job) {
-      return false
-    }
-    if (job.mapper === 'instagram') {
-      const category = INSTAGRAM_PROFILE_CATEGORIES.find((entry) => entry === job.category)
-      return getDesktopInstagramProfileInspector().cancel(job.profileUrl, category)
-    }
-    await getSocialProfileManager().stop(job.profileUrl, job.category)
-    return true
+  cancelMappingJob(id: string): Promise<boolean> {
+    return cancelMappingJob(
+      { instagram: getDesktopInstagramProfileInspector(), social: getSocialProfileManager() },
+      id
+    )
   }
 
   inspectInstagramProfile(

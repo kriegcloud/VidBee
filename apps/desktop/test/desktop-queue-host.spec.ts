@@ -325,6 +325,7 @@ const harness = Effect.fn("DesktopQueueHost.harness")(function* (
           cancel: Effect.fn("DesktopQueueHost.testInstagramCancel")(function* () {
             return false;
           }),
+          jobs: Effect.succeed([]),
           stop: Effect.sync(() => {
             trace.push(["instagram-stop"]);
           }),

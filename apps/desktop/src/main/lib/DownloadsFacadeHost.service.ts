@@ -2,6 +2,7 @@ import { $DesktopId } from "@vidbee/identity/packages";
 import * as Context from "effect/Context";
 import type * as D from "@vidbee/downloader-core/Download.model";
 import type { FanslyCommandSchema } from "@vidbee/downloader-core/fansly-profile";
+import type { MappingJob } from "@vidbee/downloader-core/MappingJob.model";
 import type * as OF from "@vidbee/downloader-core/onlyfans-profile";
 import type * as Profile from "@vidbee/downloader-core/Profile.model";
 import type * as Inventory from "@vidbee/downloader-core/ProfilePersistence.model";
@@ -91,6 +92,8 @@ export class DownloadsFacadeHost extends Context.Service<
       readonly mapping?: Profile.InstagramProfileInspection["mapping"];
     }>;
     readonly cancelInstagramProfileMapping: (url: string) => boolean;
+    readonly listMappingJobs: () => ReadonlyArray<MappingJob>;
+    readonly cancelMappingJob: (id: string) => Promise<boolean>;
     readonly acquireInstagramInspect: () => (
       url: string,
       settings: D.DownloadRuntimeSettings,

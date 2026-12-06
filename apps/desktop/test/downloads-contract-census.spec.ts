@@ -257,6 +257,8 @@ const downloadChannels = {
     downloadOnlyFansProfile: true,
     listInstagramProfiles: true,
     cancelInstagramProfileMapping: true,
+    listMappingJobs: true,
+    cancelMappingJob: true,
     inspectInstagramProfile: true,
     startDownload: true,
     cancelDownload: true,

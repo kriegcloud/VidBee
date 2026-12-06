@@ -188,6 +188,12 @@ export const makeDownloadsHandlers = ({
         run("Downloads.CancelInstagramProfileMapping", "download.cancelInstagramProfileMapping", options.headers, () =>
           downloads.cancelInstagramProfileMapping(url)
         ),
+      "Downloads.ListMappingJobs": (_payload, options) =>
+        run("Downloads.ListMappingJobs", "download.listMappingJobs", options.headers, () => downloads.listMappingJobs),
+      "Downloads.CancelMappingJob": ({ id }, options) =>
+        run("Downloads.CancelMappingJob", "download.cancelMappingJob", options.headers, () =>
+          downloads.cancelMappingJob(id)
+        ),
       "Downloads.ListSocialProfiles": (_payload, options) =>
         run(
           "Downloads.ListSocialProfiles",

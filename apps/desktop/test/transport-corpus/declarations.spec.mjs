@@ -70,7 +70,7 @@ export const declarations = () => {
   }
   return result.sort((a, b) => a.tag.localeCompare(b.tag))
 }
-it('frozen five-capability exact declaration census: 181 procedures, 166 unary and 15 streams', () => {
+it('frozen five-capability exact declaration census: 183 procedures, 168 unary and 15 streams', () => {
   const frozen = JSON.parse(readFileSync(new URL('./declarations.json', import.meta.url), 'utf8'))
   const baseline = JSON.parse(
     execFileSync('git', ['show', '4a112008:apps/desktop/test/transport-corpus/declarations.json'], {
@@ -86,18 +86,42 @@ it('frozen five-capability exact declaration census: 181 procedures, 166 unary a
   const actual = declarations()
   // Phase 9.2 preserves arbitrary stored quality/container strings on Create.
   // Keep the original corpus immutable and pin the complete revised payload.
+  // Owner-approved additions (PLAN.md amendments 2026-12-05): the profile-mapping job queue.
+  const unary = {
+    capability: 'downloads',
+    stream: false,
+    success: 'b3eb853bdedd9e12304fae64af204b435c6c09ca2dfbb81f93b71ce8233ab024',
+    error: '2f60d3b0d9848a960bd6ad6b329e89e955aba32a3a0f34901a655f69bda650c5',
+    successWithLegacyRejection: 'af8459c75b0c33fc7649577aee37ad31588ee644386b644da97967dba421e9d8',
+    errorWithLegacyRejection: '2f60d3b0d9848a960bd6ad6b329e89e955aba32a3a0f34901a655f69bda650c5'
+  }
+  const mappingQueue = [
+    {
+      ...unary,
+      tag: 'Downloads.CancelMappingJob',
+      payload: 'b875d695fab4ae3693ec402ceee84257127a8390fc1e9abb95b3c79cbee66bb4'
+    },
+    {
+      ...unary,
+      tag: 'Downloads.ListMappingJobs',
+      payload: '8d9cda6cdca958a9be6fcdf6ec8ade048ca349069469bc6c91c6012d3484901a'
+    }
+  ]
   assert.deepEqual(
     actual,
-    frozen.declarations.map((entry) =>
-      entry.tag === 'Subscriptions.Create'
-        ? { ...entry, payload: 'e55a3cefb906b54cd0b1baee9ef986137e56f1261156f3c0976f62a690cd49e5' }
-        : entry
-    )
+    [
+      ...frozen.declarations.map((entry) =>
+        entry.tag === 'Subscriptions.Create'
+          ? { ...entry, payload: 'e55a3cefb906b54cd0b1baee9ef986137e56f1261156f3c0976f62a690cd49e5' }
+          : entry
+      ),
+      ...mappingQueue
+    ].sort((a, b) => a.tag.localeCompare(b.tag))
   )
-  assert.equal(actual.length, 181)
+  assert.equal(actual.length, 183)
   assert.equal(actual.filter((entry) => entry.stream).length, 15)
   for (const [name, count] of [
-    ['downloads', 77],
+    ['downloads', 79],
     ['subscriptions', 8],
     ['transcription', 29],
     ['ai-chat', 51],

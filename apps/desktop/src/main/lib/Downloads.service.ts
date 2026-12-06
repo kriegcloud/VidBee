@@ -3,6 +3,7 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Context from "effect/Context";
 import type * as D from "@vidbee/downloader-core/Download.model";
 import type { FanslyCommandSchema } from "@vidbee/downloader-core/fansly-profile";
+import type { MappingJob } from "@vidbee/downloader-core/MappingJob.model";
 import type * as OF from "@vidbee/downloader-core/onlyfans-profile";
 import type * as Profile from "@vidbee/downloader-core/Profile.model";
 import type * as Inventory from "@vidbee/downloader-core/ProfilePersistence.model";
@@ -179,6 +180,8 @@ export class Downloads extends Context.Service<
     ) => Effect.Effect<{ readonly count: number }, MainFailure | LegacyOwnerRejection>;
     readonly listInstagramProfiles: Effect.Effect<ReadonlyArray<InstagramSummary>, MainFailure | LegacyOwnerRejection>;
     readonly cancelInstagramProfileMapping: (url: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
+    readonly listMappingJobs: Effect.Effect<ReadonlyArray<MappingJob>, MainFailure | LegacyOwnerRejection>;
+    readonly cancelMappingJob: (id: string) => Effect.Effect<boolean, MainFailure | LegacyOwnerRejection>;
     readonly inspectInstagramProfile: (
       url: string,
       categories?: ReadonlyArray<Profile.InstagramProfileCategory>

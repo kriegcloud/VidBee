@@ -518,7 +518,7 @@ export const instagramProfileInspectorLayer = (options: InstagramProfileInspecto
           controller,
           url: normalized.profileUrl,
           owner: normalized.username,
-          categories: categories ?? [],
+          categories: A.filter(categories ?? [], S.is(Category)),
           enqueuedAt: options.clock(),
           mapping,
         });
