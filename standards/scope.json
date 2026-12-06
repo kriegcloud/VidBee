@@ -6855,6 +6855,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/media/ZoomPanImage.tsx",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Legacy zoom and pan image viewer for the image detail page (2026-12-05).",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/playlist/PlaylistPreview.model.ts",
       "package": "vidbee",
       "classification": "pending-port",
@@ -7940,10 +7947,24 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/lib/ImageViewer.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Strict image viewer geometry and key mapping (2026-12-05).",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/lib/LocalFiles.model.ts",
       "package": "vidbee",
       "classification": "pending-port",
       "reason": "Phase 9.1 R1b renderer download helpers. Local file links, posters, and the media picker decision.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/MediaKind.model.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Strict media kind and source post helpers for history rows (2026-12-05).",
       "executable": true
     },
     {
@@ -8252,6 +8273,13 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Executable source subject to applicable compiler and standards stages.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/pages/ImageDetail.tsx",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Legacy image detail page (2026-12-05).",
       "executable": true
     },
     {
@@ -8637,6 +8665,13 @@
       "package": "vidbee",
       "classification": "active",
       "reason": "Phase 9.2 subscription renderer; pure list helper ownership.",
+      "executable": true
+    },
+    {
+      "file": "apps/desktop/test/renderer-media-kind.spec.ts",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Unit tests for the media kind, image viewer and group summary helpers (2026-12-05).",
       "executable": true
     },
     {
