@@ -1,4 +1,4 @@
-import { AlertCircle, Image, Loader2, LockKeyhole, UserRound } from 'lucide-react'
+import { AlertCircle, Clock, Image, Loader2, LockKeyhole, UserRound } from 'lucide-react'
 import { type ReactNode, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './button'
@@ -51,6 +51,14 @@ interface InstagramProfilePreviewProps {
   renderAvatar?: (url: string) => ReactNode
   onMapCategory?: (category: InstagramProfileCategory) => void
   mappingCategory?: InstagramProfileCategory | null
+  /**
+   * Queued and running jobs for this profile, by category. When given, every category can be
+   * queued independently and each job is cancelled on its own.
+   */
+  categoryJobs?: ReadonlyMap<string, { readonly position?: number }>
+  onCancelCategory?: (category: InstagramProfileCategory) => void
+  /** Queue every category that has no job yet. */
+  onMapAll?: () => void
   onStopMapping?: () => void
   stopping?: boolean
   selectedItems?: ReadonlySet<string>
@@ -77,6 +85,9 @@ export const InstagramProfilePreview = ({
   renderAvatar,
   onMapCategory,
   mappingCategory,
+  categoryJobs,
+  onCancelCategory,
+  onMapAll,
   onStopMapping,
   stopping,
   selectedItems,
@@ -175,21 +186,52 @@ export const InstagramProfilePreview = ({
         )}
       </div>
 
-      <p className="mb-3 text-muted-foreground text-sm">{t('instagramResume.savedHint')}</p>
-      {loading && onStopMapping && (
-        <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border p-3">
-          <p className="text-sm" role="status">
-            {t(
-              inspection.mapping?.state === 'queued'
-                ? 'instagramResume.queued'
-                : 'instagramProfile.scanning'
-            )}
-          </p>
-          <Button disabled={stopping} onClick={onStopMapping} variant="outline">
-            {t(stopping ? 'instagramResume.stopping' : 'instagramResume.stop')}
+      <div className="mb-3 flex items-start justify-between gap-3">
+        <p className="text-muted-foreground text-sm">{t('instagramResume.savedHint')}</p>
+        {onMapAll && (
+          <Button
+            className="shrink-0"
+            disabled={inspection.categories.every((summary) => categoryJobs?.has(summary.category))}
+            onClick={onMapAll}
+            size="sm"
+            variant="outline"
+          >
+            {t('instagramResume.mapAll')}
           </Button>
-        </div>
-      )}
+        )}
+      </div>
+      {categoryJobs
+        ? categoryJobs.size > 0 &&
+          onStopMapping && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border p-3">
+              <p className="text-sm" role="status">
+                {t('download.mappingQueueSummary', {
+                  running: [...categoryJobs.values()].filter((job) => job.position === undefined)
+                    .length,
+                  queued: [...categoryJobs.values()].filter((job) => job.position !== undefined)
+                    .length
+                })}
+              </p>
+              <Button disabled={stopping} onClick={onStopMapping} variant="outline">
+                {t(stopping ? 'instagramResume.stopping' : 'instagramResume.stopAll')}
+              </Button>
+            </div>
+          )
+        : loading &&
+          onStopMapping && (
+            <div className="mb-3 flex items-center justify-between gap-3 rounded-lg border p-3">
+              <p className="text-sm" role="status">
+                {t(
+                  inspection.mapping?.state === 'queued'
+                    ? 'instagramResume.queued'
+                    : 'instagramProfile.scanning'
+                )}
+              </p>
+              <Button disabled={stopping} onClick={onStopMapping} variant="outline">
+                {t(stopping ? 'instagramResume.stopping' : 'instagramResume.stop')}
+              </Button>
+            </div>
+          )}
       {!inspection.complete && inspection.categories.some((category) => category.errorCode) && (
         <div className="mb-3 flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/5 p-3 text-sm">
           {inspection.categories.some((category) => category.errorCode === 'rate-limited') ? (
@@ -218,6 +260,12 @@ export const InstagramProfilePreview = ({
             summary.assetCount > 0 &&
             (!summary.items?.length || summary.items.some((item) => !item.downloaded))
           const checkboxId = `${categoryInputPrefix}-${summary.category}`
+          const job = categoryJobs?.get(summary.category)
+          const jobStatus = job
+            ? job.position === undefined
+              ? t('instagramProfile.scanning')
+              : t('instagramResume.queuedPosition', { position: job.position })
+            : undefined
           return (
             <div className="rounded-lg border p-3" key={summary.category}>
               <div className="flex items-center gap-3">
@@ -239,49 +287,66 @@ export const InstagramProfilePreview = ({
                 <label className="min-w-0 flex-1 cursor-pointer font-medium" htmlFor={checkboxId}>
                   {t(CATEGORY_KEYS[summary.category])}
                 </label>
-                {onMapCategory && (
+                {job && onCancelCategory ? (
                   <Button
-                    disabled={loading}
-                    onClick={() => onMapCategory(summary.category)}
+                    onClick={() => onCancelCategory(summary.category)}
                     size="sm"
                     variant="outline"
                   >
-                    {mappingCategory === summary.category && (
+                    {job.position === undefined ? (
                       <Loader2 aria-hidden className="mr-2 size-4 animate-spin" />
+                    ) : (
+                      <Clock aria-hidden className="mr-2 size-4" />
                     )}
-                    {t(
-                      summary.mappedAt || summary.errorCode
-                        ? 'instagramResume.retry'
-                        : 'instagramResume.map'
-                    )}
+                    {t('instagramResume.cancelJob')}
                   </Button>
+                ) : (
+                  onMapCategory && (
+                    <Button
+                      disabled={categoryJobs ? false : loading}
+                      onClick={() => onMapCategory(summary.category)}
+                      size="sm"
+                      variant="outline"
+                    >
+                      {mappingCategory === summary.category && (
+                        <Loader2 aria-hidden className="mr-2 size-4 animate-spin" />
+                      )}
+                      {t(
+                        summary.mappedAt || summary.errorCode
+                          ? 'instagramResume.retry'
+                          : 'instagramResume.map'
+                      )}
+                    </Button>
+                  )
                 )}
               </div>
               <p className="mt-2 text-muted-foreground text-xs" role="status">
-                {loading && mappingCategory === summary.category
-                  ? t(
-                      inspection.mapping?.state === 'queued'
-                        ? 'instagramResume.queued'
-                        : 'instagramProfile.scanning'
-                    )
-                  : summary.state === 'cancelled'
-                    ? t('instagramResume.stopped')
-                    : summary.errorCode === 'rate-limited'
-                      ? [
-                          t('profileCollections.rateLimited'),
-                          summary.retryAfter
-                            ? t('instagramProfile.retryAfter', {
-                                time: formatRetryTime(summary.retryAfter)
-                              })
-                            : ''
-                        ]
-                          .filter(Boolean)
-                          .join(' · ')
-                      : summary.state === 'unscanned'
-                        ? t('instagramResume.unscanned')
-                        : summary.state === 'empty' && summary.category === 'stories'
-                          ? t('instagramResume.noStory')
-                          : t(`instagramProfile.states.${summary.state}`)}
+                {jobStatus
+                  ? jobStatus
+                  : !categoryJobs && loading && mappingCategory === summary.category
+                    ? t(
+                        inspection.mapping?.state === 'queued'
+                          ? 'instagramResume.queued'
+                          : 'instagramProfile.scanning'
+                      )
+                    : summary.state === 'cancelled'
+                      ? t('instagramResume.stopped')
+                      : summary.errorCode === 'rate-limited'
+                        ? [
+                            t('profileCollections.rateLimited'),
+                            summary.retryAfter
+                              ? t('instagramProfile.retryAfter', {
+                                  time: formatRetryTime(summary.retryAfter)
+                                })
+                              : ''
+                          ]
+                            .filter(Boolean)
+                            .join(' · ')
+                        : summary.state === 'unscanned'
+                          ? t('instagramResume.unscanned')
+                          : summary.state === 'empty' && summary.category === 'stories'
+                            ? t('instagramResume.noStory')
+                            : t(`instagramProfile.states.${summary.state}`)}
                 {selectable &&
                   ` · ${t('instagramProfile.categoryCounts', { sources: summary.sourceCount, assets: summary.assetCount })}`}
               </p>

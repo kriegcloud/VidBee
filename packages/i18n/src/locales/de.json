@@ -290,7 +290,11 @@
     "sourceFile": "Quelldatei",
     "troubleshoot": "Problem untersuchen",
     "troubleshootPrompt": "Hilf mir, das Problem mit der Download-Aufgabe {{taskId}} zu untersuchen. Prüfe ihren aktuellen Status, die Fehlerdetails und Protokolle, erkläre die wahrscheinliche Ursache und schlage die nächsten Schritte vor, bevor du etwas unternimmst.",
-    "troubleshootFailed": "Die Problemanalyse konnte nicht gestartet werden. Bitte versuche es erneut."
+    "troubleshootFailed": "Die Problemanalyse konnte nicht gestartet werden. Bitte versuche es erneut.",
+    "mappingQueueTitle": "Profilerfassung",
+    "mappingQueueSummary": "{{running}} aktiv · {{queued}} wartend",
+    "mappingQueueMore": "{{count}} weitere anzeigen",
+    "mappingQueueLess": "Weniger anzeigen"
   },
   "error": {
     "title": "Etwas ist schiefgelaufen",
@@ -2273,7 +2277,11 @@
     "chooseItems": "Elemente auswählen ({{count}})",
     "noStory": "Keine aktive Story gefunden. Storys verfallen nach 24 Stunden.",
     "savedHint": "Erfasste Verweise werden auf diesem Gerät gespeichert. Wählen Sie jetzt Elemente aus oder öffnen Sie dieses Profil später erneut. Aktualisieren Sie eine Kategorie nach dem Erneuern der Cookies. Gespeicherte Story-Links stellen abgelaufene Storys nicht wieder her.",
-    "alreadySaved": "Bereits eingereiht oder heruntergeladen"
+    "alreadySaved": "Bereits eingereiht oder heruntergeladen",
+    "mapAll": "Alle erfassen",
+    "cancelJob": "Abbrechen",
+    "queuedPosition": "In Warteschlange · #{{position}}",
+    "stopAll": "Alle stoppen"
   },
   "onlyFans": {
     "routes": {

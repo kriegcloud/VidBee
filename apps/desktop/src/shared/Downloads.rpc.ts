@@ -1,5 +1,6 @@
 import * as D from "@vidbee/downloader-core/Download.model";
 import { FanslyCommandSchema as NativeFanslyCommand } from "@vidbee/downloader-core/fansly-profile";
+import { MappingJob } from "@vidbee/downloader-core/MappingJob.model";
 import * as OF from "@vidbee/downloader-core/onlyfans-profile";
 import * as Profile from "@vidbee/downloader-core/Profile.model";
 import * as Inventory from "@vidbee/downloader-core/ProfilePersistence.model";
@@ -122,6 +123,16 @@ export const DownloadsRpcs = RpcGroup.make(
   }),
   Rpc.make("Downloads.CancelInstagramProfileMapping", {
     payload: { url: S.String },
+    success: Completion({ success: S.Boolean.pipe(RpcObserved), error: DownloadsFailure }),
+    error: DeliveryError,
+  }),
+  // Owner-approved surface addition (PLAN.md amendments 2026-12-05): the profile-mapping job queue.
+  Rpc.make("Downloads.ListMappingJobs", {
+    success: Completion({ success: RpcArray(MappingJob).pipe(RpcObserved), error: DownloadsFailure }),
+    error: DeliveryError,
+  }),
+  Rpc.make("Downloads.CancelMappingJob", {
+    payload: { id: S.String },
     success: Completion({ success: S.Boolean.pipe(RpcObserved), error: DownloadsFailure }),
     error: DeliveryError,
   }),
@@ -378,6 +389,8 @@ export const procedureDependencies = [
   { procedure: "Downloads.GetVideoInfoWithCommand", families: [], requiredTokens: [] },
   { procedure: "Downloads.GetPlaylistInfo", families: [], requiredTokens: [] },
   { procedure: "Downloads.CancelInstagramProfileMapping", families: [], requiredTokens: [] },
+  { procedure: "Downloads.ListMappingJobs", families: [], requiredTokens: [] },
+  { procedure: "Downloads.CancelMappingJob", families: [], requiredTokens: [] },
   { procedure: "Downloads.ListSocialProfiles", families: [], requiredTokens: [] },
   { procedure: "Downloads.MapSocialProfile", families: [], requiredTokens: [] },
   { procedure: "Downloads.DownloadSocialProfileItems", families: ["downloads", "transcript"], requiredTokens: [] },

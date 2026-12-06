@@ -498,6 +498,13 @@ Made by the orchestrator in the owner's place and listed in `OWNER-REVIEW.md` (e
 
 ## Amendments (2026-12-05)
 
+Decided by the owner.
+
+| Plan | Changed to |
+| --- | --- |
+| Frozen legacy IPC surface (`scripts/desktop-foundation/fixtures/frozen-ipc`) | Admits two intended additions for the profile-mapping job queue: `download.listMappingJobs` and `download.cancelMappingJob`, with their `Downloads.ListMappingJobs` and `Downloads.CancelMappingJob` RPC procedures. The frozen download service, its manifest digest, the shared ledger, the audit oracle and the transport corpora record them. Existing method signatures stay frozen. Both move to Effect RPC with the rest of the download IPC in phase 10. |
+| Profile mapping concurrency | A second map request for a busy profile is queued, not refused with `ProfileBusy`. Jobs for one saved profile run one at a time because they share its file. Instagram requests keep their single first-in, first-out line across accounts. Source admission still limits network concurrency. A repeat request for a category that is already queued or running joins that job. |
+
 Deliberate behavior changes to browser-profile downloads (OnlyFans and Fansly), asked for by the
 owner after a 1,218-item OnlyFans run hit the site's rate limit and left 120 items permanently
 failed. Listed in `OWNER-REVIEW.md` (entry 130). Each changed pin carries a comment naming its row.

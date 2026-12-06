@@ -310,6 +310,10 @@ const compose = Effect.fn("Downloads.compose")(function* () {
     cancelInstagramProfileMapping: Effect.fnUntraced(function* (url) {
       return yield* fromSync("Downloads.cancelInstagramProfileMapping", () => host.cancelInstagramProfileMapping(url));
     }, traceRendererCall("Downloads.cancelInstagramProfileMapping")),
+    listMappingJobs: fromSync("Downloads.listMappingJobs", () => host.listMappingJobs()),
+    cancelMappingJob: Effect.fnUntraced(function* (id) {
+      return yield* tryHost("Downloads.cancelMappingJob", () => host.cancelMappingJob(id));
+    }, traceRendererCall("Downloads.cancelMappingJob")),
     inspectInstagramProfile: Effect.fnUntraced(function* (url, categories) {
       return yield* tryHost("Downloads.inspectInstagramProfile", () =>
         Promise.resolve(

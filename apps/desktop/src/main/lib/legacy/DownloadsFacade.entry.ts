@@ -6,6 +6,7 @@ import {
   expandTikTokShortLink
 } from '@vidbee/downloader-core-legacy'
 import { FanslyCommandSchema } from '@vidbee/downloader-core-legacy/fansly-profile'
+import { cancelMappingJob, listMappingJobs } from '@vidbee/downloader-core-legacy/mapping-jobs'
 import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-media'
 import {
   downloadSocialMedia,
@@ -163,6 +164,16 @@ export const facadeHostLayer = Layer.succeed(
       getDesktopOnlyFansProfiles().enqueue(getDesktopTaskQueue(), input),
     listInstagramProfiles: () => getDesktopInstagramProfileInspector().list(),
     cancelInstagramProfileMapping: (url) => getDesktopInstagramProfileInspector().cancel(url),
+    listMappingJobs: () =>
+      listMappingJobs({
+        instagram: getDesktopInstagramProfileInspector(),
+        social: getSocialProfileManager()
+      }),
+    cancelMappingJob: (id) =>
+      cancelMappingJob(
+        { instagram: getDesktopInstagramProfileInspector(), social: getSocialProfileManager() },
+        id
+      ),
     acquireInstagramInspect: () => {
       const inspector = getDesktopInstagramProfileInspector()
       return inspector.inspect.bind(inspector)

@@ -290,7 +290,11 @@
     "sourceFile": "원본 파일",
     "troubleshoot": "문제 진단",
     "troubleshootPrompt": "다운로드 작업 {{taskId}}의 문제를 진단해 주세요. 현재 상태, 오류 세부 정보와 로그를 확인하고, 예상 원인과 해결 방법을 설명해 주세요. 작업을 수행하기 전에 먼저 다음 단계를 제안해 주세요.",
-    "troubleshootFailed": "문제 진단을 시작하지 못했습니다. 다시 시도해 주세요."
+    "troubleshootFailed": "문제 진단을 시작하지 못했습니다. 다시 시도해 주세요.",
+    "mappingQueueTitle": "프로필 매핑",
+    "mappingQueueSummary": "실행 중 {{running}} · 대기 중 {{queued}}",
+    "mappingQueueMore": "{{count}}개 더 보기",
+    "mappingQueueLess": "간단히 보기"
   },
   "error": {
     "title": "문제가 발생했습니다",
@@ -2273,7 +2277,11 @@
     "chooseItems": "항목 선택 ({{count}})",
     "noStory": "활성 스토리가 없습니다. 스토리는 24시간 후 만료됩니다.",
     "savedHint": "참조 링크가 이 기기에 저장됩니다. 지금 항목을 선택하거나 나중에 프로필을 다시 여세요. 쿠키를 갱신한 뒤 카테고리를 새로고침하세요. 저장된 링크로 만료된 스토리를 복구할 수는 없습니다.",
-    "alreadySaved": "이미 대기 중이거나 다운로드됨"
+    "alreadySaved": "이미 대기 중이거나 다운로드됨",
+    "mapAll": "모두 매핑",
+    "cancelJob": "취소",
+    "queuedPosition": "대기 중 · #{{position}}",
+    "stopAll": "모두 중지"
   },
   "onlyFans": {
     "routes": {

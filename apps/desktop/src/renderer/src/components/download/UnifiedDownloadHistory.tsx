@@ -24,6 +24,7 @@ import {
 } from '@vidbee/ui/components/ui/download-filter-bar'
 import { DownloadQueueStatus } from '@vidbee/ui/components/ui/download-queue-status'
 import { DownloadSelectionToolbar } from '@vidbee/ui/components/ui/download-selection-toolbar'
+import { MappingQueuePanel } from '@vidbee/ui/components/ui/mapping-queue-panel'
 import {
   ALL_DOWNLOAD_PLATFORM_FILTER,
   downloadPlatformDisplayLabel,
@@ -57,6 +58,7 @@ import { buildFilePathCandidates } from '../../../../compatibility/shared/utils/
 import { useDownloadOriginContexts } from '../../hooks/use-download-origin-contexts'
 import { useDownloadSelection } from '../../hooks/use-download-selection'
 import { useExtensionCookieConnection } from '../../hooks/use-extension-cookie-connection'
+import { cancelMappingJob, useMappingJobs } from '../../hooks/use-mapping-jobs'
 import { takeDownloadListFocus } from '../../lib/download-list-focus'
 import { buildDownloadListModel } from '../../lib/download-list-rows'
 import { ipcServices } from '../../lib/ipc'
@@ -191,6 +193,7 @@ export function UnifiedDownloadHistory({
   }, [])
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
   const prefixRef = useRef<HTMLDivElement>(null)
+  const mappingJobs = useMappingJobs()
   const [confirmAction, setConfirmAction] = useState<ConfirmAction | null>(null)
   const [confirmBusy, setConfirmBusy] = useState(false)
   const [alsoDeleteFiles, setAlsoDeleteFiles] = useState(false)
@@ -696,6 +699,22 @@ export function UnifiedDownloadHistory({
         >
           <div data-download-list-prefix="" ref={prefixRef}>
             {topContent}
+            <MappingQueuePanel
+              className="mx-6 mt-4"
+              jobs={mappingJobs}
+              onCancel={(job) => {
+                cancelMappingJob(job.id).catch((error: unknown) => {
+                  toast.error(
+                    error instanceof Error ? error.message : t('notifications.downloadFailed')
+                  )
+                })
+              }}
+              onOpen={(job) => {
+                window.dispatchEvent(
+                  new CustomEvent('vidbee:open-profile-mapper', { detail: job.profileUrl })
+                )
+              }}
+            />
             {showCookiesTip && (
               <div className="mx-6 mt-4 rounded-xl bg-muted/40 px-6 py-5">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">

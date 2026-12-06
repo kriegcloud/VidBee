@@ -634,6 +634,8 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
             'listOnlyFansProfiles',
             'listSocialProfiles',
             'listInstagramProfiles',
+            // Owner-approved addition (PLAN.md amendments 2026-12-05): an Effect-valued member.
+            'listMappingJobs',
             'cancelAllDownloads',
             'getActiveDownloads',
             'getQueueStatus'
@@ -1199,7 +1201,25 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
             baselineReplies = replies
           }
           if (extra === false) {
-            expect(replies).toEqual(baselineReplies)
+            // Owner-approved additions (PLAN.md amendments 2026-12-05): the baseline server
+            // predates the profile-mapping job queue and dies on its two unknown tags. The
+            // composed server answers them like every other fixture-failed Downloads call.
+            const fixtureFailed = baselineReplies.find(
+              (entry) =>
+                Array.isArray(entry) && entry[0] === 'Downloads.CancelInstagramProfileMapping'
+            )?.[1]
+            expect(fixtureFailed).toMatchObject({
+              _tag: 'Success',
+              value: { exit: { _tag: 'Failure', error: { message: 'fixture failure' } }, cuts: [] }
+            })
+            expect(replies).toEqual(
+              baselineReplies.map((entry) =>
+                Array.isArray(entry) &&
+                ['Downloads.ListMappingJobs', 'Downloads.CancelMappingJob'].includes(entry[0])
+                  ? [entry[0], fixtureFailed]
+                  : entry
+              )
+            )
           }
           if (extra === 'native') {
             expect(acceptedCohorts.length).toBeGreaterThan(0)

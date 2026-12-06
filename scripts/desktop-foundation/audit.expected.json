@@ -4278,6 +4278,22 @@
     ],
     [
       "remove",
+      "download.listMappingJobs"
+    ],
+    [
+      "handle",
+      "download.listMappingJobs"
+    ],
+    [
+      "remove",
+      "download.cancelMappingJob"
+    ],
+    [
+      "handle",
+      "download.cancelMappingJob"
+    ],
+    [
+      "remove",
       "download.inspectInstagramProfile"
     ],
     [

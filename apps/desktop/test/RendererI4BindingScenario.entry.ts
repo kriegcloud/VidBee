@@ -1594,6 +1594,12 @@ const wire = (raw: unknown) => {
     }
   } else if (selectedApp && tag === 'Files.ReadClipboardFilePaths') {
     finish(request, clipboardFixturePaths)
+  } else if (selectedApp && tag === 'Downloads.ListMappingJobs') {
+    // Owner-approved addition (PLAN.md amendments 2026-12-05): the profile-mapping
+    // job queue. No fixture profile maps, so the queue stays empty.
+    finish(request, [])
+  } else if (selectedApp && tag === 'Downloads.CancelMappingJob') {
+    finish(request, false)
   } else if (selectedApp && profileList) {
     finish(request, showSavedProfiles ? profileList.reply : [])
   } else if (selectedApp && tag === 'Transcript.ImportLocal') {

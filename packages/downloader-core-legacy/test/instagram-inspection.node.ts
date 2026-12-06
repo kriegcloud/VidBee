@@ -400,3 +400,75 @@ console.log(JSON.stringify(records))
   assert.equal(queued.filter((task) => task.input.url.endsWith('/IMAGE/')).length, 5)
   assert.ok(queued.every((task) => task.input.options.galleryDlFilter === undefined))
 })
+
+test('each category of a request is its own job, cancelled without stopping the others', {
+  timeout: 10000
+}, async (t) => {
+  const dir = mkdtempSync(join(tmpdir(), 'vidbee-instagram-jobs-'))
+  t.after(() => rmSync(dir, { recursive: true, force: true }))
+  const launcher = join(dir, 'gallery')
+  const started = join(dir, 'pid')
+  // Posts stay open until cancelled; every other category finishes empty at once.
+  writeFileSync(
+    launcher,
+    `#!${NODE}
+const fs = require('node:fs')
+if (process.argv.at(-1).includes('/posts/')) {
+  fs.writeFileSync(${JSON.stringify(started)}, String(process.pid))
+  setInterval(()=>{},1000)
+} else console.log('[]')
+`,
+    { mode: 0o755 }
+  )
+  const fixture = 'https://instagram.com/fixture/'
+  const second = 'https://instagram.com/second/'
+  const inspector = new InstagramProfileInspector({
+    storageDir: join(dir, 'profiles'),
+    resolveBinaryPath: () => launcher
+  })
+  t.after(() => {
+    inspector.cancel(fixture)
+    inspector.cancel(second)
+  })
+  const summary = () => inspector.jobs().map((job) => `${job.owner}:${job.category}:${job.state}`)
+  const first = inspector.inspect(fixture, undefined, ['posts', 'reels'])
+  let pid: number | undefined
+  while (!pid) {
+    try {
+      pid = Number(readFileSync(started, 'utf8'))
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, 10))
+    }
+  }
+  assert.deepEqual(summary(), ['fixture:posts:running', 'fixture:reels:queued'])
+
+  // A request that names no category maps every one, so each is listed and covered by cancel.
+  const everything = inspector.inspect(second)
+  assert.deepEqual(
+    summary().filter((entry) => entry.startsWith('second:')),
+    ['highlights', 'posts', 'reels', 'tagged', 'stories'].map((category) => `second:${category}:queued`)
+  )
+  assert.equal(inspector.cancel(second, 'reels'), true)
+  await everything
+  assert.deepEqual(summary(), ['fixture:posts:running', 'fixture:reels:queued'])
+
+  // Cancelling a queued job by its id leaves the running request for the same profile alone.
+  const repeat = inspector.inspect(fixture, undefined, ['reels'])
+  const queuedReels = inspector.jobs().filter((job) => job.category === 'reels')
+  assert.equal(queuedReels.length, 2)
+  assert.notEqual(queuedReels[0]?.id, queuedReels[1]?.id)
+  assert.equal(inspector.cancelJob(queuedReels[1]?.id ?? ''), true)
+  await repeat
+  assert.doesNotThrow(() => process.kill(pid, 0))
+  assert.deepEqual(summary(), ['fixture:posts:running', 'fixture:reels:queued'])
+
+  // Cancelling the running category stops only it; the request goes on to its next category.
+  const posts = inspector.jobs().find((job) => job.category === 'posts')
+  assert.equal(inspector.cancelJob(posts?.id ?? ''), true)
+  assert.equal(inspector.cancelJob(posts?.id ?? ''), false)
+  const mapped = await first
+  assert.throws(() => process.kill(pid, 0))
+  assert.equal(mapped.categories.find((category) => category.category === 'posts')?.state, 'cancelled')
+  assert.equal(mapped.categories.find((category) => category.category === 'reels')?.state, 'empty')
+  assert.deepEqual(inspector.jobs(), [])
+})

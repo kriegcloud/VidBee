@@ -4,6 +4,7 @@ import type {
   InstagramProfileDownloadResult,
   InstagramProfileInspection
 } from '@vidbee/downloader-core'
+import type { MappingJob } from '@vidbee/downloader-core/MappingJob.model'
 import type { OnlyFansCommand, OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
 import type { SocialMediaDownloadRequest } from '@vidbee/downloader-core/social-media-service'
 import { type IpcContext, IpcService } from 'electron-ipc-decorator'
@@ -112,6 +113,14 @@ class DownloadService extends IpcService implements DownloadsChannels {
 
   cancelInstagramProfileMapping(_context: IpcContext, url: string): boolean {
     return downloadEngine.cancelInstagramProfileMapping(url)
+  }
+
+  listMappingJobs(_context: IpcContext): MappingJob[] {
+    return downloadEngine.listMappingJobs()
+  }
+
+  cancelMappingJob(_context: IpcContext, id: string): Promise<boolean> {
+    return downloadEngine.cancelMappingJob(id)
   }
 
   async inspectInstagramProfile(
