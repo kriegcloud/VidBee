@@ -496,6 +496,27 @@ Made by the orchestrator in the owner's place and listed in `OWNER-REVIEW.md` (e
 | Section 6, phase gate | A package port keeps a differential oracle as a permanent test: the pre-port functions and schemas, run from git, against the ported ones over generated inputs (each field of each options object substituted in turn), with the old results stored as a fixture. |
 | A2, A6: parity | For inputs outside a function's declared types, parity is owed where the old code returned a result for `null`, a JSON scalar of the wrong kind or `NaN`. Where the old code threw an engine error, the port only has to fail. `PORT-GUIDE.md` has the rule. |
 
+## Amendments (2026-12-05)
+
+Deliberate behavior changes to browser-profile downloads (OnlyFans and Fansly), asked for by the
+owner after a 1,218-item OnlyFans run hit the site's rate limit and left 120 items permanently
+failed. Listed in `OWNER-REVIEW.md` (entry 130). Each changed pin carries a comment naming its row.
+
+| Row | Was | Now |
+| --- | --- | --- |
+| 1 | A post refresh answered with HTTP 429 failed the task at once ("asked to slow down"). | Downloads are paced per site by `SourcePacing` (`packages/task-queue/src/SourcePacing.*`): a randomized gap between items that shrinks after successes, and on a 429 (post response, any site API response seen during the refresh, or the media file) a doubling pause that honors Retry-After. The attempt waits out three pauses, then fails as `SiteRateLimited`. `characterization-mapping.test.ts` "refresh HTTP %s" now expects four visits and 30/60/120 s waits for 429. |
+| 2 | A refreshed post without a URL for the item failed as "locked", and the refresh saved every media in the payload, so a throttled response could lock available and downloaded items. | A download-time refresh never downgrades an available or downloaded item (a full map still may). A missing URL for media the map lists as available fails as `MediaWithheld` (retryable); when every media in the post is unviewable it also counts as a rate limit. `characterization-mapping.test.ts` "does not click when %s covers are visible" now expects the withheld message and a still-available item. |
+| 3 | `download` refused any item not saved as available ("Map this available media before downloading."). | `download` refuses only media absent from the map (same `MediaUnavailable` and message); a saved non-available item is refreshed and the site's answer decides, upgrading the saved state on success. Covers are still opened only for items saved as available. `enqueue` still refuses newly selected locked or DRM media but re-queues an item's existing task. `onlyfans-profile.test.ts` "does not open covered media when the mapped item is locked" now expects the locked message. |
+| 4 | Back-to-back downloads of one site started immediately. | They wait the paced gap. `characterization-profiles.test.ts` resolves `node:timers/promises` waits at once (abort still observed) so its transfer cases keep their timing. |
+| 5 | Every browser-profile download failure was categorized `auth-required` ("import cookies"). | `SiteRateLimited` and throttled `MediaWithheld` are `http-429` with `suggestedRetryAfterMs`, other `MediaWithheld` is `network-transient`, the not-mapped `MediaUnavailable` (`notMappedMessage`) is `not-found`; the rest stay `auth-required`. The legacy executor keeps the typed failure across its Promise boundary (`captureOrigin` in `packages/browser-capture-legacy/src/errors.ts`). New cases in `characterization-profiles.test.ts`. |
+| 6 | A download emitted nothing while it waited, so the 60 s running watchdog would have failed a task paused for a rate limit. | A pacing wait of 10 s or more is announced as a task log line ("… is pacing requests after a rate limit; waiting N s.") carrying `expectedSilenceMs`, which extends the watchdog allowance (capped at 600 s, as for gallery-dl waits). The legacy download facade receives the announcement through `withWaiting` (`packages/browser-capture-legacy/src/progress-waiting.ts`). Asserted in `profiles-pacing.effect.test.ts`. |
+
+The frozen downloads characterization (`apps/desktop/test/desktop-downloads-characterization/expected.json`)
+was not re-recorded. Its profile cases download only available items with a media URL, refuse a
+locked item at `enqueue` and an unmapped one at `download`; the errors keep their tags and messages,
+and the new helpers are untraced so the recorded span trees keep their shape. That suite was not
+run for this change (it needs the contained pinned-Node runner).
+
 ## 10. Deferred to the architecture session (phase 11)
 
 - Package layout and organization, and whether VidBee adopts beep-effect's slice topology.
