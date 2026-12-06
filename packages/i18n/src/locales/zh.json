@@ -290,7 +290,8 @@
     "sourceFile": "源文件",
     "troubleshoot": "协助排查",
     "troubleshootPrompt": "帮我排查下载任务 {{taskId}} 的问题。请查看当前状态、错误详情和日志，分析可能的原因，并在采取任何操作前先给出解决建议。",
-    "troubleshootFailed": "无法开始排查，请重试。"
+    "troubleshootFailed": "无法开始排查，请重试。",
+    "image": "图片"
   },
   "error": {
     "title": "出了点问题",

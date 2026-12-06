@@ -1,5 +1,6 @@
 import type { DownloadContentPart } from '@vidbee/ui/components/ui/download-content-stack'
 import { sourceMediaKind } from '../../../../compatibility/shared/source-media-kind'
+import type { MediaKind } from '../../lib/MediaKind.model'
 import { transcriptProgressLabelKey } from '../../lib/transcript-library'
 import type { DownloadRecord } from '../../store/downloads'
 import type { TranscriptSnapshotView } from '../../store/transcripts'
@@ -15,6 +16,8 @@ type ContentTranscript = Pick<
 export interface DownloadContents {
   /** Kind of the saved media file, or null when the row holds subtitles only. */
   media: 'audio' | 'video' | null
+  /** What the saved file actually is; images have no subtitle track to report. */
+  mediaKind: MediaKind | null
   notes: string[]
   parts: DownloadContentPart[]
 }
@@ -27,6 +30,8 @@ export interface DownloadContents {
  */
 export const resolveDownloadContents = (input: {
   download: DownloadRecord
+  /** Kind resolved from the saved file; an image replaces the video and subtitle parts. */
+  mediaKind?: MediaKind
   t: TranslateFn
   transcript?: ContentTranscript | null
 }): DownloadContents => {
@@ -42,8 +47,17 @@ export const resolveDownloadContents = (input: {
       }),
     progressLabelKey: transcriptProgressLabelKey
   })
+  if (input.mediaKind === 'image' && contents.media !== null) {
+    return {
+      media: contents.media,
+      mediaKind: 'image',
+      notes: [],
+      parts: [{ kind: 'image', label: input.t('download.image'), state: 'ready' }]
+    }
+  }
   return {
     media: contents.media,
+    mediaKind: contents.media === null ? null : (input.mediaKind ?? contents.media),
     notes: [...contents.notes],
     parts: contents.parts.map((part) => ({
       detail: part.detail,

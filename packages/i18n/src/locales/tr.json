@@ -290,7 +290,8 @@
     "sourceFile": "Kaynak dosya",
     "troubleshoot": "Sorunu incele",
     "troubleshootPrompt": "{{taskId}} indirme görevinin sorununu incelememe yardımcı ol. Mevcut durumunu, hata ayrıntılarını ve günlüklerini kontrol et, olası nedeni açıkla ve herhangi bir işlem yapmadan önce sonraki adımları öner.",
-    "troubleshootFailed": "Sorun incelemesi başlatılamadı. Lütfen tekrar deneyin."
+    "troubleshootFailed": "Sorun incelemesi başlatılamadı. Lütfen tekrar deneyin.",
+    "image": "Görsel"
   },
   "error": {
     "title": "Bir sorun oluştu",

@@ -290,7 +290,8 @@
     "sourceFile": "원본 파일",
     "troubleshoot": "문제 진단",
     "troubleshootPrompt": "다운로드 작업 {{taskId}}의 문제를 진단해 주세요. 현재 상태, 오류 세부 정보와 로그를 확인하고, 예상 원인과 해결 방법을 설명해 주세요. 작업을 수행하기 전에 먼저 다음 단계를 제안해 주세요.",
-    "troubleshootFailed": "문제 진단을 시작하지 못했습니다. 다시 시도해 주세요."
+    "troubleshootFailed": "문제 진단을 시작하지 못했습니다. 다시 시도해 주세요.",
+    "image": "이미지"
   },
   "error": {
     "title": "문제가 발생했습니다",

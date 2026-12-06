@@ -39,6 +39,7 @@ import {
   AlertCircle,
   Captions,
   FileAudio,
+  Image as ImageIcon,
   Loader2,
   MoreHorizontal,
   Pause,
@@ -61,6 +62,7 @@ import { rememberDownloadListFocus } from '../../lib/download-list-focus'
 import { ipcServices } from '../../lib/ipc'
 import { selectLocalPosterInput } from '../../lib/local-poster-input'
 import { logger } from '../../lib/logger'
+import { resolveMediaKind } from '../../lib/MediaKind.model'
 import { openContextMenuFromClick } from '../../lib/open-context-menu'
 import { isNowPlayingLibraryItem } from '../../lib/transcript-playback'
 import { buildTranscriptPlaybackInput } from '../../lib/transcript-playback-source'
@@ -209,7 +211,15 @@ export function DownloadItem({
   const timestamp = download.completedAt ?? download.downloadedAt ?? download.createdAt
   const resolvedExtension = resolveDownloadExtension(download)
   const selectionEnabled = isHistory && Boolean(onToggleSelect)
-  const contents = resolveDownloadContents({ download, t: plainTranslate(t), transcript })
+  // Decided by the saved file first: social mappers store photos as video-kind tasks.
+  const mediaKind = resolveMediaKind(download)
+  const isImage = mediaKind === 'image'
+  const contents = resolveDownloadContents({
+    download,
+    mediaKind,
+    t: plainTranslate(t),
+    transcript
+  })
   // Track if the file exists
   const [fileExists, setFileExists] = useState(false)
   // undefined while the existence check runs, null when nothing was found.
@@ -574,7 +584,8 @@ export function DownloadItem({
 
   const playableInput = {
     ...playbackInput,
-    filePath: contents.media ? (playbackInput.filePath ?? existingFilePath ?? null) : null
+    filePath:
+      contents.media && !isImage ? (playbackInput.filePath ?? existingFilePath ?? null) : null
   }
 
   /**
@@ -964,6 +975,8 @@ export function DownloadItem({
                 fallbackIcon={
                   contents.media === null ? (
                     <Captions className="h-4 w-4" />
+                  ) : isImage ? (
+                    <ImageIcon className="h-4 w-4" />
                   ) : contents.media === 'audio' ? (
                     <FileAudio className="h-4 w-4" />
                   ) : (
@@ -1031,7 +1044,7 @@ export function DownloadItem({
                       : 'pointer-events-auto relative z-20 flex shrink-0 items-center justify-end gap-0.5 text-muted-foreground'
                   }
                 >
-                  {transcriptListState === 'failed' ? (
+                  {!isImage && transcriptListState === 'failed' ? (
                     <Tooltip>
                       <TooltipTrigger asChild>
                         <Button
@@ -1352,7 +1365,8 @@ export function DownloadItem({
             onTranscriptRetry={() => {
               void ipcServices.transcript.retry(download.id)
             }}
-            showTranscriptRetry={transcriptListState === 'failed'}
+            showAddToPlaylist={isImage ? false : undefined}
+            showTranscriptRetry={!isImage && transcriptListState === 'failed'}
             sourceUrl={download.url}
           />
         )}

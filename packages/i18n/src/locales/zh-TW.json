@@ -290,7 +290,8 @@
     "sourceFile": "來源檔案",
     "troubleshoot": "協助排查",
     "troubleshootPrompt": "幫我排查下載任務 {{taskId}} 的問題。請查看目前狀態、錯誤詳情和日誌，分析可能的原因，並在採取任何操作前先給出解決建議。",
-    "troubleshootFailed": "無法開始排查，請重試。"
+    "troubleshootFailed": "無法開始排查，請重試。",
+    "image": "圖片"
   },
   "error": {
     "title": "發生錯誤",

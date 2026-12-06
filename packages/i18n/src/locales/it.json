@@ -290,7 +290,8 @@
     "sourceFile": "File di origine",
     "troubleshoot": "Analizza il problema",
     "troubleshootPrompt": "Aiutami a diagnosticare il problema dell’attività di download {{taskId}}. Controlla lo stato attuale, i dettagli dell’errore e i registri, spiega la causa probabile e consiglia i prossimi passi prima di intraprendere qualsiasi azione.",
-    "troubleshootFailed": "Impossibile avviare la diagnosi. Riprova."
+    "troubleshootFailed": "Impossibile avviare la diagnosi. Riprova.",
+    "image": "Immagine"
   },
   "error": {
     "title": "Qualcosa è andato storto",

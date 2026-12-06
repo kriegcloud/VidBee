@@ -290,7 +290,8 @@
     "sourceFile": "Arquivo de origem",
     "troubleshoot": "Diagnosticar",
     "troubleshootPrompt": "Ajude-me a diagnosticar o problema da tarefa de download {{taskId}}. Verifique o estado atual, os detalhes do erro e os registros, explique a causa provável e recomende os próximos passos antes de realizar qualquer ação.",
-    "troubleshootFailed": "Não foi possível iniciar o diagnóstico. Tente novamente."
+    "troubleshootFailed": "Não foi possível iniciar o diagnóstico. Tente novamente.",
+    "image": "Imagem"
   },
   "error": {
     "title": "Algo deu errado",

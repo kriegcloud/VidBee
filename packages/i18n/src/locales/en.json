@@ -290,7 +290,8 @@
     "sourceFile": "Source file",
     "troubleshoot": "Troubleshoot",
     "troubleshootPrompt": "Help me troubleshoot download task {{taskId}}. Inspect its current status, error details and logs, explain the likely cause, and recommend next steps before taking any action.",
-    "troubleshootFailed": "Could not start troubleshooting. Please try again."
+    "troubleshootFailed": "Could not start troubleshooting. Please try again.",
+    "image": "Image"
   },
   "error": {
     "title": "Something went wrong",
