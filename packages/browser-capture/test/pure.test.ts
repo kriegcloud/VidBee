@@ -46,6 +46,18 @@ it("treats the OnlyFans pinned-posts list as a side list that cannot end a map",
   expect(onlyFansAdapter.sideList?.(new URL(`${base}?limit=10&pinned=0`))).toBe(false);
 });
 
+it("treats the OnlyFans sidebar's recent lists as side lists that cannot end a map", () => {
+  const base = "https://onlyfans.com/api2/v2/users/7/posts";
+  const recent = "limit=3&order=publish_date_desc&skip_users=all&only_can_view=1&format=infinite&pinned_sort=0&counters=1";
+  // A creator with no videos answers the sidebar's video list with `hasMore: false`.
+  expect(onlyFansAdapter.sideList?.(new URL(`${base}/videos?${recent}`))).toBe(true);
+  expect(onlyFansAdapter.sideList?.(new URL(`${base}/photos?${recent}`))).toBe(true);
+  expect(onlyFansAdapter.sideList?.(new URL(`${base}/photos?limit=10&order=publish_date_desc&pinned=0`))).toBe(false);
+  expect(
+    onlyFansAdapter.sideList?.(new URL(`${base}/medias?limit=10&counters=0&beforePublishTime=1756880011.000000`))
+  ).toBe(false);
+});
+
 it("records the captured page URL in the MP4 comment tag only when known", () => {
   const input = { display: ":90", width: 4, height: 6, outputPath: "/fixture/out.mp4", includeAudio: false };
   const tagged = buildRecorderArgs({ ...input, sourceUrl: "https://onlyfans.com/123/fixture" });

@@ -262,9 +262,10 @@ export const onlyFansAdapter: BrowserProfileAdapter = {
         ? onlyFansPurchasedResponseDataFirst(url, profile.purchasedUserId)
         : url.origin === "https://onlyfans.com" && Str.startsWith(`/api2/v2/users/${ownerId}/posts`)(url.pathname),
   complete: (payload) => record(payload).hasMore === false,
-  // The profile page also fetches pinned posts from the same /posts path with `pinned=1`;
-  // that short list reports `hasMore: false` and must not end the timeline map.
-  sideList: (url) => url.searchParams.get("pinned") === "1",
+  // The profile page also fetches short lists from the same /posts path: pinned posts
+  // (`pinned=1`) and the sidebar's recent photos and videos (`only_can_view=1`). A short
+  // list reports `hasMore: false` and must not end the timeline map.
+  sideList: (url) => url.searchParams.get("pinned") === "1" || url.searchParams.get("only_can_view") === "1",
   queueUrl: (item, profile) =>
     onlyFansMessageUrl(item, profile) ??
     (profile.purchasedUserId !== undefined && P.isTruthy(profile.purchasedUserId)
