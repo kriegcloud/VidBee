@@ -1108,8 +1108,10 @@ const mappingQueueLineShifts: ReadonlyArray<LineShift> = [
   // The renderer capabilities: the two facade methods after cancelInstagramProfileMapping.
   [mappingCapabilitySite, 166, 344, 3], // 2026-12-05 (fix/media-kind-ui): the history row gains the media-kind and image-detail
   // imports and helpers, then the reveal and open-detail rules.
-  [`${rendererRoot}components/download/DownloadItem.tsx`, 249, 541, 10],
-  [`${rendererRoot}components/download/DownloadItem.tsx`, 750, 750, 34],
+  // 2026-12-06 (fix/image-view-load): the first file check moves inside a try block.
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 249, 249, 11],
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 250, 541, 17],
+  [`${rendererRoot}components/download/DownloadItem.tsx`, 750, 750, 41],
 ];
 const shiftMappingQueueSite = (site: CensusAnchor): CensusAnchor => {
   const shift = A.findFirst(
@@ -1166,10 +1168,10 @@ const mappingQueueRendererSites = [
   { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 203, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
   // file procedures; no procedure is added.
   { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 85, "invoke") },
-  { procedure: "Files.FileExists", site: anchor(imageDetailSite, 161, "invoke") },
-  { procedure: "Files.OpenExternal", site: anchor(imageDetailSite, 286, "invoke") },
-  { procedure: "Files.OpenFile", site: anchor(imageDetailSite, 412, "invoke") },
-  { procedure: "Files.OpenFileLocation", site: anchor(imageDetailSite, 420, "invoke") },
+  { procedure: "Files.FileExists", site: anchor(imageDetailSite, 166, "invoke") },
+  { procedure: "Files.OpenExternal", site: anchor(imageDetailSite, 293, "invoke") },
+  { procedure: "Files.OpenFile", site: anchor(imageDetailSite, 419, "invoke") },
+  { procedure: "Files.OpenFileLocation", site: anchor(imageDetailSite, 427, "invoke") },
   {
     procedure: "Files.OpenExternal",
     site: anchor(`${rendererRoot}components/download/PostDownloadGroup.tsx`, 116, "invoke"),
