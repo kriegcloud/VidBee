@@ -4,6 +4,7 @@ import * as Clock from "effect/Clock";
 import * as Context from "effect/Context";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
+import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import { pipe } from "effect/Function";
 import * as HashMap from "effect/HashMap";
@@ -154,7 +155,8 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         readonly categoryUrl: string;
         readonly controller: AbortController;
         readonly enqueuedAt: number;
-        readonly finished: Deferred.Deferred<void>;
+        /** Completes when the job ends; fails when it could not start, so waiters see why. */
+        readonly finished: Deferred.Deferred<void, ManagerError>;
         /** Set once the traversal fiber owns settling the job. */
         forked: boolean;
         readonly id: string;
@@ -175,10 +177,10 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         const rest = A.filter(queueOf(job.target), (entry) => entry !== job);
         queues = rest.length === 0 ? HashMap.remove(queues, job.target) : HashMap.set(queues, job.target, rest);
       };
-      const settle = (job: QueuedJob): Effect.Effect<void> =>
+      const settle = (job: QueuedJob, outcome: Exit.Exit<void, ManagerError> = Exit.void): Effect.Effect<void> =>
         Effect.gen(function* () {
           dequeue(job);
-          yield* Deferred.succeed(job.finished, undefined);
+          yield* Deferred.done(job.finished, outcome);
           const next = A.findFirst(queueOf(job.target), (entry) => entry.state === "queued");
           if (Option.isSome(next))
             yield* Effect.forkIn(launch(next.value).pipe(Effect.ignore), scope, { startImmediately: true });
@@ -273,18 +275,29 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         if (!completed) active = HashMap.set(active, target, { controller, done });
         return snapshot;
       });
-      /** Any failure or defect before the traversal forks must still release the queue. */
+      /**
+       * Any failure or defect before the traversal forks must still release the queue, and reaches
+       * the job's waiters through `finished`.
+       */
       const launch = (job: QueuedJob) =>
-        launchBody(job).pipe(Effect.onError(() => (job.forked ? Effect.void : settle(job))));
+        launchBody(job).pipe(
+          Effect.onError((cause) => (job.forked ? Effect.void : settle(job, Exit.failCause(cause))))
+        );
+      /** Drops a job that has not started; it starts no other job, because the head still runs. */
+      const dropQueued = (job: QueuedJob): Effect.Effect<void> =>
+        Effect.suspend(() => {
+          job.controller.abort();
+          if (job.state !== "queued") return Effect.void;
+          dequeue(job);
+          return Deferred.succeed(job.finished, undefined).pipe(Effect.asVoid);
+        });
       const stop = Effect.fn("SocialProfileManager.stop")(function* (url: string, category?: string) {
         const source = yield* profileSource(url);
         const target = filename(source.platform, source.owner);
         // Drop waiting jobs first, so stopping the running one does not start the next.
         for (const job of queueOf(target)) {
           if (job.state !== "queued" || (category !== undefined && job.category !== category)) continue;
-          job.controller.abort();
-          dequeue(job);
-          yield* Deferred.succeed(job.finished, undefined);
+          yield* dropQueued(job);
         }
         const runningJob = A.findFirst(queueOf(target), (job) => job.state === "running");
         const running = HashMap.get(active, target);
@@ -312,7 +325,11 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
             legacyMessage: "Unsupported profile category.",
           });
         const target = filename(source.platform, source.owner);
-        const existing = A.findFirst(queueOf(target), (job) => job.category === category);
+        // A cancelled job is on its way out, so a new request queues afresh instead of joining it.
+        const existing = A.findFirst(
+          queueOf(target),
+          (job) => job.category === category && !job.controller.signal.aborted
+        );
         if (Option.isSome(existing)) return { job: existing.value, snapshot: yield* get(url) };
         const job: QueuedJob = {
           id: host.uuid(),
@@ -327,7 +344,7 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
           mapOptions,
           enqueuedAt: yield* Clock.currentTimeMillis,
           controller: host.makeAbortController(),
-          finished: yield* Deferred.make<void>(),
+          finished: yield* Deferred.make<void, ManagerError>(),
           state: "queued",
           forked: false,
         };
@@ -351,10 +368,17 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
       ) {
         yield* timing.turn("social.mapAndWait.previous");
         const { job } = yield* enqueue(url, category, settings, mapOptions);
-        const abort = () => job.controller.abort();
-        mapOptions.signal?.addEventListener("abort", abort, { once: true });
-        yield* Deferred.await(job.finished).pipe(
-          Effect.ensuring(Effect.sync(() => mapOptions.signal?.removeEventListener("abort", abort)))
+        const { signal } = mapOptions;
+        // Aborting a queued job removes it at once; aborting the running one stops its traversal.
+        // As before, only an abort event counts; a signal that is already aborted is not observed.
+        const aborted = Effect.callback<void>((resume) => {
+          const abort = () => resume(Effect.void);
+          signal?.addEventListener("abort", abort, { once: true });
+          return Effect.sync(() => signal?.removeEventListener("abort", abort));
+        });
+        yield* Effect.raceFirst(
+          Deferred.await(job.finished),
+          aborted.pipe(Effect.andThen(dropQueued(job)), Effect.andThen(Deferred.await(job.finished)))
         );
         yield* timing.turn("social.mapAndWait.done");
         return yield* get(url);
@@ -373,7 +397,12 @@ export const socialProfileManagerLayer = (options: SocialProfileManagerOptions) 
         pipe(
           HashMap.values(queues),
           A.fromIterable,
-          A.flatMap(A.map(toJob)),
+          A.flatMap((queue) =>
+            A.map(
+              A.filter(queue, (job) => !job.controller.signal.aborted),
+              toJob
+            )
+          ),
           A.sort(Order.mapInput(Order.Number, (job: MappingJob) => job.enqueuedAt))
         )
       );
