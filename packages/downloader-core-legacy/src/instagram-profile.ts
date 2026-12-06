@@ -64,6 +64,7 @@ export class InstagramProfileInspector {
   list(): InstagramInspectionListEntry[] { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.list), argumentError) }
   stop(): Promise<void> { return runLegacyPromise(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.stop), argumentError) }
   cancel(url: string, category?: InstagramProfileCategory): boolean { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.cancel(url, category)), argumentError) }
+  cancelJob(id: string): boolean { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.cancelJob(id)), argumentError) }
   jobs(): MappingJob[] { return runLegacySync(this.runtime, Effect.flatMap(NativeInspector, inspector => inspector.jobs), argumentError) }
   inspect(url: string, settings?: DownloadRuntimeSettings, categories?: readonly InstagramProfileCategory[]): Promise<InstagramProfileInspection> {
     return this.inspectStoredProfile(url, settings, categories)

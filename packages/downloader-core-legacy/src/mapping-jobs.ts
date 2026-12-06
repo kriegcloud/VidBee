@@ -1,12 +1,11 @@
-import type { InstagramProfileCategory } from "@vidbee/downloader-core";
-import { INSTAGRAM_PROFILE_CATEGORIES } from "@vidbee/downloader-core/instagram-url";
 import type { MappingJob } from "@vidbee/downloader-core/MappingJob.model";
 
 /** The two mappers that own profile-mapping jobs. */
 export interface MappingJobOwners {
   readonly instagram: {
     readonly jobs: () => MappingJob[];
-    readonly cancel: (url: string, category?: InstagramProfileCategory) => boolean;
+    /** Cancels one category job; the request's other categories keep running. */
+    readonly cancelJob: (id: string) => boolean;
   };
   readonly social: {
     readonly jobs: () => MappingJob[];
@@ -22,10 +21,7 @@ export const listMappingJobs = (owners: MappingJobOwners): MappingJob[] =>
 export const cancelMappingJob = async (owners: MappingJobOwners, id: string): Promise<boolean> => {
   const job = listMappingJobs(owners).find((entry) => entry.id === id);
   if (!job) return false;
-  if (job.mapper === "instagram") {
-    const category = INSTAGRAM_PROFILE_CATEGORIES.find((entry) => entry === job.category);
-    return owners.instagram.cancel(job.profileUrl, category);
-  }
+  if (job.mapper === "instagram") return owners.instagram.cancelJob(job.id);
   await owners.social.stop(job.profileUrl, job.category);
   return true;
 };
