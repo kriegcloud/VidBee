@@ -395,8 +395,8 @@ export const measureFrame = (text: string) => {
  * @since 0.0.0
  */
 export const makeRetentionLedger = ({
-  windowBytes = 256 * 1024 * 1024,
-  appBytes = 2 * 1024 * 1024 * 1024,
+  windowBytes = 2 * 1024 * 1024 * 1024,
+  appBytes = 16 * 1024 * 1024 * 1024,
   documentBytes = windowBytes,
   controlBytes = 64 * 1024,
 }: {
@@ -531,10 +531,10 @@ export const measureValue = (input: unknown): number | undefined => {
   const visit = (value: unknown, ancestors: ReadonlyArray<object>, depth: number): number | undefined => {
     if (S.is(S.Uint8Array)(value)) return 256 + value.byteLength * 2;
     // Every traversed node retains at least 128 accounted bytes. Keep traversal
-    // subordinate to the existing 128-MiB value ceiling. Each native object edge
+    // subordinate to the 1-GiB value ceiling. Each native object edge
     // expands to three tagged wire edges; 4 * 64 also covers RPC envelopes while
     // preserving the observation codec's full 64-level native depth contract.
-    if (++nodes > (128 * 1024 * 1024) / 128 || depth > 4 * 64) return undefined;
+    if (++nodes > (1024 * 1024 * 1024) / 128 || depth > 4 * 64) return undefined;
     if (P.isString(value)) {
       let escapes = 0;
       for (let index = 0; index < value.length; index++) {
@@ -567,7 +567,7 @@ export const measureValue = (input: unknown): number | undefined => {
       const amount = visit(child, next, depth + 1);
       if (amount === undefined) return undefined;
       size += key.length * 32 + amount + 128;
-      if (size > 128 * 1024 * 1024) return undefined;
+      if (size > 1024 * 1024 * 1024) return undefined;
     }
     return size;
   };
@@ -731,7 +731,7 @@ export class DocumentResources extends Context.Service<DocumentResources, Resour
  */
 export const makeCodecOwnership = ({
   account,
-  ceiling = 128 * 1024 * 1024,
+  ceiling = 1024 * 1024 * 1024,
   decoded,
   refused,
 }: {

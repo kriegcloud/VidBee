@@ -368,7 +368,7 @@ export const makeClientProtocol = Effect.fn("ElectronRpcClient.make")(function* 
               for (const value of message.values) if (S.is(Registered)(value)) lane.value.subscription = value;
             const charge = packet.lease.bytes();
             if (
-              bytes + charge > 128 * 1024 * 1024 ||
+              bytes + charge > 1024 * 1024 * 1024 ||
               !Queue.offerUnsafe(lane.value.queue, {
                 message,
                 bytes: charge,
