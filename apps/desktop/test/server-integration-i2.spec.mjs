@@ -905,6 +905,12 @@ for (const extra of ['baseline', false, 'foundation-only', true, 'booted', 'nati
                   { options: { data: new Uint8Array([1, 2]), defaultFileName: 'image.png' } },
                   null
                 ],
+                // Owner-approved addition (PLAN.md amendments 2026-12-06): no source, so no write.
+                [
+                  'Files.SaveImageCopy',
+                  { options: { data: new Uint8Array([1, 2]), sourcePath: '', extension: 'png' } },
+                  null
+                ],
                 [
                   'Files.SaveSplitShareImage',
                   {

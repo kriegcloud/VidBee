@@ -234,6 +234,9 @@ const makeHosts = (trace: unknown[][], failRegistration: () => Family | undefine
     saveBinaryFile: Effect.fnUntraced(function* (options) {
       return yield* returns("saveBinaryFile", PathResult.make({ path: "/fixture/binary" }), options);
     }),
+    saveImageCopy: Effect.fnUntraced(function* (options) {
+      return yield* returns("saveImageCopy", PathResult.make({ path: "/fixture/image-edited.png" }), options);
+    }),
     saveSplitShareImage: Effect.fnUntraced(function* (options) {
       return yield* returns("saveSplitShareImage", null, options);
     }),

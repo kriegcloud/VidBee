@@ -1,3 +1,4 @@
+import { ImageEditorDialog } from '@renderer/components/media/ImageEditorDialog'
 import { type ZoomPanHandle, ZoomPanImage } from '@renderer/components/media/ZoomPanImage'
 import { Button } from '@renderer/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@renderer/components/ui/tooltip'
@@ -19,7 +20,8 @@ import {
   Maximize,
   Minus,
   Plus,
-  Scan
+  Scan,
+  SquarePen
 } from 'lucide-react'
 import {
   type ReactNode,
@@ -108,6 +110,8 @@ export function ImageDetail() {
   const [loadFailed, setLoadFailed] = useState(false)
   const [natural, setNatural] = useState<ImageSize | null>(null)
   const [zoom, setZoom] = useState<{ scale: number; isFit: boolean }>({ isFit: true, scale: 1 })
+  const [editing, setEditing] = useState(false)
+  const closeEditor = useCallback(() => setEditing(false), [])
 
   const record = useMemo(() => {
     let found: DownloadRecord | null = null
@@ -434,6 +438,13 @@ export function ImageDetail() {
       run: () => void handleCopyImage()
     },
     {
+      disabled: !(canUseFile && natural),
+      icon: <SquarePen />,
+      key: 'edit',
+      label: t('imageDetail.editImage'),
+      run: () => setEditing(true)
+    },
+    {
       disabled: !record?.url,
       icon: <Link />,
       key: 'copy-url',
@@ -566,6 +577,9 @@ export function ImageDetail() {
           </p>
         </aside>
       </div>
+      {editing && filePath && src ? (
+        <ImageEditorDialog filePath={filePath} onClose={closeEditor} src={src} title={title} />
+      ) : null}
     </div>
   )
 }

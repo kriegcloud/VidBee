@@ -70,7 +70,7 @@ export const declarations = () => {
   }
   return result.sort((a, b) => a.tag.localeCompare(b.tag))
 }
-it('frozen five-capability exact declaration census: 183 procedures, 168 unary and 15 streams', () => {
+it('frozen five-capability exact declaration census: 184 procedures, 169 unary and 15 streams', () => {
   const frozen = JSON.parse(readFileSync(new URL('./declarations.json', import.meta.url), 'utf8'))
   const baseline = JSON.parse(
     execFileSync('git', ['show', '4a112008:apps/desktop/test/transport-corpus/declarations.json'], {
@@ -105,6 +105,12 @@ it('frozen five-capability exact declaration census: 183 procedures, 168 unary a
       ...unary,
       tag: 'Downloads.ListMappingJobs',
       payload: '8d9cda6cdca958a9be6fcdf6ec8ade048ca349069469bc6c91c6012d3484901a'
+    },
+    // Owner-approved addition (PLAN.md amendments 2026-12-06): the image editor's saved copy.
+    {
+      ...unary,
+      tag: 'Files.SaveImageCopy',
+      payload: '8f7c9afa2a63b7c59f82afa8a22675c5f6d77ab2a1bbbd0be59bb2ebb4985057'
     }
   ]
   assert.deepEqual(
@@ -121,10 +127,10 @@ it('frozen five-capability exact declaration census: 183 procedures, 168 unary a
       ...mappingQueue
     ].sort((a, b) => a.tag.localeCompare(b.tag))
   )
-  assert.equal(actual.length, 183)
+  assert.equal(actual.length, 184)
   assert.equal(actual.filter((entry) => entry.stream).length, 15)
   for (const [name, count] of [
-    ['downloads', 79],
+    ['downloads', 80],
     ['subscriptions', 8],
     ['transcription', 29],
     ['ai-chat', 51],

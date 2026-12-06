@@ -292,6 +292,48 @@ export const makeFilesEntry = (hosts: FilesActivationHosts): FilesActivationChan
       return pathValue(normalizedPath)
     }
 
+    /**
+     * Write an edited image beside its source file under a new name.
+     *
+     * @param _context IPC call context.
+     * @param options Image bytes, the source file path and the output format.
+     */
+    async saveImageCopy(
+      _context: IpcContext,
+      options: { data: ArrayBuffer; sourcePath: string; extension: 'jpg' | 'png' }
+    ): Promise<{ path: string } | null> {
+      if (!options.sourcePath) {
+        return null
+      }
+      const sourcePath = path.normalize(this.sanitizePath(options.sourcePath))
+      const isFile = await fs.stat(sourcePath).then(
+        (stats) => stats.isFile(),
+        () => false
+      )
+      if (!isFile) {
+        return null
+      }
+      const stem = path.basename(sourcePath, path.extname(sourcePath))
+      // An existing copy is never replaced: later copies take the next number.
+      for (let copy = 1; copy <= 999; copy += 1) {
+        const suffix = copy === 1 ? '' : `-${copy}`
+        const target = path.join(
+          path.dirname(sourcePath),
+          `${stem}-edited${suffix}.${options.extension}`
+        )
+        const taken = await fs.stat(target).then(
+          () => true,
+          () => false
+        )
+        if (taken) {
+          continue
+        }
+        await fs.writeFile(target, Buffer.from(new Uint8Array(options.data)), { flag: 'wx' })
+        return { path: target }
+      }
+      return null
+    }
+
     /** Choose one destination and save all numbered share-image parts in a new folder. */
     async saveSplitShareImage(
       _context: IpcContext,

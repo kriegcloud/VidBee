@@ -338,6 +338,16 @@ export interface LegacyCapabilityServices {
     ): Promise<{
       path: string;
     } | null>;
+    saveImageCopy(
+      _context: IpcContext,
+      options: {
+        data: ArrayBuffer;
+        sourcePath: string;
+        extension: "jpg" | "png";
+      }
+    ): Promise<{
+      path: string;
+    } | null>;
     saveSplitShareImage(
       _context: IpcContext,
       options: {

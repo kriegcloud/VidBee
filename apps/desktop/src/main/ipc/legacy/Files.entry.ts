@@ -17,6 +17,10 @@ export interface FilesChannels {
     context: IpcContext,
     options: { data: ArrayBuffer; defaultFileName: string }
   ): unknown
+  saveImageCopy(
+    context: IpcContext,
+    options: { data: ArrayBuffer; sourcePath: string; extension: 'jpg' | 'png' }
+  ): unknown
   saveMarkdownPdf(
     context: IpcContext,
     options: { markdown: string; defaultFileName: string }
@@ -92,6 +96,13 @@ export const bindFiles = (service: FilesChannels): void => {
     'fs.saveBinaryFile',
     (context: IpcContext, options: { data: ArrayBuffer; defaultFileName: string }) =>
       service.saveBinaryFile(context, options)
+  )
+  once(
+    'fs.saveImageCopy',
+    (
+      context: IpcContext,
+      options: { data: ArrayBuffer; sourcePath: string; extension: 'jpg' | 'png' }
+    ) => service.saveImageCopy(context, options)
   )
   once(
     'fs.saveSplitShareImage',

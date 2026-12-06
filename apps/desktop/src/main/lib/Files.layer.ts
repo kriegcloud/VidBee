@@ -377,6 +377,29 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     yield* tryHost("write", () => hosts.writeBytes(normalized, options.data));
     return yield* decodePath(normalized);
   });
+  const saveImageCopy = Effect.fnUntraced(function* (options: {
+    readonly data: Uint8Array;
+    readonly sourcePath: string;
+    readonly extension: "jpg" | "png";
+  }): Effect.fn.Return<PathResult | null, MainFailure | LegacyOwnerRejection> {
+    if (!hasValue(options.sourcePath)) return null;
+    const source = paths.normalize(sanitizePath(options.sourcePath));
+    const sourceStats = yield* nullableStat(source);
+    const isFile = yield* attempt("stat", () => sourceStats?.isFile() ?? false);
+    if (!isFile) return null;
+    const stem = paths.basename(source, paths.extname(source));
+    // An existing copy is never replaced: later copies take the next number.
+    for (let copy = 1; copy <= 999; copy += 1) {
+      const suffix = copy === 1 ? "" : `-${copy}`;
+      const target = paths.join(paths.dirname(source), `${stem}-edited${suffix}.${options.extension}`);
+      const taken = yield* nullableStat(target);
+      if (taken !== null) continue;
+      hosts.trace("write");
+      yield* tryHost("write", () => hosts.writeBytes(target, options.data));
+      return yield* decodePath(target);
+    }
+    return null;
+  });
   const saveSplitShareImage = Effect.fnUntraced(function* (options: {
     readonly payload: SharePayload;
     readonly defaultFileName: string;
@@ -708,6 +731,7 @@ const make = Effect.fnUntraced(function* <Images extends ReadonlyArray<Uint8Arra
     saveTextFile,
     saveMarkdownPdf,
     saveBinaryFile,
+    saveImageCopy,
     saveSplitShareImage,
     shareFile,
     validateCookiesFile,

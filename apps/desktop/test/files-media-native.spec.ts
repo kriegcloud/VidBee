@@ -1474,6 +1474,7 @@ it.effect("historical thumbnail player and fs channels register once", () =>
       openMacFilesAndFoldersSettings: () => false,
       readClipboardFilePaths: () => [],
       saveBinaryFile: () => null,
+      saveImageCopy: () => null,
       saveMarkdownPdf: () => null,
       saveSplitShareImage: () => null,
       saveTextFile: () => null,
@@ -1498,6 +1499,8 @@ it.effect("historical thumbnail player and fs channels register once", () =>
       "fs.saveTextFile",
       "fs.saveMarkdownPdf",
       "fs.saveBinaryFile",
+      // 2026-12-06 (feat/image-editor): owner-approved addition, PLAN.md amendments 2026-12-06.
+      "fs.saveImageCopy",
       "fs.saveSplitShareImage",
       "fs.shareFile",
       "fs.validateCookiesFile",

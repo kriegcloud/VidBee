@@ -294,6 +294,8 @@ const pair = Effect.fnUntraced(function* (
       capture(input, options.pathResult === undefined ? PathResult.make({ path: "pdf" }) : options.pathResult),
     "Files.SaveBinaryFile": (input) =>
       capture(input, options.pathResult === undefined ? PathResult.make({ path: "binary" }) : options.pathResult),
+    "Files.SaveImageCopy": (input) =>
+      capture(input, options.pathResult === undefined ? PathResult.make({ path: "edited" }) : options.pathResult),
     "Files.SaveSplitShareImage": (input) =>
       capture(input, options.splitResult === undefined ? { path: "split", count: 3 } : options.splitResult),
     "Files.ShareFile": (input) => capture(input, true),
@@ -587,6 +589,7 @@ it.effect(
         );
         const data = new Uint8Array([0, 1, 127, 128, 254, 255]).buffer;
         yield* fromPromise(() => fs.saveBinaryFile({ data, defaultFileName: "bytes" }));
+        yield* fromPromise(() => fs.saveImageCopy({ data, sourcePath: "/media/a.jpg", extension: "jpg" }));
         yield* fromPromise(() => fs.shareFile({ data, fileName: "share" }));
         yield* fromPromise(() =>
           fs.saveSplitShareImage({
@@ -612,6 +615,7 @@ it.effect(
           { options: { content: "text", defaultFileName: "name" } },
           { options: { markdown: "# title", defaultFileName: "name", threadId: "thread" } },
           { options: { data: new Uint8Array(data), defaultFileName: "bytes" } },
+          { options: { data: new Uint8Array(data), sourcePath: "/media/a.jpg", extension: "jpg" } },
           { options: { data: new Uint8Array(data), fileName: "share" } },
           {
             options: {
@@ -626,7 +630,7 @@ it.effect(
           },
           { title: "title", body: "body", filePaths: ["/media"], downloadPath: "/downloads" },
         ]);
-        assert.equal(p.requests.length, 20);
+        assert.equal(p.requests.length, 21);
         assert.ok(p.frames.length > p.requests.length);
         assert.equal(p.renderer.stats().clients, 1);
       })

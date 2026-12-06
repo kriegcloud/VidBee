@@ -158,6 +158,10 @@
     "unplugin-icons": "catalog:",
     "vite": "catalog:",
     "@effect/platform-bun": "catalog:",
-    "protobufjs": "catalog:"
+    "protobufjs": "catalog:",
+    "konva": "catalog:",
+    "react-filerobot-image-editor": "catalog:",
+    "react-konva": "catalog:",
+    "styled-components": "catalog:"
   }
 }

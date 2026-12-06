@@ -4446,6 +4446,14 @@
     ],
     [
       "remove",
+      "fs.saveImageCopy"
+    ],
+    [
+      "handle",
+      "fs.saveImageCopy"
+    ],
+    [
+      "remove",
       "fs.saveSplitShareImage"
     ],
     [

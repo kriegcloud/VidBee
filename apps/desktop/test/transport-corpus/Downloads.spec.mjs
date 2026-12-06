@@ -556,6 +556,14 @@ it('frozen Downloads complete declaration and real producer codec census', async
     { options: { data: new Uint8Array([0, 1, 255]), defaultFileName: 'x.png' } },
     null
   )
+  // Owner-approved addition (PLAN.md amendments 2026-12-06): the image editor's saved copy.
+  put(
+    'Files.SaveImageCopy',
+    {
+      options: { data: new Uint8Array([0, 1, 255]), sourcePath: '/fixture/x.jpg', extension: 'jpg' }
+    },
+    { path: '/fixture/x-edited.jpg' }
+  )
   put(
     'Files.SaveSplitShareImage',
     { options: { payload: caption, defaultFileName: 'x.png', imageCount: undefined } },
@@ -696,7 +704,7 @@ it('frozen Downloads complete declaration and real producer codec census', async
     }
   }
   assert.deepEqual(fail, [])
-  assert.equal(count, 79)
+  assert.equal(count, 80)
   compare(
     [unusual],
     (

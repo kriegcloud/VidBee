@@ -41,7 +41,7 @@
       "file": "scripts/desktop-foundation/fixtures/frozen-ipc/services/file-system-service.ts",
       "source": "apps/desktop/src/main/ipc/services/file-system-service.ts",
       "sourceDigest": "d8799a175af29c90dd0fd8903f3a3ec1b0f815528c95e978035c61d31cbeb41c",
-      "digest": "46f7e8c79c734131009a05757dfc0cde07f5dd6215b2e7d5722e6370367f3d87"
+      "digest": "d8f733c87492504a01194860e43ce4ebdb73901cfa842d9e8a97836eb00c820e"
     },
     {
       "file": "scripts/desktop-foundation/fixtures/frozen-ipc/services/history-service.ts",
