@@ -25,6 +25,7 @@ import {
   runGalleryJson,
 } from "./InstagramScan.service.js";
 import { INSTAGRAM_PROFILE_CATEGORIES, normalizeInstagramProfileUrl } from "./instagram-url.js";
+import { InstagramProfileCategory as Category } from "./Profile.model.js";
 import { InstagramInventory } from "./ProfilePersistence.model.js";
 import type { InstagramInspectionKeys } from "./DownloadLiterals.model.js";
 import type { GalleryDlProfileMapRuntime } from "./gallery-dl-json-run.js";
