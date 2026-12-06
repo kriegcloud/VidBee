@@ -51,7 +51,10 @@ describe("SourcePacing", () => {
       yield* pacing.record("site", { _tag: "Success" });
       yield* TestClock.adjust(60_000);
       const observed4 = yield* pacing.record("site", { _tag: "Throttled" });
-      expect(observed4).toBe(30_000);
+      // The pause restarts at 30 s, but the gap is still at its maximum and outlasts it.
+      expect(observed4).toBe(60_000);
+      const restarted = yield* pacing.inspect("site");
+      expect(Option.map(restarted, (value) => value.pauseMs)).toEqual(Option.some(30_000));
     })
   );
 
@@ -63,6 +66,17 @@ describe("SourcePacing", () => {
       yield* TestClock.adjust(7000);
       const observed6 = yield* pacing.record("site", { _tag: "Throttled", retryAfterMs: 3_600_000 });
       expect(observed6).toBe(300_000);
+    })
+  );
+
+  it.effect("a short or zero Retry-After never lets the retry start inside the gap", () =>
+    Effect.gen(function* () {
+      const pacing = make(steady);
+      const zero = yield* pacing.record("site", { _tag: "Throttled", retryAfterMs: 0 });
+      expect(zero).toBe(5000);
+      const other = make(steady);
+      const short = yield* other.record("site", { _tag: "Throttled", retryAfterMs: 1000 });
+      expect(short).toBe(5000);
     })
   );
 

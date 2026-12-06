@@ -410,6 +410,25 @@ describe("browser profile download pacing", () => {
   {
     const fixture = makeFixture([item("1")]);
     layer(fixture.layer)((it) => {
+      it.effect("a later 429 without Retry-After does not shorten an earlier one", () =>
+        Effect.gen(function* () {
+          fixture.replies.push(
+            {
+              others: [response("https://onlyfans.com/api2/v2/users/me", {}, 429, { "retry-after": "120" })],
+              post: response(postUrl, {}, 429),
+            },
+            { post: post(["1"]) }
+          );
+          yield* fixture.download("1");
+          expect(fixture.delays).toEqual([120_000]);
+        })
+      );
+    });
+  }
+
+  {
+    const fixture = makeFixture([item("1")]);
+    layer(fixture.layer)((it) => {
       it.effect("a 429 on another site API response during the refresh counts as a rate limit", () =>
         Effect.gen(function* () {
           fixture.replies.push(

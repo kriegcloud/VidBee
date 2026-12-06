@@ -35,10 +35,12 @@ export const make = (policy: PacingPolicy = defaultPacingPolicy): SourcePacingSh
     if (signal._tag === "Throttled") {
       const backoff = state.pauseMs === 0 ? policy.initialPauseMs : Math.min(policy.maxPauseMs, state.pauseMs * 2);
       const pause = Math.min(policy.maxPauseMs, signal.retryAfterMs ?? backoff);
+      const gapMs = Math.min(policy.maxGapMs, Math.max(policy.floorGapMs, state.gapMs * 2));
       next = {
-        gapMs: Math.min(policy.maxGapMs, Math.max(policy.floorGapMs, state.gapMs * 2)),
+        gapMs,
         pauseMs: backoff,
-        nextAt: state.nextAt,
+        // A short or zero Retry-After must not let the retry start inside the gap.
+        nextAt: Math.max(state.nextAt, now + (yield* jittered(gapMs))),
         pausedUntil: Math.max(state.pausedUntil, now + pause),
       };
     } else {
