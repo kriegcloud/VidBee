@@ -782,16 +782,19 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         });
         // Newly selected media must be available. A task that already exists may be queued
         // again whatever the saved state, because download re-asks the site.
-        const selected: OnlyFans.OnlyFansItem[] = [];
+        // The directory and task id are settled once per item: the default directory can
+        // change while the queue group is configured, and a second derivation would then
+        // miss the existing task.
+        const selected: Array<{ item: OnlyFans.OnlyFansItem; directory: string; taskId: string }> = [];
         for (const item of profile.items) {
           if (!HashSet.has(wanted, item.id)) continue;
+          const target = yield* taskIdOf(item);
           if (item.state === "available") {
-            selected.push(item);
+            selected.push({ item, ...target });
             continue;
           }
-          const { taskId } = yield* taskIdOf(item);
-          const existing = yield* queue.get(taskId);
-          if (existing !== undefined) selected.push(item);
+          const existing = yield* queue.get(target.taskId);
+          if (existing !== undefined) selected.push({ item, ...target });
         }
         if (selected.length !== HashSet.size(wanted))
           return yield* mediaError("Select available mapped media. Locked and DRM media cannot be downloaded.");
@@ -799,8 +802,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           .setMaxPerGroup(`${adapter.key}-browser`, 1)
           .pipe(Effect.mapError((error) => failure("queue group", error.cause)));
         let count = 0;
-        for (const item of selected) {
-          const { directory, taskId } = yield* taskIdOf(item);
+        for (const { item, directory, taskId } of selected) {
           const existing = yield* queue.get(taskId);
           if (existing !== undefined && !A.contains(["failed", "cancelled"], existing.status)) continue;
           if (existing !== undefined)
@@ -835,7 +837,9 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         current: BrowserPage,
         item: OnlyFans.OnlyFansItem,
         profile: OnlyFans.OnlyFansProfile,
-        signal: AbortSignal
+        signal: AbortSignal,
+        /** Sees every response while the cover opens, so a rate limit there is not lost. */
+        observe?: (candidate: ResponseRef, url: URL) => Effect.Effect<void, HostFailure>
       ) {
         if (!(yield* attempt("cover site", () => adapter.isSite(current.url())))) return null;
         const viewport = yield* current.viewport;
@@ -893,6 +897,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             .waitForResponse(
               Effect.fn("BrowserProfiles.coverResponse")(function* (candidate) {
                 const url = yield* attempt("cover URL", () => new URL(candidate.url()));
+                if (observe !== undefined) yield* observe(candidate, url);
                 if (
                   !(
                     candidate.ok() && (yield* attempt("cover match", () => adapter.refreshResponse(url, item, profile)))
@@ -959,7 +964,17 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         const fetchOnce = Effect.fnUntraced(function* (current: BrowserPage) {
           let response: ResponseRef | null = null;
           let payload: unknown = null;
-          const seen: { throttled: boolean; retryAfter: string | null } = { throttled: false, retryAfter: null };
+          const seen: { throttled: boolean; retryAfterMs: number | undefined } = {
+            throttled: false,
+            retryAfterMs: undefined,
+          };
+          /** Several responses can be rate limited in one refresh; the longest wait asked for is kept. */
+          const throttledBy = Effect.fnUntraced(function* (limited: ResponseRef) {
+            const header = yield* readHeader(limited);
+            const asked = yield* retryAfterOf(header);
+            seen.throttled = true;
+            if (asked !== undefined) seen.retryAfterMs = Math.max(seen.retryAfterMs ?? 0, asked);
+          });
           const observe = Effect.fnUntraced(function* (candidate: ResponseRef, url: URL) {
             if (
               candidate.ok() ||
@@ -968,8 +983,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               !(yield* attempt("api response", () => apiResponse(url)))
             )
               return;
-            seen.throttled = true;
-            seen.retryAfter = yield* readHeader(candidate);
+            yield* throttledBy(candidate);
           });
           for (let attemptIndex = 0; attemptIndex < 2; attemptIndex += 1) {
             const waiter = yield* Effect.forkIn(
@@ -1000,10 +1014,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               timeout: 45000,
             });
             response = yield* Fiber.join(waiter);
-            if (response !== null && !response.ok() && response.status() === 429) {
-              seen.throttled = true;
-              seen.retryAfter = yield* readHeader(response);
-            }
+            if (response !== null && !response.ok() && response.status() === 429) yield* throttledBy(response);
             if (seen.throttled) break;
             payload = response?.ok() === true ? yield* response.json : null;
             const found = yield* attempt("refreshed media", () =>
@@ -1014,7 +1025,8 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             );
             // Covers are only opened for media the map already lists as available.
             if (!found && coverable) {
-              const opened = yield* openCovered(current, item, profile, signal);
+              const opened = yield* openCovered(current, item, profile, signal, observe);
+              if (seen.throttled) break;
               if (opened !== null) {
                 response = opened;
                 payload = yield* opened.json;
@@ -1026,7 +1038,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           if (seen.throttled)
             return {
               _tag: "Throttled",
-              retryAfterMs: yield* retryAfterOf(seen.retryAfter),
+              retryAfterMs: seen.retryAfterMs,
             } as const;
           if (response === null)
             return yield* mediaError("The post did not return media in the dedicated browser. Reopen it and retry.");
