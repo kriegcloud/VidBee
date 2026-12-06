@@ -549,7 +549,9 @@
     "fetchingInfo": "Mengambil informasi playlist...",
     "groupCancelled": "{{count}} dibatalkan",
     "groupNotStarted": "{{count}} belum dimulai",
-    "groupOther": "{{count}} lainnya"
+    "groupOther": "{{count}} lainnya",
+    "postTitle": "Postingan {{id}}",
+    "postItems": "{{count}} item"
   },
   "settings": {
     "account": {

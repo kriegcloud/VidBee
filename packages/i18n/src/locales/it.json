@@ -549,7 +549,9 @@
     "fetchingInfo": "Recupero informazioni playlist...",
     "groupCancelled": "{{count}} annullati",
     "groupNotStarted": "{{count}} non avviati",
-    "groupOther": "{{count}} altri"
+    "groupOther": "{{count}} altri",
+    "postTitle": "Post {{id}}",
+    "postItems": "{{count}} elementi"
   },
   "settings": {
     "account": {

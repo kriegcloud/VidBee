@@ -1,7 +1,16 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "@effect/vitest";
 import * as S from "effect/Schema";
+import {
+  downloadHistoryPostRowEstimatePx,
+  estimateDownloadHistoryRowSize,
+} from "../src/renderer/src/components/download/DownloadHistoryVirtualListPresentation.model.js";
 import { summarizePlaylistGroup } from "../src/renderer/src/components/download/PlaylistDownloadGroupPresentation.model.js";
+import {
+  buildDownloadListModelOrdered,
+  parentGroupIdOf,
+  postGroupIdOf,
+} from "../src/renderer/src/lib/DownloadList.model.js";
 import {
   clampImageView,
   compareGroupMembers,
@@ -274,5 +283,76 @@ describe("summarizePlaylistGroup", () => {
       assert.equal(summary.notStarted, 0);
       assert.equal(sum(summary), summary.total);
     }
+  });
+});
+
+describe("post sub-groups", () => {
+  const post = "https://onlyfans.com/100/creator";
+  const record = (id: string, url: string, batchOrder: number) => ({
+    batchId: "batch",
+    batchOrder,
+    createdAt: batchOrder,
+    entryType: "history",
+    id,
+    title: id,
+    url,
+  });
+  const records = [
+    record("a", post, 0),
+    record("solo", "https://onlyfans.com/200/creator", 1),
+    record("b", post, 2),
+    record("c", `${post}/`, 3),
+  ];
+  const build = (expanded: (id: string) => boolean, input = records) =>
+    buildDownloadListModelOrdered({
+      contexts: [],
+      filtered: input,
+      isExpanded: expanded,
+      records: input,
+      resolvePlatform: () => ({ domain: null, label: null }),
+      resolveSavedGroup: () => null,
+    });
+  const postId = postGroupIdOf({ parentGroupId: "batch", postKey: "onlyfans.com/100/creator" });
+
+  it("nests multi-item posts where their first member sorts and keeps single posts flat", () => {
+    const model = build(() => true);
+    assert.deepEqual(
+      model.rows.map((row) => (row.kind === "task" ? `${row.depth}:${row.record.id}` : `${row.kind}:${row.groupId}`)),
+      ["playlist:batch", `post:${postId}`, "1:a", "1:b", "1:c", "0:solo"]
+    );
+    const header = model.rows[1];
+    assert.ok(header?.kind === "post");
+    assert.equal(header.parentGroupId, "batch");
+    assert.equal(header.records.length, 3);
+  });
+
+  it("hides members of a collapsed post but keeps their locations", () => {
+    const model = build((id) => id === "batch");
+    assert.deepEqual(
+      model.rows.map((row) => row.key),
+      ["group:batch", `post:${postId}`, "task:solo"]
+    );
+    const locations = new Map(model.locations.map((location) => [location.id, location.groupId]));
+    assert.equal(locations.get("a"), postId);
+    assert.equal(locations.get("solo"), "batch");
+    assert.equal(parentGroupIdOf(postId), "batch");
+    assert.equal(parentGroupIdOf("batch"), null);
+  });
+
+  it("leaves playlists and groups without repeated posts unchanged", () => {
+    const playlist = records.map(({ batchId: _batchId, ...rest }) => ({ ...rest, playlistId: "list" }));
+    assert.equal(
+      build(() => true, playlist).rows.some((row) => row.kind === "post"),
+      false
+    );
+    const distinct = records.filter((item) => item.id === "a" || item.id === "solo");
+    assert.equal(
+      build(() => true, distinct).rows.some((row) => row.kind === "post"),
+      false
+    );
+  });
+
+  it("estimates post header rows", () => {
+    assert.equal(estimateDownloadHistoryRowSize("post", 0), downloadHistoryPostRowEstimatePx);
   });
 });

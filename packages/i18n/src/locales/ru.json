@@ -549,7 +549,9 @@
     "fetchingInfo": "Получение информации о плейлисте...",
     "groupCancelled": "отменено: {{count}}",
     "groupNotStarted": "не начато: {{count}}",
-    "groupOther": "прочие: {{count}}"
+    "groupOther": "прочие: {{count}}",
+    "postTitle": "Публикация {{id}}",
+    "postItems": "элементов: {{count}}"
   },
   "settings": {
     "account": {

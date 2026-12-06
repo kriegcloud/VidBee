@@ -549,7 +549,9 @@
     "fetchingInfo": "재생목록 정보를 가져오는 중...",
     "groupCancelled": "{{count}}개 취소됨",
     "groupNotStarted": "{{count}}개 시작 안 됨",
-    "groupOther": "기타 {{count}}개"
+    "groupOther": "기타 {{count}}개",
+    "postTitle": "게시물 {{id}}",
+    "postItems": "{{count}}개 항목"
   },
   "settings": {
     "account": {

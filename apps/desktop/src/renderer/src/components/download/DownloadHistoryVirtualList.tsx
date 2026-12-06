@@ -17,6 +17,7 @@ import {
   useState
 } from 'react'
 import type { DownloadSelectionModifiers } from '../../hooks/use-download-selection'
+import { parentGroupIdOf } from '../../lib/DownloadList.model'
 import { downloadListGeometryRows, downloadListRowOffset } from '../../lib/download-list-geometry'
 import type { DownloadListModel } from '../../lib/download-list-rows'
 import { readDownloadListScrollMargin } from '../../lib/download-list-scroll-margin'
@@ -28,6 +29,7 @@ import {
 } from './DownloadHistoryVirtualListPresentation.model'
 import { DownloadTaskTree } from './DownloadTaskTree'
 import { PlaylistDownloadGroup } from './PlaylistDownloadGroup'
+import { PostDownloadGroup } from './PostDownloadGroup'
 
 const VIRTUAL_OVERSCAN = downloadHistoryVirtualOverscan
 
@@ -133,10 +135,22 @@ export function DownloadHistoryVirtualList({
     return registerDownloadTransferLocator((downloadId, session) =>
       locateDownloadTransferTarget({
         downloadId,
-        expandGroup: (groupId) => expandRef.current(groupId),
+        // A post sub-group sits inside its profile group; open both levels.
+        expandGroup: (groupId) => {
+          const parentId = parentGroupIdOf(groupId)
+          if (parentId) {
+            expandRef.current(parentId)
+          }
+          expandRef.current(groupId)
+        },
         getLocation: (id) => locationsRef.current.get(id),
         getRowIndex: (id) => rowIndexRef.current.get(id),
-        isGroupExpanded: (groupId) => expandedRef.current(groupId),
+        isGroupExpanded: (groupId) => {
+          const parentId = parentGroupIdOf(groupId)
+          return (
+            (parentId === null || expandedRef.current(parentId)) && expandedRef.current(groupId)
+          )
+        },
         isRowMounted: (id) =>
           Boolean(listRef.current?.querySelector(`[data-download-id="${CSS.escape(id)}"]`)),
         scrollToIndex: (index, align) => {
@@ -336,7 +350,15 @@ export function DownloadHistoryVirtualList({
               width: '100%'
             }}
           >
-            {row.kind === 'playlist' ? (
+            {row.kind === 'post' ? (
+              <PostDownloadGroup
+                expanded={isPlaylistExpanded(row.groupId)}
+                onRetryFailed={onRetryGroupFailed}
+                onToggle={() => onTogglePlaylist(row.groupId)}
+                records={row.records}
+                url={row.url}
+              />
+            ) : row.kind === 'playlist' ? (
               <PlaylistDownloadGroup
                 expanded={isPlaylistExpanded(row.groupId)}
                 groupId={row.groupId}

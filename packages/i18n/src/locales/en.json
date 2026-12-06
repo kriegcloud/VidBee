@@ -549,7 +549,9 @@
     "fetchingInfo": "Fetching playlist information...",
     "groupCancelled": "{{count}} cancelled",
     "groupNotStarted": "{{count}} not started",
-    "groupOther": "{{count}} other"
+    "groupOther": "{{count}} other",
+    "postTitle": "Post {{id}}",
+    "postItems": "{{count}} items"
   },
   "settings": {
     "account": {

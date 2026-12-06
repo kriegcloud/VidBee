@@ -1562,6 +1562,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/PostDownloadGroup.tsx",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/test/renderer-media-kind.spec.ts",
       "partition": "legacy",
       "capability": "9.1-downloads",

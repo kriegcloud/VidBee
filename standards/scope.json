@@ -6750,6 +6750,13 @@
       "executable": true
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/PostDownloadGroup.tsx",
+      "package": "vidbee",
+      "classification": "pending-port",
+      "reason": "Legacy post sub-group header for the history list (2026-12-05).",
+      "executable": true
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/SingleVideoDownload.tsx",
       "package": "vidbee",
       "classification": "pending-port",

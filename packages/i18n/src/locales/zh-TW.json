@@ -549,7 +549,9 @@
     "fetchingInfo": "正在取得播放清單資訊...",
     "groupCancelled": "{{count}} 個已取消",
     "groupNotStarted": "{{count}} 個未開始",
-    "groupOther": "{{count}} 個其他"
+    "groupOther": "{{count}} 個其他",
+    "postTitle": "貼文 {{id}}",
+    "postItems": "{{count}} 項"
   },
   "settings": {
     "account": {

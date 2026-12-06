@@ -549,7 +549,9 @@
     "fetchingInfo": "جارٍ جلب معلومات قائمة التشغيل...",
     "groupCancelled": "{{count}} ملغاة",
     "groupNotStarted": "{{count}} لم تبدأ",
-    "groupOther": "{{count}} أخرى"
+    "groupOther": "{{count}} أخرى",
+    "postTitle": "المنشور {{id}}",
+    "postItems": "{{count}} عناصر"
   },
   "settings": {
     "account": {

@@ -61,12 +61,30 @@ export const downloadHistoryNestedTaskRowEstimatePx = 72 as const;
  */
 export const downloadHistoryVirtualOverscan = 8 as const;
 
-const listRowKind = LiteralKit(["playlist", "task"]);
+/**
+ * Default estimated height for a post header nested in a group (title line plus thumbnail strip).
+ *
+ * **Example** (Post row estimate)
+ *
+ * ```ts
+ * import { downloadHistoryPostRowEstimatePx } from "./DownloadHistoryVirtualListPresentation.model.js"
+ * downloadHistoryPostRowEstimatePx // => 84
+ * ```
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export const downloadHistoryPostRowEstimatePx = 84 as const;
+
+const listRowKind = LiteralKit(["playlist", "post", "task"]);
 type ListRowKind = typeof listRowKind.Type;
 
 const estimateDownloadHistoryRowSizeBody = (kind: ListRowKind | undefined, depth: number): number => {
   if (kind === "playlist") {
     return downloadHistoryPlaylistRowEstimatePx;
+  }
+  if (kind === "post") {
+    return downloadHistoryPostRowEstimatePx;
   }
   if (depth > 0) {
     return downloadHistoryNestedTaskRowEstimatePx;

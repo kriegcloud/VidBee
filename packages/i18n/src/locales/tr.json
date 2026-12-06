@@ -549,7 +549,9 @@
     "fetchingInfo": "Oynatma listesi bilgileri alınıyor...",
     "groupCancelled": "{{count}} iptal edildi",
     "groupNotStarted": "{{count}} başlamadı",
-    "groupOther": "{{count}} diğer"
+    "groupOther": "{{count}} diğer",
+    "postTitle": "Gönderi {{id}}",
+    "postItems": "{{count}} öğe"
   },
   "settings": {
     "account": {

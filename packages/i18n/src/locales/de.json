@@ -549,7 +549,9 @@
     "fetchingInfo": "Playlist-Informationen werden abgerufen...",
     "groupCancelled": "{{count}} abgebrochen",
     "groupNotStarted": "{{count}} nicht gestartet",
-    "groupOther": "{{count}} sonstige"
+    "groupOther": "{{count}} sonstige",
+    "postTitle": "Beitrag {{id}}",
+    "postItems": "{{count}} Elemente"
   },
   "settings": {
     "account": {

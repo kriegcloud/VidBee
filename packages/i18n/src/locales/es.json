@@ -549,7 +549,9 @@
     "fetchingInfo": "Obteniendo información de la lista de reproducción...",
     "groupCancelled": "{{count}} cancelados",
     "groupNotStarted": "{{count}} sin empezar",
-    "groupOther": "{{count}} otros"
+    "groupOther": "{{count}} otros",
+    "postTitle": "Publicación {{id}}",
+    "postItems": "{{count}} elementos"
   },
   "settings": {
     "account": {

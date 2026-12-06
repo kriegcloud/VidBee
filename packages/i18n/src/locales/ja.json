@@ -549,7 +549,9 @@
     "fetchingInfo": "プレイリスト情報を取得中...",
     "groupCancelled": "{{count}} 件キャンセル",
     "groupNotStarted": "{{count}} 件未開始",
-    "groupOther": "その他 {{count}} 件"
+    "groupOther": "その他 {{count}} 件",
+    "postTitle": "投稿 {{id}}",
+    "postItems": "{{count}} 件"
   },
   "settings": {
     "account": {
