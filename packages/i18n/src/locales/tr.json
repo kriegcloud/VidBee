@@ -294,7 +294,11 @@
     "image": "Görsel",
     "queueTitle": "Geçerli indirmeler",
     "queueFailed": "{{count}} başarısız",
-    "queueCancelled": "{{count}} iptal edildi"
+    "queueCancelled": "{{count}} iptal edildi",
+    "mappingQueueTitle": "Profil tarama",
+    "mappingQueueSummary": "{{running}} çalışıyor · {{queued}} sırada",
+    "mappingQueueMore": "{{count}} tane daha göster",
+    "mappingQueueLess": "Daha az göster"
   },
   "error": {
     "title": "Bir sorun oluştu",
@@ -2312,7 +2316,11 @@
     "chooseItems": "Öğeleri seç ({{count}})",
     "noStory": "Aktif hikâye bulunamadı. Hikâyeler 24 saat sonra sona erer.",
     "savedHint": "Referanslar bu cihazda saklanır. Öğeleri şimdi seçin veya profili daha sonra açın. Çerezleri güncelledikten sonra kategoriyi yenileyin. Kaydedilen bağlantılar süresi dolmuş hikâyeleri geri getirmez.",
-    "alreadySaved": "Zaten sırada veya indirildi"
+    "alreadySaved": "Zaten sırada veya indirildi",
+    "mapAll": "Tümünü tara",
+    "cancelJob": "İptal",
+    "queuedPosition": "Sırada · #{{position}}",
+    "stopAll": "Tümünü durdur"
   },
   "onlyFans": {
     "routes": {

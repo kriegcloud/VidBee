@@ -30,6 +30,7 @@ import {
   resolveDownloadTaskKind,
   shouldUseGalleryDl
 } from '@vidbee/downloader-core'
+import type { MappingJob } from '@vidbee/downloader-core/MappingJob.model'
 import { isMappedProfilePostUrl } from '@vidbee/downloader-core/mapped-profile-source'
 import type { OnlyFansCommand, OnlyFansDownload } from '@vidbee/downloader-core/onlyfans-profile'
 import { resolveSocialSource } from '@vidbee/downloader-core/social-media'
@@ -39,6 +40,7 @@ import {
   expandTikTokShortLink
 } from '@vidbee/downloader-core-legacy'
 import { FanslyCommandSchema } from '@vidbee/downloader-core-legacy/fansly-profile'
+import { cancelMappingJob, listMappingJobs } from '@vidbee/downloader-core-legacy/mapping-jobs'
 import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-media'
 import {
   downloadSocialMedia,
@@ -573,6 +575,22 @@ class DownloadFacade extends EventEmitter {
 
   cancelInstagramProfileMapping(url: string): boolean {
     return getDesktopInstagramProfileInspector().cancel(url)
+  }
+
+  /** Queued and running profile-mapping jobs across every mapper, oldest first. */
+  listMappingJobs(): MappingJob[] {
+    return listMappingJobs({
+      instagram: getDesktopInstagramProfileInspector(),
+      social: getSocialProfileManager()
+    })
+  }
+
+  /** Stops one job, queued or running; the profile's other jobs keep their places. */
+  cancelMappingJob(id: string): Promise<boolean> {
+    return cancelMappingJob(
+      { instagram: getDesktopInstagramProfileInspector(), social: getSocialProfileManager() },
+      id
+    )
   }
 
   inspectInstagramProfile(

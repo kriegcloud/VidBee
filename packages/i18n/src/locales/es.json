@@ -294,7 +294,11 @@
     "image": "Imagen",
     "queueTitle": "Descargas actuales",
     "queueFailed": "{{count}} fallidas",
-    "queueCancelled": "{{count}} canceladas"
+    "queueCancelled": "{{count}} canceladas",
+    "mappingQueueTitle": "Mapeo de perfiles",
+    "mappingQueueSummary": "{{running}} en curso · {{queued}} en cola",
+    "mappingQueueMore": "Mostrar {{count}} más",
+    "mappingQueueLess": "Mostrar menos"
   },
   "error": {
     "title": "Algo salió mal",
@@ -2312,7 +2316,11 @@
     "chooseItems": "Elegir elementos ({{count}})",
     "noStory": "No se encontró ninguna historia activa. Las historias caducan a las 24 horas.",
     "savedHint": "Las referencias se guardan en este dispositivo. Selecciona elementos ahora o vuelve a abrir este perfil más tarde. Actualiza una categoría después de renovar las cookies. Los enlaces guardados no recuperan historias caducadas.",
-    "alreadySaved": "Ya en cola o descargado"
+    "alreadySaved": "Ya en cola o descargado",
+    "mapAll": "Mapear todo",
+    "cancelJob": "Cancelar",
+    "queuedPosition": "En cola · #{{position}}",
+    "stopAll": "Detener todo"
   },
   "onlyFans": {
     "routes": {

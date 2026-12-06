@@ -56,6 +56,8 @@ const downloadsTags = [
   "Downloads.StartDownload",
   "Downloads.InspectInstagramProfile",
   "Downloads.CancelInstagramProfileMapping",
+  "Downloads.ListMappingJobs",
+  "Downloads.CancelMappingJob",
   "Downloads.StartInstagramProfileDownload",
   "Downloads.ListInstagramProfiles",
   "Downloads.ListFanslyProfiles",
@@ -78,6 +80,52 @@ const downloadsTags = [
   "Downloads.GetVideoInfo",
   "Downloads.GetVideoInfoWithCommand",
 ];
+
+// Owner-approved additions (PLAN.md amendments 2026-12-05): the historical
+// engine predates the profile-mapping job queue. Keep its receipt immutable and
+// pin the candidate's complete outcomes for the two added procedures.
+const amendedDownloads = [
+  { tag: "Downloads.ListMappingJobs", method: "listMappingJobs", args: [], value: [] },
+  { tag: "Downloads.CancelMappingJob", method: "cancelMappingJob", args: ["fixture-job"], value: true },
+] as const;
+const historicalDownloadsTags = A.filter(
+  downloadsTags,
+  (tag) => !A.some(amendedDownloads, (amended) => amended.tag === tag)
+);
+const withAmendedDownloads = (historical: unknown) => {
+  const receipt = S.Struct({ calls: S.Array(S.Unknown), outcomes: S.Array(S.Unknown), entered: S.Array(S.Unknown) });
+  if (!S.is(receipt)(historical)) throw new Error("Missing historical Downloads receipt");
+  const at = (historicalDownloadsTags.indexOf("Downloads.CancelInstagramProfileMapping") + 1) * 2;
+  const splice = (entries: ReadonlyArray<unknown>, added: ReadonlyArray<unknown>) => [
+    ...entries.slice(0, at),
+    ...added,
+    ...entries.slice(at),
+  ];
+  return {
+    ...historical,
+    calls: splice(
+      historical.calls,
+      A.flatMap(amendedDownloads, ({ tag }) => [
+        { tag, rejected: false },
+        { tag, rejected: true },
+      ])
+    ),
+    outcomes: splice(
+      historical.outcomes,
+      A.flatMap(amendedDownloads, ({ tag, value }) => [
+        [tag, { value }],
+        [tag, { rejected: `${tag} owner rejected` }],
+      ])
+    ),
+    entered: splice(
+      historical.entered,
+      A.flatMap(amendedDownloads, ({ method, args }) => [
+        { method, args },
+        { method, args },
+      ])
+    ),
+  };
+};
 
 type TracingFixture = Effect.Success<ReturnType<typeof loadTracingFixture>>;
 
@@ -247,14 +295,14 @@ it.layer(tracingFixtures.pipe(Layer.provide(NodeServices.layer)))("construction-
         const { base, downloadsCandidate } = yield* TracingFixtures;
         const expected = yield* base("transport", "Foundation", "selected-downloads");
         const actual = yield* downloadsCandidate;
-        expectHistoricalOwnerOutcomes(expected.value, downloadsTags);
+        expectHistoricalOwnerOutcomes(expected.value, historicalDownloadsTags);
         expect(expected.value).toMatchObject({
-          entered: A.flatMap(downloadsTags, (tag) => {
+          entered: A.flatMap(historicalDownloadsTags, (tag) => {
             const method = Str.uncapitalize(Str.slice("Downloads.".length)(tag));
             return [{ method }, { method }];
           }),
         });
-        expect(actual.value).toEqual(expected.value);
+        expect(actual.value).toEqual(withAmendedDownloads(expected.value));
         expect(actual.records).toEqual(expected.records);
       })
   );

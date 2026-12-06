@@ -43,6 +43,7 @@ import {
   hasPlaylistEntries
 } from '@vidbee/ui/lib/download-metadata'
 import { resolveDownloadWorkflow } from '@vidbee/ui/lib/download-workflow'
+import { jobsByCategory } from '@vidbee/ui/lib/mapping-queue'
 import { savedOnlyFansProfiles } from '@vidbee/ui/lib/saved-onlyfans-profiles'
 import {
   type CollectionProfile,
@@ -57,6 +58,7 @@ import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { useImportLocalMedia } from '../../hooks/use-import-local-media'
+import { cancelMappingJob, refreshMappingJobs, useMappingJobs } from '../../hooks/use-mapping-jobs'
 import { resolveDownloadTargetUrl } from '../../lib/download-url'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
@@ -473,6 +475,80 @@ export function DownloadDialog({
     [t]
   )
 
+  const mappingJobs = useMappingJobs()
+  const inspectedProfileUrl = profileInspection?.profile.profileUrl
+  const profileCategoryJobs = useMemo(
+    () =>
+      jobsByCategory(
+        mappingJobs,
+        (job) =>
+          job.mapper === 'instagram' &&
+          inspectedProfileUrl !== undefined &&
+          job.profileUrl.toLowerCase() === inspectedProfileUrl.toLowerCase()
+      ),
+    [mappingJobs, inspectedProfileUrl]
+  )
+  // Until the shared job list reports a job for the open profile (the first poll
+  // lags a map request by up to one interval), the Instagram mapper keeps its
+  // historical single-map controls: the in-flight request shows Stop and the scan status.
+  const profileQueueKnown = profileCategoryJobs.size > 0
+  const socialProfilePlatform = socialProfileSource?.platform
+  const socialProfileOwner = socialProfileSource?.owner.toLowerCase()
+  const socialProfileJobs = useMemo(
+    () =>
+      jobsByCategory(
+        mappingJobs,
+        (job) =>
+          job.mapper === 'social' &&
+          job.platform === socialProfilePlatform &&
+          job.owner.toLowerCase() === socialProfileOwner
+      ),
+    [mappingJobs, socialProfilePlatform, socialProfileOwner]
+  )
+  const profileUrlRef = useRef(profileUrl)
+  profileUrlRef.current = profileUrl
+
+  /** Queues one category; the shared job list and the inspection poll show its progress. */
+  const queueInstagramCategory = useCallback(
+    async (targetUrl: string, category: InstagramProfileCategory) => {
+      setProfileError(null)
+      // Reopening the dialog starts a new inspection, so a late result from before is dropped
+      // even when the profile URL is the same.
+      const session = profileRequestId.current
+      const current = () =>
+        profileRequestId.current === session && profileUrlRef.current === targetUrl
+      const pending = ipcServices.download.inspectInstagramProfile(targetUrl, [category])
+      void refreshMappingJobs()
+      try {
+        const inspection = await pending
+        if (!current()) {
+          return
+        }
+        setProfileInspection(inspection)
+        const mapped = inspection.categories.find((entry) => entry.category === category)
+        if (mapped?.items?.some((item) => !item.downloaded)) {
+          setSelectedProfileCategories((previous) => new Set([...previous, category]))
+          setSelectedProfileItems(
+            (previous) =>
+              new Set([
+                ...previous,
+                ...(mapped.items ?? []).filter((item) => !item.downloaded).map((item) => item.id)
+              ])
+          )
+        }
+      } catch (failure) {
+        if (current()) {
+          setProfileError(
+            failure instanceof Error ? failure.message : t('instagramProfile.scanFailed')
+          )
+        }
+      } finally {
+        void refreshMappingJobs()
+      }
+    },
+    [t]
+  )
+
   const handleParseProfileUrl = useCallback(
     async (trimmedUrl: string) => {
       if (resolveMappedProfileSource(trimmedUrl)) {
@@ -662,6 +738,7 @@ export function DownloadDialog({
       toast.error(error instanceof Error ? error.message : t('instagramProfile.scanFailed'))
     } finally {
       setProfileMappingStopping(false)
+      void refreshMappingJobs()
     }
   }
 
@@ -669,7 +746,11 @@ export function DownloadDialog({
     if (
       !open ||
       activeTab !== 'profile' ||
-      !(profileInspectionLoading || profileInspection?.mapping?.state)
+      !(
+        profileInspectionLoading ||
+        profileInspection?.mapping?.state ||
+        profileCategoryJobs.size > 0
+      )
     ) {
       return
     }
@@ -699,7 +780,15 @@ export function DownloadDialog({
       disposed = true
       clearInterval(timer)
     }
-  }, [open, activeTab, profileUrl, profileInspection?.mapping?.state, profileInspectionLoading, t])
+  }, [
+    open,
+    activeTab,
+    profileUrl,
+    profileInspection?.mapping?.state,
+    profileInspectionLoading,
+    profileCategoryJobs.size,
+    t
+  ])
 
   const handleDownloadProfile = useCallback(async () => {
     if (!(profileInspection && selectedProfileCategories.size > 0)) {
@@ -1439,12 +1528,40 @@ export function DownloadDialog({
         playlistTabLabel={t('download.metadata.playlist')}
         profileTabContent={
           <InstagramProfilePreview
+            categoryJobs={profileQueueKnown ? profileCategoryJobs : undefined}
             error={profileError}
             inspection={profileInspection}
-            loading={profileInspectionLoading || Boolean(profileInspection?.mapping)}
-            mappingCategory={profileInspection?.mapping?.category ?? mappingCategory}
+            loading={
+              profileInspectionLoading ||
+              (!profileQueueKnown && Boolean(profileInspection?.mapping))
+            }
+            mappingCategory={
+              profileQueueKnown
+                ? mappingCategory
+                : (profileInspection?.mapping?.category ?? mappingCategory)
+            }
+            onCancelCategory={(category) => {
+              const job = profileCategoryJobs.get(category)?.job
+              if (job) {
+                cancelMappingJob(job.id).catch((error: unknown) => {
+                  toast.error(
+                    error instanceof Error ? error.message : t('instagramProfile.scanFailed')
+                  )
+                })
+              }
+            }}
+            onMapAll={() => {
+              for (const summary of profileInspection?.categories ?? []) {
+                if (!profileCategoryJobs.has(summary.category)) {
+                  void queueInstagramCategory(profileUrl, summary.category)
+                }
+              }
+            }}
             onMapCategory={(category) => {
-              void inspectInstagramProfile(profileUrl, category)
+              void (profileQueueKnown ? queueInstagramCategory : inspectInstagramProfile)(
+                profileUrl,
+                category
+              )
             }}
             onStopMapping={() => {
               void stopProfileMapping()
@@ -1591,22 +1708,35 @@ export function DownloadDialog({
       )}
       {socialProfileUrl && (
         <SocialProfileDialog
+          cancelJob={async (category) => {
+            const job = socialProfileJobs.get(category)?.job
+            if (job) {
+              await cancelMappingJob(job.id)
+            }
+          }}
           destination={socialProfileDestination || settings.downloadPath}
           downloadItems={(profileUrl, category, ids, destination) =>
             ipcServices.download.downloadSocialProfileItems(profileUrl, category, ids, destination)
           }
           getProfile={(profileUrl) => ipcServices.download.getSocialProfile(profileUrl)}
+          jobs={socialProfileJobs}
           key={socialProfileUrl}
-          mapProfile={(profileUrl, category) =>
-            ipcServices.download.mapSocialProfile(profileUrl, category)
-          }
+          mapProfile={async (profileUrl, category) => {
+            const profile = await ipcServices.download.mapSocialProfile(profileUrl, category)
+            void refreshMappingJobs()
+            return profile
+          }}
           onClose={() => {
             setSocialProfileUrl(null)
             setSocialProfileDestination('')
           }}
           onSubscribe={(profileUrl) => profileSubscribe.openSubscribe(profileUrl)}
           openLogin={(profileUrl) => ipcServices.download.openSocialProfileLogin(profileUrl)}
-          stopProfile={(profileUrl) => ipcServices.download.stopSocialProfile(profileUrl)}
+          stopProfile={async (profileUrl) => {
+            const profile = await ipcServices.download.stopSocialProfile(profileUrl)
+            void refreshMappingJobs()
+            return profile
+          }}
           subscribed={profileSubscribe.isSubscribed(
             socialProfileSource?.platform,
             socialProfileSource?.owner

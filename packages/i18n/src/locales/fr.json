@@ -294,7 +294,11 @@
     "image": "Image",
     "queueTitle": "Téléchargements en cours",
     "queueFailed": "{{count}} en échec",
-    "queueCancelled": "{{count}} annulés"
+    "queueCancelled": "{{count}} annulés",
+    "mappingQueueTitle": "Cartographie des profils",
+    "mappingQueueSummary": "{{running}} en cours · {{queued}} en file",
+    "mappingQueueMore": "Afficher {{count}} de plus",
+    "mappingQueueLess": "Afficher moins"
   },
   "error": {
     "title": "Un problème est survenu",
@@ -2312,7 +2316,11 @@
     "chooseItems": "Choisir des éléments ({{count}})",
     "noStory": "Aucune story active trouvée. Les stories expirent après 24 heures.",
     "savedHint": "Les références sont enregistrées sur cet appareil. Sélectionnez des éléments maintenant ou rouvrez ce profil plus tard. Actualisez une catégorie après avoir mis à jour les cookies. Les liens enregistrés ne restaurent pas les stories expirées.",
-    "alreadySaved": "Déjà en file ou téléchargé"
+    "alreadySaved": "Déjà en file ou téléchargé",
+    "mapAll": "Tout cartographier",
+    "cancelJob": "Annuler",
+    "queuedPosition": "En file · n° {{position}}",
+    "stopAll": "Tout arrêter"
   },
   "onlyFans": {
     "routes": {

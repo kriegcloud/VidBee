@@ -937,6 +937,8 @@ export const makeDownloadsSupplierOracle = Effect.fnUntraced(function* (
       enqueueInstagramProfileDownload: asynchronous,
     },
     "@vidbee/downloader-core-legacy/fansly-profile": nativeRequire("@vidbee/downloader-core-legacy/fansly-profile"),
+    // Owner-approved addition (PLAN.md amendments 2026-12-05): the profile-mapping job queue helpers.
+    "@vidbee/downloader-core-legacy/mapping-jobs": nativeRequire("@vidbee/downloader-core-legacy/mapping-jobs"),
     "@vidbee/downloader-core-legacy/social-media": nativeRequire("@vidbee/downloader-core-legacy/social-media"),
     "@vidbee/downloader-core-legacy/social-media-service": {
       downloadSocialMedia:

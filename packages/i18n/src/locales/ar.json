@@ -294,7 +294,11 @@
     "image": "صورة",
     "queueTitle": "التنزيلات الحالية",
     "queueFailed": "{{count}} فشلت",
-    "queueCancelled": "{{count}} ملغاة"
+    "queueCancelled": "{{count}} ملغاة",
+    "mappingQueueTitle": "مسح الملفات الشخصية",
+    "mappingQueueSummary": "{{running}} قيد التشغيل · {{queued}} في الانتظار",
+    "mappingQueueMore": "عرض {{count}} أخرى",
+    "mappingQueueLess": "عرض أقل"
   },
   "error": {
     "title": "حدث خطأ ما",
@@ -2312,7 +2316,11 @@
     "chooseItems": "اختيار العناصر ({{count}})",
     "noStory": "لا توجد قصة نشطة. تنتهي القصص بعد 24 ساعة.",
     "savedHint": "تُحفظ المراجع على هذا الجهاز. اختر العناصر الآن أو أعد فتح الملف لاحقًا. حدّث الفئة بعد تحديث ملفات تعريف الارتباط. الروابط المحفوظة لا تستعيد القصص المنتهية.",
-    "alreadySaved": "في قائمة الانتظار أو تم تنزيله بالفعل"
+    "alreadySaved": "في قائمة الانتظار أو تم تنزيله بالفعل",
+    "mapAll": "مسح الكل",
+    "cancelJob": "إلغاء",
+    "queuedPosition": "في الانتظار · #{{position}}",
+    "stopAll": "إيقاف الكل"
   },
   "onlyFans": {
     "routes": {

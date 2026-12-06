@@ -181,6 +181,10 @@ const makeHosts = (trace: unknown[][], failRegistration: () => Family | undefine
     cancelInstagramProfileMapping: Effect.fnUntraced(function* (url) {
       return yield* returns("cancelInstagramProfileMapping", false, url);
     }),
+    listMappingJobs: returns("listMappingJobs", []),
+    cancelMappingJob: Effect.fnUntraced(function* (id) {
+      return yield* returns("cancelMappingJob", false, id);
+    }),
     inspectInstagramProfile: Effect.fnUntraced(function* (url, categories) {
       return yield* reject("inspectInstagramProfile", url, categories);
     }),

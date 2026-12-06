@@ -35,7 +35,7 @@
       "file": "scripts/desktop-foundation/fixtures/frozen-ipc/services/download-service.ts",
       "source": "apps/desktop/src/main/ipc/services/download-service.ts",
       "sourceDigest": "b5e3249331800a9de4cfc031dd52eef6d20690b3eb5615945033e0f7288f06ee",
-      "digest": "816ae9c17052c395aadc1e16bf110d9e9a31c5823e373728177e2b8f7dd37c32"
+      "digest": "c7ade3f1ea671a7d07550066869e97df25ceb2b49f6f49be175d25cc5296a933"
     },
     {
       "file": "scripts/desktop-foundation/fixtures/frozen-ipc/services/file-system-service.ts",

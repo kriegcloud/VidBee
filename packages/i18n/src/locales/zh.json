@@ -294,7 +294,11 @@
     "image": "图片",
     "queueTitle": "当前下载",
     "queueFailed": "{{count}} 个失败",
-    "queueCancelled": "{{count}} 个已取消"
+    "queueCancelled": "{{count}} 个已取消",
+    "mappingQueueTitle": "主页映射",
+    "mappingQueueSummary": "{{running}} 个进行中 · {{queued}} 个排队中",
+    "mappingQueueMore": "再显示 {{count}} 个",
+    "mappingQueueLess": "收起"
   },
   "error": {
     "title": "出了点问题",
@@ -2312,7 +2316,11 @@
     "chooseItems": "选择项目（{{count}}）",
     "noStory": "未找到有效快拍。快拍会在24小时后过期。",
     "savedHint": "引用链接保存在此设备上。现在选择项目，或稍后重新打开此主页。更新 Cookie 后可刷新分类。已保存的链接无法恢复过期快拍。",
-    "alreadySaved": "已排队或已下载"
+    "alreadySaved": "已排队或已下载",
+    "mapAll": "全部映射",
+    "cancelJob": "取消",
+    "queuedPosition": "排队中 · 第 {{position}} 位",
+    "stopAll": "全部停止"
   },
   "onlyFans": {
     "routes": {

@@ -294,7 +294,11 @@
     "image": "Immagine",
     "queueTitle": "Download in corso",
     "queueFailed": "{{count}} non riusciti",
-    "queueCancelled": "{{count}} annullati"
+    "queueCancelled": "{{count}} annullati",
+    "mappingQueueTitle": "Mappatura profili",
+    "mappingQueueSummary": "{{running}} in corso · {{queued}} in coda",
+    "mappingQueueMore": "Mostra altri {{count}}",
+    "mappingQueueLess": "Mostra meno"
   },
   "error": {
     "title": "Qualcosa è andato storto",
@@ -2312,7 +2316,11 @@
     "chooseItems": "Scegli elementi ({{count}})",
     "noStory": "Nessuna storia attiva trovata. Le storie scadono dopo 24 ore.",
     "savedHint": "I riferimenti sono salvati su questo dispositivo. Seleziona gli elementi ora o riapri questo profilo più tardi. Aggiorna una categoria dopo aver aggiornato i cookie. I link salvati non recuperano le storie scadute.",
-    "alreadySaved": "Già in coda o scaricato"
+    "alreadySaved": "Già in coda o scaricato",
+    "mapAll": "Mappa tutto",
+    "cancelJob": "Annulla",
+    "queuedPosition": "In coda · #{{position}}",
+    "stopAll": "Ferma tutto"
   },
   "onlyFans": {
     "routes": {

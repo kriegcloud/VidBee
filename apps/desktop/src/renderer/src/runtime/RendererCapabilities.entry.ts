@@ -160,6 +160,9 @@ export const makeCapabilityFacade = ({
         call("download.cancelInstagramProfileMapping", () =>
           client["Downloads.CancelInstagramProfileMapping"]({ url })
         ),
+      listMappingJobs: () =>
+        call("download.listMappingJobs", () => mutableReply(client["Downloads.ListMappingJobs"]())),
+      cancelMappingJob: (id) => call("download.cancelMappingJob", () => client["Downloads.CancelMappingJob"]({ id })),
       inspectInstagramProfile: (...args: Parameters<LegacyCapabilityShape["download"]["inspectInstagramProfile"]>) =>
         call("download.inspectInstagramProfile", () => {
           const [url, categories] = args;
