@@ -51,6 +51,15 @@ _PROVIDER_DEFAULTS = {
     "__relay_internal__pv__BarcelonaShouldShowFediverseM075Featuresrelayprovider": True,
     "__relay_internal__pv__BarcelonaShouldShowFediverseM1Featuresrelayprovider": False,
 }
+# Threads answers error 1357054 to a cookie-authenticated query that lacks
+# same-origin fetch metadata, whatever the tokens say.
+_QUERY_FETCH_HEADERS = {
+    "Sec-Fetch-Site": "same-origin", "Sec-Fetch-Mode": "cors", "Sec-Fetch-Dest": "empty",
+}
+_NAVIGATION_HEADERS = {
+    "Sec-Fetch-Site": "none", "Sec-Fetch-Mode": "navigate", "Sec-Fetch-Dest": "document",
+    "Sec-Fetch-User": "?1", "Upgrade-Insecure-Requests": "1",
+}
 _PROFILE_QUERY = ("38191639027147618", "BarcelonaProfileMediaTabDirectQuery")
 _USER_QUERY = ("28437261742627184", "BarcelonaUsernameHovercardImplDirectQuery")
 _POST_QUERY = ("28766445266306569", "BarcelonaPostPageStrongIdTargetQuery")
@@ -128,7 +137,8 @@ class ThreadsWebExtractor(Extractor):
         if not self._csrf or not self._cookie("sessionid"):
             raise self.exc.AbortExtraction(
                 "Log in to Threads and select its browser cookies or cookie file in Settings.")
-        self._page = self.request(f"{self.root}/@{self.username}").text
+        # Threads serves an empty shell unless the request looks like a navigation.
+        self._page = self.request(f"{self.root}/@{self.username}", headers=_NAVIGATION_HEADERS).text
         dtsg = module_data(self._page, "DTSGInitialData").get("token")
         lsd = module_data(self._page, "LSD").get("token")
         if not dtsg or not lsd:
@@ -186,7 +196,8 @@ class ThreadsWebExtractor(Extractor):
                       "variables": json.dumps({**self._providers, **variables})},
                 headers={"X-CSRFToken": self._csrf, "X-FB-LSD": self._body["lsd"],
                          "X-IG-App-ID": "238260118697367", "X-FB-Friendly-Name": name,
-                         "Origin": self.root, "Referer": f"{self.root}/@{self.username}"})
+                         "Origin": self.root, "Referer": f"{self.root}/@{self.username}",
+                         **_QUERY_FETCH_HEADERS})
             if response.status_code in (401, 403):
                 raise self.exc.AbortExtraction("Threads rejected your session; refresh your login cookies.")
             if response.status_code == 429:

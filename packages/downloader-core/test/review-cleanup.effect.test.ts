@@ -64,7 +64,16 @@ const fixture = (mode: string, onWrite?: (text: string) => void) => {
       if (mode === "spawn") return yield* failure;
       if (mode === "interrupt") return yield* Effect.never;
       if (mode === "defect") return yield* Effect.die("fixture defect");
-      yield* sink.emit({ _tag: "rawError", error: new Error("mapping failed") });
+      if (mode === "reported") {
+        // gallery-dl reports an aborted extraction on stdout and still exits 0.
+        yield* sink.emit({
+          _tag: "stdout",
+          chunk: new TextEncoder().encode(
+            '[-1, {"error": "AbortExtraction", "message": "Threads rejected its media query; update VidBee."}]\n'
+          ),
+        });
+        yield* sink.emit({ _tag: "complete", outcome: { _tag: "Raw", code: 0, signal: null, killed: false } });
+      } else yield* sink.emit({ _tag: "rawError", error: new Error("mapping failed") });
       return {
         _tag: "Acquired" as const,
         run: {
@@ -115,6 +124,28 @@ for (const mode of ["spawn", "mapping", "write", "interrupt", "defect"]) {
         const exit = yield* Fiber.await(fiber);
         expect(Exit.isFailure(exit)).toBe(true);
         expect(f.trace.slice(-2)).toEqual(["release", "remove"]);
+      })
+    );
+  });
+}
+{
+  const f = fixture("reported");
+  layer(f.dependencies)("Threads map: extractor abort", (it) => {
+    it.effect("reports the extractor's message instead of an empty media tab", () =>
+      Effect.gen(function* () {
+        const signal = yield* Effect.abortSignal;
+        const result = yield* mapThreadsProfile(
+          "https://www.threads.com/@fixture/media",
+          "fixture",
+          f.runtime,
+          undefined,
+          signal,
+          () => Effect.void
+        );
+        expect(result).toEqual({
+          complete: false,
+          error: "Threads rejected its media query; update VidBee.",
+        });
       })
     );
   });
