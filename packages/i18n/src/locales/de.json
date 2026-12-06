@@ -291,7 +291,10 @@
     "troubleshoot": "Problem untersuchen",
     "troubleshootPrompt": "Hilf mir, das Problem mit der Download-Aufgabe {{taskId}} zu untersuchen. Prüfe ihren aktuellen Status, die Fehlerdetails und Protokolle, erkläre die wahrscheinliche Ursache und schlage die nächsten Schritte vor, bevor du etwas unternimmst.",
     "troubleshootFailed": "Die Problemanalyse konnte nicht gestartet werden. Bitte versuche es erneut.",
-    "image": "Bild"
+    "image": "Bild",
+    "queueTitle": "Aktuelle Downloads",
+    "queueFailed": "{{count}} fehlgeschlagen",
+    "queueCancelled": "{{count}} abgebrochen"
   },
   "error": {
     "title": "Etwas ist schiefgelaufen",
@@ -543,7 +546,10 @@
     "title": "Playlist herunterladen",
     "totalVideos": "Gesamt Videos: {{count}}",
     "untitled": "Unbenannte Playlist",
-    "fetchingInfo": "Playlist-Informationen werden abgerufen..."
+    "fetchingInfo": "Playlist-Informationen werden abgerufen...",
+    "groupCancelled": "{{count}} abgebrochen",
+    "groupNotStarted": "{{count}} nicht gestartet",
+    "groupOther": "{{count}} sonstige"
   },
   "settings": {
     "account": {

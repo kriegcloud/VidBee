@@ -291,7 +291,10 @@
     "troubleshoot": "استكشاف المشكلة",
     "troubleshootPrompt": "ساعدني في تشخيص مشكلة مهمة التنزيل {{taskId}}. افحص حالتها الحالية وتفاصيل الخطأ والسجلات، واشرح السبب المحتمل واقترح الخطوات التالية قبل اتخاذ أي إجراء.",
     "troubleshootFailed": "تعذّر بدء استكشاف المشكلة. يُرجى المحاولة مرة أخرى.",
-    "image": "صورة"
+    "image": "صورة",
+    "queueTitle": "التنزيلات الحالية",
+    "queueFailed": "{{count}} فشلت",
+    "queueCancelled": "{{count}} ملغاة"
   },
   "error": {
     "title": "حدث خطأ ما",
@@ -543,7 +546,10 @@
     "title": "تحميل قائمة التشغيل",
     "totalVideos": "إجمالي الفيديوهات: {{count}}",
     "untitled": "قائمة تشغيل بدون عنوان",
-    "fetchingInfo": "جارٍ جلب معلومات قائمة التشغيل..."
+    "fetchingInfo": "جارٍ جلب معلومات قائمة التشغيل...",
+    "groupCancelled": "{{count}} ملغاة",
+    "groupNotStarted": "{{count}} لم تبدأ",
+    "groupOther": "{{count}} أخرى"
   },
   "settings": {
     "account": {

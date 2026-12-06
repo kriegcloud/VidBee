@@ -1,6 +1,7 @@
 import { strict as assert } from "node:assert";
 import { describe, it } from "@effect/vitest";
 import * as S from "effect/Schema";
+import { summarizePlaylistGroup } from "../src/renderer/src/components/download/PlaylistDownloadGroupPresentation.model.js";
 import {
   clampImageView,
   compareGroupMembers,
@@ -234,5 +235,44 @@ describe("ImageViewer", () => {
       ["first", "second", "new", "old"]
     );
     assert.equal(compareGroupMembers({ createdAt: 1 })({ createdAt: 2 }), -1);
+  });
+});
+
+describe("summarizePlaylistGroup", () => {
+  const sum = (summary: ReturnType<typeof summarizePlaylistGroup>) =>
+    summary.completed + summary.active + summary.failed + summary.cancelled + summary.other + summary.notStarted;
+
+  it("puts every member in exactly one bucket", () => {
+    const summary = summarizePlaylistGroup({
+      statuses: [
+        "completed",
+        "completed",
+        "error",
+        "cancelled",
+        "downloading",
+        "processing",
+        "pending",
+        "paused",
+        undefined,
+      ],
+      totalCount: 9,
+    });
+    assert.deepEqual(summary, { total: 9, completed: 2, active: 3, failed: 1, cancelled: 1, other: 2, notStarted: 0 });
+    assert.equal(sum(summary), summary.total);
+  });
+
+  it("counts members the group expects but has not listed", () => {
+    const summary = summarizePlaylistGroup({ statuses: ["completed"], totalCount: 5 });
+    assert.equal(summary.notStarted, 4);
+    assert.equal(sum(summary), 5);
+  });
+
+  it("never reports fewer than the listed members", () => {
+    for (const totalCount of [0, 1, Number.NaN, -3, 2.7]) {
+      const summary = summarizePlaylistGroup({ statuses: ["completed", "error", "cancelled"], totalCount });
+      assert.equal(summary.total, 3);
+      assert.equal(summary.notStarted, 0);
+      assert.equal(sum(summary), summary.total);
+    }
   });
 });

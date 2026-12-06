@@ -291,7 +291,10 @@
     "troubleshoot": "Diagnosticar",
     "troubleshootPrompt": "Ajude-me a diagnosticar o problema da tarefa de download {{taskId}}. Verifique o estado atual, os detalhes do erro e os registros, explique a causa provável e recomende os próximos passos antes de realizar qualquer ação.",
     "troubleshootFailed": "Não foi possível iniciar o diagnóstico. Tente novamente.",
-    "image": "Imagem"
+    "image": "Imagem",
+    "queueTitle": "Downloads atuais",
+    "queueFailed": "{{count}} com falha",
+    "queueCancelled": "{{count}} cancelados"
   },
   "error": {
     "title": "Algo deu errado",
@@ -543,7 +546,10 @@
     "title": "Baixar Playlist",
     "totalVideos": "Total de vídeos: {{count}}",
     "untitled": "Playlist sem título",
-    "fetchingInfo": "Buscando informações da playlist..."
+    "fetchingInfo": "Buscando informações da playlist...",
+    "groupCancelled": "{{count}} cancelados",
+    "groupNotStarted": "{{count}} não iniciados",
+    "groupOther": "{{count}} outros"
   },
   "settings": {
     "account": {

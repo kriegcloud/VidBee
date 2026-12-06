@@ -291,7 +291,10 @@
     "troubleshoot": "문제 진단",
     "troubleshootPrompt": "다운로드 작업 {{taskId}}의 문제를 진단해 주세요. 현재 상태, 오류 세부 정보와 로그를 확인하고, 예상 원인과 해결 방법을 설명해 주세요. 작업을 수행하기 전에 먼저 다음 단계를 제안해 주세요.",
     "troubleshootFailed": "문제 진단을 시작하지 못했습니다. 다시 시도해 주세요.",
-    "image": "이미지"
+    "image": "이미지",
+    "queueTitle": "현재 다운로드",
+    "queueFailed": "{{count}}개 실패",
+    "queueCancelled": "{{count}}개 취소됨"
   },
   "error": {
     "title": "문제가 발생했습니다",
@@ -543,7 +546,10 @@
     "title": "재생목록 다운로드",
     "totalVideos": "총 동영상 수: {{count}}",
     "untitled": "제목 없는 재생목록",
-    "fetchingInfo": "재생목록 정보를 가져오는 중..."
+    "fetchingInfo": "재생목록 정보를 가져오는 중...",
+    "groupCancelled": "{{count}}개 취소됨",
+    "groupNotStarted": "{{count}}개 시작 안 됨",
+    "groupOther": "기타 {{count}}개"
   },
   "settings": {
     "account": {

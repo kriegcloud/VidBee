@@ -291,7 +291,10 @@
     "troubleshoot": "Diagnosticar",
     "troubleshootPrompt": "Ayúdame a diagnosticar el problema de la tarea de descarga {{taskId}}. Revisa su estado actual, los detalles del error y los registros, explica la causa probable y recomienda los siguientes pasos antes de realizar cualquier acción.",
     "troubleshootFailed": "No se pudo iniciar el diagnóstico. Inténtalo de nuevo.",
-    "image": "Imagen"
+    "image": "Imagen",
+    "queueTitle": "Descargas actuales",
+    "queueFailed": "{{count}} fallidas",
+    "queueCancelled": "{{count}} canceladas"
   },
   "error": {
     "title": "Algo salió mal",
@@ -543,7 +546,10 @@
     "title": "Descargar Lista de Reproducción",
     "totalVideos": "Total de videos: {{count}}",
     "untitled": "Lista de reproducción sin título",
-    "fetchingInfo": "Obteniendo información de la lista de reproducción..."
+    "fetchingInfo": "Obteniendo información de la lista de reproducción...",
+    "groupCancelled": "{{count}} cancelados",
+    "groupNotStarted": "{{count}} sin empezar",
+    "groupOther": "{{count}} otros"
   },
   "settings": {
     "account": {

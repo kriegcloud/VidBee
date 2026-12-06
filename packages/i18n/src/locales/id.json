@@ -291,7 +291,10 @@
     "troubleshoot": "Periksa masalah",
     "troubleshootPrompt": "Bantu saya memeriksa masalah pada tugas unduhan {{taskId}}. Periksa status saat ini, detail kesalahan, dan log, jelaskan kemungkinan penyebabnya, lalu sarankan langkah berikutnya sebelum melakukan tindakan apa pun.",
     "troubleshootFailed": "Tidak dapat memulai pemeriksaan masalah. Silakan coba lagi.",
-    "image": "Gambar"
+    "image": "Gambar",
+    "queueTitle": "Unduhan saat ini",
+    "queueFailed": "{{count}} gagal",
+    "queueCancelled": "{{count}} dibatalkan"
   },
   "error": {
     "title": "Terjadi kesalahan",
@@ -543,7 +546,10 @@
     "title": "Unduh Playlist",
     "totalVideos": "Total video: {{count}}",
     "untitled": "Playlist tanpa judul",
-    "fetchingInfo": "Mengambil informasi playlist..."
+    "fetchingInfo": "Mengambil informasi playlist...",
+    "groupCancelled": "{{count}} dibatalkan",
+    "groupNotStarted": "{{count}} belum dimulai",
+    "groupOther": "{{count}} lainnya"
   },
   "settings": {
     "account": {

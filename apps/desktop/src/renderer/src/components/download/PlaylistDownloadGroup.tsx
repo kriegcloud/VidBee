@@ -2,7 +2,7 @@ import { DownloadPlatformIcon } from '@vidbee/ui/components/ui/download-platform
 import { useAtomValue } from 'jotai'
 import { selectAtom } from 'jotai/utils'
 import { ChevronDown, ChevronRight, RotateCw, Trash2 } from 'lucide-react'
-import { useMemo } from 'react'
+import { Fragment, useMemo } from 'react'
 import { useTranslation } from 'react-i18next'
 import { downloadLivePatchesAtom } from '../../store/download-live-patch'
 import type { DownloadRecord } from '../../store/downloads'
@@ -10,7 +10,8 @@ import { Button } from '../ui/button'
 import { Progress } from '../ui/progress'
 import {
   aggregatePlaylistGroupPercent,
-  playlistGroupRecordIsActive
+  playlistGroupRecordIsActive,
+  summarizePlaylistGroup
 } from './PlaylistDownloadGroupPresentation.model'
 
 interface PlaylistDownloadGroupProps {
@@ -55,15 +56,42 @@ export function PlaylistDownloadGroup({
     [records, totalCount]
   )
   const percent = useAtomValue(percentAtom)
-  const completedCount = records.filter((record) => record.status === 'completed').length
-  const errorCount = records.filter((record) => record.status === 'error').length
+  // Every member lands in exactly one bucket, so the header adds up to the total.
+  const summary = summarizePlaylistGroup({
+    statuses: records.map((record) => record.status),
+    totalCount
+  })
+  const completedCount = summary.completed
+  const errorCount = summary.failed
   const activeRecords = records.filter((record) => playlistGroupRecordIsActive(record.status))
-  const activeCount = activeRecords.length
+  const activeCount = summary.active
   const inProgressPhotos = activeRecords.filter((record) => record.mediaKind === 'photo').length
   const inProgressVideos = activeRecords.filter((record) => record.mediaKind === 'video').length
   const inProgressRecordings = activeRecords.filter(
     (record) => record.mediaKind === 'recording'
   ).length
+  // The media breakdown only replaces the active count when it covers every active item.
+  const activeByKind =
+    inProgressPhotos + inProgressVideos + inProgressRecordings === activeCount
+      ? [
+          inProgressPhotos > 0
+            ? t('playlist.groupInProgressPhotos', { count: inProgressPhotos })
+            : null,
+          inProgressVideos > 0
+            ? t('playlist.groupInProgressVideos', { count: inProgressVideos })
+            : null,
+          inProgressRecordings > 0
+            ? t('playlist.groupInProgressRecordings', { count: inProgressRecordings })
+            : null
+        ]
+          .filter(Boolean)
+          .join(', ')
+      : ''
+  const remainderLabels = [
+    summary.cancelled > 0 ? t('playlist.groupCancelled', { count: summary.cancelled }) : null,
+    summary.notStarted > 0 ? t('playlist.groupNotStarted', { count: summary.notStarted }) : null,
+    summary.other > 0 ? t('playlist.groupOther', { count: summary.other }) : null
+  ].filter((label): label is string => label !== null)
   const displayTitle = title || t('playlist.untitled')
   const historyRecords = records.filter((record) => record.entryType === 'history')
   const canDeletePlaylist = historyRecords.length > 0 && Boolean(onDeletePlaylist)
@@ -103,21 +131,7 @@ export function PlaylistDownloadGroup({
               {activeCount > 0 && (
                 <>
                   <span className="text-muted-foreground/50">•</span>
-                  <span>
-                    {[
-                      inProgressPhotos > 0
-                        ? t('playlist.groupInProgressPhotos', { count: inProgressPhotos })
-                        : null,
-                      inProgressVideos > 0
-                        ? t('playlist.groupInProgressVideos', { count: inProgressVideos })
-                        : null,
-                      inProgressRecordings > 0
-                        ? t('playlist.groupInProgressRecordings', { count: inProgressRecordings })
-                        : null
-                    ]
-                      .filter(Boolean)
-                      .join(', ') || t('playlist.groupActive', { count: activeCount })}
-                  </span>
+                  <span>{activeByKind || t('playlist.groupActive', { count: activeCount })}</span>
                 </>
               )}
               {errorCount > 0 && (
@@ -128,6 +142,12 @@ export function PlaylistDownloadGroup({
                   </span>
                 </>
               )}
+              {remainderLabels.map((label) => (
+                <Fragment key={label}>
+                  <span className="text-muted-foreground/50">•</span>
+                  <span>{label}</span>
+                </Fragment>
+              ))}
             </div>
           </div>
         </button>

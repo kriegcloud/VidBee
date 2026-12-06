@@ -291,7 +291,10 @@
     "troubleshoot": "Diagnostiquer",
     "troubleshootPrompt": "Aide-moi à diagnostiquer le problème de la tâche de téléchargement {{taskId}}. Examine son état actuel, les détails de l’erreur et les journaux, explique la cause probable et recommande les prochaines étapes avant toute action.",
     "troubleshootFailed": "Impossible de lancer le diagnostic. Veuillez réessayer.",
-    "image": "Image"
+    "image": "Image",
+    "queueTitle": "Téléchargements en cours",
+    "queueFailed": "{{count}} en échec",
+    "queueCancelled": "{{count}} annulés"
   },
   "error": {
     "title": "Un problème est survenu",
@@ -543,7 +546,10 @@
     "title": "Télécharger la Playlist",
     "totalVideos": "Nombre total de vidéos : {{count}}",
     "untitled": "Liste de lecture sans titre",
-    "fetchingInfo": "Récupération des informations de la playlist..."
+    "fetchingInfo": "Récupération des informations de la playlist...",
+    "groupCancelled": "{{count}} annulés",
+    "groupNotStarted": "{{count}} non démarrés",
+    "groupOther": "{{count}} autres"
   },
   "settings": {
     "account": {

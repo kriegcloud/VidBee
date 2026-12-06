@@ -8,8 +8,14 @@ interface QueueRecord {
 }
 
 export interface DownloadQueueProgress {
+  /** Unfinished live items: downloading, processing or queued. */
   active: number
+  /** completed + failed + cancelled. */
   finished: number
+  completed: number
+  failed: number
+  cancelled: number
+  /** finished + active; every item of the current batches. */
   total: number
   percent: number
 }
@@ -42,18 +48,28 @@ export const getDownloadQueueProgress = (
       current.set(record.id, record)
     }
   }
-  let finished = 0
+  let completed = 0
+  let failed = 0
+  let cancelled = 0
   let partial = 0
   for (const record of current.values()) {
-    if (isFinished(record.status)) {
-      finished += 1
+    if (record.status === 'completed') {
+      completed += 1
+    } else if (record.status === 'error') {
+      failed += 1
+    } else if (record.status === 'cancelled') {
+      cancelled += 1
     } else {
       partial += Math.min(100, Math.max(0, record.progress?.percent ?? 0)) / 100
     }
   }
+  const finished = completed + failed + cancelled
   return {
     active: activeRecords.length,
     finished,
+    completed,
+    failed,
+    cancelled,
     total: current.size,
     percent: current.size > 0 ? Math.round(((finished + partial) / current.size) * 100) : 0
   }

@@ -291,7 +291,10 @@
     "troubleshoot": "Troubleshoot",
     "troubleshootPrompt": "Help me troubleshoot download task {{taskId}}. Inspect its current status, error details and logs, explain the likely cause, and recommend next steps before taking any action.",
     "troubleshootFailed": "Could not start troubleshooting. Please try again.",
-    "image": "Image"
+    "image": "Image",
+    "queueTitle": "Current downloads",
+    "queueFailed": "{{count}} failed",
+    "queueCancelled": "{{count}} cancelled"
   },
   "error": {
     "title": "Something went wrong",
@@ -543,7 +546,10 @@
     "title": "Download Playlist",
     "totalVideos": "Total videos: {{count}}",
     "untitled": "Untitled playlist",
-    "fetchingInfo": "Fetching playlist information..."
+    "fetchingInfo": "Fetching playlist information...",
+    "groupCancelled": "{{count}} cancelled",
+    "groupNotStarted": "{{count}} not started",
+    "groupOther": "{{count}} other"
   },
   "settings": {
     "account": {

@@ -291,7 +291,10 @@
     "troubleshoot": "問題を調べる",
     "troubleshootPrompt": "ダウンロードタスク {{taskId}} の問題を調べてください。現在の状態、エラーの詳細、ログを確認し、考えられる原因と対処方法を説明してください。操作を行う前に、まず次の手順を提案してください。",
     "troubleshootFailed": "問題の調査を開始できませんでした。もう一度お試しください。",
-    "image": "画像"
+    "image": "画像",
+    "queueTitle": "現在のダウンロード",
+    "queueFailed": "{{count}} 件失敗",
+    "queueCancelled": "{{count}} 件キャンセル"
   },
   "error": {
     "title": "問題が発生しました",
@@ -543,7 +546,10 @@
     "title": "プレイリストをダウンロード",
     "totalVideos": "合計動画: {{count}}",
     "untitled": "無題のプレイリスト",
-    "fetchingInfo": "プレイリスト情報を取得中..."
+    "fetchingInfo": "プレイリスト情報を取得中...",
+    "groupCancelled": "{{count}} 件キャンセル",
+    "groupNotStarted": "{{count}} 件未開始",
+    "groupOther": "その他 {{count}} 件"
   },
   "settings": {
     "account": {

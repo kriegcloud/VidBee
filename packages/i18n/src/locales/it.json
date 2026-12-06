@@ -291,7 +291,10 @@
     "troubleshoot": "Analizza il problema",
     "troubleshootPrompt": "Aiutami a diagnosticare il problema dell’attività di download {{taskId}}. Controlla lo stato attuale, i dettagli dell’errore e i registri, spiega la causa probabile e consiglia i prossimi passi prima di intraprendere qualsiasi azione.",
     "troubleshootFailed": "Impossibile avviare la diagnosi. Riprova.",
-    "image": "Immagine"
+    "image": "Immagine",
+    "queueTitle": "Download in corso",
+    "queueFailed": "{{count}} non riusciti",
+    "queueCancelled": "{{count}} annullati"
   },
   "error": {
     "title": "Qualcosa è andato storto",
@@ -543,7 +546,10 @@
     "title": "Scarica Playlist",
     "totalVideos": "Video totali: {{count}}",
     "untitled": "Playlist senza titolo",
-    "fetchingInfo": "Recupero informazioni playlist..."
+    "fetchingInfo": "Recupero informazioni playlist...",
+    "groupCancelled": "{{count}} annullati",
+    "groupNotStarted": "{{count}} non avviati",
+    "groupOther": "{{count}} altri"
   },
   "settings": {
     "account": {
