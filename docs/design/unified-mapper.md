@@ -617,7 +617,7 @@ Algorithm, per site:
   scheduler already uses to retry (Q `SourceAdmission.layer.ts:66-76`). Hosts not mapped to a
   `SiteId` keep today's plain mutex.
 
-Proposed starting policies (owner decision 5):
+Starting policies (owner decision 5, option (a), decided 2026-12-06):
 
 | Site | `minGapMs` | jitter | backoff base → max | `recoverAfter` |
 | --- | --- | --- | --- | --- |
@@ -960,7 +960,9 @@ separately from static and unit checks (repo `CLAUDE.md`). No step touches the l
 
 Decided by the owner on 2026-12-05: 1 (a) sidecar file, 2 (a) attempt unless a healthy full map
 locked the item in the last 24 h, 4 (a) posts and unique media with the repost count, 6 (a) one read
-amendment. Decisions 3 and 5 are still open.
+amendment. Decided on 2026-12-06: 3 (a) the task `ErrorCategory` stays closed and the three hints
+`open-browser`, `remap` and `recheck` carry the precision, 5 (a) the conservative pacer table in 4.3.
+No decision is open.
 
 1. **Where the unified map lives.**
    (a) Sidecar `<name>.map.json` next to each legacy file, legacy file still written as a projection
