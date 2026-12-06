@@ -8,10 +8,13 @@ export interface MappingQueueRow {
 
 /**
  * Which jobs wait in the same line. Instagram requests share one line across every
- * account; other mappers keep one line per saved profile.
+ * account; other mappers keep one line per saved profile, which the social manager
+ * identifies by platform and case-insensitive owner, whatever the request URL's casing.
  */
 const laneOf = (job: MappingJob): string =>
-  job.mapper === 'instagram' ? 'instagram' : `${job.mapper}:${job.profileUrl}`
+  job.mapper === 'instagram'
+    ? 'instagram'
+    : `${job.mapper}:${job.platform}:${job.owner.toLowerCase()}`
 
 /** Running jobs first, then queued jobs in the order they will start. */
 export const mappingQueueRows = (jobs: readonly MappingJob[]): MappingQueueRow[] => {

@@ -68,3 +68,31 @@ test('jobsByCategory keeps one row per category for the matching profile', () =>
   assert.equal(rows.get('photos')?.position, undefined)
   assert.equal(rows.get('albums')?.position, 1)
 })
+
+test('a saved profile keeps one line whatever the casing of its owner', () => {
+  const rows = mappingQueueRows([
+    job('photos', { owner: 'Foo', profileUrl: 'https://www.facebook.com/Foo', state: 'running', enqueuedAt: 0 }),
+    job('albums', {
+      owner: 'Foo',
+      profileUrl: 'https://www.facebook.com/Foo',
+      category: 'albums',
+      state: 'queued',
+      enqueuedAt: 1
+    }),
+    job('reels', {
+      owner: 'foo',
+      profileUrl: 'https://www.facebook.com/foo',
+      category: 'reels',
+      state: 'queued',
+      enqueuedAt: 2
+    })
+  ])
+  assert.deepEqual(
+    rows.map((row) => [row.job.id, row.position]),
+    [
+      ['photos', undefined],
+      ['albums', 1],
+      ['reels', 2]
+    ]
+  )
+})
