@@ -61,6 +61,9 @@ export const MediaTransportLayer = Layer.effect(
               const contentLength = yield* S.decodeEffect(S.UndefinedOr(S.String))(
                 response.headers["content-length"]
               ).pipe(Effect.mapError(failure("content length")));
+              const retryAfter = yield* S.decodeEffect(S.UndefinedOr(S.String))(response.headers["retry-after"]).pipe(
+                Effect.mapError(failure("retry after"))
+              );
               return {
                 release: Scope.close(scope, Exit.void),
                 ok: response.status >= 200 && response.status < 300,
@@ -68,6 +71,7 @@ export const MediaTransportLayer = Layer.effect(
                 hasBody: Option.isNone(web) || web.value.body !== null,
                 contentType: contentType ?? null,
                 contentLength: contentLength ?? null,
+                retryAfter: retryAfter ?? null,
                 copy: Effect.fn("MediaTransport.copy")(function* (
                   path: string,
                   copySignal: AbortSignal,

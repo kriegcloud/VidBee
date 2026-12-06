@@ -36,6 +36,31 @@ export class MediaUnavailable extends S.TaggedError<MediaUnavailable, { readonly
   "@vidbee/browser-capture/MediaUnavailable"
 )("MediaUnavailable", { operation: S.String, legacyMessage: S.String, cause: S.optional(S.Defect()) }) {}
 
+/** The site asked to slow down and the bounded in-attempt waits were exhausted. */
+export class SiteRateLimited extends S.TaggedError<SiteRateLimited, { readonly brand: unique symbol }>(
+  "@vidbee/browser-capture/SiteRateLimited"
+)("SiteRateLimited", {
+  operation: S.String,
+  legacyMessage: S.String,
+  retryAfterMs: S.optional(S.Finite),
+  cause: S.optional(S.Defect()),
+}) {}
+
+/** A refreshed post came back without a downloadable file for media the saved map lists. */
+export class MediaWithheld extends S.TaggedError<MediaWithheld, { readonly brand: unique symbol }>(
+  "@vidbee/browser-capture/MediaWithheld"
+)("MediaWithheld", {
+  operation: S.String,
+  legacyMessage: S.String,
+  /** Every media in the response was unviewable, which is how a throttled or signed-out response looks. */
+  throttled: S.Boolean,
+  retryAfterMs: S.optional(S.Finite),
+  cause: S.optional(S.Defect()),
+}) {}
+
+/** `MediaUnavailable` message for media absent from the saved profile map. */
+export const notMappedMessage = "Map this available media before downloading.";
+
 export class MediaTransferFailure extends S.TaggedError<MediaTransferFailure, { readonly brand: unique symbol }>(
   "@vidbee/browser-capture/MediaTransferFailure"
 )("MediaTransferFailure", { operation: S.String, legacyMessage: S.String, cause: S.optional(S.Defect()) }) {}
@@ -57,6 +82,8 @@ export type CaptureError =
   | ProfileBusy
   | ProfileIdentityMismatch
   | MediaUnavailable
+  | MediaWithheld
+  | SiteRateLimited
   | MediaTransferFailure
   | BoundaryDecodeError
   | HostFailure;
@@ -71,6 +98,8 @@ export const CaptureErrorSchema = S.Union([
   ProfileBusy,
   ProfileIdentityMismatch,
   MediaUnavailable,
+  MediaWithheld,
+  SiteRateLimited,
   MediaTransferFailure,
   BoundaryDecodeError,
   HostFailure,

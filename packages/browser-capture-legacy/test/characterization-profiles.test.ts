@@ -10,6 +10,18 @@ import { vi } from 'vitest'
 
 const browser = vi.hoisted(() => ({ launch: vi.fn() }))
 vi.mock('playwright-core', () => ({ chromium: { launchPersistentContext: browser.launch } }))
+// Amended 2026-12-05 (PLAN.md "Amendments (2026-12-05)", row 4): back-to-back downloads of one site now
+// wait a paced gap. The waits resolve at once (abort still observed) so these transfers keep their timing.
+const paced = vi.hoisted(() => ({ delays: [] as number[] }))
+vi.mock('node:timers/promises', async (original) => {
+  const real = await original<typeof import('node:timers/promises')>()
+  return { ...real, setTimeout: async (ms: number, value?: unknown, options?: { signal?: AbortSignal }) => {
+    paced.delays.push(ms)
+    await real.setTimeout(1)
+    options?.signal?.throwIfAborted()
+    return value
+  } }
+})
 
 const url = 'https://onlyfans.com/example'
 const signedUrl = 'https://cdn2.onlyfans.com/files/photo.jpg?Signature=synthetic'
@@ -343,3 +355,33 @@ describe('profile persistence characterization through public entries', () => {
 
 vi.mock('node:child_process', async (original) => { const real = await original<typeof import('node:child_process')>(); return { ...real, spawnSync: (...args: Parameters<typeof real.spawnSync>) => args[0] === 'which' ? { stdout: '/synthetic/chromium' } : real.spawnSync(...args) } })
 vi.mock('node:fs', async (original) => { const real = await original<typeof import('node:fs')>(); return { ...real, existsSync: (file: string) => file === '/synthetic/chromium' || (!file.startsWith('/usr/') && !file.startsWith('/opt/') && real.existsSync(file)) } })
+
+// Added 2026-12-05 (PLAN.md "Amendments (2026-12-05)", row 5): typed download failures keep their
+// category across the legacy Promise boundary instead of all becoming auth-required.
+describe('legacy executor download failure categories', () => {
+  it('reports exhausted rate-limit waits as retryable http-429 with the remaining pause', async () => {
+    const fixture = setup()
+    vi.spyOn(Date, 'now').mockReturnValue(1234)
+    fixture.page.waitForResponse.mockResolvedValue({ url: () => 'https://onlyfans.com/api2/v2/posts/100', ok: () => false, status: () => 429, json: async () => ({ id: 100, media: [] }) })
+    const callbacks = events()
+    const executor = new OnlyFansBrowserExecutor(fixture.profiles, { run: vi.fn() }, () => fixture.directory)
+    const control = executor.run(executionContext(), callbacks)
+    await vi.waitFor(() => expect(callbacks.onFinish).toHaveBeenCalledOnce(), { timeout: 5000 })
+    expect(fixture.page.goto).toHaveBeenCalledTimes(4)
+    expect(paced.delays).toEqual(expect.arrayContaining([30_000, 60_000, 120_000]))
+    expect(callbacks.onFinish.mock.calls[0]?.[0].result).toEqual({ type: 'error', exitCode: null,
+      error: { ...virtualError('http-429', 'OnlyFans asked to slow down. Retry later.'), suggestedRetryAfterMs: 240_000 } })
+    await control.cancel()
+  }, 15_000)
+
+  it('reports media missing from the map as not-found', async () => {
+    const fixture = setup()
+    const callbacks = events()
+    const executor = new OnlyFansBrowserExecutor(fixture.profiles, { run: vi.fn() }, () => fixture.directory)
+    const context = executionContext()
+    const control = executor.run({ ...context, input: { ...context.input, options: { onlyFansProfile: url, onlyFansMediaId: '9' } } }, callbacks)
+    await vi.waitFor(() => expect(callbacks.onFinish).toHaveBeenCalledOnce(), { timeout: 5000 })
+    expect(callbacks.onFinish.mock.calls[0]?.[0].result).toEqual({ type: 'error', exitCode: null, error: virtualError('not-found', 'Map this available media before downloading.') })
+    await control.cancel()
+  }, 15_000)
+})

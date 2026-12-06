@@ -28,6 +28,8 @@ export interface ProfileOptions {
 }
 export interface TransferSink {
   readonly emit: (bytes: number, total: number) => Effect.Effect<void>;
+  /** Announces a deliberate wait (site pacing) so the task is not judged stalled meanwhile. */
+  readonly waiting?: ((ms: number, line: string) => Effect.Effect<void>) | undefined;
 }
 export interface BrowserProfilesShape {
   readonly command: (input: OnlyFansCommand) => Effect.Effect<OnlyFansProfile, CaptureError>;

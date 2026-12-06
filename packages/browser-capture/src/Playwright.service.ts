@@ -7,6 +7,8 @@ import type { DecodedQuality, MediaClock, Position, Rectangle } from "./Playback
 export type BrowserError = HostFailure | BoundaryDecodeError;
 export type BrowserEffect<A> = Effect.Effect<A, BrowserError>;
 export interface ResponseRef {
+  /** A response header by lower-case name, or null when absent. */
+  readonly header?: ((name: string) => string | null) | undefined;
   readonly json: BrowserEffect<unknown>;
   readonly ok: () => boolean;
   readonly status: () => number;

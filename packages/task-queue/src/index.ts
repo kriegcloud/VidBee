@@ -8,6 +8,8 @@ export { projectTaskToLegacy } from "./projection/index.js";
 export * from "./QueueRandom.service.js";
 export * from "./QueueTimers.service.js";
 export * from "./SourceAdmission.service.js";
+export * from "./SourcePacing.model.js";
+export * from "./SourcePacing.service.js";
 export * from "./TaskEvents.service.js";
 export * from "./TaskExecutor.service.js";
 export * from "./TaskPersistence.service.js";

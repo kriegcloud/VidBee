@@ -217,6 +217,8 @@ function onlyFansMessageUrl(item: OnlyFansItem, profile: OnlyFansProfile): strin
     : `${base}?firstId=${item.postId}`;
 }
 export interface BrowserProfileAdapter {
+  /** The site's own API responses, watched for rate-limit statuses while a post refreshes. */
+  apiResponse?: ((url: URL) => boolean) | undefined;
   complete: (payload: unknown) => boolean;
   feedResponse: (url: URL, ownerId: string, profile: OnlyFansProfile) => boolean;
   isSite: typeof isOnlyFansSite;
@@ -245,6 +247,7 @@ export const onlyFansAdapter: BrowserProfileAdapter = {
   normalize: onlyFansProfile,
   isSite: isOnlyFansSite,
   items: onlyFansItems,
+  apiResponse: (url) => url.origin === "https://onlyfans.com" && Str.startsWith("/api2/v2/")(url.pathname),
   ownerResponse: (url, username) =>
     url.origin === "https://onlyfans.com" && url.pathname === `/api2/v2/users/${username}`,
   ownerId: (payload) => id(record(payload).id),

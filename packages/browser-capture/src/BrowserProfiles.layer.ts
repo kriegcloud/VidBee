@@ -1,8 +1,12 @@
 import { DownloadProcess } from "@vidbee/downloader-core/DownloadProcess.service";
+import { parseRetryAfter } from "@vidbee/task-queue/classifier";
 import { LegacyTiming } from "@vidbee/task-queue/LegacyTiming.service";
+import { make as makePacing } from "@vidbee/task-queue/SourcePacing.layer";
+import { SourcePacing } from "@vidbee/task-queue/SourcePacing.service";
 import { sha256 } from "@vidbee/task-queue/util/sha256";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import * as Deferred from "effect/Deferred";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -10,9 +14,11 @@ import * as Fiber from "effect/Fiber";
 import * as HashSet from "effect/HashSet";
 import * as Layer from "effect/Layer";
 import * as MutableHashMap from "effect/MutableHashMap";
+import * as MutableHashSet from "effect/MutableHashSet";
 import * as Option from "effect/Option";
 import * as Path from "effect/Path";
 import * as P from "effect/Predicate";
+import * as R from "effect/Record";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { BrowserProfiles, ProfileCodec, ProfileHost } from "./BrowserProfiles.service.js";
@@ -21,23 +27,32 @@ import {
   HostFailure,
   MediaTransferFailure,
   MediaUnavailable,
+  MediaWithheld,
+  notMappedMessage,
   ProfileBusy,
   ProfileIdentityMismatch,
   ProfileUnavailable,
+  SiteRateLimited,
 } from "./Capture.errors.js";
 import { CaptureFiles } from "./CaptureFiles.service.js";
 import { CaptureHost } from "./CaptureHost.service.js";
 import { CaptureTimers } from "./CaptureTimers.service.js";
 import { MediaTransport } from "./MediaTransport.service.js";
 import { Playwright } from "./Playwright.service.js";
+import { LockProvenance, nextLockProvenance, trustedLock } from "./Profile.model.js";
 import type { ProcessRun } from "@vidbee/downloader-core/DownloadProcess.service";
 import type { DownloadQueueOperations } from "@vidbee/downloader-core/DownloadQueue.service";
 import type * as OnlyFans from "@vidbee/downloader-core/onlyfans-profile";
 import type { ProfileOptions, TransferSink } from "./BrowserProfiles.service.js";
 import type { CaptureError } from "./Capture.errors.js";
+import type { MediaResponse } from "./MediaTransport.service.js";
 import type { BrowserPage, BrowserSession, LocatorRef, ResponseRef } from "./Playwright.service.js";
 
 const Json = S.fromJsonString(S.Unknown);
+/** Pacing waits at least this long are announced to the task (log line and watchdog allowance). */
+const announcedWaitMs = 10_000;
+const ProvenanceJson = S.fromJsonString(LockProvenance);
+const noProvenance = (): LockProvenance => ({ lockedAt: {} });
 const record = (value: unknown): Record<string, unknown> => (P.isObject(value) ? value : {});
 const failure = (operation: string, cause: unknown) =>
   HostFailure.make({
@@ -80,6 +95,9 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
       const process = yield* DownloadProcess;
       const path = yield* Path.Path;
       const timing = yield* LegacyTiming;
+      // A shared pacing service may be supplied; otherwise each site layer paces itself.
+      const sharedPacing = yield* Effect.serviceOption(SourcePacing);
+      const pacing = Option.getOrElse(sharedPacing, () => makePacing());
       const scope = yield* Effect.scope;
       const adapter = options.adapter;
       const storageDir = options.storageDir;
@@ -132,6 +150,35 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         yield* files.rename(`${target}.tmp`, target, {
           sync: true,
         });
+      });
+      const provenanceDir = path.join(storageDir, "lock-provenance");
+      const provenanceFile = (key: string) => path.join(provenanceDir, `${key}.json`);
+      // Unreadable or missing provenance means no trusted lock: the download asks the site again.
+      const readProvenance = Effect.fnUntraced(function* (key: string) {
+        const file = provenanceFile(key);
+        if (!(yield* files.exists(file))) return noProvenance();
+        const text = yield* files.readText(file, { sync: true });
+        return yield* S.decodeEffect(ProvenanceJson)(text);
+      });
+      const loadProvenance = (key: string) => readProvenance(key).pipe(Effect.orElseSucceed(noProvenance));
+      /** Stamps the locks a healthy full map saw; written only when there is something to keep. */
+      const recordLocks = Effect.fnUntraced(function* (
+        profile: OnlyFans.OnlyFansProfile,
+        seen: MutableHashSet.MutableHashSet<string>
+      ) {
+        const key = keyOf(profile);
+        const file = provenanceFile(key);
+        const existed = yield* files.exists(file);
+        const previous = existed ? yield* loadProvenance(key) : noProvenance();
+        const now = yield* timers.now;
+        const next = nextLockProvenance(previous, profile.items, (id) => MutableHashSet.has(seen, id), now);
+        if (!existed && R.isEmptyRecord(next.lockedAt)) return;
+        const text = yield* S.encodeUnknownEffect(ProvenanceJson)(next).pipe(
+          Effect.mapError((cause) => failure("encode lock provenance", cause))
+        );
+        yield* files.mkdir(provenanceDir, { recursive: true, mode: 0o700, sync: true });
+        yield* files.write(`${file}.tmp`, text, { mode: 0o600, sync: true });
+        yield* files.rename(`${file}.tmp`, file, { sync: true });
       });
       const get = Effect.fn("BrowserProfiles.get")(function* (url: string) {
         const normalized = yield* attempt("normalize profile", () => adapter.normalize(url));
@@ -317,9 +364,16 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
       const awaitBrowserPage = Effect.fn("BrowserProfiles.awaitBrowserPage")(() =>
         browserPage().pipe(Effect.onExit(() => timing.turn("profile.browserPage.return.await")))
       );
+      /**
+       * Merge a payload into the saved map. A `map` run is the authority on item states. A
+       * single-post `refresh` during download may upgrade states and refresh media URLs, but
+       * never downgrades an available or downloaded item: a throttled or signed-out response
+       * looks exactly like locked media.
+       */
       const collect = Effect.fn("BrowserProfiles.collect")(function* (
         profile: OnlyFans.OnlyFansProfile,
-        payload: unknown
+        payload: unknown,
+        mode: "map" | "refresh" = "map"
       ) {
         const ordered: OnlyFans.OnlyFansItem[] = [];
         const positions = MutableHashMap.empty<string, number>();
@@ -336,8 +390,14 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           if ((route === "photos" || route === "videos") && item.category !== route) continue;
           const index = A.findFirstIndex(ordered, (entry) => entry.id === item.id);
           const previous = Option.isSome(index) ? ordered[index.value] : undefined;
+          const keep =
+            mode === "refresh" &&
+            previous !== undefined &&
+            item.state !== "available" &&
+            (previous.state === "available" || previous.downloaded);
           const next = {
             ...item,
+            state: keep && previous !== undefined ? previous.state : item.state,
             downloaded: previous?.downloaded ?? false,
           };
           if (Option.isSome(index)) ordered[index.value] = next;
@@ -347,6 +407,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         }
         profile.items = ordered;
         yield* save(profile);
+        return A.map(entries, (entry) => entry.item.id);
       });
       const map = Effect.fn("BrowserProfiles.map")(function* (
         profile: OnlyFans.OnlyFansProfile,
@@ -359,6 +420,8 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         let ownerId: string | null = profile.chatId ?? profile.purchasedUserId ?? null;
         const observed: string[] = [];
         let unreadable = 0;
+        // Items this run's feed responses listed, for lock provenance.
+        const seen = MutableHashSet.empty<string>();
         let closing: Fiber.Fiber<void, CaptureError> | undefined;
         const pending: Array<{
           done: Deferred.Deferred<void, CaptureError>;
@@ -434,7 +497,8 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
             finished = true;
             return;
           }
-          yield* collect(profile, payload);
+          const listedIds = yield* collect(profile, payload);
+          for (const id of listedIds) MutableHashSet.add(seen, id);
           profile.pages += 1;
           lastResponse = yield* timers.now;
           if (adapter.sideList?.(url) === true) return;
@@ -585,6 +649,8 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           if (closing !== undefined) yield* Fiber.join(closing);
           if (signal.aborted && profile.state === "mapping") profile.state = "partial";
           yield* save(profile);
+          // Only a map that finished without an error or rate limit vouches for its locks.
+          if (profile.state === "complete") yield* recordLocks(profile, seen);
         });
         yield* finalize(recover, cleanup());
       });
@@ -703,7 +769,30 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         const input = yield* codec.download(raw);
         const profile = yield* get(input.url);
         const wanted = HashSet.fromIterable(input.itemIds);
-        const selected = A.filter(profile.items, (item) => HashSet.has(wanted, item.id) && item.state === "available");
+        const taskIdOf = Effect.fnUntraced(function* (item: OnlyFans.OnlyFansItem) {
+          const directory = path.resolve(
+            P.isTruthy(input.customDownloadPath)
+              ? (input.customDownloadPath ?? "")
+              : yield* profileHost.defaultDirectory
+          );
+          return {
+            directory,
+            taskId: `${adapter.key}_${profile.username}_${item.id}_${Str.slice(0, 16)(sha256(directory))}`,
+          };
+        });
+        // Newly selected media must be available. A task that already exists may be queued
+        // again whatever the saved state, because download re-asks the site.
+        const selected: OnlyFans.OnlyFansItem[] = [];
+        for (const item of profile.items) {
+          if (!HashSet.has(wanted, item.id)) continue;
+          if (item.state === "available") {
+            selected.push(item);
+            continue;
+          }
+          const { taskId } = yield* taskIdOf(item);
+          const existing = yield* queue.get(taskId);
+          if (existing !== undefined) selected.push(item);
+        }
         if (selected.length !== HashSet.size(wanted))
           return yield* mediaError("Select available mapped media. Locked and DRM media cannot be downloaded.");
         yield* queue
@@ -711,12 +800,7 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           .pipe(Effect.mapError((error) => failure("queue group", error.cause)));
         let count = 0;
         for (const item of selected) {
-          const directory = path.resolve(
-            P.isTruthy(input.customDownloadPath)
-              ? (input.customDownloadPath ?? "")
-              : yield* profileHost.defaultDirectory
-          );
-          const taskId = `${adapter.key}_${profile.username}_${item.id}_${Str.slice(0, 16)(sha256(directory))}`;
+          const { directory, taskId } = yield* taskIdOf(item);
           const existing = yield* queue.get(taskId);
           if (existing !== undefined && !A.contains(["failed", "cancelled"], existing.status)) continue;
           if (existing !== undefined)
@@ -846,22 +930,54 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
         const snapshot = yield* get(profileUrl);
         const profile = saved(keyOf(snapshot));
         if (profile === undefined) return yield* unavailable("Saved profile is unavailable.");
-        const item = Option.getOrUndefined(
-          A.findFirst(profile.items, (entry) => entry.id === mediaId && entry.state === "available")
-        );
-        if (item === undefined) return yield* mediaError("Map this available media before downloading.");
+        // Every mapped item is refreshed, whatever its saved state: a saved lock may be the
+        // trace of a throttled response, so the site's current answer decides.
+        // The exception is a lock a healthy full map recorded within the last 24 hours.
+        const item = Option.getOrUndefined(A.findFirst(profile.items, (entry) => entry.id === mediaId));
+        if (item === undefined)
+          return yield* MediaUnavailable.make({ operation: "media", legacyMessage: notMappedMessage });
+        if (item.state !== "available" && !item.downloaded) {
+          const provenance = yield* loadProvenance(keyOf(profile));
+          const now = yield* timers.now;
+          if (trustedLock(provenance, item.id, now))
+            return yield* MediaUnavailable.make({ operation: "media", legacyMessage: notMappedMessage });
+        }
+        const listed = (entry: OnlyFans.OnlyFansItem | undefined) =>
+          entry !== undefined && (entry.state === "available" || entry.downloaded);
+        const savedAvailable = listed(item);
+        const coverable = item.state === "available";
+        const pacingKey = adapter.key;
+        const apiResponse = adapter.apiResponse;
+        const retryAfterOf = Effect.fnUntraced(function* (header: string | null | undefined) {
+          const now = yield* Clock.currentTimeMillis;
+          return parseRetryAfter(header ?? null, now) ?? undefined;
+        });
+        const readHeader = (response: ResponseRef) =>
+          attempt("retry after", () => response.header?.("retry-after") ?? null).pipe(Effect.orElseSucceed(() => null));
         downloading = true;
-        const transfer = Effect.fn("BrowserProfiles.transfer")(function* () {
-          yield* attempt("download abort", () => signal.throwIfAborted());
-          const current = yield* awaitBrowserPage();
+        /** One refresh of the post and one media request; a rate limit anywhere ends it as `Throttled`. */
+        const fetchOnce = Effect.fnUntraced(function* (current: BrowserPage) {
           let response: ResponseRef | null = null;
           let payload: unknown = null;
+          const seen: { throttled: boolean; retryAfter: string | null } = { throttled: false, retryAfter: null };
+          const observe = Effect.fnUntraced(function* (candidate: ResponseRef, url: URL) {
+            if (
+              candidate.ok() ||
+              candidate.status() !== 429 ||
+              apiResponse === undefined ||
+              !(yield* attempt("api response", () => apiResponse(url)))
+            )
+              return;
+            seen.throttled = true;
+            seen.retryAfter = yield* readHeader(candidate);
+          });
           for (let attemptIndex = 0; attemptIndex < 2; attemptIndex += 1) {
             const waiter = yield* Effect.forkIn(
               current
                 .waitForResponse(
                   Effect.fn("BrowserProfiles.refreshResponse")(function* (candidate) {
                     const url = yield* attempt("refresh URL", () => new URL(candidate.url()));
+                    yield* observe(candidate, url);
                     const matches = yield* attempt("refresh match", () => adapter.refreshResponse(url, item, profile));
                     if (!(matches && P.isTruthy(profile.chatId) && candidate.ok())) return matches;
                     const body = yield* candidate.json;
@@ -884,6 +1000,11 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
               timeout: 45000,
             });
             response = yield* Fiber.join(waiter);
+            if (response !== null && !response.ok() && response.status() === 429) {
+              seen.throttled = true;
+              seen.retryAfter = yield* readHeader(response);
+            }
+            if (seen.throttled) break;
             payload = response?.ok() === true ? yield* response.json : null;
             const found = yield* attempt("refreshed media", () =>
               A.some(
@@ -891,29 +1012,56 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
                 ({ item: entry, mediaUrl }) => entry.id === mediaId && P.isTruthy(mediaUrl)
               )
             );
-            if (!found) {
+            // Covers are only opened for media the map already lists as available.
+            if (!found && coverable) {
               const opened = yield* openCovered(current, item, profile, signal);
               if (opened !== null) {
                 response = opened;
                 payload = yield* opened.json;
               }
             }
-            if (response === null || response.ok() || response.status() === 429) break;
+            if (response === null || response.ok()) break;
             if (attemptIndex === 0) yield* profileHost.delay(1500, signal);
           }
+          if (seen.throttled)
+            return {
+              _tag: "Throttled",
+              retryAfterMs: yield* retryAfterOf(seen.retryAfter),
+            } as const;
           if (response === null)
             return yield* mediaError("The post did not return media in the dedicated browser. Reopen it and retry.");
           if (!response.ok())
             return yield* mediaError(
-              response.status() === 429
-                ? `${adapter.name} asked to slow down. Retry later.`
-                : `The post request failed (HTTP ${response.status()}). Check access in the dedicated browser.`
+              `The post request failed (HTTP ${response.status()}). Check access in the dedicated browser.`
+            );
+          const entries = yield* attempt("refreshed items", () => adapter.items(payload));
+          const withheld = A.every(entries, ({ mediaUrl }) => !P.isTruthy(mediaUrl));
+          const listedBefore =
+            savedAvailable ||
+            A.some(entries, ({ item: entry }) =>
+              listed(A.findFirst(profile.items, (stored) => stored.id === entry.id).pipe(Option.getOrUndefined))
             );
           MutableHashMap.remove(media, mediaKey(profile.username, mediaId));
-          yield* collect(profile, payload);
+          yield* collect(profile, payload, "refresh");
           const url = Option.getOrUndefined(MutableHashMap.get(media, mediaKey(profile.username, mediaId)));
-          if (url === undefined || !P.isTruthy(url))
-            return yield* mediaError("This media is locked or has no downloadable original.");
+          if (url === undefined || !P.isTruthy(url)) {
+            if (withheld && listedBefore) {
+              // Media the map lists as viewable came back unviewable all at once: treat it as throttling.
+              const retryAfterMs = yield* pacing.record(pacingKey, { _tag: "Throttled" });
+              return yield* MediaWithheld.make({
+                operation: "media",
+                throttled: true,
+                retryAfterMs,
+                legacyMessage: `${adapter.name} returned the post without its media, as it does when rate limiting or signed out. Retry later.`,
+              });
+            }
+            if (!savedAvailable) return yield* mediaError("This media is locked or has no downloadable original.");
+            return yield* MediaWithheld.make({
+              operation: "media",
+              throttled: false,
+              legacyMessage: `${adapter.name} returned the post without this media. Retry later or remap the profile.`,
+            });
+          }
           yield* attempt("media abort", () => signal.throwIfAborted());
           const pathname = yield* attempt("media URL", () => new URL(url).pathname);
           const extension = Str.toLowerCase(path.extname(pathname));
@@ -926,38 +1074,76 @@ export const browserProfilesLayer = (options: ProfileOptions) =>
           });
           const target = path.join(folder, `${item.postId}_${item.id}${extension}`);
           const mediaResponse = yield* transport.open(url, `${adapter.origin}/`, signal);
-          const consume = Effect.fn("BrowserProfiles.consumeMedia")(function* () {
-            if (!(mediaResponse.ok && mediaResponse.hasBody))
-              return yield* MediaTransferFailure.make({
-                operation: "media request",
-                legacyMessage: `${adapter.name} media download failed (HTTP ${mediaResponse.status}). Remap and retry.`,
-              });
-            if (!/^(?:image\/|video\/|application\/octet-stream)/i.test(mediaResponse.contentType ?? ""))
-              return yield* mediaError("The server returned a page instead of a media file.");
-            const copied = yield* mediaResponse.copy(`${target}.part`, signal, sink);
-            if (!P.isTruthy(copied.bytes) || (P.isTruthy(copied.total) && copied.bytes !== copied.total))
-              return yield* MediaTransferFailure.make({
-                operation: "media length",
-                legacyMessage: "The downloaded file is incomplete.",
-              });
-            yield* files.rename(`${target}.part`, target, {
-              sync: true,
-            });
-            const stored = Option.getOrUndefined(A.findFirst(profile.items, (entry) => entry.id === mediaId));
-            if (stored !== undefined) stored.downloaded = true;
-            yield* save(profile);
-            const info = yield* files.stat(target, {
-              sync: true,
-            });
+          if (mediaResponse.status === 429) {
+            yield* mediaResponse.release;
             return {
-              filePath: target,
-              size: info.size,
-            };
-          });
-          return yield* finalize(consume(), mediaResponse.release);
+              _tag: "Throttled",
+              retryAfterMs: yield* retryAfterOf(mediaResponse.retryAfter),
+            } as const;
+          }
+          return { _tag: "Ready", mediaResponse, target } as const;
         });
+        const consume = Effect.fn("BrowserProfiles.consumeMedia")(function* (
+          mediaResponse: MediaResponse,
+          target: string
+        ) {
+          if (!(mediaResponse.ok && mediaResponse.hasBody))
+            return yield* MediaTransferFailure.make({
+              operation: "media request",
+              legacyMessage: `${adapter.name} media download failed (HTTP ${mediaResponse.status}). Remap and retry.`,
+            });
+          if (!/^(?:image\/|video\/|application\/octet-stream)/i.test(mediaResponse.contentType ?? ""))
+            return yield* mediaError("The server returned a page instead of a media file.");
+          const copied = yield* mediaResponse.copy(`${target}.part`, signal, sink);
+          if (!P.isTruthy(copied.bytes) || (P.isTruthy(copied.total) && copied.bytes !== copied.total))
+            return yield* MediaTransferFailure.make({
+              operation: "media length",
+              legacyMessage: "The downloaded file is incomplete.",
+            });
+          yield* files.rename(`${target}.part`, target, {
+            sync: true,
+          });
+          const stored = Option.getOrUndefined(A.findFirst(profile.items, (entry) => entry.id === mediaId));
+          if (stored !== undefined) stored.downloaded = true;
+          yield* save(profile);
+          const info = yield* files.stat(target, {
+            sync: true,
+          });
+          return {
+            filePath: target,
+            size: info.size,
+          };
+        });
+        const transfer = Effect.fn("BrowserProfiles.transfer")(function* () {
+          yield* attempt("download abort", () => signal.throwIfAborted());
+          const current = yield* awaitBrowserPage();
+          // A rate limit pauses the site; the same attempt waits it out a bounded number of times.
+          for (let throttles = 0; throttles <= pacing.policy.throttleRetries; throttles += 1) {
+            const wait = yield* pacing.remaining(pacingKey);
+            if (wait >= announcedWaitMs && sink.waiting !== undefined)
+              yield* sink.waiting(
+                wait,
+                `${adapter.name} is pacing requests after a rate limit; waiting ${Math.ceil(wait / 1000)} s.`
+              );
+            if (wait > 0) yield* profileHost.delay(wait, signal);
+            const outcome = yield* fetchOnce(current);
+            if (outcome._tag === "Ready")
+              return yield* finalize(consume(outcome.mediaResponse, outcome.target), outcome.mediaResponse.release);
+            yield* pacing.record(pacingKey, { _tag: "Throttled", retryAfterMs: outcome.retryAfterMs });
+          }
+          return yield* SiteRateLimited.make({
+            operation: "media",
+            legacyMessage: `${adapter.name} asked to slow down. Retry later.`,
+            retryAfterMs: yield* pacing.remaining(pacingKey),
+          });
+        });
+        const paced = transfer().pipe(
+          Effect.onExit((exit) =>
+            pacing.record(pacingKey, Exit.isSuccess(exit) ? { _tag: "Success" } : { _tag: "Neutral" })
+          )
+        );
         return yield* finalize(
-          transfer(),
+          paced,
           Effect.sync(() => {
             downloading = false;
           })

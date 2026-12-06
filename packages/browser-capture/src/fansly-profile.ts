@@ -151,6 +151,7 @@ export const fanslyAdapter: BrowserProfileAdapter = {
   normalize: fanslyProfile,
   isSite: isFanslySite,
   items: fanslyItems,
+  apiResponse: api,
   ownerResponse: (url, username) =>
     api(url) &&
     url.pathname === "/api/v1/account" &&
