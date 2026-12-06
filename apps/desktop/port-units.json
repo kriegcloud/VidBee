@@ -5444,6 +5444,12 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/download-dialog-category-session.spec.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/video/AdvancedOptionsPresentation.model.ts",
       "partition": "strict",
       "capability": "9.1-downloads",

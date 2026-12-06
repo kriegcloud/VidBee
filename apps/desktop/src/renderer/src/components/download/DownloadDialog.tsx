@@ -512,11 +512,16 @@ export function DownloadDialog({
   const queueInstagramCategory = useCallback(
     async (targetUrl: string, category: InstagramProfileCategory) => {
       setProfileError(null)
+      // Reopening the dialog starts a new inspection, so a late result from before is dropped
+      // even when the profile URL is the same.
+      const session = profileRequestId.current
+      const current = () =>
+        profileRequestId.current === session && profileUrlRef.current === targetUrl
       const pending = ipcServices.download.inspectInstagramProfile(targetUrl, [category])
       void refreshMappingJobs()
       try {
         const inspection = await pending
-        if (profileUrlRef.current !== targetUrl) {
+        if (!current()) {
           return
         }
         setProfileInspection(inspection)
@@ -532,7 +537,7 @@ export function DownloadDialog({
           )
         }
       } catch (failure) {
-        if (profileUrlRef.current === targetUrl) {
+        if (current()) {
           setProfileError(
             failure instanceof Error ? failure.message : t('instagramProfile.scanFailed')
           )

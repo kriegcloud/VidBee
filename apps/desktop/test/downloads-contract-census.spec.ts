@@ -1090,14 +1090,14 @@ const mappingQueueLineShifts: ReadonlyArray<LineShift> = [
   [mappingServiceSite, 117, 189, 9],
   // The dialog: imports, the job-list hooks and queue callback, and the queue-aware props.
   [mappingDialogSite, 83, 438, 2],
-  [mappingDialogSite, 596, 660, 71],
-  [mappingDialogSite, 684, 684, 76],
-  [mappingDialogSite, 712, 1304, 84],
-  [mappingDialogSite, 1552, 1587, 112],
-  [mappingDialogSite, 1596, 1598, 118],
-  [mappingDialogSite, 1601, 1601, 119],
-  [mappingDialogSite, 1608, 1608, 121],
-  [mappingDialogSite, 1609, 1609, 122],
+  [mappingDialogSite, 596, 660, 76],
+  [mappingDialogSite, 684, 684, 81],
+  [mappingDialogSite, 712, 1304, 89],
+  [mappingDialogSite, 1552, 1587, 117],
+  [mappingDialogSite, 1596, 1598, 123],
+  [mappingDialogSite, 1601, 1601, 124],
+  [mappingDialogSite, 1608, 1608, 126],
+  [mappingDialogSite, 1609, 1609, 127],
   // The home list: two imports, then the job-list hook.
   [mappingHistorySite, 178, 179, 2],
   [mappingHistorySite, 218, 513, 3],
@@ -1135,7 +1135,7 @@ const mappingQueueRows = [
 ];
 // Mapping one Instagram category now also inspects through the queue callback.
 const mappingQueueRendererSites = [
-  { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 515, "invoke") },
+  { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 520, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,
