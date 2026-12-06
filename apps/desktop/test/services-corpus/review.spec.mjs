@@ -258,7 +258,18 @@ it('retains finite observation byte/depth and decoded-value admission failures',
     expect(result._tag).toBe('Failure')
     expect(result.failure.reason).toBe('ObservationCapacity')
   }
-  expect(measureValue(new Array(1024 * 1024 + 1).fill(null))).toBeUndefined()
+  expect(measureValue(new Array(8 * 1024 * 1024 + 1).fill(null))).toBeUndefined()
+  // A saved-profile list of a few megabytes of JSON must stay measurable: at the
+  // former 128 MiB ceiling its tagged wire form was refused and the client retired.
+  const item = { id: 'x'.repeat(19), url: 'https://example.com/p/'.padEnd(60, 'x'), kind: 'image', title: 'x'.repeat(40), createdAt: 1 }
+  const profiles = Array.from({ length: 60 }, () => ({ owner: 'owner', categories: { posts: { items: new Array(400).fill(item) } } }))
+  const tagged = (value) =>
+    Array.isArray(value)
+      ? { t: 'a', v: value.map(tagged) }
+      : value !== null && typeof value === 'object'
+        ? { t: 'o', v: Object.entries(value).map(([k, v]) => ({ k, v: tagged(v) })) }
+        : { t: 'p', v: value }
+  expect(measureValue(tagged(profiles))).toBeGreaterThan(128 * 1024 * 1024)
   expect(
     measureValue(Array.from({ length: 257 }).reduce((child) => ({ next: child }), null))
   ).toBeUndefined()

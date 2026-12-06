@@ -33,7 +33,7 @@ replace('R11 optimistic rollback omitted','apps/desktop/src/renderer/src/runtime
 replace('R12 projection notifications no-op',state,'() => set((value) => !value)','() => {}',vitest(review,'reconciles cached'))
 mutations.push({label:'F01 write cuts omitted',file:'apps/desktop/src/main/FoundationHandlers.layer.ts',mutate:source=>{const start=source.indexOf('"Settings.Set":'),end=source.indexOf('"Settings.Reset":',start);const section=source.slice(start,end);assert.equal((section.match(/\n\s*bound\n/g)||[]).length,2);return source.slice(0,start)+section.replace(/\n\s*bound\n/g,'\n            undefined\n')+source.slice(end)},argv:vitest(production,'waits for its admitted observation')})
 replace('F02 former observation node cutoff','apps/desktop/src/renderer/src/transport/RpcObservation.model.ts','nodes <= observationBytes / minimumNodeBytes','nodes <= 65536',vitest(production,'GetAll preserves 2650'))
-replace('F03 former retention node cutoff','apps/desktop/src/renderer/src/transport/ElectronRpc.model.ts','++nodes > (128 * 1024 * 1024) / 128','++nodes > 65536',vitest(production,'GetAll preserves 2650'))
+replace('F03 former retention node cutoff','apps/desktop/src/renderer/src/transport/ElectronRpc.model.ts','++nodes > (1024 * 1024 * 1024) / 128','++nodes > 65536',vitest(production,'GetAll preserves 2650'))
 restoreHead('F04 retroactive legacy quota',runtime,vitest(review,'65 held'))
 restoreHead('F05 capture extra Promise turn','apps/desktop/src/main/legacy/window-service.ts',vitest(review,'capture exact'))
 replace('F06 unmounted reconciliation omitted',state,'{ immediate: true }','{ immediate: false }',vitest(review,'reconciles cached'))
