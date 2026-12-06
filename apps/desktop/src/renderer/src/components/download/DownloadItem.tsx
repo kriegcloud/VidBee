@@ -686,8 +686,20 @@ export function DownloadItem({
   const hoverActionsClass = `flex items-center justify-end gap-0.5 transition-opacity ${
     actionsAlwaysVisible ? 'opacity-100' : 'opacity-0 group-hover:opacity-100'
   }`
+  // A collection reveals its own output folder; anything else needs a saved file
+  // on disk, otherwise the file manager would open at the downloads root.
+  const hasRevealableOutput =
+    download.collectionSummary && !download.filePath
+      ? Boolean(
+          download.outputDirectory &&
+            (download.status === 'completed' || (download.downloadedCount ?? 0) > 0)
+        )
+      : fileExists
   const showOpenFolderAction = Boolean(
-    contents.media && download.title && (download.downloadPath || settings.downloadPath)
+    contents.media &&
+      download.title &&
+      (download.downloadPath || settings.downloadPath) &&
+      hasRevealableOutput
   )
   const showInlineProgress = Boolean(
     progressInfo && download.status !== 'completed' && download.status !== 'error'
