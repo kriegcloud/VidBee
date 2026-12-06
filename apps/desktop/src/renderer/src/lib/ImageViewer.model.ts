@@ -1,9 +1,18 @@
 import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import { dual } from "effect/Function";
+import * as HashMap from "effect/HashMap";
+import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 
 /**
  * Largest zoom, relative to natural pixels (16 = 1600%).
+ *
+ * **Example** (The zoom ceiling)
+ *
+ * ```ts
+ * import { IMAGE_MAX_SCALE } from "./ImageViewer.model.js"
+ * IMAGE_MAX_SCALE // => 16
+ * ```
  *
  * @category constants
  * @since 0.0.0
@@ -12,6 +21,13 @@ export const IMAGE_MAX_SCALE = 16;
 
 /**
  * Multiplier for one zoom-in or zoom-out step from a button or key.
+ *
+ * **Example** (One step)
+ *
+ * ```ts
+ * import { IMAGE_ZOOM_STEP } from "./ImageViewer.model.js"
+ * IMAGE_ZOOM_STEP // => 1.4
+ * ```
  *
  * @category constants
  * @since 0.0.0
@@ -249,6 +265,20 @@ export const ImageKeyAction = LiteralKit(["zoomIn", "zoomOut", "fit", "actualSiz
  */
 export type ImageKeyAction = typeof ImageKeyAction.Type;
 
+const imageKeyActions = HashMap.fromIterable<string, ImageKeyAction>([
+  ["+", "zoomIn"],
+  ["=", "zoomIn"],
+  ["-", "zoomOut"],
+  ["_", "zoomOut"],
+  ["0", "fit"],
+  ["1", "actualSize"],
+  ["ArrowLeft", "previous"],
+  ["PageUp", "previous"],
+  ["ArrowRight", "next"],
+  ["PageDown", "next"],
+  ["Escape", "close"],
+]);
+
 /**
  * Map a key press to a viewer command. Modified presses (other than shift for
  * `+`) are left to the browser and the app shell.
@@ -270,28 +300,7 @@ export const imageKeyAction = (event: {
   readonly altKey: boolean;
 }): ImageKeyAction | null => {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
-  switch (event.key) {
-    case "+":
-    case "=":
-      return "zoomIn";
-    case "-":
-    case "_":
-      return "zoomOut";
-    case "0":
-      return "fit";
-    case "1":
-      return "actualSize";
-    case "ArrowLeft":
-    case "PageUp":
-      return "previous";
-    case "ArrowRight":
-    case "PageDown":
-      return "next";
-    case "Escape":
-      return "close";
-    default:
-      return null;
-  }
+  return Option.getOrNull(HashMap.get(imageKeyActions, event.key));
 };
 
 /**
