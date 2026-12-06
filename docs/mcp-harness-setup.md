@@ -10,11 +10,12 @@ Run the same command without `--install` (or with `--dry-run`) to preview the
 configuration paths without creating a vault item or editing settings.
 
 The script creates a fresh 64-character hexadecimal MCP token, sends it to
-`op-human item create` over stdin, and creates an API Credential named
-**VidBee MCP** in **BEEP_SECRETS**. The one-time creation uses your human
-1Password route. It verifies the new secret through `OP_AGENT_BACKEND=sa op
-read` before configuring any harness. The existing service account must have
-read access to that vault. The script does not change service-account grants.
+`op item create` over stdin, and creates an API Credential named
+**VidBee MCP** in **BEEP_SECRETS**. Both the one-time creation and the check
+use the workstation service account through the PATH `op` shim
+(`OP_AGENT_BACKEND=sa`); the token never appears in an argument. It verifies the
+new secret through `OP_AGENT_BACKEND=sa op read` before configuring any
+harness. The script does not change service-account grants.
 
 VidBee must be closed because its current MCP implementation caches one bearer
 credential for the lifetime of the app. The script does not stop the app,
@@ -76,7 +77,7 @@ Changing the MCP token later through VidBee Settings invalidates the vault
 credential too. This setup script does not silently replace or rotate the vault
 item to conceal that mismatch.
 
-Tests use disposable homes, stub `op`/`op-human` commands, and a local HTTP
+Tests use disposable homes, a stub `op` command, and a local HTTP
 fixture. They do not create real credentials or change your live harness files:
 
 ```sh

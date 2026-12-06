@@ -242,8 +242,8 @@ def ensure_stopped(document):
 
 
 def setup(install):
-    if not shutil.which('op') or not shutil.which('op-human'):
-        raise RuntimeError('Both op (agent shim) and op-human must be available on PATH.')
+    if not shutil.which('op'):
+        raise RuntimeError('The op agent shim must be available on PATH.')
     proposed = plans()  # Validate all harness files before vault enrollment or configuration writes.
     document = json.loads(MCP.read_text()) if MCP.exists() else {}
     if not install:
@@ -271,9 +271,11 @@ def setup(install):
                 'tags': ['vidbee', 'mcp', 'workstation']
             }
             try:
-                created = subprocess.run(['op-human', 'item', 'create', '-', '--vault', 'BEEP_SECRETS',
+                env = {**os.environ, 'OP_AGENT_BACKEND': 'sa'}
+                env.pop('OP_ALLOW_DESKTOP', None)
+                created = subprocess.run([shutil.which('op'), 'item', 'create', '-', '--vault', 'BEEP_SECRETS',
                                           '--format', 'json'], input=json.dumps(item).encode(),
-                                         capture_output=True, timeout=180)
+                                         env=env, capture_output=True, timeout=180)
                 if created.returncode:
                     raise ValueError()
                 item_id = json.loads(created.stdout)['id']
@@ -281,7 +283,7 @@ def setup(install):
                     raise ValueError()
             except (ValueError, KeyError, OSError, subprocess.TimeoutExpired):
                 doctor()
-                raise RuntimeError('Failed: op-human item create - --vault BEEP_SECRETS. '
+                raise RuntimeError('Failed: op item create - --vault BEEP_SECRETS. '
                                    'No harness configurations were changed.') from None
             reference = 'op://BEEP_SECRETS/' + item_id + '/credential'
             # Retain the nonsecret reference even if service-account verification fails.
