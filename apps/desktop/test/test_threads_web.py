@@ -122,6 +122,7 @@ class TestThreadsWeb(unittest.TestCase):
         ie._query = Mock(return_value={'user': {'username': 'fixture', 'pk': '42'}})
         ie._bootstrap()
         self.assertEqual(ie.user_id, '42')
+        self.assertEqual(ie.request.call_args.kwargs['headers']['Sec-Fetch-Mode'], 'navigate')
         self.assertEqual(ie._query.call_args.args[1], {'username': 'fixture'})
         ie._query.return_value = {'user': {'username': 'wrong', 'pk': '999'}}
         with self.assertRaisesRegex(ie.exc.AbortExtraction, 'username changed'):
@@ -157,6 +158,10 @@ class TestThreadsWeb(unittest.TestCase):
         good = SimpleNamespace(status_code=200, json=lambda: {'data': {'media': media()}})
         ie.request = Mock(side_effect=[bad, good])
         self.assertIn('media', ThreadsWebExtractor._query(ie, _POST_QUERY, {}))
+        # Threads rejects a cookie-authenticated query without same-origin fetch metadata.
+        sent = ie.request.call_args.kwargs['headers']
+        self.assertEqual((sent['Sec-Fetch-Site'], sent['Sec-Fetch-Mode'], sent['Sec-Fetch-Dest']),
+                         ('same-origin', 'cors', 'empty'))
         self.assertEqual(ie._refresh_operation.call_count, 1)
         ie.request = Mock(return_value=bad)
         with self.assertRaisesRegex(RuntimeError, 'rejected its media query'):

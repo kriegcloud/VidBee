@@ -8,7 +8,12 @@ import * as Str from "effect/String";
 import { BoundaryDecodeError } from "./Downloader.errors.js";
 import { DownloadFiles } from "./DownloadFiles.service.js";
 import { DownloadHost } from "./DownloadHost.service.js";
-import { GALLERY_DL_MAP_ARGS, galleryDlUrlMetadata, runGalleryDlJson } from "./gallery-dl-json-run.js";
+import {
+  GALLERY_DL_MAP_ARGS,
+  galleryDlFailureMessage,
+  galleryDlUrlMetadata,
+  runGalleryDlJson,
+} from "./gallery-dl-json-run.js";
 import { buildGalleryDlRuntimeArgs } from "./gallery-runtime-args.js";
 import { DataFirst as ProfileFinalizationFunctions } from "./ProfileFinalization.js";
 import { writeKnownItemsFile } from "./social-media-service.js";
@@ -38,7 +43,9 @@ const mapThreadsProfileUnchecked = Effect.fn("threads-profile-map.mapThreadsProf
   knownItemsFile: string | undefined
 ) {
   const posts = MutableHashMap.empty<string, SocialMappedItem>();
+  let failure: string | null = null;
   const onLine = Effect.fn("threads-profile-map.onLine")(function* (line: string) {
+    failure = galleryDlFailureMessage(line) ?? failure;
     const metadata = galleryDlUrlMetadata(line);
     if (!(metadata !== null)) {
       return;
@@ -94,11 +101,19 @@ const mapThreadsProfileUnchecked = Effect.fn("threads-profile-map.mapThreadsProf
     "Threads",
     onLine
   );
-  if (result.error !== undefined && result.error !== null && result.error !== "" && AUTH_FAILURE.test(result.error)) {
+  const reported: string | null = failure;
+  if (
+    (result.error !== undefined && result.error !== null && result.error !== "" && AUTH_FAILURE.test(result.error)) ||
+    (reported !== null && AUTH_FAILURE.test(reported))
+  ) {
     return {
       complete: false,
       error: "AuthRequired: sign in to Threads in the browser set for cookies in Settings, then retry mapping.",
     };
+  }
+  // The extractor's own message says what went wrong; an empty tab says nothing.
+  if (reported !== null) {
+    return { complete: false, error: result.error ?? reported };
   }
   if (result.complete && MutableHashMap.size(posts) === 0) {
     return {
