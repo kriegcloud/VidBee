@@ -2346,5 +2346,9 @@
     "sessionHint": "Inicia sesión en Fansly en el navegador dedicado y explora publicaciones o contenido multimedia. La sesión se guarda en ese navegador. Cierra la ventana de inicio de sesión antes de explorar.",
     "posts": "Publicaciones",
     "media": "Multimedia"
+  },
+  "mapAutoDownload": {
+    "label": "Descargar el contenido nuevo al terminar el mapeo",
+    "started": "Descargando contenido nuevo de {{owner}}"
   }
 }

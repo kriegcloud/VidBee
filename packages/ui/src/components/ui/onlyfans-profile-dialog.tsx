@@ -5,7 +5,7 @@ import {
   type OnlyFansProfile,
   onlyFansProfile
 } from '@vidbee/downloader-core/onlyfans-profile'
-import { useCallback, useEffect, useId, useMemo, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useId, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { resolveProfileMappingSources } from '../../lib/download-workflow'
 import { profileMapStatus } from '../../lib/profile-map-status'
@@ -20,10 +20,19 @@ interface Props {
   onClose: () => void
   command: (input: OnlyFansCommand) => Promise<OnlyFansProfile>
   download: (input: OnlyFansDownload) => Promise<{ count: number }>
+  /** Extra mapping controls, shown under the Map buttons. */
+  mapOptions?: ReactNode
 }
 
 /** Shared profile controls; desktop IPC and web RPC supply the same contract. */
-export function OnlyFansProfileDialog({ url, destination, onClose, command, download }: Props) {
+export function OnlyFansProfileDialog({
+  url,
+  destination,
+  onClose,
+  command,
+  download,
+  mapOptions
+}: Props) {
   const { t } = useTranslation()
   const isFansly = Boolean(fanslyProfile(url))
   const initialOnlyFans = onlyFansProfile(url)
@@ -220,6 +229,7 @@ export function OnlyFansProfileDialog({ url, destination, onClose, command, down
             {t(mapping ? 'instagramResume.stop' : 'instagramResume.map')}
           </Button>
         </div>
+        {mapOptions}
         <p aria-live="polite" className="text-muted-foreground text-sm" role="status">
           {profile
             ? t(

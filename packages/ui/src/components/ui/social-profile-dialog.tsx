@@ -6,7 +6,7 @@ import {
 import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-service'
 import { isProfilePlatform } from '@vidbee/subscriptions-core/types'
 import { Clock, Loader2 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './button'
 import { Checkbox } from './checkbox'
@@ -34,6 +34,8 @@ interface Props {
   jobs?: ReadonlyMap<string, { readonly position?: number }>
   /** Cancels the queued or running job for one category. */
   cancelJob?: (category: string) => Promise<unknown>
+  /** Extra mapping controls, shown under the Map buttons. */
+  mapOptions?: ReactNode
   /** Subscribe to this account; receives the profile URL and the open category. */
   onSubscribe?: (profileUrl: string, category: string) => void
   subscribed?: boolean
@@ -63,7 +65,8 @@ export function SocialProfileDialog({
   onSubscribe,
   subscribed = false,
   jobs,
-  cancelJob
+  cancelJob,
+  mapOptions
 }: Props) {
   const { t } = useTranslation()
   const inputId = useId()
@@ -236,6 +239,7 @@ export function SocialProfileDialog({
             </Button>
           )}
         </div>
+        {mapOptions}
         <div className="flex flex-wrap gap-1.5">
           {source?.categories.map((entry) => (
             <Button

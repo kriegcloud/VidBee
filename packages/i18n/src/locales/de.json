@@ -2346,5 +2346,9 @@
     "sessionHint": "Melde dich im separaten Browser bei Fansly an und erfasse dann Beiträge oder Medien. Deine Anmeldung bleibt in diesem Browser gespeichert. Schließe vor dem Erfassen das Anmeldefenster.",
     "posts": "Beiträge",
     "media": "Medien"
+  },
+  "mapAutoDownload": {
+    "label": "Neue Medien nach Abschluss der Zuordnung herunterladen",
+    "started": "Neue Medien von {{owner}} werden heruntergeladen"
   }
 }

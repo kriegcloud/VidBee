@@ -1538,6 +1538,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/MapAutoDownloadToggle.tsx",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/PlaylistDownload.tsx",
       "partition": "legacy",
       "capability": "9.1-downloads",
@@ -2561,6 +2567,12 @@
       "file": "apps/desktop/src/renderer/src/lib/logger.ts",
       "partition": "legacy",
       "capability": "9.0-foundation",
+      "environments": ["web"]
+    },
+    {
+      "file": "apps/desktop/src/renderer/src/lib/map-auto-download.ts",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
       "environments": ["web"]
     },
     {
