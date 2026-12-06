@@ -17,15 +17,18 @@ export const DesktopChromeContext = createContext<DesktopChromeContextValue | nu
  * @param content Header nodes rendered inside the shared window drag region.
  */
 export const useTitleBar = (content: ReactNode): void => {
-  const chrome = useContext(DesktopChromeContext)
+  const setTitleBar = useContext(DesktopChromeContext)?.setTitleBar
 
+  // New content replaces the old in place. Clearing between updates would
+  // re-render the layout once more for every change of content.
   useLayoutEffect(() => {
-    if (!chrome) {
-      return
-    }
-    chrome.setTitleBar(content)
-    return () => {
-      chrome.setTitleBar(null)
-    }
-  }, [chrome, content])
+    setTitleBar?.(content)
+  }, [setTitleBar, content])
+
+  useLayoutEffect(
+    () => () => {
+      setTitleBar?.(null)
+    },
+    [setTitleBar]
+  )
 }

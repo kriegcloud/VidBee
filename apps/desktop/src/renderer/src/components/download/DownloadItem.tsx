@@ -256,9 +256,16 @@ export function DownloadItem({
   useEffect(() => {
     setExistingFilePath(undefined)
     const checkFileExists = async () => {
-      if (download.filePath && (await ipcServices.fs.fileExists(download.filePath))) {
-        setExistingFilePath(download.filePath)
-        setFileExists(true)
+      try {
+        if (download.filePath && (await ipcServices.fs.fileExists(download.filePath))) {
+          setExistingFilePath(download.filePath)
+          setFileExists(true)
+          return
+        }
+      } catch (error) {
+        logger.error('Failed to check file existence:', error)
+        setExistingFilePath(null)
+        setFileExists(false)
         return
       }
       if (!(download.title && download.downloadPath)) {
