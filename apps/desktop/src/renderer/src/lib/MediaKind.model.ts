@@ -2,6 +2,7 @@ import { LiteralKit } from "@vidbee/schema/LiteralKit";
 import * as Arr from "effect/Array";
 import * as HashSet from "effect/HashSet";
 import * as Option from "effect/Option";
+import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 
@@ -184,7 +185,7 @@ export const mediaKindFromExtension = (extension: string | null | undefined): Me
  * @since 0.0.0
  */
 export const mediaKindFromMime = (mime: string | null | undefined): MediaKind | null => {
-  if (mime === null || mime === undefined) return null;
+  if (!P.isString(mime)) return null;
   const normalized = Str.toLowerCase(Str.trim(mime));
   if (Str.startsWith("image/")(normalized)) return "image";
   if (Str.startsWith("video/")(normalized)) return "video";
@@ -192,11 +193,12 @@ export const mediaKindFromMime = (mime: string | null | undefined): MediaKind | 
   return null;
 };
 
-const fromName = (name: string | null | undefined): MediaKind | null =>
-  name === null || name === undefined || name === "" ? null : mediaKindFromExtension(fileExtensionOf(name));
+// History rows reach the renderer untyped, so a non-text name (false, 0, NaN) is treated as absent.
+const fromName = (name: unknown): MediaKind | null =>
+  P.isString(name) && name !== "" ? mediaKindFromExtension(fileExtensionOf(name)) : null;
 
-const fromUrl = (url: string | null | undefined): MediaKind | null => {
-  if (url === null || url === undefined || url === "") return null;
+const fromUrl = (url: unknown): MediaKind | null => {
+  if (!P.isString(url) || url === "") return null;
   try {
     return mediaKindFromExtension(fileExtensionOf(new URL(url).pathname));
   } catch {
@@ -220,7 +222,7 @@ const fromStoredKind = (facts: MediaKindFacts): MediaKind | null => {
 
 // Mapper titles separate fields with a middle dot, e.g. "@creator · photos · 123".
 const fromTitle = (title: string | null | undefined): MediaKind | null => {
-  if (title === null || title === undefined || !Str.includes("·")(title)) return null;
+  if (!P.isString(title) || !Str.includes("·")(title)) return null;
   for (const segment of Str.split(title, "·")) {
     const word = Str.toLowerCase(Str.trim(segment));
     if (HashSet.has(IMAGE_TITLE_WORDS, word)) return "image";
@@ -269,7 +271,7 @@ export const resolveMediaKind = (facts: MediaKindFacts): MediaKind =>
  * @since 0.0.0
  */
 export const postKeyOf = (url: string | null | undefined): string | null => {
-  if (url === null || url === undefined || url === "") return null;
+  if (!P.isString(url) || url === "") return null;
   let parsed: URL;
   try {
     parsed = new URL(url);
@@ -344,15 +346,12 @@ export const describeSourcePost = (input: {
   readonly url: string | null | undefined;
   readonly title: string | null | undefined;
 }): SourcePostFacts => {
-  const titleParts =
-    input.title === null || input.title === undefined
-      ? []
-      : Arr.map(Str.split(input.title, "·"), (part) => Str.trim(part));
+  const titleParts = P.isString(input.title) ? Arr.map(Str.split(input.title, "·"), (part) => Str.trim(part)) : [];
   const handle = titleParts.length > 1 ? (titleParts[0] ?? "") : "";
   const last = titleParts.length > 2 ? (titleParts.at(-1) ?? "") : "";
   let postId: string | null = null;
   let creator: string | null = Str.startsWith("@")(handle) ? handle : null;
-  if (input.url !== null && input.url !== undefined && input.url !== "") {
+  if (P.isString(input.url) && input.url !== "") {
     try {
       const parsed = new URL(input.url);
       const host = Str.replace(/^www\./, "")(Str.toLowerCase(parsed.hostname));
@@ -368,3 +367,21 @@ export const describeSourcePost = (input: {
   }
   return { creator, postId, mediaId: DIGITS.test(last) ? last : null };
 };
+
+/**
+ * Whether a record is one saved still that the image detail view can show.
+ * Collections (a profile or post folder) and multi-file records keep their folder view.
+ *
+ * **Example** (A collection of images is not a single still)
+ *
+ * ```ts
+ * import { opensImageDetail } from "./MediaKind.model.js"
+ * opensImageDetail({ filePath: "/d/a.jpg" }) // => true
+ * opensImageDetail({ collectionSummary: { images: 3, videos: 0 } }) // => false
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const opensImageDetail = (facts: MediaKindFacts & { readonly fileCount?: number | null | undefined }): boolean =>
+  (facts.collectionSummary ?? null) === null && resolveMediaKind(facts) === "image" && (facts.fileCount ?? 1) <= 1;

@@ -31,6 +31,7 @@ import {
   MediaKindFacts,
   mediaKindFromExtension,
   mediaKindFromMime,
+  opensImageDetail,
   postKeyOf,
   resolveMediaKind,
 } from "../src/renderer/src/lib/MediaKind.model.js";
@@ -95,6 +96,21 @@ describe("MediaKind", () => {
     assert.equal(resolveMediaKind({ title: "@creator · videos · 456" }), "video");
     assert.equal(resolveMediaKind({ title: "My photos of the trip" }), "video");
     assert.equal(resolveMediaKind({}), "video");
+  });
+
+  it("treats non-text names from untyped history rows as absent", () => {
+    for (const filePath of [false, 0, Number.NaN, ""]) {
+      // @ts-expect-error history rows are untyped at runtime
+      assert.equal(resolveMediaKind({ filePath }), "video");
+    }
+  });
+
+  it("opens the image detail only for a single saved still", () => {
+    assert.equal(opensImageDetail({ filePath: "/d/a.jpg" }), true);
+    assert.equal(opensImageDetail({ filePath: "/d/a.jpg", fileCount: 1, collectionSummary: null }), true);
+    assert.equal(opensImageDetail({ filePath: "/d/a.jpg", fileCount: 3 }), false);
+    assert.equal(opensImageDetail({ collectionSummary: { images: 1, videos: 0 } }), false);
+    assert.equal(opensImageDetail({ filePath: "/d/a.mp4" }), false);
   });
 
   it("derives one post key for every item of a gallery post", () => {

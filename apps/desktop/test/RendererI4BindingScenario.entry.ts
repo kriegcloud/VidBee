@@ -3679,6 +3679,26 @@ if (
       assert.equal(control.hasAttribute('data-disabled'), false, key)
       await flush(() => control.click())
     }
+    const menuDisabled = async (id: string, key: string) => {
+      const row = rowElement(id)
+      assert(row, id)
+      await flush(() =>
+        row.dispatchEvent(
+          new browser.MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2 })
+        )
+      )
+      const label = i18n.t(key)
+      const control = [...document.querySelectorAll('[role="menuitem"]')].find(
+        (element) => element.textContent.trim() === label
+      )
+      assert(control instanceof browser.HTMLElement, key)
+      assert.equal(control.hasAttribute('data-disabled'), true, key)
+      await flush(() =>
+        document.dispatchEvent(
+          new browser.KeyboardEvent('keydown', { bubbles: true, key: 'Escape' })
+        )
+      )
+    }
     const firstHistory = historyRequests[0]
     assert(firstHistory, 'The mounted App reads persisted rows')
     await flush(() => firstHistory.resolve([ordinary]))
@@ -4180,8 +4200,14 @@ if (
           : emit('download:queued', item)
       )
       assert.equal(rowElement(id)?.querySelector(`img[alt="${id}"]`), null)
-      await menuAction(id, 'history.openFileLocation')
-      assert(hasToast('error', i18n.t('notifications.openFolderFailed')))
+      if (selectedApp) {
+        // Pinned change 2026-12-05 (fix/media-kind-ui): a collection with no output folder has
+        // nothing to reveal, so the action is disabled instead of opening a missing path.
+        await menuDisabled(id, 'history.openFileLocation')
+      } else {
+        await menuAction(id, 'history.openFileLocation')
+        assert(hasToast('error', i18n.t('notifications.openFolderFailed')))
+      }
       await flush(() =>
         retryStream
           ? notify(retryStream, ++fileSequence, { _tag: 'Removed', id })
@@ -4195,7 +4221,7 @@ if (
         .slice(collectionWireStart)
         .filter(({ message }) => collectionTags.includes(message.tag))
         .map((request) => [request.message.tag, decodePayload(request)]),
-      selectedApp ? weakPaths.map(() => ['Files.OpenFileLocation', { filePath: missingPath }]) : []
+      []
     )
     assert.deepEqual(
       rowLegacyCalls

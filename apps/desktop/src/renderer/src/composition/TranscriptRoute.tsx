@@ -40,7 +40,7 @@ import {
   getFormatLabel,
   getQualityLabel
 } from '../components/download/download-item-utils'
-import { resolveMediaKind } from '../lib/MediaKind.model'
+import { opensImageDetail } from '../lib/MediaKind.model'
 import { TranscriptPage } from '../pages/Transcript'
 import type { TranscriptInfoFields } from '../pages/TranscriptInfo.model'
 import type { TranscriptRouteProps } from '../pages/TranscriptRoute.props'
@@ -234,7 +234,7 @@ const useIsSingleImage = (downloadId: string): boolean => {
   return useMemo(() => {
     for (const record of records.values()) {
       if (record.id === downloadId) {
-        return resolveMediaKind(record) === 'image' && (record.fileCount ?? 1) <= 1
+        return opensImageDetail(record)
       }
     }
     return false

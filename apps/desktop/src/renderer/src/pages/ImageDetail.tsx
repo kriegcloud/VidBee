@@ -43,7 +43,7 @@ import {
 import { ipcServices } from '../lib/ipc'
 import { toLocalFileSrc } from '../lib/local-file-src'
 import { logger } from '../lib/logger'
-import { describeSourcePost, fileExtensionOf, resolveMediaKind } from '../lib/MediaKind.model'
+import { describeSourcePost, fileExtensionOf, opensImageDetail } from '../lib/MediaKind.model'
 import { type DownloadRecord, downloadRecordsAtom } from '../store/downloads'
 
 /** Group the history list nests this record under, if any. */
@@ -136,8 +136,7 @@ export function ImageDetail() {
       if (
         candidate.status === 'completed' &&
         groupKeyOf(candidate) === groupKey &&
-        resolveMediaKind(candidate) === 'image' &&
-        (candidate.fileCount ?? 1) <= 1
+        opensImageDetail(candidate)
       ) {
         members.set(candidate.id, candidate)
       }

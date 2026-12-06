@@ -62,7 +62,7 @@ import { rememberDownloadListFocus } from '../../lib/download-list-focus'
 import { ipcServices } from '../../lib/ipc'
 import { selectLocalPosterInput } from '../../lib/local-poster-input'
 import { logger } from '../../lib/logger'
-import { resolveMediaKind } from '../../lib/MediaKind.model'
+import { opensImageDetail, resolveMediaKind } from '../../lib/MediaKind.model'
 import { openContextMenuFromClick } from '../../lib/open-context-menu'
 import { isNowPlayingLibraryItem } from '../../lib/transcript-playback'
 import { buildTranscriptPlaybackInput } from '../../lib/transcript-playback-source'
@@ -576,7 +576,7 @@ export function DownloadItem({
    */
   const handleOpenDetail = () => {
     // A single still opens the image viewer; multi-file collections keep their folder.
-    if (isImage && (download.fileCount ?? 1) <= 1) {
+    if (opensImageDetail(download)) {
       rememberDownloadListFocus(download.id)
       void navigate({
         to: '/downloads/$downloadId/image',
@@ -712,7 +712,9 @@ export function DownloadItem({
     download.collectionSummary && !download.filePath
       ? Boolean(
           download.outputDirectory &&
-            (download.status === 'completed' || (download.downloadedCount ?? 0) > 0)
+            (download.status === 'completed' ||
+              (download.downloadedCount ?? 0) > 0 ||
+              (download.collectionSummary.downloaded ?? 0) > 0)
         )
       : fileExists
   const showOpenFolderAction = Boolean(
