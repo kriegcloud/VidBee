@@ -2307,5 +2307,9 @@
     "sessionHint": "Entre no Fansly no navegador dedicado e mapeie publicações ou mídias. Sua sessão fica salva nesse navegador. Feche a janela de login antes de mapear.",
     "posts": "Publicações",
     "media": "Mídias"
+  },
+  "mapAutoDownload": {
+    "label": "Baixar mídia nova quando o mapeamento terminar",
+    "started": "Baixando mídia nova de {{owner}}"
   }
 }

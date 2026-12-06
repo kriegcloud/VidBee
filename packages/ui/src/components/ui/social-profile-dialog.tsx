@@ -6,7 +6,7 @@ import {
 import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-service'
 import { isProfilePlatform } from '@vidbee/subscriptions-core/types'
 import { Clock, Loader2 } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from './button'
 import { Checkbox } from './checkbox'
@@ -19,7 +19,8 @@ interface Props {
   onClose: () => void
   getProfile: (url: string) => Promise<SocialMappedProfile>
   openLogin?: (url: string) => Promise<unknown>
-  mapProfile: (url: string, category: string) => Promise<SocialMappedProfile>
+  /** `directory` is the folder chosen in the dialog when the map was asked for. */
+  mapProfile: (url: string, category: string, directory?: string) => Promise<SocialMappedProfile>
   stopProfile: (url: string) => Promise<SocialMappedProfile>
   downloadItems: (
     url: string,
@@ -34,6 +35,8 @@ interface Props {
   jobs?: ReadonlyMap<string, { readonly position?: number }>
   /** Cancels the queued or running job for one category. */
   cancelJob?: (category: string) => Promise<unknown>
+  /** Extra mapping controls, shown under the Map buttons. */
+  mapOptions?: ReactNode
   /** Subscribe to this account; receives the profile URL and the open category. */
   onSubscribe?: (profileUrl: string, category: string) => void
   subscribed?: boolean
@@ -63,7 +66,8 @@ export function SocialProfileDialog({
   onSubscribe,
   subscribed = false,
   jobs,
-  cancelJob
+  cancelJob,
+  mapOptions
 }: Props) {
   const { t } = useTranslation()
   const inputId = useId()
@@ -113,11 +117,11 @@ export function SocialProfileDialog({
       if (action === 'open') {
         await openLogin?.(url)
       } else if (action === 'map') {
-        setProfile(await mapProfile(url, category))
+        setProfile(await mapProfile(url, category, directory.trim() || undefined))
       } else if (action === 'map-all') {
         for (const entry of source?.categories ?? []) {
           if (!jobs?.has(entry.key)) {
-            setProfile(await mapProfile(url, entry.key))
+            setProfile(await mapProfile(url, entry.key, directory.trim() || undefined))
           }
         }
       } else if (action === 'cancel') {
@@ -236,6 +240,7 @@ export function SocialProfileDialog({
             </Button>
           )}
         </div>
+        {mapOptions}
         <div className="flex flex-wrap gap-1.5">
           {source?.categories.map((entry) => (
             <Button

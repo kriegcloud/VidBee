@@ -2307,5 +2307,9 @@
     "sessionHint": "在專用瀏覽器中登入 Fansly，然後掃描貼文或媒體。登入狀態會保存在該瀏覽器中。 掃描前請關閉登入視窗。",
     "posts": "貼文",
     "media": "媒體"
+  },
+  "mapAutoDownload": {
+    "label": "對應完成後下載新媒體",
+    "started": "正在下載 {{owner}} 的新媒體"
   }
 }

@@ -2307,5 +2307,9 @@
     "sessionHint": "Masuk ke Fansly di browser khusus, lalu pindai postingan atau media. Sesi masuk Anda tetap tersimpan di browser tersebut. Tutup jendela masuk sebelum memindai.",
     "posts": "Postingan",
     "media": "Media"
+  },
+  "mapAutoDownload": {
+    "label": "Unduh media baru setelah pemetaan selesai",
+    "started": "Mengunduh media baru dari {{owner}}"
   }
 }

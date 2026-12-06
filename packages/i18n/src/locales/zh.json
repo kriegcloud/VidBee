@@ -2307,5 +2307,9 @@
     "sessionHint": "在专用浏览器中登录 Fansly，然后扫描帖子或媒体。登录状态会保存在该浏览器中。 扫描前请关闭登录窗口。",
     "posts": "帖子",
     "media": "媒体"
+  },
+  "mapAutoDownload": {
+    "label": "映射完成后下载新媒体",
+    "started": "正在下载 {{owner}} 的新媒体"
   }
 }

@@ -2307,5 +2307,9 @@
     "sessionHint": "Sign in to Fansly in the dedicated browser, then map posts or media. Your saved login stays in that browser. Close the login window before mapping.",
     "posts": "Posts",
     "media": "Media"
+  },
+  "mapAutoDownload": {
+    "label": "Download new media when mapping finishes",
+    "started": "Downloading new media from {{owner}}"
   }
 }

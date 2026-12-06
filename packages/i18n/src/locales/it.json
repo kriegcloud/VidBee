@@ -2307,5 +2307,9 @@
     "sessionHint": "Accedi a Fansly nel browser dedicato, quindi scansiona post o contenuti multimediali. La sessione rimane salvata in quel browser. Chiudi la finestra di accesso prima della scansione.",
     "posts": "Post",
     "media": "Media"
+  },
+  "mapAutoDownload": {
+    "label": "Scarica i nuovi contenuti al termine della mappatura",
+    "started": "Download dei nuovi contenuti di {{owner}}"
   }
 }
