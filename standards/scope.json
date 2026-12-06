@@ -28499,6 +28499,13 @@
       "executable": true
     },
     {
+      "file": "packages/ui/src/lib/profile-map-status.ts",
+      "package": "@vidbee/ui",
+      "classification": "pending-port",
+      "reason": "Legacy UI helper for the OnlyFans profile dialog status line (2026-12-05); ports with packages/ui.",
+      "executable": true
+    },
+    {
       "file": "packages/ui/src/lib/profile-mapper-target.ts",
       "package": "@vidbee/ui",
       "classification": "pending-port",
@@ -28650,6 +28657,13 @@
       "package": "@vidbee/ui",
       "classification": "pending-port",
       "reason": "Existing unported workspace membership; no admission or dependency growth is authorized.",
+      "executable": true
+    },
+    {
+      "file": "packages/ui/test/profile-map-status.test.ts",
+      "package": "@vidbee/ui",
+      "classification": "pending-port",
+      "reason": "node:test audit for profile-map-status (2026-12-05); ports with packages/ui.",
       "executable": true
     },
     {
