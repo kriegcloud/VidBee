@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { lstatSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
+import { existsSync, lstatSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -24,6 +24,10 @@ vi.mock('electron', () => ({
 const partyPortraits = makePartyPortraits(
   vi.fn().mockRejectedValue(new Error('Unexpected FFmpeg request'))
 )
+
+// The app converts pictures only with the FFmpeg it ships, never with one from the host.
+const shippedFfmpeg = fileURLToPath(new URL('../../resources/ffmpeg/ffmpeg', import.meta.url))
+const ffmpeg = existsSync(shippedFfmpeg) ? shippedFfmpeg : 'ffmpeg'
 
 it.live('reads a confirmed file and normalizes its centered square into a small JPEG', () =>
   Effect.scoped(
@@ -118,7 +122,7 @@ it.live('decodes a WebP photo through the existing FFmpeg binary', () =>
         'UklGRk4AAABXRUJQVlA4IEIAAABQAwCdASooABQAPpFGnkslo6KhpWgAsBIJZwDO3oAAK/fDcAD+7tPf/2LOWwLx//7nA/7nA/7nA/jbB+29aoAAAAA=',
         'base64'
       )
-      const adapter = makePartyPortraits(async () => 'ffmpeg')
+      const adapter = makePartyPortraits(async () => ffmpeg)
       const picture = yield* adapter.read(path)
       expect(picture).toMatch(/^data:image\/jpeg;base64,\/9j\//)
     })
@@ -134,9 +138,18 @@ for (const [name, red, blue] of [
   it.live(`preserves both halves and orientation when cropping ${name}`, () =>
     Effect.gen(function* () {
       const source = fileURLToPath(new URL(`./fixtures/${name}`, import.meta.url))
-      const picture = yield* makePartyPortraits(async () => 'ffmpeg').read(source)
+      // FFmpeg before 8.1 reads only the first tile of a tiled HEIC and reports success.
+      const whole = execFileSync(
+        ffmpeg,
+        ['-loglevel', 'error', '-i', source, '-pix_fmt', 'rgb24', '-f', 'rawvideo', 'pipe:1']
+      )
+      expect(
+        whole.length,
+        `${ffmpeg} does not assemble tiled HEIC. Use FFmpeg 8.1 or later, or install the app's own with "bun run --cwd apps/desktop setup".`
+      ).toBe(256 * 128 * 3)
+      const picture = yield* makePartyPortraits(async () => ffmpeg).read(source)
       const pixels = execFileSync(
-        'ffmpeg',
+        ffmpeg,
         [
           '-loglevel',
           'error',
