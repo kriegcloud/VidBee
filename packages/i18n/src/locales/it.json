@@ -3141,6 +3141,7 @@
     "transferOwners": "{{previous}} trasferisce l’account e le sue fonti a {{next}}."
   },
   "partyFaces": {
+    "chooseReferences": "Scegli riferimenti per {{name}} tra i volti senza nome",
     "title": "Volti",
     "description": "Trova le persone nelle foto e nei video salvati e decidi a chi appartiene ogni volto.",
     "settings": "Impostazioni del riconoscimento facciale",

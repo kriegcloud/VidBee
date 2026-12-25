@@ -3141,6 +3141,7 @@
     "librarySearchHelp": "搜尋貼文說明、留言、@提及和 #主題標籤"
   },
   "partyFaces": {
+    "chooseReferences": "從未命名的人臉中選擇 {{name}} 的參考影像",
     "title": "臉孔",
     "description": "在已儲存的相片和影片中尋找人物，並決定每張臉孔屬於誰。",
     "settings": "臉孔辨識設定",

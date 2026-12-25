@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 15;
+export const schemaVersion = 16;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -837,4 +837,14 @@ export const fifteenthSchema: ReadonlyArray<string> = [
     answer_version INTEGER NOT NULL
   ) STRICT`,
   "PRAGMA user_version=15",
+];
+
+/** Remember rejected identities independently so a face remains available to other parties. */
+export const sixteenthSchema: ReadonlyArray<string> = [
+  `CREATE TABLE face_rejection (
+    face_id TEXT NOT NULL REFERENCES face_sample ON DELETE CASCADE,
+    party_id TEXT NOT NULL REFERENCES party ON DELETE CASCADE,
+    PRIMARY KEY(face_id,party_id)
+  ) STRICT`,
+  "PRAGMA user_version=16",
 ];

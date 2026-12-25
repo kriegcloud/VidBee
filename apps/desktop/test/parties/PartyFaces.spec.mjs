@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -13,6 +14,8 @@ import {
   processFaceJob,
   queueFaces
 } from '../../src/main/lib/parties/PartyFaces.js'
+import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
+import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
 
 const detection = (index, seconds = 0) => ({
   score: 0.96,
@@ -91,6 +94,7 @@ it.effect(
       const ids = visits.map((row) => row.id)
       const linked = yield* command('assign', { ids: [photo.id], partyId: 'p' })
       expect(linked.total).toBe(1)
+      expect((yield* command('list', { partyId: 'p', unnamedOnly: true })).total).toBe(3)
       const result = yield* command('approve', { ids: [photo.id], partyId: 'p' })
       expect(result.rows.filter((row) => row.suggested).map((row) => row.partyId)).toEqual([
         'p',
@@ -205,3 +209,89 @@ if (sample) {
     })
   )
 }
+
+it.effect('rejects a single identity while keeping the face discoverable for another person', () =>
+  Effect.gen(function* () {
+    const { db, command, photo, visits } = yield* fixture()
+    yield* db.exec("INSERT INTO party VALUES('other','Other person','person','other')")
+    yield* command('approve', { ids: [photo.id], partyId: 'p' })
+    yield* command('reject', { ids: [visits[0].id], partyId: 'p' })
+    yield* command('approve', { ids: [photo.id], partyId: 'p' })
+    const first = yield* command('list', { partyId: 'p' })
+    expect(first.rows.some((row) => row.id === visits[0].id)).toBe(false)
+    yield* command('approve', { ids: [visits[1].id], partyId: 'other' })
+    const second = yield* command('list', { partyId: 'other' })
+    expect(second.rows.some((row) => row.id === visits[0].id && row.suggested)).toBe(true)
+    expect(yield* db.number('SELECT count(*) n FROM appearance')).toBe(0)
+  })
+)
+
+it.effect('queues a verified video for deep scanning even when the first pass found no face', () =>
+  Effect.gen(function* () {
+    const { db, command, scan } = yield* fixture()
+    yield* db.exec("DELETE FROM face_sample WHERE item_id='b'")
+    yield* command('deep', { itemId: 'b' })
+    expect(yield* db.number("SELECT deep n FROM face_job WHERE item_id='b'")).toBe(1)
+    yield* scan
+    expect((yield* command('list')).total).toBe(4)
+    expect((yield* Effect.flip(command('deep', { itemId: 'a' }))).code).toBe('missing')
+  })
+)
+
+it.live(
+  'queues only newly ingested standalone media until backfill, deduplicates copies and honors forget',
+  () =>
+    Effect.gen(function* () {
+      const root = mkdtempSync(join(tmpdir(), 'party-faces-scan-'))
+      const storage = makePartyStorage(root)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          storage.close()
+          rmSync(root, { recursive: true, force: true })
+        })
+      )
+      const db = yield* storage.open
+      const files = {
+        inspect,
+        verify: (path) =>
+          Effect.succeed(
+            createHash('sha256')
+              .update(path.endsWith('copy.jpg') ? 'recent.jpg' : path.slice(root.length + 1))
+              .digest('hex')
+          )
+      }
+      const services = makePartyServices({ db, files, storage, liveTask: () => false })
+      const tasks = ['old.jpg', 'recent.jpg', 'copy.jpg', 'ignored.jpg', 'caption.srt'].map(
+        (id, index) => ({
+          id,
+          createdAt: 1,
+          enteredStatusAt: index === 0 ? 1 : Date.now() + 10_000,
+          status: 'completed',
+          kind: 'video',
+          input: { kind: 'video', url: `https://example.invalid/${id}` },
+          output: { filePath: join(root, id) }
+        })
+      )
+      const queue = {
+        list: () => ({ tasks, nextCursor: null }),
+        get: (id) => tasks.find((row) => row.id === id),
+        subscription: () => null
+      }
+      const scan = () => scanLibrary({ services, files, queue, userData: root })
+      yield* db.exec(
+        'INSERT INTO ignored VALUES(?)',
+        createHash('sha256').update('ignored.jpg').digest('hex')
+      )
+      yield* scan()
+      expect(yield* db.number('SELECT count(*) n FROM face_job')).toBe(0)
+      yield* faceCommand(db, { action: 'enable', revision: 0 })
+      yield* scan()
+      expect(yield* db.number('SELECT count(*) n FROM face_job')).toBe(1)
+      expect(yield* db.number('SELECT count(*) n FROM occurrence')).toBe(2)
+      yield* faceCommand(db, { action: 'scan', revision: 1 })
+      yield* scan()
+      expect(yield* db.number('SELECT count(*) n FROM face_job')).toBe(2)
+      expect(yield* db.number('SELECT count(*) n FROM party_item')).toBe(0)
+      expect(yield* db.number('SELECT count(*) n FROM appearance')).toBe(0)
+    })
+)

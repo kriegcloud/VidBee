@@ -353,3 +353,29 @@ it('groups nearby detections into reviewable video moments and jumps to a real d
   expect(visit.videos[0].moments.map((row) => row.seconds)).toEqual([1, 42])
   expect(visit.faces.map((row) => row.seconds)).toEqual([1, 42])
 })
+
+it.live('starts a person with selected unnamed references without confirming files', () =>
+  scenario(
+    { rows: [face('u1'), face('u2')] },
+    { partyId: 'rei', name: 'Rei' },
+    async ({ faces, edits }) => {
+      await click('choose-references', page)
+      await wait(() =>
+        expect(faces).toHaveBeenCalledWith({
+          action: 'list',
+          partyId: 'rei',
+          unnamedOnly: true,
+          offset: 0,
+          limit: 48
+        })
+      )
+      await wait(() => expect(get('select', group('unnamed'))).toBeTruthy())
+      get('select', group('unnamed')).click()
+      await click('approve', section('unnamed'))
+      await wait(() =>
+        expect(edits()).toEqual([{ action: 'approve', ids: ['u1'], partyId: 'rei', revision: 9 }])
+      )
+      await wait(() => expect(get('choose-references').checked).toBe(false))
+    }
+  )
+)

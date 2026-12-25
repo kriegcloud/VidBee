@@ -3141,6 +3141,7 @@
     "librarySearchHelp": "キャプション、コメント、@メンション、#ハッシュタグを検索"
   },
   "partyFaces": {
+    "chooseReferences": "名前のない顔から {{name}} の参照画像を選ぶ",
     "title": "顔",
     "description": "保存済みの写真と動画から人物を見つけ、それぞれの顔が誰なのかを決めます。",
     "settings": "顔認識の設定",

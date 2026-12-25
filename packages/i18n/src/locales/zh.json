@@ -3141,6 +3141,7 @@
     "librarySearchHelp": "搜索帖子说明、评论、@提及和 #话题标签"
   },
   "partyFaces": {
+    "chooseReferences": "从未命名的人脸中选择 {{name}} 的参考图像",
     "title": "人脸",
     "description": "在已保存的照片和视频中查找人物，并确定每张人脸属于谁。",
     "settings": "人脸识别设置",

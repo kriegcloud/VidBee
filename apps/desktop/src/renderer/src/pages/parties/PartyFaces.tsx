@@ -77,59 +77,64 @@ export function PartyFaces(props: FacesProps) {
 }
 
 /** Read every loaded page, plus the names of the people in it. */
-function useFaces({ partyId, name, revision }: FacesProps) {
+function useFaces({ partyId, name, revision }: FacesProps, unnamedOnly: boolean) {
   const pages = useRef(1)
   const names = useRef({ revision, known: HashMap.empty<string, string>() })
-  const query = usePartyQuery(partyId ?? '', revision, async (active) => {
-    const client = await faceClient()
-    const read = (page: number) =>
-      client['Parties.Faces']({
-        action: 'list',
-        ...(partyId ? { partyId } : {}),
-        offset: page * pageSize,
-        limit: pageSize
-      })
-    // A scan can add faces between two pages. Keep the oldest revision, so the
-    // host rejects an edit based on a list that has moved on.
-    const report = await read(0)
-    const rows = [...report.rows]
-    let more = report.rows.length === pageSize
-    for (let page = 1; more && page < pages.current; page += 1) {
-      if (!active()) {
-        throw PartyFailure.make({ code: 'cancelled' })
+  const query = usePartyQuery(
+    unnamedOnly ? `unnamed:${partyId}` : (partyId ?? ''),
+    revision,
+    async (active) => {
+      const client = await faceClient()
+      const read = (page: number) =>
+        client['Parties.Faces']({
+          action: 'list',
+          ...(unnamedOnly ? { unnamedOnly: true } : {}),
+          ...(partyId ? { partyId } : {}),
+          offset: page * pageSize,
+          limit: pageSize
+        })
+      // A scan can add faces between two pages. Keep the oldest revision, so the
+      // host rejects an edit based on a list that has moved on.
+      const report = await read(0)
+      const rows = [...report.rows]
+      let more = report.rows.length === pageSize
+      for (let page = 1; more && page < pages.current; page += 1) {
+        if (!active()) {
+          throw PartyFailure.make({ code: 'cancelled' })
+        }
+        const next = await read(page)
+        rows.push(...next.rows)
+        more = next.rows.length === pageSize
       }
-      const next = await read(page)
-      rows.push(...next.rows)
-      more = next.rows.length === pageSize
-    }
-    let known =
-      names.current.revision === revision ? names.current.known : HashMap.empty<string, string>()
-    if (partyId && name) {
-      known = HashMap.set(known, partyId, name)
-    }
-    const unknown = Arr.dedupe(rows.flatMap((face) => face.partyId ?? [])).filter(
-      (id) => !HashMap.has(known, id)
-    )
-    if (unknown.length > 0) {
-      const parties = await partyClient()
-      const found = await Promise.all(
-        // A person can be gone by now. The faces still need to be shown.
-        unknown.map((id) => parties['Parties.Get']({ partyId: id }).catch(() => undefined))
+      let known =
+        names.current.revision === revision ? names.current.known : HashMap.empty<string, string>()
+      if (partyId && name) {
+        known = HashMap.set(known, partyId, name)
+      }
+      const unknown = Arr.dedupe(rows.flatMap((face) => face.partyId ?? [])).filter(
+        (id) => !HashMap.has(known, id)
       )
-      for (const party of found) {
-        if (party) {
-          known = HashMap.set(known, party.id, party.name)
+      if (unknown.length > 0) {
+        const parties = await partyClient()
+        const found = await Promise.all(
+          // A person can be gone by now. The faces still need to be shown.
+          unknown.map((id) => parties['Parties.Get']({ partyId: id }).catch(() => undefined))
+        )
+        for (const party of found) {
+          if (party) {
+            known = HashMap.set(known, party.id, party.name)
+          }
         }
       }
+      names.current = { revision, known }
+      return {
+        report,
+        rows: Arr.dedupeWith(rows, (left, right) => left.id === right.id),
+        more,
+        names: known
+      }
     }
-    names.current = { revision, known }
-    return {
-      report,
-      rows: Arr.dedupeWith(rows, (left, right) => left.id === right.id),
-      more,
-      names: known
-    }
-  })
+  )
   return {
     ...query,
     more: () => {
@@ -142,7 +147,8 @@ function useFaces({ partyId, name, revision }: FacesProps) {
 function FacesPanel(props: FacesProps) {
   const { partyId } = props
   const { t } = useTranslation()
-  const faces = useFaces(props)
+  const [choosing, setChoosing] = useState(false)
+  const faces = useFaces(props, choosing)
   const report = faces.data?.report
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<FailureCode>()
@@ -224,6 +230,9 @@ function FacesPanel(props: FacesProps) {
         throw reason
       }
       setConflict(undefined)
+      if (batch.action === 'approve') {
+        setChoosing(false)
+      }
       setChecked((previous) => HashSet.filter(previous, (id) => !batch.ids.includes(id)))
       setNotice({ text: `${t(`partyFaces.done_${batch.action}`)} · ${batch.ids.length}` })
     })
@@ -261,6 +270,21 @@ function FacesPanel(props: FacesProps) {
             onDelete={partyId ? undefined : () => setDeleting(true)}
             report={report}
           />
+          {report.enabled && partyId && (
+            <label className="party-check">
+              <input
+                checked={choosing}
+                data-testid="faces-choose-references"
+                disabled={busy}
+                onChange={(event) => {
+                  setChecked(HashSet.empty())
+                  setChoosing(event.target.checked)
+                }}
+                type="checkbox"
+              />
+              {t('partyFaces.chooseReferences', { name: props.name })}
+            </label>
+          )}
           {report.enabled && groups.length === 0 && (
             <EmptyPartyView>
               {t(scanning ? 'partyFaces.waiting' : 'partyFaces.empty')}
@@ -274,13 +298,18 @@ function FacesPanel(props: FacesProps) {
               <FaceGroupSection
                 busy={busy}
                 checked={checked}
+                choosing={choosing}
                 group={group}
                 key={group.key}
                 onApply={(action, ids) =>
                   void apply({
                     action,
                     ids,
-                    ...(group.partyId && action !== 'correct' ? { partyId: group.partyId } : {}),
+                    ...(choosing && partyId
+                      ? { partyId }
+                      : group.partyId && action !== 'correct'
+                        ? { partyId: group.partyId }
+                        : {}),
                     revision: report.revision
                   })
                 }
@@ -446,6 +475,7 @@ function FaceControls({
 function FaceGroupSection({
   busy,
   checked,
+  choosing,
   group,
   onApply,
   onCheck,
@@ -455,6 +485,7 @@ function FaceGroupSection({
   title
 }: {
   busy: boolean
+  choosing: boolean
   checked: HashSet.HashSet<string>
   group: FaceGroup
   onApply: (action: FaceDecision, ids: readonly string[]) => void
@@ -578,6 +609,7 @@ function FaceGroupSection({
       ))}
       <div className="party-row">
         {kind === 'unnamed' &&
+          !choosing &&
           action('assign', t('partyFaces.assign'), unnamed, (ids) => onName('assign', ids))}
         {kind === 'suggested' &&
           action('reject', t('partyFaces.reject'), idsOf(selected), (ids) =>
@@ -586,7 +618,7 @@ function FaceGroupSection({
         {(kind === 'suggested' || unconfirmed.length > 0) &&
           kind !== 'unnamed' &&
           action('confirm', t('partyFaces.confirm'), unconfirmed, (ids) => onApply('confirm', ids))}
-        {kind !== 'unnamed' &&
+        {(kind !== 'unnamed' || choosing) &&
           action('approve', t('partyFaces.approve'), candidates, (ids) => onApply('approve', ids))}
         {kind === 'named' && (
           <>

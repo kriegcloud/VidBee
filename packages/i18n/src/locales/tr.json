@@ -3141,6 +3141,7 @@
     "transferOwners": "{{previous}} bu hesabı ve kaynaklarını şu kayda aktarır: {{next}}."
   },
   "partyFaces": {
+    "chooseReferences": "İsimsiz yüzlerden {{name}} için referans seç",
     "title": "Yüzler",
     "description": "Kayıtlı fotoğraf ve videolardaki kişileri bulun ve her yüzün kime ait olduğunu belirleyin.",
     "settings": "Yüz tanıma ayarları",

@@ -38,9 +38,9 @@ type Command = typeof FaceCommand.Type;
 const Settings = S.Struct({ enabled: bit, paused: bit, revision: S.Int });
 const Entry = S.Struct({ ...FaceRow.fields, reference: bit, confirmed: bit, suggested: bit });
 const current = "o.available=1 AND o.current=1";
-const source = `FROM face_sample f JOIN content i ON i.id=f.item_id
-  WHERE f.staging IS NULL AND EXISTS(SELECT 1 FROM occurrence o WHERE o.item_id=f.item_id AND ${current})
-  AND (? IS NULL OR f.party_id=? OR (f.party_id IS NULL AND f.dismissed=0 AND EXISTS(
+const available = `FROM face_sample f JOIN content i ON i.id=f.item_id
+  WHERE f.staging IS NULL AND EXISTS(SELECT 1 FROM occurrence o WHERE o.item_id=f.item_id AND ${current})`;
+const scoped = `${available} AND (? IS NULL OR f.party_id=? OR (f.party_id IS NULL AND f.dismissed=0 AND EXISTS(
     SELECT 1 FROM face_suggestion s WHERE s.face_id=f.id AND s.party_id=?)))`;
 const changed = "UPDATE face_settings SET revision=revision+1";
 const settings = (db: Store) => db.one(Settings, "SELECT enabled,paused,revision FROM face_settings");
@@ -51,7 +51,11 @@ const page = Effect.fnUntraced(function* (
 ): Effect.fn.Return<typeof FacePage.Type, PartyFailure> {
   const state = yield* settings(db);
   const party = input.partyId ?? null;
-  const filter = [party, party, party];
+  const source =
+    input.unnamedOnly === true
+      ? `${available} AND f.party_id IS NULL AND NOT EXISTS(SELECT 1 FROM face_suggestion s WHERE s.face_id=f.id)`
+      : scoped;
+  const filter = input.unnamedOnly === true ? [] : [party, party, party];
   const counts = yield* db.one(
     S.Struct({ completed: S.Int, pending: S.Int, failed: S.Int }),
     "SELECT count(*) FILTER(WHERE state='complete') completed,count(*) FILTER(WHERE state='pending') pending,count(*) FILTER(WHERE state='failed') failed FROM face_job"
@@ -150,11 +154,28 @@ const match = (db: Store, id: string, reference: boolean) =>
     `INSERT OR REPLACE INTO face_suggestion
   SELECT a.id,b.id,b.party_id,${similarity} AS cosine FROM face_sample a JOIN face_sample b ON b.approved=1
   WHERE ${reference ? "b.id" : "a.id"}=? AND a.party_id IS NULL AND a.dismissed=0 AND b.party_id IS NOT NULL
+    AND NOT EXISTS(SELECT 1 FROM face_rejection r WHERE r.face_id=a.id AND r.party_id=b.party_id)
     AND cosine>=0.45`,
     id
   );
 
 const review = Effect.fnUntraced(function* (db: Store, input: Command) {
+  if (input.action === "deep" && input.itemId !== undefined) {
+    const video = yield* db.one(
+      TextId,
+      `SELECT i.id FROM content i JOIN occurrence o ON o.item_id=i.id
+      WHERE i.id=? AND i.kind='video' AND i.sha IS NOT NULL AND ${current}
+      AND NOT EXISTS(SELECT 1 FROM ignored WHERE sha=i.sha) LIMIT 1`,
+      input.itemId
+    );
+    yield* db.exec(
+      `INSERT INTO face_job(item_id,state,deep,ticket) VALUES(?,'pending',1,?)
+      ON CONFLICT(item_id) DO UPDATE SET state='pending',deep=1,ticket=excluded.ticket`,
+      video.id,
+      key()
+    );
+    return;
+  }
   const ids = A.dedupe(input.ids ?? []);
   if (ids.length === 0) return yield* fail("invalid");
   const target = input.partyId;
@@ -171,19 +192,28 @@ const review = Effect.fnUntraced(function* (db: Store, input: Command) {
       yield* db.exec("UPDATE face_job SET deep=1,state='pending',ticket=? WHERE item_id=?", key(), face.item);
       continue;
     }
-    if (input.action === "correct" || input.action === "reject") {
+    if (input.action === "reject") {
+      if (target === undefined || face.party !== null) return yield* fail("invalid");
+      // A lookalike may still match a different party. Preserve the unnamed face.
+      yield* db.exec("DELETE FROM face_suggestion WHERE face_id=? AND party_id=?", id, target);
+      yield* db.exec("INSERT OR IGNORE INTO face_rejection VALUES(?,?)", id, target);
+      yield* db.exec("UPDATE face_sample SET cluster=? WHERE id=?", id, id);
+      continue;
+    }
+    if (input.action === "correct") {
       yield* withdraw(db, face, input);
       yield* db.exec(
         "UPDATE face_sample SET party_id=?,approved=0,dismissed=?,cluster=? WHERE id=?",
-        input.action === "correct" ? (target ?? null) : null,
-        input.action === "reject" ? 1 : 0,
-        key(),
+        target ?? null,
+        0,
+        id,
         id
       );
       continue;
     }
     const party = target ?? face.party;
     if (party === null || (face.party !== null && face.party !== party)) return yield* fail("invalid");
+    yield* db.exec("DELETE FROM face_rejection WHERE face_id=? AND party_id=?", id, party);
     yield* db.exec("UPDATE face_sample SET party_id=? WHERE id=?", party, id);
     yield* db.exec("DELETE FROM face_suggestion WHERE face_id=?", id);
     if (input.action === "approve") {

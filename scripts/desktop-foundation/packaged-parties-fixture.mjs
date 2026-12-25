@@ -87,7 +87,7 @@ export async function addPreviewCopy(fixture) {
   return extra
 }
 
-export async function createFixture(work, variant, encode) {
+export async function createFixture(work, variant, encode, faces = false) {
   assert(['main', 'negative'].includes(variant))
   const root = path.join(work, variant)
   const seed = path.join(root, 'seed')
@@ -104,6 +104,10 @@ export async function createFixture(work, variant, encode) {
   for (const [name, color] of [[names.a, 'red'], [names.b, 'blue'], [names.z, 'green']]) {
     await generate(name, `color=${color}:s=96x64:r=1`, ['-frames:v', '1', '-threads', '1', '-update', '1'])
   }
+  if (faces) {
+    // A hand-drawn oval face, never a photograph or a personal library item.
+    await fs.copyFile(path.join(repo, 'scripts/face-recognition/tests/drawn.png'), path.join(media, names.a))
+  }
   await fs.copyFile(path.join(media, names.a), path.join(media, names.recap))
   // Home and Subscriptions resolve favicons before the test can leave their
   // lists. Give the real thumbnail cache a local hit for every fixture site.
@@ -113,7 +117,14 @@ export async function createFixture(work, variant, encode) {
     await fs.copyFile(path.join(media, names.z), path.join(seed, 'thumbnails', key + '.png'))
   }
   // The synthetic figure enters after the first second. Review applies to the whole video.
-  await generate(names.video, 'testsrc2=size=160x96:rate=12:duration=3', [
+  if (faces) {
+    const long = faces === 'long'
+    const hidden = long ? 'between(t,4,1797)+between(t,1803,3595)' : 'between(t,2,9)'
+    await encode(['-nostdin', '-hide_banner', '-loglevel', 'error', '-loop', '1', '-framerate', long ? '2' : '4',
+      '-i', path.join(media, names.a), '-t', long ? '3600' : '12', '-vf',
+      `drawbox=x=0:y=0:w=iw:h=ih:c=black:t=fill:enable='${hidden}'`, '-speed', '8',
+      '-c:v', 'libvpx-vp9', '-threads', '1', '-pix_fmt', 'yuv420p', mediaPath(media, names.video)])
+  } else await generate(names.video, 'testsrc2=size=160x96:rate=12:duration=3', [
     '-vf', "drawbox=x=72:y=18:w=16:h=16:c=white:t=fill:enable='gte(t,1.6)',drawbox=x=61:y=36:w=38:h=49:c=white:t=fill:enable='gte(t,1.6)'",
     '-c:v', 'libvpx-vp9', '-threads', '1', '-pix_fmt', 'yuv420p'
   ])
@@ -249,7 +260,7 @@ export async function createFixture(work, variant, encode) {
   }
   assert.deepEqual(originals[path.join(media, names.a)], originals[path.join(media, names.recap)])
   assert.notEqual(originals[path.join(media, names.a)].sha256, originals[path.join(media, names.b)].sha256)
-  const fixture = { root, seed, media, manifest: manifestFile, originals, variant }
+  const fixture = { root, seed, media, manifest: manifestFile, originals, variant, ...(faces ? { faces } : {}) }
   await fs.writeFile(path.join(root, 'fixture.json'), json(fixture), { flag: 'wx', mode: 0o600 })
   return fixture
 }

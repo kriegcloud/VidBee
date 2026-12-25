@@ -3141,6 +3141,7 @@
     "librarySearchHelp": "캡션, 댓글, @멘션, #해시태그 검색"
   },
   "partyFaces": {
+    "chooseReferences": "이름 없는 얼굴에서 {{name}}의 참조 이미지 선택",
     "title": "얼굴",
     "description": "저장된 사진과 동영상에서 사람을 찾고 각 얼굴이 누구인지 정하세요.",
     "settings": "얼굴 인식 설정",

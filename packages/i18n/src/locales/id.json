@@ -3141,6 +3141,7 @@
     "transferOwners": "{{previous}} akan mengalihkan akun ini beserta sumbernya ke {{next}}."
   },
   "partyFaces": {
+    "chooseReferences": "Pilih referensi untuk {{name}} dari wajah tanpa nama",
     "title": "Wajah",
     "description": "Temukan orang dalam foto dan video tersimpan, lalu tentukan pemilik setiap wajah.",
     "settings": "Pengaturan pengenalan wajah",

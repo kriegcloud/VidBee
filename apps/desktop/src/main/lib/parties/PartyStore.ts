@@ -19,6 +19,7 @@ import {
   schemaVersion,
   secondSchema,
   seventhSchema,
+  sixteenthSchema,
   sixthSchema,
   tenthSchema,
   thirdSchema,
@@ -182,7 +183,8 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 12 ? twelfthSchema : []),
         ...(current < 13 ? thirteenthSchema : []),
         ...(current < 14 ? fourteenthSchema : []),
-        ...fifteenthSchema,
+        ...(current < 15 ? fifteenthSchema : []),
+        ...sixteenthSchema,
       ];
       yield* write(
         Effect.gen(function* () {

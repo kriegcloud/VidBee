@@ -3141,6 +3141,7 @@
     "transferOwners": "{{previous}} transfers this account and its sources to {{next}}."
   },
   "partyFaces": {
+    "chooseReferences": "Choose references for {{name}} from unnamed faces",
     "title": "Faces",
     "description": "Find people in saved photos and videos, and decide who each face belongs to.",
     "settings": "Face recognition settings",

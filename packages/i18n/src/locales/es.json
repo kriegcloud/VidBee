@@ -3141,6 +3141,7 @@
     "transferOwners": "{{previous}} transfiere esta cuenta y sus fuentes a {{next}}."
   },
   "partyFaces": {
+    "chooseReferences": "Elegir referencias para {{name}} entre las caras sin nombre",
     "title": "Rostros",
     "description": "Encuentra personas en las fotos y vídeos guardados y decide a quién pertenece cada rostro.",
     "settings": "Ajustes de reconocimiento facial",

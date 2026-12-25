@@ -3141,6 +3141,7 @@
     "transferOwners": "{{previous}} überträgt dieses Konto und dessen Quellen an {{next}}."
   },
   "partyFaces": {
+    "chooseReferences": "Referenzbilder für {{name}} aus unbenannten Gesichtern auswählen",
     "title": "Gesichter",
     "description": "Finde Personen in gespeicherten Fotos und Videos und entscheide, zu wem jedes Gesicht gehört.",
     "settings": "Einstellungen der Gesichtserkennung",

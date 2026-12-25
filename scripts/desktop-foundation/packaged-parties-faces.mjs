@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict'
+
+// Exercise the installed worker via the renderer, using only the isolated synthetic fixture.
+export async function faceJourney(u, observer, owned, { readDb, until, createParty, party, rail, locale, variant, long }) {
+  const selector = key => `[data-testid="faces-${key}"]`
+  const click = key => u.click(null, { selector: selector(key) })
+  const count = table => readDb(owned, 'parties.db', db => db.prepare(`SELECT count(*) n FROM ${table}`).get().n)
+  const restart = variant !== 'faces'
+  if (restart) await party(u, 'Studio guest')
+  else await createParty(u, 'Studio guest', 'person')
+  await until('library loaded', async () => (await observer.read()).methods.includes('Parties.Library'))
+  if (variant === 'faces-cleared') await createParty(u, 'New guest', 'person')
+  else {
+    await rail(u, locale.partyAccounts.nav)
+    await u.first('.party-directory-heading')
+  }
+  await u.expand('.party-tools-toggle')
+  await click('open')
+  if (!restart) {
+    await click('enable')
+    await click('scan')
+    await until('real packaged detections', () => {
+      assert.equal(count("face_job WHERE state='failed'"), 0, 'packaged inference failed')
+      return count("face_job WHERE state='complete'") >= 2 && !count("face_job WHERE state='pending'") &&
+        count('face_sample WHERE staging IS NULL') >= 3
+    }, 60000)
+    await u.first(selector('assign'))
+    await u.click(null, { selector: '.party-face-video ' + selector('tile') })
+    await u.first(selector('jump'))
+    assert.equal(await u.count(null, selector('jump')), long ? 3 : 2)
+    if (long) {
+      await u.click(null, { selector: selector('jump'), index: 2 })
+      await until('closing visit', () => u.view('document.querySelector(".party-stage video")?.currentTime >= 3595'))
+    }
+    await u.click(null, { selector: selector('jump'), index: 1 })
+    await until('second video visit', () => u.view(long
+      ? 'Math.abs(document.querySelector(".party-stage video")?.currentTime - 1800) < 4'
+      : 'document.querySelector(".party-stage video")?.currentTime >= 9'))
+    await click('jump')
+    await until('early video visit', () => u.view('document.querySelector(".party-stage video")?.currentTime < 4'))
+    await u.key('Escape', 27)
+    await click('assign')
+    await click('person')
+    await until('selected face linked', () => count('face_sample WHERE party_id IS NOT NULL') > 0)
+    assert.equal(count('appearance'), 0)
+    await u.first('[data-kind="named"]')
+    const named = key => u.click(null, { selector: '[data-kind="named"] ' + selector(key) })
+    await named('select-all')
+    await named('approve')
+    await until('approved references', () => count('face_sample WHERE approved=1') > 0)
+    assert.equal(count('appearance'), 0)
+    await named('select-all')
+    await named('confirm')
+    await until('confirmed file', () => count('appearance') > 0)
+    assert.equal(count('appearance'), 2)
+    await named('select-all')
+    await named('remove')
+    await click('keep')
+    await until('correction retained both file judgments', () =>
+      count('face_support') === 0 && count('appearance') === 2)
+    await click('assign')
+    await click('person')
+    await named('select-all')
+    await named('approve')
+    await until('references restored', () => count('face_sample WHERE approved=1') > 0)
+    await click('disable')
+    await u.first(selector('enable'))
+  } else if (variant === 'faces-cleared') {
+    await u.first(selector('enable'))
+    for (const table of ['face_job', 'face_sample', 'face_support', 'face_suggestion', 'face_rejection']) {
+      assert.equal(count(table), 0)
+    }
+    assert.equal(count('appearance'), 2)
+    await click('enable')
+    await click('scan')
+    await until('fresh scan', () => count("face_job WHERE state='complete'") === 2, 60000)
+    await click('choose-references')
+    await click('select')
+    await click('approve')
+    await until('one photo reference', () => count('face_sample WHERE approved=1') === 1)
+    const suggested = key => u.click(null, { selector: '[data-kind="suggested"] ' + selector(key) })
+    await suggested('select-all')
+    await suggested('confirm')
+    await until('only the video added', () => count('appearance') === 3)
+    await click('deep')
+    await until('deep scan finished', () => count("face_job WHERE deep=1 AND state='complete'") === 1, 90000)
+    assert.equal(count('appearance'), 3)
+    assert.equal(count('face_sample WHERE approved=1'), 1)
+  } else {
+    await u.first(selector('enable'))
+    assert(count('face_sample WHERE approved=1') > 0)
+    const confirmed = count('appearance')
+    assert(confirmed > 0)
+    await click('delete')
+    await u.first(selector('delete-agree'))
+    await u.key('Escape', 27)
+    await until('cancelled deletion', async () => !await u.count(null, selector('delete-agree')))
+    assert(count('face_sample WHERE approved=1') > 0)
+    await click('delete')
+    await click('delete-agree')
+    await click('delete-confirm')
+    await until('cleared index', () => count('face_job') === 0)
+    assert.equal(count('face_sample'), 0)
+    assert.equal(count('appearance'), confirmed)
+  }
+  observer.check(await observer.read())
+}
