@@ -2170,6 +2170,8 @@ export const makeTranscriptCaptionsPane = ({
     const committedRef = useRef(false);
     const editorRef = useRef<HTMLTextAreaElement>(null);
     useEffect(() => {
+      const end = editorRef.current?.value.length ?? 0;
+      editorRef.current?.setSelectionRange(end, end);
       // An open menu keeps the focus to itself, and hands it over when it closes.
       if (document.activeElement?.closest('[role="menu"]') == null) {
         editorRef.current?.focus();
