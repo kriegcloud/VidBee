@@ -8,7 +8,14 @@ import {
 } from '@tanstack/react-router'
 import { useContext } from 'react'
 import { AppLayout } from './app-layout'
+import {
+  RootErrorPage,
+  RouteErrorPage,
+  RouteErrorPageWithTitleBar
+} from './components/error/RouteErrorPage'
+import { reportRendererError } from './components/error/report-renderer-error'
 import { DesktopChromeContext } from './desktop-chrome'
+import { logger } from './lib/logger'
 import { validateTranscriptTabSearch } from './lib/transcript-tab-search'
 import { transcriptRouteTransitionTypes } from './lib/transcript-view-transition'
 import { Home } from './pages/Home'
@@ -83,7 +90,8 @@ const HomeRoute = () => {
 }
 
 const rootRoute = createRootRouteWithContext<DesktopRouterContext>()({
-  component: AppLayout
+  component: AppLayout,
+  errorComponent: RootErrorPage
 })
 
 const indexRoute = createRoute({
@@ -127,7 +135,9 @@ export const settingsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/settings',
   validateSearch: validateSettingsSearch,
-  component: Settings
+  component: Settings,
+  // Settings draws its own title bar, so the layout does not.
+  errorComponent: RouteErrorPageWithTitleBar
 })
 
 const aboutRoute = createRoute({
@@ -185,6 +195,17 @@ export const desktopRouter = createRouter({
   context: {
     platform: ''
   },
+  defaultErrorComponent: RouteErrorPage,
+  defaultOnCatch: (error, errorInfo) => {
+    logger.error('A page failed to render:', error)
+    reportRendererError(
+      error instanceof Error ? error : new Error(String(error)),
+      errorInfo.componentStack
+    )
+  },
+  // Leave errors of the root error page to the boundary in App, not to the
+  // router's untranslated fallback.
+  disableGlobalCatchBoundary: true,
   defaultPreload: 'intent',
   defaultViewTransition: {
     types: (info) =>

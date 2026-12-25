@@ -9,7 +9,16 @@ const requireFromDesktop = createRequire(join(desktop, "package.json"))
 const react = dirname(requireFromDesktop.resolve("react/package.json"))
 const reactDom = dirname(requireFromDesktop.resolve("react-dom/package.json"))
 
+// The app build compiles `~icons/*` from the icon sets. Tests only need a component.
+const iconStubs = {
+  name: "icon-stubs",
+  enforce: "pre",
+  resolveId: (id) => (id.startsWith("~icons/") ? `\0${id}` : undefined),
+  load: (id) => (id.startsWith("\0~icons/") ? "export default () => null" : undefined),
+}
+
 module.exports = {
+  plugins: [iconStubs],
   test: {
     fsModuleCache: false,
     // Desktop integration files also spawn fixture processes. Bound their overlap on large development and CI hosts.
