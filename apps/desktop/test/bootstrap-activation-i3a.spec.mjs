@@ -5,7 +5,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { resolve } from 'node:path'
 import { runInThisContext } from 'node:vm'
-import { expect, test } from '@effect/vitest'
+import { expect, test, vi } from '@effect/vitest'
 import * as Db from '@vidbee/db/legacy'
 import { releaseHandle } from '@vidbee/db/legacy'
 import * as AdmissionLayer from '@vidbee/task-queue/SourceAdmission.layer'
@@ -30,6 +30,12 @@ const root = resolve('apps/desktop/src/main')
 const scratch = resolve('.cache/i3a/bootstrap')
 mkdirSync(scratch, { recursive: true })
 let serial = 0
+
+// Every graph bundles the whole main process and evaluates all of its schemas: 0.5 to
+// 1.3 s of plain CPU work each, and a comparison needs up to three. The 5 s default only
+// measured how busy the host was, and cold comparisons exceeded 10 s on two cores.
+const COLD_BOOT_COMPARISON_TIMEOUT_MS = 30_000
+vi.setConfig({ testTimeout: COLD_BOOT_COMPARISON_TIMEOUT_MS })
 
 // Load the immutable trees once per revision. Candidate reads, provider hooks,
 // bundles and module instances still belong to each graph.
@@ -589,6 +595,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
           })
           // Expand Vite's eager raw-file macro from the real repository skills.
           // No application parser or prompt policy is replaced by the harness.
+          // Vite and the frozen Git tree both list the matches in sorted order.
           builder.onLoad({ filter: /\/shared\/builtin-skills\.ts$/ }, (args) => {
             const source = revision
               ? frozenBlob(revision, 'apps/desktop/src/shared/builtin-skills.ts')
@@ -599,6 +606,7 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
                   .filter((entry) => entry.isDirectory())
                   .map((entry) => `skills/${entry.name}/SKILL.md`)
                   .filter(existsSync)
+                  .sort()
             const raw = Object.fromEntries(
               paths.map((file) => [
                 `../../../../${file}`,
@@ -5861,9 +5869,6 @@ test('activated default foundation and Downloads protocol shares the installed q
     Date.now = originalNow
   }
 })
-
-// Cold graph comparisons build and boot both revisions. The two-core replay exceeded 10 s.
-const COLD_BOOT_COMPARISON_TIMEOUT_MS = 30_000
 
 // Preserve the actual import-only SDK namespaces at the CJS fixture boundary.
 const loadBootSdkModules = () =>
