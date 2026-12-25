@@ -2,7 +2,7 @@
   "sourceRevision": "aeb83777",
   "architectureApproval": "User-carried architect answers 2, 3, 4, 5 in this implementation continuation",
   "reviewStatus": "Independent implementation review is arranged by the orchestrator; this is not an attestation of that review.",
-  "structuralCount": 353,
+  "structuralCount": 358,
   "structuralSubjects": [
     {
       "file": "apps/desktop/src/shared/AgentAttachment.model.ts",
@@ -777,6 +777,51 @@
       "count": 1,
       "maximum": 1,
       "digest": "b56c17146cba1c76d39c277ec9f34f9d5cf349f7a914b24aa3bfd9f45d9832b3"
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyFaces.model.ts",
+      "declaration": "FaceCommand",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "f0b9fb832307fb2bf2747b58a5affe62d25b1ae9eaa2bd57397239dccabf5875"
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyFaces.model.ts",
+      "declaration": "FaceLookup",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "f0b9fb832307fb2bf2747b58a5affe62d25b1ae9eaa2bd57397239dccabf5875"
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyFaces.model.ts",
+      "declaration": "FaceMedia",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "f0b9fb832307fb2bf2747b58a5affe62d25b1ae9eaa2bd57397239dccabf5875"
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyFaces.model.ts",
+      "declaration": "FacePage",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "f0b9fb832307fb2bf2747b58a5affe62d25b1ae9eaa2bd57397239dccabf5875"
+    },
+    {
+      "file": "apps/desktop/src/shared/PartyFaces.model.ts",
+      "declaration": "FaceRow",
+      "construction": "structural for legacy construction",
+      "architectureDecision": "User-carried architect answer 2; foundation section 3 plain object APIs use structs",
+      "count": 1,
+      "maximum": 1,
+      "digest": "f0b9fb832307fb2bf2747b58a5affe62d25b1ae9eaa2bd57397239dccabf5875"
     },
     {
       "file": "apps/desktop/src/shared/PartyFolders.model.ts",

@@ -34,7 +34,6 @@ export interface FaceDriver {
   readonly detect: (job: typeof Job.Type) => Stream.Stream<typeof Detection.Type, PartyFailure>;
   readonly url: (path: string) => string;
 }
-type Command = typeof FaceCommand.Type;
 const Settings = S.Struct({ enabled: bit, paused: bit, revision: S.Int });
 const Entry = S.Struct({ ...FaceRow.fields, reference: bit, confirmed: bit, suggested: bit });
 const current = "o.available=1 AND o.current=1";
@@ -45,10 +44,7 @@ const scoped = `${available} AND (? IS NULL OR f.party_id=? OR (f.party_id IS NU
 const changed = "UPDATE face_settings SET revision=revision+1";
 const settings = (db: Store) => db.one(Settings, "SELECT enabled,paused,revision FROM face_settings");
 
-const page = Effect.fnUntraced(function* (
-  db: Store,
-  input: Command
-): Effect.fn.Return<typeof FacePage.Type, PartyFailure> {
+const page = Effect.fnUntraced(function* (db: Store, input: FaceCommand): Effect.fn.Return<FacePage, PartyFailure> {
   const state = yield* settings(db);
   const party = input.partyId ?? null;
   const source =
@@ -82,7 +78,7 @@ const page = Effect.fnUntraced(function* (
 });
 
 const Subject = S.Struct({ id: S.String, item: S.String, party: S.NullOr(S.String), version: S.NullOr(S.Int) });
-const withdraw = Effect.fnUntraced(function* (db: Store, face: typeof Subject.Type, input: Command) {
+const withdraw = Effect.fnUntraced(function* (db: Store, face: typeof Subject.Type, input: FaceCommand) {
   yield* db.exec("DELETE FROM face_suggestion WHERE source_id=? OR face_id=?", face.id, face.id);
   yield* db.exec("DELETE FROM face_support WHERE face_id=?", face.id);
   if (face.version === null || face.party === null) return;
@@ -159,7 +155,7 @@ const match = (db: Store, id: string, reference: boolean) =>
     id
   );
 
-const review = Effect.fnUntraced(function* (db: Store, input: Command) {
+const review = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
   if (input.action === "deep" && input.itemId !== undefined) {
     const video = yield* db.one(
       TextId,
@@ -226,7 +222,7 @@ const review = Effect.fnUntraced(function* (db: Store, input: Command) {
 });
 
 /** Apply one review atomically, including any dependent library verdicts. */
-export const faceCommand = Effect.fnUntraced(function* (db: Store, input: Command) {
+export const faceCommand = Effect.fnUntraced(function* (db: Store, input: FaceCommand) {
   if (input.action === "list") return yield* db.read(page(db, input));
   return yield* db.write(
     Effect.gen(function* () {

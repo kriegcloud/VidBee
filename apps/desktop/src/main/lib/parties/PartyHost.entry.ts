@@ -818,7 +818,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
       withDownloads((app, manager) => manager.control(app, input)),
     health: (input: Request<"Health">) =>
       read((app) => Effect.flatMap(healthScan(app).status, (scan) => readHealth(app, input, scan))),
-    faces: (input: typeof FaceCommand.Type) =>
+    faces: (input: FaceCommand) =>
       read((app) =>
         Effect.gen(function* () {
           const result = yield* faceCommand(app.db, input);
