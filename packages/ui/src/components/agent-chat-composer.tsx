@@ -438,7 +438,7 @@ export function AgentChatComposer({
                   />
                   <button
                     aria-label={removeImageLabel?.(attachment.name)}
-                    className="absolute top-0.5 right-0.5 flex size-5 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm hover:bg-background focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
+                    className="absolute end-0.5 top-0.5 flex size-5 items-center justify-center rounded-full bg-background/90 text-foreground shadow-sm hover:bg-background focus-visible:outline-2 focus-visible:outline-ring disabled:opacity-50"
                     disabled={disabled}
                     onClick={() => onRemoveImage?.(attachment.id)}
                     type="button"
@@ -453,7 +453,7 @@ export function AgentChatComposer({
             {onAttachImages ? (
               <motion.div
                 animate={{ y: controlOffset }}
-                className="clipii-capture-kind absolute top-2 left-2 z-10 flex items-center will-change-transform"
+                className="clipii-capture-kind absolute start-2 top-2 z-10 flex items-center will-change-transform"
                 initial={false}
                 transition={shapeTransition}
               >
@@ -471,7 +471,7 @@ export function AgentChatComposer({
             ) : null}
             <motion.div
               animate={{ y: controlOffset }}
-              className="clipii-capture-actions absolute top-2 right-2 z-10 flex items-center will-change-transform"
+              className="clipii-capture-actions absolute end-2 top-2 z-10 flex items-center will-change-transform"
               initial={false}
               ref={actionsRef}
               transition={shapeTransition}
@@ -501,8 +501,8 @@ export function AgentChatComposer({
               <motion.div
                 animate={{
                   height: editorHeight,
-                  marginLeft: expanded ? 0 : controlWidth,
-                  marginRight: expanded ? 0 : actionsWidth
+                  marginInlineStart: expanded ? 0 : controlWidth,
+                  marginInlineEnd: expanded ? 0 : actionsWidth
                 }}
                 className="min-w-0 flex-1 overflow-hidden"
                 initial={false}

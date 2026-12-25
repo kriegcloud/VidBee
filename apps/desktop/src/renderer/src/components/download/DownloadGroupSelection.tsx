@@ -47,7 +47,7 @@ export function DownloadGroupSelection({
           <div
             className={cn(
               'absolute inset-y-0 flex items-center transition-opacity',
-              nested ? 'left-7' : 'left-1',
+              nested ? 'start-7' : 'start-1',
               selectionActive
                 ? 'opacity-100'
                 : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'

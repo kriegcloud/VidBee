@@ -766,7 +766,9 @@ const changedMarkup: Record<string, (markup: string) => string> = {
       )
       // The title and the caption line choose their own reading direction, and the times stay left to right.
       .replace(/(<p class="truncate (?:font-medium )?text-\[1[35]px\][^"]*")/g, '$1 dir="auto"')
-      .replace(/(<(?:div|span) [^>]*>)(\d+:\d\d(?::\d\d)? \/ \d+:\d\d(?::\d\d)?)(<)/g, "$1<bdi>$2</bdi>$3"),
+      .replace(/(<(?:div|span) [^>]*>)(\d+:\d\d(?::\d\d)? \/ \d+:\d\d(?::\d\d)?)(<)/g, "$1<bdi>$2</bdi>$3")
+      // The title starts where the lines of the page start.
+      .replaceAll("cursor-pointer text-left", "cursor-pointer text-start"),
 };
 
 for (const component of ["TranscriptVideoJsPlayer", "TranscriptPlaybackHost", "TranscriptPlaybackBar"]) {

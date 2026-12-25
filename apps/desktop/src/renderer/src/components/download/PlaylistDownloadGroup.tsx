@@ -118,9 +118,13 @@ export function PlaylistDownloadGroup({
           type="button"
         >
           <div className="flex shrink-0 items-center justify-center text-muted-foreground">
-            {expanded ? <ChevronDown className="h-5 w-5" /> : <ChevronRight className="h-5 w-5" />}
+            {expanded ? (
+              <ChevronDown className="h-5 w-5" />
+            ) : (
+              <ChevronRight className="h-5 w-5 rtl:rotate-180" />
+            )}
           </div>
-          <div className="min-w-0 flex-1 text-left">
+          <div className="min-w-0 flex-1 text-start">
             <div className="flex min-w-0 items-center gap-1.5">
               <p className="truncate font-medium text-foreground text-sm" dir="auto">
                 {displayTitle}
@@ -175,7 +179,7 @@ export function PlaylistDownloadGroup({
             </div>
           </div>
         </button>
-        <div className="flex shrink-0 items-center gap-1 pr-3">
+        <div className="flex shrink-0 items-center gap-1 pe-3">
           {partyShortcut}
           {waiting.length > 0 && (
             <Button

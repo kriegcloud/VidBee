@@ -179,7 +179,7 @@ export function AgentWorkspaceTabs({
   return (
     <div className="relative z-20 shrink-0 border-border/60 border-b">
       <ScrollArea
-        className="w-full px-4 pr-28"
+        className="w-full px-4 pe-28"
         orientation="horizontal"
         viewportClassName="h-auto overflow-y-hidden"
         viewportRef={effectiveViewportRef}
@@ -199,7 +199,7 @@ export function AgentWorkspaceTabs({
                 <button
                   className={cn(
                     'inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap border-transparent border-b-2 px-2 py-2.5 font-medium text-sm transition-colors duration-200 disabled:cursor-default disabled:opacity-50',
-                    tab.onClose && 'pr-6',
+                    tab.onClose && 'pe-6',
                     activeId === tab.id
                       ? 'text-foreground'
                       : 'text-muted-foreground hover:text-foreground',
@@ -221,7 +221,7 @@ export function AgentWorkspaceTabs({
                 {tab.onClose ? (
                   <button
                     aria-label={labels.closeTab}
-                    className="absolute top-1/2 right-0.5 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
+                    className="absolute end-0.5 top-1/2 inline-flex size-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-sm text-muted-foreground hover:bg-muted hover:text-foreground"
                     data-testid={`transcript-prompt-tab-close-${tab.id}`}
                     onClick={tab.onClose}
                     type="button"
@@ -234,7 +234,7 @@ export function AgentWorkspaceTabs({
           ))}
         </div>
       </ScrollArea>
-      <div className="pointer-events-none absolute inset-y-0 right-0 z-10 flex items-stretch bg-gradient-to-l from-40% from-background to-transparent pl-6">
+      <div className="pointer-events-none absolute inset-y-0 end-0 z-10 flex items-stretch bg-gradient-to-l from-40% from-background to-transparent ps-6 rtl:bg-gradient-to-r">
         <button
           aria-label={labels.newChat}
           className="pointer-events-auto inline-flex h-full w-9 cursor-pointer items-center justify-center text-muted-foreground hover:bg-muted/70 hover:text-foreground disabled:opacity-50"
@@ -297,7 +297,7 @@ export function AgentWorkspaceTabs({
                     <span aria-hidden className="flex size-4 shrink-0 items-center justify-center">
                       <TabIcon tab={tab} />
                     </span>
-                    <span className="min-w-0 flex-1 truncate text-left" title={tab.label}>
+                    <span className="min-w-0 flex-1 truncate text-start" title={tab.label}>
                       {tab.label}
                     </span>
                     <TabStatus menu tab={tab} />
@@ -596,7 +596,7 @@ export function AgentHistoryList<T extends { id: string; running: boolean }>({
                     data-testid={`transcript-prompt-history-item-${item.id}`}
                   >
                     <button
-                      className="min-w-0 flex-1 cursor-pointer text-left font-normal text-[15px] text-foreground leading-snug [overflow-wrap:anywhere]"
+                      className="min-w-0 flex-1 cursor-pointer text-start font-normal text-[15px] text-foreground leading-snug [overflow-wrap:anywhere]"
                       onClick={() => onSelect(item)}
                       type="button"
                     >

@@ -137,7 +137,7 @@ export function TranscriptSpeakersPane({
           ) : null}
           {canAdjustSpeakers ? (
             <Button
-              className="ml-auto h-6 px-2"
+              className="ms-auto h-6 px-2"
               data-testid="transcript-adjust-speakers"
               onClick={onAdjustSpeakers}
               size="sm"
@@ -263,7 +263,7 @@ function CompactSpeakerStrip({
           return (
             <button
               className={cn(
-                "flex shrink-0 cursor-pointer items-center gap-2 rounded-full border px-2 py-1 text-left transition-colors",
+                "flex shrink-0 cursor-pointer items-center gap-2 rounded-full border px-2 py-1 text-start transition-colors",
                 current ? "border-border bg-muted" : "border-transparent hover:border-border hover:bg-muted/70"
               )}
               data-testid={`transcript-speaker-${row.speakerId}`}
@@ -320,7 +320,7 @@ function SpeakerTimelineList({
           <li className={cn("px-4 py-3 transition-colors", current ? "bg-muted/50" : "")} key={row.speakerId}>
             <button
               aria-label={t("transcript.seekSpeaker", { name })}
-              className="flex w-full cursor-pointer items-center gap-2 text-left"
+              className="flex w-full cursor-pointer items-center gap-2 text-start"
               onClick={() => onSeek((firstRange?.startMs ?? 0) / 1000)}
               type="button"
             >

@@ -1447,7 +1447,7 @@ export function DownloadDialog({
                 </div>
               )}
             </div>
-            <div className="ml-auto flex gap-2">
+            <div className="ms-auto flex gap-2">
               {activeTab === 'single' ? (
                 videoInfo || loading ? (
                   !loading && videoInfo ? (
@@ -1476,7 +1476,7 @@ export function DownloadDialog({
                     disabled={profileDownloadLoading || selectedProfileCategories.size === 0}
                     onClick={handleDownloadProfile}
                   >
-                    {profileDownloadLoading && <Loader2 className="mr-2 h-4 w-4 animate-spin" />}
+                    {profileDownloadLoading && <Loader2 className="me-2 h-4 w-4 animate-spin" />}
                     {t('instagramProfile.downloadSelected')}
                   </Button>
                 ) : profileInspectionLoading ? null : (
@@ -1491,7 +1491,7 @@ export function DownloadDialog({
                   onClick={handleDownloadPlaylist}
                 >
                   {playlistDownloadLoading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
                   ) : (
                     t('playlist.downloadCurrentRange')
                   )}
@@ -1502,7 +1502,7 @@ export function DownloadDialog({
                   onClick={handlePreviewPlaylist}
                 >
                   {playlistPreviewLoading ? (
-                    <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                    <Loader2 className="me-2 h-4 w-4 animate-spin" />
                   ) : (
                     t('download.fetch')
                   )}

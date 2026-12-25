@@ -84,7 +84,7 @@ export const AddUrlPopover = ({
           <Button
             className={cn(
               'h-[34px] px-3.5',
-              showLocalMenu ? 'rounded-none rounded-l-full' : 'rounded-full'
+              showLocalMenu ? 'rounded-none rounded-s-full' : 'rounded-full'
             )}
             disabled={submitting}
             onClick={onTriggerClick}
@@ -150,7 +150,7 @@ export const AddUrlPopover = ({
             <div className="mt-4 flex items-center justify-end gap-2 border-border/60 border-t pt-3">
               {onOpenSupportedSites && supportedSitesLabel ? (
                 <Button
-                  className="mr-auto h-auto px-0 font-normal text-muted-foreground text-xs hover:bg-transparent hover:text-foreground"
+                  className="me-auto h-auto px-0 font-normal text-muted-foreground text-xs hover:bg-transparent hover:text-foreground"
                   onClick={onOpenSupportedSites}
                   type="button"
                   variant="ghost"
@@ -173,7 +173,7 @@ export const AddUrlPopover = ({
           <DropdownMenuTrigger asChild>
             <Button
               aria-label={moreActionsLabel}
-              className="h-[34px] rounded-none border-primary-foreground/25 border-l px-2"
+              className="h-[34px] rounded-none border-primary-foreground/25 border-s px-2"
               data-testid="add-url-more"
               type="button"
             >

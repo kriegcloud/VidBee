@@ -181,7 +181,7 @@ const FormatList = ({
                 )}
               </div>
 
-              <span className="text-right text-muted-foreground text-xs tabular-nums">
+              <span className="text-end text-muted-foreground text-xs tabular-nums">
                 <bdi>{sizeLabel}</bdi>
               </span>
             </div>

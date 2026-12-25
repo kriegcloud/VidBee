@@ -255,7 +255,7 @@ export const FeedbackLinkButtons = ({
               </Button>
             )
           })}
-          {showGroupSeparator && <div className="mx-1 h-4 border-border/40 border-l" />}
+          {showGroupSeparator && <div className="mx-1 h-4 border-border/40 border-s" />}
         </>
       )}
       {feedbackLinks.map((resource) => {

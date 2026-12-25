@@ -88,7 +88,7 @@ export const DownloadContentStack = ({
               <span
                 className={cn(
                   DOWNLOAD_STACK_CHIP_CLASS,
-                  index > 0 && '-ml-1',
+                  index > 0 && '-ms-1',
                   STATE_CLASS[part.state]
                 )}
                 data-content-kind={part.kind}
@@ -105,7 +105,7 @@ export const DownloadContentStack = ({
           })}
         </span>
       </TooltipTrigger>
-      <TooltipContent className="max-w-xs text-left" side="bottom" sideOffset={6}>
+      <TooltipContent className="max-w-xs text-start" side="bottom" sideOffset={6}>
         <div className="grid grid-cols-[auto_auto_minmax(0,1fr)] items-center gap-x-1.5 gap-y-1">
           {parts.map((part) => {
             const Icon = contentIcon(part)

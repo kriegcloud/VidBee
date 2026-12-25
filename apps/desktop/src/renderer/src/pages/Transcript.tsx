@@ -244,7 +244,7 @@ function TranscriptHeader({
     <>
       <NoDrag className="inline-flex items-center">
         <Button aria-label={backLabel} className="h-8 w-8" onClick={onBack} size="icon" variant="ghost">
-          <ChevronLeft className="block size-4" />
+          <ChevronLeft className="block size-4 rtl:rotate-180" />
         </Button>
       </NoDrag>
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
@@ -291,7 +291,11 @@ function TranscriptHeader({
           type="button"
           variant="ghost"
         >
-          {captionsCollapsed ? <PanelRightOpen /> : <PanelRightClose />}
+          {captionsCollapsed ? (
+            <PanelRightOpen className="rtl:rotate-180" />
+          ) : (
+            <PanelRightClose className="rtl:rotate-180" />
+          )}
         </Button>
         {failed ? (
           <Button onClick={onRetry} size="sm">

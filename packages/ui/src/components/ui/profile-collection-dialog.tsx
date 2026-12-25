@@ -151,7 +151,7 @@ export function ProfileCollectionDialog({
                       variant="ghost"
                     >
                       {scanning === item.key && (
-                        <Loader2 aria-hidden className="mr-2 size-4 animate-spin" />
+                        <Loader2 aria-hidden className="me-2 size-4 animate-spin" />
                       )}
                       {t('socialMedia.preview')}
                     </Button>
@@ -224,7 +224,7 @@ export function ProfileCollectionDialog({
               void start()
             }}
           >
-            {busy && <Loader2 aria-hidden className="mr-2 size-4 animate-spin" />}
+            {busy && <Loader2 aria-hidden className="me-2 size-4 animate-spin" />}
             {t(busy ? 'socialMedia.starting' : 'instagramProfile.downloadSelected')}
           </Button>
         </div>

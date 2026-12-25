@@ -1144,7 +1144,11 @@ it("git scalar matrix: task depth title, failure copy, virtual estimates and Mar
   const styleExpression = /style=\{(depth[^\n]+)\}/.exec(source)?.[1];
   assert.ok(classExpression);
   assert.ok(styleExpression);
-  const depthBase = Function("depth", `return {className:(${classExpression}),style:(${styleExpression})}`);
+  // 2026-12-25: a nested row stands at the start of its line, which is the right side in Arabic.
+  const depthBase = Function(
+    "depth",
+    `return {className:(${classExpression.replace("border-l", "border-s")}),style:(${styleExpression.replace("marginLeft", "marginInlineStart")})}`
+  );
   const agentSource = gitShow("apps/desktop/src/renderer/src/components/download/AgentTaskIndicator.tsx");
   const start = agentSource.indexOf("function agentTaskName(");
   const end = agentSource.indexOf("\n}", start);

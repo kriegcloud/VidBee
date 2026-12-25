@@ -217,7 +217,7 @@ describe("ImageViewer", () => {
 
   it("maps keys to viewer commands and ignores modified presses", () => {
     const press = (key: string, modifiers: Partial<Record<"ctrlKey" | "metaKey" | "altKey", boolean>> = {}) =>
-      imageKeyAction({ key, ctrlKey: false, metaKey: false, altKey: false, ...modifiers });
+      imageKeyAction({ key, ctrlKey: false, metaKey: false, altKey: false, ...modifiers }, "ltr");
     assert.equal(press("+"), "zoomIn");
     assert.equal(press("="), "zoomIn");
     assert.equal(press("-"), "zoomOut");
@@ -225,6 +225,10 @@ describe("ImageViewer", () => {
     assert.equal(press("1"), "actualSize");
     assert.equal(press("ArrowLeft"), "previous");
     assert.equal(press("ArrowRight"), "next");
+    const mirrored = (key: string) => imageKeyAction({ key, ctrlKey: false, metaKey: false, altKey: false }, "rtl");
+    assert.equal(mirrored("ArrowLeft"), "next");
+    assert.equal(mirrored("ArrowRight"), "previous");
+    assert.equal(mirrored("PageDown"), "next");
     assert.equal(press("Escape"), "close");
     assert.equal(press("x"), null);
     assert.equal(press("+", { ctrlKey: true }), null);

@@ -164,11 +164,11 @@ export function OnlyFansProfileDialog({
         <DialogHeader>
           <DialogTitle>
             {platform} ·{' '}
-            {creatorUsername
-              ? `@${creatorUsername}`
-              : chatId
-                ? t('onlyFans.chat', { id: chatId })
-                : `@${profile?.username ?? ''}`}
+            {!creatorUsername && chatId ? (
+              t('onlyFans.chat', { id: chatId })
+            ) : (
+              <bdi dir="ltr">@{creatorUsername || (profile?.username ?? '')}</bdi>
+            )}
           </DialogTitle>
           <DialogDescription>
             {t(

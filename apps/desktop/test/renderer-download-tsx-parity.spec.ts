@@ -302,6 +302,21 @@ const normalizeObservation = (value: unknown): unknown => {
 };
 const normalizeTrace = (trace: unknown[]): unknown => normalizeObservation(trace);
 
+/** The base names left and right in classes. The port names the start and the end of a line. */
+const readingSides: ReadonlyArray<readonly [physical: RegExp, logical: string]> = [
+  [/^text-left$/, "text-start"],
+  [/^text-right$/, "text-end"],
+  [/^(-?)([mp])l-/, "$1$2s-"],
+  [/^(-?)([mp])r-/, "$1$2e-"],
+  [/^(border|rounded)-l(?=-|$)/, "$1-s"],
+  [/^(border|rounded)-r(?=-|$)/, "$1-e"],
+  // The hidden row that measures the filter chips stays at left-0, and a centred bar at left-1/2.
+  [/^left-(?!0$|1\/2$)/, "start-"],
+  [/^right-/, "end-"],
+];
+const followingReadingDirection = (className: string): string =>
+  readingSides.reduce((current, [physical, logical]) => current.replace(physical, logical), className);
+
 /** Start tags, without the closing bracket, of the titles and errors that come from outside. */
 const outsideTextTags = [
   '<p class="min-w-0 cursor-pointer truncate font-medium text-sm hover:underline" data-download-activate=""',
@@ -472,6 +487,39 @@ const pinnedAdditions: ReadonlyArray<{
           /(<span class="(?:font-medium text-sm tabular-nums|truncate text-muted-foreground text-xs|text-right text-muted-foreground text-xs tabular-nums)">)([^<]*)(<\/span>)/g,
           "$1<bdi>$2</bdi>$3"
         ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the choice between video and audio has a spoken name",
+    apply: (markup) =>
+      markup.replace(
+        /(<div data-ui-stub="Tab[^"]*")( class="rounded-md \[&amp;>div\]:rounded-md")/g,
+        '$1 aria-label="playlist.downloadType"$2'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the panels for a link and for saved profiles have spoken names",
+    apply: (markup) =>
+      markup
+        .replaceAll(' class="w-96 p-5"', ' aria-label="download.enterUrl" class="w-96 p-5"')
+        .replaceAll(' class="w-96 p-1"', ' aria-label="instagramResume.savedProfiles" class="w-96 p-1"'),
+  },
+  {
+    // This entry comes last: it also turns the sides that the entries above write.
+    since: "2026-12-25",
+    reason: "borders, margins and text follow the reading direction of the page",
+    apply: (markup) =>
+      markup
+        .replace(
+          / class="([^"]*)"/g,
+          (_, classes: string) => ` class="${classes.split(" ").map(followingReadingDirection).join(" ")}"`
+        )
+        // The class sorter puts "start" before "top" and "left" after it.
+        .replace(/\b(top-[^\s"]+) (start-[^\s"]+)/g, "$2 $1")
+        .replaceAll("sm:right-6 sm:left-auto", "sm:start-auto sm:end-6")
+        .replaceAll("pe-1 ps-2.5", "ps-2.5 pe-1")
+        .replaceAll('style="margin-left:', 'style="margin-inline-start:'),
   },
 ];
 

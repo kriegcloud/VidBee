@@ -156,7 +156,7 @@ export function AgentModelSelect<T extends string>({
         >
           <PopoverTrigger asChild>
             <button
-              className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted/60"
+              className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted/60"
               data-testid="agent-model-submenu-trigger"
               type="button"
             >
@@ -165,8 +165,8 @@ export function AgentModelSelect<T extends string>({
                 <span className="flex size-5 shrink-0 items-center justify-center">
                   <SelectedIcon aria-hidden className="block size-4" />
                 </span>
-                <span className="min-w-0 truncate text-left">{selectedLabel}</span>
-                <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+                <span className="min-w-0 truncate text-start">{selectedLabel}</span>
+                <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" />
               </span>
             </button>
           </PopoverTrigger>
@@ -189,7 +189,7 @@ export function AgentModelSelect<T extends string>({
                   const Icon = item.icon
                   return (
                     <CommandMenuItem
-                      className="h-9 items-center gap-2.5 py-1.5 pr-2 pl-3"
+                      className="h-9 items-center gap-2.5 py-1.5 ps-3 pe-2"
                       icon={HiddenCommandIcon}
                       value={item.value}
                     >
@@ -198,7 +198,7 @@ export function AgentModelSelect<T extends string>({
                           <Icon className="block size-4 shrink-0 object-contain" size={16} />
                         ) : null}
                       </span>
-                      <span className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                      <span className="flex min-w-0 flex-1 items-center gap-2 text-start">
                         <span className="min-w-0 flex-1 truncate" title={item.label}>
                           {item.label}
                         </span>
@@ -224,7 +224,7 @@ export function AgentModelSelect<T extends string>({
                 ) : null}
                 {onManageProviders ? (
                   <button
-                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted/60"
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted/60"
                     data-testid="agent-manage-providers"
                     onClick={() => {
                       setModelsOpen(false)
@@ -259,14 +259,14 @@ export function AgentModelSelect<T extends string>({
           >
             <PopoverTrigger asChild>
               <button
-                className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted/60"
+                className="flex w-full items-center gap-3 rounded-md px-2.5 py-2 text-start text-sm hover:bg-muted/60"
                 data-testid="agent-thinking-submenu-trigger"
                 type="button"
               >
                 <span className="shrink-0 font-medium">{t('agentChat.reasoningEffort')}</span>
                 <span className="flex min-w-0 flex-1 items-center justify-end gap-1.5 text-muted-foreground">
                   <span className="truncate">{thinkingLabel}</span>
-                  <ChevronRight aria-hidden="true" className="size-3.5 shrink-0" />
+                  <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 rtl:rotate-180" />
                 </span>
               </button>
             </PopoverTrigger>
@@ -282,7 +282,7 @@ export function AgentModelSelect<T extends string>({
                 return (
                   <button
                     className={cn(
-                      'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-left text-sm',
+                      'flex w-full items-center justify-between rounded-md px-2 py-1.5 text-start text-sm',
                       selected ? 'bg-muted' : 'hover:bg-muted/60'
                     )}
                     key={level}

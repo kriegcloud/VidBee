@@ -132,18 +132,22 @@ export function PostDownloadGroup({
   }
 
   return (
-    <div className="mr-6 ml-12 rounded-md border border-border/50 bg-muted/20" data-post-group="">
+    <div className="ms-12 me-6 rounded-md border border-border/50 bg-muted/20" data-post-group="">
       <div className="flex items-center justify-between gap-2">
         <button
           aria-expanded={expanded}
           aria-label={`${toggleLabel}: ${title}`}
-          className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 px-3 text-left transition-colors hover:bg-muted/40 active:bg-muted/60"
+          className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 px-3 text-start transition-colors hover:bg-muted/40 active:bg-muted/60"
           onClick={onToggle}
           title={toggleLabel}
           type="button"
         >
           <span className="flex shrink-0 items-center justify-center text-muted-foreground">
-            {expanded ? <ChevronDown className="h-4 w-4" /> : <ChevronRight className="h-4 w-4" />}
+            {expanded ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+            )}
           </span>
           <span className="min-w-0 flex-1">
             <span className="block truncate font-medium text-foreground text-xs" dir="auto">
@@ -171,7 +175,7 @@ export function PostDownloadGroup({
             ) : null}
           </span>
         </button>
-        <div className="flex shrink-0 items-center gap-1 pr-2">
+        <div className="flex shrink-0 items-center gap-1 pe-2">
           {partyShortcut}
           {uncovered.length > 0 && onRetryFailed ? (
             <Button

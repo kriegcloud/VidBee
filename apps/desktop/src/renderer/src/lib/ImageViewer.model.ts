@@ -279,29 +279,44 @@ const imageKeyActions = HashMap.fromIterable<string, ImageKeyAction>([
   ["Escape", "close"],
 ]);
 
+type ReadingDirection = "ltr" | "rtl";
+
+interface KeyPress {
+  readonly altKey: boolean;
+  readonly ctrlKey: boolean;
+  readonly key: string;
+  readonly metaKey: boolean;
+}
+
+/** On a page that runs from right to left the next picture is on the left. */
+const mirroredKeys = HashMap.fromIterable([
+  ["ArrowLeft", "ArrowRight"],
+  ["ArrowRight", "ArrowLeft"],
+]);
+
 /**
  * Map a key press to a viewer command. Modified presses (other than shift for
- * `+`) are left to the browser and the app shell.
+ * `+`) are left to the browser and the app shell. The arrow keys follow the
+ * reading direction of the page.
  *
  * **Example** (Plus zooms in)
  *
  * ```ts
  * import { imageKeyAction } from "./ImageViewer.model.js"
- * imageKeyAction({ key: "+", ctrlKey: false, metaKey: false, altKey: false }) // => "zoomIn"
+ * imageKeyAction({ key: "+", ctrlKey: false, metaKey: false, altKey: false }, "ltr") // => "zoomIn"
  * ```
  *
  * @category utilities
  * @since 0.0.0
  */
-export const imageKeyAction = (event: {
-  readonly key: string;
-  readonly ctrlKey: boolean;
-  readonly metaKey: boolean;
-  readonly altKey: boolean;
-}): ImageKeyAction | null => {
+export const imageKeyAction: {
+  (direction: ReadingDirection): (event: KeyPress) => ImageKeyAction | null;
+  (event: KeyPress, direction: ReadingDirection): ImageKeyAction | null;
+} = dual(2, (event: KeyPress, direction: ReadingDirection): ImageKeyAction | null => {
   if (event.ctrlKey || event.metaKey || event.altKey) return null;
-  return Option.getOrNull(HashMap.get(imageKeyActions, event.key));
-};
+  const key = direction === "rtl" ? Option.getOrElse(HashMap.get(mirroredKeys, event.key), () => event.key) : event.key;
+  return Option.getOrNull(HashMap.get(imageKeyActions, key));
+});
 
 /**
  * Human-readable byte size with one decimal, or null when unknown.

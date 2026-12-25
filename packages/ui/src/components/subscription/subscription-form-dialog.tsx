@@ -511,7 +511,7 @@ export function SubscriptionFormDialog({
                   title={t('subscriptions.rssHub.openDocs')}
                   variant="ghost"
                 >
-                  <ChevronRight className="h-3 w-3" />
+                  <ChevronRight className="h-3 w-3 rtl:rotate-180" />
                 </Button>
               </div>
             )}
@@ -643,7 +643,7 @@ export function SubscriptionFormDialog({
                           )}
                         </ItemDescription>
                       </ItemContent>
-                      <ItemActions className="ml-auto">
+                      <ItemActions className="ms-auto">
                         <Select
                           onValueChange={(value) => setDownloadType(value)}
                           value={downloadType}
@@ -677,7 +677,7 @@ export function SubscriptionFormDialog({
                               {t('subscriptions.downloadOptions.qualityDescription')}
                             </ItemDescription>
                           </ItemContent>
-                          <ItemActions className="ml-auto">
+                          <ItemActions className="ms-auto">
                             <Select
                               onValueChange={(value) => setDownloadQuality(value)}
                               value={downloadQuality}
@@ -717,7 +717,7 @@ export function SubscriptionFormDialog({
                             </ItemDescription>
                             <WebmThumbnailNotice container={downloadContainer} />
                           </ItemContent>
-                          <ItemActions className="ml-auto">
+                          <ItemActions className="ms-auto">
                             <Select
                               onValueChange={(value) => setDownloadContainer(value)}
                               value={downloadContainer}
@@ -789,7 +789,7 @@ export function SubscriptionFormDialog({
                 {t('advancedOptions.title')}
               </Label>
             </div>
-            <div className="ml-auto flex gap-2">
+            <div className="ms-auto flex gap-2">
               {mode === 'add' && (
                 <Button onClick={onClose} variant="outline">
                   {t('download.cancel')}

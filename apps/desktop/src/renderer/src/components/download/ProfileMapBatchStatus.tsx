@@ -133,7 +133,7 @@ export function ProfileMapBatchStatus({
       {state.errorCount > 0 && (
         <details>
           <summary>{t('profileMapBatch.errors', { count: state.errorCount })}</summary>
-          <ul className="max-h-40 list-disc space-y-1 overflow-auto pl-5">
+          <ul className="max-h-40 list-disc space-y-1 overflow-auto ps-5">
             {state.errors.map((error) => (
               <li className="break-words" key={error.id}>
                 {error.label && !separateProfile && `${labelText(t, error.label)} · `}

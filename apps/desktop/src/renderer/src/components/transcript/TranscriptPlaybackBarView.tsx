@@ -260,7 +260,7 @@ export function TranscriptPlaybackBarView({
             type="button"
           />
         </div>
-        <button className="min-w-0 flex-1 cursor-pointer text-left" onClick={onOpen} type="button">
+        <button className="min-w-0 flex-1 cursor-pointer text-start" onClick={onOpen} type="button">
           <p className="truncate font-medium text-[15px] leading-5" dir="auto">
             {title}
           </p>

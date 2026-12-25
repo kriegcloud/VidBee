@@ -264,7 +264,7 @@ export function TranscriptExportDialog({
         showCloseButton={false}
       >
         <div className="grid min-h-0 flex-1 md:grid-cols-[minmax(0,1fr)_17.5rem]">
-          <div className="flex min-h-0 flex-col border-r p-6">
+          <div className="flex min-h-0 flex-col border-e p-6">
             <DialogHeader className="gap-3">
               <div className="flex items-center justify-between gap-3">
                 <DialogTitle>{t("transcript.export.preview")}</DialogTitle>
@@ -407,8 +407,8 @@ export function TranscriptExportDialog({
           </DialogClose>
           <div className="flex items-center gap-2">
             {saving && isVideo ? (
-              <div className="mr-2 flex min-w-28 flex-col gap-1">
-                <Progress value={progress ?? 0} />
+              <div className="me-2 flex min-w-28 flex-col gap-1">
+                <Progress aria-label={t("transcript.export.exporting")} value={progress ?? 0} />
                 <span className="text-muted-foreground text-xs">
                   {progress === null
                     ? t("transcript.export.exporting")

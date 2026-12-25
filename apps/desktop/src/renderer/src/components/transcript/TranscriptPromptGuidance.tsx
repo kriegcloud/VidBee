@@ -232,7 +232,7 @@ export function TranscriptPromptGuidance({
           <p className="mb-1 font-medium text-muted-foreground text-xs">
             {t('transcript.promptWhatToDo')}
           </p>
-          <ol className="list-decimal space-y-1 pl-4 text-sm">
+          <ol className="list-decimal space-y-1 ps-4 text-sm">
             {steps.map((step) => (
               <li key={step}>{step}</li>
             ))}

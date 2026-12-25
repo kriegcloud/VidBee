@@ -235,7 +235,7 @@ function TranscriptPlaylistRow({
         <GripVertical className="size-4" />
       </span>
       <button
-        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-left outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 rounded-md text-start outline-none focus-visible:ring-2 focus-visible:ring-ring"
         onClick={() => onOpen(downloadId)}
         type="button"
       >

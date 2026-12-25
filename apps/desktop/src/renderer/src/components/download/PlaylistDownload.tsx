@@ -131,7 +131,7 @@ export function PlaylistDownload({
               <Settings2 className="h-3.5 w-3.5" />
             </Button>
 
-            <div className="ml-auto flex gap-1">
+            <div className="ms-auto flex gap-1">
               <Button
                 className="h-7 px-2 text-xs"
                 disabled={playlistBusy}

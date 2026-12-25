@@ -220,7 +220,7 @@ export function ImageDetail() {
       if (document.querySelector('[role="menu"], [role="dialog"]')) {
         return
       }
-      const action = imageKeyAction(event)
+      const action = imageKeyAction(event, i18n.dir())
       if (!action) {
         return
       }
@@ -253,7 +253,7 @@ export function ImageDetail() {
     }
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [goBack, goTo, position?.nextId, position?.previousId])
+  }, [goBack, goTo, i18n, position?.nextId, position?.previousId])
 
   const runFileAction = useCallback(
     async (action: (path: string) => Promise<boolean>, failureKey: string) => {
@@ -328,7 +328,7 @@ export function ImageDetail() {
             size="icon"
             variant="ghost"
           >
-            <ChevronLeft className="block size-4" />
+            <ChevronLeft className="block size-4 rtl:rotate-180" />
           </Button>
         </NoDrag>
         <div className="flex min-w-0 flex-1">
@@ -346,7 +346,7 @@ export function ImageDetail() {
               size="icon"
               variant="ghost"
             >
-              <ChevronLeft className="block size-4" />
+              <ChevronLeft className="block size-4 rtl:rotate-180" />
             </Button>
             <span aria-live="polite" className="text-muted-foreground text-xs tabular-nums">
               {t('imageDetail.position', { index: position.index + 1, total: position.total })}
@@ -359,7 +359,7 @@ export function ImageDetail() {
               size="icon"
               variant="ghost"
             >
-              <ChevronRight className="block size-4" />
+              <ChevronRight className="block size-4 rtl:rotate-180" />
             </Button>
           </NoDrag>
         ) : null}
@@ -577,7 +577,7 @@ export function ImageDetail() {
         </section>
         <aside
           aria-label={t('imageDetail.details')}
-          className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-border/60 border-l p-4"
+          className="flex w-72 shrink-0 flex-col gap-4 overflow-y-auto border-border/60 border-s p-4"
         >
           <div className="grid grid-cols-1 gap-1.5">
             {actions.map((action) => (

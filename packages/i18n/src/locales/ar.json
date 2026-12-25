@@ -29,7 +29,7 @@
       "webVersions": "yt-dlp {{ytDlpVersion}} · FFmpeg {{ffmpegVersion}} · Node {{nodeVersion}}"
     },
     "followAuthorActions": {
-      "follow": "متابعة @nexmoe"
+      "follow": "متابعة ⁨@nexmoe⁩"
     },
     "followAuthorDescription": "ابق على اطلاع بآخر أخبار وتحديثات VidBeep.",
     "followAuthorSupport": "تابع المطور على X (Twitter) للحصول على آخر التحديثات والأخبار حول VidBeep.",
@@ -62,7 +62,7 @@
       "githubIssues": "GitHub",
       "githubIssuesDescription": "الإبلاغ عن الأخطاء أو طلب الميزات على GitHub.",
       "xFeedback": "تويتر",
-      "xFeedbackDescription": "شارك الملاحظات أو الاقتراحات على X بذكر @nexmoe.",
+      "xFeedbackDescription": "شارك الملاحظات أو الاقتراحات على X بذكر ⁨@nexmoe⁩.",
       "discord": "Discord",
       "discordDescription": "انضم إلى مجتمع Discord للنقاش والدعم.",
       "faq": "الأسئلة الشائعة",

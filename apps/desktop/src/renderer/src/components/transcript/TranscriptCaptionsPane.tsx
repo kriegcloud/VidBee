@@ -1390,7 +1390,7 @@ export const makeTranscriptCaptionsPane = ({
         className={
           embedded
             ? "flex h-full min-h-0 flex-col bg-background"
-            : "flex h-full min-h-0 flex-col border-border/60 border-t bg-background lg:border-t-0 lg:border-l"
+            : "flex h-full min-h-0 flex-col border-border/60 border-t bg-background lg:border-t-0 lg:border-s"
         }
       >
         <div className={embedded ? "px-4" : "border-border/60 border-b px-4"}>
@@ -1428,10 +1428,10 @@ export const makeTranscriptCaptionsPane = ({
             ) : showSearch ? (
               <>
                 <div className="relative min-w-0 flex-1">
-                  <Search className="pointer-events-none absolute top-2.5 left-2.5 h-3.5 w-3.5 text-muted-foreground" />
+                  <Search className="pointer-events-none absolute top-2.5 start-2.5 h-3.5 w-3.5 text-muted-foreground" />
                   <Input
                     aria-label={t("transcript.searchPlaceholder")}
-                    className="h-9 pl-8"
+                    className="h-9 ps-8"
                     data-testid="transcript-search"
                     onChange={(event) => {
                       setQuery(event.currentTarget.value);
@@ -1484,7 +1484,7 @@ export const makeTranscriptCaptionsPane = ({
                     aria-busy={secondary.loading}
                     aria-label={t("transcript.bilingual")}
                     aria-pressed={showBilingual}
-                    className={cn("h-9 w-9 rounded-r-none focus-visible:z-10", bilingualButtonClass)}
+                    className={cn("h-9 w-9 rounded-e-none focus-visible:z-10", bilingualButtonClass)}
                     data-testid="transcript-bilingual-toggle"
                     onClick={() => {
                       if (secondarySource != null) {
@@ -1508,7 +1508,7 @@ export const makeTranscriptCaptionsPane = ({
                 <DropdownMenuTrigger asChild>
                   <Button
                     aria-label={t("transcript.secondarySubtitle")}
-                    className={cn("h-9 w-7 rounded-l-none px-0 focus-visible:z-10", bilingualButtonClass)}
+                    className={cn("h-9 w-7 rounded-s-none px-0 focus-visible:z-10", bilingualButtonClass)}
                     data-testid="transcript-secondary-subtitle"
                     size="icon"
                     type="button"
@@ -1693,7 +1693,7 @@ export const makeTranscriptCaptionsPane = ({
           </div>
           {marquee != null ? <CaptionMarqueeBox marquee={marquee} /> : null}
           {followPaused && !hasQuery && currentSegmentId != null && currentSegmentId !== "" && selection == null ? (
-            <div className="absolute right-3 bottom-6 z-10">
+            <div className="absolute end-3 bottom-6 z-10">
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button
@@ -2051,7 +2051,7 @@ export const makeTranscriptCaptionsPane = ({
               {segment.text}
               {streaming ? (
                 <span
-                  className="ml-0.5 inline-block h-[0.9em] w-px translate-y-[0.1em] animate-pulse bg-primary align-middle"
+                  className="ms-0.5 inline-block h-[0.9em] w-px translate-y-[0.1em] animate-pulse bg-primary align-middle"
                   data-testid="transcript-stream-caret"
                 />
               ) : null}

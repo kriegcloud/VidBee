@@ -928,7 +928,7 @@ export function UnifiedDownloadHistory({
       </ScrollArea>
       {selectedCount > 0 && (
         <div
-          className="fixed bottom-[calc(1rem+var(--playback-bar-height,0px))] left-1/2 z-40 -translate-x-1/2 sm:right-6 sm:left-auto sm:translate-x-0"
+          className="fixed bottom-[calc(1rem+var(--playback-bar-height,0px))] left-1/2 z-40 -translate-x-1/2 sm:start-auto sm:end-6 sm:translate-x-0"
           data-download-selection-toolbar=""
         >
           <DownloadSelectionToolbar

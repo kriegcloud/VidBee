@@ -545,7 +545,7 @@ export function Subscriptions() {
   return (
     <div className="relative flex h-full min-h-0 w-full flex-col">
       {/* Channel Tabs Header */}
-      <div className="flex shrink-0 flex-row pr-6 pb-6 pl-6">
+      <div className="flex shrink-0 flex-row px-6 pb-6">
         <ScrollArea className="min-w-0 flex-1" orientation="horizontal" viewportClassName="h-auto">
           <div className="flex h-auto w-auto justify-start" ref={tabsRef}>
             <SubscriptionAllTab

@@ -125,7 +125,7 @@ export function AgentTaskIndicator({ tasks, aiSnapshot }: AgentTaskIndicatorProp
               <span
                 className={cn(
                   DOWNLOAD_STACK_CHIP_CLASS,
-                  index > 0 && '-ml-1',
+                  index > 0 && '-ms-1',
                   status === 'stopped' && 'opacity-60'
                 )}
                 data-agent-task-chip={status}
@@ -145,7 +145,7 @@ export function AgentTaskIndicator({ tasks, aiSnapshot }: AgentTaskIndicatorProp
           <span className="min-w-0 truncate">{text}</span>
         </button>
       </TooltipTrigger>
-      <TooltipContent className="max-w-xs text-left" side="bottom" sideOffset={6}>
+      <TooltipContent className="max-w-xs text-start" side="bottom" sideOffset={6}>
         <p className="mb-1 font-medium">{t('download.agentTasks.title')}</p>
         <div className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-2 gap-y-1">
           {rows.map(({ task, Icon, name, status }) => (

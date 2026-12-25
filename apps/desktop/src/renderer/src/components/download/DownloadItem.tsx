@@ -979,7 +979,7 @@ export function DownloadItem({
           aria-current={isNowPlaying ? 'true' : undefined}
           aria-label={download.title}
           aria-pressed={selectionEnabled ? isSelected : undefined}
-          className={`group relative w-full max-w-full overflow-hidden text-left transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${compact ? 'cursor-pointer rounded-xl px-3 py-3 hover:bg-accent/50' : 'px-6 py-2'} ${
+          className={`group relative w-full max-w-full overflow-hidden text-start transition-colors focus-visible:outline-2 focus-visible:outline-ring focus-visible:-outline-offset-2 ${compact ? 'cursor-pointer rounded-xl px-3 py-3 hover:bg-accent/50' : 'px-6 py-2'} ${
             isSelectedHistory || isContextMenuOpen ? 'bg-primary/10' : ''
           }`}
           data-download-id={download.id}
@@ -1035,7 +1035,7 @@ export function DownloadItem({
             >
               {selectionEnabled && (
                 <div
-                  className={`pointer-events-auto absolute top-1 left-1 z-30 rounded-md transition ${
+                  className={`pointer-events-auto absolute start-1 top-1 z-30 rounded-md transition ${
                     isSelected || selectionActive
                       ? 'opacity-100'
                       : 'opacity-0 group-focus-within:opacity-100 group-hover:opacity-100'
