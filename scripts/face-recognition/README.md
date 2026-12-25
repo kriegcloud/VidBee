@@ -18,3 +18,11 @@ Run `uv run --no-project --with opencv-python-headless --with onnx python -B -m 
 For a real local smoke test, set `VIDBEE_FACE_TEST_PHOTO` to an absolute path to a permitted single-face image and repeat the Vitest command after setup. The test checks the worker protocol and persistence. A single sample cannot establish accuracy. Evaluate matches with independent labeled files before choosing thresholds.
 
 The face index has dedicated tables in the Parties database. Disabling preserves them. Managed library backups omit the index and restore with recognition off to prevent a restore from bringing back deleted face data. File-level judgments remain part of the library.
+
+## Packaged Linux verification
+
+Run the [isolated Parties harness](../desktop-foundation/README.md#parties-desktop-checks) with the regular build, scratch, manifest and SHA-256 arguments. Add `--faces` for a 12-second video or `--faces-long` for a one-hour video. Both use the original drawing from `tests/drawn.png` and locally encoded VP9 video. The longer fixture includes an extra visit around the midpoint.
+
+The harness starts the owned package three times on one disposable profile. It checks video seeks, naming, approval, confirmation, correction, disabling, cancelled and confirmed deletion, and persistence of the file judgments. After verifying deletion, it builds a fresh index, chooses a reference from a new person's page, confirms a suggested video and runs a deep scan. A passing run leaves a `passed.json` receipt in the private evidence directory. The fixture measures navigation and state transitions. Use a separate permitted evaluation set to measure identity accuracy.
+
+The desktop-only RPCs `Parties.Faces` and `Parties.FaceMedia` are intentionally outside the agent tool registry. The parity test inventories them separately and still checks every agent-facing method.

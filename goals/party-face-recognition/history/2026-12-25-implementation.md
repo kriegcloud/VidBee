@@ -6,12 +6,12 @@ description: Scope of source checks, isolated Linux runs, synthetic video measur
 
 # First integrated desktop builds
 
-The [goal](../SPEC.md) remains active. Branch `t3/party-media-facial-recognition` on the kriegcloud fork contains the first integration at `a53b0414`, fork sync at `4f7b931b` and person-first reference selection, rejection persistence and package tests at `5090e01b`. The two builds below predate the fork sync and the final explicit boolean check for the optional unnamed filter.
+The [goal](../SPEC.md) remains active. Branch `t3/party-media-facial-recognition` on the kriegcloud fork contains the first integration at `a53b0414`, fork sync at `4f7b931b` and person-first reference selection, rejection persistence and package tests at `5090e01b`. The first two builds below predate the fork sync and the final explicit boolean check for the optional unnamed filter.
 
 ## Local verification
 
 - Nine Python worker tests passed. The desktop run covering face review, workspace, ingestion, health, migration and social behavior passed 89 tests. A later targeted run passed 21 face tests including initial reference selection. Counts overlap. The real worker smoke used the [original drawing](../../../scripts/face-recognition/tests/drawn.png).
-- The tests cover human-only confirmation, identity-specific rejection, independent verdicts, both correction choices, ignored content, duplicate copies and separate automatic and historical admission. SQLite migrations 15 and 16 store the index in dedicated tables. Managed backups omit the index.
+- The tests cover human-only confirmation, identity-specific rejection, independent verdicts, both correction choices, ignored content, duplicate copies and separate automatic and historical admission. The preview builds used migrations 15 and 16 for the face index. The integrated schema now uses 16 and 17. Managed backups omit the index.
 - Port ownership and strict compiler checks passed at commit. The locale checker and dependency check passed. Full repository verification remains pending.
 
 ## Isolated Linux package
@@ -29,6 +29,14 @@ The initial standalone packaged worker processed a 320 × 320, 2 fps VP9 clip wi
 | --- | --- | --- | --- | --- | --- |
 | Default | 6 | 0/3 | 0/6 | 6.41 | 165184 |
 | Deep | 15 | 0/3 | 0/15 | 11.75 | 165552 |
+
+## Fork integration and verification
+
+The remote run on `a53b0414` stopped at the shared schema inventory and the MCP parity test. It also reported baseline failures, timing failures and sandbox limitations in other suites. The agent and CLI deferral in the [brief](../../../explorations/party-face-recognition/BRIEF.md#rabbit-holes) still applies. The parity suite now verifies the exact two desktop-only RPCs separately from agent-accessible procedures.
+
+The fork added historical account standing in migration 15. The integrated store distinguishes that version from both earlier face previews using the table and column inventory. The focused run passed 139 tests across seven files, including preservation of approved examples from both previews and an empty disabled face index on upgrade from the fork. The shared check compiled 1,890 examples and checked 123 files with zero findings. The complete local `bun run check` passed, including 21 workspace tasks and zero port violations. Dependency and packet checks passed. The full test suite remains unverified.
+
+The Linux package built from the source integrated at `ce49145b` passed `--faces-long` on all three launches with schema 17. The app.asar digest was `ae818691d37a650ad21a8708c3eace6316d215b90a60118adbe8918cc3657cd1`. This repeats the one-hour navigation, review, correction, deletion, new reference and deep scan checks after the historical account migration was integrated.
 
 ## Remaining evidence
 
