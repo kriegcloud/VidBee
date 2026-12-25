@@ -211,7 +211,7 @@ export function TranscriptPromptHistory({
           data-testid="transcript-prompt-history-drawer"
           side="right"
         >
-          <SheetHeader className="shrink-0 space-y-1 border-border/60 border-b px-4 py-3 pr-12 text-left">
+          <SheetHeader className="shrink-0 space-y-1 border-border/60 border-b px-4 py-3 pe-12 text-start">
             <SheetTitle>{t('transcript.promptHistory')}</SheetTitle>
             <SheetDescription className="sr-only">
               {t('transcript.promptHistoryDescription')}

@@ -451,6 +451,14 @@
     "tools": "Alat",
     "theme": "Tema:"
   },
+  "controls": {
+    "minimize": "Minimalkan",
+    "maximize": "Maksimalkan",
+    "restore": "Pulihkan",
+    "clear": "Hapus",
+    "open": "Buka",
+    "filterResults": "Filter hasil"
+  },
   "notifications": {
     "copyFailed": "Gagal menyalin ke clipboard",
     "downloadCompleted": "Unduhan selesai",
@@ -1614,6 +1622,7 @@
     "progressLabel": "Progres penyiapan mesin unduhan",
     "reportIssue": "Laporkan di GitHub",
     "retry": "Coba lagi",
+    "retryFailed": "Percobaan ulang gagal. Salin log atau laporkan masalahnya.",
     "retrying": "Mencoba lagi…",
     "title": "Menyiapkan VidBeep",
     "validating": "Memverifikasi mesin unduhan…"

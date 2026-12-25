@@ -1,0 +1,248 @@
+// @vitest-environment happy-dom
+// Direction, translated names and inline status text of the shell and the shared overlays.
+import { afterEach, expect, it } from '@effect/vitest'
+import { createInstance } from 'i18next'
+import { act, createElement as h } from 'react'
+import { createRoot } from 'react-dom/client'
+import { I18nextProvider, initReactI18next } from 'react-i18next'
+import { vi } from 'vitest'
+import ar from '../../../../packages/i18n/src/locales/ar.json' with { type: 'json' }
+import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle
+} from '../../../../packages/ui/src/components/ui/dialog.tsx'
+import { DirectionProvider } from '../../../../packages/ui/src/components/ui/direction.tsx'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSub,
+  DropdownMenuSubTrigger
+} from '../../../../packages/ui/src/components/ui/dropdown-menu.tsx'
+import {
+  Sheet,
+  SheetContent,
+  SheetTitle
+} from '../../../../packages/ui/src/components/ui/sheet.tsx'
+import { Slider } from '../../../../packages/ui/src/components/ui/slider.tsx'
+import { TabItem, Tabs, TabsList } from '../../../../packages/ui/src/components/ui/tabs.tsx'
+import { TitleBar } from '../../../../packages/ui/src/components/ui/title-bar.tsx'
+import { ErrorPage } from '../../src/renderer/src/components/error/ErrorPage.tsx'
+import { KernelPreparationScreen } from '../../src/renderer/src/components/kernel/KernelPreparationScreen.tsx'
+
+vi.mock('../../src/renderer/src/components/feedback/FeedbackLinks', () => ({
+  useAppInfo: () => ({ appVersion: '1.0', osVersion: 'Linux' })
+}))
+vi.mock('../../src/renderer/src/lib/logger', () => ({ logger: { error: () => {} } }))
+
+globalThis.IS_REACT_ACT_ENVIRONMENT = true
+// Unlike browsers, happy-dom rejects a cancelled animation as an unhandled error.
+Reflect.deleteProperty(Element.prototype, 'animate')
+let root
+
+afterEach(async () => {
+  await act(async () => root?.unmount())
+  root = undefined
+  document.body.replaceChildren()
+  vi.unstubAllGlobals()
+})
+
+const render = async (element, language = 'en') => {
+  const i18n = createInstance().use(initReactI18next)
+  await i18n.init({
+    lng: language,
+    resources: { ar: { translation: ar }, en: { translation: en } }
+  })
+  const host = document.createElement('div')
+  document.body.append(host)
+  root = createRoot(host)
+  await act(async () =>
+    root.render(
+      h(I18nextProvider, { i18n }, h(DirectionProvider, { direction: i18n.dir(language) }, element))
+    )
+  )
+  return host
+}
+const slot = (name) => document.querySelector(`[data-slot="${name}"]`)
+const classes = (element) => element.getAttribute('class').split(/\s+/)
+const button = (text) =>
+  [...document.querySelectorAll('button')].find((item) => item.textContent.trim() === text)
+const press = (element, key) =>
+  act(async () =>
+    element.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key }))
+  )
+
+const dialog = h(
+  Dialog,
+  { open: true },
+  h(DialogContent, null, h(DialogHeader, null, h(DialogTitle, null, 'Title')))
+)
+const sheet = h(Sheet, { open: true }, h(SheetContent, null, h(SheetTitle, null, 'Title')))
+
+for (const [language, words] of [
+  ['en', en],
+  ['ar', ar]
+]) {
+  it(`names the close buttons in ${language}`, async () => {
+    await render(h('div', null, dialog, sheet), language)
+    const names = [...document.querySelectorAll('.sr-only')].map((item) => item.textContent)
+    expect(names).toEqual([words.transcript.export.close, words.transcript.export.close])
+  })
+
+  it(`names the window buttons in ${language}`, async () => {
+    const names = (host) =>
+      [...host.querySelectorAll('button')].map((item) => item.getAttribute('aria-label'))
+    const { maximize, minimize, restore } = words.controls
+    const { close } = words.transcript.export
+    expect(names(await render(h(TitleBar, { platform: 'linux' }), language))).toEqual([
+      minimize,
+      maximize,
+      close
+    ])
+    expect(
+      names(await render(h(TitleBar, { isMaximized: true, platform: 'linux' }), language))
+    ).toEqual([minimize, restore, close])
+  })
+}
+
+it('places overlay parts by the reading direction and contains their scrolling', async () => {
+  await render(h('div', null, dialog, sheet))
+  expect(classes(slot('dialog-close'))).toContain('end-4')
+  expect(classes(slot('dialog-header'))).toContain('sm:text-start')
+  expect(classes(slot('dialog-content'))).toContain('overscroll-contain')
+  expect(classes(slot('sheet-content'))).toEqual(
+    expect.arrayContaining(['end-0', 'overscroll-contain'])
+  )
+})
+
+const menu = h(
+  DropdownMenu,
+  { open: true },
+  h(
+    DropdownMenuContent,
+    null,
+    h(DropdownMenuItem, null, 'Item'),
+    h(DropdownMenuSub, null, h(DropdownMenuSubTrigger, null, 'More'))
+  )
+)
+it.each([
+  ['en', 'ltr'],
+  ['ar', 'rtl']
+])('gives menus the direction of %s', async (language, direction) => {
+  await render(menu, language)
+  expect(slot('dropdown-menu-content').getAttribute('dir')).toBe(direction)
+  expect(classes(slot('dropdown-menu-content'))).toContain('overscroll-contain')
+  expect(classes(slot('dropdown-menu-sub-trigger').querySelector('svg'))).toContain(
+    'rtl:rotate-180'
+  )
+})
+
+it.each([
+  ['en', 'ArrowRight', 'ArrowLeft'],
+  ['ar', 'ArrowLeft', 'ArrowRight']
+])(
+  'moves tabs and sliders forward with the matching arrow in %s',
+  async (language, forward, back) => {
+    const onTab = vi.fn()
+    const onSlide = vi.fn()
+    const host = await render(
+      h(
+        'div',
+        null,
+        h(
+          Tabs,
+          { onValueChange: onTab, value: 'b' },
+          h(
+            TabsList,
+            null,
+            ...['a', 'b', 'c'].map((id) => h(TabItem, { key: id, label: id, value: id }))
+          )
+        ),
+        h(Slider, { label: 'Volume', max: 10, min: 0, onChange: onSlide, value: 5 })
+      ),
+      language
+    )
+    const tab = host.querySelectorAll('[role="tab"]')[1]
+    await act(async () => tab.focus())
+    await press(tab, forward)
+    expect(onTab).toHaveBeenLastCalledWith('c')
+    const input = host.querySelector('input[type="range"]')
+    await act(async () => input.focus())
+    await press(input, forward)
+    expect(onSlide).toHaveBeenLastCalledWith(6)
+    await press(input, back)
+    expect(onSlide).toHaveBeenLastCalledWith(4)
+  }
+)
+
+it.each([
+  ['en', 40, 2],
+  ['ar', 40, 8]
+])(
+  'follows the pointer from the start edge of a slider in %s',
+  async (language, clientX, value) => {
+    const onSlide = vi.fn()
+    const host = await render(
+      h(Slider, { max: 10, min: 0, onChange: onSlide, value: 5, variant: 'scrubber' }),
+      language
+    )
+    const track = host.querySelector('.cursor-ew-resize.border')
+    track.getBoundingClientRect = () => ({ left: 0, right: 200, width: 200 })
+    track.setPointerCapture = () => {}
+    await act(async () =>
+      track.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, button: 0, clientX }))
+    )
+    expect(onSlide).toHaveBeenLastCalledWith(value)
+  }
+)
+
+const clipboard = (writeText) =>
+  vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText } })
+const errorPage = h(ErrorPage, { errorInfo: { error: new Error('broken'), timestamp: 0 } })
+const status = (host) => host.querySelector('output').textContent
+const alerts = (host) =>
+  [...host.querySelectorAll('[role="alert"]')].map((item) => item.textContent)
+
+it('reports the copy result on the error page itself', async () => {
+  const writeText = vi.fn(async () => {})
+  clipboard(writeText)
+  const host = await render(errorPage)
+  await act(async () => button(en.error.copyReport).click())
+  expect(status(host)).toBe(en.error.copySuccess)
+  writeText.mockRejectedValueOnce(new Error('denied'))
+  await act(async () => button(en.error.copyReport).click())
+  expect(status(host)).toBe('')
+  expect(alerts(host)).toEqual([en.error.copyFailed])
+})
+
+it('reports copy and retry failures on the preparation screen', async () => {
+  clipboard(async () => {
+    throw new Error('denied')
+  })
+  const onRetry = vi.fn(async () => {
+    throw new Error('offline')
+  })
+  const host = await render(
+    h(KernelPreparationScreen, {
+      onRetry,
+      status: {
+        error: 'missing',
+        nodeVersion: null,
+        preparationStep: null,
+        progress: null,
+        ready: false,
+        source: null,
+        state: 'unavailable',
+        ytDlpVersion: null
+      }
+    })
+  )
+  await act(async () => button(en.kernelPreparation.retry).click())
+  expect(alerts(host).at(-1)).toBe(en.kernelPreparation.retryFailed)
+  await act(async () => button(en.kernelPreparation.copyLog).click())
+  expect(alerts(host).at(-1)).toBe(en.error.copyFailed)
+  expect(alerts(host)).toHaveLength(2)
+})

@@ -451,6 +451,14 @@
     "tools": "الأدوات",
     "theme": "المظهر:"
   },
+  "controls": {
+    "minimize": "تصغير",
+    "maximize": "تكبير",
+    "restore": "استعادة",
+    "clear": "مسح",
+    "open": "فتح",
+    "filterResults": "تصفية النتائج"
+  },
   "notifications": {
     "copyFailed": "فشل في النسخ إلى الحافظة",
     "downloadCompleted": "اكتمل التحميل",
@@ -1614,6 +1622,7 @@
     "progressLabel": "تقدّم إعداد محرك التنزيل",
     "reportIssue": "الإبلاغ على GitHub",
     "retry": "حاول مجددًا",
+    "retryFailed": "فشلت المحاولة مجددًا. انسخ السجل أو أبلغ عن المشكلة.",
     "retrying": "جارٍ المحاولة مجددًا…",
     "title": "جارٍ إعداد VidBeep",
     "validating": "جارٍ التحقق من محرك التنزيل…"

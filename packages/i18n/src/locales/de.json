@@ -451,6 +451,14 @@
     "tools": "Werkzeuge",
     "theme": "Design:"
   },
+  "controls": {
+    "minimize": "Minimieren",
+    "maximize": "Maximieren",
+    "restore": "Wiederherstellen",
+    "clear": "Leeren",
+    "open": "Öffnen",
+    "filterResults": "Ergebnisse filtern"
+  },
   "notifications": {
     "copyFailed": "Kopieren in Zwischenablage fehlgeschlagen",
     "downloadCompleted": "Download abgeschlossen",
@@ -1614,6 +1622,7 @@
     "progressLabel": "Fortschritt bei der Vorbereitung der Download-Engine",
     "reportIssue": "Auf GitHub melden",
     "retry": "Erneut versuchen",
+    "retryFailed": "Der erneute Versuch ist fehlgeschlagen. Kopieren Sie das Protokoll oder melden Sie das Problem.",
     "retrying": "Neuer Versuch…",
     "title": "VidBeep wird vorbereitet",
     "validating": "Download-Engine wird überprüft…"

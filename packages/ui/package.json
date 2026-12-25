@@ -73,6 +73,7 @@
     "@radix-ui/react-checkbox": "catalog:",
     "@radix-ui/react-context-menu": "catalog:",
     "@radix-ui/react-dialog": "catalog:",
+    "@radix-ui/react-direction": "catalog:",
     "@radix-ui/react-dropdown-menu": "catalog:",
     "@radix-ui/react-hover-card": "catalog:",
     "@radix-ui/react-label": "catalog:",

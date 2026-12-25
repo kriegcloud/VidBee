@@ -417,7 +417,7 @@
               "save",
               {
                 "key": "proxy",
-                "value": "fixture text"
+                "value": "http://fixture:8080"
               }
             ]
           ]
@@ -495,7 +495,7 @@
         "browserForCookies": "none",
         "cookiesPath": "",
         "extensionCookieSources": [],
-        "proxy": "fixture text",
+        "proxy": "http://fixture:8080",
         "configPath": "/fixture/selectFile",
         "language": "es",
         "theme": "light",
@@ -945,7 +945,7 @@
               "save",
               {
                 "key": "proxy",
-                "value": "fixture text"
+                "value": "http://fixture:8080"
               }
             ]
           ]
@@ -1016,7 +1016,7 @@
         "browserForCookies": "none",
         "cookiesPath": "",
         "extensionCookieSources": [],
-        "proxy": "fixture text",
+        "proxy": "http://fixture:8080",
         "configPath": "",
         "language": "es",
         "theme": "light",
@@ -1475,7 +1475,7 @@
               "save",
               {
                 "key": "proxy",
-                "value": "fixture text"
+                "value": "http://fixture:8080"
               }
             ]
           ]
@@ -1555,7 +1555,7 @@
         "browserForCookies": "none",
         "cookiesPath": "",
         "extensionCookieSources": [],
-        "proxy": "fixture text",
+        "proxy": "http://fixture:8080",
         "configPath": "",
         "language": "es",
         "theme": "light",
@@ -106961,9 +106961,9 @@
     "title": {
       "counts": [
         1,
+        0,
         1,
-        2,
-        2
+        0
       ],
       "updates": [
         [
@@ -106972,11 +106972,11 @@
         ],
         [
           0,
-          true
+          false
         ],
         [
           0,
-          false
+          true
         ],
         [
           0,

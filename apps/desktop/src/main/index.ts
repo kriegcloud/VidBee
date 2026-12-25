@@ -1,7 +1,12 @@
 import { existsSync } from 'node:fs'
 import { isAbsolute, join, relative, resolve } from 'node:path'
 import { electronApp, optimizer } from '@electron-toolkit/utils'
-import { APP_PROTOCOL, APP_PROTOCOL_SCHEME } from '@shared/constants'
+import {
+  APP_PROTOCOL,
+  APP_PROTOCOL_SCHEME,
+  WINDOW_MAXIMIZED_CHANNEL,
+  WINDOW_UNMAXIMIZED_CHANNEL
+} from '@shared/constants'
 import type { YtDlpKernelStatus } from '@shared/types'
 import { isPlaylistLikeUrl } from '@vidbee/ui/lib/url-kind'
 import {
@@ -582,6 +587,8 @@ export function createWindow(): void {
   mainWindow = new BrowserWindow(windowOptions)
   registerFoundationWindow(mainWindow.webContents, 'visible')
   rememberMainWindowState(mainWindow, maximized)
+  mainWindow.on('maximize', () => sendToRenderer(WINDOW_MAXIMIZED_CHANNEL))
+  mainWindow.on('unmaximize', () => sendToRenderer(WINDOW_UNMAXIMIZED_CHANNEL))
 
   mainWindow.on('close', (event) => {
     if (isAppQuitting()) {

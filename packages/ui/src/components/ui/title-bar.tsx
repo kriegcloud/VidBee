@@ -1,5 +1,6 @@
 import { Copy, Maximize2, Minus, X } from 'lucide-react'
 import type * as React from 'react'
+import { useTranslation } from 'react-i18next'
 import { cn } from '../../lib/cn'
 import { Button } from './button'
 import { DragRegion, NoDrag } from './drag-region'
@@ -33,6 +34,7 @@ export function TitleBar({
   children,
   icons
 }: TitleBarProps) {
+  const { t } = useTranslation()
   const MinimizeIcon = icons?.minimize ?? Minus
   const MaximizeIcon = icons?.maximize ?? Maximize2
   const RestoreIcon = icons?.restore ?? Copy
@@ -59,6 +61,7 @@ export function TitleBar({
       {isMac ? null : (
         <NoDrag className="flex items-center gap-1">
           <Button
+            aria-label={t('controls.minimize')}
             className="h-8 w-8 hover:bg-muted"
             disabled={!onMinimize}
             onClick={onMinimize}
@@ -68,6 +71,7 @@ export function TitleBar({
             <MinimizeIcon className="h-4 w-4" />
           </Button>
           <Button
+            aria-label={t(isMaximized ? 'controls.restore' : 'controls.maximize')}
             className="h-8 w-8 hover:bg-muted"
             disabled={!onMaximize}
             onClick={onMaximize}
@@ -81,6 +85,7 @@ export function TitleBar({
             )}
           </Button>
           <Button
+            aria-label={t('transcript.export.close')}
             className="h-8 w-8 hover:bg-red-500 hover:text-white"
             disabled={!onClose}
             onClick={onClose}

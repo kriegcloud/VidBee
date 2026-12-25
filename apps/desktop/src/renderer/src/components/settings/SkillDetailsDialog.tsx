@@ -78,7 +78,7 @@ export function SkillDetailsDialog({
       {prompt ? (
         <DialogContent className="max-h-[90vh] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle className="break-words pr-6">{aiPromptLabel(prompt, t)}</DialogTitle>
+            <DialogTitle className="break-words pe-6">{aiPromptLabel(prompt, t)}</DialogTitle>
             <DialogDescription className="whitespace-pre-wrap break-words">
               {aiPromptDescription(prompt, t)}
             </DialogDescription>

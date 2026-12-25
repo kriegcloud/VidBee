@@ -58,6 +58,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { foundationClients } from '../lib/foundation'
+import { SETTINGS_SCROLL_AREA } from '../lib/scroll-areas'
 import type { SettingsPanels } from '../runtime/SettingsPanels'
 import '../assets/title-bar.css'
 import { ipcServices } from '../lib/ipc'
@@ -233,7 +234,10 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
         ) : (
           <TitleBar className="h-10 shrink-0" platform={chromePlatform} />
         )}
-        <div className="min-h-0 flex-1 overflow-y-auto">
+        <div
+          className="min-h-0 flex-1 overflow-y-auto"
+          data-scroll-restoration-id={SETTINGS_SCROLL_AREA}
+        >
           <div className="mx-auto max-w-3xl space-y-6 p-6">
             <div className="space-y-1">
               <h2 className="font-semibold text-2xl leading-tight">{t(activeNavLabelKey)}</h2>

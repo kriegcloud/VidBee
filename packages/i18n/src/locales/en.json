@@ -451,6 +451,14 @@
     "tools": "Tools",
     "theme": "Theme:"
   },
+  "controls": {
+    "minimize": "Minimize",
+    "maximize": "Maximize",
+    "restore": "Restore",
+    "clear": "Clear",
+    "open": "Open",
+    "filterResults": "Filter results"
+  },
   "notifications": {
     "copyFailed": "Failed to copy to clipboard",
     "downloadCompleted": "Download completed",
@@ -1614,6 +1622,7 @@
     "progressLabel": "Download engine preparation progress",
     "reportIssue": "Report on GitHub",
     "retry": "Try again",
+    "retryFailed": "Trying again failed. Copy the log or report the problem.",
     "retrying": "Trying again…",
     "title": "Preparing VidBeep",
     "validating": "Verifying the download engine…"

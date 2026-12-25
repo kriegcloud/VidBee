@@ -16,6 +16,7 @@ import {
 } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { cva, type VariantProps } from "class-variance-authority";
+import { useTranslation } from "react-i18next";
 import { Combobox as ComboboxPrimitive } from "@base-ui/react/combobox";
 import { useIcon, type IconComponent } from "../../lib/icon-context";
 import { cn } from "../../lib/cn";
@@ -430,6 +431,7 @@ function FieldControls({
   compact: boolean;
   iconSize: number;
 }) {
+  const { t } = useTranslation();
   const XIcon = useIcon("x");
   const pill = useShape().variant === "pill";
   return (
@@ -439,7 +441,7 @@ function FieldControls({
         // fixed slot keeps the field's width steady either way.
         <span className={cn("flex shrink-0 items-center justify-center", compact ? "size-5" : "size-6")}>
           <ComboboxPrimitive.Clear
-            aria-label="Clear"
+            aria-label={t("controls.clear")}
             className={cn(clearButtonClass, pill && "rounded-full", compact ? "size-5" : "size-6")}
           >
             <XIcon size={iconSize} strokeWidth={1.5} />
@@ -448,7 +450,7 @@ function FieldControls({
       )}
       {/* Not a tab stop: the field itself opens on ArrowDown or typing. */}
       <ComboboxPrimitive.Trigger
-        aria-label="Open"
+        aria-label={t("controls.open")}
         tabIndex={-1}
         className={cn(fieldButtonClass, compact ? "size-5" : "size-6")}
       >
@@ -529,7 +531,7 @@ const ComboboxInput = forwardRef<HTMLInputElement, ComboboxInputProps>(
           <FieldControls clearable={clearable} compact={compact} iconSize={sizeClasses.icon} />
         </ComboboxPrimitive.InputGroup>
         {error && (
-          <span className="text-[12px] text-destructive pl-3">{error}</span>
+          <span className="text-[12px] text-destructive ps-3">{error}</span>
         )}
       </div>
     );
@@ -627,7 +629,7 @@ const ComboboxChips = forwardRef<HTMLInputElement, ComboboxChipsProps>(
                           <ComboboxPrimitive.Chip
                             aria-label={label}
                             className={cn(
-                              "inline-flex max-w-full shrink-0 items-center gap-0.5 bg-hover pl-2 pr-0.5 text-foreground outline-none",
+                              "inline-flex max-w-full shrink-0 items-center gap-0.5 bg-hover ps-2 pe-0.5 text-foreground outline-none",
                               shape.variant === "pill" ? "rounded-full" : "rounded-md",
                               "focus-visible:ring-1 focus-visible:ring-[color:var(--focus-ring,#6B97FF)]",
                               compact ? "h-5 text-[11px]" : "h-6 text-[12px]"
@@ -674,7 +676,7 @@ const ComboboxChips = forwardRef<HTMLInputElement, ComboboxChipsProps>(
           <FieldControls clearable={clearable} compact={compact} iconSize={sizeClasses.icon} />
         </ComboboxPrimitive.Chips>
         {error && (
-          <span className="text-[12px] text-destructive pl-3">{error}</span>
+          <span className="text-[12px] text-destructive ps-3">{error}</span>
         )}
       </div>
     );
@@ -875,7 +877,7 @@ const ComboboxList = forwardRef<HTMLDivElement, ComboboxListProps>(
 
     return (
       <ComboboxContentContext.Provider value={contentCtx}>
-        <ScrollArea className={popupScrollAreaClass} viewportClassName={cn(popupViewportClass, "scroll-fade")}>
+        <ScrollArea className={popupScrollAreaClass} viewportClassName={cn(popupViewportClass, "scroll-fade overscroll-contain")}>
         <ComboboxPrimitive.List
           ref={(node: HTMLDivElement | null) => {
             (containerRef as React.MutableRefObject<HTMLDivElement | null>).current =

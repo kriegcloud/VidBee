@@ -66,7 +66,7 @@ export const DownloadDialogLayout = ({
         )}
         ref={contentRef}
       >
-        <DialogHeader className="shrink-0 items-start space-y-1.5 pr-8 text-left">
+        <DialogHeader className="shrink-0 items-start space-y-1.5 pe-8 text-start">
           <DialogTitle className="text-xl leading-tight">{dialogTitle}</DialogTitle>
           <DialogDescription>{dialogSubtitle}</DialogDescription>
         </DialogHeader>

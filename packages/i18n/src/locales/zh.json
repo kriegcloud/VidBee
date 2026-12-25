@@ -451,6 +451,14 @@
     "tools": "工具",
     "theme": "主题："
   },
+  "controls": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "还原",
+    "clear": "清除",
+    "open": "打开",
+    "filterResults": "筛选结果"
+  },
   "notifications": {
     "copyFailed": "复制到剪贴板失败",
     "downloadCompleted": "下载完成",
@@ -1614,6 +1622,7 @@
     "progressLabel": "下载引擎准备进度",
     "reportIssue": "在 GitHub 上反馈",
     "retry": "重试",
+    "retryFailed": "重试失败。请复制日志或反馈问题。",
     "retrying": "正在重试…",
     "title": "正在准备 VidBeep",
     "validating": "正在验证下载引擎…"

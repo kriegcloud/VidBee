@@ -451,6 +451,14 @@
     "tools": "ツール",
     "theme": "テーマ："
   },
+  "controls": {
+    "minimize": "最小化",
+    "maximize": "最大化",
+    "restore": "元に戻す",
+    "clear": "クリア",
+    "open": "開く",
+    "filterResults": "結果を絞り込む"
+  },
   "notifications": {
     "copyFailed": "クリップボードへのコピーに失敗",
     "downloadCompleted": "ダウンロード完了",
@@ -1614,6 +1622,7 @@
     "progressLabel": "ダウンロードエンジンの準備状況",
     "reportIssue": "GitHub で報告",
     "retry": "もう一度試す",
+    "retryFailed": "再試行に失敗しました。ログをコピーするか、問題を報告してください。",
     "retrying": "再試行しています…",
     "title": "VidBeep を準備しています",
     "validating": "ダウンロードエンジンを検証しています…"

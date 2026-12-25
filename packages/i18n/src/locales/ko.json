@@ -451,6 +451,14 @@
     "tools": "도구",
     "theme": "테마:"
   },
+  "controls": {
+    "minimize": "최소화",
+    "maximize": "최대화",
+    "restore": "이전 크기로 복원",
+    "clear": "지우기",
+    "open": "열기",
+    "filterResults": "결과 필터링"
+  },
   "notifications": {
     "copyFailed": "클립보드에 복사 실패",
     "downloadCompleted": "다운로드 완료",
@@ -1614,6 +1622,7 @@
     "progressLabel": "다운로드 엔진 준비 진행률",
     "reportIssue": "GitHub에 보고",
     "retry": "다시 시도",
+    "retryFailed": "다시 시도하지 못했습니다. 로그를 복사하거나 문제를 보고하세요.",
     "retrying": "다시 시도하는 중…",
     "title": "VidBeep 준비 중",
     "validating": "다운로드 엔진을 확인하는 중…"

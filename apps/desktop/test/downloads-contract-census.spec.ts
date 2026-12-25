@@ -1226,6 +1226,26 @@ const shiftSharedQueueSite = shiftSite([
   [mappingDialogSite, 506, 1604, 2],
   [mappingDialogSite, 1798, 99_999, -2],
 ]);
+const cookiesPanelSite = `${rendererRoot}components/settings/CookiesSetupPanel.tsx`;
+// 2026-12-25 (fix/ui-qa-shell): the window state events in the main process and the scroll
+// container ids in the layout and on the Settings page. The existing calls did not change.
+// 2026-12-25 (fix/ui-qa-settings): the shared settings rows and the reported save result.
+const shiftUiSweepSite = shiftSite([
+  [mainSite, 1, 589, 5],
+  [mainSite, 590, 99_999, 7],
+  [layoutSite, 1, 99_999, 1],
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 129, 141, 6],
+  [`${rendererRoot}components/settings/AccountPanel.tsx`, 450, 569, 22],
+  [`${rendererRoot}components/settings/AccountPanel.tsx`, 642, 642, 24],
+  [`${rendererRoot}components/settings/AiPromptsPanel.tsx`, 228, 258, 1],
+  [`${rendererRoot}components/settings/GitHubSkillDialog.tsx`, 47, 55, 1],
+  [cookiesPanelSite, 1, 187, 1],
+  [cookiesPanelSite, 215, 215, -7],
+  [cookiesPanelSite, 234, 99_999, 5],
+]);
+// The cookies panel looks up a browser profile only when a browser is chosen. It no longer fills an
+// emptied field again.
+const isRemovedProfileLookup = (site: CensusAnchor) => site.path === cookiesPanelSite && site.line === 202;
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1648,18 +1668,26 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             expectedRow = {
               ...expectedRow,
               wire: shiftMappingQueueSite(expectedRow.wire),
-              producer: uniqueSorted(A.map(A.map(expectedRow.producer, shiftMappingQueueSite), shiftPartySite)),
+              producer: uniqueSorted(
+                A.map(expectedRow.producer, (site) => shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
+              ),
               renderer: uniqueSorted(
-                A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftSharedQueueSite(
-                    shiftPartyLinkSite(
-                      shiftGroupSelectionSite(
-                        shiftThumbnailSite(
-                          shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                A.map(
+                  A.filter(
+                    A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
+                      shiftSharedQueueSite(
+                        shiftPartyLinkSite(
+                          shiftGroupSelectionSite(
+                            shiftThumbnailSite(
+                              shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                            )
+                          )
                         )
                       )
-                    )
-                  )
+                    ),
+                    (site) => !isRemovedProfileLookup(site)
+                  ),
+                  shiftUiSweepSite
                 )
               ),
             };
