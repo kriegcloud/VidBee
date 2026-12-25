@@ -416,7 +416,7 @@ export function AiProvidersPanel() {
               return (
                 <Item
                   aria-label={t('settings.ai.addProvider', { name })}
-                  className="cursor-pointer hover:bg-accent/50"
+                  className="cursor-pointer flex-nowrap hover:bg-accent/50"
                   data-testid={`ai-provider-preset-${preset.id}`}
                   key={preset.id}
                   onClick={() => openCreate(preset.id)}
@@ -430,11 +430,9 @@ export function AiProvidersPanel() {
                   <ItemMedia className="border-border bg-background" variant="icon">
                     <AiProviderIcon presetId={preset.id} />
                   </ItemMedia>
-                  <ItemContent>
+                  <ItemContent className="min-w-0">
                     <ItemTitle>{name}</ItemTitle>
-                    {hint ? (
-                      <ItemDescription className="line-clamp-1">{hint}</ItemDescription>
-                    ) : null}
+                    {hint ? <ItemDescription className="truncate">{hint}</ItemDescription> : null}
                   </ItemContent>
                   <ItemActions>
                     <Plus aria-hidden className="size-4 text-muted-foreground" />
