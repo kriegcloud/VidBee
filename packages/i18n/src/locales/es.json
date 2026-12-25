@@ -2456,7 +2456,7 @@
     "storageError": "No se pudo guardar el progreso. Comprueba el espacio disponible y vuelve a intentarlo.",
     "invalid": "No se pudo leer el progreso guardado. Descártalo para empezar de nuevo.",
     "unavailable": "No se pudo leer o guardar la revisión de cuentas. Comprueba el espacio disponible y vuelve a intentarlo.",
-    "previousFailure": "Esta revisión falló la última vez.",
+    "previousFailure": "Esta revisión falló la última vez. Vuelve a intentarlo.",
     "cancel": "Cancelar revisión",
     "loading": "Cargando cuentas…",
     "mapping": "Revisando cuentas · {{processed}} de {{total}}",
@@ -2466,7 +2466,7 @@
     "stopping": "Deteniendo la revisión…",
     "errors_one": "{{count}} problema",
     "errors_other": "{{count}} problemas",
-    "incomplete": "No se pudo completar la revisión ({{state}}).",
+    "incomplete": "No se pudo completar la revisión. Vuelve a intentarlo.",
     "unsupported": "VidBeep no puede buscar publicaciones en esta cuenta.",
     "reason_limited": "El sitio está limitando las solicitudes de esta red. Espera un rato y vuelve a intentarlo.",
     "reason_signIn": "Vuelve a iniciar sesión en el sitio e inténtalo de nuevo.",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "El sitio no mostró publicaciones que VidBeep pueda descargar. Es posible que la cuenta esté vacía o sea privada.",
     "reason_network": "VidBeep no pudo acceder al sitio. Comprueba la conexión y vuelve a intentarlo.",
     "reason_missing": "El sitio no encontró esta cuenta o lista. Comprueba la dirección.",
-    "onlyFansChatMissing": "Vincula el chat de OnlyFans del creador para revisar las secciones Mensajes, Galería, Abiertos, Comprados, Fotos y Videos."
+    "onlyFansChatMissing": "Vincula el chat de OnlyFans del creador para revisar las secciones Mensajes, Galería, Abiertos, Comprados, Fotos y Videos.",
+    "reason_tool": "VidBeep no encuentra la herramienta que usa para leer este sitio. Reinstala VidBeep y vuelve a intentarlo.",
+    "reason_unavailable": "El sitio no respondió como se esperaba. Inténtalo más tarde. Si sigue fallando, actualiza VidBeep."
   },
   "mapAutoDownload": {
     "label": "Descargar el contenido nuevo tras buscar publicaciones",
@@ -2502,7 +2504,7 @@
     "quality": "Comprobar este recorte",
     "captionAudit": "Descripciones por revisar",
     "captionEmpty": "Falta la descripción",
-    "triggerFormat": "El activador debe tener de 1 a 64 caracteres de A–Z, a–z, 0–9 o _",
+    "triggerFormat": "La palabra clave debe tener de 1 a 64 caracteres de A–Z, a–z, 0–9 o _",
     "captionFormat": "Quita saltos de línea, caracteres nulos y espacios en los extremos",
     "captionLong": "Límite de bytes superado",
     "triggerCount": "Incluye la palabra clave exacta una sola vez, como palabra independiente",
@@ -2560,7 +2562,8 @@
     "unspecified": "Sin especificar",
     "leave": "¿Cerrar sin guardar los cambios?",
     "keepEditing": "Seguir editando",
-    "history": "Historial de exportaciones"
+    "history": "Historial de exportaciones",
+    "savedNow": "Guardado ahora: {{value}}"
   },
   "parties": {
     "moveAccount": "Mover archivos de la cuenta…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "Estos archivos han cambiado, así que no se ha movido nada: {{names}}. Ya no están seleccionados. Vuelve a mover los demás o revisa los que han cambiado y selecciónalos.",
     "moveHint": "Los reintentos usan la nueva carpeta. Cada imagen que se mueve recibe un nombre de archivo único.",
     "moveIncomplete": "Archivos que no se pudieron mover por completo ({{count}})",
-    "moving": "Moviendo archivos…",
+    "moving": "Los archivos se mueven cuando eliges una carpeta. Puede tardar un poco.",
     "accountCount_one": "{{count}} cuenta",
     "accountCount_other": "{{count}} cuentas",
     "accountFilter": "Cuenta",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "Este archivo ya no coincide con el filtro. Aún puedes cambiar tu respuesta.",
     "hideHelp": "Al ocultarlo, el archivo sigue en el disco y se conservan sus revisiones y vínculos con otras entidades.",
     "toReview": "{{count}} por revisar",
-    "memberPosition": "{{current}} de {{total}}"
+    "memberPosition": "{{current}} de {{total}}",
+    "filesQueued": "Archivos en cola: {{count}}"
   },
   "partyMedia": {
     "link": "Vincular contenido a una entidad…",
@@ -2793,7 +2797,13 @@
     "unlink": "Desvincular de la entidad",
     "unlinkHelp": "Esto solo elimina tu vínculo. El archivo sigue en el disco.",
     "unlinked": "Vínculo eliminado. El archivo sigue en el disco. Para vincularlo de nuevo, usa su descarga en Inicio o pega aquí su enlace original.",
-    "pasteHint": "Pega aquí un enlace para descargarlo para esta entidad."
+    "pasteHint": "Pega aquí un enlace para descargarlo para esta entidad.",
+    "queued": "Ya está en la cola de descargas. Vinculado a {{name}}.",
+    "queuedCount": "Ya en la cola de descargas: {{count}}.",
+    "existingCount": "Ya descargado: {{count}}.",
+    "failedMany": "Enlaces no iniciados: {{count}}.",
+    "collectionMany": "Perfiles, canales o listas: {{count}}. Descárgalos en Inicio y luego vincula los archivos que quieras.",
+    "unconfirmed": "Enlaces sin confirmar: {{count}}. Puede que algunos se hayan iniciado. Revisa las descargas en Inicio."
   },
   "partyFolders": {
     "title": "Carpeta de descargas",
@@ -2808,7 +2818,8 @@
     "moveAccount": "Mover también los archivos existentes de esta cuenta",
     "saved": "Carpeta actualizada.",
     "kept": "Archivos que se dejaron en su sitio a propósito: {{count}}.",
-    "cleared": "Carpeta quitada. Los archivos guardados se quedan donde están."
+    "cleared": "Carpeta quitada. Los archivos guardados se quedan donde están.",
+    "moveNames": "Las imágenes cambiarán de nombre."
   },
   "partyDownloads": {
     "title": "Descargar publicaciones",
@@ -2873,7 +2884,9 @@
     "changes": "VidBeep añade las descargas que cumplen los requisitos a medida que queda sitio en la cola.",
     "stays": "Las descargas existentes continúan. Este lote omite los duplicados y las publicaciones no disponibles.",
     "continue": "Pausar o cancelar este lote no afecta a las descargas en cola o en curso.",
-    "retryPaused": "Reintentar las descargas fallidas y reanudar"
+    "retryPaused": "Reintentar las descargas fallidas y reanudar",
+    "unknownFiles": "Estado de los archivos desconocido",
+    "unknownFilesHelp": "VidBeep no sabe si todos los archivos de estas publicaciones están guardados, así que no las descarga. Usa «Actualizar biblioteca» o vuelve a explorar la cuenta. Después elige «Generar una nueva vista previa»."
   },
   "partyHealth": {
     "title": "Comprobar archivos",

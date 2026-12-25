@@ -13,6 +13,7 @@ import { tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { describe, expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
+import * as Logger from 'effect/Logger'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import { vi } from 'vitest'
@@ -242,6 +243,104 @@ it('persists committed moves when another account file disappeared', () =>
     expect(existsSync(file)).toBe(false)
     expect(readFileSync(target, 'utf8')).toBe('fixture')
     expect(routePartyTask(root, { input }).input.options.customDownloadPath).toBe(directory)
+  }))
+
+/** Run a move and keep what it sends to the application log. */
+const logged = async (effect) => {
+  const entries = []
+  const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+  const result = await Effect.runPromise(
+    effect.pipe(
+      Effect.match({ onFailure: ({ code }) => code, onSuccess: (value) => value }),
+      Effect.provide(Logger.layer([logger]))
+    )
+  )
+  expect(JSON.stringify(entries)).not.toMatch(/party-folders|sample|northline/i)
+  return { entries, result }
+}
+const stuck = (code, file = 'o') => ['Warn', 'A library file could not be moved', { file, code }]
+
+it('logs each file that could not be moved once, with its id and code', () =>
+  fixture(async ({ root, db, make }) => {
+    await Effect.runPromise(
+      db.exec(
+        "INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES ('lost','i',?,'gone',2)",
+        join(root, 'gone.jpg')
+      )
+    )
+    await Effect.runPromise(
+      db.exec(
+        "INSERT INTO observation(id,occurrence_id,observed_id,account_id,listing,post,member,task_id,reason,state) VALUES ('lost','lost','a','a','posts','two','','other','task-output','supported')"
+      )
+    )
+    const owner = make(async () => {})
+    expect(await logged(owner.move(db, account, unverified))).toEqual({
+      entries: [stuck('ENOENT', 'lost')],
+      result: { moved: 1, incomplete: 1, cancelled: false }
+    })
+  }))
+
+it('names the folder when it takes no file, and the library for any other reason', () =>
+  fixture(async ({ root, db, file, directory, make }) => {
+    // The folder takes files when it is chosen, and no longer when the first one is copied.
+    const task = () => {
+      chmodSync(directory, 0o500)
+      return { input }
+    }
+    const owner = makeMediaDestinations(
+      root,
+      async () => directory,
+      task,
+      async () => {}
+    )
+    if (process.getuid?.() !== 0) {
+      expect(await logged(owner.move(db, account, unverified))).toEqual({
+        entries: [stuck('EACCES')],
+        result: 'folder'
+      })
+    }
+    chmodSync(directory, 0o700)
+    const busy = make(async () => {
+      throw Object.assign(new Error(`EBUSY: rename '${file}'`), { code: 'EBUSY' })
+    })
+    expect(await logged(busy.move(db, account, unverified))).toEqual({
+      entries: [stuck('EBUSY')],
+      result: 'unavailable'
+    })
+    expect(existsSync(file)).toBe(true)
+    expect(existsSync(directory)).toBe(true)
+  }))
+
+it('logs a rollback that failed as an error', () =>
+  fixture(async ({ db, make }) => {
+    const cause = Object.assign(new Error('database is locked'), { code: 'SQLITE_BUSY' })
+    const kept = make(async () => {
+      throw new QueueRollbackFailure('rollback failed', { cause })
+    })
+    const { entries, result } = await logged(kept.move(db, account, unverified))
+    expect(result).toBe('unavailable')
+    expect(entries).toEqual([
+      ['Error', 'A failed file move could not be undone', { file: 'o', code: 'SQLITE_BUSY' }],
+      stuck('SQLITE_BUSY')
+    ])
+  }))
+
+it('logs a queue that cannot return to the original file as an error', () =>
+  fixture(async ({ db, file, target, make }) => {
+    // The library no longer lists the file, so the finished queue change has to be taken back.
+    const owner = make(async (from) => {
+      if (from !== file) {
+        throw Object.assign(new Error(`EIO: rename '${from}'`), { code: 'EIO' })
+      }
+      await Effect.runPromise(db.exec('UPDATE occurrence SET available=0'))
+    })
+    const { entries, result } = await logged(owner.move(db, account, unverified))
+    expect(result).toBe('unavailable')
+    expect(entries).toEqual([
+      ['Error', 'A failed file move could not be undone', { file: 'o', code: 'EIO' }],
+      stuck('missing')
+    ])
+    expect(existsSync(target)).toBe(true)
   }))
 
 it('sends a queued VK photo to the account destination', () =>

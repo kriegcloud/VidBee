@@ -25,7 +25,7 @@ import { makeEvidence } from '../parties/PartyEvidence'
 import { physicalStamp } from '../parties/PartyFilesNode'
 import type { StorageOwner } from '../parties/PartyRecovery'
 import { schemaVersion } from '../parties/PartySchema'
-import { fail, makeStore, type Store } from '../parties/PartyStore'
+import { fail, failUnexpected, makeStore, type Store } from '../parties/PartyStore'
 
 interface Connection {
   handle: Database.Database
@@ -118,9 +118,9 @@ function close(connection: Connection) {
   }
 }
 
-const storageFailure = (cause: unknown) =>
-  S.is(PartyFailure)(cause) ? cause : PartyFailure.make({ code: 'unavailable' })
-const operation = <A>(run: () => A) => Effect.try({ try: run, catch: storageFailure })
+const storageFailure = failUnexpected('A library storage step failed')
+const operation = <A>(run: () => A) =>
+  Effect.try({ try: run, catch: (cause) => cause }).pipe(Effect.catch(storageFailure))
 
 const connect = (
   path: string,
@@ -429,8 +429,8 @@ export function makePartyStorage(userData: string): StorageOwner {
       // and checked before an atomic rename makes it available for recovery.
       yield* Effect.tryPromise({
         try: () => connection.handle.backup(stage),
-        catch: storageFailure
-      })
+        catch: (cause) => cause
+      }).pipe(Effect.catch(storageFailure))
       yield* Effect.acquireUseRelease(
         connect(stage, false, 'snapshot'),
         (copy) =>

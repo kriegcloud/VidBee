@@ -110,7 +110,7 @@ export function PartyMapped({
         </p>
       </div>
       <PartyError code={error} />
-      {queued !== undefined && <p role="status">{t('onlyFans.queued', { count: queued })}</p>}
+      {queued !== undefined && <p role="status">{t('parties.filesQueued', { count: queued })}</p>}
       <PartyError code={posts.error} retry={posts.retry} />
       {posts.data?.rows.length === 0 && (
         <EmptyPartyView

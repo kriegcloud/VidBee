@@ -169,7 +169,8 @@ it.effect(
     expect(yield* currentCandidate(app, rows[0])).toBe(false)
     expect(yield* candidates(app, { ...selected, accountIds: ['b'] })).toEqual([])
     yield* app.db.exec('UPDATE library SET partial=1')
-    expect(yield* candidates(app, selected)).toMatchObject([{ kind: 'unavailable' }])
+    expect(yield* candidates(app, selected)).toMatchObject([{ kind: 'unknown' }])
+    expect(yield* currentCandidate(app, rows[0])).toBe(false)
   })
 )
 

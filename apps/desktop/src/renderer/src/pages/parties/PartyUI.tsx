@@ -441,8 +441,8 @@ export function PartyGallery({
           <div className="party-grow">
             {selection.error}
             <span className="party-muted" id={hintId} role="status">
-              {t('parties.moveHint')}
-              {atLimit && <strong> {t('parties.moveLimit')}</strong>}
+              {t(selection.busy ? 'parties.moving' : 'parties.moveHint')}
+              {atLimit && !selection.busy && <strong> {t('parties.moveLimit')}</strong>}
             </span>
           </div>
           <Button
@@ -460,7 +460,7 @@ export function PartyGallery({
             size="sm"
           >
             <FolderInput aria-hidden="true" />
-            {selection.busy ? t('parties.moving') : t('parties.moveSelected', { count })}
+            {t('parties.moveSelected', { count })}
           </Button>
         </div>
       )}

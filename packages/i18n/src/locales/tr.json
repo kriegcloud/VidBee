@@ -2456,7 +2456,7 @@
     "storageError": "İlerleme kaydedilemedi. Boş alanı kontrol edip tekrar deneyin.",
     "invalid": "Kaydedilen ilerleme okunamadı. Baştan başlamak için ilerlemeyi silin.",
     "unavailable": "Hesap kontrolü okunamadı veya kaydedilemedi. Boş alanı kontrol edip tekrar deneyin.",
-    "previousFailure": "Önceki kontrol başarısız oldu.",
+    "previousFailure": "Önceki kontrol başarısız oldu. Yeniden deneyin.",
     "cancel": "Kontrolü iptal et",
     "loading": "Hesaplar yükleniyor…",
     "mapping": "Hesaplar kontrol ediliyor · {{processed}} / {{total}}",
@@ -2466,7 +2466,7 @@
     "stopping": "Kontrol durduruluyor…",
     "errors_one": "{{count}} sorun",
     "errors_other": "{{count}} sorun",
-    "incomplete": "Kontrol tamamlanamadı ({{state}}).",
+    "incomplete": "Kontrol tamamlanamadı. Yeniden deneyin.",
     "unsupported": "VidBeep bu hesaptaki gönderileri kontrol edemiyor.",
     "reason_limited": "Site bu ağdan gelen istekleri sınırlıyor. Bir süre bekleyip yeniden deneyin.",
     "reason_signIn": "Sitede yeniden oturum açıp tekrar deneyin.",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "Site, VidBeep’in indirebileceği bir gönderi göstermedi. Hesap boş veya gizli olabilir.",
     "reason_network": "VidBeep siteye ulaşamadı. Bağlantınızı kontrol edip yeniden deneyin.",
     "reason_missing": "Site bu hesabı veya listeyi bulamadı. Adresi kontrol edin.",
-    "onlyFansChatMissing": "Mesajlar, Galeri, Açılanlar, Satın Alınanlar, Fotoğraflar ve Videolar bölümlerini kontrol etmek için içerik üreticisinin OnlyFans sohbetini bağlayın."
+    "onlyFansChatMissing": "Mesajlar, Galeri, Açılanlar, Satın Alınanlar, Fotoğraflar ve Videolar bölümlerini kontrol etmek için içerik üreticisinin OnlyFans sohbetini bağlayın.",
+    "reason_tool": "VidBeep bu siteyi okumak için kullandığı aracı bulamıyor. VidBeep’i yeniden yükleyip tekrar deneyin.",
+    "reason_unavailable": "Site beklendiği gibi yanıt vermedi. Daha sonra tekrar deneyin. Sorun devam ederse VidBeep’i güncelleyin."
   },
   "mapAutoDownload": {
     "label": "Gönderileri kontrol ettikten sonra yeni medyayı indir",
@@ -2560,7 +2562,8 @@
     "unspecified": "Belirtilmedi",
     "leave": "Değişiklikleriniz kaydedilmeden kapatılsın mı?",
     "keepEditing": "Düzenlemeye devam et",
-    "history": "Dışa aktarma geçmişi"
+    "history": "Dışa aktarma geçmişi",
+    "savedNow": "Şu anda kayıtlı: {{value}}"
   },
   "parties": {
     "moveAccount": "Hesap dosyalarını taşı…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "Bu dosyalar değiştiği için hiçbir şey taşınmadı: {{names}}. Artık seçili değiller. Diğer dosyaları yeniden taşıyın veya değişen dosyaları inceleyip yeniden seçin.",
     "moveHint": "Yeniden denemelerde yeni klasör kullanılır. Taşınan görsellere benzersiz dosya adları verilir.",
     "moveIncomplete": "Tamamen taşınamayan dosyalar ({{count}})",
-    "moving": "Dosyalar taşınıyor…",
+    "moving": "Dosyalar, klasör seçmenizin ardından taşınır. Bu biraz zaman alabilir.",
     "accountCount_one": "{{count}} hesap",
     "accountCount_other": "{{count}} hesap",
     "accountFilter": "Hesap",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "Bu dosya artık filtreyle eşleşmiyor. Yanıtınızı yine de değiştirebilirsiniz.",
     "hideHelp": "Dosyayı gizlediğinizde dosya diskte kalır. İncelemeleri ve diğer kayıtlarla bağlantıları korunur.",
     "toReview": "İncelenecek · {{count}}",
-    "memberPosition": "{{current}} / {{total}}"
+    "memberPosition": "{{current}} / {{total}}",
+    "filesQueued": "Kuyruğa alınan dosya sayısı: {{count}}"
   },
   "partyMedia": {
     "link": "Medyayı kayda bağla…",
@@ -2793,7 +2797,13 @@
     "unlink": "Kayıttan ayır",
     "unlinkHelp": "Yalnızca sizin bağlantınız kaldırılır. Dosya diskte kalır.",
     "unlinked": "Bağlantı kaldırıldı. Dosya diskte kalır. Yeniden bağlamak için Ana sayfa’daki indirmesini kullanın veya özgün bağlantısını buraya yapıştırın.",
-    "pasteHint": "Bu kayıt için indirmek üzere buraya bir medya bağlantısı yapıştırın."
+    "pasteHint": "Bu kayıt için indirmek üzere buraya bir medya bağlantısı yapıştırın.",
+    "queued": "Zaten indirme kuyruğunda. {{name}} ile bağlandı.",
+    "queuedCount": "Zaten indirme kuyruğunda: {{count}}.",
+    "existingCount": "Zaten indirilmiş: {{count}}.",
+    "failedMany": "Başlatılmayan bağlantılar: {{count}}.",
+    "collectionMany": "Profil, kanal veya oynatma listesi: {{count}}. Ana sayfada indirin, ardından istediğiniz dosyaları bağlayın.",
+    "unconfirmed": "Doğrulanmayan bağlantılar: {{count}}. Bazıları başlamış olabilir. Ana sayfadaki indirmeleri kontrol edin."
   },
   "partyFolders": {
     "title": "İndirme klasörü",
@@ -2808,7 +2818,8 @@
     "moveAccount": "Bu hesabın mevcut dosyalarını da taşı",
     "saved": "Klasör güncellendi.",
     "kept": "Bilerek yerinde bırakılan dosya sayısı: {{count}}.",
-    "cleared": "Klasör ayarı kaldırıldı. Kayıtlı dosyalar oldukları yerde kalır."
+    "cleared": "Klasör ayarı kaldırıldı. Kayıtlı dosyalar oldukları yerde kalır.",
+    "moveNames": "Görsellere yeni adlar verilir."
   },
   "partyDownloads": {
     "title": "Gönderileri indir",
@@ -2873,7 +2884,9 @@
     "changes": "VidBeep kuyrukta yer açıldıkça uygun indirmeleri ekler.",
     "stays": "Mevcut indirmeler devam eder. Bu toplu işlemde yinelenen ve erişilemeyen gönderiler atlanır.",
     "continue": "Bu toplu işlemi duraklatmak veya iptal etmek kuyruktaki ya da devam eden indirmeleri etkilemez.",
-    "retryPaused": "Başarısız indirmeleri yeniden dene ve sürdür"
+    "retryPaused": "Başarısız indirmeleri yeniden dene ve sürdür",
+    "unknownFiles": "Dosya durumu bilinmiyor",
+    "unknownFilesHelp": "VidBeep bu gönderilerin tüm dosyalarının kayıtlı olup olmadığını bilmiyor, bu yüzden onları indirmiyor. “Kütüphaneyi yenile” düğmesini kullanın veya hesabı yeniden tarayın. Ardından “Yeniden önizle” düğmesine basın."
   },
   "partyHealth": {
     "title": "Dosyaları kontrol et",

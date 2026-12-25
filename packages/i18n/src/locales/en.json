@@ -2456,7 +2456,7 @@
     "storageError": "Could not save progress. Check the available space and try again.",
     "invalid": "Could not read saved progress. Discard it to start again.",
     "unavailable": "Could not read or save the account checks. Check the available space and try again.",
-    "previousFailure": "This check failed last time.",
+    "previousFailure": "This check failed last time. Try again.",
     "cancel": "Cancel checks",
     "loading": "Loading accounts…",
     "mapping": "Checking accounts · {{processed}} of {{total}}",
@@ -2466,7 +2466,7 @@
     "stopping": "Stopping checks…",
     "errors_one": "{{count}} issue",
     "errors_other": "{{count}} issues",
-    "incomplete": "Could not finish this check ({{state}}).",
+    "incomplete": "Could not finish this check. Try again.",
     "unsupported": "VidBeep can’t check this account for posts.",
     "reason_limited": "The site is limiting requests from this network. Wait a while, then retry.",
     "reason_signIn": "Sign in to the site again, then retry.",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "The site showed no posts that VidBeep can download. The account can be empty or private.",
     "reason_network": "VidBeep could not reach the site. Check your connection, then retry.",
     "reason_missing": "The site could not find this account or list. Check the address.",
-    "onlyFansChatMissing": "Link the creator’s OnlyFans chat to check Messages, Gallery, Opened, Purchased, Photos and Videos."
+    "onlyFansChatMissing": "Link the creator’s OnlyFans chat to check Messages, Gallery, Opened, Purchased, Photos and Videos.",
+    "reason_tool": "VidBeep cannot find the tool it uses to read this site. Reinstall VidBeep, then retry.",
+    "reason_unavailable": "The site did not answer as expected. Try again later. If it keeps failing, update VidBeep."
   },
   "mapAutoDownload": {
     "label": "Download new media after checking for posts",
@@ -2560,7 +2562,8 @@
     "unspecified": "Unspecified",
     "leave": "Close without saving your edits?",
     "keepEditing": "Keep editing",
-    "history": "Export history"
+    "history": "Export history",
+    "savedNow": "Saved now: {{value}}"
   },
   "parties": {
     "moveAccount": "Move account files…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "These files changed, so nothing was moved: {{names}}. They are no longer selected. Move the other files again, or check the changed files and select them.",
     "moveHint": "Retries use the new folder. Moved images get unique filenames.",
     "moveIncomplete": "Files that could not be moved completely ({{count}})",
-    "moving": "Moving files…",
+    "moving": "Files move after you choose a folder. This can take a while.",
     "accountCount_one": "{{count}} account",
     "accountCount_other": "{{count}} accounts",
     "accountFilter": "Account",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "This file no longer matches the filter. You can still change your answer.",
     "hideHelp": "Hiding keeps this file on disk and preserves its reviews and links to other parties.",
     "memberPosition": "{{current}} of {{total}}",
-    "toReview": "{{count}} to review"
+    "toReview": "{{count}} to review",
+    "filesQueued": "Files queued: {{count}}"
   },
   "partyMedia": {
     "link": "Link media to party…",
@@ -2793,7 +2797,13 @@
     "unlink": "Unlink from party",
     "unlinkHelp": "This removes only your link. The file stays on disk.",
     "unlinked": "Link removed. The file stays on disk. To link it again, use its download on Home or paste its original link here.",
-    "pasteHint": "Paste a media link here to download it for this party."
+    "pasteHint": "Paste a media link here to download it for this party.",
+    "queued": "Already in the download queue. Linked to {{name}}.",
+    "queuedCount": "Already in the download queue: {{count}}.",
+    "existingCount": "Already downloaded: {{count}}.",
+    "failedMany": "Links not started: {{count}}.",
+    "collectionMany": "Profiles, channels or playlists: {{count}}. Download them on Home, then link the files you want.",
+    "unconfirmed": "Links not confirmed: {{count}}. Some may have started. Check downloads on Home."
   },
   "partyFolders": {
     "title": "Download folder",
@@ -2808,7 +2818,8 @@
     "moveAccount": "Also move this account's existing files",
     "saved": "Folder updated.",
     "kept": "Files left in place on purpose: {{count}}.",
-    "cleared": "Folder removed. Saved files stay where they are."
+    "cleared": "Folder removed. Saved files stay where they are.",
+    "moveNames": "Images get new names."
   },
   "partyDownloads": {
     "title": "Download posts",
@@ -2873,7 +2884,9 @@
     "changes": "VidBeep adds eligible downloads as space opens in the queue.",
     "stays": "Existing downloads continue. This batch skips duplicates and unavailable posts.",
     "continue": "Pausing or cancelling this batch does not affect queued or active downloads.",
-    "retryPaused": "Retry failed downloads and resume"
+    "retryPaused": "Retry failed downloads and resume",
+    "unknownFiles": "File state unknown",
+    "unknownFilesHelp": "VidBeep does not know whether all files of these posts are saved, so it does not download them. Use “Refresh library” or map the account again. Then choose “Preview again”."
   },
   "partyHealth": {
     "title": "Check files",

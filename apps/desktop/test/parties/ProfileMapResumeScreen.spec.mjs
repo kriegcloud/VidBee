@@ -1,19 +1,36 @@
 // @vitest-environment happy-dom
 import { afterEach, expect, it } from '@effect/vitest'
+import { OnlyFansProfileState } from '@vidbee/downloader-core/onlyfans-profile'
+import {
+  InstagramCategoryState,
+  InstagramInspectionErrorCode
+} from '@vidbee/downloader-core/Profile.model'
+import { SocialProfileState } from '@vidbee/downloader-core/ProfilePersistence.model'
 import * as Effect from 'effect/Effect'
 import * as Stream from 'effect/Stream'
 import { createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { vi } from 'vitest'
+import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import { makePartyMapQueue } from '../../src/main/lib/parties/PartyMapQueue'
 import { MapProblem } from '../../src/main/lib/parties/PartyMapQueue.model'
-import { PartyFailure } from '../../src/shared/Parties.model'
+import { DownloadDialog } from '../../src/renderer/src/components/download/DownloadDialog'
+import { FailureCode, PartyFailure } from '../../src/shared/Parties.model'
+import { MapErrorCode } from '../../src/shared/PartyMapQueue.model'
 
-const fixture = vi.hoisted(() => ({ client: {}, toast: vi.fn() }))
+const fixture = vi.hoisted(() => ({ client: {}, toast: vi.fn(), ipc: {} }))
+vi.mock('../../src/renderer/src/lib/ipc', () => ({
+  ipcServices: fixture.ipc,
+  ipcEvents: { on: vi.fn(), removeListener: vi.fn(), getPathForFile: () => '' }
+}))
+vi.mock('../../src/renderer/src/components/subscription/useProfileSubscribe', () => ({
+  useProfileSubscribe: () => ({ dialog: null, isSubscribed: () => false, openSubscribe: vi.fn() })
+}))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => String(key) }) }))
 vi.mock('../../src/renderer/src/i18n', () => ({ default: { t: (key) => key } }))
 vi.mock('sonner', () => ({ toast: { error: fixture.toast } }))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry', () => ({
+  bindPartyDocument: () => () => undefined,
   partyClient: async () => fixture.client
 }))
 
@@ -59,12 +76,7 @@ const connect = (map) => {
   }
   return { control, download, queue }
 }
-const open = async (scope) => {
-  // A fresh module is a reloaded window: it knows nothing about earlier runs.
-  vi.resetModules()
-  const { ProfileMapBatchStatus } = await import(
-    '../../src/renderer/src/components/download/ProfileMapBatchStatus'
-  )
+const mount = (content) => {
   const host = document.createElement('div')
   document.body.append(host)
   const root = createRoot(host)
@@ -73,7 +85,16 @@ const open = async (scope) => {
     host.remove()
   }
   cleanup.push(close)
-  root.render(createElement(ProfileMapBatchStatus, { scope }))
+  root.render(content)
+  return { close, host }
+}
+const open = async (scope) => {
+  // A fresh module is a reloaded window: it knows nothing about earlier runs.
+  vi.resetModules()
+  const { ProfileMapBatchStatus } = await import(
+    '../../src/renderer/src/components/download/ProfileMapBatchStatus'
+  )
+  const { close, host } = mount(createElement(ProfileMapBatchStatus, { scope }))
   const button = (key) =>
     Array.from(host.querySelectorAll('button')).find(
       (node) => node.textContent === `profileMapBatch.${key}`
@@ -291,41 +312,11 @@ it('says when a command did not reach the queue and keeps the run on screen', as
   expect(button('pause')).toBeDefined()
 })
 
-it('explains known technical errors and keeps the original text as a detail', async () => {
-  const known = [
-    [
-      { message: 'RateLimited: VK is limiting requests from this network. Retry later.' },
-      'reason_limited'
-    ],
-    [
-      { message: 'Error: AuthRequired: X rejected the dedicated browser cookies.' },
-      'reason_signIn'
-    ],
-    [
-      {
-        message: 'Profile mapping stopped before traversal completed. Saved items were retained.',
-        state: 'partial'
-      },
-      'reason_stopped'
-    ],
-    [{ message: 'No media pins were found on this Pinterest page.' }, 'reason_nothing'],
-    [{ state: 'network' }, 'reason_network'],
-    [{ state: 'not-found' }, 'reason_missing']
-  ]
-  const label = { account: 'Fixture', site: null, category: 'posts', labelKey: null }
-  const failure = (id, part) => ({
-    id,
-    label,
-    code: part.state ? 'incomplete' : 'failed',
-    state: null,
-    message: null,
-    ...part
-  })
-  const errors = [
-    ...known.map(([part], id) => failure(id, part)),
-    failure(known.length, { message: 'Something new' }),
-    failure(known.length + 1, { state: 'network', label: null, code: 'failed' })
-  ]
+const label = { account: 'Fixture', site: null, category: 'posts', labelKey: null }
+const failure = (part, id) => ({ id, label, code: 'failed', state: null, message: null, ...part })
+/** The rows of the problem list of a finished run with these errors. */
+const problems = async (parts) => {
+  const errors = parts.map(failure)
   fixture.client = {
     'Parties.MapQueue': async () => ({
       autoDownload: true,
@@ -346,13 +337,161 @@ it('explains known technical errors and keeps the original text as a detail', as
   }
   const { host } = await open('directory')
   await vi.waitFor(() => expect(host.querySelectorAll('li')).toHaveLength(errors.length))
-  const rows = [...host.querySelectorAll('li')]
-  for (const [at, [{ message, state }, reason]] of known.entries()) {
-    const detail = message ?? state
-    expect(rows[at].textContent).toBe(`Fixture · posts · profileMapBatch.${reason}${detail}`)
-    expect(rows[at].querySelector('small').textContent).toBe(detail)
+  return [...host.querySelectorAll('li')]
+}
+const english = (key) => key.split('.').reduce((texts, part) => texts?.[part], en)
+
+it('has a plain text for every code and state that a mapping step can end with', async () => {
+  const fallback = 'profileMapBatch.incomplete'
+  // These say nothing about the cause, so the general text is the right one for them.
+  const general = ['cancelled', 'unscanned', 'idle', 'mapping', 'ready', 'empty', 'complete']
+  const states = [
+    ...InstagramInspectionErrorCode.literals,
+    ...InstagramCategoryState.literals,
+    ...SocialProfileState.literals,
+    ...OnlyFansProfileState.literals,
+    // A state no literal knows, and no state at all.
+    'something-new',
+    null
+  ]
+  const parts = [
+    ...MapErrorCode.literals.map((code) => ({ code })),
+    ...states.map((state) => ({ code: 'incomplete', state })),
+    ...FailureCode.literals.map((state) => ({ label: null, state }))
+  ]
+  const rows = await problems(parts)
+  for (const [at, { code, label, state }] of parts.entries()) {
+    const name = `${code ?? 'party'} ${state}`
+    const [key] = rows[at].textContent.replace('Fixture · posts · ', '').split(',')
+    expect(english(key), name).toBeTypeOf('string')
+    expect(english(key), name).not.toContain('{{')
+    const unnamed =
+      state === undefined
+        ? ['incomplete', 'failed'].includes(code)
+        : label !== null && [...general, 'something-new', null].includes(state)
+    expect(key === fallback, name).toBe(unnamed)
   }
-  expect(rows.at(-2).textContent).toBe('Fixture · posts · Something new')
+})
+
+it('explains known technical errors and keeps the original text as a detail', async () => {
+  const known = [
+    [
+      { message: 'RateLimited: VK is limiting requests from this network. Retry later.' },
+      'reason_limited'
+    ],
+    [
+      { message: 'Error: AuthRequired: X rejected the dedicated browser cookies.' },
+      'reason_signIn'
+    ],
+    [
+      {
+        code: 'incomplete',
+        message: 'Profile mapping stopped before traversal completed. Saved items were retained.',
+        state: 'partial'
+      },
+      'reason_stopped'
+    ],
+    [{ message: 'No media pins were found on this Pinterest page.' }, 'reason_nothing'],
+    [{ code: 'incomplete', state: 'partial', message: 'Read timed out' }, 'reason_stopped'],
+    [{ message: 'Something new' }, 'incomplete']
+  ]
+  const rows = await problems([
+    ...known.map(([part]) => part),
+    { code: 'incomplete', state: 'network' },
+    { state: 'network', label: null }
+  ])
+  for (const [at, [{ message }, reason]] of known.entries()) {
+    expect(rows[at].textContent).toBe(`Fixture · posts · profileMapBatch.${reason}${message}`)
+    expect(rows[at].querySelector('small').textContent).toBe(message)
+  }
+  // A code is not a message of the site, so it has no detail.
+  expect(rows.at(-2).textContent).toBe('Fixture · posts · profileMapBatch.reason_network')
   // The accounts of the party could not be read. That is not a message of a site.
   expect(rows.at(-1).textContent).toBe('parties.error_network,parties.error_unavailable')
+})
+
+const pressed = async (text) => {
+  const find = () =>
+    [...document.querySelectorAll('button')].find((node) => node.textContent === text)
+  await vi.waitFor(() => expect(find()?.disabled).toBe(false))
+  find().click()
+}
+
+it('starts one run for the party from the button of its accounts', async () => {
+  const release = Promise.withResolvers()
+  const { control, queue } = connect(() => release.promise)
+  vi.resetModules()
+  const { PartyMapAccounts } = await import('../../src/renderer/src/pages/parties/PartyMapAccounts')
+  const { host } = mount(
+    createElement(PartyMapAccounts, {
+      partyId: 'fixture',
+      disabled: false,
+      fallback: { current: null }
+    })
+  )
+  await pressed('profileMapBatch.mapLinked')
+  await vi.waitFor(() => expect(host.textContent).toContain('profileMapBatch.pause'))
+  expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'start', partyId: 'fixture' })
+  expect((await Effect.runPromise(queue.status)).queue).toMatchObject({
+    partyId: 'fixture',
+    stopping: false
+  })
+  // The queue is taken, so the button waits.
+  const start = [...host.querySelectorAll('button')].find(
+    (node) => node.textContent === 'profileMapBatch.mapLinked'
+  )
+  expect(start.disabled).toBe(true)
+  release.resolve()
+})
+
+it('turns the shared download choice off and on again from its box', async () => {
+  const { control, queue } = connect(vi.fn())
+  vi.resetModules()
+  const { MapAutoDownloadToggle } = await import(
+    '../../src/renderer/src/components/download/MapAutoDownloadToggle'
+  )
+  const { host } = mount(createElement(MapAutoDownloadToggle))
+  const box = () => host.querySelector('[role="checkbox"]')
+  await vi.waitFor(() => expect(box()?.getAttribute('aria-checked')).toBe('true'))
+  for (const enabled of [false, true]) {
+    box().click()
+    await vi.waitFor(async () =>
+      expect((await Effect.runPromise(queue.status)).autoDownload).toBe(enabled)
+    )
+    expect(control).toHaveBeenLastCalledWith({ action: 'autoDownload', enabled })
+    await vi.waitFor(() => expect(box().getAttribute('aria-checked')).toBe(String(enabled)))
+  }
+  expect(control).toHaveBeenCalledTimes(2)
+})
+
+it.each([
+  ['no folder is chosen', '', {}],
+  ['a folder is chosen', '/fixture/media', { destination: '/fixture/media' }]
+])('starts every source of a profile from its dialog while %s', async (_name, folder, chosen) => {
+  const profile = 'https://x.com/fixture'
+  const { control } = connect(vi.fn())
+  Object.assign(fixture.ipc, {
+    download: {
+      getSocialProfile: async () => ({
+        platform: 'x',
+        owner: 'fixture',
+        profileUrl: profile,
+        categories: {}
+      }),
+      listMappingJobs: async () => []
+    },
+    settings: { getAll: async () => ({ downloadPath: '' }) }
+  })
+  mount(createElement(DownloadDialog, { profilesOnly: true }))
+  const field = () => document.querySelector('input[id$="-directory"]')
+  await vi.waitFor(() => {
+    window.dispatchEvent(new CustomEvent('vidbee:open-profile-mapper', { detail: profile }))
+    expect(field()).not.toBeNull()
+  })
+  const type = Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value').set
+  type.call(field(), folder)
+  field().dispatchEvent(new window.Event('input', { bubbles: true }))
+  await pressed('instagramResume.mapAll')
+  await vi.waitFor(() => expect(control).toHaveBeenCalled())
+  expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'start', url: profile, ...chosen })
 })

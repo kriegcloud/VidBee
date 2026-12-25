@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
+import * as Logger from 'effect/Logger'
 import * as TestClock from 'effect/testing/TestClock'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { probePhysicalFile } from '../../src/main/lib/parties/PartyFilesNode.js'
@@ -132,6 +133,22 @@ it.live(
     })
 )
 
+it.live('logs why a check of the files stopped, without the path', () =>
+  Effect.gen(function* () {
+    const { job, files } = yield* fixture()
+    const entries = []
+    const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+    files.probe = () =>
+      Effect.die(
+        Object.assign(new Error("EIO: i/o error, open '/library/one.jpg'"), { code: 'EIO' })
+      )
+    yield* job.command({ ...scope, action: 'start' })
+    yield* job.run.pipe(Effect.provide(Logger.layer([logger])))
+    expect((yield* job.status).phase).toBe('failed')
+    expect(entries).toEqual([['Warn', 'Checking the saved files stopped', { code: 'EIO' }]])
+  })
+)
+
 it.live(
   'reopens interrupted work paused, resumes explicitly and invalidates recovery previews on restore',
   () =>
@@ -140,6 +157,7 @@ it.live(
       yield* job.command({ ...scope, action: 'start' })
       storage.close()
       const host = makePartyHost({
+        logging: Effect,
         userData: root,
         storage,
         files,

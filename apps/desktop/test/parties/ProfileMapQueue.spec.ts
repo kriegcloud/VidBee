@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import type { OnlyFansCommand } from '@vidbee/downloader-core/onlyfans-profile'
 import * as Effect from 'effect/Effect'
+import * as Logger from 'effect/Logger'
 import * as Stream from 'effect/Stream'
 import { vi } from 'vitest'
 import {
@@ -108,6 +109,16 @@ const open = (
   })
 const send = (queue: PartyMapQueue, input: MapQueueChange) =>
   Effect.runPromise(queue.control(input))
+/** Collects what the queue logs while it answers a request and during the run that follows. */
+const logging = () => {
+  const entries: unknown[][] = []
+  const logger = Logger.make(({ logLevel, message }) => {
+    entries.push([logLevel, ...(Array.isArray(message) ? message : [message])])
+  })
+  const answer = <A, E>(request: Effect.Effect<A, E>) =>
+    Effect.runPromise(Effect.provide(request, Logger.layer([logger])))
+  return { answer, entries }
+}
 const view = async (queue: PartyMapQueue) => (await Effect.runPromise(queue.status)).queue
 const reaches = (queue: PartyMapQueue, phase: string) =>
   vi.waitFor(async () => expect((await view(queue))?.phase).toBe(phase), {
@@ -164,6 +175,44 @@ describe('one shared mapping queue', () => {
     })
     expect(peak).toBe(1)
     expect(map).toHaveBeenCalledTimes(500)
+  })
+
+  it('logs which step failed and why, without the account, its address or the site text', async () => {
+    const { answer, entries } = logging()
+    const text = 'user 0 is private: https://www.instagram.com/user.0/'
+    const queue = open(
+      [
+        step('posts', () =>
+          Promise.reject(MapProblem.make({ code: 'incomplete', state: 'network', message: text }))
+        ),
+        step('stories', async () => true)
+      ],
+      {
+        download: () => Effect.die(new TypeError(text)),
+        accounts: (partyId) =>
+          partyId === 'party-1'
+            ? Effect.succeed(accounts.slice(0, 1))
+            : Effect.fail(MapProblem.make({ code: 'failed', state: 'missing', message: null }))
+      }
+    )
+    await answer(queue.control(startParty))
+    await reaches(queue, 'finished')
+    expect(entries).toEqual([
+      [
+        'Warn',
+        'A mapping step failed',
+        { category: 'posts', code: 'incomplete', state: 'network' }
+      ],
+      ['Warn', 'A mapping step ended unexpectedly', { code: 'TypeError' }],
+      ['Warn', 'A mapping step failed', { category: 'stories', code: 'failed', state: null }]
+    ])
+    await answer(queue.control({ action: 'start', partyId: 'party-404' }))
+    await reaches(queue, 'paused')
+    await vi.waitFor(() => expect(entries).toHaveLength(5))
+    expect(entries.slice(3)).toEqual([
+      ['Warn', 'A mapping step failed', { category: null, code: 'failed', state: 'missing' }],
+      ['Warn', 'The mapping queue is waiting', { code: 'failed' }]
+    ])
   })
 
   it('accepts one of two starts that arrive together and refuses others while it runs', async () => {
@@ -875,6 +924,34 @@ describe('the sites of the queue', () => {
     expect(await readdir(folder)).toEqual(['map-queue.json'])
   })
 
+  it('names what Instagram answered by its code and never as a message', async () => {
+    const codes: Record<string, string | undefined> = {
+      highlights: 'network',
+      posts: 'binary-missing',
+      reels: 'not-found',
+      tagged: undefined
+    }
+    engine.inspectInstagramProfile.mockImplementation(async (_url, [category]) => ({
+      // The answer holds no stories at all.
+      categories: Object.entries(codes)
+        .filter(([name]) => name === category)
+        .map(([, errorCode]) => ({ category, state: 'unavailable', errorCode })),
+      inspectionId: category
+    }))
+    const { queue } = await openDesktop()
+    await send(queue, { action: 'start', url: 'https://www.instagram.com/sample/' })
+    await reaches(queue, 'finished')
+    expect(
+      (await view(queue))?.errors.map(({ code, state, message }) => [code, state, message])
+    ).toEqual([
+      ['incomplete', 'network', null],
+      ['incomplete', 'binary-missing', null],
+      ['incomplete', 'not-found', null],
+      ['incomplete', 'unavailable', null],
+      ['incomplete', null, null]
+    ])
+  })
+
   it('queues nothing after an Instagram map while automatic downloads are off', async () => {
     engine.inspectInstagramProfile.mockImplementation(async (_url, [category]) => ({
       categories: [{ category, state: 'ready', mappedAt: Date.now(), items: [{ id: '1' }] }],
@@ -1106,6 +1183,31 @@ describe('the sites of the queue', () => {
     expect(await readdir(folder)).toEqual(['map-queue.json'])
     await rmdir(file)
     expect(await view(queue)).toBeNull()
+  })
+
+  it('logs why its saved file cannot be read, written or set aside, but never where it is', async () => {
+    const { answer, entries } = logging()
+    const { file, folder, queue } = await openDesktop()
+    const refused = (action: string, code: string) => [
+      'Warn',
+      'The mapping checkpoint failed',
+      { action, code }
+    ]
+    await mkdir(file)
+    // The window asks every few seconds. The same reason is logged once until a read succeeds.
+    await answer(Effect.flip(queue.status))
+    await answer(Effect.flip(queue.status))
+    expect(entries).toEqual([refused('read', 'EISDIR')])
+    await rmdir(file)
+    await writeFile(file, '{broken')
+    // A folder that is not empty cannot be replaced by a file.
+    await mkdir(join(folder, 'map-queue.invalid.json', 'full'), { recursive: true })
+    await answer(queue.status)
+    expect(entries.slice(1)).toEqual([refused('read', 'invalid'), refused('set aside', 'EISDIR')])
+    await rm(folder, { recursive: true, force: true })
+    await answer(Effect.flip(queue.control({ action: 'autoDownload', enabled: false })))
+    expect(entries.slice(3)).toEqual([refused('write', 'ENOENT')])
+    expect(JSON.stringify(entries)).not.toContain(folder)
   })
 })
 

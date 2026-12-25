@@ -14,6 +14,7 @@ import {
   profileMapQueue
 } from '../../src/renderer/src/lib/map-queue-client.js'
 import { Parties } from '../../src/renderer/src/pages/Parties.js'
+import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
 import { ForgetPartyItem } from '../../src/renderer/src/pages/parties/PartyMaintenance.js'
 import { PartyMapAccounts } from '../../src/renderer/src/pages/parties/PartyMapAccounts.js'
 import {
@@ -280,7 +281,7 @@ it.live('identifies a different account check before resuming, retrying or disca
     const label = { account: 'Publisher', site: 'x', category: null, labelKey: null }
     const errors = [{ id: 1, label, code: 'failed', state: null, message: 'Offline' }]
     const failed = await show({ phase: 'finished', errorCount: 1, errors }, 'retry')
-    expect(failed.textContent).toContain('Publisher · X · Offline')
+    expect(failed.textContent).toMatch(/Publisher · X · .*Offline/)
     describe(failed, copy.otherParty)
     button(copy.retry).click()
     expect(profileMapQueue.retry).toHaveBeenCalledExactlyOnceWith('run-1')
@@ -2230,3 +2231,189 @@ it.live('leaves out a count of zero while the library refreshes', () =>
     await wait(() => expect(find('.party-index [role="status"]')?.textContent).toBe(p.refreshing))
   })
 )
+
+const pressEscape = (target, options = {}) => {
+  const event = new KeyboardEvent('keydown', {
+    key: 'Escape',
+    bubbles: true,
+    cancelable: true,
+    ...options
+  })
+  target.dispatchEvent(event)
+  return event
+}
+
+it.live('closes the viewer with Escape and returns to its tile', () =>
+  workspace('escape', async ({ render }) => {
+    render()
+    await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+    const tile = document.querySelectorAll('.party-tile')[1]
+    tile.click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    expect(pressEscape(document.activeElement).defaultPrevented).toBe(true)
+    await wait(() => expect(find('.party-selected')).toBeNull())
+    expect(document.activeElement).toBe(tile)
+    // Without a viewer the key belongs to the page again.
+    await wait(() => expect(pressEscape(tile).defaultPrevented).toBe(false))
+  })
+)
+
+it.live('leaves the viewer open while something above it takes Escape', () =>
+  workspace('escape-above', async ({ render }) => {
+    render()
+    await wait(() => expect(find('.party-tile')).toBeTruthy())
+    find('.party-tile').click()
+    await wait(() => expect(document.activeElement).toBe(button(p.closeViewer)))
+    const viewer = find('.party-viewer')
+    // React needs a turn to remove a viewer that did close.
+    const stays = async () => {
+      await new Promise((resolve) => setTimeout(resolve, 30))
+      expect(find('.party-viewer')).toBe(viewer)
+    }
+    const claimed = (event) => event.preventDefault()
+    document.addEventListener('keydown', claimed)
+    pressEscape(document.activeElement)
+    document.removeEventListener('keydown', claimed)
+    await stays()
+
+    pressEscape(document.activeElement, { isComposing: true })
+    pressEscape(document.activeElement, { repeat: true })
+    pressEscape(document.activeElement, { shiftKey: true })
+    await stays()
+
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: viewer })
+    pressEscape(document.activeElement)
+    Object.defineProperty(document, 'fullscreenElement', { configurable: true, value: null })
+    await stays()
+
+    // A search in the gallery closes the viewer by itself, so this needs a field of its own.
+    const field = document.createElement('input')
+    find('.party-page').append(field)
+    field.value = 'lake'
+    pressEscape(field)
+    await stays()
+    field.value = ''
+
+    const exclusions = [...document.querySelectorAll('.party-secondary-files button')].at(-1)
+    exclusions.click()
+    await wait(() => expect(find('[role="dialog"]')).toBeTruthy())
+    pressEscape(document.body)
+    await wait(() => expect(find('[role="dialog"]')).toBeNull())
+    await stays()
+    pressEscape(field)
+    field.remove()
+    await wait(() => expect(find('.party-selected')).toBeNull())
+  })
+)
+
+it.live('marks the total of a heading as pending until the new search has answered', () =>
+  workspace('pending-total', async ({ client, render }) => {
+    const pending = Promise.withResolvers()
+    client['Parties.Library'].mockImplementation(async ({ search }) =>
+      search === 'lake' ? pending.promise : page(search ? [] : photos)
+    )
+    render()
+    const heading = () => find('.party-gallery-heading h2')
+    const count = () => heading().querySelector('.party-count')
+    await wait(() => expect(count()?.textContent.trim()).toBe('3'))
+    expect(count().hasAttribute('aria-hidden')).toBe(false)
+    expect(heading().textContent).not.toContain(p.loading)
+    const field = find('.party-library-search input')
+    const isPending = (total) => {
+      expect(count()?.textContent.trim()).toBe(total)
+      expect(count().getAttribute('aria-hidden')).toBe('true')
+      expect(count().className).toContain('opacity')
+      expect(heading().querySelector('.sr-only').textContent).toBe(p.loading)
+    }
+    input(field, 'nothing')
+    await wait(() => isPending('3'))
+    await wait(() => expect(count()?.textContent.trim()).toBe('0'))
+    expect(count().hasAttribute('aria-hidden')).toBe(false)
+    // An empty list has no rows to dim, but its total keeps its place too.
+    input(field, 'lake')
+    await wait(() => expect(client['Parties.Library'].mock.lastCall[0].search).toBe('lake'))
+    await wait(() => isPending('0'))
+    pending.resolve(page([photos[0]]))
+    await wait(() => expect(count()?.textContent.trim()).toBe('1'))
+    expect(count().hasAttribute('aria-hidden')).toBe(false)
+    expect(heading().textContent).not.toContain(p.loading)
+  })
+)
+
+it.live('counts the files queued for one post with a Parties text', () =>
+  workspace('recover-one', async ({ client, render }) => {
+    const url = 'https://www.instagram.com/publisher/'
+    const post = { ...source, url, profileUrl: url, author: null, expected: 2, saved: 1 }
+    client['Parties.Mapped'].mockResolvedValue(
+      page([{ ...post, id: 'a', post: 'First', coverage: 'partial' }])
+    )
+    client['Parties.RecoverPost'] = vi.fn(async () => 1)
+    render()
+    await wait(() => expect(button(p.mapped)).toBeTruthy())
+    button(p.mapped).click()
+    await wait(() => expect(button(en.download.downloadBtn)).toBeTruthy())
+    button(en.download.downloadBtn).click()
+    await wait(() =>
+      expect(
+        [...document.querySelectorAll('.party-view-content [role="status"]')].map(
+          (node) => node.textContent
+        )
+      ).toContain('Files queued: 1')
+    )
+  })
+)
+
+for (const [name, open, call, answer] of [
+  [
+    'link dialog',
+    ({ render }) =>
+      render(createElement(PartyLinkDialog, { close: vi.fn(), taskIds: ['download'] })),
+    'Parties.Find',
+    () => page([guest])
+  ],
+  [
+    'saved profiles',
+    ({ render }) => {
+      fixture.link = 'https://www.instagram.com/publisher/'
+      render()
+    },
+    'Parties.Profiles',
+    () => page([])
+  ],
+  [
+    'subject picker',
+    async ({ render }) => {
+      render()
+      await wait(() => expect(button(p.appearances)).toBeTruthy())
+      button(p.appearances).click()
+      await wait(() => expect(button(p.changeTarget)).toBeTruthy())
+      button(p.changeTarget).click()
+    },
+    'Parties.Find',
+    () => page([guest])
+  ]
+]) {
+  it.live(`asks once after a pause in typing, and at once on Enter, in the ${name}`, () =>
+    workspace(`delay-${name.replace(' ', '-')}`, async ({ client, render }) => {
+      client[call] = vi.fn(async () => answer())
+      await open({ render })
+      const field = () => find('.party-target-picker input, [role="dialog"] input[type="search"]')
+      await wait(() => expect(field()).toBeTruthy())
+      const searches = () => client[call].mock.calls.map(([query]) => query.search).filter(Boolean)
+      for (const text of ['r', 're', 'rei']) {
+        input(field(), text)
+        await new Promise((resolve) => setTimeout(resolve, 20))
+      }
+      await wait(() => expect(searches()).toEqual(['rei']))
+      input(field(), 'reiko')
+      await new Promise((resolve) => setTimeout(resolve, 10))
+      const pressed = performance.now()
+      field().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }))
+      await wait(() => expect(searches()).toEqual(['rei', 'reiko']))
+      expect(performance.now() - pressed).toBeLessThan(200)
+      // The timer of the same text must not ask again.
+      await new Promise((resolve) => setTimeout(resolve, 300))
+      expect(searches()).toEqual(['rei', 'reiko'])
+    })
+  )
+}

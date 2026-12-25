@@ -9,13 +9,16 @@ import * as TestClock from 'effect/testing/TestClock'
 import { vi } from 'vitest'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makeDownloadBatches } from '../../src/main/lib/parties/PartyDownloadBatches.js'
+import { makePartyHost } from '../../src/main/lib/parties/PartyHost.entry.js'
 
+/** The posts of a library that the host opens itself. */
+const library = vi.hoisted(() => ({ rows: [] }))
 vi.mock('../../src/main/lib/parties/PartyDownloadCandidates.js', () => ({
-  candidates: (app, scope) =>
+  candidates: ({ rows = library.rows }, scope) =>
     Effect.succeed(
-      app.rows.filter((row) => !scope.accountIds.length || scope.accountIds.includes(row.accountId))
+      rows.filter((row) => !scope.accountIds.length || scope.accountIds.includes(row.accountId))
     ),
-  currentCandidate: (app, row) => Effect.succeed(!app.stale.includes(row.key))
+  currentCandidate: ({ stale = [] }, row) => Effect.succeed(!stale.includes(row.key))
 }))
 
 const all = { partyIds: [], accountIds: [], listings: [], policy: 'all', media: 'all' }
@@ -110,6 +113,22 @@ it.effect(
 )
 
 it.effect(
+  'counts posts with an unknown file state apart from posts that cannot be downloaded',
+  Effect.fnUntraced(function* () {
+    const { app, calls, preview } = yield* fixture([
+      row('one'),
+      row('offline', 'a', { kind: 'unavailable' }),
+      row('unsure', 'a', { kind: 'unknown' }),
+      row('unsure too', 'b', { kind: 'unknown' })
+    ])
+    expect(yield* preview()).toMatchObject({ eligible: 1, unavailable: 1, unknownFiles: 2 })
+    expect(calls).toEqual([])
+    app.rows.splice(2)
+    expect(yield* preview()).not.toHaveProperty('unknownFiles')
+  })
+)
+
+it.effect(
   'leaves the library usable while a preview waits for files, then saves only unreserved items',
   Effect.fnUntraced(function* () {
     const { app, api, port, preview } = yield* fixture([row('one'), row('two')])
@@ -130,6 +149,164 @@ it.effect(
     yield* Deferred.succeed(files, undefined)
     expect(yield* Fiber.join(pending)).toMatchObject({ eligible: 1, duplicates: 2 })
   })
+)
+
+it.effect(
+  'offers no item again that was admitted, or even finished, while the preview waited for files',
+  Effect.fnUntraced(function* () {
+    const { app, api, port, calls, statuses, preview, start } = yield* fixture(group('a', 2))
+    yield* start()
+    const { prepare } = port
+    const waiting = yield* Deferred.make()
+    const files = yield* Deferred.make()
+    port.prepare = Effect.fnUntraced(function* (services, item) {
+      yield* Deferred.succeed(waiting, undefined)
+      yield* Deferred.await(files)
+      return yield* prepare(services, item)
+    })
+    app.rows.push(row('new'))
+    const pending = yield* Effect.forkChild(preview())
+    yield* Deferred.await(waiting)
+    yield* api.step(app)
+    statuses[calls[0].task] = 'completed'
+    yield* api.step(app)
+    expect(yield* api.list(app, {})).toMatchObject([{ active: 1, completed: 1 }])
+    yield* Deferred.succeed(files, undefined)
+    const selection = yield* Fiber.join(pending)
+    expect(selection).toMatchObject({ eligible: 1, duplicates: 2 })
+    expect(yield* api.start(app, selection, 1)).toMatchObject({ total: 1, pending: 1 })
+    // A post that was already finished when the preview began can be selected again.
+    expect(yield* preview()).toMatchObject({ eligible: 1, duplicates: 2 })
+  })
+)
+
+it.effect(
+  'offers no failed item again that a retry finished while the preview waited for files',
+  Effect.fnUntraced(function* () {
+    const { app, api, port, calls, statuses, preview, start } = yield* fixture(group('a', 2))
+    const { id } = yield* start()
+    yield* api.step(app)
+    statuses[calls[0].task] = 'failed'
+    yield* api.step(app)
+    const { prepare } = port
+    const waiting = yield* Deferred.make()
+    const files = yield* Deferred.make()
+    port.prepare = Effect.fnUntraced(function* (services, item) {
+      yield* Deferred.succeed(waiting, undefined)
+      yield* Deferred.await(files)
+      return yield* prepare(services, item)
+    })
+    app.rows.push(row('new'))
+    const pending = yield* Effect.forkChild(preview())
+    yield* Deferred.await(waiting)
+    yield* api.control(app, { id, action: 'retry' })
+    statuses[calls[0].task] = 'completed'
+    yield* api.step(app)
+    yield* api.step(app)
+    expect(yield* api.list(app, {})).toMatchObject([{ active: 1, completed: 1, failed: 0 }])
+    yield* Deferred.succeed(files, undefined)
+    expect(yield* Fiber.join(pending)).toMatchObject({ eligible: 1, duplicates: 2 })
+  })
+)
+
+it.effect(
+  'gives each of two previews its own view of the files',
+  Effect.fnUntraced(function* () {
+    const { port, preview } = yield* fixture(group('a', 2))
+    const waiting = yield* Deferred.make()
+    const files = yield* Deferred.make()
+    let runs = 0
+    port.begin = () => {
+      const run = ++runs
+      return Effect.fnUntraced(function* (_, item) {
+        if (run === 1 && item.key === 'a1') {
+          yield* Deferred.succeed(waiting, undefined)
+          yield* Deferred.await(files)
+        }
+        return { state: 'eligible', target: { ...target, path: `/run-${run}` } }
+      })
+    }
+    const first = yield* Effect.forkChild(preview())
+    yield* Deferred.await(waiting)
+    expect((yield* preview()).destinations).toEqual([{ path: '/run-2', free: 100 }])
+    yield* Deferred.succeed(files, undefined)
+    expect((yield* Fiber.join(first)).destinations).toEqual([{ path: '/run-1', free: 100 }])
+  })
+)
+
+it.live(
+  'keeps a batch and its controls going while a file check hangs, and ends the preview on closing',
+  Effect.fnUntraced(function* () {
+    const root = mkdtempSync(join(tmpdir(), 'vidbee-batches-host-'))
+    const waiting = yield* Deferred.make()
+    const admitted = []
+    const statuses = {}
+    let hanging = false
+    const host = makePartyHost({
+      logging: Effect,
+      userData: root,
+      storage: makePartyStorage(root),
+      files: { close: Effect.void },
+      observeReports: () => () => undefined,
+      queue: {
+        get: () => undefined,
+        starting: () => false,
+        list: () => ({ tasks: [], nextCursor: null }),
+        subscription: () => null,
+        observe: () => () => undefined
+      },
+      downloads: {
+        prepare: () =>
+          hanging
+            ? Effect.andThen(Deferred.succeed(waiting, undefined), Effect.never)
+            : Effect.succeed({ state: 'eligible', target }),
+        admit: (_services, _row, _target, task) =>
+          Effect.sync(() => {
+            admitted.push(task)
+            return 'queued'
+          }),
+        status: (task) => statuses[task] ?? 'queued'
+      }
+    })
+    yield* Effect.addFinalizer(() =>
+      host.stop.pipe(
+        Effect.ensuring(Effect.sync(() => rmSync(root, { recursive: true, force: true })))
+      )
+    )
+    const admissions = (count) =>
+      Effect.promise(() =>
+        vi.waitFor(() => expect(admitted).toHaveLength(count), { timeout: 8000 })
+      )
+    library.rows = group('a', 6)
+    const { id } = yield* host.startDownloads(yield* host.previewDownloads(all, 1), 1)
+    host.ready()
+    yield* admissions(4)
+
+    hanging = true
+    const previews = [
+      yield* Effect.forkChild(host.previewDownloads(all, 1)),
+      yield* Effect.forkChild(host.previewDownloads(all, 2))
+    ]
+    yield* Deferred.await(waiting)
+    const answer = Effect.timeout('3 seconds')
+    expect(yield* host.downloadBatches({}).pipe(answer)).toMatchObject([{ active: 4, pending: 2 }])
+    statuses[admitted[0]] = 'completed'
+    yield* admissions(5)
+    expect(yield* host.controlDownloads({ id, action: 'pause' }).pipe(answer)).toMatchObject({
+      phase: 'paused'
+    })
+    expect(yield* host.controlDownloads({ id, action: 'cancel' }).pipe(answer)).toMatchObject({
+      phase: 'cancelled',
+      skipped: 1
+    })
+    expect(previews.map((preview) => preview.pollUnsafe())).toEqual([undefined, undefined])
+
+    yield* host.stop.pipe(answer)
+    for (const preview of previews) {
+      expect(yield* Effect.flip(Fiber.join(preview))).toMatchObject({ code: 'cancelled' })
+    }
+  }, Effect.scoped),
+  30_000
 )
 
 it.effect(

@@ -21,6 +21,7 @@ const openHost = Effect.fnUntraced(function* () {
   let scans = 0
   let queueStopped = false
   const host = makePartyHost({
+    logging: Effect,
     userData: root,
     storage,
     files: { probe: () => Effect.succeed({ state: 'missing' }), close: Effect.void },

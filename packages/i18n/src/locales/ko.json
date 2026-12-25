@@ -2456,7 +2456,7 @@
     "storageError": "진행 상황을 저장하지 못했습니다. 남은 저장 공간을 확인하고 다시 시도하세요.",
     "invalid": "저장된 진행 상황을 읽지 못했습니다. 진행 상황을 삭제하고 처음부터 다시 시작하세요.",
     "unavailable": "계정 확인 작업을 읽거나 저장하지 못했습니다. 남은 저장 공간을 확인하고 다시 시도하세요.",
-    "previousFailure": "지난번에 확인하지 못했습니다.",
+    "previousFailure": "지난번에 확인하지 못했습니다. 다시 시도하세요.",
     "cancel": "확인 취소",
     "loading": "계정 불러오는 중…",
     "mapping": "계정 확인 중 · {{total}}개 중 {{processed}}개",
@@ -2466,7 +2466,7 @@
     "stopping": "계정 확인을 중지하는 중…",
     "errors_one": "문제 {{count}}건",
     "errors_other": "문제 {{count}}건",
-    "incomplete": "확인을 마치지 못했습니다({{state}}).",
+    "incomplete": "확인을 마치지 못했습니다. 다시 시도하세요.",
     "unsupported": "VidBeep에서 이 계정의 게시물을 확인할 수 없습니다.",
     "reason_limited": "사이트가 이 네트워크의 요청을 제한하고 있습니다. 잠시 기다린 후 다시 시도하세요.",
     "reason_signIn": "사이트에 다시 로그인한 후 다시 시도하세요.",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "VidBeep이 다운로드할 수 있는 게시물이 사이트에 표시되지 않았습니다. 계정이 비어 있거나 비공개일 수 있습니다.",
     "reason_network": "VidBeep이 사이트에 연결할 수 없습니다. 연결을 확인한 후 다시 시도하세요.",
     "reason_missing": "사이트에서 이 계정이나 목록을 찾을 수 없습니다. 주소를 확인하세요.",
-    "onlyFansChatMissing": "메시지, 갤러리, 열람함, 구매함, 사진, 동영상 섹션을 확인하려면 크리에이터의 OnlyFans 채팅을 연결하세요."
+    "onlyFansChatMissing": "메시지, 갤러리, 열람함, 구매함, 사진, 동영상 섹션을 확인하려면 크리에이터의 OnlyFans 채팅을 연결하세요.",
+    "reason_tool": "이 사이트를 읽는 데 필요한 도구를 찾을 수 없습니다. VidBeep를 다시 설치한 후 다시 시도하세요.",
+    "reason_unavailable": "사이트가 예상대로 응답하지 않았습니다. 나중에 다시 시도하세요. 계속 실패하면 VidBeep를 업데이트하세요."
   },
   "mapAutoDownload": {
     "label": "게시물 확인 후 새 미디어 다운로드",
@@ -2560,7 +2562,8 @@
     "unspecified": "미지정",
     "leave": "편집 내용을 저장하지 않고 닫을까요?",
     "keepEditing": "계속 편집",
-    "history": "내보내기 기록"
+    "history": "내보내기 기록",
+    "savedNow": "현재 저장된 내용: {{value}}"
   },
   "parties": {
     "moveAccount": "계정 파일 이동…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "다음 파일이 변경되어 아무것도 이동하지 않았습니다: {{names}}. 이 파일들은 선택 해제되었습니다. 나머지 파일을 다시 이동하거나, 변경된 파일을 확인한 후 다시 선택하세요.",
     "moveHint": "다시 시도할 때는 새 폴더를 사용합니다. 이동한 이미지에는 서로 겹치지 않는 파일 이름이 지정됩니다.",
     "moveIncomplete": "이동을 완료하지 못한 파일 수 ({{count}})",
-    "moving": "파일 이동 중…",
+    "moving": "폴더를 선택하면 파일이 이동됩니다. 시간이 걸릴 수 있습니다.",
     "accountCount_one": "계정 {{count}}개",
     "accountCount_other": "계정 {{count}}개",
     "accountFilter": "계정",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "이 파일은 더 이상 필터 조건에 맞지 않습니다. 답변은 계속 변경할 수 있습니다.",
     "hideHelp": "숨겨도 디스크의 파일, 검토 기록, 다른 대상과의 연결은 그대로 남습니다.",
     "toReview": "검토 필요 {{count}}건",
-    "memberPosition": "{{current}} / {{total}}"
+    "memberPosition": "{{current}} / {{total}}",
+    "filesQueued": "대기열에 추가된 파일: {{count}}"
   },
   "partyMedia": {
     "link": "미디어를 대상에 연결…",
@@ -2793,7 +2797,13 @@
     "unlink": "대상에서 연결 해제",
     "unlinkHelp": "직접 만든 연결만 해제됩니다. 파일은 디스크에 남아 있습니다.",
     "unlinked": "연결을 해제했습니다. 파일은 디스크에 남아 있습니다. 다시 연결하려면 홈에서 해당 다운로드를 사용하거나 원래 링크를 여기에 붙여넣으세요.",
-    "pasteHint": "여기에 미디어 링크를 붙여넣으면 이 대상용으로 다운로드합니다."
+    "pasteHint": "여기에 미디어 링크를 붙여넣으면 이 대상용으로 다운로드합니다.",
+    "queued": "이미 다운로드 대기열에 있습니다. {{name}}에 연결했습니다.",
+    "queuedCount": "이미 다운로드 대기열에 있음: {{count}}",
+    "existingCount": "이미 다운로드함: {{count}}",
+    "failedMany": "시작되지 않은 링크: {{count}}",
+    "collectionMany": "프로필, 채널 또는 재생목록: {{count}}. 홈에서 다운로드한 다음 원하는 파일을 연결하세요.",
+    "unconfirmed": "확인되지 않은 링크: {{count}}. 일부는 시작되었을 수 있습니다. 홈에서 다운로드를 확인하세요."
   },
   "partyAccounts": {
     "nav": "대상",
@@ -2918,7 +2928,8 @@
     "moveAccount": "이 계정의 기존 파일도 이동",
     "saved": "폴더가 변경되었습니다.",
     "kept": "의도적으로 옮기지 않은 파일 {{count}}개.",
-    "cleared": "폴더 지정을 해제했습니다. 저장된 파일은 그대로 유지됩니다."
+    "cleared": "폴더 지정을 해제했습니다. 저장된 파일은 그대로 유지됩니다.",
+    "moveNames": "이미지 파일의 이름이 바뀝니다."
   },
   "partyDownloads": {
     "title": "게시물 다운로드",
@@ -2983,7 +2994,9 @@
     "changes": "대기열에 자리가 생기면 VidBeep이 조건에 맞는 다운로드를 추가합니다.",
     "stays": "기존 다운로드는 계속됩니다. 이번 일괄 작업에서는 중복되거나 이용할 수 없는 게시물을 건너뜁니다.",
     "continue": "이번 일괄 작업을 일시 정지하거나 취소해도 이미 대기열에 있거나 진행 중인 다운로드에는 영향이 없습니다.",
-    "retryPaused": "실패한 다운로드 재시도 후 재개"
+    "retryPaused": "실패한 다운로드 재시도 후 재개",
+    "unknownFiles": "파일 상태 알 수 없음",
+    "unknownFilesHelp": "이 게시물의 파일이 모두 저장되어 있는지 알 수 없어 VidBeep이 다운로드하지 않습니다. “라이브러리 새로 고침”을 사용하거나 계정 목록을 다시 가져오세요. 그런 다음 “다시 미리 보기”를 선택하세요."
   },
   "partyHealth": {
     "title": "파일 확인",

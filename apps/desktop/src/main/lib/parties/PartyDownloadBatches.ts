@@ -3,12 +3,24 @@ import * as A from "effect/Array";
 import * as Clock from "effect/Clock";
 import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
+import * as Semaphore from "effect/Semaphore";
 import * as M from "../../../shared/Parties.model.js";
 import { candidates, currentCandidate } from "./PartyDownloadCandidates.js";
-import { fail, key, TextId } from "./PartyStore.js";
+import { fail, key, logFailure, TextId } from "./PartyStore.js";
 import type { Candidate, DownloadPort, Outcome } from "./PartyDownloadPort.js";
 import type { PartyServices } from "./PartyServices.js";
 import type { Store } from "./PartyStore.js";
+
+/**
+ * A queue adapter that can give every preview its own reader of inventories, volumes and settings.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export interface DownloadSource extends DownloadPort {
+  /** Open the reader of one preview. It keeps what it has read only for that preview. */
+  readonly begin?: () => DownloadPort["prepare"];
+}
 
 const windowSize = 4;
 const lifetime = 300_000;
@@ -35,7 +47,7 @@ const Item = S.Struct({
       bytes: S.NullOr(S.Int),
       receipt: S.NullOr(S.String),
       saved: S.NullOr(S.Int),
-      kind: LiteralKit(["new", "missing", "partial", "excluded", "unavailable"]),
+      kind: LiteralKit(["new", "missing", "partial", "excluded", "unavailable", "unknown"]),
     })
   ),
   target: S.fromJsonString(S.Struct({ path: S.String, free: S.NullOr(S.Int), volume: S.String })),
@@ -116,24 +128,30 @@ const stage = Effect.fnUntraced(function* (
   scope: M.DownloadScope,
   client: number,
   session: string,
-  port: DownloadPort
+  port: DownloadSource,
+  admissions: Semaphore.Semaphore
 ) {
   const { db } = app;
   let excluded = 0;
   let unavailable = 0;
+  let unknownFiles = 0;
   let duplicates = 0;
   let prepared = 0;
-  port.begin?.();
+  const inspect = port.begin?.() ?? port.prepare;
   const prepare = Effect.fnUntraced(function* (row: Candidate) {
     if (row.kind === "unavailable") {
       unavailable++;
+      return [];
+    }
+    if (row.kind === "unknown") {
+      unknownFiles++;
       return [];
     }
     if (!matches(scope, row)) {
       excluded++;
       return [];
     }
-    const result = yield* port.prepare(app, row).pipe(Effect.orElseSucceed(() => undefined));
+    const result = yield* inspect(app, row).pipe(Effect.orElseSucceed(() => undefined));
     if (result === undefined || result.state === "unavailable") {
       unavailable++;
       return [];
@@ -146,8 +164,13 @@ const stage = Effect.fnUntraced(function* (
     prepared += targets.length;
     return A.map(targets, (candidate) => ({ row: candidate, target: result.target, task: key() }));
   });
+  const { completed } = yield* db.one(
+    S.Struct({ completed: S.String }),
+    "SELECT json_group_array(task) completed FROM download_item WHERE state='completed'"
+  );
   const rows = yield* candidates(app, scope);
-  // This waits for files, so it must stay outside the transaction. Other library work would fail meanwhile.
+  // This waits for files, so it must stay outside the transaction and the admissions permit. Other library work
+  // would fail meanwhile, and running batches would stand still.
   const items = yield* Effect.forEach(rows, prepare, { concurrency: 1 }).pipe(Effect.map(A.flatten));
   const token = key();
   const save = Effect.gen(function* () {
@@ -180,6 +203,13 @@ const stage = Effect.fnUntraced(function* (
         encoded
       );
     }
+    // The rows were read before these downloads finished, so they still offer the same posts.
+    yield* db.exec(
+      `DELETE FROM download_item WHERE batch=? AND identity IN (
+        SELECT identity FROM download_item WHERE state='completed' AND task NOT IN (SELECT value FROM json_each(?)))`,
+      token,
+      completed
+    );
     const totals = yield* db.one(
       S.Struct({ eligible: S.Int, knownBytes: S.Int, unknownSizes: S.Int }),
       `SELECT count(*) eligible,coalesce(sum(candidate->>'$.bytes'),0) knownBytes,
@@ -193,8 +223,15 @@ const stage = Effect.fnUntraced(function* (
     );
     return { ...totals, destinations };
   });
-  const saved = yield* db.write(save);
-  return { token, ...saved, excluded, unavailable, duplicates: duplicates + prepared - saved.eligible };
+  const saved = yield* admissions.withPermit(db.write(save));
+  return {
+    token,
+    ...saved,
+    excluded,
+    unavailable,
+    ...(unknownFiles > 0 ? { unknownFiles } : {}),
+    duplicates: duplicates + prepared - saved.eligible,
+  };
 });
 
 const confirm = Effect.fnUntraced(function* (db: Store, id: string, client: number, session: string) {
@@ -298,7 +335,8 @@ const claim = Effect.fnUntraced(function* (db: Store) {
 
 /**
  * Persist reviewed selections and rotate between running batches and accounts.
- * The host serializes commands and ticks. Commit the task identity before calling the queue.
+ * Commands and ticks run one at a time. A preview joins them only to save its result, so a slow drive holds up
+ * neither running batches nor their controls. Commit the task identity before calling the queue.
  *
  * **Example** (Discard approvals when a store closes)
  * ```ts
@@ -308,20 +346,21 @@ const claim = Effect.fnUntraced(function* (db: Store) {
  * @category services
  * @since 0.0.0
  */
-export const makeDownloadBatches = (port: DownloadPort) => {
+export const makeDownloadBatches = (port: DownloadSource) => {
+  const admissions = Semaphore.makeUnsafe(1);
   let session = key();
   const clear = () => {
-    port.begin?.();
     session = key();
   };
   const preview = (
     app: PartyServices,
     scope: M.DownloadScope,
     client: number
-  ): Effect.Effect<M.DownloadPreview, M.PartyFailure> => stage(app, scope, client, session, port);
+  ): Effect.Effect<M.DownloadPreview, M.PartyFailure> => stage(app, scope, client, session, port, admissions);
   const start = (app: PartyServices, input: M.Request<"StartDownloads">, client: number) =>
-    app.db.write(confirm(app.db, input.token, client, session));
-  const control = (app: PartyServices, input: M.Request<"ControlDownloads">) => app.db.write(change(app.db, input));
+    admissions.withPermit(app.db.write(confirm(app.db, input.token, client, session)));
+  const control = (app: PartyServices, input: M.Request<"ControlDownloads">) =>
+    admissions.withPermit(app.db.write(change(app.db, input)));
   const interrupt = Effect.fnUntraced(function* ({ db }: PartyServices) {
     clear();
     yield* db.write(
@@ -340,17 +379,18 @@ export const makeDownloadBatches = (port: DownloadPort) => {
       if (item === undefined) return;
       const current = yield* currentCandidate(app, item.candidate);
       const outcome = current
-        ? yield* port
-            .admit(app, item.candidate, item.target, item.task, item.retry === 1)
-            .pipe(Effect.orElseSucceed(() => "unavailable" as const))
+        ? yield* port.admit(app, item.candidate, item.target, item.task, item.retry === 1).pipe(
+            Effect.tapCause(logFailure("A download batch could not hand over a post")),
+            Effect.orElseSucceed(() => "unavailable" as const)
+          )
         : "skipped";
       if (outcome !== "queued") yield* db.write(settle(db, item, outcome, false));
     }
-  });
+  }, admissions.withPermit);
   return {
     preview,
     start,
-    list: (app: PartyServices, input: M.Request<"DownloadBatches">) => list(app, input, port),
+    list: (app: PartyServices, input: M.Request<"DownloadBatches">) => admissions.withPermit(list(app, input, port)),
     control,
     step,
     interrupt,

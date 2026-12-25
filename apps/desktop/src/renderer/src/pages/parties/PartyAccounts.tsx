@@ -9,7 +9,7 @@ import {
 import { Input } from '@vidbee/ui/components/ui/input'
 import { Textarea } from '@vidbee/ui/components/ui/textarea'
 import * as HashSet from 'effect/HashSet'
-import { useDeferredValue, useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   AccountDraft,
@@ -29,7 +29,7 @@ import { PartyAccountsSources } from './PartyAccountsSources'
 import { PartyFolder } from './PartyFolder'
 import { openPartyProfile } from './PartyLauncher'
 import { PartyMapAccounts } from './PartyMapAccounts'
-import { failureCode, usePartyPages, usePartyQuery } from './PartyQueries'
+import { failureCode, usePartyPages, usePartyQuery, usePartySearchField } from './PartyQueries'
 import { partyProfileLink, partyProfileLinks } from './PartyShortcuts.model'
 import { PartyDialogContent, partySite } from './PartyUI'
 
@@ -96,7 +96,7 @@ function AccountDialog({
   const [section, setSection] = useState<Section>(prefill ? 'link' : 'linked')
   const [paste, setPaste] = useState(prefill)
   const [search, setSearch] = useState('')
-  const deferredSearch = useDeferredValue(search.trim())
+  const { search: savedSearch, onKeyDown: applySearch } = usePartySearchField(search.trim())
   const [correction, setCorrection] = useState<Correction>()
   const [target, setTarget] = useState('')
   const [preview, setPreview] = useState<Preview>()
@@ -123,13 +123,13 @@ function AccountDialog({
     return client['Parties.Profiles']({ partyId, limit: 25, ...(cursor ? { cursor } : {}) })
   })
   const saved = usePartyPages(
-    JSON.stringify([scope, deferredSearch]),
+    JSON.stringify([scope, savedSearch]),
     revision,
     async (cursor) => {
       const client = await partyClient()
       return client['Parties.Profiles']({
         limit: 20,
-        ...(deferredSearch ? { search: deferredSearch } : {}),
+        ...(savedSearch ? { search: savedSearch } : {}),
         ...(cursor ? { cursor } : {})
       })
     },
@@ -659,6 +659,7 @@ function AccountDialog({
                   id={searchId}
                   maxLength={256}
                   onChange={(event) => setSearch(event.target.value)}
+                  onKeyDown={applySearch}
                   placeholder={t('partyAccounts.search')}
                   type="search"
                   value={search}

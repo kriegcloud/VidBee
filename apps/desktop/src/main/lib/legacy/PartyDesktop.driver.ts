@@ -1,8 +1,10 @@
 import { join } from 'node:path'
 import * as Effect from 'effect/Effect'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Option from 'effect/Option'
 import { app, dialog } from 'electron'
 import { PartyFailure } from '../../../shared/Parties.model'
+import { DesktopMainLoggerLive } from '../../logging/DesktopLogger.layer'
 import { settingsManager } from '../../settings.compatibility'
 import { resolveBundledResourcesPath } from '../bundled-resources-path'
 import { toSharedSettings } from '../command-utils'
@@ -84,6 +86,7 @@ export const makePartyDesktop = (userData: string, closing: () => boolean): Part
   })
   return {
     userData,
+    logging: ManagedRuntime.make(DesktopMainLoggerLive),
     downloads: makePartyDownloads(userData),
     portraits,
     pictures: makeAccountPictures(portraits, thumbnailCache),

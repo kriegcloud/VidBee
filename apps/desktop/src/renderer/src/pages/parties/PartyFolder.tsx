@@ -31,6 +31,7 @@ export function PartyFolder({
 }) {
   const { t } = useTranslation()
   const hint = useId()
+  const moveNames = useId()
   const [moveExisting, setMoveExisting] = useState(false)
   const [busy, setBusy] = useState<'choose' | 'clear' | false>(false)
   const [outcome, setOutcome] = useState<{ readonly text: string; readonly problem: boolean }>()
@@ -135,6 +136,7 @@ export function PartyFolder({
           )}
           <label className="party-check">
             <input
+              aria-describedby={moveNames}
               checked={moveExisting}
               disabled={Boolean(busy) || disabled}
               onChange={(event) => setMoveExisting(event.currentTarget.checked)}
@@ -142,6 +144,9 @@ export function PartyFolder({
             />
             {t(account ? 'partyFolders.moveAccount' : 'partyFolders.moveParty')}
           </label>
+          <span className="party-muted" id={moveNames}>
+            {t('partyFolders.moveNames')}
+          </span>
         </div>
         {busy === 'choose' && moveExisting && (
           <p className="party-notice" role="status">

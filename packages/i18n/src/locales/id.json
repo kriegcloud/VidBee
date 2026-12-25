@@ -2456,7 +2456,7 @@
     "storageError": "Progres tidak dapat disimpan. Periksa ruang penyimpanan dan coba lagi.",
     "invalid": "Progres tersimpan tidak dapat dibaca. Buang progres untuk memulai lagi.",
     "unavailable": "Pemeriksaan akun tidak dapat dibaca atau disimpan. Periksa ruang penyimpanan dan coba lagi.",
-    "previousFailure": "Pemeriksaan ini gagal sebelumnya.",
+    "previousFailure": "Pemeriksaan ini gagal sebelumnya. Coba lagi.",
     "cancel": "Batalkan pemeriksaan",
     "loading": "Memuat akun…",
     "mapping": "Memeriksa akun · {{processed}} dari {{total}}",
@@ -2466,7 +2466,7 @@
     "stopping": "Menghentikan pemeriksaan…",
     "errors_one": "{{count}} masalah",
     "errors_other": "{{count}} masalah",
-    "incomplete": "Pemeriksaan tidak selesai ({{state}}).",
+    "incomplete": "Pemeriksaan tidak selesai. Coba lagi.",
     "unsupported": "VidBeep tidak dapat memeriksa postingan akun ini.",
     "reason_limited": "Situs membatasi permintaan dari jaringan ini. Tunggu beberapa saat, lalu coba lagi.",
     "reason_signIn": "Masuk lagi ke situs, lalu coba lagi.",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "Situs tidak menampilkan postingan yang dapat diunduh VidBeep. Akun ini mungkin kosong atau privat.",
     "reason_network": "VidBeep tidak dapat menjangkau situs. Periksa koneksi Anda, lalu coba lagi.",
     "reason_missing": "Situs tidak menemukan akun atau daftar ini. Periksa alamatnya.",
-    "onlyFansChatMissing": "Tautkan obrolan kreator di OnlyFans untuk memeriksa Pesan, Galeri, Dibuka, Dibeli, Foto, dan Video."
+    "onlyFansChatMissing": "Tautkan obrolan kreator di OnlyFans untuk memeriksa Pesan, Galeri, Dibuka, Dibeli, Foto, dan Video.",
+    "reason_tool": "VidBeep tidak menemukan alat untuk membaca situs ini. Pasang ulang VidBeep, lalu coba lagi.",
+    "reason_unavailable": "Situs tidak merespons seperti yang diharapkan. Coba lagi nanti. Jika terus gagal, perbarui VidBeep."
   },
   "mapAutoDownload": {
     "label": "Unduh media baru setelah memeriksa postingan",
@@ -2560,7 +2562,8 @@
     "unspecified": "Belum ditentukan",
     "leave": "Tutup tanpa menyimpan perubahan?",
     "keepEditing": "Lanjutkan mengedit",
-    "history": "Riwayat ekspor"
+    "history": "Riwayat ekspor",
+    "savedNow": "Tersimpan sekarang: {{value}}"
   },
   "parties": {
     "moveAccount": "Pindahkan berkas akun…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "Berkas ini berubah, jadi tidak ada yang dipindahkan: {{names}}. Berkas tersebut tidak lagi dipilih. Pindahkan lagi berkas lainnya, atau periksa berkas yang berubah lalu pilih kembali.",
     "moveHint": "Saat unduhan dicoba lagi, folder baru akan digunakan. Gambar yang dipindahkan mendapat nama berkas yang unik.",
     "moveIncomplete": "Berkas yang belum sepenuhnya dipindahkan ({{count}})",
-    "moving": "Memindahkan berkas…",
+    "moving": "Berkas dipindahkan setelah Anda memilih folder. Ini bisa memakan waktu.",
     "accountCount_one": "{{count}} akun",
     "accountCount_other": "{{count}} akun",
     "accountFilter": "Akun",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "Berkas ini tidak lagi cocok dengan filter. Anda masih dapat mengubah jawaban.",
     "hideHelp": "Berkas yang disembunyikan tetap ada di disk. Hasil peninjauan dan tautan ke entitas lain juga tetap tersimpan.",
     "toReview": "Perlu ditinjau · {{count}}",
-    "memberPosition": "{{current}} dari {{total}}"
+    "memberPosition": "{{current}} dari {{total}}",
+    "filesQueued": "Berkas dalam antrean: {{count}}"
   },
   "partyMedia": {
     "link": "Tautkan media ke entitas…",
@@ -2793,7 +2797,13 @@
     "unlink": "Lepaskan dari entitas",
     "unlinkHelp": "Ini hanya menghapus tautan Anda. File tetap ada di disk.",
     "unlinked": "Tautan dihapus. File tetap ada di disk. Untuk menautkannya lagi, gunakan unduhannya di Beranda atau tempel tautan aslinya di sini.",
-    "pasteHint": "Tempel tautan media di sini untuk mengunduhnya bagi entitas ini."
+    "pasteHint": "Tempel tautan media di sini untuk mengunduhnya bagi entitas ini.",
+    "queued": "Sudah ada dalam antrean unduhan. Ditautkan ke {{name}}.",
+    "queuedCount": "Sudah ada dalam antrean unduhan: {{count}}.",
+    "existingCount": "Sudah diunduh: {{count}}.",
+    "failedMany": "Tautan yang tidak dimulai: {{count}}.",
+    "collectionMany": "Profil, kanal, atau playlist: {{count}}. Unduh di Beranda, lalu tautkan file yang Anda inginkan.",
+    "unconfirmed": "Tautan yang belum dikonfirmasi: {{count}}. Sebagian mungkin sudah dimulai. Periksa unduhan di Beranda."
   },
   "partyFolders": {
     "title": "Folder unduhan",
@@ -2808,7 +2818,8 @@
     "moveAccount": "Pindahkan juga berkas akun ini yang sudah ada",
     "saved": "Folder diperbarui.",
     "kept": "Berkas yang sengaja dibiarkan di tempatnya: {{count}}.",
-    "cleared": "Folder dihapus dari pengaturan. Berkas yang tersimpan tetap di tempatnya."
+    "cleared": "Folder dihapus dari pengaturan. Berkas yang tersimpan tetap di tempatnya.",
+    "moveNames": "Gambar akan diberi nama baru."
   },
   "partyDownloads": {
     "title": "Unduh postingan",
@@ -2873,7 +2884,9 @@
     "changes": "VidBeep akan menambahkan unduhan yang memenuhi syarat saat ada tempat di antrean.",
     "stays": "Unduhan yang ada tetap berjalan. Dalam kelompok ini, postingan duplikat dan yang tidak tersedia akan dilewati.",
     "continue": "Menjeda atau membatalkan kelompok ini tidak memengaruhi unduhan yang sudah mengantre atau sedang berjalan.",
-    "retryPaused": "Coba lagi unduhan yang gagal dan lanjutkan"
+    "retryPaused": "Coba lagi unduhan yang gagal dan lanjutkan",
+    "unknownFiles": "Status berkas tidak diketahui",
+    "unknownFilesHelp": "VidBeep tidak tahu apakah semua berkas postingan ini sudah disimpan, jadi postingan ini tidak diunduh. Gunakan “Segarkan pustaka” atau petakan akun lagi. Lalu pilih “Pratinjau lagi”."
   },
   "partyHealth": {
     "title": "Periksa berkas",

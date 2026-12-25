@@ -163,6 +163,10 @@ const resolveFfmpegLocation = (): string | undefined => {
 
 let taskQueueInstance: TaskQueueAPI | null = null
 let started = false
+
+/** Whether the queue has recovered its saved tasks. The queue reference exists before that. */
+export const isDesktopTaskQueueReady = (): boolean =>
+  downloadsActivation ? downloadsActivation.queue.retained.started() : started
 let starting: Promise<void> | undefined
 let selectedStart: Promise<void> | undefined
 let enteringSelectedStart = false

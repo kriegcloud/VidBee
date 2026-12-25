@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { FailureCode, Page, Status } from '../../../../shared/Parties.model'
 import { PartyFailure } from '../../../../shared/Parties.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
@@ -212,8 +212,11 @@ export function usePartyPoll(
   }, [loading, requestId, error, running, interval, retry])
 }
 
-/** Wait for a pause in typing. An emptied field applies at once. */
-export function usePartySearch(typed: string, delay = 250) {
+/**
+ * Wait for a pause in typing. An emptied field applies at once, and so does Enter when the field
+ * uses `onKeyDown`.
+ */
+export function usePartySearchField(typed: string, delay = 250) {
   const [settled, setSettled] = useState(typed)
   useEffect(() => {
     if (typed === '') {
@@ -223,8 +226,18 @@ export function usePartySearch(typed: string, delay = 250) {
     const timer = window.setTimeout(() => setSettled(typed), delay)
     return () => window.clearTimeout(timer)
   }, [typed, delay])
-  return typed === '' ? '' : settled
+  const onKeyDown = (event: KeyboardEvent<HTMLInputElement>) => {
+    // Enter can also accept a word of an input method, which is not finished typing yet.
+    if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+      setSettled(typed)
+    }
+  }
+  return { search: typed === '' ? '' : settled, onKeyDown }
 }
+
+/** The settled search of a field that needs no answer to Enter. */
+export const usePartySearch = (typed: string, delay?: number): string =>
+  usePartySearchField(typed, delay).search
 
 /**
  * Keep the previous rows of a group on screen while another search, filter or page loads, or when

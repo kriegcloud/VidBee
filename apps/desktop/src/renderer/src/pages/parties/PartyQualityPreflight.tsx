@@ -6,7 +6,11 @@ import {
   similarStills,
   wholeImage
 } from '../../../../shared/PartyCuration.model'
-import { type QualityWarning, qualityWarnings } from '../../../../shared/PartyCurationRules.model'
+import {
+  type QualityWarning,
+  qualityWarnings,
+  sameLibraryVersion
+} from '../../../../shared/PartyCurationRules.model'
 import { Button } from '../../components/ui/button'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { failureCode } from './PartyQueries'
@@ -19,6 +23,18 @@ interface Finding {
   metrics?: Measurements
   similar?: Row
   warnings: readonly QualityWarning[]
+}
+
+/** The same code reports a bad file and a changed library. The versions tell them apart. */
+const libraryChanged = async (data: Dashboard) => {
+  try {
+    const client = await partyClient()
+    const { partyId } = data
+    const current = await client['Parties.Curate']({ action: 'resume', partyId })
+    return !sameLibraryVersion({ checked: data, current })
+  } catch (reason) {
+    return failureCode(reason) === 'changed'
+  }
 }
 
 export function PartyQualityPreflight({
@@ -81,7 +97,11 @@ export function PartyQualityPreflight({
         if (controller.signal.aborted) {
           return
         }
-        if (failureCode(reason) === 'changed') {
+        const stop = failureCode(reason) === 'changed' && (await libraryChanged(data))
+        if (controller.signal.aborted) {
+          return
+        }
+        if (stop) {
           active.current = null
           setProgress(undefined)
           setChanged(true)

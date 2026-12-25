@@ -1504,6 +1504,8 @@ export const DownloadPreview = S.Struct({
   eligible: Count,
   excluded: Count,
   unavailable: Count,
+  // Posts whose saved files were not checked. Present only when there are some.
+  unknownFiles: S.optionalKey(Count),
   duplicates: Count,
   knownBytes: Count,
   unknownSizes: Count,

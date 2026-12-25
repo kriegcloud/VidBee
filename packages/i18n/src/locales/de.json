@@ -2456,7 +2456,7 @@
     "storageError": "Der Fortschritt konnte nicht gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.",
     "invalid": "Der gespeicherte Fortschritt ist nicht lesbar. Verwirf ihn, um neu zu beginnen.",
     "unavailable": "Die Kontenprüfung konnte nicht gelesen oder gespeichert werden. Prüfe den freien Speicherplatz und versuche es erneut.",
-    "previousFailure": "Die letzte Prüfung ist fehlgeschlagen.",
+    "previousFailure": "Die letzte Prüfung ist fehlgeschlagen. Versuche es erneut.",
     "cancel": "Prüfung abbrechen",
     "loading": "Konten werden geladen…",
     "mapping": "Konten werden geprüft · {{processed}} von {{total}}",
@@ -2466,7 +2466,7 @@
     "stopping": "Prüfung wird gestoppt…",
     "errors_one": "{{count}} Problem",
     "errors_other": "{{count}} Probleme",
-    "incomplete": "Die Prüfung konnte nicht abgeschlossen werden ({{state}}).",
+    "incomplete": "Die Prüfung konnte nicht abgeschlossen werden. Versuche es erneut.",
     "unsupported": "VidBeep kann dieses Konto nicht auf Beiträge prüfen.",
     "reason_limited": "Die Website begrenzt gerade Anfragen aus diesem Netzwerk. Warte eine Weile und versuche es dann erneut.",
     "reason_signIn": "Melde dich erneut bei der Website an und versuche es dann noch einmal.",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "Die Website hat keine Beiträge angezeigt, die VidBeep herunterladen kann. Das Konto ist möglicherweise leer oder privat.",
     "reason_network": "VidBeep konnte die Website nicht erreichen. Prüfe deine Verbindung und versuche es dann erneut.",
     "reason_missing": "Die Website konnte dieses Konto oder diese Liste nicht finden. Prüfe die Adresse.",
-    "onlyFansChatMissing": "Verknüpfe den OnlyFans-Chat des Creators, um Nachrichten, Galerie, Geöffnet, Gekauft, Fotos und Videos zu prüfen."
+    "onlyFansChatMissing": "Verknüpfe den OnlyFans-Chat des Creators, um Nachrichten, Galerie, Geöffnet, Gekauft, Fotos und Videos zu prüfen.",
+    "reason_tool": "VidBeep findet das Werkzeug zum Lesen dieser Website nicht. Installiere VidBeep neu und versuche es dann erneut.",
+    "reason_unavailable": "Die Website hat nicht wie erwartet geantwortet. Versuche es später erneut. Wenn es weiterhin fehlschlägt, aktualisiere VidBeep."
   },
   "mapAutoDownload": {
     "label": "Neue Medien nach der Suche nach Beiträgen herunterladen",
@@ -2502,7 +2504,7 @@
     "quality": "Zuschnitt prüfen",
     "captionAudit": "Zu prüfende Bildbeschreibungen",
     "captionEmpty": "Beschreibung fehlt",
-    "triggerFormat": "Auslöser mit 1–64 Zeichen aus A–Z, a–z, 0–9 oder _ verwenden",
+    "triggerFormat": "Schlüsselwort mit 1–64 Zeichen aus A–Z, a–z, 0–9 oder _ verwenden",
     "captionFormat": "Zeilenumbrüche, Nullzeichen und äußere Leerzeichen entfernen",
     "captionLong": "Bytelimit überschritten",
     "triggerCount": "Verwende das Schlüsselwort genau einmal, unverändert und als eigenes Wort",
@@ -2560,7 +2562,8 @@
     "unspecified": "Keine Angabe",
     "leave": "Schließen, ohne deine Änderungen zu speichern?",
     "keepEditing": "Weiter bearbeiten",
-    "history": "Exportverlauf"
+    "history": "Exportverlauf",
+    "savedNow": "Jetzt gespeichert: {{value}}"
   },
   "parties": {
     "moveAccount": "Kontodateien verschieben…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "Diese Dateien haben sich geändert, daher wurde nichts verschoben: {{names}}. Sie sind nicht mehr ausgewählt. Verschiebe die übrigen Dateien erneut oder prüfe die geänderten Dateien und wähle sie wieder aus.",
     "moveHint": "Erneute Versuche verwenden den neuen Ordner. Verschobene Bilder erhalten eindeutige Dateinamen.",
     "moveIncomplete": "Nicht vollständig verschobene Dateien ({{count}})",
-    "moving": "Dateien werden verschoben…",
+    "moving": "Dateien werden verschoben, sobald du einen Ordner gewählt hast. Das kann eine Weile dauern.",
     "accountCount_one": "{{count}} Konto",
     "accountCount_other": "{{count}} Konten",
     "accountFilter": "Konto",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "Diese Datei passt nicht mehr zum Filter. Du kannst deine Antwort weiterhin ändern.",
     "hideHelp": "Beim Ausblenden bleibt die Datei auf dem Datenträger. Prüfungen und Verknüpfungen mit anderen Akteuren bleiben erhalten.",
     "toReview": "{{count}} zu prüfen",
-    "memberPosition": "{{current}} von {{total}}"
+    "memberPosition": "{{current}} von {{total}}",
+    "filesQueued": "Eingereihte Dateien: {{count}}"
   },
   "partyMedia": {
     "link": "Medien mit Akteur verknüpfen…",
@@ -2793,7 +2797,13 @@
     "unlink": "Verknüpfung lösen",
     "unlinkHelp": "Dadurch wird nur deine Verknüpfung entfernt. Die Datei bleibt auf dem Datenträger.",
     "unlinked": "Verknüpfung entfernt. Die Datei bleibt auf dem Datenträger. Um sie wieder zu verknüpfen, nutze ihren Download auf der Startseite oder füge hier den ursprünglichen Link ein.",
-    "pasteHint": "Füge hier einen Medienlink ein, um ihn für diesen Akteur herunterzuladen."
+    "pasteHint": "Füge hier einen Medienlink ein, um ihn für diesen Akteur herunterzuladen.",
+    "queued": "Bereits in der Download-Warteschlange. Mit {{name}} verknüpft.",
+    "queuedCount": "Bereits in der Download-Warteschlange: {{count}}.",
+    "existingCount": "Bereits heruntergeladen: {{count}}.",
+    "failedMany": "Nicht gestartete Links: {{count}}.",
+    "collectionMany": "Profile, Kanäle oder Playlists: {{count}}. Lade sie auf der Startseite herunter und verknüpfe dann die gewünschten Dateien.",
+    "unconfirmed": "Nicht bestätigte Links: {{count}}. Einige wurden möglicherweise gestartet. Sieh bei den Downloads auf der Startseite nach."
   },
   "partyFolders": {
     "title": "Download-Ordner",
@@ -2808,7 +2818,8 @@
     "moveAccount": "Vorhandene Dateien dieses Kontos ebenfalls verschieben",
     "saved": "Ordner aktualisiert.",
     "kept": "Absichtlich nicht verschobene Dateien: {{count}}.",
-    "cleared": "Ordner entfernt. Gespeicherte Dateien bleiben, wo sie sind."
+    "cleared": "Ordner entfernt. Gespeicherte Dateien bleiben, wo sie sind.",
+    "moveNames": "Bilder erhalten neue Namen."
   },
   "partyDownloads": {
     "title": "Beiträge herunterladen",
@@ -2873,7 +2884,9 @@
     "changes": "Sobald Platz in der Warteschlange ist, fügt VidBeep passende Downloads hinzu.",
     "stays": "Bestehende Downloads laufen weiter. Dieser Stapel überspringt Duplikate und nicht verfügbare Beiträge.",
     "continue": "Wenn du diesen Stapel pausierst oder abbrichst, laufen aktive und bereits eingereihte Downloads wie geplant weiter.",
-    "retryPaused": "Fehlgeschlagene Downloads wiederholen und fortsetzen"
+    "retryPaused": "Fehlgeschlagene Downloads wiederholen und fortsetzen",
+    "unknownFiles": "Dateistatus unbekannt",
+    "unknownFilesHelp": "VidBeep weiß nicht, ob alle Dateien dieser Beiträge gespeichert sind, und lädt sie deshalb nicht herunter. Nutze „Bibliothek aktualisieren“ oder erfasse das Konto noch einmal. Wähle dann „Vorschau erneuern“."
   },
   "partyHealth": {
     "title": "Dateien prüfen",

@@ -9,6 +9,7 @@ import { createRoot } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, expect, vi } from 'vitest'
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
+import { PartyFolder } from '../../src/renderer/src/pages/parties/PartyFolder.js'
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
 import {
   LINK_PARTY_LIMIT,
@@ -16,12 +17,14 @@ import {
   UNDO_DURATION,
   undoLink
 } from '../../src/renderer/src/pages/parties/PartyMediaLinks.model.js'
+import { PartyGallery } from '../../src/renderer/src/pages/parties/PartyUI.js'
 import { usePartyPaste } from '../../src/renderer/src/pages/parties/usePartyPaste.js'
 import { downloadRecordsAtom } from '../../src/renderer/src/store/downloads.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
 const fixture = vi.hoisted(() => ({
   client: {},
+  connect: vi.fn(async () => undefined),
   navigate: vi.fn(),
   download: {},
   toast: {
@@ -40,7 +43,10 @@ vi.mock('sonner', () => ({ toast: fixture.toast }))
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   bindPartyDocument: () => () => undefined,
   isPartyClientAvailable: () => true,
-  partyClient: async () => fixture.client
+  partyClient: async () => {
+    await fixture.connect()
+    return fixture.client
+  }
 }))
 vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
   ipcServices: { download: fixture.download, fs: { fileExists: async () => true } },
@@ -168,6 +174,42 @@ it.live('downloads pasted links in the main process and links them to the open p
   })
 )
 
+for (const [name, counts, message, description] of [
+  [
+    'says that a link is still in the queue',
+    { existing: ['waiting'], waiting: 1 },
+    'Already in the download queue. Linked to Northline.'
+  ],
+  [
+    'tells a new link from a queued and a finished one',
+    { started: ['new'], existing: ['waiting', 'saved'], waiting: 2, linked: 1 },
+    'Downloading for Northline. Downloads: 1.',
+    'Already in the download queue: 1. Already downloaded: 1.'
+  ],
+  [
+    'tells a queued link from a finished one',
+    { existing: ['waiting', 'saved'], waiting: 1, linked: 1 },
+    'Linked to Northline. Downloads: 2.',
+    'Already in the download queue: 1. Already downloaded: 1.'
+  ]
+]) {
+  it.live(name, () =>
+    screen(createElement(Page), async () => {
+      const { started = [], existing, waiting, linked = 0 } = counts
+      fixture.client['Parties.AddLinks'].mockResolvedValue(
+        added(started, {
+          existing,
+          link: { linked, waiting, missing: 0, already: [], restored: [] }
+        })
+      )
+      paste(post)
+      await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+      const [shown, options] = fixture.toast.success.mock.calls[0]
+      expect([shown, options.description]).toEqual([message, description])
+    })
+  )
+}
+
 it.live('undo removes the link of a saved copy and keeps its download', () =>
   screen(createElement(Page), async () => {
     fixture.client['Parties.AddLinks'].mockResolvedValue(
@@ -272,9 +314,13 @@ it.live('ends the progress message on an error, a collection and a profile', () 
     answer.mockRejectedValueOnce({ code: 'unavailable' })
     paste(post)
     await wait(() =>
-      expect(fixture.toast.error).toHaveBeenLastCalledWith(en.parties.error_unavailable, {
-        id: 'progress'
-      })
+      expect(fixture.toast.error).toHaveBeenLastCalledWith(
+        en.parties.error_unavailable,
+        expect.objectContaining({
+          id: 'progress',
+          description: `${m.unconfirmed.replace('{{count}}', '1')}\n${post}`
+        })
+      )
     )
     for (const [url, reason] of [
       [post, 'failed'],
@@ -334,7 +380,7 @@ it.live('undo cancels only downloads that the paste started and that still run',
 
 it.live('sends many pasted links in bounded requests and keeps what a failure left behind', () =>
   screen(createElement(Page), async () => {
-    const urls = Array.from({ length: 51 }, (_, index) => `https://example.test/${index}.mp4`)
+    const urls = Array.from({ length: 120 }, (_, index) => `https://example.test/${index}.mp4`)
     const long = `https://example.test/${'a'.repeat(8192)}`
     fixture.client['Parties.AddLinks']
       .mockResolvedValueOnce(added(['one']))
@@ -343,10 +389,33 @@ it.live('sends many pasted links in bounded requests and keeps what a failure le
     await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
     expect(
       fixture.client['Parties.AddLinks'].mock.calls.map(([{ urls: batch }]) => batch.length)
-    ).toEqual([50, 1])
+    ).toEqual([50, 50])
+    const errors = fixture.toast.error.mock.calls.map(([message, { description }]) => [
+      message,
+      description.split('\n')
+    ])
+    // The second request may have started some links. The third one was never sent.
+    expect(errors).toEqual([
+      ['Links not started: 21.', [`${long.slice(0, 100)}…`, urls[100], urls[101], '…']],
+      [
+        en.parties.error_folder,
+        [m.unconfirmed.replace('{{count}}', '50'), ...urls.slice(50, 53), '…']
+      ]
+    ])
+  })
+)
+
+it.live('calls no link unconfirmed when the library cannot be reached at all', () =>
+  screen(createElement(Page), async () => {
+    fixture.connect.mockRejectedValueOnce({ code: 'unavailable' })
+    paste(`${talk}\n${post}`)
+    await wait(() => expect(fixture.toast.error).toHaveBeenCalledTimes(2))
     expect(fixture.toast.error.mock.calls).toEqual([
-      [m.failed, { description: long }],
-      [en.parties.error_folder, undefined]
+      [
+        m.failedMany.replace('{{count}}', '2'),
+        expect.objectContaining({ description: `${talk}\n${post}` })
+      ],
+      [en.parties.error_unavailable, { id: 'progress' }]
     ])
   })
 )
@@ -547,3 +616,52 @@ it.live('stops at the party limit for new parties too and says why', () =>
     expect(fixture.client['Parties.LinkMedia'].mock.calls[0][0].partyIds).toHaveLength(20)
   })
 )
+
+for (const [name, account] of [
+  ['party', undefined],
+  ['account', { id: 'one', label: 'Instagram · northline' }]
+]) {
+  it.live(`tells before a ${name} folder is chosen that moved images get new names`, () =>
+    screen(
+      createElement(PartyFolder, {
+        partyId: 'band',
+        account,
+        folders: { general: '/fixture/general', directory: null, accounts: [] },
+        onChanged: vi.fn()
+      }),
+      async () => {
+        const box = document.querySelector('.party-folder input[type="checkbox"]')
+        expect(document.getElementById(box.getAttribute('aria-describedby'))?.textContent).toBe(
+          'Images get new names.'
+        )
+        expect(en.parties.moveAccountHint).toContain('Images get new names.')
+      }
+    )
+  )
+}
+
+it.live('does not claim that files move while the folder picker may still be open', () => {
+  const file = { id: 'photo', path: '/fixture/photo.jpg', kind: 'image', sources: [] }
+  const gallery = createElement(PartyGallery, {
+    items: [file],
+    onOpen: vi.fn(),
+    selection: { items: [file], busy: true, onMove: vi.fn(), onCheck: vi.fn(), onClear: vi.fn() }
+  })
+  const folder = createElement(PartyFolder, {
+    partyId: 'band',
+    folders: { general: '/fixture/general', directory: null, accounts: [] },
+    onChanged: vi.fn()
+  })
+  return screen(createElement('div', null, gallery, folder), async () => {
+    const text = 'Files move after you choose a folder. This can take a while.'
+    const bar = document.querySelector('.party-move-bar')
+    expect(bar.querySelector('[role="status"]').textContent).toBe(text)
+    expect(bar.querySelector('button:last-child').textContent).toBe('Move (1)')
+    fixture.client['Parties.SetFolder'] = vi.fn(() => new Promise(() => undefined))
+    document.querySelector('.party-folder input[type="checkbox"]').click()
+    button(en.partyFolders.choose).click()
+    await wait(() =>
+      expect(document.querySelector('.party-folder [role="status"]')?.textContent).toBe(text)
+    )
+  })
+})

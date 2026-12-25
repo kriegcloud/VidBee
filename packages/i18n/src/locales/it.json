@@ -2456,7 +2456,7 @@
     "storageError": "Impossibile salvare i progressi. Controlla lo spazio disponibile e riprova.",
     "invalid": "Impossibile leggere i progressi salvati. Scartali per ricominciare.",
     "unavailable": "Impossibile leggere o salvare la verifica degli account. Controlla lo spazio disponibile e riprova.",
-    "previousFailure": "L’ultimo tentativo di verifica non è riuscito.",
+    "previousFailure": "L’ultimo tentativo di verifica non è riuscito. Riprova.",
     "cancel": "Annulla la verifica",
     "loading": "Caricamento degli account…",
     "mapping": "Verifica degli account · {{processed}} su {{total}}",
@@ -2466,7 +2466,7 @@
     "stopping": "Interruzione della verifica…",
     "errors_one": "{{count}} problema",
     "errors_other": "{{count}} problemi",
-    "incomplete": "Impossibile completare la verifica ({{state}}).",
+    "incomplete": "Impossibile completare la verifica. Riprova.",
     "unsupported": "VidBeep non può cercare post in questo account.",
     "reason_limited": "Il sito sta limitando le richieste da questa rete. Attendi un po’, poi riprova.",
     "reason_signIn": "Accedi di nuovo al sito, poi riprova.",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "Il sito non ha mostrato post che VidBeep possa scaricare. L’account potrebbe essere vuoto o privato.",
     "reason_network": "VidBeep non è riuscito a raggiungere il sito. Controlla la connessione, poi riprova.",
     "reason_missing": "Il sito non ha trovato questo account o elenco. Controlla l’indirizzo.",
-    "onlyFansChatMissing": "Collega la chat OnlyFans del creator per verificare le sezioni Messaggi, Galleria, Aperti, Acquistati, Foto e Video."
+    "onlyFansChatMissing": "Collega la chat OnlyFans del creator per verificare le sezioni Messaggi, Galleria, Aperti, Acquistati, Foto e Video.",
+    "reason_tool": "VidBeep non trova lo strumento che usa per leggere questo sito. Reinstalla VidBeep e riprova.",
+    "reason_unavailable": "Il sito non ha risposto come previsto. Riprova più tardi. Se continua a non funzionare, aggiorna VidBeep."
   },
   "mapAutoDownload": {
     "label": "Scarica i nuovi contenuti dopo aver cercato i post",
@@ -2502,7 +2504,7 @@
     "quality": "Controlla questo ritaglio",
     "captionAudit": "Didascalie da verificare",
     "captionEmpty": "Didascalia mancante",
-    "triggerFormat": "Il trigger deve contenere da 1 a 64 caratteri tra A–Z, a–z, 0–9 e _",
+    "triggerFormat": "La parola chiave deve contenere da 1 a 64 caratteri tra A–Z, a–z, 0–9 e _",
     "captionFormat": "Rimuovi interruzioni di riga, caratteri nulli e spazi alle estremità",
     "captionLong": "Limite di byte superato",
     "triggerCount": "Inserisci la parola chiave esatta una sola volta, come parola a sé",
@@ -2560,7 +2562,8 @@
     "unspecified": "Non specificato",
     "leave": "Chiudere senza salvare le modifiche?",
     "keepEditing": "Continua a modificare",
-    "history": "Cronologia delle esportazioni"
+    "history": "Cronologia delle esportazioni",
+    "savedNow": "Attualmente salvato: {{value}}"
   },
   "parties": {
     "moveAccount": "Sposta i file dell’account…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "Questi file sono cambiati, quindi non è stato spostato nulla: {{names}}. Non sono più selezionati. Sposta di nuovo gli altri file oppure controlla quelli cambiati e selezionali.",
     "moveHint": "I download ripetuti usano la nuova cartella. Le immagini spostate ricevono nomi di file univoci.",
     "moveIncomplete": "File non spostati completamente ({{count}})",
-    "moving": "Spostamento dei file…",
+    "moving": "I file vengono spostati dopo la scelta della cartella. Può volerci un po’.",
     "accountCount_one": "{{count}} account collegato",
     "accountCount_other": "{{count}} account",
     "accountFilter": "Account",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "Questo file non corrisponde più al filtro. Puoi comunque cambiare risposta.",
     "hideHelp": "Se nascondi il file, resta sul disco e conserva le verifiche e i collegamenti ad altri soggetti.",
     "toReview": "{{count}} da verificare",
-    "memberPosition": "{{current}} di {{total}}"
+    "memberPosition": "{{current}} di {{total}}",
+    "filesQueued": "File in coda: {{count}}"
   },
   "partyMedia": {
     "link": "Collega contenuto a un soggetto…",
@@ -2793,7 +2797,13 @@
     "unlink": "Scollega dal soggetto",
     "unlinkHelp": "Viene rimosso solo il tuo collegamento. Il file resta sul disco.",
     "unlinked": "Collegamento rimosso. Il file resta sul disco. Per collegarlo di nuovo, usa il suo download nella Home o incolla qui il link originale.",
-    "pasteHint": "Incolla qui il link di un contenuto per scaricarlo per questo soggetto."
+    "pasteHint": "Incolla qui il link di un contenuto per scaricarlo per questo soggetto.",
+    "queued": "Già nella coda dei download. Collegato a {{name}}.",
+    "queuedCount": "Già nella coda dei download: {{count}}.",
+    "existingCount": "Già scaricati: {{count}}.",
+    "failedMany": "Link non avviati: {{count}}.",
+    "collectionMany": "Profili, canali o playlist: {{count}}. Scaricali dalla Home, poi collega i file che vuoi.",
+    "unconfirmed": "Link non confermati: {{count}}. Alcuni potrebbero essere stati avviati. Controlla i download nella Home."
   },
   "partyFolders": {
     "title": "Cartella dei download",
@@ -2808,7 +2818,8 @@
     "moveAccount": "Sposta anche i file esistenti di questo account",
     "saved": "Cartella aggiornata.",
     "kept": "File lasciati intenzionalmente al loro posto: {{count}}.",
-    "cleared": "Cartella rimossa dalle impostazioni. I file salvati restano dove sono."
+    "cleared": "Cartella rimossa dalle impostazioni. I file salvati restano dove sono.",
+    "moveNames": "Le immagini vengono rinominate."
   },
   "partyDownloads": {
     "title": "Scarica post",
@@ -2873,7 +2884,9 @@
     "changes": "VidBeep aggiunge i download idonei man mano che si libera spazio in coda.",
     "stays": "I download esistenti proseguono. Questo gruppo esclude i duplicati e i post non disponibili.",
     "continue": "La pausa o l’annullamento di questo gruppo non influisce sui download in coda o in corso.",
-    "retryPaused": "Riprova i download non riusciti e riprendi"
+    "retryPaused": "Riprova i download non riusciti e riprendi",
+    "unknownFiles": "Stato dei file sconosciuto",
+    "unknownFilesHelp": "VidBeep non sa se tutti i file di questi post sono salvati, quindi non li scarica. Usa “Aggiorna libreria” o esplora di nuovo l’account. Poi scegli “Aggiorna anteprima”."
   },
   "partyHealth": {
     "title": "Verifica file",

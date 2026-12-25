@@ -373,6 +373,7 @@ it.effect(
       yield* f.db.advance()
       const inspected = []
       const host = makePartyHost({
+        logging: Effect,
         storage: f.storage,
         userData: f.root,
         observeReports: () => () => {},

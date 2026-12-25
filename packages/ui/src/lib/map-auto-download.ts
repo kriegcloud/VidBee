@@ -1,6 +1,7 @@
 import type { InstagramProfileCategory, InstagramProfileInspection } from '@vidbee/downloader-core'
 import type { OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-service'
+import * as MutableHashSet from 'effect/MutableHashSet'
 
 /**
  * What a finished map hands to the downloader. Only a map that ran to its end
@@ -27,6 +28,25 @@ export const instagramAutoDownload = (
     return null
   }
   return { inspectionId: inspection.inspectionId, categories: [category] }
+}
+
+interface ListedDownload {
+  readonly url: string
+  readonly status: string
+}
+
+/** Post URLs the download list already holds as saved, waiting or running. */
+export const knownDownloadUrls = (
+  history: readonly ListedDownload[],
+  active: readonly ListedDownload[]
+): Pick<ReadonlySet<string>, 'has'> => {
+  const known = MutableHashSet.fromIterable([
+    ...history.filter(({ status }) => status === 'completed').map(({ url }) => url),
+    ...active
+      .filter(({ status }) => status !== 'error' && status !== 'cancelled')
+      .map(({ url }) => url)
+  ])
+  return { has: (url) => MutableHashSet.has(known, url) }
 }
 
 /**
@@ -66,3 +86,34 @@ export const browserAutoDownloadIds = (profile: OnlyFansProfile): string[] =>
         .filter((item) => item.state === 'available' && !item.downloaded)
         .map((item) => item.id)
     : []
+
+const RELEASE_TRIES = 20
+/** How the browser says that the last map still holds the profile, for each step that then has to wait. */
+const stillHeld = {
+  map: /Another (OnlyFans|Fansly) operation is running/,
+  download: /mapping before downloading/
+} as const
+
+/**
+ * Runs a browser-profile step once the last map has let go of the profile: a map saves its
+ * final state a moment before that. `wait` is the pause between two tries.
+ */
+export const afterBrowserRelease = async <T>(
+  step: keyof typeof stillHeld,
+  run: () => Promise<T>,
+  wait: () => Promise<void>,
+  signal?: AbortSignal
+): Promise<T> => {
+  for (let attempt = 1; ; attempt += 1) {
+    signal?.throwIfAborted()
+    try {
+      return await run()
+    } catch (error) {
+      const held = error instanceof Error && stillHeld[step].test(error.message)
+      if (!held || attempt >= RELEASE_TRIES) {
+        throw error
+      }
+      await wait()
+    }
+  }
+}

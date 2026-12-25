@@ -187,6 +187,73 @@ function IndexControls({
   )
 }
 
+/**
+ * The total beside a heading. While another search loads, the last total keeps its place but is
+ * dimmed like the rows, and a screen reader hears that the new one is on its way.
+ */
+function HeadingTotal({
+  total,
+  loading,
+  waiting
+}: {
+  total?: number
+  loading: boolean
+  /** The rows on screen answer an earlier search. */
+  waiting: boolean
+}) {
+  const { t } = useTranslation()
+  const last = useRef(total)
+  useEffect(() => {
+    if (total !== undefined) {
+      last.current = total
+    }
+  }, [total])
+  // An empty list is not kept while another search loads, so its total is kept here.
+  const value = total ?? (loading ? last.current : undefined)
+  if (value === undefined) {
+    return null
+  }
+  const pending = waiting || total === undefined
+  return (
+    <>
+      <span
+        aria-hidden={pending || undefined}
+        className={pending ? 'party-count opacity-55' : 'party-count'}
+      >
+        {' '}
+        {value}
+      </span>
+      {pending && loading && <span className="sr-only">{t('parties.loading')}</span>}
+    </>
+  )
+}
+
+/** Whether Escape belongs to the page: nothing above it is open and no typed text would be lost. */
+const isPageEscape = (event: KeyboardEvent) => {
+  if (
+    event.key !== 'Escape' ||
+    // Menus, dialogs and tooltips, also those of the player, claim the key before the window.
+    event.defaultPrevented ||
+    event.isComposing ||
+    event.repeat ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    document.fullscreenElement
+  ) {
+    return false
+  }
+  const { target } = event
+  if (target instanceof HTMLInputElement) {
+    return /^(button|checkbox|radio|range|submit|reset)$/.test(target.type) || target.value === ''
+  }
+  if (target instanceof HTMLTextAreaElement) {
+    return target.value === ''
+  }
+  return !(target instanceof HTMLElement && target.isContentEditable)
+}
+
 function Directory({
   link,
   index,
@@ -213,7 +280,11 @@ function Directory({
       <header className="party-row party-between party-directory-heading">
         <h1>
           {t('parties.title')}
-          {rows.data && <span className="party-count"> {rows.data.total}</span>}
+          <HeadingTotal
+            loading={rows.loading || typed !== search}
+            total={rows.data?.total}
+            waiting={waiting}
+          />
         </h1>
         <Button onClick={create}>
           <Plus aria-hidden="true" />
@@ -767,10 +838,24 @@ function PartyDetail({
     setNotice(undefined)
     setFilters((previous) => ({ ...previous, ...delta }))
   }
-  const closeViewer = () => {
+  const closeViewer = useCallback(() => {
     selectViewer(undefined, 'gallery')
     setSkipAutoSelect(true)
-  }
+  }, [selectViewer])
+  const viewerOpen = shown !== undefined
+  useEffect(() => {
+    if (!viewerOpen) {
+      return
+    }
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (isPageEscape(event)) {
+        event.preventDefault()
+        closeViewer()
+      }
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [viewerOpen, closeViewer])
   useLayoutEffect(() => {
     // Two consecutive removals can have the same message and no open viewer.
     if (notice && removalFeedback.current) {
@@ -1271,7 +1356,12 @@ function PartyDetail({
                   tabIndex={-1}
                 >
                   {t(view === 'appearances' ? 'parties.reviewQueue' : 'parties.localMedia')}
-                  {media.data && <span className="party-count"> {media.data.total}</span>}
+                  <HeadingTotal
+                    key={view}
+                    loading={media.loading || (view === 'library' && typed !== search)}
+                    total={media.data?.total}
+                    waiting={waiting}
+                  />
                 </h2>
                 {view === 'library' && accountId && (
                   <div className="party-account-move">

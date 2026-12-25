@@ -16,10 +16,16 @@ import {
 import { makePartyDownloads } from '../../src/main/lib/legacy/PartyDownloads.driver.js'
 import { setDesktopTaskQueueRef } from '../../src/main/lib/queue-ref.js'
 
-const host = vi.hoisted(() => ({ root: '', inspect: vi.fn() }))
+const host = vi.hoisted(() => ({ root: '', inspect: vi.fn(), ready: true, warn: vi.fn() }))
 vi.mock('electron', () => ({ app: { getPath: () => host.root } }))
 vi.mock('../../src/main/settings.compatibility.js', () => ({
   settingsManager: { getAll: () => ({ downloadPath: host.root }) }
+}))
+vi.mock('../../src/main/lib/task-queue-host.js', () => ({
+  isDesktopTaskQueueReady: () => host.ready
+}))
+vi.mock('../../src/main/utils/logger.js', () => ({
+  scopedLoggers: { download: { warn: host.warn } }
 }))
 vi.mock('../../src/main/lib/command-utils.js', () => ({ toSharedSettings: (value) => value }))
 vi.mock('../../src/main/lib/legacy/DownloadReconciliation.entry.js', () => ({
@@ -67,6 +73,8 @@ const browser = (site) => ({
 const fixture = async (check) => {
   const root = mkdtempSync(join(tmpdir(), 'party-downloads-'))
   host.root = root
+  host.ready = true
+  host.warn.mockClear()
   const map = (family, value, name = 'atlas') => {
     mkdirSync(join(root, `${family}-profiles`), { recursive: true })
     writeFileSync(join(root, `${family}-profiles`, `${name}.json`), JSON.stringify(value))
@@ -175,6 +183,77 @@ it('indexes saved social posts once and checks volume, space, exact queue ID and
     expect((await prepare(row)).state).toBe('duplicate')
     expect((await prepare({ ...row, kind: 'partial', partial: true })).state).toBe('eligible')
     expect(port.status('lost')).toBe('unavailable')
+  }))
+
+it('reads maps, folders and settings once for each preview, apart from others and from admissions', () =>
+  fixture(async ({ root, map, port, admit }) => {
+    const other = { ...row, url: 'https://x.com/river/status/124', post: '124' }
+    const [item] = social.categories.media.items
+    const mapped = (...urls) =>
+      map('social', {
+        ...social,
+        categories: { media: { state: 'complete', items: urls.map((url) => ({ ...item, url })) } }
+      })
+    const open = () => {
+      const prepare = port.begin()
+      return async (candidate) => {
+        const { state, target } = await run(prepare(service, candidate))
+        return { state, path: target.path }
+      }
+    }
+    mapped(row.url)
+    const first = open()
+    expect(await first(row)).toEqual({ state: 'eligible', path: root })
+    // An admission reads the map before the next one adds a post.
+    expect(await admit(other, { path: root, free: 1, volume: '' })).toBe('skipped')
+    mapped(row.url, other.url)
+    host.root = join(root, 'general')
+    mkdirSync(host.root)
+    const second = open()
+    expect(await second(other)).toEqual({ state: 'eligible', path: host.root })
+    expect(await first(other)).toMatchObject({ state: 'unavailable' })
+    expect(await first(row)).toEqual({ state: 'eligible', path: root })
+    const { target } = await run(port.begin()(service, other))
+    expect(await admit(other, target)).toBe('queued')
+  }))
+
+it('keeps the slot of a running download until the queue has recovered its tasks', () =>
+  fixture(async ({ map, port, tasks, queue, prepare, admit }) => {
+    map('social', social)
+    host.ready = false
+    expect(port.status('task')).toBe('queued')
+    const early = await prepare(row)
+    await expect(admit(row, early.target)).rejects.toMatchObject({ code: 'unavailable' })
+    expect(queue.add).not.toHaveBeenCalled()
+    // Recovery fills the index without a transition for each task.
+    tasks.set('task', {
+      id: 'task',
+      kind: 'social-media',
+      status: 'queued',
+      input: { url: row.url }
+    })
+    host.ready = true
+    expect(port.status('task')).toBe('queued')
+    expect(port.status('lost')).toBe('unavailable')
+    expect((await prepare(row)).state).toBe('duplicate')
+  }))
+
+it('logs once why the queue refused a task, without its address', () =>
+  fixture(async ({ map, queue, prepare, admit }) => {
+    map('social', social)
+    const { target } = await prepare(row)
+    queue.add.mockRejectedValueOnce(
+      Object.assign(new Error(`Cannot save ${row.url}`), { code: 'SQLITE_FULL' })
+    )
+    expect(await admit(row, target)).toBe('failed')
+    expect(host.warn).toHaveBeenCalledTimes(1)
+    expect(host.warn.mock.lastCall).toEqual([
+      'The queue refused a task of a party download:',
+      { task: 'task', code: 'SQLITE_FULL' }
+    ])
+    queue.add.mockRejectedValueOnce(new TypeError(`Cannot read ${row.url}`))
+    expect(await admit(row, target)).toBe('failed')
+    expect(host.warn.mock.lastCall[1]).toEqual({ task: 'task', code: 'TypeError' })
   }))
 
 it('routes an Instagram gallery to its saved folder and refuses a removed destination', () =>

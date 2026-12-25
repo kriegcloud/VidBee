@@ -22,7 +22,7 @@ export type Candidate = {
   readonly bytes: number | null;
   readonly receipt: string | null;
   readonly saved: number | null;
-  readonly kind: "new" | "missing" | "partial" | "excluded" | "unavailable";
+  readonly kind: "new" | "missing" | "partial" | "excluded" | "unavailable" | "unknown";
 };
 /**
  * Destination and observed volume at confirmation.

@@ -13,6 +13,7 @@ import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import Database from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
+import * as Logger from 'effect/Logger'
 import * as S from 'effect/Schema'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
@@ -1417,5 +1418,61 @@ it.effect('T11 a withdrawn member stops counting once the listing names its memb
     // A member the listing names again counts again.
     yield* list(['A', 'B', 'D'])
     expect(yield* stage()).toEqual({ saved: 4, expected: 3, coverage: 'saved', missing: false })
+  })
+)
+
+/** What the application log receives, with the message first and its details after it. */
+const capture = () => {
+  const entries = []
+  const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+  return { entries, layer: Logger.layer([logger]) }
+}
+
+it.effect('logs a failed statement once without its arguments', () =>
+  Effect.gen(function* () {
+    const { app } = yield* fixture()
+    const { entries, layer } = capture()
+    const insert = app.db.exec(
+      "INSERT INTO party VALUES (?,'Rei Secret','robot',?)",
+      'private',
+      'r'
+    )
+    yield* checkFailure(app.db.write(insert).pipe(Effect.provide(layer)), 'unavailable')
+    expect(entries).toEqual([
+      [
+        'Warn',
+        'A library statement failed',
+        { code: 'SQLITE_CONSTRAINT_CHECK', message: expect.stringContaining('CHECK constraint') }
+      ]
+    ])
+    expect(JSON.stringify(entries)).not.toMatch(/private|Secret/)
+  })
+)
+
+it.effect('logs an unreadable row without its values, and no expected answer', () =>
+  Effect.gen(function* () {
+    const { app } = yield* fixture()
+    const { entries, layer } = capture()
+    const Row = S.Struct({ id: S.Int })
+    const query = 'SELECT id FROM party WHERE id=?'
+    yield* checkFailure(app.db.one(Row, query, 'gone').pipe(Effect.provide(layer)), 'missing')
+    expect(entries).toEqual([])
+    const { id } = yield* app.directory.create({ name: 'Ada', kind: 'person', requestId: 'Ada' })
+    yield* checkFailure(app.db.one(Row, query, id).pipe(Effect.provide(layer)), 'unavailable')
+    expect(entries).toEqual([['Warn', 'A library statement failed', { code: 'SchemaError' }]])
+  })
+)
+
+it.effect('logs why the library file could not be opened, without its path', () =>
+  Effect.gen(function* () {
+    const root = mkdtempSync(join(tmpdir(), 'vidbee-party-closed-'))
+    yield* Effect.addFinalizer(() =>
+      Effect.sync(() => rmSync(root, { recursive: true, force: true }))
+    )
+    const { entries, layer } = capture()
+    writeFileSync(join(root, 'file'), '')
+    const storage = makePartyStorage(join(root, 'file'))
+    yield* checkFailure(storage.open.pipe(Effect.provide(layer)), 'unavailable')
+    expect(entries).toEqual([['Warn', 'A library storage step failed', { code: 'ENOTDIR' }]])
   })
 )

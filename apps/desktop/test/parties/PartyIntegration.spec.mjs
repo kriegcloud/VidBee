@@ -19,6 +19,8 @@ import * as Cause from 'effect/Cause'
 import * as Effect from 'effect/Effect'
 import * as Exit from 'effect/Exit'
 import * as Layer from 'effect/Layer'
+import * as Logger from 'effect/Logger'
+import * as ManagedRuntime from 'effect/ManagedRuntime'
 import * as Stream from 'effect/Stream'
 import { build } from 'esbuild'
 import { vi } from 'vitest'
@@ -33,9 +35,11 @@ import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.
 import { makePartyFilesWithWorker } from '../../src/main/lib/parties/PartyFiles.driver.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 import {
+  makePartyHost,
   partyQueueReady,
   startPartyHost,
-  stopPartyHost
+  stopPartyHost,
+  withPartyHost
 } from '../../src/main/lib/parties/PartyHost.entry.js'
 import { toLocalFileSrc } from '../../src/renderer/src/lib/local-file-src.js'
 import {
@@ -53,6 +57,8 @@ import {
   DesktopTranscriptRpcs,
   TranscriptCapabilityRpcs
 } from '../../src/shared/Desktop.rpc.js'
+import { DesktopLogSink } from '../../src/shared/logging/DesktopLog.service.js'
+import { DesktopLoggerLive } from '../../src/shared/logging/DesktopLogger.layer.js'
 import { PartyFailure } from '../../src/shared/Parties.model.js'
 import { PartyRpcs } from '../../src/shared/Parties.rpc.js'
 import { parsePartyProfile } from '../../src/shared/PartySourceUrls.model.js'
@@ -145,6 +151,7 @@ const fixture = Effect.fnUntraced(
     const boot = (ports = {}) => {
       const files = makePartyFilesWithWorker(() => new Worker(workerSource, { eval: true }))
       startPartyHost({
+        logging: Effect,
         ...ports,
         userData: root,
         storage: makePartyStorage(root),
@@ -2978,4 +2985,143 @@ it.live('Undo refuses a restored copy that was edited after it was read', () =>
       expect((await libraryOf(call, id)).rows.map((row) => row.id)).toEqual(before)
     })
   })
+)
+
+/** A host without a window. Its log is captured, and its queue events come from the test. */
+const quietHost = Effect.fnUntraced(function* (ports = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'vidbee-party-log-'))
+  const entries = []
+  const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+  const queue = {}
+  const host = makePartyHost({
+    userData: root,
+    storage: { ...makePartyStorage(root), initialized: () => true, ...ports.storage },
+    files: { close: Effect.void },
+    logging: ManagedRuntime.make(ports.logging ?? Logger.layer([logger])),
+    observeReports: () => () => undefined,
+    downloads: ports.downloads,
+    queue: {
+      get: () => undefined,
+      starting: () => false,
+      list: () => ({ tasks: [], nextCursor: null }),
+      subscription: () => null,
+      observe: (complete, removed) => {
+        Object.assign(queue, { complete, removed })
+        return () => undefined
+      }
+    }
+  })
+  yield* Effect.addFinalizer(() =>
+    host.stop.pipe(
+      Effect.andThen(Effect.sync(() => rmSync(root, { recursive: true, force: true })))
+    )
+  )
+  return { root, host, entries, queue }
+})
+const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+const lost = () =>
+  Object.assign(new Error("ENOENT: no such file, open '/library/Northline/one.jpg'"), {
+    code: 'ENOENT'
+  })
+
+it.live('logs a scan and a queue event that ended unexpectedly, without the path', () =>
+  Effect.gen(function* () {
+    const { host, entries, queue } = yield* quietHost({
+      storage: { open: Effect.suspend(() => Effect.die(lost())) }
+    })
+    host.ready()
+    yield* fromPromise(() => eventually(() => expect(entries).toHaveLength(1)))
+    expect(entries).toEqual([['Warn', 'The library scan stopped', { code: 'ENOENT' }]])
+    queue.removed('task')
+    yield* fromPromise(() => eventually(() => expect(entries).toHaveLength(2)))
+    yield* fromPromise(() => pause(100))
+    expect(entries.slice(1)).toEqual([['Warn', 'A library event was lost', { code: 'ENOENT' }]])
+  })
+)
+
+it.live('sends an entry of background work to the sink of the application', () =>
+  Effect.gen(function* () {
+    const sent = []
+    const sink = Layer.succeed(DesktopLogSink, { emit: (entry) => sent.push(entry) })
+    const { host } = yield* quietHost({
+      logging: DesktopLoggerLive.pipe(Layer.provide(sink)),
+      storage: { open: Effect.suspend(() => Effect.die(lost())) }
+    })
+    host.ready()
+    yield* fromPromise(() => eventually(() => expect(sent).toHaveLength(1)))
+    expect(sent).toMatchObject([
+      { level: 'warn', args: ['The library scan stopped', { code: 'ENOENT' }] }
+    ])
+  })
+)
+
+it.live('logs no expected answer of a scan and no interrupted scan', () =>
+  Effect.gen(function* () {
+    let answer = Effect.fail(PartyFailure.make({ code: 'recovery' }))
+    const { host, entries } = yield* quietHost({ storage: { open: Effect.suspend(() => answer) } })
+    host.schedule()
+    yield* fromPromise(() => pause(150))
+    answer = Effect.never
+    host.schedule()
+    yield* fromPromise(() => pause(100))
+    yield* host.stop.pipe(Effect.timeoutOption('50 millis'))
+    expect(entries).toEqual([])
+  })
+)
+
+it.live('logs an unexpected error of a request and still answers with its public code', () =>
+  Effect.gen(function* () {
+    const entries = []
+    const logger = Logger.make(({ logLevel, message }) => entries.push([logLevel, ...message]))
+    const f = yield* fixture()
+    f.boot()
+    const answer = (run) =>
+      withPartyHost(run).pipe(Effect.flip, Effect.provide(Logger.layer([logger])))
+    expect(yield* answer(() => Effect.die(new TypeError('rows is not iterable')))).toMatchObject(
+      failure('unavailable')
+    )
+    expect(yield* answer(() => Effect.fail(PartyFailure.make({ code: 'conflict' })))).toMatchObject(
+      failure('conflict')
+    )
+    expect(entries).toEqual([
+      [
+        'Warn',
+        'A library request ended unexpectedly',
+        { code: 'TypeError', message: 'rows is not iterable' }
+      ]
+    ])
+  })
+)
+
+it.live(
+  'logs the first failure of the download worker and its recovery, not each repeat',
+  () =>
+    Effect.gen(function* () {
+      const { root, host, entries } = yield* quietHost({ downloads: previewOnly })
+      host.ready()
+      yield* host.read(host.status)
+      const alter = (sql) => {
+        const db = new Database(join(root, 'parties.db'))
+        db.exec(sql)
+        db.close()
+      }
+      const worker = () => entries.filter(([, message]) => message.startsWith('Party downloads'))
+      alter('ALTER TABLE download_item RENAME TO hidden')
+      yield* fromPromise(() => eventually(() => expect(worker()).toHaveLength(1)))
+      yield* fromPromise(() => pause(2500))
+      expect(entries).toEqual([
+        [
+          'Warn',
+          'A library statement failed',
+          { code: 'SQLITE_ERROR', message: expect.stringContaining('no such table') }
+        ],
+        ['Warn', 'Party downloads are waiting', { code: 'unavailable' }]
+      ])
+      alter('ALTER TABLE hidden RENAME TO download_item')
+      yield* fromPromise(() => eventually(() => expect(worker()).toHaveLength(2)))
+      yield* fromPromise(() => pause(1500))
+      expect(entries.slice(2)).toEqual([['Info', 'Party downloads continue']])
+    }),
+  // The worker looks once a second, and this waits for several of its turns.
+  20_000
 )

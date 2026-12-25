@@ -1,3 +1,9 @@
+import type { OnlyFansProfileState } from '@vidbee/downloader-core/onlyfans-profile'
+import type {
+  InstagramCategoryState,
+  InstagramInspectionErrorCode
+} from '@vidbee/downloader-core/Profile.model'
+import type { SocialProfileState } from '@vidbee/downloader-core/ProfilePersistence.model'
 import { Button } from '@vidbee/ui/components/ui/button'
 import type { TFunction } from 'i18next'
 import { type Ref, useId } from 'react'
@@ -14,10 +20,46 @@ import { partySite } from '../../lib/party-site'
 const labelText = (t: TFunction, { account, site, category, labelKey }: MapLabel) =>
   [account, site && partySite(site), labelKey ? t(labelKey) : category].filter(Boolean).join(' · ')
 
-const errorText = (
-  t: TFunction,
-  { code, label, message, state }: MapQueueState['errors'][number]
-): string => {
+type MapError = MapQueueState['errors'][number]
+/** What a site can answer instead of a finished map. */
+type SiteState =
+  | InstagramInspectionErrorCode
+  | InstagramCategoryState
+  | typeof SocialProfileState.Type
+  | typeof OnlyFansProfileState.Type
+
+// A new state without an entry here is a type error. `incomplete` is for states that name no cause.
+const stateReasons: Readonly<Record<SiteState, string>> = {
+  'rate-limited': 'reason_limited',
+  'auth-required': 'reason_signIn',
+  'not-found': 'reason_missing',
+  network: 'reason_network',
+  'binary-missing': 'reason_tool',
+  unavailable: 'reason_unavailable',
+  error: 'reason_unavailable',
+  partial: 'reason_stopped',
+  cancelled: 'incomplete',
+  unscanned: 'incomplete',
+  idle: 'incomplete',
+  mapping: 'incomplete',
+  ready: 'incomplete',
+  empty: 'incomplete',
+  complete: 'incomplete'
+}
+const isSiteState = (state: string): state is SiteState => Object.hasOwn(stateReasons, state)
+
+// The site readers report English technical text.
+const messageReasons = [
+  [/\bRateLimited:/, 'reason_limited'],
+  [/\bAuthRequired:/, 'reason_signIn'],
+  [/mapping stopped before/, 'reason_stopped'],
+  [
+    /\b(X returned no downloadable posts|No media pins were found|No posts were found|No accessible Facebook photos)/,
+    'reason_nothing'
+  ]
+] as const
+
+const errorText = (t: TFunction, { code, label, message, state }: MapError): string => {
   switch (code) {
     case 'rateLimited':
       return t('instagramProfile.rateLimitedHint')
@@ -31,46 +73,30 @@ const errorText = (
       return t('profileMapBatch.onlyFansChatMissing')
     case 'previousFailure':
       return t('profileMapBatch.previousFailure')
-    case 'incomplete':
-      return message ?? t('profileMapBatch.incomplete', { state: state ?? 'unknown' })
-    default:
+    default: {
       // Without a label the accounts of the party could not be read, and the state is that failure.
-      return label === null && state !== null
-        ? t([`parties.error_${state}`, 'parties.error_unavailable'])
-        : (message ?? t('notifications.downloadFailed'))
+      if (label === null && state !== null) {
+        return t([`parties.error_${state}`, 'parties.error_unavailable'])
+      }
+      const known = messageReasons.find(([pattern]) => pattern.test(message ?? ''))?.[1]
+      const answered = state !== null && isSiteState(state) ? stateReasons[state] : 'incomplete'
+      return t(`profileMapBatch.${known ?? answered}`)
+    }
   }
 }
 
-// The site readers and the Instagram scan report English technical text or a short code.
-const knownReasons = [
-  [/\bRateLimited:|^rate-limited$/, 'reason_limited'],
-  [/\bAuthRequired:|^auth-required$/, 'reason_signIn'],
-  [/mapping stopped before/, 'reason_stopped'],
-  [
-    /\b(X returned no downloadable posts|No media pins were found|No posts were found|No accessible Facebook photos)/,
-    'reason_nothing'
-  ],
-  [/^network$/, 'reason_network'],
-  [/^not-found$/, 'reason_missing']
-] as const
-
-function ErrorText({ error }: { error: MapQueueState['errors'][number] }) {
+/** What went wrong in plain words, then the site's own message. A code or state is never shown. */
+function ErrorText({ error }: { error: MapError }) {
   const { t } = useTranslation()
-  const text = errorText(t, error)
-  if (error.label === null || (error.code !== 'incomplete' && error.code !== 'failed')) {
-    return text
-  }
-  const detail = error.message ?? error.state ?? ''
-  const reason = knownReasons.find(([pattern]) => pattern.test(detail))?.[1]
-  return reason ? (
+  return (
     <>
-      {t(`profileMapBatch.${reason}`)}
-      <small className="block text-muted-foreground" lang="en">
-        {detail}
-      </small>
+      {errorText(t, error)}
+      {error.message && (
+        <small className="block text-muted-foreground" lang="en">
+          {error.message}
+        </small>
+      )}
     </>
-  ) : (
-    text
   )
 }
 

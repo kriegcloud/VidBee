@@ -40,6 +40,7 @@ const fixture = Effect.fnUntraced(function* (ports = () => ({})) {
     nameImages: () => Effect.void
   }
   const host = makePartyHost({
+    logging: Effect,
     userData: root,
     storage: makePartyStorage(root),
     files: { inspect: () => Effect.succeed(null), verify: () => Effect.never, close: Effect.void },

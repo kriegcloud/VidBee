@@ -19,6 +19,7 @@ import {
   DialogTrigger
 } from '../../components/ui/dialog'
 import { partyClient } from '../../runtime/PartyClient.entry'
+import { PartyHealth } from './PartyHealth'
 import { failureCode, usePartyPoll, usePartyQuery } from './PartyQueries'
 import { PartyDialogContent, PartyError, partyListing, partySite } from './PartyUI'
 
@@ -62,10 +63,10 @@ function labelsFor(
   }
 }
 
-function size(bytes: number) {
+function size(bytes: number, language: string) {
   const units = ['byte', 'kilobyte', 'megabyte', 'gigabyte', 'terabyte']
   const index = Math.min(4, Math.floor(Math.log10(Math.max(bytes, 1)) / 3))
-  return (bytes / 1000 ** index).toLocaleString(undefined, {
+  return (bytes / 1000 ** index).toLocaleString(language, {
     style: 'unit',
     unit: units[index],
     maximumFractionDigits: 2
@@ -292,6 +293,8 @@ function Planner({ partyId, name, plan }: Props) {
             <Review
               busy={busy}
               labels={labels}
+              name={name}
+              partyId={partyId}
               preview={preview}
               renew={() => run('preview')}
               scope={scope}
@@ -361,10 +364,12 @@ function NothingToDownload({ preview }: { readonly preview: DownloadPreview }) {
   const reasons = (['excluded', 'duplicates', 'unavailable'] as const).filter(
     (key) => preview[key] > 0
   )
+  // The notice about unknown files gives its own reason.
+  const unexplained = reasons.length === 0 && !preview.unknownFiles
   return (
     <div className="party-notice" data-testid="downloads-nothing">
       <strong>{t('partyDownloads.nothing')}</strong>
-      {reasons.length === 0 && <p>{t('partyDownloads.nothing_scope')}</p>}
+      {unexplained && <p>{t('partyDownloads.nothing_scope')}</p>}
       {reasons.map((key) => (
         <p key={key}>{t(`partyDownloads.nothing_${key}`)}</p>
       ))}
@@ -372,9 +377,33 @@ function NothingToDownload({ preview }: { readonly preview: DownloadPreview }) {
   )
 }
 
+/** VidBee cannot tell whether these files are gone. Lead to the check of the chosen party. */
+function UnknownFiles({
+  labels,
+  name,
+  partyId,
+  scope
+}: Omit<Props, 'plan'> & { readonly labels: Labels; readonly scope: DownloadScope }) {
+  const { t } = useTranslation()
+  const chosen = partyId ?? (scope.partyIds.length === 1 ? scope.partyIds[0] : undefined)
+  return (
+    <div className="party-notice" data-testid="downloads-unknown">
+      <strong>{t('partyDownloads.unknownFiles')}</strong>
+      <p>{t('partyDownloads.unknownFilesHelp')}</p>
+      <PartyHealth
+        name={name ?? (chosen ? labels.partyIds[chosen] : undefined)}
+        partyId={chosen}
+        revision={0}
+      />
+    </div>
+  )
+}
+
 function Review({
   busy,
   labels,
+  name,
+  partyId,
   preview,
   renew,
   scope,
@@ -383,6 +412,8 @@ function Review({
 }: {
   readonly busy: boolean
   readonly labels: Labels
+  readonly name?: string
+  readonly partyId?: string
   readonly preview: DownloadPreview
   readonly renew: () => void
   readonly scope: DownloadScope
@@ -390,7 +421,7 @@ function Review({
   readonly stale: boolean
   readonly start: () => void
 }) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const review = useRef<HTMLElement>(null)
   useEffect(() => {
     review.current?.focus()
@@ -415,9 +446,15 @@ function Review({
               <dd>{preview[key]}</dd>
             </div>
           ))}
+          {!!preview.unknownFiles && (
+            <div>
+              <dt>{t('partyDownloads.unknownFiles')}</dt>
+              <dd>{preview.unknownFiles}</dd>
+            </div>
+          )}
           <div>
             <dt>{t('partyDownloads.estimate')}</dt>
-            <dd>{size(preview.knownBytes)}</dd>
+            <dd>{size(preview.knownBytes, i18n.language)}</dd>
           </div>
           <div>
             <dt>{t('partyDownloads.unknown')}</dt>
@@ -426,6 +463,9 @@ function Review({
         </dl>
       </div>
       {preview.eligible === 0 && <NothingToDownload preview={preview} />}
+      {!!preview.unknownFiles && (
+        <UnknownFiles labels={labels} name={name} partyId={partyId} scope={scope} />
+      )}
       {preview.destinations.length > 0 && <h4>{t('partyDownloads.destinations')}</h4>}
       <ul>
         {preview.destinations.map(({ path, free }) => (
@@ -434,7 +474,7 @@ function Review({
             <span>
               {free === null
                 ? t('partyDownloads.unchecked')
-                : t('partyDownloads.free', { size: size(free) })}
+                : t('partyDownloads.free', { size: size(free, i18n.language) })}
             </span>
           </li>
         ))}
@@ -477,7 +517,7 @@ interface BatchProps {
 }
 
 function Batch({ batch, labels, busy, control, partyId }: BatchProps) {
-  const { t } = useTranslation()
+  const { t, i18n } = useTranslation()
   const scopeId = useId()
   const { id, phase, scope, reason } = batch
   const shared = partyId && (scope.partyIds.length !== 1 || scope.partyIds[0] !== partyId)
@@ -485,7 +525,7 @@ function Batch({ batch, labels, busy, control, partyId }: BatchProps) {
   const mayRetry = phase !== 'cancelled' && batch.failed > 0
   const done = batch.completed + batch.failed + batch.skipped
   const title = [
-    new Date(batch.createdAt).toLocaleString(),
+    new Date(batch.createdAt).toLocaleString(i18n.language),
     t(`partyDownloads.${scope.policy}`),
     t(`partyDownloads.media_${scope.media}`)
   ].join(' · ')

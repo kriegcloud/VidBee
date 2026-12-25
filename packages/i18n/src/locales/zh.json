@@ -2456,7 +2456,7 @@
     "storageError": "无法保存进度。请检查可用空间后重试。",
     "invalid": "无法读取已保存的进度。请放弃进度后重新开始。",
     "unavailable": "无法读取或保存账号检查。请检查可用空间后重试。",
-    "previousFailure": "上次检查失败。",
+    "previousFailure": "上次检查失败。请重试。",
     "cancel": "取消检查",
     "loading": "正在加载账号…",
     "mapping": "正在检查账号 · {{processed}} / {{total}}",
@@ -2466,7 +2466,7 @@
     "stopping": "正在停止检查…",
     "errors_one": "{{count}} 个问题",
     "errors_other": "{{count}} 个问题",
-    "incomplete": "无法完成检查（{{state}}）。",
+    "incomplete": "无法完成检查。请重试。",
     "unsupported": "VidBeep 无法检查此账号的帖子。",
     "reason_limited": "网站正在限制来自此网络的请求。请稍后重试。",
     "reason_signIn": "请重新登录该网站，然后重试。",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "网站未显示 VidBeep 可下载的帖子。该账号可能没有内容或为私密账号。",
     "reason_network": "VidBeep 无法访问该网站。请检查网络连接，然后重试。",
     "reason_missing": "网站找不到此账号或列表。请检查地址。",
-    "onlyFansChatMissing": "关联创作者的 OnlyFans 聊天，即可检查「消息」「图库」「已打开」「已购买」「照片」和「视频」。"
+    "onlyFansChatMissing": "关联创作者的 OnlyFans 聊天，即可检查「消息」「图库」「已打开」「已购买」「照片」和「视频」。",
+    "reason_tool": "VidBeep 找不到读取此网站所需的工具。请重新安装 VidBeep 后重试。",
+    "reason_unavailable": "网站的响应不符合预期。请稍后重试；如果持续失败，请更新 VidBeep。"
   },
   "mapAutoDownload": {
     "label": "检查帖子后下载新媒体",
@@ -2560,7 +2562,8 @@
     "unspecified": "未指定",
     "leave": "不保存更改就关闭吗？",
     "keepEditing": "继续编辑",
-    "history": "导出历史"
+    "history": "导出历史",
+    "savedNow": "当前已保存：{{value}}"
   },
   "parties": {
     "moveAccount": "移动账号文件…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "以下文件已更改，因此没有移动任何文件：{{names}}。它们已取消选择。请重新移动其他文件，或检查已更改的文件后再次选择。",
     "moveHint": "重试下载时会使用新文件夹。移入的图片会获得不重复的文件名。",
     "moveIncomplete": "未能完全移动的文件数 ({{count}})",
-    "moving": "正在移动文件…",
+    "moving": "选择文件夹后会移动文件，这可能需要一些时间。",
     "accountCount_one": "{{count}} 个账号",
     "accountCount_other": "{{count}} 个账号",
     "accountFilter": "账号",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "此文件不再符合筛选条件。你仍可更改判定。",
     "hideHelp": "隐藏后，磁盘上的文件、审核记录和与其他对象的关联都会保留。",
     "toReview": "待确认 {{count}} 项",
-    "memberPosition": "第 {{current}} 项，共 {{total}} 项"
+    "memberPosition": "第 {{current}} 项，共 {{total}} 项",
+    "filesQueued": "已加入队列的文件：{{count}}"
   },
   "partyMedia": {
     "link": "将媒体关联到对象…",
@@ -2793,7 +2797,13 @@
     "unlink": "取消关联",
     "unlinkHelp": "这只会移除你添加的关联。文件仍保留在磁盘上。",
     "unlinked": "已移除关联。文件仍保留在磁盘上。如需重新关联，请在首页使用其下载项，或在此粘贴原始链接。",
-    "pasteHint": "在此粘贴媒体链接，即可为该对象下载。"
+    "pasteHint": "在此粘贴媒体链接，即可为该对象下载。",
+    "queued": "已在下载队列中。已关联到 {{name}}。",
+    "queuedCount": "已在下载队列中：{{count}}",
+    "existingCount": "已下载过：{{count}}",
+    "failedMany": "未开始下载的链接：{{count}}",
+    "collectionMany": "个人主页、频道或播放列表：{{count}}。请在首页下载，然后关联所需文件。",
+    "unconfirmed": "未确认的链接：{{count}}。部分下载可能已经开始，请在首页查看。"
   },
   "partyAccounts": {
     "nav": "对象",
@@ -2918,7 +2928,8 @@
     "moveAccount": "同时移动此账号的现有文件",
     "saved": "文件夹已更新。",
     "kept": "有意保留在原处的文件：{{count}} 个。",
-    "cleared": "已取消文件夹设置。已保存的文件保留在原处。"
+    "cleared": "已取消文件夹设置。已保存的文件保留在原处。",
+    "moveNames": "图片会被重命名。"
   },
   "partyDownloads": {
     "title": "下载帖子",
@@ -2983,7 +2994,9 @@
     "changes": "下载队列有空位时，VidBeep 会加入符合条件的下载任务。",
     "stays": "现有下载会继续。此批次会跳过重复和不可用的帖子。",
     "continue": "暂停或取消此批次不会影响已排队或正在进行的下载。",
-    "retryPaused": "重试失败的下载并继续"
+    "retryPaused": "重试失败的下载并继续",
+    "unknownFiles": "文件状态未知",
+    "unknownFilesHelp": "VidBeep 不知道这些帖子的文件是否已全部保存，因此不会下载它们。请使用“刷新资料库”或重新获取该账号的列表，然后选择“重新预览”。"
   },
   "partyHealth": {
     "title": "检查文件",

@@ -46,14 +46,6 @@ vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
 vi.mock('../../src/renderer/src/components/download/DownloadDialog.js', () => ({
   DownloadDialog: () => null
 }))
-vi.mock('../../src/renderer/src/lib/batch-profile-mapping.js', () => ({
-  profileMapBusy: () => false,
-  profileMapQueue: {},
-  useProfileMapQueue: () => undefined
-}))
-vi.mock('../../src/renderer/src/lib/map-auto-download.js', () => ({
-  useMapAutoDownload: () => false
-}))
 vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
   ZoomPanImage: () => null
 }))

@@ -2456,7 +2456,7 @@
     "storageError": "Não foi possível salvar o progresso. Verifique o espaço disponível e tente novamente.",
     "invalid": "Não foi possível ler o progresso salvo. Descarte-o para recomeçar.",
     "unavailable": "Não foi possível ler ou salvar a verificação das contas. Verifique o espaço disponível e tente novamente.",
-    "previousFailure": "A verificação falhou na última tentativa.",
+    "previousFailure": "A verificação falhou na última tentativa. Tente novamente.",
     "cancel": "Cancelar verificações",
     "loading": "Carregando contas…",
     "mapping": "Verificando contas · {{processed}} de {{total}}",
@@ -2466,7 +2466,7 @@
     "stopping": "Interrompendo as verificações…",
     "errors_one": "{{count}} problema",
     "errors_other": "{{count}} problemas",
-    "incomplete": "Não foi possível concluir a verificação ({{state}}).",
+    "incomplete": "Não foi possível concluir a verificação. Tente novamente.",
     "unsupported": "O VidBeep não pode verificar as publicações desta conta.",
     "reason_limited": "O site está limitando as solicitações desta rede. Aguarde um pouco e tente novamente.",
     "reason_signIn": "Entre no site novamente e tente outra vez.",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "O site não mostrou publicações que o VidBeep possa baixar. A conta pode estar vazia ou ser privada.",
     "reason_network": "O VidBeep não conseguiu acessar o site. Verifique sua conexão e tente novamente.",
     "reason_missing": "O site não encontrou esta conta ou lista. Verifique o endereço.",
-    "onlyFansChatMissing": "Vincule o chat do criador no OnlyFans para verificar as seções Mensagens, Galeria, Abertos, Comprados, Fotos e Vídeos."
+    "onlyFansChatMissing": "Vincule o chat do criador no OnlyFans para verificar as seções Mensagens, Galeria, Abertos, Comprados, Fotos e Vídeos.",
+    "reason_tool": "O VidBeep não encontra a ferramenta que usa para ler este site. Reinstale o VidBeep e tente novamente.",
+    "reason_unavailable": "O site não respondeu como esperado. Tente novamente mais tarde. Se continuar falhando, atualize o VidBeep."
   },
   "mapAutoDownload": {
     "label": "Baixar novas mídias após verificar as publicações",
@@ -2502,7 +2504,7 @@
     "quality": "Verificar este recorte",
     "captionAudit": "Legendas para revisar",
     "captionEmpty": "Legenda ausente",
-    "triggerFormat": "O gatilho deve ter de 1 a 64 caracteres entre A–Z, a–z, 0–9 e _",
+    "triggerFormat": "A palavra-chave deve ter de 1 a 64 caracteres entre A–Z, a–z, 0–9 e _",
     "captionFormat": "Remova quebras de linha, caracteres nulos e espaços nas extremidades",
     "captionLong": "Limite de bytes excedido",
     "triggerCount": "Inclua a palavra-chave exata uma única vez, como palavra isolada",
@@ -2560,7 +2562,8 @@
     "unspecified": "Não especificado",
     "leave": "Fechar sem salvar as alterações?",
     "keepEditing": "Continuar editando",
-    "history": "Histórico de exportações"
+    "history": "Histórico de exportações",
+    "savedNow": "Salvo no momento: {{value}}"
   },
   "parties": {
     "moveAccount": "Mover arquivos da conta…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "Estes arquivos mudaram, por isso nada foi movido: {{names}}. Eles não estão mais selecionados. Mova os outros arquivos novamente ou confira os que mudaram e selecione-os.",
     "moveHint": "Novas tentativas usam a nova pasta. Cada imagem movida recebe um nome de arquivo exclusivo.",
     "moveIncomplete": "Arquivos que não foram movidos por completo ({{count}})",
-    "moving": "Movendo arquivos…",
+    "moving": "Os arquivos são movidos depois que você escolhe uma pasta. Isso pode demorar um pouco.",
     "accountCount_one": "{{count}} conta",
     "accountCount_other": "{{count}} contas",
     "accountFilter": "Conta",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "Este arquivo não corresponde mais ao filtro. Você ainda pode mudar sua resposta.",
     "hideHelp": "Ao ocultar este arquivo, você o mantém no disco e preserva as revisões e os vínculos com outras entidades.",
     "toReview": "{{count}} para revisar",
-    "memberPosition": "{{current}} de {{total}}"
+    "memberPosition": "{{current}} de {{total}}",
+    "filesQueued": "Arquivos na fila: {{count}}"
   },
   "partyMedia": {
     "link": "Vincular mídia a uma entidade…",
@@ -2793,7 +2797,13 @@
     "unlink": "Desvincular da entidade",
     "unlinkHelp": "Isto remove apenas o seu vínculo. O arquivo continua no disco.",
     "unlinked": "Vínculo removido. O arquivo continua no disco. Para vinculá-lo de novo, use o download dele em Início ou cole aqui o link original.",
-    "pasteHint": "Cole aqui um link de mídia para baixá-lo para esta entidade."
+    "pasteHint": "Cole aqui um link de mídia para baixá-lo para esta entidade.",
+    "queued": "Já está na fila de downloads. Vinculado a {{name}}.",
+    "queuedCount": "Já na fila de downloads: {{count}}.",
+    "existingCount": "Já baixados: {{count}}.",
+    "failedMany": "Links não iniciados: {{count}}.",
+    "collectionMany": "Perfis, canais ou playlists: {{count}}. Baixe-os na página inicial e depois vincule os arquivos que quiser.",
+    "unconfirmed": "Links não confirmados: {{count}}. Alguns podem ter sido iniciados. Verifique os downloads na página inicial."
   },
   "partyFolders": {
     "title": "Pasta de downloads",
@@ -2808,7 +2818,8 @@
     "moveAccount": "Mover também os arquivos existentes desta conta",
     "saved": "Pasta atualizada.",
     "kept": "Arquivos deixados no lugar de propósito: {{count}}.",
-    "cleared": "Pasta removida das configurações. Os arquivos salvos continuam onde estão."
+    "cleared": "Pasta removida das configurações. Os arquivos salvos continuam onde estão.",
+    "moveNames": "As imagens recebem novos nomes."
   },
   "partyDownloads": {
     "title": "Baixar publicações",
@@ -2873,7 +2884,9 @@
     "changes": "O VidBeep adiciona os downloads que atendem aos critérios conforme surgem vagas na fila.",
     "stays": "Os downloads existentes continuam. Este lote ignora duplicatas e publicações indisponíveis.",
     "continue": "Pausar ou cancelar este lote não afeta os downloads na fila ou em andamento.",
-    "retryPaused": "Tentar novamente os downloads com falha e retomar"
+    "retryPaused": "Tentar novamente os downloads com falha e retomar",
+    "unknownFiles": "Estado dos arquivos desconhecido",
+    "unknownFilesHelp": "O VidBeep não sabe se todos os arquivos destas publicações estão salvos, por isso não as baixa. Use “Atualizar biblioteca” ou mapeie a conta de novo. Depois escolha “Gerar nova prévia”."
   },
   "partyHealth": {
     "title": "Verificar arquivos",

@@ -18,9 +18,11 @@ import {
   resolveProfileMappingSources
 } from '@vidbee/ui/lib/download-workflow'
 import {
+  afterBrowserRelease,
   browserAutoDownloadIds,
   downloadBatches,
   instagramAutoDownload,
+  knownDownloadUrls,
   socialAutoDownloadIds
 } from '@vidbee/ui/lib/map-auto-download'
 import * as Effect from 'effect/Effect'
@@ -63,12 +65,19 @@ type Wanted = () => Promise<boolean>
 
 const problem = (code: MapErrorCode, state?: string, message?: string) =>
   MapProblem.make({ code, state: state ?? null, message: message || null })
-const incomplete = (state?: string, message?: string) =>
-  problem('incomplete', state ?? 'unknown', message)
+const incomplete = (state?: string, message?: string) => problem('incomplete', state, message)
 const toProblem = (error: unknown) =>
   error instanceof MapProblem
     ? error
     : problem('failed', undefined, error instanceof Error ? error.message : undefined)
+
+/** The message of a file error holds the path, so only its code reaches the log. */
+const errorCode = (error: unknown) => {
+  if (!(error instanceof Error)) {
+    return 'unknown'
+  }
+  return 'code' in error && typeof error.code === 'string' ? error.code : error.name
+}
 
 /** Runs one mapper job. An interruption waits until the mapper has let go of the profile. */
 const mapperJob = <A>(run: (signal: AbortSignal) => Promise<A>) =>
@@ -139,22 +148,6 @@ export const makeMapQueuePort = ({
       .listMappingJobs()
       .find((job) => job.mapper === mapper && job.profileUrl === url && job.category === category)
 
-  /** Post URLs the download list already holds as saved, waiting or running. */
-  const knownDownloads = () => {
-    const known = MutableHashSet.empty<string>()
-    for (const item of history()) {
-      if (item.status === 'completed') {
-        MutableHashSet.add(known, item.url)
-      }
-    }
-    for (const item of engine.getActiveDownloads()) {
-      if (item.status !== 'error' && item.status !== 'cancelled') {
-        MutableHashSet.add(known, item.url)
-      }
-    }
-    return { has: (url: string) => MutableHashSet.has(known, url) }
-  }
-
   const mapInstagram = async (
     url: string,
     category: InstagramProfileCategory,
@@ -201,25 +194,11 @@ export const makeMapQueuePort = ({
       ? engine.fanslyProfileCommand(input)
       : engine.onlyFansProfileCommand(input)
 
-  // The browser saves its final state just before releasing the session lock.
-  const afterRelease = async <T>(run: () => Promise<T>, busy: RegExp, signal: AbortSignal) => {
-    for (let attempt = 1; ; attempt += 1) {
-      signal.throwIfAborted()
-      try {
-        return await run()
-      } catch (error) {
-        if (attempt >= 20 || !(error instanceof Error && busy.test(error.message))) {
-          throw error
-        }
-        await nextPoll()
-      }
-    }
-  }
-
   const mapBrowser = async (url: string, category: 'posts' | 'media', signal: AbortSignal) => {
-    let profile = await afterRelease(
+    let profile = await afterBrowserRelease(
+      'map',
       () => browserCommand({ url, category, action: 'map' }),
-      /Another (OnlyFans|Fansly) operation is running/,
+      nextPoll,
       signal
     )
     while (profile.state === 'mapping') {
@@ -253,9 +232,10 @@ export const makeMapQueuePort = ({
       if (!(await wanted())) {
         break
       }
-      await afterRelease(
+      await afterBrowserRelease(
+        'download',
         () => download({ url, itemIds, newOnly: true, customDownloadPath: account.destination }),
-        /mapping before downloading/,
+        nextPoll,
         signal
       )
     }
@@ -290,7 +270,7 @@ export const makeMapQueuePort = ({
               const known = instagramErrors[mapped?.errorCode ?? '']
               throw known
                 ? problem(known, mapped?.state)
-                : incomplete(mapped?.state, mapped?.errorCode)
+                : incomplete(mapped?.errorCode ?? mapped?.state)
             }
             const input = instagramAutoDownload(inspection, category, since)
             if (input && (await wanted())) {
@@ -317,7 +297,11 @@ export const makeMapQueuePort = ({
             throw incomplete(mapped?.state, mapped?.error)
           }
           if (mapped.items.some((item) => !item.downloaded) && (await wanted())) {
-            const ids = socialAutoDownloadIds(profile, key, knownDownloads())
+            const ids = socialAutoDownloadIds(
+              profile,
+              key,
+              knownDownloadUrls(history(), engine.getActiveDownloads())
+            )
             for (const batch of downloadBatches(ids)) {
               if (!(await wanted())) {
                 break
@@ -382,8 +366,24 @@ export const makeMapQueuePort = ({
     return known ? { category: known.key, labelKey: known.labelKey } : null
   }
 
-  const storage = <A>(run: () => Promise<A>) =>
-    Effect.tryPromise({ try: run, catch: () => CheckpointProblem.make({}) })
+  // Every request reads the file again until that works. The log gets each reason once.
+  let unread: string | undefined
+  const storage = <A>(action: 'read' | 'write' | 'set aside', run: () => Promise<A>) =>
+    Effect.tryPromise({ try: run, catch: errorCode }).pipe(
+      Effect.tap(() =>
+        Effect.sync(() => {
+          unread = action === 'read' ? undefined : unread
+        })
+      ),
+      Effect.tapError((code) => {
+        const repeated = action === 'read' && code === unread
+        unread = action === 'read' ? code : unread
+        return repeated
+          ? Effect.void
+          : Effect.logWarning('The mapping checkpoint failed', { action, code })
+      }),
+      Effect.mapError(() => CheckpointProblem.make({}))
+    )
   return {
     accounts,
     closing,
@@ -392,7 +392,7 @@ export const makeMapQueuePort = ({
       mapperJob((signal) => downloadBrowser(account, key, signal, () => Effect.runPromise(wanted))),
     sources: (account) => Stream.fromAsyncIterable(mapSources(account), toProblem),
     store: {
-      read: storage(async () => {
+      read: storage('read', async () => {
         try {
           return await readFile(file, 'utf8')
         } catch (error) {
@@ -402,11 +402,11 @@ export const makeMapQueuePort = ({
           throw error
         }
       }),
-      setAside: Effect.promise(() =>
-        rename(file, file.replace(/(\.json)?$/, '.invalid.json')).catch(() => undefined)
+      setAside: Effect.ignore(
+        storage('set aside', () => rename(file, file.replace(/(\.json)?$/, '.invalid.json')))
       ),
       write: (text) =>
-        storage(async () => {
+        storage('write', async () => {
           const temporary = `${file}.tmp`
           try {
             await writeFile(temporary, text, { mode: 0o600 })

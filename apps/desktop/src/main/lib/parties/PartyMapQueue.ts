@@ -7,6 +7,7 @@ import * as Exit from "effect/Exit";
 import * as Fiber from "effect/Fiber";
 import * as Match from "effect/Match";
 import * as O from "effect/Option";
+import * as P from "effect/Predicate";
 import * as Result from "effect/Result";
 import * as S from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
@@ -99,9 +100,14 @@ const accountLabel = ({ name, site }: MapAccount): MapLabel => ({
 const newOwner = (partyId: string | null, url: string | null): Owner => ({ runId: uuidV4Unsafe(), partyId, url });
 const has = (steps: MapEntry["failed"], key: string) => A.some(steps, (step) => step.key === key);
 const unexpected = MapProblem.make({ code: "failed", state: null, message: null });
+// The message of an error can hold a name, an address or a path, so only its code reaches the log.
+const errorCode = (error: unknown) =>
+  P.hasProperty(error, "code") && P.isString(error.code) ? error.code : P.isError(error) ? error.name : "unknown";
 const guarded = <Value, Error>(job: Effect.Effect<Value, Error>) =>
   Effect.catchDefect(job, (defect) =>
-    Effect.logWarning("A mapping step ended unexpectedly", defect).pipe(Effect.andThen(Effect.fail(unexpected)))
+    Effect.logWarning("A mapping step ended unexpectedly", { code: errorCode(defect) }).pipe(
+      Effect.andThen(Effect.fail(unexpected))
+    )
   );
 const anyFailed = (batch: MapBatch | null) => A.some(batch?.entries ?? [], (entry) => entry.failed.length > 0);
 // Only failures are left when every account is settled and each waiting download has already failed.
@@ -232,6 +238,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
           O.map(decodeChoice(text), (value) => value.autoDownload),
           () => null
         );
+        yield* Effect.logWarning("The mapping checkpoint failed", { action: "read", code: "invalid" });
         yield* port.store.setAside;
         if (choice !== null) yield* trySave;
         show({ problem: "invalid" });
@@ -248,14 +255,19 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     };
   };
   const entryAt = (index: number) => A.get(batch?.entries ?? [], index);
-  const complain = (label: MapLabel | null, { code, state, message }: MapProblem) => {
-    const text = message === null || message === "" ? null : Str.slice(0, shownText)(sanitizeOutput(message));
-    errors = A.append(errors, { id: errors.length, label, code, state, message: text });
-  };
-  const failStep = (index: number, key: string, label: MapLabel, problem: MapProblem) => {
-    change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, { key, label }) }));
-    complain(label, problem);
-  };
+  const complain = (label: MapLabel | null, { code, state, message }: MapProblem) =>
+    Effect.suspend(() => {
+      const text = message === null || message === "" ? null : Str.slice(0, shownText)(sanitizeOutput(message));
+      errors = A.append(errors, { id: errors.length, label, code, state, message: text });
+      // Without a key the category is a text the window saved, which can hold the name of the account.
+      const category = label === null || label.labelKey === null ? null : label.category;
+      return Effect.logWarning("A mapping step failed", { category, code, state });
+    });
+  const failStep = (index: number, key: string, label: MapLabel, problem: MapProblem) =>
+    Effect.suspend(() => {
+      change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, { key, label }) }));
+      return complain(label, problem);
+    });
   // Mappers stop before this queue does when the application quits. What they then return is not a result.
   const unlessEnding = Effect.suspend(() => (ending() ? Effect.interrupt : Effect.void));
 
@@ -268,7 +280,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     show({ phase: "mapping", current: label });
     const mapped = yield* source.map(wanted).pipe(guarded, Effect.result);
     yield* unlessEnding;
-    if (Result.isFailure(mapped)) failStep(index, key, label, mapped.failure);
+    if (Result.isFailure(mapped)) yield* failStep(index, key, label, mapped.failure);
     else {
       change(index, (entry) => ({
         ...entry,
@@ -285,12 +297,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     show({ phase: "mapping", current: label });
     yield* Stream.runForEach(port.sources(account), (source) => mapSource(index, account, source)).pipe(
       guarded,
-      Effect.catchTag("MapProblem", (problem) =>
-        Effect.andThen(
-          unlessEnding,
-          Effect.sync(() => failStep(index, "", label, problem))
-        )
-      )
+      Effect.catchTag("MapProblem", (problem) => Effect.andThen(unlessEnding, failStep(index, "", label, problem)))
     );
     change(index, (entry) => ({ ...entry, complete: true }));
     yield* save;
@@ -305,7 +312,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
         const queued = yield* port.download(account, key, wanted).pipe(guarded, Effect.result);
         yield* unlessEnding;
         if (Result.isFailure(queued)) {
-          failStep(index, key, label, queued.failure);
+          yield* failStep(index, key, label, queued.failure);
           yield* save;
           continue;
         }
@@ -339,7 +346,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     let phase: View["phase"] = Exit.isSuccess(exit) ? "finished" : "paused";
     let problem = unsaved || failure?._tag === "CheckpointProblem" ? ("storageError" as const) : null;
     if (discarding) phase = "cancelled";
-    else if (failure?._tag === "MapProblem") complain(null, failure);
+    else if (failure?._tag === "MapProblem") yield* complain(null, failure);
     if (discarding || (phase === "finished" && !anyFailed(batch))) {
       const settled = counts();
       const kept = batch;
@@ -370,7 +377,9 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     worker = yield* Effect.andThen(Effect.yieldNow, run).pipe(
       Effect.onExit(settle),
       Effect.catchCause((cause) =>
-        Cause.hasInterrupts(cause) ? Effect.void : Effect.logWarning("The mapping queue is waiting", cause)
+        Cause.hasInterrupts(cause)
+          ? Effect.void
+          : Effect.logWarning("The mapping queue is waiting", { code: cause.pipe(Cause.squash, errorCode) })
       ),
       Effect.forkDetach({ startImmediately: true })
     );

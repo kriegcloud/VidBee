@@ -1255,7 +1255,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 147, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 137, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];
@@ -1268,12 +1268,12 @@ const mappingQueueRendererSites = [
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 537, "invoke") },
   // 2026-12-06 (feat/map-autodownload): a finished map queues its downloads through existing
   // procedures; no procedure is added.
-  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 97, "invoke") },
-  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 162, "invoke") },
+  { procedure: "Downloads.StartInstagramProfileDownload", site: anchor(mapFollowSite, 99, "invoke") },
+  { procedure: "Downloads.GetSocialProfile", site: anchor(mapFollowSite, 152, "invoke") },
   // It skips posts the download list already holds.
-  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 114, "invoke") },
-  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 115, "invoke") },
-  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 167, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
+  { procedure: "History.GetHistory", site: anchor(mapFollowSite, 115, "invoke") },
+  { procedure: "Downloads.GetActiveDownloads", site: anchor(mapFollowSite, 116, "invoke") },
+  { procedure: "Downloads.DownloadSocialProfileItems", site: anchor(mapFollowSite, 157, "invoke") }, // 2026-12-05 (fix/media-kind-ui): the image detail view and the post group reuse existing
   // file procedures; no procedure is added.
   // 2026-12-06 (feat/image-editor): the editor import, icon and state move these down.
   { procedure: "Files.CopyFileToClipboard", site: anchor(imageDetailSite, 87, "invoke") },
@@ -1292,7 +1292,7 @@ const mappingQueueRendererSites = [
   { procedure: "Files.DeleteFile", site: anchor(mappingHistorySite, 567, "invoke") },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
-  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 44, "invoke") },
+  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 56, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,

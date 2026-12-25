@@ -7,7 +7,8 @@ import {
   usePartyPages,
   usePartyPoll,
   usePartyQuery,
-  usePartyRetained
+  usePartyRetained,
+  usePartySearchField
 } from '../../src/renderer/src/pages/parties/PartyQueries.js'
 
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({ partyClient: vi.fn() }))
@@ -159,4 +160,37 @@ it('holds rows for the same group only and never holds an empty list', async () 
   scope = 'three'
   await render()
   expect(current).toMatchObject({ held: false, data: undefined })
+})
+
+it('settles on the last typed text, or at once on Enter', async () => {
+  vi.useFakeTimers()
+  let typed = ''
+  const render = show(() => usePartySearchField(typed))
+  const type = async (text, ms) => {
+    typed = text
+    await render()
+    await act(async () => vi.advanceTimersByTimeAsync(ms))
+  }
+  const press = (key, isComposing = false) =>
+    act(async () => current.onKeyDown({ key, nativeEvent: { isComposing } }))
+  await render()
+  await type('a', 100)
+  await type('ab', 249)
+  expect(current.search).toBe('')
+  await act(async () => vi.advanceTimersByTimeAsync(1))
+  expect(current.search).toBe('ab')
+  await type('abc', 10)
+  await press('b')
+  await press('Enter', true)
+  expect(current.search).toBe('ab')
+  await press('Enter')
+  expect(current.search).toBe('abc')
+  // The timer of an older text never replaces a newer one.
+  await type('abcd', 200)
+  await type('abcde', 100)
+  await press('Enter')
+  await act(async () => vi.advanceTimersByTimeAsync(1000))
+  expect(current.search).toBe('abcde')
+  await type('', 0)
+  expect(current.search).toBe('')
 })

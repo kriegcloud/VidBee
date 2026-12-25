@@ -2456,7 +2456,7 @@
     "storageError": "Impossible d’enregistrer la progression. Vérifiez l’espace disponible et réessayez.",
     "invalid": "Impossible de lire la progression enregistrée. Effacez-la pour recommencer.",
     "unavailable": "Impossible de lire ou d’enregistrer la vérification des comptes. Vérifiez l’espace disponible et réessayez.",
-    "previousFailure": "Cette vérification a échoué la dernière fois.",
+    "previousFailure": "Cette vérification a échoué la dernière fois. Réessayez.",
     "cancel": "Annuler la vérification",
     "loading": "Chargement des comptes…",
     "mapping": "Vérification des comptes · {{processed}} sur {{total}}",
@@ -2466,7 +2466,7 @@
     "stopping": "Arrêt de la vérification…",
     "errors_one": "{{count}} problème",
     "errors_other": "{{count}} problèmes",
-    "incomplete": "Impossible de terminer la vérification ({{state}}).",
+    "incomplete": "Impossible de terminer la vérification. Réessayez.",
     "unsupported": "VidBeep ne peut pas rechercher de publications sur ce compte.",
     "reason_limited": "Le site limite les requêtes de ce réseau. Patientez un moment, puis réessayez.",
     "reason_signIn": "Reconnectez-vous au site, puis réessayez.",
@@ -2474,7 +2474,9 @@
     "reason_nothing": "Le site n’a affiché aucune publication que VidBeep puisse télécharger. Le compte est peut-être vide ou privé.",
     "reason_network": "VidBeep n’a pas pu accéder au site. Vérifiez votre connexion, puis réessayez.",
     "reason_missing": "Le site n’a pas trouvé ce compte ou cette liste. Vérifiez l’adresse.",
-    "onlyFansChatMissing": "Associez la conversation OnlyFans du créateur pour vérifier les sections Messages, Galerie, Ouverts, Achetés, Photos et Vidéos."
+    "onlyFansChatMissing": "Associez la conversation OnlyFans du créateur pour vérifier les sections Messages, Galerie, Ouverts, Achetés, Photos et Vidéos.",
+    "reason_tool": "VidBeep ne trouve pas l’outil qui lui sert à lire ce site. Réinstallez VidBeep, puis réessayez.",
+    "reason_unavailable": "Le site n’a pas répondu comme prévu. Réessayez plus tard. Si l’erreur persiste, mettez VidBeep à jour."
   },
   "mapAutoDownload": {
     "label": "Télécharger les nouveaux médias après la recherche de publications",
@@ -2560,7 +2562,8 @@
     "unspecified": "Non précisé",
     "leave": "Fermer sans enregistrer vos modifications ?",
     "keepEditing": "Continuer à modifier",
-    "history": "Historique des exportations"
+    "history": "Historique des exportations",
+    "savedNow": "Enregistré actuellement : {{value}}"
   },
   "parties": {
     "moveAccount": "Déplacer les fichiers du compte…",
@@ -2570,7 +2573,7 @@
     "moveChanged": "Ces fichiers ont changé, rien n’a donc été déplacé : {{names}}. Ils ne sont plus sélectionnés. Déplacez à nouveau les autres fichiers, ou vérifiez les fichiers modifiés et sélectionnez-les.",
     "moveHint": "Les nouvelles tentatives utiliseront le nouveau dossier. Chaque image déplacée recevra un nom de fichier unique.",
     "moveIncomplete": "Fichiers dont le déplacement reste incomplet ({{count}})",
-    "moving": "Déplacement des fichiers…",
+    "moving": "Les fichiers sont déplacés une fois le dossier choisi. Cela peut prendre un moment.",
     "accountCount_one": "{{count}} compte",
     "accountCount_other": "{{count}} comptes",
     "accountFilter": "Compte",
@@ -2767,7 +2770,8 @@
     "reviewedOutsideFilter": "Ce fichier ne correspond plus au filtre. Vous pouvez toujours modifier votre réponse.",
     "hideHelp": "Masquer ce fichier le laisse sur le disque et conserve les vérifications et les liens avec les autres entités.",
     "toReview": "{{count}} à vérifier",
-    "memberPosition": "{{current}} sur {{total}}"
+    "memberPosition": "{{current}} sur {{total}}",
+    "filesQueued": "Fichiers en attente : {{count}}"
   },
   "partyMedia": {
     "link": "Associer le média à une entité…",
@@ -2793,7 +2797,13 @@
     "unlink": "Dissocier de l’entité",
     "unlinkHelp": "Cela supprime uniquement votre association. Le fichier reste sur le disque.",
     "unlinked": "Association supprimée. Le fichier reste sur le disque. Pour l’associer de nouveau, utilisez son téléchargement sur la page Accueil ou collez ici son lien d’origine.",
-    "pasteHint": "Collez ici un lien vers un média pour le télécharger pour cette entité."
+    "pasteHint": "Collez ici un lien vers un média pour le télécharger pour cette entité.",
+    "queued": "Déjà dans la file de téléchargement. Associé à {{name}}.",
+    "queuedCount": "Déjà dans la file de téléchargement : {{count}}.",
+    "existingCount": "Déjà téléchargé : {{count}}.",
+    "failedMany": "Liens non lancés : {{count}}.",
+    "collectionMany": "Profils, chaînes ou playlists : {{count}}. Téléchargez-les depuis l’accueil, puis associez les fichiers voulus.",
+    "unconfirmed": "Liens non confirmés : {{count}}. Certains ont peut-être été lancés. Vérifiez les téléchargements sur l’accueil."
   },
   "partyFolders": {
     "title": "Dossier de téléchargement",
@@ -2808,7 +2818,8 @@
     "moveAccount": "Déplacer aussi les fichiers existants de ce compte",
     "saved": "Dossier mis à jour.",
     "kept": "Fichiers laissés volontairement à leur place : {{count}}.",
-    "cleared": "Dossier retiré. Les fichiers enregistrés restent à leur place."
+    "cleared": "Dossier retiré. Les fichiers enregistrés restent à leur place.",
+    "moveNames": "Les images seront renommées."
   },
   "partyDownloads": {
     "title": "Télécharger des publications",
@@ -2873,7 +2884,9 @@
     "changes": "VidBeep ajoute les téléchargements admissibles à mesure que des places se libèrent dans la file d’attente.",
     "stays": "Les téléchargements existants continuent. Ce lot ignore les doublons et les publications indisponibles.",
     "continue": "La mise en pause ou l’annulation de ce lot ne touche pas les téléchargements déjà en file d’attente ou en cours.",
-    "retryPaused": "Relancer les téléchargements en échec et reprendre le lot"
+    "retryPaused": "Relancer les téléchargements en échec et reprendre le lot",
+    "unknownFiles": "État des fichiers inconnu",
+    "unknownFilesHelp": "VidBeep ne sait pas si tous les fichiers de ces publications sont enregistrés et ne les télécharge donc pas. Utilisez « Actualiser la bibliothèque » ou recensez de nouveau le compte. Choisissez ensuite « Actualiser l’aperçu »."
   },
   "partyHealth": {
     "title": "Vérifier les fichiers",

@@ -25,7 +25,14 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
 }))
 // Posters need the desktop bridge, which this screen does not.
 vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPoster: vi.fn() }))
-vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }))
+vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
+const locale = vi.hoisted(() => ({ language: 'en' }))
+vi.mock('react-i18next', () => ({
+  useTranslation: () => ({
+    t: (key, values) => (values?.size ? `${key} ${values.size}` : key),
+    i18n: locale
+  })
+}))
 
 const all = (id) => document.querySelectorAll(`[data-testid="downloads-${id}"]`)
 const get = (id) => all(id)[0]
@@ -319,6 +326,63 @@ it.live('says why a preview has nothing to download', () =>
     await click('preview')
     await vi.waitFor(() => expect(get('nothing')?.textContent).toContain('nothing_scope'))
   })
+)
+
+it.live('points posts with an unknown file state to Check files for the chosen party', () =>
+  scenario({}, async () => {
+    calls.preview.mockResolvedValueOnce({
+      ...preview,
+      eligible: 0,
+      excluded: 0,
+      duplicates: 0,
+      unknownFiles: 9
+    })
+    await click('partyIds', 1)
+    await click('preview')
+    await vi.waitFor(() => expect(get('review')?.textContent).toContain('unknownFiles9'))
+    expect(get('unknown').textContent).toContain('partyDownloads.unknownFilesHelp')
+    expect(get('nothing').textContent).not.toContain('nothing_unavailable')
+    expect(get('nothing').textContent).not.toContain('nothing_scope')
+    calls.health.mockClear()
+    const counts = {
+      present: 0,
+      missing: 0,
+      partial: 0,
+      never: 0,
+      unavailable: 0,
+      unknown: 9,
+      changed: 0
+    }
+    calls.health.mockResolvedValue({
+      sources: sources.slice(1, 2).map((source) => ({ ...source, counts })),
+      counts,
+      scan: { phase: 'idle', checked: 0, total: 9, updatedAt: 0, scope: {} },
+      rows: [],
+      total: 0
+    })
+    get('unknown').querySelector('[data-testid="health-open"]').click()
+    await vi.waitFor(() =>
+      expect(calls.health).toHaveBeenCalledWith({ partyId: 'B', offset: 0, limit: 25 })
+    )
+  })
+)
+
+it.live('writes dates and sizes in the language of the app', () =>
+  scenario({}, async () => {
+    locale.language = 'de'
+    await click('preview')
+    await vi.waitFor(() => expect(get('review')?.textContent).toContain('1,25 MB'))
+    expect(get('review').textContent).toContain('partyDownloads.free 3 MB')
+    expect(get('batch').getAttribute('aria-label')).toContain(
+      new Date(running.createdAt).toLocaleString('de')
+    )
+  }, [running]).pipe(
+    Effect.ensuring(
+      Effect.sync(() => {
+        locale.language = 'en'
+      })
+    )
+  )
 )
 
 it.live('reads progress again after a failed read', () =>

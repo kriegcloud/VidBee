@@ -11,6 +11,7 @@ import { logger } from '../../lib/logger'
 import { downloadRecordsAtom } from '../../store/downloads'
 import {
   addMediaLinks,
+  countPaste,
   hasNewLinks,
   type LinkOutcome,
   UNDO_DURATION,
@@ -26,6 +27,17 @@ const takesText = (target: EventTarget | null): boolean =>
 /** Addresses that a paste is still handling, each with its party. */
 const inFlight = MutableHashSet.empty<string>()
 const flightKey = (partyId: string, url: string) => JSON.stringify([partyId, url])
+
+/** Show the first links of a list, each on its own line. A signed address can fill the screen. */
+const firstLinks = (urls: readonly string[]): string =>
+  [
+    ...urls.slice(0, 3).map((url) => (url.length > 100 ? `${url.slice(0, 100)}…` : url)),
+    ...(urls.length > 3 ? ['…'] : [])
+  ].join('\n')
+const linkList: ExternalToast = {
+  duration: UNDO_DURATION,
+  descriptionClassName: 'whitespace-pre-line [overflow-wrap:anywhere]'
+}
 
 /** Download pasted media links with the one-click settings and link them to the open party. */
 export function usePartyPaste(party: { readonly id: string; readonly name: string } | undefined) {
@@ -75,56 +87,78 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
       toast[kind](message, shown ? options : { ...options, id: progress })
       shown = true
     }
-    const { started, unlinked, link, skipped } = await addMediaLinks(target.id, urls)
-    const profiles: string[] = []
-    for (const { reason, url } of skipped) {
-      if (reason === 'profile') {
-        profiles.push(url)
-      } else if (urls.length === 1) {
-        finish('error', t(`partyMedia.${reason}`), { description: url })
-      } else {
-        toast.error(t(`partyMedia.${reason}`), { description: url })
+    const outcome = await addMediaLinks(target.id, urls)
+    const { started, unlinked, link, skipped, unconfirmed } = outcome
+    const skippedAs = (reason: (typeof skipped)[number]['reason']) =>
+      skipped.filter((row) => row.reason === reason).map(({ url }) => url)
+    for (const reason of ['failed', 'collection'] as const) {
+      const links = skippedAs(reason)
+      if (links.length > 1) {
+        toast.error(t(`partyMedia.${reason}Many`, { count: links.length }), {
+          ...linkList,
+          description: firstLinks(links)
+        })
+      } else if (links.length === 1) {
+        const message = t(`partyMedia.${reason}`)
+        if (urls.length === 1) {
+          finish('error', message, { description: links[0] })
+        } else {
+          toast.error(message, { description: links[0] })
+        }
       }
     }
-    const total = link.linked + link.waiting
+    const { total, fresh, queued, finished } = countPaste(outcome)
     if (total > 0) {
-      finish(
-        'success',
-        t(started.length > 0 ? 'partyMedia.started' : 'partyMedia.existing', {
-          count: total,
-          name: target.name
-        }),
-        {
-          duration: UNDO_DURATION,
-          action: hasNewLinks([target.id], link)
-            ? {
-                label: t('partyMedia.undo'),
-                onClick: () => void undo(target.id, started, link)
-              }
-            : undefined
-        }
-      )
+      const name = target.name
+      const known = [
+        ...(queued > 0 ? [t('partyMedia.queuedCount', { count: queued })] : []),
+        ...(finished > 0 ? [t('partyMedia.existingCount', { count: finished })] : [])
+      ]
+      let message = t('partyMedia.linked', { names: name, count: total })
+      let description = known.join(' ')
+      if (fresh > 0) {
+        message = t('partyMedia.started', { count: fresh, name })
+      } else if (known.length === 1) {
+        message = t(queued > 0 ? 'partyMedia.queued' : 'partyMedia.existing', { name })
+        description = ''
+      }
+      finish('success', message, {
+        duration: UNDO_DURATION,
+        description: description || undefined,
+        action: hasNewLinks([target.id], link)
+          ? {
+              label: t('partyMedia.undo'),
+              onClick: () => void undo(target.id, started, link)
+            }
+          : undefined
+      })
     } else if (link.taskIds.length > 0) {
       finish('error', t('partyMedia.noFiles'))
     }
     if (link.failure) {
       const { reason } = link.failure
       logger.error('Failed to add pasted links to a party:', reason)
-      finish(
-        'error',
-        t(`parties.error_${failureCode(reason)}`),
-        unlinked.length > 0
-          ? {
-              duration: UNDO_DURATION,
-              description: t('partyMedia.notLinked', { name: target.name }),
-              action: { label: t('download.cancel'), onClick: () => void cancel(unlinked) }
-            }
-          : undefined
-      )
+      const message = t(`parties.error_${failureCode(reason)}`)
+      if (unlinked.length > 0) {
+        finish('error', message, {
+          duration: UNDO_DURATION,
+          description: t('partyMedia.notLinked', { name: target.name }),
+          action: { label: t('download.cancel'), onClick: () => void cancel(unlinked) }
+        })
+      } else if (unconfirmed.length > 0) {
+        const hint = t('partyMedia.unconfirmed', { count: unconfirmed.length })
+        finish('error', message, {
+          ...linkList,
+          description: `${hint}\n${firstLinks(unconfirmed)}`
+        })
+      } else {
+        finish('error', message)
+      }
     }
     if (!shown) {
       toast.dismiss(progress)
     }
+    const profiles = skippedAs('profile')
     // Reading the links can take a while. Do not call the user back to a page they have left.
     if (profiles.length > 0 && mounted.current) {
       void navigate({

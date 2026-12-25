@@ -20,7 +20,13 @@ import { findDownloadRecord } from '../../lib/transcript-playback-source'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { downloadRecordsAtom } from '../../store/downloads'
 import { transcriptMapAtom } from '../../store/transcripts'
-import { failureCode, fileName, usePartyPages, usePartyQuery } from './PartyQueries'
+import {
+  failureCode,
+  fileName,
+  usePartyPages,
+  usePartyQuery,
+  usePartySearchField
+} from './PartyQueries'
 import { PartyItemSocial } from './PartySocial'
 import {
   EmptyPartyView,
@@ -154,7 +160,8 @@ function ReviewTarget({
       searchField.current?.focus()
     }
   }, [open])
-  const [search, setSearch] = useState('')
+  const [typed, setTyped] = useState('')
+  const { search, onKeyDown: applySearch } = usePartySearchField(typed.trim())
   const matches = usePartyPages(
     search,
     revision,
@@ -190,7 +197,9 @@ function ReviewTarget({
           id={pickerId}
           onKeyDown={(event) => {
             if (event.key === 'Escape') {
+              // The picker takes this key, so the viewer around it stays open.
               event.preventDefault()
+              event.stopPropagation()
               closePicker()
             }
           }}
@@ -198,11 +207,12 @@ function ReviewTarget({
           <Input
             aria-label={t('parties.search')}
             maxLength={256}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => setTyped(event.target.value)}
+            onKeyDown={applySearch}
             placeholder={t('parties.search')}
             ref={searchField}
             type="search"
-            value={search}
+            value={typed}
           />
           <PartyError code={matches.error} retry={matches.retry} />
           {matches.data?.rows.length === 0 && <p>{t('parties.noMatches')}</p>}
