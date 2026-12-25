@@ -79,8 +79,8 @@
       "facebook": "在 Facebook 上分享",
       "twitter": "在 X 上分享（推特）"
     },
-    "shareDescription": "一键与您的社区分享 VidBeep。",
-    "shareSupport": "向您的朋友推荐VidBeep，以支持我们的成长和更新。",
+    "shareDescription": "一键与你的社区分享 VidBeep。",
+    "shareSupport": "向你的朋友推荐VidBeep，以支持我们的成长和更新。",
     "shareTitle": "分享这个应用",
     "sourceCode": "源代码已开放",
     "title": "关于",
@@ -1074,7 +1074,7 @@
     "video": "视频偏好",
     "autoTranscribeAfterDownload": "下载完成后自动转稿",
     "autoTranscribeAfterDownloadDescription": "下载成功后在本地后台转写。处理会占用本机计算资源，无语音内容会自动跳过。关闭开关不会取消已经排队或正在运行的任务",
-    "autoTranscribeAfterDownloadCloudDescription": "下载完成后，音频会发送到您选择的付费云端模型，并消耗您的 AI 积分。关闭开关不会取消已经排队的任务",
+    "autoTranscribeAfterDownloadCloudDescription": "下载完成后，音频会发送到你选择的付费云端模型，并消耗你的 AI 积分。关闭开关不会取消已经排队的任务",
     "maxConcurrentTranscriptions": "转稿并发数",
     "maxConcurrentTranscriptionsDescription": "同时进行的转稿任务数量。每个任务会占用本机计算资源。调低不会中断已经在运行的任务",
     "maxConcurrentTranscriptionsCloudDescription": "云端和本地合计可同时进行的转稿任务数量。云端转稿时，本机只负责准备并上传音频。调低不会中断已经在运行的任务",
@@ -1731,7 +1731,7 @@
     "removeTitle": "要移除“{{name}}”吗？",
     "removeDescription": "为此订阅找到的项目列表也会被删除。已下载的文件会保留在磁盘上。",
     "removeConfirm": "移除订阅",
-    "empty": "还没有订阅。\n添加您喜爱的频道以开始自动下载。",
+    "empty": "还没有订阅。\n添加你喜爱的频道以开始自动下载。",
     "edit": {
       "title": "编辑{{name}}",
       "description": "调整此提要的过滤器、标签和覆盖。"
@@ -2595,7 +2595,7 @@
     "quality": "使用可获得的最高图片质量并保留原始格式，不会降级为较小的图片。",
     "available": "下载本次运行中网站允许访问的所有媒体。网站可能限制信息流的历史记录。",
     "auth": "此收藏集可能需要在设置中选择已登录的浏览器或 Cookie 文件。",
-    "profileSessionHint": "请在 VidBeep 专用浏览器中登录，然后在映射前关闭该窗口。不会使用您平常的浏览器会话。",
+    "profileSessionHint": "请在 VidBeep 专用浏览器中登录，然后在映射前关闭该窗口。不会使用你平常的浏览器会话。",
     "tiktokSignIn": {
       "label": "TikTok 登录方式",
       "settings": "设置 · {{source}}",
@@ -2672,7 +2672,7 @@
     },
     "chat": "聊天 {{id}}",
     "chatHint": "使用专用浏览器扫描此对话中的照片和视频。只能下载可访问的附件。",
-    "sessionHint": "请在此设备的 VidBeep 专用浏览器中登录一次。不会复制您日常使用的 Chrome Cookie。扫描照片或视频，然后选择可下载的媒体。",
+    "sessionHint": "请在此设备的 VidBeep 专用浏览器中登录一次。不会复制你日常使用的 Chrome Cookie。扫描照片或视频，然后选择可下载的媒体。",
     "openBrowser": "打开浏览器",
     "selectNotDownloaded": "选择未下载项 ({{count}})",
     "videos": "视频",

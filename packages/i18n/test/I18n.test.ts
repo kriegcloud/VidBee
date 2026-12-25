@@ -45,6 +45,13 @@ const bareInsertions = (dictionary: TranslationObject): string[] =>
     return bare.test(value) ? [value] : [];
   });
 
+/** All texts of a dictionary. */
+const textValues = (dictionary: TranslationObject): string[] =>
+  A.flatMap(R.values(dictionary), (value) => (typeof value === "string" ? [value] : textValues(value)));
+
+/** The other way to say "you" in languages whose texts use one of two. A text for the assistant may use it. */
+const otherAddress = { de: /^(?!Hilf mir).*\b(?:du|dir|dich|dein\w*)\b/isu, zh: /您/u, "zh-TW": /您/u };
+
 /** Plural families of the English dictionary, named without the category. */
 const pluralFamilies = (english: readonly string[]): string[] =>
   A.map(A.filter(english, Str.endsWith("_other")), Str.slice(0, -"_other".length));
@@ -105,6 +112,18 @@ describe("i18n models", () => {
       const texts = R.filter(dictionary, (_, section) => !Str.startsWith("part")(section));
       expect(bareInsertions(texts)).toEqual([]);
       expect(bareInsertions({ failed: "فشل: {{error}}" })).toHaveLength(1);
+    })
+  );
+  it.effect(
+    "speaks to the user in one way per language",
+    Effect.fnUntraced(function* () {
+      for (const [code, other] of R.toEntries(otherAddress)) {
+        const dictionary = yield* decodeDictionary(translationResources[code]?.translation);
+        // Other work owns the Parties texts, so only the rest of the app is checked here.
+        const texts = R.filter(dictionary, (_, section) => !/^(?:part|curation)/u.test(section));
+        expect({ code, texts: A.filter(textValues(texts), (text) => other.test(text)) }).toEqual({ code, texts: [] });
+      }
+      expect(otherAddress.de.test("Prüfe deine Eingabe")).toBe(true);
     })
   );
   it("requires every plural category of the language and refuses forms without a family", () => {

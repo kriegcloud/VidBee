@@ -249,6 +249,20 @@ describe("noticeCopy", () => {
     ]);
   });
 
+  it("starts the title with a capital in a language that puts a word before the number", () => {
+    const notice = {
+      cause: { key: "other", kind: "other" as const },
+      detail: "",
+      entries: [],
+      failed: 2,
+      latest: 0,
+      paused: 0,
+      url: "",
+    };
+    const { title } = noticeCopy({ browser: "Chrome", notice, site: "VSCO", t: () => "с ошибкой: 2" });
+    expect(title).toBe("С ошибкой: 2");
+  });
+
   it("points to the list when there are several unknown reasons", () => {
     expect(copies([strange("wheel", 1), strange("door", 2)])).toEqual([
       { detail: "2 failed. See each.", title: "Different reasons" },

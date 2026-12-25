@@ -1,3 +1,4 @@
+import * as Str from "effect/String";
 import type { DownloadNotice } from "../../lib/DownloadNotices.model.js";
 
 /**
@@ -54,7 +55,8 @@ export const noticeCopy = (input: {
   const reason = t(`downloadNotice.reason.${cause.kind}`, { site });
   const title = paused > 0 ? t("downloadNotice.paused", { reason }) : reason;
   if (cause.kind === "other") {
-    return { detail, title: paused > 0 ? title : t("playlist.groupErrors", { count: failed }) };
+    // Some languages put a word before the number. That word stands first in the title here.
+    return { detail, title: paused > 0 ? title : Str.capitalize(t("playlist.groupErrors", { count: failed })) };
   }
   const step = t(`downloadNotice.step.${cause.kind}`, { browser, site });
   return {

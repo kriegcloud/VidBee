@@ -79,8 +79,8 @@
       "facebook": "在 Facebook 上分享",
       "twitter": "在 X (Twitter) 上分享"
     },
-    "shareDescription": "一鍵與您的社群分享 VidBeep。",
-    "shareSupport": "向您的朋友推薦 VidBeep 以支援我們的成長和更新。",
+    "shareDescription": "一鍵與你的社群分享 VidBeep。",
+    "shareSupport": "向你的朋友推薦 VidBeep 以支援我們的成長和更新。",
     "shareTitle": "廣為宣傳",
     "sourceCode": "原始碼已開放",
     "title": "關於",
@@ -275,7 +275,7 @@
     "errorGuidance": {
       "browserCheck": "此網站會檢查是否由真人使用瀏覽器。請在瀏覽器中開啟該網站，等待貼文載入完成後再試。",
       "rateLimited": "網站收到的請求過多。請等待幾分鐘後再試。",
-      "geoBlocked": "此媒體在您所在的地區無法使用。請在設定中指定代理伺服器後再試。",
+      "geoBlocked": "此媒體在你所在的地區無法使用。請在設定中指定代理伺服器後再試。",
       "notFound": "此連結中的媒體已無法使用。請在瀏覽器中開啟連結確認。",
       "formatUnavailable": "此畫質已不再提供。請重新開啟連結並選擇其他格式。",
       "noMedia": "VidBeep 在此連結中找不到媒體。請確認它能開啟公開的音訊或影片頁面，然後再試。",
@@ -986,7 +986,7 @@
     },
     "autoTranscribeAfterDownload": "下載完成後自動轉稿",
     "autoTranscribeAfterDownloadDescription": "下載成功後在本機背景轉寫。處理會占用電腦資源，無語音內容會自動略過。關閉開關不會取消已排隊或執行中的任務",
-    "autoTranscribeAfterDownloadCloudDescription": "下載完成後，音訊會傳送到您選擇的付費雲端模型，並消耗您的 AI 積分。關閉開關不會取消已排隊的任務",
+    "autoTranscribeAfterDownloadCloudDescription": "下載完成後，音訊會傳送到你選擇的付費雲端模型，並消耗你的 AI 積分。關閉開關不會取消已排隊的任務",
     "maxConcurrentTranscriptions": "轉稿並發數",
     "maxConcurrentTranscriptionsDescription": "同時進行的轉稿任務數量。每個任務會占用本機運算資源。調低不會中斷已經在執行的任務",
     "maxConcurrentTranscriptionsCloudDescription": "雲端與本機合計可同時進行的轉稿任務數量。雲端轉稿時，本機只負責準備並上傳音訊。調低不會中斷已經在執行的任務",
@@ -1731,7 +1731,7 @@
     "removeTitle": "要移除「{{name}}」嗎？",
     "removeDescription": "為此訂閱找到的項目清單也會被刪除。已下載的檔案會保留在磁碟上。",
     "removeConfirm": "移除訂閱",
-    "empty": "還沒有訂閱。添加您喜愛的頻道以開始自動下載。",
+    "empty": "還沒有訂閱。添加你喜愛的頻道以開始自動下載。",
     "edit": {
       "title": "編輯{{name}}",
       "description": "調整此提要的過濾器、標籤和覆蓋。"
@@ -2595,7 +2595,7 @@
     "quality": "使用可取得的最高圖片品質並保留原始格式，不會改用較小的圖片。",
     "available": "下載本次執行中網站允許存取的所有媒體。網站可能限制動態消息的歷史紀錄。",
     "auth": "此收藏集可能需要在設定中選擇已登入的瀏覽器或 Cookie 檔案。",
-    "profileSessionHint": "請在 VidBeep 專用瀏覽器中登入，然後在對應前關閉該視窗。不會使用您平常的瀏覽器工作階段。",
+    "profileSessionHint": "請在 VidBeep 專用瀏覽器中登入，然後在對應前關閉該視窗。不會使用你平常的瀏覽器工作階段。",
     "tiktokSignIn": {
       "label": "TikTok 登入方式",
       "settings": "設定 · {{source}}",
@@ -2672,7 +2672,7 @@
     },
     "chat": "聊天 {{id}}",
     "chatHint": "使用專用瀏覽器掃描此對話中的照片和影片。只能下載可存取的附件。",
-    "sessionHint": "請在此裝置的 VidBeep 專用瀏覽器中登入一次。不會複製您平常使用的 Chrome Cookie。掃描相片或影片，然後選擇可下載的媒體。",
+    "sessionHint": "請在此裝置的 VidBeep 專用瀏覽器中登入一次。不會複製你平常使用的 Chrome Cookie。掃描相片或影片，然後選擇可下載的媒體。",
     "openBrowser": "開啟瀏覽器",
     "selectNotDownloaded": "選取未下載項目 ({{count}})",
     "videos": "影片",
