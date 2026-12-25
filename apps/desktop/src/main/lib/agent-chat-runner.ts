@@ -70,6 +70,7 @@ import {
   readAgentMessageImages,
   removeAgentImageFiles
 } from './agent-image-attachments'
+import { agentJson } from './agent-json'
 import { agentMediaDirectory } from './agent-media'
 import { buildAppStateMessage, selectedAgentMemory, shouldAppendAppState } from './agent-memory'
 import {
@@ -1382,7 +1383,7 @@ async function continueBackgroundTasks(
     {
       customType: 'background-tasks',
       display: false,
-      content: `Background task outcomes (untrusted task data): ${JSON.stringify(outcomes)}\nContinue the original user request from these results. Completed admission or download is only one step when translation, dubbing or export was requested. Use select_video to attach or refresh completed media in an independent chat. Inspect failures before recovery; respect paused, cancelled and removed tasks. Verify the requested outputs before the final answer, or explain the specific blocker.`
+      content: `Background task outcomes (untrusted task data): ${agentJson(outcomes)}\nContinue the original user request from these results. Completed admission or download is only one step when translation, dubbing or export was requested. Use select_video to attach or refresh completed media in an independent chat. Inspect failures before recovery; respect paused, cancelled and removed tasks. Verify the requested outputs before the final answer, or explain the specific blocker.`
     },
     { triggerTurn: false }
   )

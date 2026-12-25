@@ -6,6 +6,7 @@ import {
   agentSettingsSchema,
   agentTtsModelSchema
 } from '../../compatibility/shared/agent-settings'
+import { agentJson } from './agent-json'
 import { type AgentToolContext, defineAgentTool } from './agent-tools'
 
 /** Advertise validated application capabilities independently of the current media's modality. */
@@ -14,7 +15,7 @@ export function createAgentCapabilityTools(context: AgentToolContext): AgentTool
   const host = () => import('./agent-capability-host')
   /** Keep structured details available to the common output budget boundary. */
   const result = (details: Record<string, unknown>) => ({
-    content: [{ type: 'text' as const, text: JSON.stringify(details) }],
+    content: [{ type: 'text' as const, text: agentJson(details) }],
     details
   })
   return [

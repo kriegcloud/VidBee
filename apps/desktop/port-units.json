@@ -26,6 +26,12 @@
       "environments": ["test"]
     },
     {
+      "file": "apps/desktop/test/mcp-results.spec.ts",
+      "partition": "legacy",
+      "capability": "9.5-integrations",
+      "environments": ["test"]
+    },
+    {
       "file": "apps/desktop/test/mcp-settings.spec.ts",
       "partition": "legacy",
       "capability": "9.5-integrations",
@@ -627,6 +633,12 @@
     },
     {
       "file": "apps/desktop/src/main/lib/agent-image-attachments.ts",
+      "partition": "legacy",
+      "capability": "9.4-ai",
+      "environments": ["node"]
+    },
+    {
+      "file": "apps/desktop/src/main/lib/agent-json.ts",
       "partition": "legacy",
       "capability": "9.4-ai",
       "environments": ["node"]

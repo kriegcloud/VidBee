@@ -24,7 +24,7 @@ import { createMcpSettingsTools } from './settings-tools'
 import { createMcpSocialTools } from './social-tools'
 import { createMcpSubscriptionTools } from './subscription-tools'
 import { createMcpTaskTools } from './task-tools'
-import { mcpId, mcpJson, mcpToolResult } from './tool'
+import { mcpId, mcpResourceText, mcpToolResult } from './tool'
 import { createMcpTranscriptTools } from './transcript-tools'
 
 const toolGroups = [
@@ -218,7 +218,7 @@ export function createDesktopMcpServer(): Server {
           {
             uri: request.params.uri,
             mimeType: 'application/json',
-            text: JSON.stringify(mcpJson(result))
+            text: mcpResourceText(result)
           }
         ]
       }

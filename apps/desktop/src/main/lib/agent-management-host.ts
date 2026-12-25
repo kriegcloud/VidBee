@@ -6,6 +6,7 @@ import { normalizeFeedItems, RssParserFeedFetcher } from '@vidbee/subscriptions-
 import {
   isMediaTaskKind,
   ListInputSchema,
+  removeSignIns,
   sanitizeOutput,
   type Task,
   type TaskCreationMetadata
@@ -401,6 +402,15 @@ async function followedCategories(
   return categories
 }
 
+/**
+ * Whether a subscription already has this address, with a sign-in. Agents read the address without
+ * it, so one that they write back like that is no change and must not remove the sign-in.
+ */
+async function isSavedWithSignIn(id: string, url: string): Promise<boolean> {
+  const { sourceUrl, feedUrl } = await getDesktopSubscriptions().get({ id })
+  return [sourceUrl, feedUrl].some((saved) => saved !== url && removeSignIns(saved) === url)
+}
+
 /** Manage saved feeds only after validating URL changes; preserve omitted configuration fields. */
 export async function manageAgentSubscription(
   input: {
@@ -486,7 +496,10 @@ export async function manageAgentSubscription(
       Object.assign(patch, { [key]: input[key] })
     }
   }
-  const probe = input.url ? await probeSubscription(input.url, signal) : null
+  const probe =
+    input.url && !(id && (await isSavedWithSignIn(id, input.url)))
+      ? await probeSubscription(input.url, signal)
+      : null
   signal?.throwIfAborted()
   const categories = await followedCategories(patch.categories, probe?.resolved, id)
   if (categories) {

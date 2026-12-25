@@ -54,6 +54,7 @@ const saved = (sourceUrl: string, categories: string[]) =>
   api.get.mockResolvedValue({
     id: 's',
     sourceUrl,
+    feedUrl: sourceUrl,
     platform: sources[sourceUrl].platform,
     categories
   })
@@ -131,6 +132,21 @@ describe('Desktop subscription MCP', () => {
     })
     expect(await moved({ url: x })).toMatchObject({ categories: ['posts-with-media', 'media'] })
     expect(await moved({ url })).not.toHaveProperty('categories')
+  })
+
+  it('keeps the sign-in of a feed whose address an agent writes back', async () => {
+    const feed = 'https://example.org/feed'
+    const signedIn = 'https://alice:s3cret@example.org/feed'
+    api.get.mockResolvedValue({ id: 's', sourceUrl: signedIn, feedUrl: signedIn })
+    expect(await invoke('update_subscription', { id: 's', url: feed, title: 'New' })).toEqual({
+      subscription: { id: 's', title: 'New' },
+      tested: false
+    })
+    saved(feed, [])
+    expect(await invoke('update_subscription', { id: 's', url })).toMatchObject({
+      subscription: { sourceUrl: url },
+      tested: true
+    })
   })
 
   it('names unknown parts and refuses parts of a feed', async () => {

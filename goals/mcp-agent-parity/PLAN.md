@@ -27,6 +27,8 @@ description: Census the Desktop surface, map Parties first, then the remaining d
 | 17 | Give a party its own download folder in the window and through MCP: read, set, clear, optional move. | done | [ledger](history/2026-12-24-party-actions.md#folders), [layout](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-layout.md), [existing files](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-existing-files.md), [scope](../../explorations/mcp-agent-parity/decisions/2026-12-24-party-folder-scope.md) |
 | 18 | Move the mapping queue into the main process and share it between the window and MCP. | done | [ledger](history/2026-12-24-party-actions.md#mapping-queue), [shared queue decision](../../explorations/mcp-agent-parity/decisions/2026-12-24-shared-mapping-queue.md) |
 | 19 | Close the remaining gaps from the step 16 census. | done | [Tools and open rows](history/2026-12-24-party-actions.md#open) |
+| 20 | Remove the user name and password from every address that agents see. | done | [decision](../../explorations/mcp-agent-parity/decisions/2026-12-25-hide-sign-ins.md), `apps/desktop/test/mcp-results.spec.ts` |
+| 21 | Rename a party in the window and through MCP. | doing | [decision](../../explorations/mcp-agent-parity/decisions/2026-12-25-party-edits.md) |
 
 ## Current boundary
 
@@ -43,6 +45,8 @@ Parties are mapped, implemented, rehearsed live in an isolated offline instance 
 - `map_party_account` routes like the window's “open account controls” button. Saved social maps need a category when a profile has several. OnlyFans and Fansly use the dedicated browser. Everything else is an Instagram inspection, which returns admission instead of waiting for the map.
 - Dialog-driven actions take the path an agent names through `PartyChosenPath`: graph export, curation publish, media moves (a folder) and portraits (an image). The window still opens its dialog.
 - Map auto-download was a window behaviour (Benjamin, 2026-12-18). On 2026-12-24 Benjamin chose [one shared queue](../../explorations/mcp-agent-parity/decisions/2026-12-24-shared-mapping-queue.md) in the main process, so the window and agents see and control the same run.
+- Files made from a party's video stay in the [general folder](../../explorations/mcp-agent-parity/decisions/2026-12-25-made-files.md), and the built-in Agent [keeps asking](../../explorations/mcp-agent-parity/decisions/2026-12-25-party-folder-permission.md) before it writes into a party folder outside it (Benjamin, 2026-12-25).
+- `agentJson` removes sign-ins once, where a result leaves the app: in the MCP server, in the tools of the built-in Agent and in its prompt. The hosts keep full addresses, so downloads and feeds still work. An agent that writes a feed address back without its sign-in does not remove it.
 - A party folder is configuration, not graph data. It lives next to the account folders in `party-destinations.json`, so the Party database schema stays the same and restoring a backup keeps the folder.
 
 ## Repository checks

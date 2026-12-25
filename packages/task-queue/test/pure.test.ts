@@ -2,7 +2,7 @@ import { describe, expect, it } from "@effect/vitest";
 import * as A from "effect/Array";
 import * as Result from "effect/Result";
 import * as Str from "effect/String";
-import { classify, parseRetryAfter, sanitizeOutput } from "../src/classifier/index.js";
+import { classify, parseRetryAfter, removeSignIns, sanitizeOutput } from "../src/classifier/index.js";
 import { downloadIdentity } from "../src/download-identity.js";
 import { transition } from "../src/fsm/index.js";
 import { EMPTY_PROGRESS } from "../src/types.js";
@@ -163,6 +163,55 @@ describe("pure kernel", () => {
       }
     );
   });
+  it("removes the user name and password of an address and leaves an address that works", () => {
+    A.forEach(
+      [
+        ["https://alice:s3cret@media.example.test/clip.mp4", "https://media.example.test/clip.mp4"],
+        ["https://alice@media.example.test/clip.mp4", "https://media.example.test/clip.mp4"],
+        ["http://alice:s3cr@et@127.0.0.1:8080/x", "http://127.0.0.1:8080/x"],
+        ["https://alice:s3cret@media.example.test:8443/@user/1", "https://media.example.test:8443/@user/1"],
+        ["https://alice:s3cret@host.example/x?u=a@b.example", "https://host.example/x?u=a@b.example"],
+        ["https://alice:s3cret@media.example/logo@2x.png", "https://media.example/logo@2x.png"],
+        ["socks5h://alice:s3cret@[::1]:1080/", "socks5h://[::1]:1080/"],
+        [
+          "One: http://alice:s3cret@one.example, two: http://alice:s3cret@two.example.",
+          "One: http://one.example, two: http://two.example.",
+        ],
+        ["https://web.example/save/http://alice:s3cret@old.example/x", "https://web.example/save/http://old.example/x"],
+        [
+          "https://web.example/?to=http%3A%2F%2Falice%3As3cret%40old.example%2Fx",
+          "https://web.example/?to=http%3A%2F%2Fold.example%2Fx",
+        ],
+        [
+          "https://web.example/?to=http%253A%252F%252Falice%253As3cret%2540old.example",
+          "https://web.example/?to=http%253A%252F%252Fold.example",
+        ],
+        // Where the password ends is a guess here, so the address must not look like the one that somebody gave.
+        ["http://alice:s3cr/et@media.example.test/clip.mp4", "http://<redacted>@media.example.test/clip.mp4"],
+        // A log is hidden before a tool returns it.
+        ["Failed to open http://<redacted>@media.example/x", "Failed to open http://<redacted>@media.example/x"],
+        ["?to=http%3A%2F%2F<redacted>%40old.example%2Fx", "?to=http%3A%2F%2F<redacted>%40old.example%2Fx"],
+      ] as const,
+      ([raw, safe]) => {
+        expect(removeSignIns(raw)).toBe(safe);
+        expect(removeSignIns(safe)).toBe(safe);
+      }
+    );
+  });
+  it("changes nothing in a text without a sign-in in an address", () => {
+    A.forEach(
+      [
+        "https://www.tiktok.com/@user/video/1?token=abc&sig=def",
+        "https://medium.com/p/x?u=a@b.example",
+        "https://host.example:8443/p/x?n=1&u=a@b.example",
+        "https://web.example/?to=https%3A%2F%2Fwww.youtube.com%2F%40handle",
+        "Write to a@b.example or mailto:a@b.example before 10:30. The secret=nothing.",
+        "file:///home/me@home/clip.mp4",
+        "Cookie: a recipe\n[generic] a:b@c",
+      ],
+      (text) => expect(removeSignIns(text)).toBe(text)
+    );
+  });
   it("hides a password that a download tool prints without its address", () => {
     A.forEach(
       [
@@ -303,6 +352,7 @@ describe("pure kernel", () => {
         A.forEach(["", "://a:a/", "%3A%2F%2F", "token%"], (start) => {
           const begin = performance.now();
           sanitizeOutput(start + long);
+          removeSignIns(start + long);
           expect(performance.now() - begin, `${start}(${part})*`).toBeLessThan(1000);
         });
       }

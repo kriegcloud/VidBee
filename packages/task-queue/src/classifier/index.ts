@@ -167,19 +167,27 @@ const REDACTED = "<redacted>";
 const CERTAIN_HOST = /^(?:[a-z]:|(?:localhost|\d{1,3}(?:\.\d{1,3}){3}|\[[\da-f:.]+\])(?::\d*)?[^\w@]*)$/i;
 
 /** Text that carries a secret, and what to print in its place. Each pattern reads a character a fixed number of times. */
-const SECRETS: readonly (readonly [pattern: RegExp, print: (match: RegExpExecArray) => string])[] = [
+type Secrets = readonly (readonly [pattern: RegExp, print: (match: RegExpExecArray) => string])[];
+
+/** The sign-ins of addresses. With `remove` a sign-in goes without a trace, so that the address stays usable. */
+const signIns = (remove: boolean): Secrets => [
   // Addresses, also those inside another address. A program can print a mistyped one with one slash or three.
   [
     /((?<=\b(?:https?|ftp|socks(?:4a?|5h?)?)):\/+|:\/\/+)((?:(?!:\/\/|\bhttps?:\/)[^\s"])+)/gi,
-    ([, separator, address = ""]) => `${separator}${hideUserInfo(address)}`,
+    ([, separator, address = ""]) => `${separator}${hideUserInfo(address, remove)}`,
   ],
   // The same in an address that is a query value: %3A%2F%2F is "://" and %40 is "@". In an address that is encoded
   // twice these are %253A%252F%252F and %2540. A sign that is encoded more often than its address is part of the password.
   // Some programs leave ":", "/" or "@" as they are. The number of slashes can be wrong here too.
   [
     /((?::|%((?:25){0,4})3A)(?:(?:\/|%\2(?:2F)){2,}|(?<=(?:https?|ftp|socks(?:4a?|5h?)?)(?::|%\2(?:3A)))(?:\/|%\2(?:2F))))(?:(?!%\2(?:2F|3F|23))[^\s"&/?#@])+(@|%\2(?:40))/gi,
-    ([, separator, , at]) => `${separator}${REDACTED}${at}`,
+    ([text, separator = "", , at]) =>
+      remove && !Str.includes(REDACTED)(text) ? separator : `${separator}${REDACTED}${at}`,
   ],
+];
+const SIGN_INS = signIns(true);
+const SECRETS: Secrets = [
+  ...signIns(false),
   // The part of "user:password" that a library reads as the host or the port
   [
     /(?:'([^'\r\n]*)'|"([^"\r\n]*)")(?= (?:is not a valid host or port|contains invalid character))/g,
@@ -211,8 +219,8 @@ function hideValue([, name]: RegExpExecArray): string {
   return `${name}: ${REDACTED}`;
 }
 
-/** Replaces the user name and password in front of a host. Takes the address without its scheme. */
-function hideUserInfo(address: string): string {
+/** Hides the user name and password in front of a host. Takes the address without its scheme. */
+function hideUserInfo(address: string, remove: boolean): string {
   const [authority = "", user = "", host = ""] = /^(?:([^/\\?#]*)@)?([^/\\?#@]*)/.exec(address) ?? [];
   let end = user.length;
   // A full name is the host after a user name, and also in front of a port number. A later "@" belongs to the path.
@@ -235,7 +243,24 @@ function hideUserInfo(address: string): string {
     const cut = /^[^:]+(?::\d+)?$/.test(host) ? 0 : first;
     end = last || cut || end;
   }
+  // A guess and a mark that is there already stay visible, or the rest would look like the address that somebody gave.
+  if (remove && end > 0 && end === user.length && user !== REDACTED) return Str.slice(end + 1)(address);
   return end > 0 ? `${REDACTED}${Str.slice(end)(address)}` : address;
+}
+
+function rewrite(text: string, secrets: Secrets): string {
+  let out = text;
+  for (const [pattern, print] of secrets) {
+    let redacted = "";
+    let end = 0;
+    pattern.lastIndex = 0;
+    for (let match = pattern.exec(out); match !== null; match = pattern.exec(out)) {
+      redacted += Str.slice(end, match.index)(out) + print(match);
+      end = match.index + match[0].length;
+    }
+    out = redacted + Str.slice(end)(out);
+  }
+  return out;
 }
 
 /**
@@ -257,18 +282,29 @@ function hideUserInfo(address: string): string {
  * @since 0.0.0
  */
 export function sanitizeOutput(s: string): string {
-  let out = s;
-  for (const [pattern, print] of SECRETS) {
-    let redacted = "";
-    let end = 0;
-    pattern.lastIndex = 0;
-    for (let match = pattern.exec(out); match !== null; match = pattern.exec(out)) {
-      redacted += Str.slice(end, match.index)(out) + print(match);
-      end = match.index + match[0].length;
-    }
-    out = redacted + Str.slice(end)(out);
-  }
-  return out;
+  return rewrite(s, SECRETS);
+}
+
+/**
+ * Remove the user name and password from each address in a text, so that a
+ * reader who must not see them still gets an address that works without them.
+ * Everything else stays as it is. Where a password holds an unescaped "/", "?"
+ * or "#", its end is a guess, and the text says `<redacted>` in its place.
+ *
+ * **Example** (Show an address without its sign-in)
+ *
+ * ```ts
+ * import { removeSignIns } from "@vidbee/task-queue/classifier"
+ *
+ * console.log(removeSignIns("https://user:password@media.example/clip.mp4"))
+ * // "https://media.example/clip.mp4"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export function removeSignIns(text: string): string {
+  return rewrite(text, SIGN_INS);
 }
 
 export const takeStderrTail: { (s: string, bytes?: number): string; (bytes?: number): (s: string) => string } = dual(

@@ -1,4 +1,11 @@
-export { classify, defaultMaxAttempts, parseRetryAfter, sanitizeOutput, virtualError } from "./classifier/index.js";
+export {
+  classify,
+  defaultMaxAttempts,
+  parseRetryAfter,
+  removeSignIns,
+  sanitizeOutput,
+  virtualError,
+} from "./classifier/index.js";
 export { isOutputComplete } from "./complete.js";
 export { downloadIdentity } from "./download-identity.js";
 export * from "./LegacyTiming.service.js";
