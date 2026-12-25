@@ -1,8 +1,8 @@
 import { DEFAULT_SPEAKER_COUNT, parseSpeakerCount, SPEAKER_COUNT_CHOICES } from "@vidbee/transcription/asr";
 import * as A from "effect/Array";
+import { Loader2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 import type { SpeakerCount } from "@vidbee/transcription/asr";
 import type { TranscriptSnapshotView } from "../../store/TranscriptLibrary.model.js";
 import type { TranscriptWidgetPorts } from "./TranscriptWidgets.props.js";
@@ -56,8 +56,10 @@ export function SpeakerCountDialog({
   const initial = parseSpeakerCount(currentCount, DEFAULT_SPEAKER_COUNT);
   const [selected, setSelected] = useState<SpeakerCount>(initial);
   const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
     if (open) {
+      setFailed(false);
       setSelected(parseSpeakerCount(currentCount, DEFAULT_SPEAKER_COUNT));
     }
   }, [currentCount, open]);
@@ -67,6 +69,7 @@ export function SpeakerCountDialog({
    */
   const handleApply = () => {
     setBusy(true);
+    setFailed(false);
     run(
       () => rediarize({ downloadId, speakerCount: selected }),
       (next) => {
@@ -75,7 +78,7 @@ export function SpeakerCountDialog({
       },
       (error) => {
         logError("Failed to rediarize transcript", error);
-        toast.error(error instanceof Error ? error.message : t("transcript.retryFailed"));
+        setFailed(true);
       },
       () => setBusy(false)
     );
@@ -116,11 +119,17 @@ export function SpeakerCountDialog({
             ))}
           </SelectContent>
         </Select>
+        {failed ? (
+          <p className="text-destructive text-sm" role="alert">
+            {t("transcript.speakerCount.failed")}
+          </p>
+        ) : null}
         <DialogFooter>
           <Button onClick={() => onOpenChange(false)} variant="ghost">
             {t("transcript.export.close")}
           </Button>
           <Button disabled={busy} onClick={() => void handleApply()}>
+            {busy ? <Loader2 className="animate-spin" /> : null}
             {t("transcript.speakerCount.apply")}
           </Button>
         </DialogFooter>

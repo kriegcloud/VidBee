@@ -2,7 +2,7 @@ import { TranscriptPlaybackSlot } from '@renderer/components/transcript/Transcri
 import { Button } from '@renderer/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@renderer/components/ui/popover'
 import { RemoteImage } from '@renderer/components/ui/remote-image'
-import { formatClock } from '@renderer/lib/format-clock'
+import { clampSeekSeconds, formatClock } from '@renderer/lib/format-clock'
 import {
   DEFAULT_PLAYBACK_RATE,
   formatPlaybackRate,
@@ -15,8 +15,8 @@ import {
 } from '@renderer/lib/transcript-playback'
 import { readImageAspectRatio } from '@renderer/lib/transcript-player-frame'
 import { cn } from '@renderer/lib/utils'
-import { FileAudio, Pause, Play, Volume1, Volume2, VolumeX } from 'lucide-react'
-import type { CSSProperties, PointerEvent, ReactNode } from 'react'
+import { FileAudio, FileVideo, Pause, Play, Volume1, Volume2, VolumeX, X } from 'lucide-react'
+import type { CSSProperties, KeyboardEvent, PointerEvent, ReactNode } from 'react'
 import { useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 
@@ -27,12 +27,15 @@ import { useTranslation } from 'react-i18next'
  * @since 0.0.0
  */
 export interface TranscriptPlaybackBarViewProps {
+  closeLabel?: string
   compact?: boolean
   currentLine: string | null
   currentTime: number
   duration: number
+  failed?: boolean
   isAudio: boolean
   muted?: boolean
+  onClose?: () => void
   onOpen: () => void
   onPlaybackRateChange?: (rate: number) => void
   onSeek: (seconds: number) => void
@@ -46,6 +49,16 @@ export interface TranscriptPlaybackBarViewProps {
   title: string
   videoRatio?: number | null
   volume?: number
+}
+
+const SEEK_KEY_SECONDS = 5
+
+/** One arrow key press. The track always runs from left to right. */
+const seekKeyOffset = (key: string): number => {
+  if (key === 'ArrowRight' || key === 'ArrowUp') {
+    return SEEK_KEY_SECONDS
+  }
+  return key === 'ArrowLeft' || key === 'ArrowDown' ? -SEEK_KEY_SECONDS : 0
 }
 
 /**
@@ -90,12 +103,15 @@ function VolumeGlyph({ muted, volume }: { muted: boolean; volume: number }): Rea
  * @since 0.0.0
  */
 export function TranscriptPlaybackBarView({
+  closeLabel,
   compact = false,
   currentLine,
   currentTime,
   duration,
+  failed = false,
   isAudio,
   muted = false,
+  onClose,
   onOpen,
   onPlaybackRateChange,
   onSeek,
@@ -139,6 +155,21 @@ export function TranscriptPlaybackBarView({
     )
   }
 
+  /** The native step fits the pointer. One key press must move far enough to notice. */
+  const onSeekKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
+    const offset = seekKeyOffset(event.key)
+    if (offset === 0) {
+      return
+    }
+    event.preventDefault()
+    onSeek(clampSeekSeconds(currentTime + offset, duration))
+  }
+
+  const failedText = isAudio
+    ? t('transcript.player.failedAudioTitle')
+    : t('transcript.player.failedTitle')
+  const CoverIcon = isAudio ? FileAudio : FileVideo
+
   return (
     <div
       className="transcript-playback-bar relative shrink-0 bg-background"
@@ -173,14 +204,19 @@ export function TranscriptPlaybackBarView({
           aria-valuemax={max}
           aria-valuemin={0}
           aria-valuenow={Math.min(currentTime, max)}
+          aria-valuetext={t('transcript.player.time', {
+            current: formatClock(currentTime),
+            duration: formatClock(duration)
+          })}
           className="transcript-playback-bar-seek"
           data-testid="transcript-playback-bar-seek"
-          disabled={max <= 0}
+          disabled={failed || max <= 0}
           max={max}
           min={0}
           onChange={(event) => {
             onSeek(Number(event.target.value))
           }}
+          onKeyDown={onSeekKeyDown}
           onPointerDown={onSeekPointerMove}
           onPointerLeave={() => {
             setHoverTime(null)
@@ -198,11 +234,11 @@ export function TranscriptPlaybackBarView({
           ref={coverRef}
           style={{ aspectRatio: String(coverRatio) }}
         >
-          {isAudio ? (
+          {isAudio || failed ? (
             <RemoteImage
               alt=""
               className="h-full w-full object-contain [&_img]:object-contain"
-              fallbackIcon={<FileAudio className="h-6 w-6 text-primary" />}
+              fallbackIcon={<CoverIcon className="h-6 w-6 text-primary" />}
               onLoadingChange={(loading) => {
                 if (loading) {
                   setImageRatio(null)
@@ -224,18 +260,28 @@ export function TranscriptPlaybackBarView({
         </div>
         <button className="min-w-0 flex-1 cursor-pointer text-left" onClick={onOpen} type="button">
           <p className="truncate font-medium text-[15px] leading-5">{title}</p>
-          <p className="truncate text-[13px] text-muted-foreground leading-4">
-            {currentLine || t('transcript.player.nowPlaying')}
+          <p
+            className={cn(
+              'truncate text-[13px]',
+              failed ? 'text-destructive' : 'text-muted-foreground',
+              'leading-4'
+            )}
+            role={failed ? 'alert' : undefined}
+          >
+            {failed ? failedText : currentLine || t('transcript.player.nowPlaying')}
           </p>
         </button>
-        <span className="hidden shrink-0 text-[13px] text-muted-foreground tabular-nums sm:block">
-          {formatClock(currentTime)} / {formatClock(duration)}
-        </span>
+        {failed ? null : (
+          <span className="hidden shrink-0 text-[13px] text-muted-foreground tabular-nums sm:block">
+            {formatClock(currentTime)} / {formatClock(duration)}
+          </span>
+        )}
         <div className="flex shrink-0 items-center gap-0.5">
           <Button
             aria-label={playLabel}
             className={PLAYBACK_BAR_CONTROL_CLASS}
             data-testid="transcript-playback-bar-toggle"
+            disabled={failed}
             onClick={onToggle}
             size="icon"
             type="button"
@@ -337,6 +383,20 @@ export function TranscriptPlaybackBarView({
             </PopoverContent>
           </Popover>
           {playlistControl}
+          {failed ? (
+            <Button
+              aria-label={closeLabel}
+              className={PLAYBACK_BAR_CONTROL_CLASS}
+              data-testid="transcript-playback-bar-close"
+              onClick={onClose}
+              size="icon"
+              title={closeLabel}
+              type="button"
+              variant="ghost"
+            >
+              <X />
+            </Button>
+          ) : null}
         </div>
       </div>
     </div>

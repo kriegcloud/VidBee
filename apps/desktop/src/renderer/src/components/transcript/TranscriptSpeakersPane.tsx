@@ -1,5 +1,6 @@
 import * as A from "effect/Array";
-import { Users } from "lucide-react";
+import * as O from "effect/Option";
+import { Info, Users } from "lucide-react";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -68,21 +69,39 @@ export function TranscriptSpeakersPane({
   const [tabOverride, setTabOverride] = useState<"speakers" | "info" | null>(null);
   const showSpeakerTab = rows.length > 0;
   const showInfoTab = info !== undefined && hasTranscriptInfo(info);
-  const activeTab = tabOverride ?? (showSpeakerTab ? "speakers" : "info");
+  // The chosen tab can disappear, for example when a new transcript has no speakers.
+  const chosenTab = (tabOverride === "speakers" ? showSpeakerTab : showInfoTab) ? tabOverride : null;
+  const activeTab = chosenTab ?? (showSpeakerTab ? "speakers" : "info");
   if (compact) {
-    if (!showSpeakerTab) {
+    if (!(showSpeakerTab || showInfoTab || canAdjustSpeakers)) {
       return null;
     }
-    return (
+    const infoOpen = chosenTab === "info";
+    const strip = (
       <CompactSpeakerStrip
         canAdjustSpeakers={canAdjustSpeakers}
         currentSpeakerId={currentSpeakerId}
+        infoOpen={infoOpen}
         onAdjustSpeakers={onAdjustSpeakers}
         onSeek={onSeek}
+        onToggleInfo={showInfoTab ? () => setTabOverride(infoOpen ? null : "info") : undefined}
         ports={ports}
         resolveSpeaker={resolveSpeaker}
         rows={rows}
       />
+    );
+    return (
+      <>
+        {strip}
+        {infoOpen && info !== undefined ? (
+          <section
+            className="max-h-48 min-h-24 shrink-0 overflow-y-auto border-border/60 border-t bg-background"
+            data-testid="transcript-compact-info"
+          >
+            <TranscriptInfoPane {...info} ports={ports.info} />
+          </section>
+        ) : null}
+      </>
     );
   }
 
@@ -181,8 +200,10 @@ function TabButton({ active, cn, label, onSelect, value }: TabButtonProps) {
 interface CompactSpeakerStripProps {
   canAdjustSpeakers?: boolean;
   currentSpeakerId: string | null;
+  infoOpen: boolean;
   onAdjustSpeakers?: (() => void) | undefined;
   onSeek: (seconds: number) => void;
+  onToggleInfo?: (() => void) | undefined;
   ports: TranscriptWidgetPorts["speakers"];
   resolveSpeaker: (speakerId: string | null) => string;
   rows: SpeakerTimelineRow[];
@@ -194,8 +215,10 @@ interface CompactSpeakerStripProps {
 function CompactSpeakerStrip({
   canAdjustSpeakers = false,
   currentSpeakerId,
+  infoOpen,
   onAdjustSpeakers,
   onSeek,
+  onToggleInfo,
   ports,
   resolveSpeaker,
   rows,
@@ -212,10 +235,26 @@ function CompactSpeakerStrip({
             data-testid="transcript-adjust-speakers"
             onClick={onAdjustSpeakers}
             size="icon"
+            title={t("transcript.speakerCount.adjust")}
             type="button"
             variant="outline"
           >
             <Users className="size-3.5" />
+          </Button>
+        ) : null}
+        {onToggleInfo !== undefined ? (
+          <Button
+            aria-expanded={infoOpen}
+            aria-label={t("transcript.info.tab")}
+            className={cn("size-7 shrink-0", infoOpen && "bg-muted")}
+            data-testid="transcript-compact-info-toggle"
+            onClick={onToggleInfo}
+            size="icon"
+            title={t("transcript.info.tab")}
+            type="button"
+            variant="outline"
+          >
+            <Info className="size-3.5" />
           </Button>
         ) : null}
         {A.map(rows, (row) => {
@@ -268,7 +307,7 @@ function SpeakerTimelineList({
   rows,
 }: SpeakerTimelineListProps) {
   const { t } = useTranslation();
-  const { SpeakerAvatar, cn, formatClock } = ports;
+  const { SpeakerAvatar, cn } = ports;
   const playhead = playheadPercent(currentTimeMs, durationMs);
   return (
     <ul className="divide-y divide-border/50">
@@ -292,11 +331,16 @@ function SpeakerTimelineList({
               </span>
             </button>
             <button
-              aria-label={t("transcript.seekAt", {
-                time: formatClock(currentTimeMs / 1000),
-              })}
+              aria-label={t("transcript.seekSpeakerNext", { name })}
               className="relative mt-2 block h-6 w-full cursor-pointer"
-              onClick={(event) => handleTrackSeek(event, durationMs, onSeek)}
+              onClick={(event) => {
+                // A key press has no position on the track.
+                if (event.detail === 0) {
+                  onSeek(nextRangeStart(row, currentTimeMs) / 1000);
+                  return;
+                }
+                handleTrackSeek(event, durationMs, onSeek);
+              }}
               type="button"
             >
               <span className="absolute inset-x-0 top-1/2 h-1.5 -translate-y-1/2 rounded-full bg-muted" />
@@ -321,6 +365,13 @@ function SpeakerTimelineList({
     </ul>
   );
 }
+
+/** Start of the speaker's next segment. After the last one, begin again at the first. */
+const nextRangeStart = (row: SpeakerTimelineRow, currentTimeMs: number): number =>
+  A.findFirst(row.ranges, (range) => range.startMs > currentTimeMs).pipe(
+    O.orElse(() => A.head(row.ranges)),
+    O.match({ onNone: () => 0, onSome: (range) => range.startMs })
+  );
 
 /**
  * Seek to the clicked position on a speaker timeline track.

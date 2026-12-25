@@ -2,9 +2,9 @@ import { languageList, normalizeLanguageCode } from "@vidbee/i18n/languages";
 import { ASR_TIERS, DEFAULT_ASR_TIER, parseAsrTier } from "@vidbee/transcription/asr";
 import * as A from "effect/Array";
 import * as O from "effect/Option";
+import { Loader2 } from "lucide-react";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { toast } from "sonner";
 import type { AsrTierId } from "@vidbee/transcription/asr";
 import type { TranscriptSnapshotView } from "../../store/TranscriptLibrary.model.js";
 import type { TranscriptWidgetPorts } from "./TranscriptWidgets.props.js";
@@ -56,18 +56,28 @@ export function AsrUpgradeDialog({
     displayGpuName,
   } = ports;
   const [status, setStatus] = useState<Awaited<ReturnType<typeof readStatus>> | null>(null);
+  const [statusFailed, setStatusFailed] = useState(false);
+  const [upgradeFailed, setUpgradeFailed] = useState(false);
   const [busyTier, setBusyTier] = useState<AsrTierId | null>(null);
   const activeTier = parseAsrTier(currentTier, DEFAULT_ASR_TIER);
   const refresh = useCallback(() => {
-    run(readStatus, setStatus, (error) => {
-      logError("Failed to load transcription model status", error);
-      setStatus((prev) => prev ?? { downloads: [], recommended: [], tiers: [] });
-    });
+    run(
+      readStatus,
+      (next) => {
+        setStatus(next);
+        setStatusFailed(false);
+      },
+      (error) => {
+        logError("Failed to load transcription model status", error);
+        setStatusFailed(true);
+      }
+    );
   }, [run, readStatus, logError]);
 
   useEffect(() => {
     if (!open) {
       setBusyTier(null);
+      setUpgradeFailed(false);
       return;
     }
     void refresh();
@@ -98,6 +108,7 @@ export function AsrUpgradeDialog({
    */
   const handleSelect = (tier: AsrTierId) => {
     setBusyTier(tier);
+    setUpgradeFailed(false);
     run(
       () => upgrade({ downloadId, tier }),
       (next) => {
@@ -106,7 +117,7 @@ export function AsrUpgradeDialog({
       },
       (error) => {
         logError("Failed to upgrade transcript model", error);
-        toast.error(error instanceof Error ? error.message : t("transcript.retryFailed"));
+        setUpgradeFailed(true);
       },
       () => setBusyTier(null)
     );
@@ -154,6 +165,26 @@ export function AsrUpgradeDialog({
               ))}
             </ItemGroup>
           </div>
+        ) : null}
+        {status === null ? (
+          statusFailed ? (
+            <div className="flex flex-wrap items-center gap-2" role="alert">
+              <p className="text-destructive text-sm">{t("transcript.modelsLoadFailed")}</p>
+              <Button onClick={refresh} size="sm" type="button" variant="outline">
+                {t("transcript.promptTryAgain")}
+              </Button>
+            </div>
+          ) : (
+            <p className="flex items-center gap-2 text-muted-foreground text-sm" role="status">
+              <Loader2 className="size-3.5 animate-spin" />
+              {t("transcript.modelsLoading")}
+            </p>
+          )
+        ) : null}
+        {upgradeFailed ? (
+          <p className="text-destructive text-sm" role="alert">
+            {t("transcript.changeModelFailed")}
+          </p>
         ) : null}
         <DialogFooter>
           <Button onClick={() => onOpenChange(false)} variant="ghost">

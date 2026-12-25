@@ -18,6 +18,20 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger
 } from '@renderer/components/ui/context-menu'
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle
+} from '@renderer/components/ui/dialog'
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger
+} from '@renderer/components/ui/dropdown-menu'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@renderer/components/ui/hover-card'
 import { RemoteImage } from '@renderer/components/ui/remote-image'
 import { ScrollArea } from '@renderer/components/ui/scroll-area'
@@ -34,6 +48,7 @@ import {
   refreshSubscriptionAtom,
   removeSubscriptionAtom,
   resolveFeedAtom,
+  subscriptionLoadAtom,
   subscriptionsAtom,
   updateSubscriptionAtom
 } from '@renderer/runtime/SubscriptionProjection.atoms'
@@ -55,9 +70,31 @@ import { PROFILE_PLATFORM_LABELS } from '@vidbee/ui/components/subscription/subs
 import { SubscriptionAllTab } from '@vidbee/ui/components/ui/subscription-all-tab'
 import { SubscriptionVirtualGrid } from '@vidbee/ui/components/ui/subscription-virtual-grid'
 import dayjs from 'dayjs'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
-import { Copy, Download, Edit, ExternalLink, Plus, Power, RefreshCw, Trash2 } from 'lucide-react'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
+import {
+  Check,
+  CircleAlert,
+  Clock,
+  Copy,
+  Download,
+  Edit,
+  Ellipsis,
+  ExternalLink,
+  type LucideIcon,
+  Plus,
+  Power,
+  RefreshCw,
+  Trash2
+} from 'lucide-react'
+import {
+  type RefObject,
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import { useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { logger } from '../lib/logger'
@@ -113,6 +150,28 @@ const getErrorMessage = (error: unknown): string | undefined => {
 /** Statuses whose stored error text explains more than the status label. */
 const PROBLEM_STATUSES: ReadonlySet<string> = new Set(['failed', 'rate-limited', 'auth-required'])
 
+/** White text keeps at least 4.5:1 on each of these colors, in both themes. */
+const itemBadgeClass = (status: SubscriptionItemStatus): string => {
+  if (status === 'error') {
+    return 'bg-red-700'
+  }
+  return status === 'notQueued' || status === 'cancelled' ? 'bg-black/70' : 'bg-emerald-700'
+}
+
+/** The Download button names the state it cannot act on. */
+const downloadButtonContent = (status: SubscriptionItemStatus): [LucideIcon, string] => {
+  if (status === 'notQueued') {
+    return [Download, 'subscriptions.items.actions.download']
+  }
+  if (status === 'completed') {
+    return [Check, 'subscriptions.items.actions.inLibrary']
+  }
+  return [
+    status === 'error' || status === 'cancelled' ? CircleAlert : Clock,
+    subscriptionItemStatusLabels[status]
+  ]
+}
+
 const isDuplicateFeedError = (error: unknown) => {
   const message = getErrorMessage(error)
   return Boolean(message?.includes(SUBSCRIPTION_DUPLICATE_FEED_ERROR))
@@ -130,6 +189,8 @@ function SubscriptionTab({
 }: SubscriptionTabProps) {
   const { t } = useTranslation()
   const [editOpen, setEditOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const openingDialog = useRef(false)
   const statusMeta = getSubscriptionStatusMeta(subscription.status, subscription.enabled)
   const statusDescription =
     PROBLEM_STATUSES.has(subscription.status) && subscription.lastError
@@ -146,18 +207,19 @@ function SubscriptionTab({
     await onUpdate({ enabled: checked })
   }
 
-  const handleRefresh = async () => {
-    await onRefresh()
-    toast.success(t('subscriptions.notifications.refreshStarted'))
-  }
-
-  const handleRemove = async () => {
-    await onRemove()
-    toast.success(t('subscriptions.notifications.removed'))
+  const handleRemove = () => {
+    openingDialog.current = true
+    onRemove()
   }
 
   const handleEdit = () => {
+    openingDialog.current = true
     setEditOpen(true)
+  }
+
+  const closeEdit = () => {
+    setEditOpen(false)
+    buttonRef.current?.focus()
   }
 
   return (
@@ -172,12 +234,14 @@ function SubscriptionTab({
                   'flex h-auto w-20 shrink-0 grow-0 flex-col items-center gap-1 rounded-2xl px-2 py-2 transition-all hover:opacity-80',
                   isActive && 'bg-muted/45'
                 )}
+                data-subscription-id={subscription.id}
                 onClick={onSelect}
+                ref={buttonRef}
                 type="button"
               >
-                <div className="relative h-12 w-12 shrink-0 overflow-hidden transition-colors">
+                <div className="relative h-12 w-12 shrink-0 transition-colors">
                   <RemoteImage
-                    alt={subscription.title || t('subscriptions.labels.unknown')}
+                    alt=""
                     className="h-full w-full overflow-hidden rounded-full object-cover"
                     src={subscription.coverUrl}
                   />
@@ -192,6 +256,7 @@ function SubscriptionTab({
                   <span className="w-full truncate font-medium text-xs">
                     {subscription.title || t('subscriptions.labels.unknown')}
                   </span>
+                  <span className="sr-only">{t(statusMeta.label)}</span>
                 </div>
               </button>
             </HoverCardTrigger>
@@ -221,9 +286,17 @@ function SubscriptionTab({
             ) : null}
           </HoverCardContent>
         </HoverCard>
-        <ContextMenuContent>
+        <ContextMenuContent
+          onCloseAutoFocus={(event) => {
+            // The menu returns focus to the channel, which would take it from the new dialog.
+            if (openingDialog.current) {
+              event.preventDefault()
+              openingDialog.current = false
+            }
+          }}
+        >
           {partyProfile && <PartyShortcutItem profile={partyProfile} />}
-          <ContextMenuItem onClick={handleRefresh}>
+          <ContextMenuItem onClick={() => void onRefresh()}>
             <RefreshCw className="h-4 w-4" />
             {t('subscriptions.actions.refresh')}
           </ContextMenuItem>
@@ -238,7 +311,7 @@ function SubscriptionTab({
               : t('subscriptions.actions.enable')}
           </ContextMenuItem>
           <ContextMenuSeparator />
-          <ContextMenuItem onClick={() => void handleRemove()} variant="destructive">
+          <ContextMenuItem onClick={handleRemove} variant="destructive">
             <Trash2 className="h-4 w-4" />
             {t('subscriptions.actions.remove')}
           </ContextMenuItem>
@@ -247,11 +320,11 @@ function SubscriptionTab({
 
       <SubscriptionFormDialog
         mode="edit"
-        onClose={() => setEditOpen(false)}
+        onClose={closeEdit}
         onSave={async (data) => {
           if (await onUpdate(data)) {
             toast.success(t('subscriptions.notifications.updated'))
-            setEditOpen(false)
+            closeEdit()
           }
         }}
         open={editOpen}
@@ -265,6 +338,8 @@ function SubscriptionTab({
 export function Subscriptions() {
   const { t } = useTranslation()
   const [subscriptions] = useAtom(subscriptionsAtom)
+  const loadState = useAtomValue(subscriptionLoadAtom)
+  const store = useStore()
   const loadSubscriptions = useSetAtom(loadSubscriptionsAtom)
   const { openExternal } = useSubscriptionCapabilities()
   const updateSubscription = useSetAtom(updateSubscriptionAtom)
@@ -274,6 +349,20 @@ export function Subscriptions() {
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [selectedTab, setSelectedTab] = useState<string | null>(null)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
+  const [retrying, setRetrying] = useState(false)
+  const [removal, setRemoval] = useState<{ open: boolean; subscription: SubscriptionView }>()
+  const tabsRef = useRef<HTMLDivElement>(null)
+  const addButtonRef = useRef<HTMLButtonElement>(null)
+
+  const retryLoad = async () => {
+    setRetrying(true)
+    try {
+      await loadSubscriptions()
+    } catch (error) {
+      logger.error('Failed to load subscriptions:', error)
+    }
+    setRetrying(false)
+  }
 
   useEffect(() => {
     // Another host can update the shared database without a local IPC event.
@@ -338,7 +427,7 @@ export function Subscriptions() {
         toast.error(
           isDuplicateFeedError(error)
             ? t('subscriptions.notifications.duplicateUrl')
-            : t('subscriptions.notifications.createError')
+            : t('subscriptions.notifications.updateError')
         )
         return false
       }
@@ -351,6 +440,31 @@ export function Subscriptions() {
     },
     [refreshSubscription, updateSubscription, resolveFeed, t]
   )
+
+  /** Check one feed now, then report the result that the check stored. */
+  const handleRefreshSubscription = async (id: string, title: string) => {
+    const name = title || t('subscriptions.labels.unknown')
+    const toastId = toast.loading(t('subscriptions.notifications.refreshing', { name }))
+    let problem: string | undefined
+    let failed = false
+    try {
+      await refreshSubscription(id)
+      const checked = store.get(subscriptionsAtom).find((subscription) => subscription.id === id)
+      failed = checked !== undefined && PROBLEM_STATUSES.has(checked.status)
+      problem = checked?.lastError
+    } catch (error) {
+      logger.error('Failed to refresh subscription:', error)
+      failed = true
+    }
+    if (failed) {
+      toast.error(t('subscriptions.notifications.refreshFailed', { name }), {
+        description: problem,
+        id: toastId
+      })
+      return
+    }
+    toast.success(t('subscriptions.notifications.refreshed', { name }), { id: toastId })
+  }
 
   const createSubscription = useSetAtom(createSubscriptionAtom)
 
@@ -427,6 +541,20 @@ export function Subscriptions() {
     (subscription) => subscription.id === selectedTab
   )
   const selectedUrl = profileUrls[selectedIndex]
+
+  /** Focus a channel's button, or the add button when that channel is gone. */
+  const focusChannel = (id: string | undefined) => {
+    const tabs = tabsRef.current?.querySelectorAll<HTMLElement>('[data-subscription-id]') ?? []
+    const tab = [...tabs].find((node) => node.dataset.subscriptionId === id)
+    const target = tab ?? addButtonRef.current
+    target?.focus()
+  }
+
+  /** The channel that takes the focus once this one is gone. */
+  const neighborId = (id: string) => {
+    const index = sortedSubscriptions.findIndex((subscription) => subscription.id === id)
+    return (sortedSubscriptions[index + 1] ?? sortedSubscriptions[index - 1])?.id
+  }
   const selectedProfile = selectedUrl ? shortcuts?.get(selectedUrl) : undefined
 
   return (
@@ -434,7 +562,7 @@ export function Subscriptions() {
       {/* Channel Tabs Header */}
       <div className="flex shrink-0 flex-row pr-6 pb-6 pl-6">
         <ScrollArea className="min-w-0 flex-1" orientation="horizontal" viewportClassName="h-auto">
-          <div className="flex h-auto w-auto justify-start">
+          <div className="flex h-auto w-auto justify-start" ref={tabsRef}>
             <SubscriptionAllTab
               isActive={selectedTab === null}
               onSelect={() => setSelectedTab(null)}
@@ -443,8 +571,8 @@ export function Subscriptions() {
               <SubscriptionTab
                 isActive={subscription.id === selectedTab}
                 key={subscription.id}
-                onRefresh={() => refreshSubscription(subscription.id)}
-                onRemove={() => removeSubscription(subscription.id)}
+                onRefresh={() => handleRefreshSubscription(subscription.id, subscription.title)}
+                onRemove={() => setRemoval({ open: true, subscription })}
                 onSelect={() => setSelectedTab(subscription.id)}
                 onUpdate={(data) => handleUpdateSubscription(subscription.id, data)}
                 partyProfile={shortcuts?.get(profileUrls[index] ?? '')}
@@ -461,18 +589,15 @@ export function Subscriptions() {
         )}
         {/* Add subscription button */}
         <Button
-          className="flex h-auto w-20 shrink-0 grow-0 flex-col items-center gap-1 rounded-2xl bg-transparent px-2 py-2 transition-all hover:bg-neutral-100 hover:opacity-80"
+          className="flex h-auto min-w-20 shrink-0 grow-0 flex-col items-center gap-1 rounded-2xl bg-transparent px-2 py-2 transition-all"
           onClick={() => setAddDialogOpen(true)}
+          ref={addButtonRef}
           variant="ghost"
         >
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-muted-foreground/40 border-dashed transition-colors">
             <Plus className="h-5 w-5 text-muted-foreground" />
           </div>
-          <div className="flex w-full flex-col items-center text-center">
-            <span className="w-full truncate font-medium text-xs">
-              {t('subscriptions.add.title')}
-            </span>
-          </div>
+          <span className="font-medium text-xs">{t('subscriptions.add.title')}</span>
         </Button>
       </div>
 
@@ -481,9 +606,11 @@ export function Subscriptions() {
         <div className="relative space-y-8 p-6 pt-0">
           <section className="space-y-4">
             {sortedSubscriptions.length === 0 ? (
-              <div className="py-12 text-center text-muted-foreground text-sm">
-                {t('subscriptions.empty')}
-              </div>
+              <SubscriptionListNotice
+                loadState={loadState}
+                onRetry={() => void retryLoad()}
+                retrying={retrying}
+              />
             ) : (
               <SubscriptionItems
                 entries={displayedItems}
@@ -521,7 +648,166 @@ export function Subscriptions() {
         onSave={handleCreateSubscription}
         open={addDialogOpen}
       />
+      {removal && (
+        <RemoveSubscriptionDialog
+          key={removal.subscription.id}
+          neighborId={neighborId}
+          onClose={() => setRemoval({ ...removal, open: false })}
+          onFocusChannel={focusChannel}
+          onRemove={removeSubscription}
+          open={removal.open}
+          subscription={removal.subscription}
+        />
+      )}
     </div>
+  )
+}
+
+/** Say why no subscription is listed: still loading, failed, or none added yet. */
+function SubscriptionListNotice({
+  loadState,
+  onRetry,
+  retrying
+}: {
+  loadState: 'loading' | 'ready' | 'failed'
+  onRetry: () => void
+  retrying: boolean
+}) {
+  const { t } = useTranslation()
+  const failed = loadState === 'failed'
+  return (
+    <div
+      className="flex flex-col items-center gap-3 py-12 text-center text-muted-foreground text-sm"
+      role={failed ? 'alert' : 'status'}
+    >
+      {failed
+        ? t('subscriptions.loadFailed')
+        : loadState === 'loading'
+          ? t('subscriptions.loading')
+          : t('subscriptions.empty')}
+      {failed && (
+        <Button
+          aria-disabled={retrying}
+          onClick={retrying ? undefined : onRetry}
+          size="sm"
+          variant="outline"
+        >
+          {t('subscriptions.actions.retry')}
+        </Button>
+      )}
+    </div>
+  )
+}
+
+/** Ask before a subscription and its list of found items are deleted. */
+function RemoveSubscriptionDialog({
+  neighborId,
+  onClose,
+  onFocusChannel,
+  onRemove,
+  open,
+  subscription
+}: {
+  neighborId: (id: string) => string | undefined
+  onClose: () => void
+  onFocusChannel: (id: string | undefined) => void
+  onRemove: (id: string) => Promise<void>
+  open: boolean
+  subscription: SubscriptionView
+}) {
+  const { t } = useTranslation()
+  const [removing, setRemoving] = useState(false)
+  const [failed, setFailed] = useState(false)
+  const started = useRef(false)
+  const focusId = useRef<string | undefined>(subscription.id)
+  const cancelRef = useRef<HTMLButtonElement>(null)
+  const removeRef = useRef<HTMLButtonElement>(null)
+  const name = subscription.title || t('subscriptions.labels.unknown')
+
+  useEffect(() => {
+    // The buttons were disabled, which dropped the focus.
+    if (failed) {
+      removeRef.current?.focus()
+    }
+  }, [failed])
+
+  const close = () => {
+    setFailed(false)
+    onClose()
+  }
+
+  const remove = async () => {
+    // A second click can arrive before the buttons are disabled.
+    if (started.current) {
+      return
+    }
+    started.current = true
+    setRemoving(true)
+    setFailed(false)
+    const next = neighborId(subscription.id)
+    try {
+      await onRemove(subscription.id)
+      focusId.current = next
+      toast.success(t('subscriptions.notifications.removed'))
+      close()
+    } catch (error) {
+      logger.error('Failed to remove subscription:', error)
+      setFailed(true)
+    }
+    started.current = false
+    setRemoving(false)
+  }
+
+  return (
+    <Dialog
+      onOpenChange={(isOpen) => {
+        if (!(isOpen || started.current)) {
+          close()
+        }
+      }}
+      open={open}
+    >
+      <DialogContent
+        initialFocus={cancelRef}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          onFocusChannel(focusId.current)
+        }}
+        showCloseButton={false}
+      >
+        <DialogHeader>
+          <DialogTitle className="break-words leading-snug">
+            {t('subscriptions.removeTitle', { name })}
+          </DialogTitle>
+          <DialogDescription>{t('subscriptions.removeDescription')}</DialogDescription>
+        </DialogHeader>
+        {failed && (
+          <p className="text-destructive text-sm" role="alert">
+            {t('subscriptions.notifications.removeError')}
+          </p>
+        )}
+        <DialogFooter>
+          <Button
+            disabled={removing}
+            onClick={close}
+            ref={cancelRef}
+            type="button"
+            variant="outline"
+          >
+            {t('download.cancel')}
+          </Button>
+          <Button
+            disabled={removing}
+            onClick={() => void remove()}
+            ref={removeRef}
+            type="button"
+            variant="destructive"
+          >
+            {t('subscriptions.removeConfirm')}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   )
 }
 
@@ -530,7 +816,7 @@ interface SubscriptionTabProps {
   subscription: SubscriptionView
   isActive: boolean
   onRefresh: () => Promise<void>
-  onRemove: () => Promise<void>
+  onRemove: () => void
   onSelect: () => void
   onUpdate: (data: SubscriptionRuleUpdateForm) => Promise<boolean>
 }
@@ -560,6 +846,7 @@ function SubscriptionItems({
   const historyRequests = useRef(
     new Map<string, Promise<{ downloadId: string; status: DownloadStatus | null }>>()
   )
+  const heldFocus = useRef<HeldFocus | null>(null)
   const downloadLookup = useMemo(() => {
     const map = new Map<string, DownloadRecord>()
     downloads.forEach((record) => {
@@ -679,10 +966,6 @@ function SubscriptionItems({
   /** Queue an item against its original subscription, including in the all view. */
   const handleQueueItem = useCallback(
     async (subscriptionId: string, item: SubscriptionFeedItem) => {
-      if (item.addedToQueue) {
-        toast.info(t('subscriptions.notifications.itemAlreadyQueued'))
-        return
-      }
       try {
         const queued = await queueItem({ id: subscriptionId, itemId: item.id })
         if (queued) {
@@ -711,107 +994,253 @@ function SubscriptionItems({
       entries={entries}
       onVisibleRangeChange={setVisibleRange}
       renderEntry={({ subscription, item }) => {
-        const itemStatus = resolveSubscriptionItemStatus(item, itemStatusLookup)
-        const hasResolvedDownloadStatus =
-          item.addedToQueue && itemStatus !== 'queued' && itemStatus !== 'notQueued'
-        const badgeLabel = item.addedToQueue
-          ? t('subscriptions.items.status.queued')
-          : t('subscriptions.items.status.notQueued')
-        const tooltipLabel = item.addedToQueue
-          ? hasResolvedDownloadStatus
-            ? t('subscriptions.items.tooltip.downloadStatus', {
-                status: t(subscriptionItemStatusLabels[itemStatus])
-              })
-            : t('subscriptions.items.tooltip.downloadPending')
-          : t('subscriptions.items.tooltip.notQueued')
-        const badgeClass = item.addedToQueue ? 'bg-emerald-500' : 'bg-black/70'
+        const resolvedStatus = resolveSubscriptionItemStatus(item, itemStatusLookup)
+        // The download's record may still be on its way, so the stored link counts until it is.
+        const isPending =
+          item.addedToQueue &&
+          resolvedStatus === 'notQueued' &&
+          !(item.downloadId && historyStatusMap[item.downloadId] === null)
+        const itemStatus = isPending ? 'queued' : resolvedStatus
+        const badgeLabel = t(subscriptionItemStatusLabels[itemStatus])
+        const tooltipLabel = isPending
+          ? t('subscriptions.items.tooltip.downloadPending')
+          : itemStatus === 'notQueued'
+            ? t('subscriptions.items.tooltip.notQueued')
+            : t('subscriptions.items.tooltip.downloadStatus', { status: badgeLabel })
         return (
-          <ContextMenu key={`${subscription.id}-${item.id}`}>
-            <ContextMenuTrigger asChild>
-              <article className="group transition-all">
-                <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-muted">
-                  {item.thumbnail ? (
-                    <RemoteImage
-                      alt={item.title}
-                      className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      src={item.thumbnail}
-                    />
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center text-muted-foreground text-sm">
-                      {t('subscriptions.labels.noThumbnail')}
-                    </div>
-                  )}
-                  <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/70 via-black/5 to-transparent" />
-                  <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 py-1 pr-3 pl-1 font-medium text-white text-xs backdrop-blur">
-                    {subscription.coverUrl ? (
-                      <div className="h-6 w-6 overflow-hidden rounded-full border border-white/40">
-                        <RemoteImage
-                          alt={subscription.title || t('subscriptions.labels.unknown')}
-                          className="h-full w-full object-cover"
-                          src={subscription.coverUrl}
-                        />
-                      </div>
-                    ) : (
-                      <div className="flex h-6 w-6 items-center justify-center rounded-full border border-white/40 bg-white/10 font-semibold text-[10px] text-white uppercase">
-                        {(subscription.title || t('subscriptions.labels.unknown')).slice(0, 1)}
-                      </div>
-                    )}
-                    <span className="max-w-40 truncate text-xs">
-                      {subscription.title || t('subscriptions.labels.unknown')}
-                    </span>
-                  </div>
-                  <div className="absolute bottom-3 left-3 font-medium text-white text-xs">
-                    {dayjs(item.publishedAt).format('YYYY-MM-DD HH:mm')}
-                  </div>
-                  <Tooltip>
-                    <TooltipTrigger asChild>
-                      <Badge
-                        className={cn(
-                          'absolute right-3 bottom-3 rounded-full text-white text-xs backdrop-blur',
-                          badgeClass
-                        )}
-                        variant="secondary"
-                      >
-                        {badgeLabel}
-                      </Badge>
-                    </TooltipTrigger>
-                    <TooltipContent>{tooltipLabel}</TooltipContent>
-                  </Tooltip>
-                </div>
-                <div className="px-3 py-2">
-                  <p
-                    className="font-semibold text-base text-card-foreground leading-snug"
-                    title={item.title}
-                  >
-                    {item.title}
-                  </p>
-                </div>
-              </article>
-            </ContextMenuTrigger>
-            <ContextMenuContent>
-              <ContextMenuItem
-                disabled={item.addedToQueue}
-                onClick={() => void handleQueueItem(subscription.id, item)}
-              >
-                <Download className="h-4 w-4" />
-                {t('subscriptions.items.actions.queue')}
-              </ContextMenuItem>
-              <ContextMenuItem onClick={() => void handleOpenItem(item.url)}>
-                <ExternalLink className="h-4 w-4" />
-                {t('subscriptions.items.actions.open')}
-              </ContextMenuItem>
-              <ContextMenuItem
-                disabled={!item.url}
-                onClick={() => void handleCopyItemUrl(item.url)}
-              >
-                <Copy className="h-4 w-4" />
-                {t('subscriptions.items.actions.copyUrl')}
-              </ContextMenuItem>
-            </ContextMenuContent>
-          </ContextMenu>
+          <FeedCard
+            badgeLabel={badgeLabel}
+            heldFocus={heldFocus}
+            item={item}
+            itemStatus={itemStatus}
+            key={`${subscription.id}-${item.id}`}
+            onCopy={() => handleCopyItemUrl(item.url)}
+            onOpen={() => handleOpenItem(item.url)}
+            onQueue={() => handleQueueItem(subscription.id, item)}
+            subscription={subscription}
+            tooltipLabel={tooltipLabel}
+            viewport={viewport}
+          />
         )
       }}
       viewport={viewport}
     />
+  )
+}
+
+/** The focused control of a card that left the virtual grid, kept until the card is back. */
+interface HeldFocus {
+  control: string
+  key: string
+}
+
+/** Show one found video. The button row and the right-click menu offer the same actions. */
+function FeedCard({
+  badgeLabel,
+  heldFocus,
+  item,
+  itemStatus,
+  onCopy,
+  onOpen,
+  onQueue,
+  subscription,
+  tooltipLabel,
+  viewport
+}: {
+  badgeLabel: string
+  heldFocus: RefObject<HeldFocus | null>
+  item: SubscriptionFeedItem
+  itemStatus: SubscriptionItemStatus
+  onCopy: () => Promise<void>
+  onOpen: () => Promise<void>
+  onQueue: () => Promise<void>
+  subscription: SubscriptionView
+  tooltipLabel: string
+  viewport: HTMLDivElement | null
+}) {
+  const { t } = useTranslation()
+  const cardRef = useRef<HTMLElement>(null)
+  const queueStarted = useRef(false)
+  const [queueing, setQueueing] = useState(false)
+  const cardKey = `${subscription.id}-${item.id}`
+  const canQueue = itemStatus === 'notQueued' && !queueing
+
+  useLayoutEffect(() => {
+    const card = cardRef.current
+    if (heldFocus.current?.key === cardKey && document.activeElement === viewport) {
+      card
+        ?.querySelector<HTMLElement>(`[data-card-control="${heldFocus.current.control}"]`)
+        ?.focus({ preventScroll: true })
+      heldFocus.current = null
+    }
+    return () => {
+      // The grid unmounts cards far from the view. The focus would fall to the document body.
+      const control = card?.querySelector<HTMLElement>('[data-card-control]:focus')?.dataset
+        .cardControl
+      if (control && viewport) {
+        heldFocus.current = { control, key: cardKey }
+        viewport.focus({ preventScroll: true })
+      }
+    }
+  }, [cardKey, heldFocus, viewport])
+
+  const queue = async () => {
+    // A second click can arrive before the card shows the first one.
+    if (queueStarted.current) {
+      return
+    }
+    queueStarted.current = true
+    setQueueing(true)
+    await onQueue()
+    queueStarted.current = false
+    setQueueing(false)
+  }
+
+  const actions = [
+    {
+      disabled: !canQueue,
+      icon: Download,
+      label: t('subscriptions.items.actions.queue'),
+      run: queue
+    },
+    {
+      disabled: !item.url,
+      icon: ExternalLink,
+      label: t('subscriptions.items.actions.open'),
+      run: onOpen
+    },
+    {
+      disabled: !item.url,
+      icon: Copy,
+      label: t('subscriptions.items.actions.copyUrl'),
+      run: onCopy
+    }
+  ]
+  const renderActions = (Item: typeof ContextMenuItem | typeof DropdownMenuItem) =>
+    actions.map(({ disabled, icon: Icon, label, run }) => (
+      <Item disabled={disabled} key={label} onClick={() => void run()}>
+        <Icon className="h-4 w-4" />
+        {label}
+      </Item>
+    ))
+
+  const [DownloadIcon, downloadLabel] = downloadButtonContent(itemStatus)
+  const downloadText = t(downloadLabel)
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>
+        <article className="group flex h-full flex-col transition-all" ref={cardRef}>
+          <div className="relative aspect-video w-full overflow-hidden rounded-2xl bg-muted">
+            {item.thumbnail ? (
+              <RemoteImage
+                alt={item.title}
+                className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
+                src={item.thumbnail}
+              />
+            ) : (
+              <div className="absolute inset-0 flex items-center justify-center text-muted-foreground text-sm">
+                {t('subscriptions.labels.noThumbnail')}
+              </div>
+            )}
+            <div className="pointer-events-none absolute inset-0 bg-linear-to-t from-black/70 via-black/5 to-transparent" />
+            <div className="absolute top-3 left-3 flex items-center gap-2 rounded-full bg-black/60 py-1 pr-3 pl-1 font-medium text-white text-xs backdrop-blur">
+              {subscription.coverUrl ? (
+                <div className="h-6 w-6 overflow-hidden rounded-full border border-white/40">
+                  <RemoteImage
+                    alt={subscription.title || t('subscriptions.labels.unknown')}
+                    className="h-full w-full object-cover"
+                    src={subscription.coverUrl}
+                  />
+                </div>
+              ) : (
+                <div className="flex h-6 w-6 items-center justify-center rounded-full border border-white/40 bg-white/10 font-semibold text-[10px] text-white uppercase">
+                  {(subscription.title || t('subscriptions.labels.unknown')).slice(0, 1)}
+                </div>
+              )}
+              <span className="max-w-40 truncate text-xs">
+                {subscription.title || t('subscriptions.labels.unknown')}
+              </span>
+            </div>
+            <div className="absolute bottom-3 left-3 font-medium text-white text-xs">
+              {dayjs(item.publishedAt).format('YYYY-MM-DD HH:mm')}
+            </div>
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <Badge
+                  className={cn(
+                    'absolute right-3 bottom-3 rounded-full text-white text-xs backdrop-blur',
+                    itemBadgeClass(itemStatus)
+                  )}
+                  variant="secondary"
+                >
+                  {badgeLabel}
+                </Badge>
+              </TooltipTrigger>
+              <TooltipContent>{tooltipLabel}</TooltipContent>
+            </Tooltip>
+          </div>
+          <div className="flex flex-1 flex-col gap-2 px-3 py-2">
+            {item.url ? (
+              <a
+                className="break-words rounded-sm py-0.5 font-semibold text-base text-card-foreground leading-snug hover:underline focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+                data-card-control="title"
+                href={item.url}
+                onClick={(event) => {
+                  event.preventDefault()
+                  void onOpen()
+                }}
+                title={item.title}
+              >
+                {item.title}
+              </a>
+            ) : (
+              <p
+                className="break-words font-semibold text-base text-card-foreground leading-snug"
+                title={item.title}
+              >
+                {item.title}
+              </p>
+            )}
+            <div className="mt-auto flex items-center justify-between gap-2">
+              {/* It stays focusable in every state, so queueing does not drop the focus. */}
+              <Button
+                aria-disabled={!canQueue}
+                aria-label={`${downloadText}: ${item.title}`}
+                className="min-w-0 aria-disabled:cursor-default aria-disabled:opacity-60"
+                data-card-control="download"
+                onClick={() => {
+                  if (canQueue) {
+                    void queue()
+                  }
+                }}
+                size="sm"
+                variant="secondary"
+              >
+                <DownloadIcon aria-hidden="true" />
+                <span className="truncate">{downloadText}</span>
+              </Button>
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button
+                    aria-label={`${t('history.moreActions')}: ${item.title}`}
+                    className="size-8 shrink-0"
+                    data-card-control="more"
+                    size="icon"
+                    variant="ghost"
+                  >
+                    <Ellipsis aria-hidden="true" />
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end" onContextMenu={(event) => event.stopPropagation()}>
+                  {renderActions(DropdownMenuItem)}
+                </DropdownMenuContent>
+              </DropdownMenu>
+            </div>
+          </div>
+        </article>
+      </ContextMenuTrigger>
+      <ContextMenuContent>{renderActions(ContextMenuItem)}</ContextMenuContent>
+    </ContextMenu>
   )
 }

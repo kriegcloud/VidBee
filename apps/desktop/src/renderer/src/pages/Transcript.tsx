@@ -17,9 +17,9 @@ import { speakersFromSegments } from "@renderer/lib/transcript-stream";
 import * as A from "effect/Array";
 import * as O from "effect/Option";
 import { Captions, ChevronLeft, PanelRightClose, PanelRightOpen, RotateCw, Sparkles, UsersRound } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useDefaultLayout, usePanelRef } from "react-resizable-panels";
+import { useDefaultLayout, useGroupRef, usePanelRef } from "react-resizable-panels";
 import { useTranscriptViewport } from "../hooks/use-transcript-viewport";
 import { fileNameFromPath } from "./TranscriptInfo.model";
 import type { ReactNode, RefObject } from "react";
@@ -85,10 +85,29 @@ function TranscriptSplit({
     onlySaveAfterUserInteractions: true,
   });
   const isHorizontal = orientation === "horizontal";
+  const groupRef = useGroupRef();
+  const shownOrientation = useRef(orientation);
+  // Each orientation has its own sizes. A remount would apply them too, but it would also throw
+  // away an open caption edit, the search, the selected tab and the chat.
+  useLayoutEffect(() => {
+    if (shownOrientation.current === orientation) {
+      return;
+    }
+    shownOrientation.current = orientation;
+    if (captionsRef.current?.isCollapsed() !== true) {
+      groupRef.current?.setLayout(
+        defaultLayout ??
+          (isHorizontal
+            ? { "transcript-media": 52, "transcript-captions": 48 }
+            : { "transcript-media": 38, "transcript-captions": 62 })
+      );
+    }
+  }, [captionsRef, defaultLayout, groupRef, isHorizontal, orientation]);
   return (
     <ResizablePanelGroup
       className="min-h-0 flex-1"
       defaultLayout={defaultLayout}
+      groupRef={groupRef}
       onLayoutChanged={onLayoutChanged}
       orientation={orientation}
     >
@@ -711,7 +730,6 @@ export function TranscriptPage({
           />
         }
         captionsRef={captionsRef}
-        key={orientation}
         media={mediaPane}
         onCaptionsResize={syncCaptionsCollapsed}
         orientation={orientation}

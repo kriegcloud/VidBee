@@ -1,4 +1,4 @@
-import { Check, ChevronDown, ChevronRight } from 'lucide-react'
+import { Check, ChevronDown, ChevronRight, Settings2 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { cn } from '../lib/cn'
 import { aiModelIconComponent } from './ai-provider-icon'
@@ -34,6 +34,8 @@ export function AgentModelSelect<T extends string>({
   selectedModel,
   onModelChange,
   onOpen,
+  onManageProviders,
+  note,
   t
 }: {
   value: T
@@ -43,6 +45,10 @@ export function AgentModelSelect<T extends string>({
   selectedModel: string
   onModelChange: (value: string) => Promise<void>
   onOpen?: () => void
+  /** Open the place where the person can add another provider. */
+  onManageProviders?: () => void
+  /** One sentence about the listed models, for example that one needs a sign-in. */
+  note?: string
   t: (key: string) => string
 }) {
   const [open, setOpen] = useState(false)
@@ -211,6 +217,28 @@ export function AgentModelSelect<T extends string>({
               />
               <CommandMenuEmpty>{t('agentChat.noModels')}</CommandMenuEmpty>
             </CommandMenu>
+            {note || onManageProviders ? (
+              <div className="border-t p-1.5">
+                {note ? (
+                  <p className="px-2.5 py-1.5 text-muted-foreground text-xs">{note}</p>
+                ) : null}
+                {onManageProviders ? (
+                  <button
+                    className="flex w-full items-center gap-2 rounded-md px-2.5 py-2 text-left text-sm hover:bg-muted/60"
+                    data-testid="agent-manage-providers"
+                    onClick={() => {
+                      setModelsOpen(false)
+                      setOpen(false)
+                      onManageProviders()
+                    }}
+                    type="button"
+                  >
+                    <Settings2 aria-hidden="true" className="size-4 text-muted-foreground" />
+                    {t('agentChat.manageProviders')}
+                  </button>
+                ) : null}
+              </div>
+            ) : null}
           </PopoverContent>
         </Popover>
         {failed ? (

@@ -1242,6 +1242,9 @@ const shiftUiSweepSite = shiftSite([
   [cookiesPanelSite, 1, 187, 1],
   [cookiesPanelSite, 215, 215, -7],
   [cookiesPanelSite, 234, 99_999, 5],
+  // 2026-12-25 (fix/ui-qa-reading): both links open from the same page, further down.
+  [pageSite, 396, 396, 114],
+  [pageSite, 657, 657, 287],
 ]);
 // The cookies panel looks up a browser profile only when a browser is chosen. It no longer fills an
 // emptied field again.
