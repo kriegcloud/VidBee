@@ -221,13 +221,13 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'find_parties',
       'Find',
-      `Search the party directory by name. Rows carry id, kind, account/item counts and confirmed appearances. partial means that no scan has finished yet. ${paging}`,
+      `Search the party directory by name. Rows carry id, kind, account count and confirmed appearances. Each file is counted once: items are in the library, waiting files need a source decision (list_party_sources with waiting=true) and unavailable files are not on disk (list_party_unavailable). partial means that no scan has finished yet. ${paging}`,
       read
     ),
     procedure(
       'get_party',
       'Get',
-      'Read one party header: name, kind, cover and counts. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, cause files counts downloads with fewer files than reported (see get_party_health). gaps is empty when every account is fully checked. Use list_party_profiles for its accounts.',
+      'Read one party header: name, kind, cover and counts. items, waiting, unavailable and withheld count different files. uncertain counts source matches, and one file can have several. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, cause files counts downloads with fewer files than reported (see get_party_health). gaps is empty when every account is fully checked. Use list_party_profiles for its accounts.',
       read
     ),
     defineMcpSchemaTool(
@@ -354,7 +354,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'list_party_sources',
       'Sources',
-      `List source associations for a party's files, filtered by account and review state. partial means that this party has gaps or that no scan has finished yet. ${paging}`,
+      `List source associations for a party's files, filtered by account and review state. waiting=true lists only the uncertain matches of files that are not in the library yet. partial means that this party has gaps or that no scan has finished yet. ${paging}`,
       read
     ),
     procedure(
@@ -409,7 +409,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'list_party_unavailable',
       'Unavailable',
-      `List items whose files are missing on disk. ${paging}`,
+      `List items whose files are missing on disk, without hidden items. ${paging}`,
       read
     ),
     procedure(

@@ -39,6 +39,8 @@ interface PartyAccountsProps {
   initialUrl?: string
   onChanged: () => void
   revision: number
+  /** The section shown first. A pasted link always starts at its own section. */
+  initialSection?: Section
 }
 
 type Section = 'linked' | 'link' | 'review'
@@ -81,11 +83,12 @@ function AccountDialog({
   onOpenChange,
   initialUrl,
   onChanged,
-  revision
+  revision,
+  initialSection = 'linked'
 }: PartyAccountsProps) {
   const { t } = useTranslation()
   const prefill = partyProfileLink(initialUrl) ?? ''
-  const [section, setSection] = useState<Section>(prefill ? 'link' : 'linked')
+  const [section, setSection] = useState<Section>(prefill ? 'link' : initialSection)
   const [paste, setPaste] = useState(prefill)
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search.trim())
@@ -706,9 +709,10 @@ function AccountDialog({
             </section>
           )}
 
-          {section === 'review' && (
+          {section === 'review' && (membership.data || membership.error) && (
             <PartyAccountsSources
               busy={busy}
+              counts={membership.data?.party}
               key={generation}
               onResolve={resolve}
               partyId={partyId}

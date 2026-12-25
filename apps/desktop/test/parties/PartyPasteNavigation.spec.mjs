@@ -87,8 +87,10 @@ const app = (check) =>
           kind: 'person',
           accounts: 0,
           items: 0,
+          waiting: 0,
           cover: null,
           unavailable: 0,
+          withheld: 0,
           excluded: 0,
           uncertain: 0,
           gaps: []

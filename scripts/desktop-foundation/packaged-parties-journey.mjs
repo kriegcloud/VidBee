@@ -331,7 +331,7 @@ function verification(owned, fixture, name) {
 }
 
 const headingCounts = (u, count) =>
-  u.expectText('.party-heading', fill(p[count === 1 ? 'itemCount_one' : 'itemCount_other'], { count }))
+  u.expectText('.party-heading', fill(p[count === 1 ? 'inLibrary_one' : 'inLibrary_other'], { count }))
 
 async function refresh(u) {
   await u.cdp.send('Page.bringToFront')
@@ -1085,7 +1085,7 @@ async function localizedJourney(u, observer, owned) {
   await checkLayout()
   await link(u, { paste: accounts.x }, locale)
   await u.expectText('.party-heading', fill(copy.accountCount_one, { count: 1 }))
-  await u.expectText('.party-heading', fill(copy.itemCount_other, { count: 3 }))
+  await u.expectText('.party-heading', fill(copy.inLibrary_other, { count: 3 }))
   await galleryNames(u, members)
   await tabTo('.party-tabs button:nth-child(2)')
   await u.key('Enter', 13)

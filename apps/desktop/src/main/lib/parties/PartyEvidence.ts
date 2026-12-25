@@ -150,6 +150,26 @@ export const visible = `(i.sha IS NOT NULL OR (NOT EXISTS(SELECT 1 FROM ignored)
 export const showTile = `(g.verified=1 OR (NOT EXISTS(SELECT 1 FROM ignored)
   AND NOT EXISTS(SELECT 1 FROM quarantine WHERE item_id=g.item_id)))`;
 /**
+ * Decide whether the uncertain match s, claimed by c, belongs to a file that waits for the owner: on disk as o, visible
+ * as i, and neither in the library of this party nor hidden there. The gallery holds hidden rows too.
+ *
+ * **Example** (Count the files that wait for one party)
+ *
+ * ```ts
+ * import { waitingMatch } from "./PartyEvidence.js"
+ * import type { Store } from "./PartyStore.js"
+ * export const count = (db: Store) => (id: string) =>
+ *   db.number(`SELECT count(DISTINCT o.item_id) n FROM claim c JOIN observation s ON s.account_id=c.account_id
+ *     JOIN occurrence o ON o.id=s.occurrence_id JOIN content i ON i.id=o.item_id
+ *     WHERE c.party_id=? AND ${waitingMatch}`, id)
+ * ```
+ *
+ * @category queries
+ * @since 0.0.0
+ */
+export const waitingMatch = `s.state='uncertain' AND o.available=1 AND ${visible}
+  AND NOT EXISTS(SELECT 1 FROM gallery WHERE party_id=c.party_id AND item_id=o.item_id)`;
+/**
  * Read what is incomplete for the party given as the first parameter, grouped by linked account and cause. A gap is
  * stored on the observed account. Accounts joined to a claim keep their gaps, and split accounts share a handle, so a
  * download counts only for the split account that owns its files.

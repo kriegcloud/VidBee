@@ -2818,7 +2818,7 @@
       },
       {
         "name": "find_parties",
-        "description": "Search the party directory by name. Rows carry id, kind, account/item counts and confirmed appearances. partial means that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "description": "Search the party directory by name. Rows carry id, kind, account count and confirmed appearances. Each file is counted once: items are in the library, waiting files need a source decision (list_party_sources with waiting=true) and unavailable files are not on disk (list_party_unavailable). partial means that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -2868,7 +2868,7 @@
       },
       {
         "name": "get_party",
-        "description": "Read one party header: name, kind, cover and counts. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, cause files counts downloads with fewer files than reported (see get_party_health). gaps is empty when every account is fully checked. Use list_party_profiles for its accounts.",
+        "description": "Read one party header: name, kind, cover and counts. items, waiting, unavailable and withheld count different files. uncertain counts source matches, and one file can have several. gaps names each linked account that is not fully checked: cause map lists the post lists whose check did not finish, cause files counts downloads with fewer files than reported (see get_party_health). gaps is empty when every account is fully checked. Use list_party_profiles for its accounts.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4137,7 +4137,7 @@
       },
       {
         "name": "list_party_sources",
-        "description": "List source associations for a party's files, filtered by account and review state. partial means that this party has gaps or that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "description": "List source associations for a party's files, filtered by account and review state. waiting=true lists only the uncertain matches of files that are not in the library yet. partial means that this party has gaps or that no scan has finished yet. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",
@@ -4159,6 +4159,10 @@
             "state": {
               "type": "string",
               "enum": ["supported", "uncertain", "attached", "dismissed"]
+            },
+            "waiting": {
+              "type": "boolean",
+              "description": "With true, list only the uncertain matches of files counted as waiting, not of library files."
             }
           },
           "required": ["partyId"],
@@ -4743,7 +4747,7 @@
       },
       {
         "name": "list_party_unavailable",
-        "description": "List items whose files are missing on disk. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
+        "description": "List items whose files are missing on disk, without hidden items. Pages hold up to `limit` rows (default 48, max 100); pass `next` back as `cursor` until it is null.",
         "inputSchema": {
           "$schema": "https://json-schema.org/draft/2020-12/schema",
           "type": "object",

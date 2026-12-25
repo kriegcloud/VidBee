@@ -25,7 +25,7 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
 }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, className }) => createElement('a', { className, href: '/parties' }, children),
-  useLocation: () => 'entry',
+  useLocation: ({ select }) => select({ state: { key: 'entry' } }),
   useNavigate: () => fixture.navigate,
   useParams: () => ({ partyId: fixture.partyId }),
   useSearch: () => ({ link: fixture.link })
@@ -59,7 +59,16 @@ vi.mock('../../src/renderer/src/store/downloads.js', () => ({ downloadRecordsAto
 vi.mock('../../src/renderer/src/store/transcripts.js', () => ({ transcriptMapAtom: null }))
 
 const p = en.parties
-const guest = { id: 'guest', name: 'Rei', kind: 'person', cover: null }
+const guest = {
+  id: 'guest',
+  name: 'Rei',
+  kind: 'person',
+  accounts: 0,
+  items: 0,
+  waiting: 0,
+  unavailable: 0,
+  cover: null
+}
 const source = { site: 'instagram', account: 'publisher', listing: 'posts' }
 const photos = ['lake', 'trail', 'ridge'].map((id, index) => ({
   id,
@@ -110,8 +119,10 @@ const workspace = (id, check) =>
         kind: 'collective',
         accounts: 1,
         items: 3,
+        waiting: 0,
         cover: null,
         unavailable: 0,
+        withheld: 0,
         excluded: 0,
         uncertain: 2,
         gaps: []

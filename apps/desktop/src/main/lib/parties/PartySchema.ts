@@ -819,6 +819,8 @@ export const fifteenthSchema: ReadonlyArray<string> = [
     cause TEXT NOT NULL CHECK(cause IN ('map','files')), listing TEXT NOT NULL, reference TEXT NOT NULL,
     PRIMARY KEY(account_id,cause,listing,reference)
   ) STRICT`,
+  // Lets a count for one party skip the files on disk without reading each of their rows.
+  "CREATE INDEX occurrence_gone ON occurrence(id,item_id) WHERE available=0",
   "ALTER TABLE library ADD COLUMN unattributed INTEGER NOT NULL DEFAULT 0",
   "ALTER TABLE pending_gap ADD COLUMN unreadable INTEGER NOT NULL DEFAULT 1",
   // Post details that could not be written into a saved file leave nothing missing in the library.

@@ -25,7 +25,7 @@ const operation = <K extends keyof typeof M.requests, A extends S.Top>(name: K, 
  * export const directoryLookup = Effect.gen(function* () {
  *   const query = yield* S.decodeEffect(find.payloadSchema)({ search: "Quartz", limit: 12 })
  *   const response = yield* S.decodeEffect(find.successSchema)({
- *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, cover: null, confirmed: 1 }],
+ *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, waiting: 1, unavailable: 0, cover: null, confirmed: 1 }],
  *     total: 1,
  *     next: null,
  *     revision: 8,

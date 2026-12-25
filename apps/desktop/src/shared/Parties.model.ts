@@ -205,7 +205,9 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
 ) {}
 
 /**
- * Directory card data with local account and item counts. A null cover calls for the directory placeholder.
+ * Directory card data with local account and file counts. Each saved file of a party is counted once, in the first
+ * that applies: `items` (in the library), `waiting` (the owner has to confirm its source) or `unavailable` (not on
+ * disk). A null cover calls for the directory placeholder.
  *
  * **Example** (Render a directory card without a cover)
  *
@@ -219,6 +221,8 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
  *     id: "party-quartz", name: "Quartz Demo Studio", kind: "organization",
  *     accounts: 1,
  *     items: 3,
+ *     waiting: 2,
+ *     unavailable: 0,
  *     cover: null,
  *     confirmed: 1,
  *   })
@@ -232,12 +236,21 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
 export const Summary = S.Struct({
   ...PartyLabel.fields,
   accounts: Count,
-  items: Count,
+  items: Count.annotate({ description: "Files in the party library, without hidden and withheld files." }),
+  waiting: Count.annotate({
+    description:
+      "Files on disk with an uncertain source on a linked account, which are neither in the library nor hidden. They join the library after the owner attaches a source.",
+  }),
+  unavailable: Count.annotate({
+    description: "Known files with no copy on disk, without the files hidden for this party.",
+  }),
   cover: S.NullOr(S.String),
   portrait: Portrait.pipe(S.NullOr, S.optionalKey),
   confirmed: Count,
 }).pipe(
-  $I.annoteSchema("Summary", { description: "A directory entry with library counts and an optional cover path." })
+  $I.annoteSchema("Summary", {
+    description: "A directory entry with separate counts for files in the library, waiting for review and not on disk.",
+  })
 );
 /**
  * Decoded directory row for a card or search result. See {@link Summary} for the codec and example.
@@ -430,7 +443,8 @@ export const AccountGap = S.Struct({
  */
 export type AccountGap = typeof AccountGap.Type;
 /**
- * Selected directory entry with counts for its library views. `gaps` is empty once every linked account is fully checked. The nullable undo ID
+ * Selected directory entry with counts for its library views. `uncertain` counts review rows, so one waiting
+ * file can account for several. `gaps` is empty once every linked account is fully checked. The nullable undo ID
  * identifies an available account correction to reverse.
  *
  * **Example** (Render the selected party's review badges)
@@ -442,11 +456,11 @@ export type AccountGap = typeof AccountGap.Type;
  *
  * export const badges = Effect.gen(function* () {
  *   const selected = yield* S.decodeEffect(Party)({
- *     ...{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, cover: null, confirmed: 1 },
+ *     ...{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, waiting: 1, unavailable: 0, cover: null, confirmed: 1 },
  *     mapped: 2,
  *     uncertain: 1,
+ *     withheld: 0,
  *     excluded: 0,
- *     unavailable: 0,
  *     references: 1,
  *     undoId: null,
  *     gaps: [],
@@ -461,9 +475,11 @@ export type AccountGap = typeof AccountGap.Type;
 export const Party = S.Struct({
   ...Summary.fields,
   mapped: Count,
-  uncertain: Count,
+  uncertain: Count.annotate({
+    description: "Source matches to review. One file can have several, and a file in the library can have some too.",
+  }),
+  withheld: Count.annotate({ description: "Library files that stay hidden until their content is verified." }),
   excluded: Count,
-  unavailable: Count,
   references: Count,
   undoId: S.NullOr(Id),
   gaps: S.Array(AccountGap).annotate({
@@ -1017,7 +1033,7 @@ export type Ignore = typeof Ignore.Type;
  *
  * export const nextPage = Effect.gen(function* () {
  *   const directory: Page<Summary> = yield* S.decodeEffect(page(Summary))({
- *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, cover: null, confirmed: 1 }],
+ *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, waiting: 1, unavailable: 0, cover: null, confirmed: 1 }],
  *     total: 2,
  *     next: "directory-page-2",
  *     revision: 8,
@@ -1729,6 +1745,11 @@ export const requests = {
     ...paging,
     accountId: S.optionalKey(Id),
     state: S.optionalKey(Association.fields.state),
+    waiting: S.optionalKey(
+      S.Boolean.annotate({
+        description: "With true, list only the uncertain matches of files counted as waiting, not of library files.",
+      })
+    ),
   }),
   Details: S.Struct({ ...entity, ...paging, section: Detail.fields.section }),
   OpenMedia: S.Struct(version),

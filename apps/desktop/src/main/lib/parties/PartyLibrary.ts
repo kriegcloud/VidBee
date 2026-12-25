@@ -3,7 +3,7 @@ import * as Effect from "effect/Effect";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
-import { pageMeta, showTile, visible } from "./PartyEvidence.js";
+import { pageMeta, showTile, visible, waitingMatch } from "./PartyEvidence.js";
 import { fail } from "./PartyStore.js";
 import type { Directory } from "./PartyDirectory.js";
 import type { Session } from "./PartySession.js";
@@ -134,12 +134,8 @@ export const makeLibrary = ({
     db.read(
       Effect.gen(function* () {
         yield* directory.requireParty(input.partyId);
-        const where = ["g.party_id=?", showTile];
-        const args: Array<string | number> = [input.partyId];
-        if (view !== "unavailable") {
-          where.push("g.excluded=?");
-          args.push(view === "exclusions" ? 1 : 0);
-        }
+        const where = ["g.party_id=?", showTile, "g.excluded=?"];
+        const args: Array<string | number> = [input.partyId, view === "exclusions" ? 1 : 0];
         if (view === "appearances") where.push("g.kind<>'audio'");
         if (input.kind !== undefined) {
           where.push("g.kind=?");
@@ -228,7 +224,7 @@ export const makeLibrary = ({
         const meta = yield* pageMeta(db, input.partyId);
         const args = [input.partyId, input.state ?? "uncertain", input.accountId ?? null, input.accountId ?? null];
         const from = `${sourceFrom} JOIN claim c ON c.account_id=s.account_id WHERE c.party_id=? AND s.state=?
-      AND (? IS NULL OR s.account_id=?) AND o.available=1 AND ${visible}`;
+      AND (? IS NULL OR s.account_id=?) AND o.available=1 AND ${visible}${input.waiting === true ? ` AND ${waitingMatch}` : ""}`;
         const total = yield* db.number(`SELECT count(*) n ${from}`, ...args);
         return yield* session.page(
           client,

@@ -14,6 +14,8 @@
                   "kind": "person",
                   "accounts": 0,
                   "items": 0,
+                  "waiting": 0,
+                  "unavailable": 0,
                   "cover": null,
                   "portrait": null,
                   "confirmed": 0
@@ -37,6 +39,8 @@
             "kind": "person",
             "accounts": 0,
             "items": 0,
+            "waiting": 0,
+            "unavailable": 0,
             "cover": null,
             "portrait": null,
             "confirmed": 0
