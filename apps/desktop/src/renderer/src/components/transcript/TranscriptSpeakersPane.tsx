@@ -115,26 +115,32 @@ export function TranscriptSpeakersPane({
       data-testid="transcript-speakers"
     >
       <div className="sticky top-0 z-10 border-border/60 border-b bg-background px-4">
-        <div className="relative flex items-center gap-4" role="tablist">
-          <TabUnderline activeId={activeTab} />
-          {showSpeakerTab ? (
-            <TabButton
-              cn={cn}
-              active={activeTab === "speakers"}
-              label={t("transcript.speakers", { count: rows.length })}
-              onSelect={() => setTabOverride("speakers")}
-              value="speakers"
-            />
-          ) : null}
-          {showInfoTab ? (
-            <TabButton
-              cn={cn}
-              active={activeTab === "info"}
-              label={t("transcript.info.tab")}
-              onSelect={() => setTabOverride("info")}
-              value="info"
-            />
-          ) : null}
+        <div className="flex items-center gap-4">
+          <div
+            aria-label={t("transcript.info.group.media")}
+            className="relative flex items-center gap-4"
+            role="tablist"
+          >
+            <TabUnderline activeId={activeTab} />
+            {showSpeakerTab ? (
+              <TabButton
+                cn={cn}
+                active={activeTab === "speakers"}
+                label={t("transcript.speakers", { count: rows.length })}
+                onSelect={() => setTabOverride("speakers")}
+                value="speakers"
+              />
+            ) : null}
+            {showInfoTab ? (
+              <TabButton
+                cn={cn}
+                active={activeTab === "info"}
+                label={t("transcript.info.tab")}
+                onSelect={() => setTabOverride("info")}
+                value="info"
+              />
+            ) : null}
+          </div>
           {canAdjustSpeakers ? (
             <Button
               className="ms-auto h-6 px-2"

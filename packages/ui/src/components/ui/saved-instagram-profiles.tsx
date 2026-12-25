@@ -160,6 +160,7 @@ export function SavedInstagramProfiles({
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        aria-label={t('instagramResume.savedProfiles')}
         className="w-96 p-1"
         onOpenAutoFocus={(event) => {
           event.preventDefault()

@@ -197,6 +197,7 @@ export function AgentWorkspaceTabs({
               ) : null}
               <div className="relative inline-flex items-end" data-tab-id={tab.id}>
                 <button
+                  aria-pressed={activeId === tab.id}
                   className={cn(
                     'inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap border-transparent border-b-2 px-2 py-2.5 font-medium text-sm transition-colors duration-200 disabled:cursor-default disabled:opacity-50',
                     tab.onClose && 'pe-6',
@@ -287,6 +288,7 @@ export function AgentWorkspaceTabs({
                 <div className="contents" key={tab.id}>
                   {tab.separate ? <DropdownMenuSeparator /> : null}
                   <DropdownMenuItem
+                    aria-current={activeId === tab.id ? 'true' : undefined}
                     className="flex items-center gap-2"
                     disabled={tab.disabled}
                     onSelect={() => {

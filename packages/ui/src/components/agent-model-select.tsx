@@ -139,6 +139,7 @@ export function AgentModelSelect<T extends string>({
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        aria-label={triggerLabel}
         className="w-72 overflow-visible rounded-lg p-1.5 shadow-lg"
         data-testid="agent-model-menu"
         side="top"
@@ -172,6 +173,7 @@ export function AgentModelSelect<T extends string>({
           </PopoverTrigger>
           <PopoverContent
             align="start"
+            aria-label={t('agentChat.model')}
             className="w-72 overflow-hidden rounded-lg p-0 shadow-lg"
             data-testid="agent-model-command-menu"
             side="left"
@@ -272,6 +274,7 @@ export function AgentModelSelect<T extends string>({
             </PopoverTrigger>
             <PopoverContent
               align="start"
+              aria-label={t('agentChat.reasoningEffort')}
               className="w-44 overflow-hidden rounded-lg p-1 shadow-lg"
               data-testid="agent-thinking-submenu"
               side="left"

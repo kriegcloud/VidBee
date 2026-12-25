@@ -318,6 +318,22 @@ export function ImageEditorDialog({ filePath, src, title, onClose }: ImageEditor
     return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [confirmingDiscard, requestClose])
 
+  // The package draws its close button as a bare cross and offers no text for it.
+  const closeLabel = t('transcript.export.close')
+  useEffect(() => {
+    const dialog = dialogRef.current
+    if (!dialog) {
+      return
+    }
+    const nameCloseButton = () => {
+      dialog.querySelector('.FIE_topbar-close-button')?.setAttribute('aria-label', closeLabel)
+    }
+    nameCloseButton()
+    const observer = new MutationObserver(nameCloseButton)
+    observer.observe(dialog, { childList: true, subtree: true })
+    return () => observer.disconnect()
+  }, [closeLabel])
+
   const handleEditorSave = useCallback<NonNullable<FilerobotImageEditorConfig['onSave']>>(
     (imageData) => handleSave(imageData.imageBase64),
     [handleSave]

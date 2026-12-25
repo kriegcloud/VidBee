@@ -76,6 +76,11 @@ describe('ImageEditorDialog', () => {
     expect(editor.props.avoidChangesNotSavedAlertOnLeave).toBe(true)
   })
 
+  it('names the close button of the editor', async () => {
+    const close = document.querySelector('.FIE_topbar-close-button')
+    await vi.waitFor(() => expect(close.getAttribute('aria-label')).toBe('transcript.export.close'))
+  })
+
   it('gives the editor translated text', () => {
     expect(editor.props.translations.cropTool).toBe('imageDetail.editor.crop')
     expect(editor.props.useBackendTranslations).toBe(false)

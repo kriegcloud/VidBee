@@ -309,7 +309,13 @@ export function TranscriptPlaybackBarView({
                 <VolumeGlyph muted={muted} volume={volume} />
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="center" className="w-16 p-2" side="top" sideOffset={12}>
+            <PopoverContent
+              align="center"
+              aria-label={t('transcript.player.volume')}
+              className="w-16 p-2"
+              side="top"
+              sideOffset={12}
+            >
               <div className="flex flex-col items-center gap-2">
                 <span className="text-muted-foreground text-xs tabular-nums">
                   {t('transcript.player.volumePercent', { percent: volumePercent })}
@@ -359,7 +365,13 @@ export function TranscriptPlaybackBarView({
                 </span>
               </Button>
             </PopoverTrigger>
-            <PopoverContent align="center" className="w-24 p-1" side="top" sideOffset={12}>
+            <PopoverContent
+              align="center"
+              aria-label={t('transcript.player.playbackRate')}
+              className="w-24 p-1"
+              side="top"
+              sideOffset={12}
+            >
               <div className="flex flex-col">
                 {PLAYBACK_RATES.map((rate) => {
                   const selected = rate === playbackRate

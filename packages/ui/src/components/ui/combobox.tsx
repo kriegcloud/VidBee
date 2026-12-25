@@ -455,6 +455,7 @@ function FieldControls({
         className={cn(fieldButtonClass, compact ? "size-5" : "size-6")}
       >
         <svg
+          aria-hidden="true"
           width={iconSize}
           height={iconSize}
           viewBox="0 0 24 24"

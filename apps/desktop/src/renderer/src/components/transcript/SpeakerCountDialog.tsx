@@ -104,7 +104,7 @@ export function SpeakerCountDialog({
           onValueChange={(value) => setSelected(parseSpeakerCount(value, DEFAULT_SPEAKER_COUNT))}
           value={String(selected)}
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label={t("transcript.speakerCount.adjust")}>
             <SelectValue />
           </SelectTrigger>
           <SelectContent>

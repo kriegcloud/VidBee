@@ -605,6 +605,7 @@ export function TranscriptPlaylistPopover(): ReactNode {
       </PopoverTrigger>
       <PopoverContent
         align="end"
+        aria-label={t('transcript.player.playlist.title')}
         className="w-[min(28rem,calc(100vw-2rem))] overflow-hidden p-0"
         side="top"
         sideOffset={12}

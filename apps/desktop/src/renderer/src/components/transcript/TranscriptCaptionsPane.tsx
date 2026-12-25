@@ -2005,9 +2005,12 @@ export const makeTranscriptCaptionsPane = ({
         data-segment-id={segment.id}
         data-streaming={streamingLine ? "true" : undefined}
       >
+        {/* The name beside the picture does the same, so the keyboard and screen readers pass over the picture. */}
         <button
+          aria-hidden="true"
           className="flex size-5 shrink-0 cursor-pointer items-center justify-center border-0 bg-transparent p-0 leading-none"
           onClick={openCaption}
+          tabIndex={-1}
           title={hasQuery ? t("transcript.searchJumpTo") : undefined}
           type="button"
         >

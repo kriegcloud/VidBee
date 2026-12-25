@@ -93,7 +93,7 @@ export const AddUrlPopover = ({
             {triggerLabel}
           </Button>
         </PopoverTrigger>
-        <PopoverContent align="end" className="w-96 p-5" ref={contentRef}>
+        <PopoverContent align="end" aria-label={title} className="w-96 p-5" ref={contentRef}>
           <div className="flex flex-col">
             <div>
               <Label className="font-semibold text-sm leading-snug" htmlFor={textareaId}>

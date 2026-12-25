@@ -367,7 +367,10 @@ export function SingleVideoDownload({
               size="compact"
               value={activeTab}
             >
-              <TabsList className="rounded-md [&>div]:rounded-md">
+              <TabsList
+                aria-label={t('playlist.downloadType')}
+                className="rounded-md [&>div]:rounded-md"
+              >
                 <TabItem label={t('download.video')} value="video" />
                 <TabItem label={t('download.audio')} value="audio" />
               </TabsList>

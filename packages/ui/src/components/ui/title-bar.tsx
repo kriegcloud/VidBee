@@ -14,10 +14,10 @@ interface TitleBarProps {
   className?: string
   children?: React.ReactNode
   icons?: {
-    minimize?: React.ComponentType<{ className?: string }>
-    maximize?: React.ComponentType<{ className?: string }>
-    restore?: React.ComponentType<{ className?: string }>
-    close?: React.ComponentType<{ className?: string }>
+    minimize?: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+    maximize?: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+    restore?: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+    close?: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
   }
 }
 
@@ -68,7 +68,7 @@ export function TitleBar({
             size="icon"
             variant="ghost"
           >
-            <MinimizeIcon className="h-4 w-4" />
+            <MinimizeIcon aria-hidden className="h-4 w-4" />
           </Button>
           <Button
             aria-label={t(isMaximized ? 'controls.restore' : 'controls.maximize')}
@@ -79,9 +79,9 @@ export function TitleBar({
             variant="ghost"
           >
             {isMaximized ? (
-              <RestoreIcon className="h-4 w-4" />
+              <RestoreIcon aria-hidden className="h-4 w-4" />
             ) : (
-              <MaximizeIcon className="h-4 w-4" />
+              <MaximizeIcon aria-hidden className="h-4 w-4" />
             )}
           </Button>
           <Button
@@ -92,7 +92,7 @@ export function TitleBar({
             size="icon"
             variant="ghost"
           >
-            <CloseIcon className="h-4 w-4" />
+            <CloseIcon aria-hidden className="h-4 w-4" />
           </Button>
         </NoDrag>
       )}

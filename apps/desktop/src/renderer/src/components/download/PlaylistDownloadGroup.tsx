@@ -235,7 +235,9 @@ export function PlaylistDownloadGroup({
           )}
         </div>
       </div>
-      {!expanded && totalCount > 0 && <Progress className="h-0.5 w-full" value={percent} />}
+      {!expanded && totalCount > 0 && (
+        <Progress aria-label={displayTitle} className="h-0.5 w-full" value={percent} />
+      )}
     </div>
   )
 }

@@ -10,8 +10,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from './tooltip'
 import { TravelingHighlight } from './traveling-highlight'
 
 interface AppSidebarIcon {
-  active: React.ComponentType<{ className?: string }>
-  inactive: React.ComponentType<{ className?: string }>
+  active: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
+  inactive: React.ComponentType<{ 'aria-hidden'?: boolean; className?: string }>
 }
 
 interface AppSidebarItem {
@@ -84,13 +84,13 @@ function SidebarNavItem({ item, index, hovered, registerItem }: SidebarNavItemPr
         <ImageWithPlaceholder
           alt={item.avatar.name}
           className="h-8 w-8 overflow-hidden rounded-full"
-          fallbackIcon={<IconComponent className="h-5! w-5!" />}
+          fallbackIcon={<IconComponent aria-hidden className="h-5! w-5!" />}
           imgClassName="h-full w-full object-cover"
           key={item.avatar.src}
           src={item.avatar.src ?? undefined}
         />
       ) : (
-        <IconComponent className={cn('h-5! w-5!', isActive && 'text-primary')} />
+        <IconComponent aria-hidden className={cn('h-5! w-5!', isActive && 'text-primary')} />
       )}
       {item.indicator ? (
         <span className="absolute end-2 top-2 h-2 w-2 rounded-full bg-red-500" />

@@ -897,7 +897,7 @@ const FilenameStylePicker = ({
           }}
           value={selectedStyle}
         >
-          <TabsList className="flex w-full">
+          <TabsList aria-label={t('settings.filenameStyle')} className="flex w-full">
             {FILENAME_STYLES.map((style) => (
               <TabItem
                 className="flex-1 justify-center"

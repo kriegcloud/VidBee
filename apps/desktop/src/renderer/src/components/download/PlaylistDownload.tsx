@@ -108,7 +108,11 @@ export function PlaylistDownload({
               size="compact"
               value={downloadType}
             >
-              <TabsList className="rounded-md [&>div]:rounded-md" id={downloadTypeId}>
+              <TabsList
+                aria-label={t('playlist.downloadType')}
+                className="rounded-md [&>div]:rounded-md"
+                id={downloadTypeId}
+              >
                 <TabItem label={t('download.video')} value="video" />
                 <TabItem label={t('download.audio')} value="audio" />
               </TabsList>

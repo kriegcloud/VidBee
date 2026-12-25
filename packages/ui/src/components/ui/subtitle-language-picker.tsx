@@ -99,7 +99,7 @@ export function SubtitleLanguagePicker({
           <ChevronsUpDown aria-hidden="true" className="size-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-72 space-y-2 p-2">
+      <PopoverContent align="end" aria-label={ariaLabel} className="w-72 space-y-2 p-2">
         <div className="relative">
           <Search
             aria-hidden="true"
