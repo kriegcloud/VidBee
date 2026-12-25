@@ -118,7 +118,8 @@ it('keeps a single combined prefix trace and detached work through remount', asy
       ['read', 'x'],
       ['completed', 'completed'],
       ['transcript', ['x']],
-      ['toast', 'notifications.downloadFailed'],
+      // 2026-12-25 (fix/ui-qa-home): an unknown error gets the general sentence with a next step.
+      ['toast', 'download.errorGuidance.unknown'],
       ['read', 'y'],
       ['error', 'error']
     ])

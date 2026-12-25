@@ -32,7 +32,8 @@ import {
   singleVideoFramerates,
   singleVideoPublishFormats,
   singleVideoScheduleCodec,
-  singleVideoScheduleContainer
+  singleVideoScheduleContainer,
+  singleVideoScheduleFps
 } from './SingleVideoDownloadPresentation.model'
 
 export interface SingleVideoState {
@@ -56,6 +57,7 @@ interface SingleVideoDownloadProps {
   feedbackSourceUrl?: string | null
   ytDlpCommand?: string
   onStateChange: (state: Partial<SingleVideoState>) => void
+  onEditLink?: () => void
 }
 
 const formatDuration = singleVideoFormatDurationLabel
@@ -72,8 +74,9 @@ interface FormatListProps {
 const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: FormatListProps) => {
   const { t } = useTranslation()
   const [settings] = useAtom(settingsAtom)
-  const [videoFormats, setVideoFormats] = useState<VideoFormat[]>([])
-  const [audioFormats, setAudioFormats] = useState<VideoFormat[]>([])
+  // null until the effect below has filtered the formats once.
+  const [videoFormats, setVideoFormats] = useState<VideoFormat[] | null>(null)
+  const [audioFormats, setAudioFormats] = useState<VideoFormat[] | null>(null)
 
   useEffect(() => {
     singleVideoPublishFormats({
@@ -109,8 +112,23 @@ const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: Fo
 
   const list = type === 'video' ? videoFormats : audioFormats
 
-  if (list.length === 0) {
+  const nothingToSelect = list?.length === 0
+  useEffect(() => {
+    // Keep Download off while no format is listed.
+    if (nothingToSelect && selectedFormat) {
+      onFormatChange('')
+    }
+  }, [nothingToSelect, onFormatChange, selectedFormat])
+
+  if (!list) {
     return null
+  }
+  if (nothingToSelect) {
+    return (
+      <p className="px-2.5 py-2 text-muted-foreground text-xs" role="status">
+        {t('download.noMatchingFormats')}
+      </p>
+    )
   }
 
   return (
@@ -126,14 +144,14 @@ const FormatList = ({ formats, type, codec, selectedFormat, onFormatChange }: Fo
         return (
           <label
             className={cn(
-              'relative flex cursor-pointer items-center rounded-md px-2.5 py-2 transition-colors duration-150',
+              'relative flex cursor-pointer items-center rounded-md px-2.5 py-2 transition-colors duration-150 has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-[:focus-visible]:ring-inset',
               isSelected ? 'bg-muted' : 'hover:bg-muted/60'
             )}
             htmlFor={`${type}-${format.format_id}`}
             key={format.format_id}
           >
             <RadioGroupItem
-              className="hidden shrink-0"
+              className="sr-only"
               id={`${type}-${format.format_id}`}
               value={format.format_id}
             />
@@ -168,7 +186,8 @@ export function SingleVideoDownload({
   state,
   feedbackSourceUrl,
   ytDlpCommand,
-  onStateChange
+  onStateChange,
+  onEditLink
 }: SingleVideoDownloadProps) {
   const { t } = useTranslation()
   const [showAdvanced, setShowAdvanced] = useState(false)
@@ -235,6 +254,21 @@ export function SingleVideoDownload({
     [formatsByCodec, activeTab]
   )
 
+  useEffect(
+    () =>
+      singleVideoScheduleFps({
+        framerates,
+        selectedFps,
+        activeTab,
+        onStateChange,
+        schedule: (callback) => {
+          const timer = setTimeout(callback, 0)
+          return () => clearTimeout(timer)
+        }
+      }),
+    [framerates, selectedFps, activeTab, onStateChange]
+  )
+
   const filteredFormats = useMemo(
     () => singleVideoFilteredFormats({ formatsByCodec, selectedFps, activeTab }),
     [formatsByCodec, selectedFps, activeTab]
@@ -260,6 +294,7 @@ export function SingleVideoDownload({
       {error && (
         <DownloadParseErrorBanner
           error={error}
+          onEditLink={onEditLink}
           showFeedback
           sourceUrl={feedbackSourceUrl}
           title={t('errors.fetchInfoFailed')}

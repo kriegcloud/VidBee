@@ -1,98 +1,61 @@
+import { getCookieSetupFailureKind } from "@vidbee/downloader-core/cookie-setup";
+import { LiteralKit } from "@vidbee/schema/LiteralKit";
+import { classify } from "@vidbee/task-queue/classifier";
+import { ErrorCategory } from "@vidbee/task-queue/Task.model";
+import * as A from "effect/Array";
+import { dual } from "effect/Function";
+import * as HashMap from "effect/HashMap";
+import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
-
-/** JavaScript truthiness as a boolean, so empty strings stay absent. */
-const present = (value: unknown): boolean => {
-  if (value === null || value === undefined || value === false || value === "" || value === 0) return false;
-  if (typeof value === "number" && (Number.isNaN(value) || Object.is(value, -0))) return false;
-  return true;
-};
+import { cookieFailureGuidanceCopy } from "../components/download/DownloadParseError.model.js";
 
 /**
- * User-facing recovery text for one known download failure class.
+ * Translation keys of the failure texts. Each text tells the person what to do next.
  *
- * **Example** (Reject a missing message)
+ * **Example** (Reject other keys)
  *
  * ```ts
  * import { DownloadErrorGuidance } from "./DownloadGuidance.model.js"
  * import * as S from "effect/Schema"
- * import * as Result from "effect/Result"
- * export const decoded = S.decodeUnknownResult(DownloadErrorGuidance)(1);
- * Result.isFailure(decoded) // => true
+ * S.is(DownloadErrorGuidance)("download.title") // => false
  * ```
  *
  * @category schemas
  * @since 0.0.0
  */
-export const DownloadErrorGuidance = S.NullOr(S.String);
+export const DownloadErrorGuidance = LiteralKit([
+  "download.errorGuidance.rateLimited",
+  "download.errorGuidance.geoBlocked",
+  "download.errorGuidance.notFound",
+  "download.errorGuidance.formatUnavailable",
+  "download.errorGuidance.noMedia",
+  "download.errorGuidance.drm",
+  "download.errorGuidance.diskFull",
+  "download.errorGuidance.permissionDenied",
+  "download.errorGuidance.toolMissing",
+  "download.errorGuidance.processing",
+  "download.errorGuidance.network",
+  "download.errorGuidance.stalled",
+  "download.errorGuidance.outputMissing",
+  "download.errorGuidance.unknown",
+]);
 
-/**
- * One guidance rule. The first included pattern wins.
- *
- * **Example** (Name the cookie rule)
- *
- * ```ts
- * import { guidanceMessageFor } from "./DownloadGuidance.model.js"
- * import * as Str from "effect/String"
- * const message = guidanceMessageFor("secretstorage not available")
- * message !== null && message !== undefined && Str.includes("secretstorage")(message) // => true
- * ```
- *
- * @category models
- * @since 0.0.0
- */
-interface DownloadErrorGuidanceRule {
-  readonly message: string;
-  readonly patterns: ReadonlyArray<string>;
-}
+type GuidanceKey = typeof DownloadErrorGuidance.Type;
 
-const DOWNLOAD_ERROR_GUIDANCE_RULES: ReadonlyArray<DownloadErrorGuidanceRule> = [
+/** Texts that say more than the failure category. The first included pattern wins. */
+const TEXT_RULES: ReadonlyArray<{ readonly key: GuidanceKey; readonly patterns: ReadonlyArray<string> }> = [
+  { key: "download.errorGuidance.formatUnavailable", patterns: ["requested format is not available"] },
   {
-    message:
-      "This download needs signed-in cookies. Add browser cookies in Settings, or export a Netscape cookies file and select it there.",
-    patterns: [
-      "sign in to confirm your age",
-      "sign in to confirm you're not a bot",
-      "sign in to confirm you’re not a bot",
-    ],
+    key: "download.errorGuidance.drm",
+    patterns: ["this video is drm protected", "requested site is known to use drm protection"],
   },
   {
-    message:
-      "VidBeep cannot read Chrome/Chromium cookies on this Linux build because the system keyring (secretstorage) is unavailable. Switch to Firefox cookies in Settings, or export a Netscape cookies file and select it there.",
-    patterns: ["secretstorage not available"],
+    key: "download.errorGuidance.processing",
+    patterns: ["invalid data found when processing input", "postprocessing: conversion failed!"],
   },
   {
-    message:
-      "macOS is blocking VidBeep from reading this browser's cookies. Open System Settings → Privacy & Security → Files & Folders, enable VidBeep for this browser, then retry. If you already allowed it, quit VidBeep fully and open it again.",
-    patterns: ["macos files & folders permission is required"],
-  },
-  {
-    message:
-      "VidBeep could not copy the Chrome cookies database while Chrome is running. Quit Chrome completely (including background/tray processes) and retry, or switch to Firefox cookies or an exported Netscape cookies file in Settings.",
-    patterns: [
-      "could not copy chrome cookie database",
-      "could not find chrome cookies database",
-      "could not find chromium cookies database",
-      "failed to decrypt with dpapi",
-    ],
-  },
-  {
-    message:
-      'The selected cookies file is not a valid Netscape cookies.txt export — it looks like a binary browser cookies database. Export cookies as a Netscape text file (e.g. with the "Get cookies.txt" extension) and select that file in Settings.',
-    patterns: [
-      "utf-8' codec can't decode byte",
-      "cookies file must be netscape formatted",
-      "does not look like a netscape format cookies file",
-    ],
-  },
-  {
-    message:
-      "YouTube blocked this request (HTTP 403). Refresh your browser cookies or sign in again, then retry. If the issue persists, try a different network or proxy in Settings.",
-    patterns: ["http error 403: forbidden"],
-  },
-  {
-    message:
-      "VidBeep could not resolve the host name for this download. Check your network connection, DNS, or proxy settings — if you have a proxy configured, verify it is reachable.",
+    key: "download.errorGuidance.network",
     patterns: [
       "name or service not known",
       "name (or service) not known",
@@ -101,108 +64,129 @@ const DOWNLOAD_ERROR_GUIDANCE_RULES: ReadonlyArray<DownloadErrorGuidanceRule> = 
       "temporary failure in name resolution",
       "getaddrinfo failed",
       "errno -2",
+      "giving up after",
+      "incompleteread",
+      "error reading response",
+      "read timed out",
+      "connection reset",
+      "connection aborted",
     ],
   },
-  {
-    message:
-      "This source no longer exposes the requested format. Refresh the video info and choose another available format.",
-    patterns: ["requested format is not available"],
-  },
-  {
-    message:
-      "Post-processing or stream merge failed for this download. Retry with a different format or container (e.g. switch to MP4 or pick another quality preset). The raw video and audio files are kept in your download folder so you can merge them manually if needed.",
-    patterns: ["invalid data found when processing input", "postprocessing: conversion failed!"],
-  },
-  {
-    message:
-      "The download failed after multiple retries. Check your network stability or proxy, then retry. For very large videos, choose a lower quality preset to avoid long-running fragment downloads.",
-    patterns: ["more expected. giving up after", "giving up after"],
-  },
-  {
-    message: "The site closed the connection before video info finished loading. Wait a moment and try again.",
-    patterns: ["incompleteread", "error reading response", "read timed out", "connection reset", "connection aborted"],
-  },
-  {
-    message:
-      "This source is DRM protected. VidBeep will try to record in-browser playback when Xvfb and Chrome/Brave are available; otherwise it cannot decode the file.",
-    patterns: ["this video is drm protected", "requested site is known to use drm protection"],
-  },
-  {
-    message:
-      "VidBeep could not find downloadable media at this link. Check that it points to a public audio or video page, then try again.",
-    patterns: ["unable to extract video info", "unsupported url"],
-  },
+  { key: "download.errorGuidance.noMedia", patterns: ["unable to extract video info", "unsupported url"] },
+  // The queue writes these two itself, so the classifier has no pattern for them.
+  { key: "download.errorGuidance.stalled", patterns: ["task idle exceeded"] },
+  { key: "download.errorGuidance.outputMissing", patterns: ["missing or empty"] },
 ];
 
-const MACOS_COOKIE_DATABASE = "macos files & folders permission is required";
+const CATEGORY_KEYS = HashMap.make<[ErrorCategory, string][]>(
+  ["http-429", "download.errorGuidance.rateLimited"],
+  ["auth-required", "download.cookiesSetupNeeded"],
+  ["geo-blocked", "download.errorGuidance.geoBlocked"],
+  ["not-found", "download.errorGuidance.notFound"],
+  ["disk-full", "download.errorGuidance.diskFull"],
+  ["permission-denied", "download.errorGuidance.permissionDenied"],
+  ["binary-missing", "download.errorGuidance.toolMissing"],
+  ["ffmpeg", "download.errorGuidance.processing"],
+  ["network-transient", "download.errorGuidance.network"],
+  ["stalled", "download.errorGuidance.stalled"],
+  ["output-missing", "download.errorGuidance.outputMissing"]
+);
 
 /**
- * Normalize a raw download error string for stable pattern matching.
+ * Choose the translation key that explains a failed download: known text first, then the category.
  *
- * **Example** (Trim and lowercase)
+ * Saved history has no category, so the raw text is classified again. Every failure gets a key.
+ *
+ * **Example** (Text before category)
  *
  * ```ts
- * import { normalizeDownloadError } from "./DownloadGuidance.model.js"
- * normalizeDownloadError("  HTTP  ") // => "http"
+ * import { downloadFailureGuidance } from "./DownloadGuidance.model.js"
+ * downloadFailureGuidance({ error: "Requested format is not available", errorCategory: "not-found" }) // => "download.errorGuidance.formatUnavailable"
+ * downloadFailureGuidance({ error: "exit code 1", errorCategory: "disk-full" }) // => "download.errorGuidance.diskFull"
  * ```
  *
  * @category utilities
  * @since 0.0.0
  */
-export const normalizeDownloadError = (rawError: string | undefined | null): string =>
-  rawError === null || rawError === undefined ? "" : Str.toLowerCase(Str.trim(rawError));
-
-const messageForPattern = (pattern: string): string | null => {
-  for (const rule of DOWNLOAD_ERROR_GUIDANCE_RULES) {
-    for (const candidate of rule.patterns) {
-      if (candidate === pattern) return rule.message;
-    }
-  }
-  return null;
+export const downloadFailureGuidance = ({
+  error,
+  errorCategory,
+}: {
+  readonly error?: string | null | undefined;
+  readonly errorCategory?: string | undefined;
+}): string => {
+  const cookieFailure = getCookieSetupFailureKind(error);
+  if (cookieFailure !== null) return cookieFailureGuidanceCopy(cookieFailure, (key) => key);
+  const text = error ?? "";
+  const lowerText = Str.toLowerCase(text);
+  const rule = A.findFirst(TEXT_RULES, ({ patterns }) =>
+    A.some(patterns, (pattern) => Str.includes(pattern)(lowerText))
+  );
+  if (Option.isSome(rule)) return rule.value.key;
+  const known = S.is(ErrorCategory)(errorCategory) && errorCategory !== "unknown" ? errorCategory : undefined;
+  return Option.getOrElse(
+    HashMap.get(CATEGORY_KEYS, known ?? classify({ stderr: text }, 0).category),
+    () => "download.errorGuidance.unknown"
+  );
 };
 
 /**
- * Convert repeated raw download failures into short user guidance.
+ * Choose the translation key that explains an error text without a category.
  *
- * **Example** (Empty text has no guidance)
- *
- * ```ts
- * import { guidanceMessageFor } from "./DownloadGuidance.model.js"
- * guidanceMessageFor("   ") // => null
- * ```
- *
- * @category utilities
- * @since 0.0.0
- */
-export const guidanceMessageFor = (rawError: string | undefined | null): string | null => {
-  const normalizedError = normalizeDownloadError(rawError);
-  if (!present(normalizedError)) return null;
-  const macosCookieDbMissing =
-    Str.includes("could not find")(normalizedError) &&
-    Str.includes("cookies database")(normalizedError) &&
-    (Str.includes("/library/application support/")(normalizedError) ||
-      Str.includes("/library/safari")(normalizedError) ||
-      Str.includes("/library/cookies")(normalizedError));
-  if (macosCookieDbMissing) return messageForPattern(MACOS_COOKIE_DATABASE);
-  for (const rule of DOWNLOAD_ERROR_GUIDANCE_RULES) {
-    for (const pattern of rule.patterns) {
-      if (Str.includes(pattern)(normalizedError)) return rule.message;
-    }
-  }
-  return null;
-};
-
-/**
- * Public name kept by the download error banner and the event hook.
- *
- * **Example** (Match the secretstorage class)
+ * **Example** (Unknown text)
  *
  * ```ts
  * import { getDownloadErrorGuidance } from "./DownloadGuidance.model.js"
- * getDownloadErrorGuidance("SecretStorage not available") !== null // => true
+ * getDownloadErrorGuidance("exit code 1") // => "download.errorGuidance.unknown"
  * ```
  *
  * @category utilities
  * @since 0.0.0
  */
-export const getDownloadErrorGuidance = guidanceMessageFor;
+export const getDownloadErrorGuidance = (rawError: string | undefined | null): string =>
+  downloadFailureGuidance({ error: rawError });
+
+/**
+ * Error text without the wrapper that Electron and yt-dlp put in front of it.
+ *
+ * **Example** (Unwrap a rejected request)
+ *
+ * ```ts
+ * import { requestErrorText } from "./DownloadGuidance.model.js"
+ * requestErrorText(new Error("Error invoking remote method 'download.getPlaylistInfo': Error: ERROR: No entries")) // => "No entries"
+ * requestErrorText("  Stopped ") // => "Stopped"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const requestErrorText = (error: unknown): string =>
+  Str.trim(
+    Str.replace(
+      /^\s*(?:Error invoking remote method '[^']*':\s*)?(?:Error:\s*)*/i,
+      ""
+    )(error instanceof Error ? error.message : String(error))
+  );
+
+/**
+ * One readable text for a rejected request. An unknown failure keeps its technical text as a detail.
+ *
+ * **Example** (Unknown failure)
+ *
+ * ```ts
+ * import { describeRequestFailure } from "./DownloadGuidance.model.js"
+ * describeRequestFailure(new Error("exit code 7"), { fallback: "Scan failed", t: (key) => key }) // => "Scan failed (exit code 7)"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const describeRequestFailure: {
+  (error: unknown, copy: { readonly fallback: string; readonly t: (key: string) => string }): string;
+  (copy: { readonly fallback: string; readonly t: (key: string) => string }): (error: unknown) => string;
+} = dual(2, (error: unknown, copy: { readonly fallback: string; readonly t: (key: string) => string }): string => {
+  const text = requestErrorText(error);
+  const key = getDownloadErrorGuidance(text);
+  if (key !== "download.errorGuidance.unknown") return copy.t(key);
+  return text === "" ? copy.fallback : `${copy.fallback} (${text})`;
+});

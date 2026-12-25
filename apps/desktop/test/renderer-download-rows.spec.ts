@@ -1,0 +1,311 @@
+import { strict as assert } from "node:assert";
+import { it } from "@effect/vitest";
+import { act } from "react";
+import { bundleDownloadTsx, createParitySandbox, mountBundledStrict } from "./renderer-download-tsx-parity.harness.js";
+import type { ParitySandbox } from "./renderer-download-tsx-parity.harness.js";
+
+const directory = "apps/desktop/src/renderer/src/components/download";
+const rowEntry = `${directory}/DownloadTaskTree.tsx`;
+const listEntry = `${directory}/UnifiedDownloadHistory.tsx`;
+const settings = { browserForCookies: "chromium:Default", cookiesPath: "/tmp/cookies" };
+
+const item = (id: string, extra: Record<string, unknown> = {}) => ({
+  id,
+  createdAt: 1,
+  downloadPath: "/saved",
+  entryType: "history",
+  filePath: `/saved/${id}.mp4`,
+  origin: "manual",
+  status: "completed",
+  title: id.toUpperCase(),
+  type: "video",
+  url: `https://example.test/${id}`,
+  ...extra,
+});
+type Row = ReturnType<typeof item>;
+const rowBundle = bundleDownloadTsx(rowEntry, "port");
+const listBundle = bundleDownloadTsx(listEntry, "port");
+
+const settle = (action: () => void) =>
+  act(async () => {
+    action();
+    await new Promise((resolve) => setTimeout(resolve, 40));
+  });
+const withText = (root: ParentNode, selector: string, text: string): HTMLElement => {
+  const found = [...root.querySelectorAll<HTMLElement>(selector)].find((node) => node.textContent?.includes(text));
+  assert.ok(found, `missing ${selector} ${text}`);
+  return found;
+};
+const menuItem = (root: ParentNode, text: string) => withText(root, "[data-ui-stub=ContextMenuItem]", text);
+const pageText = (document: Document) => document.body.textContent ?? "";
+// The components run in their own VM context, so copy their values before comparing.
+const events = (trace: readonly unknown[], name: string): unknown[] =>
+  trace.flatMap((event) => (Array.isArray(event) && event[0] === name ? [structuredClone(event.slice(1))] : []));
+const calls = (trace: readonly unknown[], method: string): unknown[] =>
+  events(trace, "ipc-call").flatMap((call) =>
+    Array.isArray(call) && `${call[0]}.${call[1]}` === method ? [call[2]] : []
+  );
+
+const mountRow = async (
+  download: Row,
+  seed: Record<string, unknown>,
+  drive: (document: Document, sandbox: ParitySandbox) => Promise<void>
+) => {
+  const sandbox = createParitySandbox({ settings, ...seed });
+  const { trace } = await mountBundledStrict(
+    await rowBundle,
+    "DownloadTaskTree",
+    { download, matchingIds: new Set([download.id]) },
+    sandbox,
+    (document) => drive(document, sandbox),
+    rowEntry
+  );
+  return trace;
+};
+const mountList = async (
+  records: readonly Row[],
+  seed: Record<string, unknown>,
+  drive: (document: Document) => Promise<void>
+) =>
+  (
+    await mountBundledStrict(
+      await listBundle,
+      "UnifiedDownloadHistory",
+      {},
+      createParitySandbox({
+        settings,
+        records,
+        recordMap: new Map(records.map((record) => [`${record.entryType}:${record.id}`, record])),
+        historyRecords: records.filter((record) => record.entryType === "history"),
+        activeRecords: records.filter((record) => record.entryType !== "history"),
+        ...seed,
+      }),
+      drive,
+      listEntry
+    )
+  ).trace;
+
+it("a confirmed missing file is named in the row, cannot be played and can be downloaded again", async () => {
+  const trace = await mountRow(
+    item("gone"),
+    { results: { "fs.fileExists": false, "download.startDownload": true } },
+    async (document) => {
+      await settle(() => undefined);
+      assert.match(pageText(document), /download\.fileMissing/);
+      assert.ok(menuItem(document, "history.openFile").hasAttribute("disabled"));
+      await settle(() => menuItem(document, "download.retry").click());
+    }
+  );
+  const [started] = calls(trace, "download.startDownload");
+  assert.ok(Array.isArray(started));
+  assert.equal(Reflect.get(started[1], "url"), "https://example.test/gone");
+  assert.equal(calls(trace, "download.retryDownload").length, 0, "a finished task cannot be retried in the queue");
+}, 180_000);
+
+it("a file check that is running or fails does not claim that the file is missing", async () => {
+  const pending = () => new Promise(() => undefined);
+  const refused = () => {
+    throw new Error("refused");
+  };
+  for (const fileExists of [pending, refused, true]) {
+    await mountRow(item("kept"), { results: { "fs.fileExists": fileExists } }, async (document) => {
+      await settle(() => undefined);
+      assert.doesNotMatch(pageText(document), /download\.fileMissing/);
+    });
+  }
+}, 180_000);
+
+it("the log of a failed run is read again after a retry, and a failed read is tried again", async () => {
+  let reads = 0;
+  const trace = await mountRow(
+    item("broken", { status: "error", error: "exit code 1", errorCategory: "disk-full" }),
+    {
+      results: {
+        "history.getHistoryById": () => {
+          reads += 1;
+          if (reads === 1) throw new Error("busy");
+          return { id: "broken", ytDlpLog: reads === 2 ? "first log" : "second log" };
+        },
+      },
+    },
+    async (document, sandbox) => {
+      await settle(() => undefined);
+      assert.match(pageText(document), /download\.errorGuidance\.diskFull/);
+      const readsBefore = reads;
+      await settle(() => withText(document, "button", "download.viewLogs").click());
+      assert.ok(reads > readsBefore, "opening the logs reads again after a failed read");
+      assert.match(pageText(document), /first log/);
+      const publish = sandbox.setLivePatches;
+      assert.ok(publish);
+      await settle(() => publish(new Map([["broken", { status: "downloading" }]])));
+      assert.doesNotMatch(pageText(document), /first log/);
+      await settle(() => publish(new Map()));
+      assert.match(pageText(document), /second log/);
+    }
+  );
+  assert.ok(events(trace, "log-error").length > 0, "the failed read is logged");
+}, 180_000);
+
+it("cancel, pause and resume say when they fail or change nothing", async () => {
+  const active = (subStatus: string) =>
+    item("busy", { entryType: "active", status: "downloading", subStatus, filePath: undefined });
+  const cases = [
+    ["downloading", "download.cancel", "download.cancelDownload", "notifications.cancelFailed"],
+    ["downloading", "download.pause", "download.pauseDownload", "notifications.pauseFailed"],
+    ["paused", "download.resume", "download.resumeDownload", "notifications.resumeFailed"],
+  ] as const;
+  for (const [status, label, method, message] of cases) {
+    for (const answer of [
+      false,
+      () => {
+        throw new Error("offline");
+      },
+    ]) {
+      const trace = await mountRow(active(status), { results: { [method]: answer } }, async (document) => {
+        await settle(() => menuItem(document, label).click());
+      });
+      assert.deepEqual(events(trace, "toast-error"), [[message]], label);
+      assert.equal(
+        events(trace, "store-write").some((write) => Array.isArray(write) && write[0] === "removeDownload"),
+        false
+      );
+    }
+  }
+}, 180_000);
+
+it("a fallback names the delivered quality only when it is known, never the format ids", async () => {
+  await mountRow(
+    item("lower", { selectedFormat: { format_id: "401", ext: "mp4" }, resolvedFormatId: "137+140" }),
+    { results: { "fs.fileExists": true } },
+    async (document) => {
+      await settle(() => undefined);
+      assert.match(pageText(document), /download\.formatFallbackHintUnknown/);
+      assert.doesNotMatch(pageText(document), /137\+140/);
+    }
+  );
+}, 180_000);
+
+it("a filter without matches says so and can be cleared", async () => {
+  await mountList([item("one")], {}, async (document) => {
+    await settle(() => withText(document, "[data-source-filter=agent]", "").click());
+    assert.match(pageText(document), /download\.noFilterMatch/);
+    await settle(() => withText(document, "button", "parties.clearFilters").click());
+    assert.doesNotMatch(pageText(document), /download\.noFilterMatch/);
+    assert.ok(document.querySelector('[data-download-id="one"]'));
+  });
+}, 180_000);
+
+it("retrying a transcript says when it cannot start", async () => {
+  const trace = await mountRow(
+    item("words"),
+    {
+      transcripts: { words: { downloadId: "words", listState: "failed", status: "error" } },
+      results: {
+        "fs.fileExists": true,
+        "transcript.retry": () => {
+          throw new Error("no model");
+        },
+      },
+    },
+    async (document) => {
+      await settle(() => menuItem(document, "transcript.retry").click());
+    }
+  );
+  assert.deepEqual(events(trace, "toast-error"), [["transcript.retryFailed"]]);
+}, 180_000);
+
+const fileDialog = (document: Document): HTMLElement =>
+  withText(document, "[data-ui-stub=DialogContent]", "history.confirmDeleteFileTitle");
+const askToDelete = async (document: Document, id: string) => {
+  await settle(() => undefined);
+  const row = document.querySelector(`[data-download-id="${id}"]`)?.closest("[data-ui-stub=ContextMenu]");
+  assert.ok(row, id);
+  await settle(() => menuItem(row, "history.deleteFile").click());
+  return fileDialog(document);
+};
+const noDialog = (document: Document) =>
+  assert.equal(pageText(document).includes("history.confirmDeleteFileTitle"), false);
+
+it("deleting a file asks first and names it, and Cancel changes nothing", async () => {
+  const trace = await mountList([item("clip")], { results: { "fs.fileExists": true } }, async (document) => {
+    const dialog = await askToDelete(document, "clip");
+    assert.match(dialog.textContent ?? "", /clip\.mp4/);
+    assert.doesNotMatch(dialog.textContent ?? "", /history\.deleteFileShared/);
+    assert.equal(dialog.querySelector("button")?.textContent, "download.cancel", "Cancel takes the first focus");
+    await settle(() => withText(dialog, "button", "download.cancel").click());
+    noDialog(document);
+  });
+  assert.deepEqual(calls(trace, "fs.deleteFile"), []);
+  assert.deepEqual(calls(trace, "history.removeHistoryItem"), []);
+}, 180_000);
+
+it("confirming deletes the file and removes the row, with both buttons off meanwhile", async () => {
+  let finish: (deleted: boolean) => void = () => undefined;
+  const trace = await mountList(
+    [item("clip")],
+    {
+      results: {
+        "fs.fileExists": true,
+        "fs.deleteFile": () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+        "history.removeHistoryItem": true,
+      },
+    },
+    async (document) => {
+      const dialog = await askToDelete(document, "clip");
+      await settle(() => withText(dialog, "button", "history.deleteFile").click());
+      for (const button of dialog.querySelectorAll("button")) assert.equal(button.disabled, true, button.textContent);
+      await settle(() => finish(true));
+      noDialog(document);
+    }
+  );
+  assert.deepEqual(calls(trace, "fs.deleteFile"), [["/saved/clip.mp4", true]]);
+  assert.deepEqual(calls(trace, "history.removeHistoryItem"), [["clip"]]);
+}, 180_000);
+
+it("a refused deletion keeps the row and the question", async () => {
+  const trace = await mountList(
+    [item("clip")],
+    { results: { "fs.fileExists": true, "fs.deleteFile": false } },
+    async (document) => {
+      const dialog = await askToDelete(document, "clip");
+      await settle(() => withText(dialog, "button", "history.deleteFile").click());
+      assert.ok(fileDialog(document));
+    }
+  );
+  assert.deepEqual(events(trace, "toast-error"), [["notifications.removeFailed"]]);
+  assert.deepEqual(calls(trace, "history.removeHistoryItem"), []);
+}, 180_000);
+
+it("the question warns when another download uses the file, but still allows it", async () => {
+  const gallery = item("gallery", { filePath: undefined, fileCount: 2 });
+  await mountList(
+    [item("clip"), gallery],
+    {
+      results: {
+        "fs.fileExists": true,
+        "history.getHistoryById": { id: "gallery", memberPaths: ["/SAVED/clip.mp4", "/saved/other.mp4"] },
+      },
+    },
+    async (document) => {
+      const dialog = await askToDelete(document, "clip");
+      assert.match(dialog.textContent ?? "", /history\.deleteFileShared/);
+      const confirm = withText(dialog, "button", "history.deleteFile");
+      assert.ok(confirm instanceof HTMLButtonElement);
+      assert.equal(confirm.disabled, false);
+    }
+  );
+  const unreadable = () => {
+    throw new Error("busy");
+  };
+  await mountList(
+    [item("clip"), gallery],
+    { results: { "fs.fileExists": true, "history.getHistoryById": unreadable } },
+    async (document) => {
+      const dialog = await askToDelete(document, "clip");
+      assert.match(dialog.textContent ?? "", /history\.deleteFileUsageUnknown/);
+    }
+  );
+}, 180_000);

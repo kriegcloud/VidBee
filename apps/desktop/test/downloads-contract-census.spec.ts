@@ -1246,6 +1246,58 @@ const shiftUiSweepSite = shiftSite([
 // The cookies panel looks up a browser profile only when a browser is chosen. It no longer fills an
 // emptied field again.
 const isRemovedProfileLookup = (site: CensusAnchor) => site.path === cookiesPanelSite && site.line === 202;
+// CENSUS-QA-BEGIN
+// 2026-12-25 (fix/ui-qa-home): the interface fixes on the download screens move the existing calls.
+const shiftUiQaSite = shiftSite([
+  [downloadItemSite, 257, 286, 13],
+  [downloadItemSite, 359, 517, 77],
+  [downloadItemSite, 545, 599, 54],
+  [downloadItemSite, 778, 784, 83],
+  [mappingDialogSite, 94, 166, 12],
+  [mappingDialogSite, 251, 258, -11],
+  [mappingDialogSite, 272, 335, -13],
+  [mappingDialogSite, 366, 408, -10],
+  [mappingDialogSite, 460, 745, -7],
+  [mappingDialogSite, 772, 776, 7],
+  [mappingDialogSite, 778, 805, 8],
+  [mappingDialogSite, 811, 894, 9],
+  [mappingDialogSite, 897, 946, 11],
+  [mappingDialogSite, 978, 993, -16],
+  [mappingDialogSite, 1056, 1174, -19],
+  [mappingDialogSite, 1184, 1421, -20],
+  [mappingDialogSite, 1428, 1491, -8],
+  [mappingDialogSite, 1688, 99_999, -16],
+  [mappingHistorySite, 171, 279, 3],
+  [mappingHistorySite, 437, 460, 43],
+  [mappingHistorySite, 489, 576, 47],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 39, 162, 2],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 163, 411, 4],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 415, 500, 10],
+  [`${rendererRoot}components/media/ImageEditorDialog.tsx`, 173, 227, 77],
+  [`${rendererRoot}components/download/DownloadParseErrorBanner.tsx`, 45, 67, 2],
+]);
+const deleteFileDialogSite = `${rendererRoot}components/download/DeleteFileDialog.tsx`;
+/** The row's cancel, pause and resume calls run through one helper, and one dialog deletes a file. */
+const uiQaActionMoves: ReadonlyArray<readonly [from: number, to: number, path?: string]> = [
+  [317, 332],
+  [334, 366],
+  [348, 377],
+  [524, 85, deleteFileDialogSite],
+  [539, 95, deleteFileDialogSite],
+];
+const uiQaSite = (site: CensusAnchor): CensusAnchor => {
+  const move = A.findFirst(uiQaActionMoves, ([from]) => site.path === downloadItemSite && site.line === from);
+  return Option.isSome(move) ? anchor(move.value[2] ?? site.path, move.value[1], site.kind) : shiftUiQaSite(site);
+};
+// A completed row whose file is gone starts a new download through the existing procedure.
+const uiQaAddedSites: ReadonlyArray<{ readonly procedure: string; readonly site: CensusAnchor }> = [
+  { procedure: "Downloads.StartDownload", site: anchor(downloadItemSite, 397, "invoke") },
+  // The question before a deletion reads the recorded files of the other downloads.
+  { procedure: "History.GetHistoryById", site: anchor(deleteFileDialogSite, 57, "invoke") },
+  // A selection adds only downloads whose file is still there.
+  { procedure: "Files.FileExists", site: anchor(mappingHistorySite, 432, "invoke") },
+];
+// CENSUS-QA-END
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1583,7 +1635,8 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             (candidate) => candidate.procedure === row.procedure
           );
           if (Option.isSome(pinned)) {
-            assert.deepEqual(row, { ...pinned.value, renderer: uniqueSorted(pinned.value.renderer) }, row.procedure);
+            const renderer = uniqueSorted(A.map(pinned.value.renderer, uiQaSite));
+            assert.deepEqual(row, { ...pinned.value, renderer }, row.procedure);
             continue;
           }
           const expected = A.findFirst(fixture.rows, (candidate) => candidate.procedure === row.procedure);
@@ -1671,8 +1724,8 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               producer: uniqueSorted(
                 A.map(expectedRow.producer, (site) => shiftUiSweepSite(shiftPartySite(shiftMappingQueueSite(site))))
               ),
-              renderer: uniqueSorted(
-                A.map(
+              renderer: uniqueSorted([
+                ...A.map(
                   A.filter(
                     A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
                       shiftSharedQueueSite(
@@ -1687,9 +1740,13 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
                     ),
                     (site) => !isRemovedProfileLookup(site)
                   ),
-                  shiftUiSweepSite
-                )
-              ),
+                  (site) => uiQaSite(shiftUiSweepSite(site))
+                ),
+                ...A.map(
+                  A.filter(uiQaAddedSites, (entry) => entry.procedure === row.procedure),
+                  (entry) => entry.site
+                ),
+              ]),
             };
           }
           assert.deepEqual(row, expectedRow, row.procedure);

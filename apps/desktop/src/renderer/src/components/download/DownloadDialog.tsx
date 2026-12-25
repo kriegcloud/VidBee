@@ -50,6 +50,7 @@ import {
 } from '@vidbee/ui/lib/url-kind'
 import { useAddUrlInteraction } from '@vidbee/ui/lib/use-add-url-interaction'
 import { useHomeIngest } from '@vidbee/ui/lib/use-home-ingest'
+import * as Option from 'effect/Option'
 import { useAtom, useSetAtom } from 'jotai'
 import { FolderOpen, Loader2 } from 'lucide-react'
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
@@ -58,6 +59,11 @@ import { toast } from 'sonner'
 import { useImportLocalMedia } from '../../hooks/use-import-local-media'
 import { cancelMappingJob, refreshMappingJobs, useMappingJobs } from '../../hooks/use-mapping-jobs'
 import { browserProfileCommand, browserProfileDownload } from '../../lib/browser-profile-command'
+import {
+  describeRequestFailure,
+  getDownloadErrorGuidance,
+  requestErrorText
+} from '../../lib/download-error-guidance'
 import { resolveDownloadTargetUrl } from '../../lib/download-url'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
@@ -91,6 +97,12 @@ import {
 import { useProfileSubscribe } from '../subscription/useProfileSubscribe'
 import { MapAutoDownloadToggle } from './MapAutoDownloadToggle'
 import { PlaylistDownload } from './PlaylistDownload'
+import {
+  type PlaylistSelection,
+  playlistSelectionRequest,
+  selectedPlaylistEntries,
+  wholePlaylist
+} from './PlaylistDownloadPresentation.model'
 import { ProfileMapBatchStatus } from './ProfileMapBatchStatus'
 import { SingleVideoDownload, type SingleVideoState } from './SingleVideoDownload'
 
@@ -164,16 +176,19 @@ export function DownloadDialog({
   // Playlist states
   const downloadTypeId = useId()
   const advancedOptionsId = useId()
+  const profileUrlId = useId()
   const [playlistUrl, setPlaylistUrl] = useState('')
   const [downloadType, setDownloadType] = useState<'video' | 'audio'>('video')
   const [playlistContainer, setPlaylistContainer] = useState<OneClickContainerOption>()
-  const [startIndex, setStartIndex] = useState('1')
-  const [endIndex, setEndIndex] = useState('')
+  const [playlistSelection, setPlaylistSelection] = useState<PlaylistSelection>(wholePlaylist)
   const [playlistCustomDownloadPath, setPlaylistCustomDownloadPath] = useState('')
   const [playlistInfo, setPlaylistInfo] = useState<PlaylistInfo | null>(null)
   const [playlistPreviewLoading, setPlaylistPreviewLoading] = useState(false)
   const [playlistDownloadLoading, setPlaylistDownloadLoading] = useState(false)
-  const [playlistPreviewError, setPlaylistPreviewError] = useState<string | null>(null)
+  const [playlistPreviewError, setPlaylistPreviewError] = useState<{
+    error: string
+    message?: string
+  } | null>(null)
   const playlistBusy = playlistPreviewLoading || playlistDownloadLoading
   const [profileUrl, setProfileUrl] = useState('')
   const [profileCustomDownloadPath, setProfileCustomDownloadPath] = useState('')
@@ -187,47 +202,21 @@ export function DownloadDialog({
   const [profileInspectionLoading, setProfileInspectionLoading] = useState(false)
   const [profileDownloadLoading, setProfileDownloadLoading] = useState(false)
   const [profileError, setProfileError] = useState<string | null>(null)
+  // Kept apart, so a good background check clears its own error and not the one of an action.
+  const [profilePollError, setProfilePollError] = useState<string | null>(null)
   const [selectedProfileCategories, setSelectedProfileCategories] = useState<
     Set<InstagramProfileCategory>
   >(new Set())
   const profileBusy = profileInspectionLoading || profileDownloadLoading
   const [advancedOptionsOpen, setAdvancedOptionsOpen] = useState(false)
-  const [selectedEntryIds, setSelectedEntryIds] = useState<Set<string>>(new Set())
   const lockDialogHeight =
     (activeTab === 'playlist' && (playlistPreviewLoading || playlistInfo !== null)) ||
     (activeTab === 'profile' && (profileInspectionLoading || profileInspection !== null))
 
-  const computePlaylistRange = useCallback(
-    (info: PlaylistInfo) => {
-      const parsedStart = Math.max(Number.parseInt(startIndex, 10) || 1, 1)
-      const rawEnd = endIndex ? Math.max(Number.parseInt(endIndex, 10), parsedStart) : undefined
-      const start = info.entryCount > 0 ? Math.min(parsedStart, info.entryCount) : parsedStart
-      const endValue =
-        rawEnd === undefined
-          ? undefined
-          : info.entryCount > 0
-            ? Math.min(rawEnd, info.entryCount)
-            : rawEnd
-      return { start, end: endValue }
-    },
-    [startIndex, endIndex]
+  const playlistEntriesToDownload = useMemo(
+    () => (playlistInfo ? selectedPlaylistEntries(playlistSelection, playlistInfo) : []),
+    [playlistInfo, playlistSelection]
   )
-
-  const selectedPlaylistEntries = useMemo(() => {
-    if (!playlistInfo) {
-      return []
-    }
-    // If manual selection is active (has selected entries), use that
-    if (selectedEntryIds.size > 0) {
-      return playlistInfo.entries.filter((entry) => selectedEntryIds.has(entry.id))
-    }
-    // Otherwise, use range-based selection
-    const range = computePlaylistRange(playlistInfo)
-    const previewEnd = range.end ?? playlistInfo.entryCount
-    return playlistInfo.entries.filter(
-      (entry) => entry.index >= range.start && entry.index <= previewEnd
-    )
-  }, [playlistInfo, computePlaylistRange, selectedEntryIds])
 
   const [metadataRequests] = useState(createMetadataRequestCoordinator)
   const deepLinkTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -247,7 +236,7 @@ export function DownloadDialog({
     async (targetUrl: string) => {
       const requestId = metadataRequests.beginRequest()
       setPlaylistInfo(null)
-      setSelectedEntryIds(new Set())
+      setPlaylistSelection(wholePlaylist)
       setPlaylistPreviewError(null)
       setPlaylistPreviewLoading(true)
       try {
@@ -256,7 +245,7 @@ export function DownloadDialog({
           return
         }
         if (!hasPlaylistEntries(info)) {
-          setPlaylistPreviewError(t('playlist.noEntries'))
+          setPlaylistPreviewError({ error: '', message: t('playlist.noEntries') })
           return
         }
         setPlaylistInfo(info)
@@ -266,9 +255,7 @@ export function DownloadDialog({
           return
         }
         logger.error('Failed to fetch playlist info:', error)
-        const message =
-          error instanceof Error && error.message ? error.message : t('playlist.previewFailed')
-        setPlaylistPreviewError(message)
+        setPlaylistPreviewError({ error: requestErrorText(error) })
         toast.error(t('playlist.previewFailed'))
       } finally {
         if (metadataRequests.isCurrentRequest(requestId)) {
@@ -333,7 +320,7 @@ export function DownloadDialog({
               throw new Error(t('playlist.noEntries'))
             }
             toast.error(t('playlist.noEntries'))
-            return
+            return false
           }
           const baseCreatedAt = Date.now()
           for (const [index, entry] of result.entries.entries()) {
@@ -355,14 +342,17 @@ export function DownloadDialog({
           if (options?.clearInput) {
             setUrl('')
           }
+          return true
         } catch (error) {
           if (options?.collection) {
             throw error
           }
           logger.error('Failed to start one-click playlist download:', error)
-          toast.error(t('playlist.downloadFailed'))
+          toast.error(t('playlist.downloadFailed'), {
+            description: t(getDownloadErrorGuidance(requestErrorText(error)))
+          })
+          return false
         }
-        return
       }
 
       const id = `download_${Date.now()}_${Math.random().toString(36).slice(7)}`
@@ -406,7 +396,9 @@ export function DownloadDialog({
           throw error
         }
         logger.error('Failed to start one-click download:', error)
-        toast.error(t('notifications.downloadFailed'))
+        toast.error(t('notifications.downloadFailed'), {
+          description: t(getDownloadErrorGuidance(requestErrorText(error)))
+        })
         return false
       }
     },
@@ -457,6 +449,7 @@ export function DownloadDialog({
       setProfileInspectionLoading(true)
       setMappingCategory(category ?? null)
       setProfileError(null)
+      setProfilePollError(null)
       try {
         const pending = ipcServices.download.inspectInstagramProfile(
           targetUrl,
@@ -488,7 +481,7 @@ export function DownloadDialog({
           return
         }
         setProfileError(
-          failure instanceof Error ? failure.message : t('instagramProfile.scanFailed')
+          describeRequestFailure(failure, { fallback: t('instagramProfile.scanFailed'), t })
         )
       } finally {
         if (requestId === profileRequestId.current) {
@@ -569,7 +562,7 @@ export function DownloadDialog({
       } catch (failure) {
         if (current()) {
           setProfileError(
-            failure instanceof Error ? failure.message : t('instagramProfile.scanFailed')
+            describeRequestFailure(failure, { fallback: t('instagramProfile.scanFailed'), t })
           )
         }
       } finally {
@@ -743,7 +736,7 @@ export function DownloadDialog({
       toast.error(t('errors.emptyUrl'))
     },
     onInvalidUrl: () => {
-      toast.error(t('errors.invalidUrl'))
+      toast.error(t('errors.invalidAddress'))
     },
     onOneClickDownload: handleOneClickFromAddUrl,
     onParseCollection: (value) => {
@@ -769,12 +762,27 @@ export function DownloadDialog({
     onResolveUrl: resolveShortLink
   })
 
+  /** Close the dialog and put a link that failed back into the field where it was typed. */
+  const editLink = (failedUrl: string) => {
+    setOpen(false)
+    setAddUrlValue(failedUrl)
+    setAddUrlPopoverOpen(true)
+  }
+
+  const canScanProfile = !profileBusy && Boolean(profileUrl.trim())
+  const handleScanProfile = () => {
+    if (canScanProfile) {
+      void inspectInstagramProfile(profileUrl)
+    }
+  }
+
   const stopProfileMapping = async () => {
     setProfileMappingStopping(true)
     try {
       await ipcServices.download.cancelInstagramProfileMapping(profileUrl)
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : t('instagramProfile.scanFailed'))
+      logger.error('Failed to stop the Instagram profile mapping:', error)
+      toast.error(t('notifications.cancelFailed'))
     } finally {
       setProfileMappingStopping(false)
       void refreshMappingJobs()
@@ -803,11 +811,12 @@ export function DownloadDialog({
         const inspection = await ipcServices.download.inspectInstagramProfile(profileUrl, [])
         if (!disposed) {
           setProfileInspection(inspection)
+          setProfilePollError(null)
         }
       } catch (failure) {
         if (!disposed) {
-          setProfileError(
-            failure instanceof Error ? failure.message : t('instagramProfile.scanFailed')
+          setProfilePollError(
+            describeRequestFailure(failure, { fallback: t('instagramProfile.scanFailed'), t })
           )
         }
       } finally {
@@ -892,8 +901,10 @@ export function DownloadDialog({
   })
 
   const handleOneClickDownload = useCallback(async () => {
-    await startOneClickDownload(url, { clearInput: true })
-    setOpen(false) // Close dialog after download starts
+    // Nothing started: keep the link and the dialog. The toast already says why.
+    if (await startOneClickDownload(url, { clearInput: true })) {
+      setOpen(false)
+    }
   }, [startOneClickDownload, url])
 
   // Playlist handlers
@@ -944,37 +955,10 @@ export function DownloadDialog({
         return
       }
 
-      // Use manual selection if available, otherwise use range
-      let startIndex: number | undefined
-      let endIndex: number | undefined
-      let entryIds: string[] | undefined
-
-      if (selectedEntryIds.size > 0) {
-        const selectedEntries = info.entries
-          .filter((entry) => selectedEntryIds.has(entry.id))
-          .sort((a, b) => a.index - b.index)
-        const selectedIndices = selectedEntries.map((entry) => entry.index).sort((a, b) => a - b)
-
-        if (selectedEntries.length === 0) {
-          toast.error(t('playlist.noEntriesSelected'))
-          return
-        }
-
-        entryIds = selectedEntries.map((entry) => entry.id)
-        startIndex = selectedIndices[0]
-        endIndex = selectedIndices.at(-1)
-      } else {
-        // Range-based selection
-        const range = computePlaylistRange(info)
-        const previewEnd = range.end ?? info.entryCount
-
-        if (previewEnd < range.start || previewEnd === 0) {
-          toast.error(t('playlist.noEntriesInRange'))
-          return
-        }
-
-        startIndex = range.start
-        endIndex = range.end
+      const selected = playlistSelectionRequest(playlistSelection, info)
+      if (Option.isNone(selected)) {
+        toast.error(t('playlist.noEntriesSelected'))
+        return
       }
 
       const format =
@@ -991,9 +975,7 @@ export function DownloadDialog({
         url: trimmedUrl,
         type: downloadType,
         format,
-        startIndex,
-        endIndex,
-        entryIds,
+        ...selected.value,
         customDownloadPath: playlistCustomDownloadPath.trim() || undefined,
         containerFormat
       })
@@ -1015,13 +997,12 @@ export function DownloadDialog({
   }, [
     playlistUrl,
     playlistInfo,
-    computePlaylistRange,
     downloadType,
     settings,
     t,
     playlistCustomDownloadPath,
     playlistContainer,
-    selectedEntryIds,
+    playlistSelection,
     transferToList
   ])
 
@@ -1052,7 +1033,7 @@ export function DownloadDialog({
       webpageUrl: videoInfo.webpage_url
     })
     if (!downloadTargetUrl) {
-      toast.error(t('errors.invalidUrl'))
+      toast.error(t('errors.invalidAddress'))
       return
     }
 
@@ -1172,15 +1153,14 @@ export function DownloadDialog({
     setPlaylistInfo(null)
     setPlaylistPreviewError(null)
     setPlaylistCustomDownloadPath('')
-    setStartIndex('1')
-    setEndIndex('')
-    setSelectedEntryIds(new Set())
+    setPlaylistSelection(wholePlaylist)
     setProfileUrl('')
     setProfileCustomDownloadPath('')
     setProfileInspection(null)
     setProfileInspectionLoading(false)
     setProfileDownloadLoading(false)
     setProfileError(null)
+    setProfilePollError(null)
     setSelectedProfileCategories(new Set())
   }, [open, invalidateMetadataRequests])
 
@@ -1280,7 +1260,7 @@ export function DownloadDialog({
                   batchRequiresOneClick
                     ? t('errors.batchRequiresOneClick')
                     : hasAddUrlValue && !canConfirmAddUrl
-                      ? t('errors.invalidUrl')
+                      ? t('errors.invalidAddress')
                       : undefined
                 }
                 moreActionsLabel={t('download.moreAddActions')}
@@ -1419,12 +1399,24 @@ export function DownloadDialog({
               )}
 
               {activeTab === 'profile' && !profileInspection && !profileInspectionLoading && (
-                <Input
-                  className="h-9 w-[320px] text-sm"
-                  onChange={(event) => setProfileUrl(event.target.value)}
-                  placeholder={t('instagramProfile.urlPlaceholder')}
-                  value={profileUrl}
-                />
+                <div className="space-y-1">
+                  <Label className="text-xs" htmlFor={profileUrlId}>
+                    {t('instagramProfile.urlLabel')}
+                  </Label>
+                  <Input
+                    className="h-9 w-[320px] text-sm"
+                    id={profileUrlId}
+                    onChange={(event) => setProfileUrl(event.target.value)}
+                    onKeyDown={(event) => {
+                      if (event.key === 'Enter' && !event.nativeEvent.isComposing) {
+                        event.preventDefault()
+                        handleScanProfile()
+                      }
+                    }}
+                    placeholder={t('instagramProfile.urlPlaceholder')}
+                    value={profileUrl}
+                  />
+                </div>
               )}
 
               {activeTab === 'profile' && profileInspection && !profileInspectionLoading && (
@@ -1489,19 +1481,14 @@ export function DownloadDialog({
                     {t('instagramProfile.downloadSelected')}
                   </Button>
                 ) : profileInspectionLoading ? null : (
-                  <Button
-                    disabled={profileBusy || !profileUrl.trim()}
-                    onClick={() => {
-                      void inspectInstagramProfile(profileUrl)
-                    }}
-                  >
+                  <Button disabled={!canScanProfile} onClick={handleScanProfile}>
                     {t('instagramProfile.scan')}
                   </Button>
                 )
               ) : playlistInfo && !playlistPreviewLoading ? (
                 <Button
                   className="shrink-0 whitespace-nowrap"
-                  disabled={playlistDownloadLoading || selectedPlaylistEntries.length === 0}
+                  disabled={playlistDownloadLoading || playlistEntriesToDownload.length === 0}
                   onClick={handleDownloadPlaylist}
                 >
                   {playlistDownloadLoading ? (
@@ -1554,19 +1541,16 @@ export function DownloadDialog({
             }
             downloadType={downloadType}
             downloadTypeId={downloadTypeId}
-            endIndex={endIndex}
             onAdvancedOpenChange={setAdvancedOptionsOpen}
+            onEditLink={profilesOnly ? undefined : () => editLink(playlistUrl)}
             playlistBusy={playlistBusy}
             playlistInfo={playlistInfo}
             playlistPreviewError={playlistPreviewError}
             playlistPreviewLoading={playlistPreviewLoading}
-            selectedEntryIds={selectedEntryIds}
-            selectedPlaylistEntries={selectedPlaylistEntries}
+            selectedPlaylistEntries={playlistEntriesToDownload}
+            selection={playlistSelection}
             setDownloadType={setDownloadType}
-            setEndIndex={setEndIndex}
-            setSelectedEntryIds={setSelectedEntryIds}
-            setStartIndex={setStartIndex}
-            startIndex={startIndex}
+            setSelection={setPlaylistSelection}
           />
         }
         playlistTabLabel={t('download.metadata.playlist')}
@@ -1574,7 +1558,7 @@ export function DownloadDialog({
           <InstagramProfilePreview
             batchMapping={batchMapping}
             categoryJobs={profileQueueKnown ? profileCategoryJobs : undefined}
-            error={profileError}
+            error={profileError ?? profilePollError}
             inspection={profileInspection}
             loading={
               profileInspectionLoading ||
@@ -1595,9 +1579,8 @@ export function DownloadDialog({
               const job = profileCategoryJobs.get(category)?.job
               if (job) {
                 cancelMappingJob(job.id).catch((error: unknown) => {
-                  toast.error(
-                    error instanceof Error ? error.message : t('instagramProfile.scanFailed')
-                  )
+                  logger.error('Failed to cancel a mapping job:', error)
+                  toast.error(t('notifications.cancelFailed'))
                 })
               }
             }}
@@ -1685,6 +1668,7 @@ export function DownloadDialog({
             error={error}
             feedbackSourceUrl={url}
             loading={loading}
+            onEditLink={profilesOnly ? undefined : () => editLink(url)}
             onStateChange={handleSingleVideoStateChange}
             state={singleVideoState}
             videoInfo={videoInfo}

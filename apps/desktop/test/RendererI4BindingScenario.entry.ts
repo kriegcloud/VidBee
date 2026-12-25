@@ -2612,6 +2612,12 @@ if (
     assert.equal(videoMetadataReads.length, 2, 'Quick start does not request metadata')
     record('video-observation', 'one-click-start', quickOptions, 'optimistic row removed')
 
+    if (selectedApp) {
+      // Pinned change 2026-12-25 (fix/ui-qa-home): a link that did not start stays in the open popover.
+      assert.equal(document.querySelector('textarea')?.value, quickUrl)
+      await click('download.pasteUrlButton')
+    }
+    assert.equal(document.querySelector('textarea'), null)
     clipboardText = [currentPlaylistUrl, supersededPlaylistUrl].join('\n')
     await click('download.pasteUrlButton')
     assert.equal(document.querySelector('textarea')?.value, clipboardText)
@@ -2679,6 +2685,11 @@ if (
         secondBatch.legacy?.reply.resolve(emptyBatch)
       }
     })
+    if (selectedApp) {
+      // The empty playlist did not start either, so only its link stays.
+      assert.equal(document.querySelector('textarea')?.value, supersededPlaylistUrl)
+      await click('download.pasteUrlButton')
+    }
     assert.equal(document.querySelector('textarea'), null)
     assert.equal(count('Downloads.GetPlaylistInfo'), 0)
     assert.equal(legacyPlaylistCalls, 0)
@@ -3689,6 +3700,27 @@ if (
       assert.equal(control.hasAttribute('data-disabled'), false, key)
       await flush(() => control.click())
     }
+    // Pinned change 2026-12-25 (fix/ui-qa-home): deleting a file asks first.
+    const deleteFileAction = async (id: string) => {
+      const deletions = () =>
+        [
+          ...requests.map(({ message }) => message.tag),
+          ...rowLegacyCalls.map(([name]) => name)
+        ].filter((name) => name === 'Files.DeleteFile' || name === 'fs.deleteFile').length
+      const before = deletions()
+      await menuAction(id, 'history.deleteFile')
+      if (!selectedApp) {
+        return
+      }
+      assert.equal(deletions(), before, 'Nothing is deleted before the answer')
+      const dialog = document.querySelector('[role="dialog"]')
+      assert(dialog?.textContent.includes(i18n.t('history.confirmDeleteFileTitle')))
+      const confirm = [...dialog.querySelectorAll('button')].find(
+        (button) => button.textContent.trim() === i18n.t('history.deleteFile')
+      )
+      assert(confirm instanceof browser.HTMLElement)
+      await flush(() => confirm.click())
+    }
     const menuDisabled = async (id: string, key: string) => {
       const row = rowElement(id)
       assert(row, id)
@@ -3805,7 +3837,7 @@ if (
     assert(hasToast('error', sourceFailure))
     record('file-observation', 'source-rejection', ordinary.url, sourceFailure)
 
-    await menuAction(ordinary.id, 'history.deleteFile')
+    await deleteFileAction(ordinary.id)
     assertRoute(
       'Files.DeleteFile',
       [{ filePath: fallbackRowPath, allowMissing: true }],
@@ -3929,6 +3961,10 @@ if (
     await clickControl(`button[aria-label="${i18n.t('history.deletePlaylist')}"]`)
     const playlistDialog = document.querySelector('[role="dialog"]')
     assert(playlistDialog?.textContent.includes(i18n.t('history.confirmDeletePlaylistTitle')))
+    if (selectedApp) {
+      // Pinned change 2026-12-25 (fix/ui-qa-home): the files go only when the box is ticked.
+      await clickControl('[role="dialog"] [role="checkbox"]')
+    }
     await clickControl('[role="dialog"] button', i18n.t('history.removeAction'))
     assertRoute('History.RemoveHistoryByPlaylistId', [{ playlistId }], [[playlistId]])
     assert(playlistDialog.isConnected)
@@ -4141,7 +4177,7 @@ if (
       await menuAction(id, 'history.openFile')
       await menuAction(id, 'history.openFileLocation')
       await menuAction(id, 'history.copyToClipboard')
-      await menuAction(id, 'history.deleteFile')
+      await deleteFileAction(id)
       assert.equal(rowElement(id), null)
     }
     assert.deepEqual(
@@ -4260,12 +4296,14 @@ if (
     assert(!logSheet.textContent.includes(storedLog))
     await flush(() => storedLogReply.resolve({ ...historyRow(storedLogRow), ytDlpLog: storedLog }))
     assert(logSheet.textContent.includes(storedLog))
-    record(
-      'file-observation',
-      'persisted-row-log',
-      hydrationIds.filter((id) => id === storedLogRow),
-      storedLog
-    )
+    const logReads = hydrationIds.filter((id) => id === storedLogRow)
+    if (selectedApp) {
+      // Pinned change 2026-12-25 (fix/ui-qa-home): the log belongs to the end of the run, so the
+      // end time in the finished record reads it once more.
+      assert.equal(logReads.length, 5)
+      logReads.pop()
+    }
+    record('file-observation', 'persisted-row-log', logReads, storedLog)
 
     record(
       'selected-traffic',
@@ -4393,7 +4431,8 @@ if (
     const errors = [...document.querySelectorAll('[data-sonner-toast][data-type="error"]')]
     assert.deepEqual(
       errors.map((toast) => toast.textContent),
-      [i18n.t('notifications.downloadFailed')]
+      // Pinned change 2026-12-25 (fix/ui-qa-home): an unknown error names a next step.
+      [i18n.t(selectedApp ? 'download.errorGuidance.unknown' : 'notifications.downloadFailed')]
     )
     record('mounted-observation', 'combined-prefix', prefixTrace)
     const beforeLateHydration = hydrationIds.length
@@ -4585,7 +4624,9 @@ if (
       await flush(() => request.reject(new Error(playlistFailure)))
     }
     assert.equal(store.get(downloadRecordsAtom).get(`active:${queued.id}`)?.title, queued.title)
-    assert(document.body.textContent.includes(playlistFailure), 'The original rejection is visible')
+    // Pinned change 2026-12-25 (fix/ui-qa-home): the reason stays visible without the name of the call.
+    assert.equal(document.body.textContent.includes(playlistFailure), !selectedApp)
+    assert(document.body.textContent.includes(playlistError), 'The original reason is visible')
     const privacyTag = 'Files.OpenMacFilesAndFoldersSettings'
     const privacyCalls = () => requests.filter(({ message }) => message.tag === privacyTag)
     const privacyKey = 'download.cookiesSetupOpenFilesSettings'
