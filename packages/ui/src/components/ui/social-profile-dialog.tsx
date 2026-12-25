@@ -373,6 +373,7 @@ export function SocialProfileDialog({
           <label className="grid gap-1 text-sm" htmlFor={`${inputId}-directory`}>
             {t('settings.downloadPath')}
             <Input
+              dir="ltr"
               id={`${inputId}-directory`}
               onChange={(event) => setDirectory(event.target.value)}
               value={directory}

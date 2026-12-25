@@ -433,7 +433,11 @@ export function CookiesSetupPanel({
                 {sourceBadge(fileActive, fileConfigured)}
               </div>
               <ItemDescription className={fileConfigured ? 'break-all' : undefined}>
-                {fileConfigured ? cookiesPathValue : t('settings.cookiesSetup.fileShortHint')}
+                {fileConfigured ? (
+                  <bdi dir="ltr">{cookiesPathValue}</bdi>
+                ) : (
+                  t('settings.cookiesSetup.fileShortHint')
+                )}
               </ItemDescription>
             </ItemContent>
             <ItemActions>

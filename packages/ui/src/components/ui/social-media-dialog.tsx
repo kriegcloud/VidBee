@@ -73,7 +73,9 @@ export function SocialMediaDialog({
       <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
         <DialogHeader>
           <DialogTitle>{t('socialMedia.title')}</DialogTitle>
-          <DialogDescription className="break-all">{url}</DialogDescription>
+          <DialogDescription className="break-all">
+            <bdi dir="ltr">{url}</bdi>
+          </DialogDescription>
         </DialogHeader>
         {supported ? (
           <form
@@ -280,6 +282,7 @@ export function SocialMediaDialog({
               <label className="grid gap-1 text-sm" htmlFor={`${id}-path`}>
                 {t('socialMedia.destination')}
                 <Input
+                  dir="ltr"
                   id={`${id}-path`}
                   onChange={(event) => setPath(event.target.value)}
                   value={path}

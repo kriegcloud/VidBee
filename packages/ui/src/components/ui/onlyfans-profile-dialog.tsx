@@ -335,6 +335,7 @@ export function OnlyFansProfileDialog({
           <label className="space-y-1 text-sm" htmlFor={inputId}>
             {t('settings.downloadPath')}
             <Input
+              dir="ltr"
               id={inputId}
               onChange={(event) => setDirectory(event.target.value)}
               value={directory}

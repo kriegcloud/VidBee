@@ -171,6 +171,10 @@ export function SubscriptionFormDialog({
   const detectTimeout = useRef<ReturnType<typeof setTimeout> | null>(null)
   const prevDefaultPathRef = useRef(buildDefaultSubscriptionDirectory(downloadPath))
   const urlInputId = useId()
+  const directoryInputId = useId()
+  const keywordsInputId = useId()
+  const tagsInputId = useId()
+  const namingInputId = useId()
   const advancedOptionsId = useId()
   const downloadTypeId = useId()
   const downloadQualityId = useId()
@@ -488,6 +492,7 @@ export function SubscriptionFormDialog({
               </span>
             </div>
             <Input
+              dir="ltr"
               id={urlInputId}
               onChange={(event) => setUrl(event.target.value)}
               placeholder="https://www.instagram.com/username"
@@ -577,9 +582,9 @@ export function SubscriptionFormDialog({
             </Select>
           </div>
           <div className="space-y-2">
-            <Label>{t('subscriptions.fields.customDirectory')}</Label>
+            <Label htmlFor={directoryInputId}>{t('subscriptions.fields.customDirectory')}</Label>
             <div className="flex gap-2">
-              <Input readOnly value={downloadDirectory} />
+              <Input dir="ltr" id={directoryInputId} readOnly value={downloadDirectory} />
               <Button
                 disabled={onSelectDirectory === undefined}
                 onClick={() => void handleSelectDirectory()}
@@ -737,18 +742,30 @@ export function SubscriptionFormDialog({
                 )}
                 {profile === null && (
                   <div className="space-y-2">
-                    <Label>{t('subscriptions.fields.keywords')}</Label>
-                    <Input onChange={(event) => setKeywords(event.target.value)} value={keywords} />
+                    <Label htmlFor={keywordsInputId}>{t('subscriptions.fields.keywords')}</Label>
+                    <Input
+                      id={keywordsInputId}
+                      onChange={(event) => setKeywords(event.target.value)}
+                      value={keywords}
+                    />
                   </div>
                 )}
                 <div className="space-y-2">
-                  <Label>{t('subscriptions.fields.tags')}</Label>
-                  <Input onChange={(event) => setTags(event.target.value)} value={tags} />
+                  <Label htmlFor={tagsInputId}>{t('subscriptions.fields.tags')}</Label>
+                  <Input
+                    id={tagsInputId}
+                    onChange={(event) => setTags(event.target.value)}
+                    value={tags}
+                  />
                 </div>
                 {downloadType !== 'subtitles' && profile === null && (
                   <div className="space-y-2">
-                    <Label>{t('subscriptions.fields.namingTemplate')}</Label>
+                    <Label htmlFor={namingInputId}>
+                      {t('subscriptions.fields.namingTemplate')}
+                    </Label>
                     <Input
+                      dir="ltr"
+                      id={namingInputId}
                       onChange={(event) =>
                         setNamingTemplate(sanitizeTemplateInput(event.target.value))
                       }

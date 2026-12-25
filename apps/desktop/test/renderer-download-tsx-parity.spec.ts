@@ -391,6 +391,11 @@ const pinnedAdditions: ReadonlyArray<{
   },
   {
     since: "2026-12-25",
+    reason: "a path reads from left to right, also on a page that runs the other way",
+    apply: (markup) => markup.replaceAll(">/tmp/cookies<", '><bdi dir="ltr">/tmp/cookies</bdi><'),
+  },
+  {
+    since: "2026-12-25",
     reason: "a failed row always says what to do next, also without a recorded error text",
     apply: (markup) =>
       markup.replaceAll(

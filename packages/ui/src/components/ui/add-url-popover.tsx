@@ -112,6 +112,7 @@ export const AddUrlPopover = ({
                 aria-invalid={Boolean(invalidMessage)}
                 autoFocus
                 className="-mx-[3px] mt-3 min-h-24 w-[calc(100%+6px)] resize-none rounded-lg border-transparent bg-muted/70 px-3.5 py-3 text-sm shadow-none focus-visible:border-ring focus-visible:bg-background dark:bg-muted/50"
+                dir={value ? 'ltr' : undefined}
                 disabled={submitting}
                 id={textareaId}
                 onChange={(event) => {

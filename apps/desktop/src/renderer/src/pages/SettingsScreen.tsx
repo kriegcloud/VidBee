@@ -246,6 +246,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                         <Input
                           {...label}
                           className="flex-1"
+                          dir="ltr"
                           readOnly
                           value={settings.downloadPath}
                         />
@@ -713,6 +714,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                       <div className="w-64 space-y-1">
                         <DraftInput
                           {...label}
+                          dir="ltr"
                           onCommit={(value) => handleSettingChange('proxy', value)}
                           placeholder={t('settings.proxyPlaceholder')}
                           validate={(value) =>
@@ -762,6 +764,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                         <Input
                           {...label}
                           className="flex-1"
+                          dir="ltr"
                           readOnly
                           value={settings.configPath ?? ''}
                         />

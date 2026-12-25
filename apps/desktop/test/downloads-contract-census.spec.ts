@@ -1352,7 +1352,15 @@ const shiftNoticeFollowUpSite = shiftSite([
   [`${rendererRoot}lib/map-auto-download.ts`, 104, 104, 13],
   [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 14],
 ]);
-const shiftFailureNoticeSite = (site: CensusAnchor) => shiftNoticeFollowUpSite(shiftNoticeSite(site));
+// 2026-12-25: folder names and picture titles keep their own reading direction. These ranges use the
+// coordinates after the shifts above. No call changed.
+const shiftDirectionSite = shiftSite([
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1435, 1436, -5],
+  [`${rendererRoot}components/download/DownloadDialog.tsx`, 1717, 99_999, -9],
+  [`${rendererRoot}pages/ImageDetail.tsx`, 336, 99_999, 2],
+]);
+const shiftFailureNoticeSite = (site: CensusAnchor) =>
+  shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,

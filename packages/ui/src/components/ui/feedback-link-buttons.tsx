@@ -295,6 +295,7 @@ export const FeedbackLinkButtons = ({
           <Textarea
             aria-label={t('download.feedback.diagnosticReport')}
             className="h-72 resize-none overflow-auto font-mono [field-sizing:fixed]"
+            dir="ltr"
             readOnly
             value={report}
           />

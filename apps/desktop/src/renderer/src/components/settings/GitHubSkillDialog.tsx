@@ -98,6 +98,7 @@ export function GitHubSkillDialog({
             <Label htmlFor={urlId}>{t('settings.ai.githubSkillUrl')}</Label>
             <Input
               autoFocus
+              dir="ltr"
               disabled={busy}
               id={urlId}
               onChange={(event) => {

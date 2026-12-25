@@ -150,6 +150,7 @@ export function ErrorPage({ errorInfo, onReload, onGoHome, onRetry }: ErrorPageP
                   <p className="mb-2 font-medium text-sm">{t('error.fullReport')}</p>
                   <Textarea
                     className="min-h-48 font-mono text-xs"
+                    dir="ltr"
                     onClick={(e) => {
                       const target = e.target as HTMLTextAreaElement
                       target.select()

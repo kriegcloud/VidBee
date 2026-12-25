@@ -492,6 +492,7 @@ export function AiProviderDialog({
               <Label htmlFor={baseUrlId}>{t('settings.ai.baseUrl')}</Label>
               <Input
                 {...invalid('baseUrl', baseUrlId)}
+                dir="ltr"
                 id={baseUrlId}
                 onBlur={() => touch('baseUrl')}
                 onChange={(event) => setBaseUrl(event.currentTarget.value)}

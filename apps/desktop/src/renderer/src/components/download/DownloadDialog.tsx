@@ -1331,11 +1331,9 @@ export function DownloadDialog({
                     variant="ghost"
                   >
                     <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">
-                      {singleVideoState.customDownloadPath ||
-                        settings.downloadPath ||
-                        t('download.autoFolderPlaceholder')}
-                    </span>
+                    <FolderName
+                      path={singleVideoState.customDownloadPath || settings.downloadPath}
+                    />
                   </Button>
 
                   {singleVideoState.customDownloadPath && (
@@ -1368,11 +1366,7 @@ export function DownloadDialog({
                     variant="ghost"
                   >
                     <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">
-                      {playlistCustomDownloadPath ||
-                        settings.downloadPath ||
-                        t('download.autoFolderPlaceholder')}
-                    </span>
+                    <FolderName path={playlistCustomDownloadPath || settings.downloadPath} />
                   </Button>
                   {playlistCustomDownloadPath && (
                     <Button
@@ -1411,6 +1405,7 @@ export function DownloadDialog({
                   </Label>
                   <Input
                     className="h-9 w-[320px] text-sm"
+                    dir="ltr"
                     id={profileUrlId}
                     onChange={(event) => setProfileUrl(event.target.value)}
                     onKeyDown={(event) => {
@@ -1445,11 +1440,7 @@ export function DownloadDialog({
                     variant="ghost"
                   >
                     <FolderOpen className="h-3.5 w-3.5 shrink-0" />
-                    <span className="truncate">
-                      {profileCustomDownloadPath ||
-                        settings.downloadPath ||
-                        t('download.autoFolderPlaceholder')}
-                    </span>
+                    <FolderName path={profileCustomDownloadPath || settings.downloadPath} />
                   </Button>
                 </div>
               )}
@@ -1834,5 +1825,15 @@ export function DownloadDialog({
         visible={isDragging}
       />
     </>
+  )
+}
+
+/** A path reads from left to right, also on a page that runs the other way. */
+function FolderName({ path }: { path: string }) {
+  const { t } = useTranslation()
+  return (
+    <span className="truncate" dir={path ? 'ltr' : undefined}>
+      {path || t('download.autoFolderPlaceholder')}
+    </span>
   )
 }

@@ -197,6 +197,7 @@ export function ProfileCollectionDialog({
           <label className="grid gap-2 text-sm" htmlFor={`${id}-path`}>
             {t('socialMedia.destination')}
             <Input
+              dir="ltr"
               disabled={locked}
               id={`${id}-path`}
               onChange={(event) => setPath(event.target.value)}

@@ -276,6 +276,21 @@ it.live("moves the focus into the edit dialog and back to the channel", () =>
   })
 );
 
+it.live("names every field in the edit dialog", () =>
+  mounted({ rows }, async () => {
+    await openMenu(channel("Alpha Channel"));
+    await click(menuItem(text.actions.edit));
+    await settle(300);
+    const dialog = document.querySelector('[role="dialog"]');
+    const labelled = (label) => [...dialog.querySelectorAll("label")].find((node) => node.textContent === label);
+    await click(document.getElementById(labelled(en.advancedOptions.title).htmlFor));
+    const fields = [...dialog.querySelectorAll('input:not([aria-hidden="true"]), [role="combobox"]')];
+    const named = ({ ariaLabel, id }) => Boolean(ariaLabel || dialog.querySelector(`label[for="${id}"]`));
+    expect(fields.length).toBeGreaterThan(5);
+    expect(fields.filter((node) => !named(node)).map((node) => node.outerHTML)).toEqual([]);
+  })
+);
+
 it.live("asks before it removes a subscription", () => {
   let answer = () => undefined;
   const remove = vi.fn(() => Effect.promise(() => new Promise((resolve) => (answer = resolve))));
