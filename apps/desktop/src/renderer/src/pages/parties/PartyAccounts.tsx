@@ -161,6 +161,8 @@ function AccountDialog({
         return 'partyAccounts.invalidDraft'
       case 'space':
         return 'parties.error_space'
+      case 'nameInUse':
+        return 'parties.error_nameInUse'
       default:
         return 'partyAccounts.writeFailed'
     }

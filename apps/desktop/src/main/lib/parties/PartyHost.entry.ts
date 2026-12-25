@@ -87,7 +87,13 @@ export interface PartyDesktop {
       input: Request<"MoveMedia">,
       resolved: PartyServices["session"]["resolved"]
     ) => Effect.Effect<
-      { moved: number; cancelled: boolean; incomplete?: number; changed?: ReadonlyArray<string> },
+      {
+        moved: number;
+        cancelled: boolean;
+        incomplete?: number;
+        left?: ReadonlyArray<string>;
+        changed?: ReadonlyArray<string>;
+      },
       PartyFailure
     >;
     readonly nameImages: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
@@ -382,7 +388,9 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         Effect.tapCause(logFailure("Reading an account listing stopped")),
         Effect.catchDefect(() => fail("unavailable")),
         Effect.catch((error) =>
-          error.code === "cancelled" ? Effect.void : read((app) => app.collections.failed(next.id, "reader"))
+          error.code === "cancelled"
+            ? Effect.void
+            : read((app) => app.collections.failed(next.id, error.code === "folder" ? "folder" : "reader"))
         )
       );
       return true;

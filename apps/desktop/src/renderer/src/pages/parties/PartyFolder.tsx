@@ -1,4 +1,5 @@
 import { Button } from '@vidbee/ui/components/ui/button'
+import type { TFunction } from 'i18next'
 import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { PartyFolders } from '../../../../shared/PartyFolders.model'
@@ -14,6 +15,20 @@ export const usePartyFolders = (partyId: string, revision: number, changes: numb
     const client = await partyClient()
     return client['Parties.Folders']({ partyId })
   })
+
+/** Say how many files did not move and name the first ones, so that a person can find them. */
+export const unmovedFiles = (
+  t: TFunction,
+  { incomplete, left = [] }: { readonly incomplete?: number; readonly left?: readonly string[] }
+): readonly string[] =>
+  incomplete
+    ? [
+        t('parties.moveIncomplete', {
+          count: incomplete,
+          names: [...left, ...(incomplete > left.length ? ['…'] : [])].join(', ')
+        })
+      ]
+    : []
 
 interface Outcome {
   readonly text: string
@@ -90,7 +105,7 @@ export function PartyFolder({
             { count: result.moved }
           ),
           ...(result.kept ? [t('partyFolders.kept', { count: result.kept })] : []),
-          ...(result.incomplete ? [t('parties.moveIncomplete', { count: result.incomplete })] : [])
+          ...unmovedFiles(t, result)
         ].join(' ')
         setOutcome({
           text,

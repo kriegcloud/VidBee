@@ -8,7 +8,7 @@ import * as Struct from "effect/Struct";
 import * as M from "../../../shared/Parties.model.js";
 import { parsePartyProfile, profileForAccount } from "../../../shared/PartySourceUrls.model.js";
 import { Account, accountQuery, gapQuery, pageMeta, showTile, visible, waitingMatch } from "./PartyEvidence.js";
-import { fail, key } from "./PartyStore.js";
+import { fail, key, TextId } from "./PartyStore.js";
 import type { SourceProfile } from "../../../shared/PartySources.model.js";
 import type { Evidence } from "./PartyEvidence.js";
 import type { Session } from "./PartySession.js";
@@ -77,6 +77,9 @@ const unknownProfile = (url: string, profile: SourceProfile | null, standing: M.
   posts: 0,
   state: profile === null ? "invalid" : "unclaimed",
 });
+// Accounts of a given standing that have a name of this account.
+const namesakes = `SELECT b.id FROM account a JOIN account b ON b.site=a.site AND b.handle=a.handle
+  WHERE (a.id=? OR a.canonical=?) AND b.standing=? AND b.canonical IS NULL`;
 const placeholders = (ids: ReadonlyArray<string>) =>
   A.join(
     A.map(ids, () => "?"),
@@ -318,17 +321,19 @@ export const makeDirectory = ({
       input.partyId
     );
   const checkStanding = Effect.fnUntraced(function* (source: Account, next: Account["standing"]) {
+    if (source.standing === next) return yield* fail("conflict");
+    // An account that no party holds and that has no files does not keep its name.
     if (
-      source.standing === next ||
       (yield* db.number(
-        `SELECT EXISTS(SELECT 1 FROM account a JOIN account b ON b.site=a.site AND b.handle=a.handle
-       WHERE (a.id=? OR a.canonical=?) AND b.standing=? AND b.canonical IS NULL) n`,
+        `SELECT EXISTS(SELECT 1 FROM (${namesakes}) t WHERE EXISTS(SELECT 1 FROM claim WHERE account_id=t.id)
+          OR EXISTS(SELECT 1 FROM observation WHERE account_id=t.id)
+          OR EXISTS(SELECT 1 FROM observation WHERE observed_id=t.id)) n`,
         source.id,
         source.id,
         next
       )) !== 0
     )
-      return yield* fail("conflict");
+      return yield* fail("nameInUse");
   });
   const validateUndo = Effect.fnUntraced(function* (input: M.AccountDraft) {
     const change = yield* correction(input);
@@ -407,7 +412,7 @@ export const makeDirectory = ({
               input.partyId
             )) !== 0
           )
-            return yield* fail("conflict");
+            return yield* fail("nameInUse");
           changes++;
           if (row.accountId !== null) {
             uncertain += yield* db.number(
@@ -565,6 +570,16 @@ export const makeDirectory = ({
   });
   const setStanding = Effect.fnUntraced(function* (id: string, standing: Account["standing"]) {
     yield* endCollection(id);
+    // One live account has a name. An unused one gives it back, together with the posts that were found under it.
+    const unused = standing === "live" ? yield* db.rows(TextId, namesakes, id, id, "live") : [];
+    for (const other of unused) {
+      yield* db.exec("UPDATE OR IGNORE mapped_post SET observed_id=? WHERE observed_id=?", id, other.id);
+      yield* db.exec(
+        "UPDATE account SET standing='historical',version=version+1 WHERE id=? OR canonical=?",
+        other.id,
+        other.id
+      );
+    }
     yield* db.exec("UPDATE account SET standing=?,version=version+1 WHERE id=? OR canonical=?", standing, id, id);
     yield* db.exec(
       `INSERT OR IGNORE INTO dirty_map SELECT m.id FROM account a

@@ -20,7 +20,7 @@ import {
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyDialog } from './PartyMaintenance'
 import { failureCode, usePartyPoll, usePartyQuery, usePartyRetained } from './PartyQueries'
-import { PartyDialogContent, PartyError, partyListing, partySite } from './PartyUI'
+import { PartyDialogContent, PartyError, partyListing, partyProfile } from './PartyUI'
 
 const states = [
   'missing',
@@ -262,8 +262,8 @@ function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
               </summary>
               <ul className="party-health-sources">
                 {report.sources.map((source) => {
-                  const { partyId, accountId, listing, party, account, site, counts } = source
-                  const profile = [party, partySite(site), account].join(' · ')
+                  const { partyId, accountId, listing, party, counts } = source
+                  const profile = `${party} · ${partyProfile(t, source)}`
                   const category = partyListing(t, listing)
                   return (
                     <li
@@ -381,12 +381,7 @@ function HealthPanel({ partyId, name, revision, initial }: HealthProps) {
             {report.rows.map((row) => {
               const { partyId, accountId, listing, mappedId } = row
               const postScope = { partyId, accountId, listing, mappedId }
-              const profile = [
-                row.party,
-                partySite(row.site),
-                row.account,
-                partyListing(t, listing)
-              ]
+              const profile = [row.party, partyProfile(t, row), partyListing(t, listing)]
                 .filter(Boolean)
                 .join(' · ')
               const post = `${profile} · ${row.post}`

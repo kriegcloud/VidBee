@@ -57,6 +57,8 @@ export const PartyRpcs = RpcGroup.make(
       moved: S.Int,
       cancelled: S.Boolean,
       incomplete: S.optionalKey(S.Int),
+      // Names of the first incomplete files.
+      left: S.String.pipe(S.Array, S.optionalKey),
       // Selected items whose content is no longer the reviewed one. Then nothing was moved.
       changed: S.String.pipe(S.Array, S.optionalKey),
     })

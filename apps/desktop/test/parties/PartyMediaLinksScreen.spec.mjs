@@ -35,8 +35,8 @@ const fixture = vi.hoisted(() => ({
   navigate: vi.fn(),
   download: {},
   toast: {
-    success: vi.fn(),
-    error: vi.fn(),
+    success: vi.fn((_message, options) => options?.id ?? 'other'),
+    error: vi.fn((_message, options) => options?.id ?? 'other'),
     info: vi.fn(),
     loading: vi.fn(() => 'progress'),
     dismiss: vi.fn()
@@ -289,7 +289,8 @@ it.live('shows one progress message at once and replaces it with the result', ()
     fixture.client['Parties.AddLinks'].mockImplementationOnce(() => pending.promise)
     paste(post)
     expect(fixture.toast.loading).toHaveBeenCalledExactlyOnceWith(
-      m.checking.replace('{{name}}', 'Northline')
+      m.checking.replace('{{name}}', 'Northline'),
+      expect.objectContaining({ action: expect.objectContaining({ label: en.download.cancel }) })
     )
     // The same address is ignored while the first paste is still being handled.
     expect(paste(post).defaultPrevented).toBe(true)
@@ -338,6 +339,8 @@ it.live('ends the progress message on an error, a collection and a profile', () 
       await wait(() =>
         expect(fixture.toast.error).toHaveBeenLastCalledWith(m[reason], {
           description: url,
+          // The Cancel button of the progress message goes with it.
+          action: undefined,
           id: 'progress'
         })
       )
@@ -347,6 +350,190 @@ it.live('ends the progress message on an error, a collection and a profile', () 
     paste(profile)
     await wait(() => expect(fixture.toast.dismiss).toHaveBeenCalledExactlyOnceWith('progress'))
     expect(fixture.navigate).toHaveBeenCalledTimes(1)
+  })
+)
+
+/** Press the Cancel button of the progress message, and tell whether the message stays open. */
+const cancelPaste = () => {
+  const preventDefault = vi.fn()
+  fixture.toast.loading.mock.calls[0][1].action.onClick({ preventDefault })
+  return preventDefault.mock.calls.length > 0
+}
+const many = Array.from({ length: 60 }, (_, index) => `https://example.test/${index}.mp4`)
+
+it.live('cancel stops a running paste and takes back what it did', () =>
+  screen(createElement(Page), async () => {
+    const pending = Promise.withResolvers()
+    fixture.client['Parties.AddLinks'].mockImplementationOnce(() => pending.promise)
+    paste(many.join('\n'))
+    await wait(() => expect(fixture.client['Parties.AddLinks']).toHaveBeenCalledTimes(1))
+    expect(cancelPaste()).toBe(true)
+    expect(fixture.toast.loading).toHaveBeenLastCalledWith(m.cancelling, {
+      id: 'progress',
+      action: undefined
+    })
+    pending.resolve(
+      added(['one', 'two', 'loose'], {
+        existing: ['old'],
+        link: {
+          linked: 1,
+          waiting: 2,
+          missing: 0,
+          already: [{ partyId: 'band', taskIds: ['old'] }],
+          restored: []
+        },
+        unlinked: { code: 'cleanup', taskIds: ['loose'] },
+        skipped: [
+          { url: 'https://www.instagram.com/northline/', reason: 'profile', message: null },
+          { url: post, reason: 'failed', message: null }
+        ]
+      })
+    )
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.toast.success).toHaveBeenCalledWith(en.download.cancelled, {
+      id: 'progress',
+      action: undefined
+    })
+    // The rest of the links is never sent.
+    expect(fixture.client['Parties.AddLinks']).toHaveBeenCalledTimes(1)
+    expect(fixture.client['Parties.LinkMedia'].mock.calls).toEqual([
+      [{ partyIds: ['band'], taskIds: ['one', 'two'], linked: false }]
+    ])
+    expect(fixture.download.cancelDownload.mock.calls.flat().toSorted()).toEqual([
+      'loose',
+      'one',
+      'two'
+    ])
+    expect(fixture.toast.error).not.toHaveBeenCalled()
+    expect(fixture.navigate).not.toHaveBeenCalled()
+  })
+)
+
+it.live('cancel before the first request sends nothing', () =>
+  screen(createElement(Page), async () => {
+    paste(post)
+    cancelPaste()
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.toast.success.mock.calls[0][0]).toBe(en.download.cancelled)
+    expect(fixture.client['Parties.AddLinks']).not.toHaveBeenCalled()
+    expect(fixture.client['Parties.LinkMedia']).not.toHaveBeenCalled()
+    expect(fixture.download.cancelDownload).not.toHaveBeenCalled()
+  })
+)
+
+it.live('a cancelled paste names the links that may still run', () =>
+  screen(createElement(Page), async () => {
+    const pending = Promise.withResolvers()
+    fixture.client['Parties.AddLinks'].mockImplementationOnce(() => pending.promise)
+    paste(post)
+    await wait(() => expect(fixture.client['Parties.AddLinks']).toHaveBeenCalledTimes(1))
+    cancelPaste()
+    pending.reject({ code: 'unavailable' })
+    await wait(() =>
+      expect(fixture.toast.error).toHaveBeenCalledExactlyOnceWith(
+        en.parties.error_unavailable,
+        expect.objectContaining({
+          id: 'progress',
+          action: undefined,
+          description: `${m.unconfirmed.replace('{{count}}', '1')}\n${post}`
+        })
+      )
+    )
+    expect(fixture.toast.success).not.toHaveBeenCalled()
+    expect(fixture.client['Parties.LinkMedia']).not.toHaveBeenCalled()
+  })
+)
+
+it.live('says when what a cancelled paste did could not be taken back', () =>
+  screen(createElement(Page), async () => {
+    const pending = Promise.withResolvers()
+    fixture.client['Parties.AddLinks'].mockImplementationOnce(() => pending.promise)
+    fixture.client['Parties.LinkMedia'].mockRejectedValue({ code: 'cleanup' })
+    paste(post)
+    await wait(() => expect(fixture.client['Parties.AddLinks']).toHaveBeenCalledTimes(1))
+    cancelPaste()
+    pending.resolve(added(['one']))
+    await wait(() =>
+      expect(fixture.toast.error).toHaveBeenCalledExactlyOnceWith(en.parties.error_cleanup, {
+        id: 'progress',
+        action: undefined
+      })
+    )
+    expect(fixture.toast.success).not.toHaveBeenCalled()
+  })
+)
+
+const failed = (...ids) =>
+  new Map(ids.map((id) => [`history:${id}`, { id, url: talk, status: 'error', error: 'Private' }]))
+const failure = (count) =>
+  m.startedFailed.replace('{{name}}', 'Northline').replace('{{count}}', String(count))
+
+it.live('tells as soon as a download that the paste started fails', () =>
+  screen(createElement(Page), async (store) => {
+    // One of the downloads can have failed before the answer arrives.
+    store.set(downloadRecordsAtom, failed('one', 'other'))
+    fixture.client['Parties.AddLinks'].mockResolvedValue(added(['one', 'two', 'three']))
+    paste([talk, post].join('\n'))
+    await wait(() => expect(fixture.toast.error).toHaveBeenCalledTimes(1))
+    const [message, options] = fixture.toast.error.mock.calls[0]
+    expect(message).toBe(failure(1))
+    // The failure takes the place of the message that calls it a download, and Undo stays.
+    expect(options).toMatchObject({ id: 'progress', action: { label: m.undo } })
+    store.set(downloadRecordsAtom, failed('one', 'two', 'other'))
+    expect(fixture.toast.error.mock.calls.map(([text]) => text)).toEqual([failure(1), failure(2)])
+    store.set(downloadRecordsAtom, failed('one', 'two', 'other', 'another'))
+    expect(fixture.toast.error).toHaveBeenCalledTimes(2)
+    fixture.toast.error.mock.calls[1][1].action.onClick()
+    await wait(() => expect(fixture.toast.success).toHaveBeenLastCalledWith(m.undone))
+    store.set(downloadRecordsAtom, failed('one', 'two', 'three'))
+    expect(fixture.toast.error).toHaveBeenCalledTimes(2)
+  })
+)
+
+for (const end of ['onAutoClose', 'onDismiss']) {
+  it.live(`follows the downloads of a paste only until its message is gone (${end})`, () =>
+    screen(createElement(Page), async (store) => {
+      fixture.client['Parties.AddLinks'].mockResolvedValue(added(['one']))
+      paste(post)
+      await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+      fixture.toast.success.mock.calls[0][1][end]()
+      store.set(downloadRecordsAtom, failed('one'))
+      expect(fixture.toast.error).not.toHaveBeenCalled()
+    })
+  )
+}
+
+it.live('names the links that a missing folder kept from starting', () =>
+  screen(createElement(Page), async () => {
+    const refused = { url: post, reason: 'folder', message: null }
+    const message = m.folder.replace('{{name}}', 'Northline')
+    fixture.client['Parties.AddLinks'].mockResolvedValueOnce(added([], { skipped: [refused] }))
+    paste(post)
+    await wait(() =>
+      expect(fixture.toast.error).toHaveBeenCalledExactlyOnceWith(
+        message,
+        expect.objectContaining({ id: 'progress', action: undefined, description: post })
+      )
+    )
+    expect(fixture.toast.dismiss).not.toHaveBeenCalled()
+    // A copy that is already saved is still linked.
+    fixture.client['Parties.AddLinks'].mockResolvedValueOnce(
+      added([], {
+        existing: ['saved'],
+        link: { linked: 1, waiting: 0, missing: 0, already: [], restored: [] },
+        skipped: [{ ...refused, url: many[0] }]
+      })
+    )
+    paste(`${talk}\n${many[0]}`)
+    await wait(() => expect(fixture.toast.success).toHaveBeenCalledTimes(1))
+    expect(fixture.toast.success.mock.calls[0]).toEqual([
+      m.existing.replace('{{name}}', 'Northline'),
+      expect.objectContaining({ id: 'progress' })
+    ])
+    expect(fixture.toast.error).toHaveBeenLastCalledWith(
+      message,
+      expect.not.objectContaining({ id: 'progress' })
+    )
   })
 )
 
@@ -422,7 +609,7 @@ it.live('calls no link unconfirmed when the library cannot be reached at all', (
         m.failedMany.replace('{{count}}', '2'),
         expect.objectContaining({ description: `${talk}\n${post}` })
       ],
-      [en.parties.error_unavailable, { id: 'progress' }]
+      [en.parties.error_unavailable, { id: 'progress', action: undefined }]
     ])
   })
 )

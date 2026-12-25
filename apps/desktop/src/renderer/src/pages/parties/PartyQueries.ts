@@ -1,6 +1,8 @@
 import { type KeyboardEvent, useCallback, useEffect, useRef, useState } from 'react'
 import type { FailureCode, Page, Status } from '../../../../shared/Parties.model'
 import { PartyFailure } from '../../../../shared/Parties.model'
+import type { Dashboard } from '../../../../shared/PartyCuration.model'
+import { sameLibraryVersion } from '../../../../shared/PartyCurationRules.model'
 import { partyClient } from '../../runtime/PartyClient.entry'
 
 export const failureCode = (error: unknown): FailureCode => {
@@ -29,6 +31,8 @@ export const failureCode = (error: unknown): FailureCode => {
     case 'kept':
     case 'unsaved':
     case 'space':
+    case 'unwritten':
+    case 'nameInUse':
       return error.code
     default:
       return 'unavailable'
@@ -45,6 +49,17 @@ export const failureCode = (error: unknown): FailureCode => {
  */
 const isTransient = (code: FailureCode) =>
   code === 'unavailable' || code === 'staleCursor' || code === 'cancelled' || code === 'space'
+
+/** The code `changed` reports a changed file and a changed library alike. The versions tell them apart. */
+export const libraryChanged = async (checked: Dashboard): Promise<boolean> => {
+  try {
+    const client = await partyClient()
+    const current = await client['Parties.Curate']({ action: 'resume', partyId: checked.partyId })
+    return !sameLibraryVersion({ checked, current })
+  } catch (reason) {
+    return failureCode(reason) === 'changed'
+  }
+}
 
 export const fileName = (path: string): string => path.split(/[/\\]/).pop() || path
 

@@ -19,9 +19,10 @@ import {
   DialogTrigger
 } from '../../components/ui/dialog'
 import { partyClient } from '../../runtime/PartyClient.entry'
+import { isLiveProfile } from './PartyAccounts.model'
 import { type HealthSelection, PartyHealth } from './PartyHealth'
 import { failureCode, usePartyPoll, usePartyQuery } from './PartyQueries'
-import { PartyDialogContent, PartyError, partyListing, partySite } from './PartyUI'
+import { PartyDialogContent, PartyError, partyListing, partyProfile } from './PartyUI'
 
 /** Choices that another view makes before it opens this dialog. */
 export interface DownloadPlan {
@@ -45,8 +46,8 @@ type Sources = HealthReport['sources']
 type Control = Request<'ControlDownloads'>
 type Labels = Readonly<Record<Group, Readonly<Record<string, string>>>>
 
-const accountLabel = (source: Sources[number]) =>
-  [source.party, partySite(source.site), source.account].join(' · ')
+const accountLabel = (t: TFunction, source: Sources[number]) =>
+  `${source.party} · ${partyProfile(t, source)}`
 
 function labelsFor(sources: Sources, t: TFunction, { partyId, name }: Props): Labels {
   return {
@@ -55,7 +56,7 @@ function labelsFor(sources: Sources, t: TFunction, { partyId, name }: Props): La
       ...(partyId && name ? { [partyId]: name } : {})
     },
     accountIds: Object.fromEntries(
-      sources.map((source) => [source.accountId, accountLabel(source)])
+      sources.map((source) => [source.accountId, accountLabel(t, source)])
     ),
     listings: Object.fromEntries(
       sources.filter((s) => s.listing).map((s) => [s.listing, partyListing(t, s.listing)])
@@ -140,6 +141,12 @@ function Planner({ partyId, name, plan }: Props) {
     () => labelsFor(health.data?.sources ?? [], t, { partyId, name }),
     [health.data, t, partyId, name]
   )
+  // A former account has nothing to download. Earlier downloads can still name it.
+  const choices = useMemo(
+    () => labelsFor(health.data?.sources.filter(isLiveProfile) ?? [], t, { partyId, name }),
+    [health.data, t, partyId, name]
+  )
+  const accounts = Object.keys(choices.accountIds).length
   const batches = usePartyQuery(partyId ?? '', 0, async () =>
     (await partyClient())['Parties.DownloadBatches'](filter)
   )
@@ -203,15 +210,15 @@ function Planner({ partyId, name, plan }: Props) {
     <div className="party-health-panel">
       <PartyError code={health.error} retry={health.retry} />
       {health.loading && <p role="status">{t('parties.loading')}</p>}
-      {health.data?.sources.length === 0 && <p>{t('partyDownloads.empty')}</p>}
-      {!!health.data?.sources.length && (
+      {health.data && accounts === 0 && <p>{t('partyDownloads.empty')}</p>}
+      {health.data && accounts > 0 && (
         <>
           {groups.some(
-            (group) => !(partyId && group === 'partyIds') && Object.keys(labels[group]).length > 1
+            (group) => !(partyId && group === 'partyIds') && Object.keys(choices[group]).length > 1
           ) && <p className="party-muted">{t('partyDownloads.scope')}</p>}
           <div className="party-download-options">
             {groups.map((group) => {
-              const options = Object.entries(labels[group])
+              const options = Object.entries(choices[group])
               if ((partyId && group === 'partyIds') || options.length === 0) {
                 return null
               }
@@ -411,6 +418,7 @@ function NothingToDownload({ preview }: { readonly preview: DownloadPreview }) {
 
 /** The part of the library that Check files can show for these choices: one account, one party or everything. */
 function checkScope(
+  t: TFunction,
   sources: Sources,
   scope: DownloadScope
 ): { readonly partyId?: string; readonly name?: string; readonly initial?: HealthSelection } {
@@ -429,7 +437,7 @@ function checkScope(
   }
   const { partyId, accountId, party: name } = first
   return scope.accountIds.length > 0 && matches.every((source) => source.accountId === accountId)
-    ? { partyId, name, initial: { scope: { partyId, accountId }, label: accountLabel(first) } }
+    ? { partyId, name, initial: { scope: { partyId, accountId }, label: accountLabel(t, first) } }
     : { partyId, name }
 }
 
@@ -446,7 +454,7 @@ function UnknownFiles({
     <div className="party-notice" data-testid="downloads-unknown">
       <strong>{t('partyDownloads.unknownFiles')}</strong>
       <p>{t('partyDownloads.unknownFilesHelp')}</p>
-      <PartyHealth {...checkScope(sources, scope)} revision={0} />
+      <PartyHealth {...checkScope(t, sources, scope)} revision={0} />
     </div>
   )
 }

@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from '@effect/vitest'
@@ -228,6 +228,27 @@ it('reads maps, folders and settings once for each preview, apart from others an
     expect(await first(row)).toEqual({ state: 'eligible', path: root })
     const { target } = await run(port.begin()(service, other))
     expect(await admit(other, target)).toBe('queued')
+  }))
+
+it('never answers from an older map after the present one could not be read', () =>
+  fixture(async ({ root, map, prepare, admit }) => {
+    const other = { ...row, url: 'https://x.com/river/status/124', post: '124' }
+    const [item] = social.categories.media.items
+    map('social', social)
+    const { target } = await prepare(row)
+    expect(await admit(row, target)).toBe('queued')
+    map('social', {
+      ...social,
+      categories: { media: { state: 'complete', items: [item, { ...item, url: other.url }] } }
+    })
+    expect((await prepare(other)).state).toBe('eligible')
+    const maps = join(root, 'social-profiles')
+    renameSync(maps, `${maps}-away`)
+    writeFileSync(maps, 'not a folder')
+    await expect(admit(other, target, 'other')).rejects.toMatchObject({ code: 'unavailable' })
+    rmSync(maps)
+    renameSync(`${maps}-away`, maps)
+    expect(await admit(other, target, 'other')).toBe('queued')
   }))
 
 it('keeps the slot of a running download until the queue has recovered its tasks', () =>

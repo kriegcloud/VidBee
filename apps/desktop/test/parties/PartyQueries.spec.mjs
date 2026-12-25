@@ -56,7 +56,9 @@ for (const [code, kept] of [
   ['invalid', false],
   ['recovery', false],
   ['cleanup', false],
-  ['newer', false]
+  ['newer', false],
+  ['unwritten', false],
+  ['nameInUse', false]
 ]) {
   it(`${kept ? 'keeps' : 'drops'} loaded data after ${code}`, async () => {
     const load = vi.fn().mockResolvedValueOnce('first').mockRejectedValueOnce({ code })

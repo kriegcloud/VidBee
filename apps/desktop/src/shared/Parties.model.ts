@@ -172,6 +172,8 @@ export const FailureCode = LiteralKit([
   "kept",
   "unsaved",
   "space",
+  "unwritten",
+  "nameInUse",
 ]).pipe(
   $I.annoteSchema("FailureCode", {
     description: "Recoverable conditions that a Parties view can handle without exposing database details.",
@@ -843,7 +845,8 @@ export const Association = S.Struct({
 export type Association = typeof Association.Type;
 /**
  * Why a waiting file needs an answer. `account` doubts whether the file belongs to the account, `post` knows several
- * posts for one file, and `reused-handle` saw a name that more than one account of the library has used.
+ * posts for one file, and `reused-handle` saw a name that more than one account of the library has used. Accounts that
+ * have left the party count as well, because their old posts can carry the name.
  *
  * **Example** (Allow one answer for all files only where one doubt covers them)
  *
@@ -1450,6 +1453,8 @@ const source = {
   party: S.String,
   accountId: S.String,
   account: S.String,
+  // A former account keeps its files. Nothing new is downloaded for it.
+  standing: Profile.fields.standing,
   site: S.String,
   listing: S.String,
 };
@@ -1909,7 +1914,8 @@ export type MediaAddress = typeof MediaAddress.Type;
 /**
  * Outcome of adding post and media links to a party. `started` downloads are new, `existing` ones were already saved or
  * under way. `unlinked` names the downloads that the library refused to link and why; the links after them were not
- * tried. A skipped profile link carries its resolved address, because linking that account is a separate step.
+ * tried. A skipped profile link carries its resolved address, because linking that account is a separate step. The
+ * reason `folder` means that the folder of the party is gone, as after its drive was unplugged.
  *
  * **Example** (Find the profile links that still need an account link)
  *
@@ -1931,7 +1937,7 @@ export const AddLinksResult = S.Struct({
   skipped: S.Array(
     S.Struct({
       url: S.String,
-      reason: LiteralKit(["profile", "collection", "failed"]),
+      reason: LiteralKit(["profile", "collection", "folder", "failed"]),
       message: S.NullOr(S.String),
     })
   ),

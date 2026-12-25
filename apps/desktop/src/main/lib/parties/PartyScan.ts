@@ -168,7 +168,8 @@ type Findings = ReturnType<typeof makeFindings>;
 const resolveTasks = Effect.fnUntraced(function* ({ services }: ScanInputs, findings: Findings) {
   const { gaps, tasks, attributed, nameless } = findings;
   const open: string[] = [];
-  for (const { accounts, taskId, shortage } of tasks) {
+  for (const [index, { accounts, taskId, shortage }] of tasks.entries()) {
+    if (index > 0 && index % 48 === 0) yield* pause;
     if (shortage !== undefined && (yield* services.evidence.accounted(shortage, taskId, accounts[0]))) continue;
     if (accounts.length === 0) open.push(taskId);
     for (const account of accounts) {

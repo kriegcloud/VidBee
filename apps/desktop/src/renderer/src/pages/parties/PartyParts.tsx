@@ -8,9 +8,9 @@ export type PartyFiles = 'library' | 'waiting' | 'unavailable'
 type Counts = Pick<Summary, 'items' | 'waiting' | 'unavailable'> & { withheld?: number }
 
 const parts = [
-  { files: 'library', count: 'items', text: 'inLibrary', open: 'openLibraryFiles' },
-  { files: 'waiting', count: 'waiting', text: 'waitingForYou', open: 'openWaitingFiles' },
-  { files: 'unavailable', count: 'unavailable', text: 'notOnDisk', open: 'openMissingFiles' }
+  { files: 'library', count: 'items', text: 'inLibrary', open: 'filesShow' },
+  { files: 'waiting', count: 'waiting', text: 'waitingForYou', open: 'filesReview' },
+  { files: 'unavailable', count: 'unavailable', text: 'notOnDisk', open: 'filesShow' }
 ] as const
 
 /** Name every group of files. Each count opens exactly its files, and an empty group is left out. */
@@ -33,8 +33,9 @@ export function PartyParts({
     .filter((part) => (part.files === 'library' ? library : counts[part.count] > 0))
     .map((part) => {
       const count = counts[part.count]
-      const label = t(`parties.${part.open}`, { count })
       const text = t(`parties.${part.text}`, { count })
+      // The name starts with the visible words, so that voice control finds it by them.
+      const label = t(`parties.${part.open}`, { files: text })
       return {
         key: part.files,
         content:

@@ -286,9 +286,9 @@ it.live('names every group of files in the directory, apart from the link that o
     )
     expect(all('.party-parts [aria-hidden="true"]')).toHaveLength(2)
     expect(all('.party-parts a').map((node) => node.getAttribute('aria-label'))).toEqual([
-      '0 files in the library, show them',
-      '16 files waiting for you, open review',
-      '3 files not on disk, show them'
+      '0 in library, show files',
+      '16 waiting for you, open review',
+      '3 not on disk, show files'
     ])
     // A link inside a link has no defined behavior for a keyboard or a screen reader.
     expect(find('a a')).toBeNull()
@@ -301,13 +301,13 @@ it.live('names every group of files in the directory, apart from the link that o
 it.live('leaves out empty groups, except the library', () =>
   screen('few', { items: 1 }, '/parties', async () => {
     await wait(() => expect(text('.party-directory .party-parts')).toBe('1 in library'))
-    expect(named('1 file in the library, show it')).toBeTruthy()
+    expect(named('1 in library, show files')).toBeTruthy()
   })
 )
 
 for (const [files_, label, opened] of [
-  ['waiting', '16 files waiting for you, open review', review.review],
-  ['unavailable', '3 files not on disk, show them', p.unavailableFiles]
+  ['waiting', '16 waiting for you, open review', review.review],
+  ['unavailable', '3 not on disk, show files', p.unavailableFiles]
 ]) {
   it.live(`opens the ${files_} files from the directory once`, () =>
     screen(`open-${files_}`, mixed, '/parties', async ({ client, router }) => {
@@ -350,18 +350,18 @@ it.live('opens each group from the header and shows the whole library without ol
       )
       button(p.mapped).click()
       await wait(() => expect(find('.party-tile')).toBeNull())
-      named('2 files in the library, show them').click()
+      named('2 in library, show files').click()
       await wait(() => expect(all('.party-tile')).toHaveLength(2))
       expect(client['Parties.Library']).toHaveBeenLastCalledWith({ partyId: 'header', limit: 48 })
       await wait(() => expect(document.activeElement).toBe(find('.party-gallery-heading h2')))
       expect(find('.party-library-checks input').checked).toBe(false)
 
-      named('3 files not on disk, show them').click()
+      named('3 not on disk, show files').click()
       await wait(() => expect(all('.party-settings-list li')).toHaveLength(3))
       named(p.close).click()
       await wait(() => expect(find('[role="dialog"]')).toBeNull())
 
-      named('16 files waiting for you, open review').click()
+      named('16 waiting for you, open review').click()
       await wait(() => expect(text('[role="dialog"]')).toContain('16 files, 1 question'))
       await showMatches()
       await wait(() => expect(text('[role="dialog"]')).toContain('16 files, 19 possible matches'))
@@ -376,6 +376,75 @@ it.live('opens each group from the header and shows the whole library without ol
       expect(others.isConnected && others.textContent).toContain('Also show 3 matches')
     }
   )
+)
+
+it.live('counts the waiting files on Accounts, not every possible match', () =>
+  screen('badge', { waiting: 2, uncertain: 19 }, '/parties/badge', async () => {
+    await wait(() => expect(text('.party-accounts-trigger')).toBe('Accounts 2 to review'))
+  })
+)
+
+it.live('shows no number on Accounts while no file waits', () =>
+  screen('settled', { items: 2, uncertain: 19 }, '/parties/settled', async () => {
+    await wait(() => expect(text('.party-accounts-trigger')).toBe('Accounts '))
+  })
+)
+
+it.live('names the link that a party is chosen for above the directory', () =>
+  screen('chosen', {}, '/parties?link=https://x.com/northline', async () => {
+    await wait(() =>
+      expect(text('.party-notice')).toBe('Choose or create a party for https://x.com/northline.')
+    )
+  })
+)
+
+it.live('takes a long answer back in bounded requests and says what stays', () =>
+  screen('long', { waiting: 250 }, '/parties/long', async ({ client }) => {
+    const undo = Array.from({ length: 250 }, (_, index) => ({ id: `row${index}`, version: 2 }))
+    const done = { revision: 1, changed: [], skipped: [], conflicted: [] }
+    const resolve = client['Parties.ResolveSources']
+    resolve
+      .mockResolvedValueOnce({ ...done, undo })
+      .mockResolvedValueOnce(done)
+      .mockRejectedValueOnce({ code: 'unavailable' })
+      .mockResolvedValueOnce({ ...done, conflicted: ['row120'] })
+      .mockResolvedValueOnce(done)
+    const sent = () =>
+      resolve.mock.calls.slice(1).map(([{ action, rows }]) => [action, rows[0].id, rows.length])
+    await openReview()
+    await wait(() => expect(button('Yes, add 250 files')).toBeTruthy())
+    button('Yes, add 250 files').click()
+    await wait(() => expect(button(en.partyMedia.undo)?.disabled).toBe(false))
+    button(en.partyMedia.undo).click()
+    await wait(() => expect(text('[role="dialog"]')).toContain(review.writeFailed))
+    // The button stays for the rest, and what was taken back already is not sent again.
+    await wait(() => expect(button(en.partyMedia.undo)?.disabled).toBe(false))
+    button(en.partyMedia.undo).click()
+    await wait(() => expect(text('[role="dialog"]')).toContain(review.undoPartly))
+    expect(sent()).toEqual([
+      ['reopen', 'row0', 100],
+      ['reopen', 'row100', 100],
+      ['reopen', 'row100', 100],
+      ['reopen', 'row200', 50]
+    ])
+    expect(button(en.partyMedia.undo)).toBeUndefined()
+  })
+)
+
+it.live('takes an answered question away before the library has answered again', () =>
+  screen('gone', { waiting: 16 }, '/parties/gone', async ({ client }) => {
+    const read = client['Parties.Sources'].getMockImplementation()
+    client['Parties.ResolveSources'].mockImplementation(async () => {
+      client['Parties.Sources'].mockImplementation(() => new Promise(() => undefined))
+      return { revision: 1, changed: ['match1'], skipped: [], conflicted: [], undo: [] }
+    })
+    await openReview()
+    await wait(() => expect(button('Yes, add 16 files')).toBeTruthy())
+    button('Yes, add 16 files').click()
+    await wait(() => expect(text('[role="dialog"]')).toContain('Added 16 files to the library.'))
+    expect(all('.party-question')).toHaveLength(0)
+    client['Parties.Sources'].mockImplementation(read)
+  })
 )
 
 it.live('asks one question for sixteen files, leaves one out and takes the answer back', () =>
@@ -560,6 +629,46 @@ it.live('lets a person answer each file where one answer cannot fit all', () =>
     // Nothing was applied, so the choice stays for a second look.
     await wait(() => expect(text('[role="dialog"]')).toContain(review.questionChanged))
     expect(dialogBox('Posts · Post 102').checked).toBe(true)
+  })
+)
+
+it.live('drops the answer for a file whose match changed since it was seen', () =>
+  screen('stale', { waiting: 1 }, '/parties/stale', async ({ client }) => {
+    let version = 1
+    client['Parties.Sources'].mockImplementation(async ({ questions, question }) =>
+      questions
+        ? { ...page([], 1), questions: [ask('handle', { cause: 'reused-handle' })] }
+        : page(question ? [inFile('reused', 'renamed', { version })] : [])
+    )
+    await openReview()
+    await wait(() => expect(all('.party-question fieldset')).toHaveLength(1))
+    dialogBox(review.theirs).click()
+    await wait(() => expect(button('Save 1 answer')).toBeTruthy())
+    version = 2
+    fixture.revision = 2
+    await wait(() => expect(button('Save 0 answers')?.disabled).toBe(true))
+    expect(dialogBox(review.theirs).checked).toBe(false)
+  })
+)
+
+it.live('selects at most 100 matches for one correction and says so', () =>
+  screen('limit', { waiting: 101 }, '/parties/limit', async ({ client }) => {
+    const rows = Array.from({ length: 101 }, (_, index) => match(`row${index}`))
+    client['Parties.Sources'].mockImplementation(async ({ questions }) =>
+      questions ? { ...page([], 101), questions: asked(101) } : page(rows)
+    )
+    await openReview()
+    await showMatches()
+    const boxes = () => all('.party-account-choice input')
+    await wait(() => expect(boxes()).toHaveLength(101))
+    for (const box of boxes().slice(0, 100)) {
+      box.click()
+    }
+    await wait(() => expect(text('[role="dialog"]')).toContain('100 selected'))
+    expect(text('[role="dialog"]')).toContain(review.selectionLimit.replace('{{limit}}', '100'))
+    expect(boxes().map(({ disabled }) => disabled)).toEqual([...new Array(100).fill(false), true])
+    boxes()[0].click()
+    await wait(() => expect(boxes()[100].disabled).toBe(false))
   })
 )
 

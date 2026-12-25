@@ -12,7 +12,7 @@ import {
   useState
 } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { FailureCode, Origin, Page, Tile } from '../../../../shared/Parties.model'
+import type { FailureCode, Origin, Page, Profile, Tile } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
 import { DialogClose, DialogContent } from '../../components/ui/dialog'
 import { useLocalPoster } from '../../hooks/use-local-poster'
@@ -57,8 +57,9 @@ const isUsable = (node: HTMLElement) =>
  * Keep the keyboard focus inside a region when the control that has it is disabled or removed.
  *
  * A control that is enabled again gets the focus back. A removed control passes it to the one that took its place in
- * the same group, else to the one before it, else to the nearest heading or the region. The guard waits until the
- * screen had its turn and acts only when no control has the focus, so a person's own choice always stays.
+ * the same group, else to the one before it, else to the nearest heading or the region. For a removed control the
+ * guard waits until the screen had its turn. It acts only when no control has the focus, so a person's own choice
+ * always stays.
  *
  * Use it as the `ref` of the region. `PartyDialogContent` and the Parties page already do.
  *
@@ -219,7 +220,13 @@ export function guardFocus(region: HTMLElement | null) {
     }
   }
   const observer = new MutationObserver(() => {
-    if (place && isLost() && !(place.control.isConnected && !isUsable(place.control))) {
+    if (!(place && isLost()) || (place.control.isConnected && !isUsable(place.control))) {
+      return
+    }
+    // A closed dialog leaves the focus nowhere. The next Tab must not start at the top of the window.
+    if (region.contains(place.control) && !isCovered()) {
+      move(place.control)
+    } else {
       schedule()
     }
   })
@@ -342,6 +349,15 @@ export function EmptyPartyView({ children, action }: { children: ReactNode; acti
 }
 
 export { partySite }
+
+/** A former account says so, because another account can have its name now. */
+export const partyProfile = (
+  t: TFunction,
+  { site, account, standing }: Pick<Profile, 'site' | 'account' | 'standing'>
+) =>
+  [partySite(site), account, standing === 'historical' && t('partyAccounts.former')]
+    .filter(Boolean)
+    .join(' · ')
 
 const listingCode = /^[a-z][a-z_]*$/
 
@@ -511,6 +527,8 @@ export function TilePreview({ item }: { item: Tile }) {
 
 export function TileLabel({ item }: { item: Tile }) {
   const { t } = useTranslation()
+  // Such a file comes from another account. Say why it is here.
+  const appearance = item.direct === false && item.verdict === 'appears'
   return (
     <span className="party-tile-label">
       <strong title={fileName(item.path)}>
@@ -543,6 +561,7 @@ export function TileLabel({ item }: { item: Tile }) {
           )}
           {item.reference && <span>{t(item.cover ? 'parties.cover' : 'parties.reference')}</span>}
           {!item.verified && <span>{t('parties.pending')}</span>}
+          {appearance && <span>{t('parties.appearanceOrigin')}</span>}
         </small>
       )}
     </span>

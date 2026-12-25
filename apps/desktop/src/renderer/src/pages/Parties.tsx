@@ -41,7 +41,7 @@ import { CreateParty } from './parties/CreateParty'
 import { PartyAccounts } from './parties/PartyAccounts'
 import { PartyCuration } from './parties/PartyCuration'
 import { type DownloadPlan, PartyDownloads } from './parties/PartyDownloads'
-import { PartyFolder, usePartyFolders } from './parties/PartyFolder'
+import { PartyFolder, unmovedFiles, usePartyFolders } from './parties/PartyFolder'
 import { PartyGaps } from './parties/PartyGaps'
 import { type HealthSelection, PartyHealth, PartyHealthDialog } from './parties/PartyHealth'
 import {
@@ -72,6 +72,7 @@ import {
   PartyError,
   PartyGallery,
   PartyPageFooter,
+  partyProfile,
   partySite
 } from './parties/PartyUI'
 import { PartyViewer } from './parties/PartyViewer'
@@ -578,7 +579,7 @@ function PartyDetail({
   const selectedAccount = listedAccount ?? lookup.data ?? undefined
   const accountGone = profiles.data?.next === null || lookup.data === null
   const accountLabel = selectedAccount
-    ? `${partySite(selectedAccount.site)} · ${selectedAccount.account}`
+    ? partyProfile(t, selectedAccount)
     : t(
         accountGone
           ? 'parties.accountUnavailable'
@@ -788,7 +789,7 @@ function PartyDetail({
   const [moving, setMoving] = useState(false)
   const [moveResult, setMoveResult] = useState<
     | { error: FailureCode; account: boolean; names?: string[] }
-    | { moved: number; incomplete?: number }
+    | { moved: number; incomplete?: number; left?: readonly string[]; account: boolean }
   >()
   // Verification can rename a selected file or join two of them. The main process follows only
   // that change, so ask it for the new identity and keep the selection and its count right.
@@ -990,7 +991,7 @@ function PartyDetail({
       } else {
         selectViewer()
         setToMove([])
-        setMoveResult(result)
+        setMoveResult({ ...result, account })
       }
     } catch (error) {
       setMoveResult({ error: failureCode(error), account })
@@ -1013,20 +1014,15 @@ function PartyDetail({
           ? t('parties.moveChanged', { names: moveResult.names.join(', ') })
           : t(`parties.error_${moveResult.error}`)
         : [
-            t('parties.moveDone', { count: moveResult.moved }),
-            moveResult.incomplete
-              ? t('parties.moveIncomplete', { count: moveResult.incomplete })
-              : ''
-          ]
-            .join(' ')
-            .trim()}
+            t(moveResult.account ? 'parties.moveDone' : 'parties.filesMoved', {
+              count: moveResult.moved
+            }),
+            ...unmovedFiles(t, moveResult)
+          ].join(' ')}
     </p>
   )
   const data = party.data
   usePartyPaste(data)
-  const reviewHint = data?.uncertain
-    ? t('parties.uncertainSources', { count: data.uncertain })
-    : undefined
   const hasOtherFiles = !!data && data.waiting + data.unavailable + data.withheld > 0
   const filterCount = [
     accountId,
@@ -1048,6 +1044,7 @@ function PartyDetail({
       <label>
         <span className="sr-only">{t('parties.accountFilter')}</span>
         <select
+          className="party-account-filter"
           onChange={(event) => {
             changeFilters({
               accountId: event.target.value,
@@ -1065,7 +1062,7 @@ function PartyDetail({
           {accountId && !listedAccount && <option value={accountId}>{accountLabel}</option>}
           {accounts.map((profile) => (
             <option key={profile.accountId} value={profile.accountId ?? ''}>
-              {partySite(profile.site)} · {profile.account}
+              {partyProfile(t, profile)}
             </option>
           ))}
         </select>
@@ -1107,18 +1104,16 @@ function PartyDetail({
               <PartyParts counts={data} onOpen={openFiles} />
             </div>
             <Button
-              aria-description={reviewHint}
               className="party-accounts-trigger"
               onClick={() => openAccounts()}
               size="sm"
-              title={reviewHint}
               variant="outline"
             >
               <UsersRound aria-hidden="true" />
               {t('parties.accounts')}{' '}
-              {data.uncertain > 0 && (
+              {data.waiting > 0 && (
                 <span className="party-count">
-                  {t('parties.toReview', { count: data.uncertain })}
+                  {t('parties.toReview', { count: data.waiting })}
                 </span>
               )}
             </Button>

@@ -50,6 +50,7 @@ const sources = ['A', 'B', 'C'].map((id) => ({
   accountId: `${id}1`,
   account: id,
   site: 'x',
+  standing: 'live',
   listing: id === 'A' ? 'media' : 'posts'
 }))
 const preview = {
@@ -131,7 +132,11 @@ const scenario = (props, test, initial = [], known = sources) =>
       root.render(createElement(PartyDownloads, props))
       yield* fromPromise(async () => {
         await click('open')
-        await vi.waitFor(() => expect(get('preview')).toBeTruthy())
+        await vi.waitFor(() =>
+          expect(
+            get('preview') ?? document.body.textContent.includes('partyDownloads.empty')
+          ).toBeTruthy()
+        )
         await test()
       })
     })()
@@ -352,6 +357,37 @@ it.live('gives no size when none is known', () =>
     await click('preview')
     await vi.waitFor(() => expect(get('review')?.textContent).toContain('0 byte'))
   })
+)
+
+const former = { ...sources[0], accountId: 'A0', standing: 'historical' }
+
+it.live('offers no former account, and tells it from the present one in a batch', () =>
+  scenario(
+    {},
+    async () => {
+      expect([...all('accountIds')].map((node) => node.closest('label').textContent)).toEqual([
+        'A · X · A',
+        'B · X · B',
+        'C · X · C'
+      ])
+      await vi.waitFor(() => expect(all('batch')).toHaveLength(1))
+      expect(get('batch').textContent).toContain('X · A · partyAccounts.former')
+    },
+    [{ ...running, scope: { ...running.scope, accountIds: ['A0'] } }],
+    [former, ...sources]
+  )
+)
+
+it.live('has nothing to download for a party with only former accounts', () =>
+  scenario(
+    { partyId: 'A', name: 'Alice' },
+    async () => {
+      expect(document.body.textContent).toContain('partyDownloads.empty')
+      expect(get('preview')).toBeUndefined()
+    },
+    [],
+    [former]
+  )
 )
 
 it.live('shows a group without a choice as fully included', () =>

@@ -476,7 +476,13 @@ export function makePartyStorage(userData: string): StorageOwner {
         renameSync(stage, target)
         syncDirectory(root)
       })
-    }).pipe(Effect.onError(() => Effect.sync(() => unlinkDatabase(stage))))
+    }).pipe(
+      Effect.onError(() => Effect.sync(() => unlinkDatabase(stage))),
+      // The library itself was readable up to here, so name the backup instead of the library.
+      Effect.mapError((failure) =>
+        failure.code === 'unavailable' ? PartyFailure.make({ code: 'unwritten' }) : failure
+      )
+    )
 
   const finish = Effect.gen(function* () {
     const connection = yield* acquire

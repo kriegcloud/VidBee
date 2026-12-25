@@ -255,7 +255,8 @@ const countedPages = [
 
 // A file whose member key the listing has since dropped no longer stands for a
 // current member. A file with no key, or with a key no listing has named, may
-// be any member and counts as before. Two files of one listed member count once.
+// be any member. Files with the same key or the same content count once, as in
+// PartyHealth, and a post never has more saved files than its listing names.
 /**
  * Refresh only affected mapped posts. A split can distribute members between accounts while leaving unsupported posts unresolved. Files of a withdrawn member do not count toward coverage.
  *
@@ -277,8 +278,9 @@ export const rebuildMapped = [
   `WITH held AS (
     SELECT c.party_id,CASE WHEN scope.all_accounts THEN '' ELSE r.account_id END AS scope_id,
       d.id,m.expected,o.id occurrence_id,o.available=1 AND q.item_id IS NULL live,
-      o.available=0 AND q.item_id IS NULL offline,max(l.listed) listed,
-      min(CASE WHEN l.listed=1 THEN s.member END) member
+      o.available=0 AND q.item_id IS NULL AND max(l.listed) IS NOT 0 offline,o.item_id,
+      min(CASE WHEN l.listed=1 THEN '0:'||s.member WHEN l.listed=0 THEN NULL
+        WHEN s.member<>'' THEN '1:'||s.member ELSE '2:'||o.item_id END) own
     FROM dirty_map d CROSS JOIN mapped_post m ON m.id=d.id
       CROSS JOIN mapped_account r ON r.mapped_id=d.id
       CROSS JOIN claim c ON c.account_id=r.account_id
@@ -288,12 +290,14 @@ export const rebuildMapped = [
       LEFT JOIN occurrence o ON o.id=s.occurrence_id LEFT JOIN quarantine q ON q.item_id=o.item_id
       LEFT JOIN mapped_member l ON l.mapped_id=d.id AND l.member=s.member
     GROUP BY c.party_id,scope_id,d.id,o.id
+  ), files AS (
+    SELECT *,min(own) OVER (PARTITION BY party_id,scope_id,id,item_id) best FROM held
   ), counts AS (
     SELECT party_id,scope_id,id,expected,
-      count(DISTINCT CASE WHEN live AND listed=1 THEN member END)
-        +count(CASE WHEN live AND listed IS NULL THEN 1 END) saved,
-      max(offline AND listed IS NOT 0) offline
-    FROM held GROUP BY party_id,scope_id,id
+      min(count(DISTINCT CASE WHEN live THEN CASE WHEN substr(best,1,1)<substr(own,1,1) THEN best ELSE own END END),
+        coalesce(nullif(expected,0),9e9)) saved,
+      max(offline) offline
+    FROM files GROUP BY party_id,scope_id,id
   )
   ${pageCoverage}`,
   "DELETE FROM dirty_map",
@@ -861,7 +865,8 @@ export const sixteenthSchema: ReadonlyArray<string> = [
 /**
  * Let an appearance answer be replaced. An upsert overrides `OR IGNORE` inside its triggers, so the second mark for the
  * same item failed the whole change. The trigger now marks each item once and names the conflict rule itself. No other
- * trigger that marks items runs from the update of an upsert.
+ * trigger that marks items runs from the update of an upsert. Posts with several saved files are counted again, because
+ * earlier versions counted each copy of a file.
  *
  * **Example** (Check the terminal version of migration 17)
  * ```ts
@@ -875,5 +880,6 @@ export const seventeenthSchema: ReadonlyArray<string> = [
   "DROP TRIGGER dirty_appearance_UPDATE",
   `CREATE TRIGGER dirty_appearance_UPDATE UPDATE ON appearance BEGIN
     INSERT INTO dirty SELECT OLD.item_id UNION SELECT NEW.item_id ON CONFLICT DO NOTHING; END`,
+  "INSERT OR IGNORE INTO dirty_map SELECT mapped_id FROM mapped_page WHERE saved>1",
   "PRAGMA user_version=17",
 ];

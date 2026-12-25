@@ -1,6 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import {
+  chmodSync,
   existsSync,
   mkdtempSync,
   readFileSync,
@@ -282,6 +283,26 @@ it.effect('T3 names a missing backup and leaves the damaged library where it is'
     yield* fails(storage.restore(undefined, 'preserve'), 'backup')
     expect(readFileSync(file)).toEqual(original)
   })
+)
+
+it.effect(
+  'T3 names a backup that cannot be written and keeps the library and the last backup',
+  () =>
+    Effect.gen(function* () {
+      const { storage, recovery, snapshot } = yield* fixture()
+      const db = yield* seed(storage)
+      const kept = readFileSync(snapshot)
+      yield* db.write(
+        Effect.andThen(db.exec("UPDATE party SET name='Southline'"), Effect.asVoid(db.advance()))
+      )
+      chmodSync(recovery, 0o500)
+      yield* fails(storage.backup, 'unwritten')
+      expect(readFileSync(snapshot)).toEqual(kept)
+      yield* checked(yield* storage.open)
+      chmodSync(recovery, 0o700)
+      yield* storage.backup
+      expect(scalar(snapshot, 'SELECT name FROM party')).toBe('Southline')
+    })
 )
 
 it.effect('T3 restores after the damaged library and its log were moved away', () =>

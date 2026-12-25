@@ -53,7 +53,11 @@ export const failureHints: Record<FailureCode, string> = {
   unsaved:
     'The library file is damaged and a file next to it (parties.db-wal or parties.db-journal) may hold changes that are not in the backup. Nothing was changed. The user has to quit VidBeep, move parties.db and every file whose name starts with parties.db- to a safe folder, then restore again.',
   space:
-    "The drive with VidBeep's data folder is full, so the library could not be written. Ask the user to free some space, then retry."
+    "The drive with VidBeep's data folder is full, so the library could not be written. Ask the user to free some space, then retry.",
+  unwritten:
+    "The backup of the library could not be written; the library itself is unchanged. Ask the user to check that the drive with VidBeep's data folder is connected, has free space and lets VidBeep write to it, then retry.",
+  nameInUse:
+    'Another account already has this name, so nothing was changed. Unlink that account first (list_party_profiles with the name as search shows it). If it has files of its own, this change is not possible.'
 }
 
 /** A failed Party tool call whose code stays readable for tools that combine several operations. */

@@ -302,7 +302,8 @@ export const makeStore = Effect.fnUntraced(function* () {
       yield* write(
         Effect.gen(function* () {
           for (const statement of statements) yield* exec(statement);
-          if ((yield* number("SELECT EXISTS(SELECT 1 FROM dirty) n")) === 1) yield* advance();
+          if ((yield* number("SELECT EXISTS(SELECT 1 FROM dirty UNION ALL SELECT 1 FROM dirty_map) n")) === 1)
+            yield* advance();
         })
       );
     }

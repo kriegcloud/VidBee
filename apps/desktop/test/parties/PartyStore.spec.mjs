@@ -1334,12 +1334,33 @@ it.effect('asks one question for each reason, and their files add up to the wait
   })
 )
 
+it.effect('asks about a file with several doubts once, the next only while it still waits', () =>
+  Effect.gen(function* () {
+    const { question, ask, rowsOf, save } = yield* doubts()
+    yield* save('both.jpg', [
+      { profile: instagram, uncertain: false, reason: 'listing-discovery:task-output' },
+      { profile: x, listing: 'task', post: 'task:99', reason: 'subscription:task-output' }
+    ])
+    const reused = yield* question('reused-handle')
+    expect(reused).toMatchObject({ files: 2, matches: 2 })
+    expect(yield* question('account')).toMatchObject({ files: 16, matches: 16 })
+    const row = (yield* rowsOf(reused)).find(({ path }) => path.endsWith('both.jpg'))
+    yield* ask(reused, { action: 'choose', question: { none: [row.id] } })
+    expect(yield* question('reused-handle')).toMatchObject({ files: 1, matches: 1 })
+    expect(yield* question('account')).toMatchObject({ files: 17, matches: 17 })
+  })
+)
+
 it.effect('answers a whole question except the files left out, and takes it back', () =>
   Effect.gen(function* () {
     const { app, band, question, ask, rowsOf } = yield* doubts()
     const asked = yield* question('account')
     const [first, second] = yield* rowsOf(asked)
     const items = (yield* app.directory.get(band)).items
+    yield* checkFailure(
+      ask(asked, { action: 'attach', question: { except: [first.id, 'unknown'] } }),
+      'invalid'
+    )
     const result = yield* ask(asked, {
       action: 'attach',
       question: { except: [first.id, second.id] }
@@ -1373,6 +1394,10 @@ it.effect('takes one post for each file, or none of them', () =>
     yield* checkFailure(ask(asked, { action: 'attach', question: {} }), 'invalid')
     yield* checkFailure(
       ask(asked, { action: 'choose', question: { chosen: rows.map(({ id }) => id) } }),
+      'invalid'
+    )
+    yield* checkFailure(
+      ask(asked, { action: 'choose', question: { chosen: [rows[0].id], none: [rows[1].id] } }),
       'invalid'
     )
     const chosen = yield* ask(asked, { action: 'choose', question: { chosen: [rows[0].id] } })
@@ -1643,9 +1668,19 @@ it.effect('T11 a withdrawn member stops counting once the listing names its memb
     yield* app.evidence.ingest([{ source: unkeyed, stamp: hash(readFileSync(e)) }])
     yield* app.media.verifyLocation(yield* app.evidence.location(e), false)
     expect(yield* stage()).toEqual({ saved: 3, expected: 3, coverage: 'saved', missing: false })
-    // A member the listing names again counts again.
+    // A member the listing names again counts again, but a post never has more files than its listing names.
     yield* list(['A', 'B', 'D'])
-    expect(yield* stage()).toEqual({ saved: 4, expected: 3, coverage: 'saved', missing: false })
+    expect(yield* stage()).toEqual({ saved: 3, expected: 3, coverage: 'saved', missing: false })
+    // A second download of a saved file does not stand for a missing one.
+    yield* list(['A', 'B', 'D', 'F', 'G'])
+    expect(yield* stage()).toEqual({ saved: 4, expected: 5, coverage: 'partial', missing: true })
+    const again = join(paths.A, '..', 'stage-5.jpg')
+    writeFileSync(again, 'D')
+    yield* app.evidence.ingest([
+      { source: { ...unkeyed, path: again, taskId: 'again' }, stamp: hash(readFileSync(again)) }
+    ])
+    yield* app.media.verifyLocation(yield* app.evidence.location(again), false)
+    expect(yield* stage()).toEqual({ saved: 4, expected: 5, coverage: 'partial', missing: true })
   })
 )
 
@@ -1850,8 +1885,122 @@ it.effect(
     const [row] = (yield* directory.profiles(1, { partyId: rei })).rows
     yield* checkFailure(
       directory.preview(1, { partyId: rei, action: 'restore', accountId: row.accountId }),
-      'conflict'
+      'nameInUse'
     )
+  })
+)
+
+/** The Instagram account is retired, and its name is linked again as a new profile. */
+const reusedName = Effect.fnUntraced(function* () {
+  const base = yield* fixture()
+  const { app, band, igId, posts, observations } = base
+  const { directory, evidence } = app
+  yield* change(app, { partyId: band, action: 'retire', accountId: igId })
+  const { undoId } = yield* directory.get(band)
+  const link = { partyId: band, action: 'link', urls: [instagram.url] }
+  expect(yield* directory.preview(1, link)).toMatchObject({ files: 0, posts: 0, changes: 1 })
+  yield* change(app, link)
+  const replay = Effect.gen(function* () {
+    yield* evidence.importInventory([instagram], posts)
+    yield* evidence.ingest(observations)
+  })
+  const profiles = Effect.gen(function* () {
+    const { rows } = yield* directory.profiles(1, { partyId: band, search: 'instagram' })
+    return {
+      former: rows.find(({ standing }) => standing === 'historical'),
+      live: rows.find(({ standing }) => standing === 'live')
+    }
+  })
+  return { ...base, undoId, replay, profiles }
+})
+
+it.effect(
+  'leaves old files and posts with the former account when its name is linked again',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, posts, observations, root, stamp, replay, profiles } =
+      yield* reusedName()
+    const { directory, evidence } = app
+    const { items } = yield* directory.get(band)
+    yield* replay
+    yield* replay
+    const { former, live } = yield* profiles
+    expect(former).toMatchObject({ accountId: igId, files: 3, posts: 2 })
+    expect(live).toMatchObject({ files: 0, posts: 0 })
+    expect((yield* directory.get(band)).items).toBe(items)
+    // A saved picture can still show the person before. A fresh check shows the new one.
+    yield* evidence.fillPicture(instagram, 'data:image/webp;base64,T0xE')
+    expect(yield* evidence.hasPicture(instagram)).toBe(0)
+    yield* evidence.savePicture(instagram, 'data:image/webp;base64,TkVX')
+    expect(yield* evidence.hasPicture(instagram)).toBe(1)
+
+    const path = join(root, 'fresh.jpg')
+    writeFileSync(path, 'fresh')
+    yield* evidence.importInventory([], [{ ...posts[0], post: 'fresh', expected: 1 }])
+    const [{ source }] = observations
+    yield* evidence.ingest([
+      { source: { ...source, post: 'fresh', taskId: 'fresh', path }, stamp: stamp(path) }
+    ])
+    // The same download can add a file later. The former account does not have that one.
+    const added = join(root, 'added.jpg')
+    writeFileSync(added, 'added')
+    yield* evidence.ingest([{ source: { ...source, path: added }, stamp: stamp(added) }])
+    const next = yield* profiles
+    expect(next.former).toEqual(former)
+    expect(next.live).toMatchObject({ files: 2, posts: 1 })
+  })
+)
+
+it.effect(
+  'takes a former account back once the new account of that name is unlinked',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, posts, undoId, replay, profiles } = yield* reusedName()
+    const { directory, evidence } = app
+    yield* evidence.importInventory([], [{ ...posts[0], post: 'later', expected: 1 }])
+    const { live } = yield* profiles
+    expect(live).toMatchObject({ files: 0, posts: 1 })
+    const restore = { partyId: band, action: 'restore', accountId: igId }
+    yield* checkFailure(
+      directory.preview(1, { partyId: band, action: 'undo', undoId }),
+      'nameInUse'
+    )
+    yield* checkFailure(directory.preview(1, restore), 'nameInUse')
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    yield* change(app, restore)
+    yield* replay
+    const restored = yield* profiles
+    // The post that was found under the name in between belongs to the account that has the name.
+    expect(restored).toMatchObject({ live: { accountId: igId, files: 3, posts: 3 } })
+    expect(restored.former).toBeUndefined()
+    expect(yield* directory.resolve([instagram.url])).toMatchObject([
+      { accountId: igId, state: 'claimed', standing: 'live' }
+    ])
+    expect((yield* directory.get(band)).uncertain).toBe(0)
+    yield* change(app, { partyId: band, action: 'retire', accountId: igId })
+    expect((yield* profiles).former).toMatchObject({ accountId: igId, files: 3 })
+  })
+)
+
+it.effect(
+  'keeps a name with the new account when that one has files of its own',
+  Effect.fnUntraced(function* () {
+    const { app, band, igId, observations, root, stamp, undoId, profiles } = yield* reusedName()
+    const { directory, evidence } = app
+    const path = join(root, 'own.jpg')
+    writeFileSync(path, 'own')
+    const [{ source }] = observations
+    yield* evidence.ingest([
+      { source: { ...source, post: 'own', taskId: 'own', path }, stamp: stamp(path) }
+    ])
+    const { live } = yield* profiles
+    yield* change(app, { partyId: band, action: 'unlink', accountId: live.accountId })
+    for (const draft of [
+      { action: 'restore', accountId: igId },
+      { action: 'undo', undoId }
+    ]) {
+      yield* checkFailure(directory.preview(1, { partyId: band, ...draft }), 'nameInUse')
+    }
+    yield* change(app, { partyId: band, action: 'link', urls: [instagram.url] })
+    expect((yield* profiles).live).toMatchObject({ accountId: live.accountId, files: 1 })
   })
 )
 

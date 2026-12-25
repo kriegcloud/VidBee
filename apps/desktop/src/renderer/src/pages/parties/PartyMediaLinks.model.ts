@@ -124,11 +124,13 @@ const failed = (url: string): AddLinksResult['skipped'][number] => ({
 
 /**
  * Download pasted links for a party in bounded requests. A failure stops the rest, and the outcome
- * still names everything that the earlier links did, and the links that never left.
+ * still names everything that the earlier links did, and the links that never left. `signal` holds
+ * back the requests that have not left yet. The one under way still has to tell what it started.
  */
 export const addMediaLinks = async (
   partyId: string,
-  urls: readonly string[]
+  urls: readonly string[],
+  signal: AbortSignal
 ): Promise<PasteOutcome> => {
   const batches = A.chunksOf(urls.filter(isMediaAddress), PASTE_BATCH)
   let total: PasteOutcome = {
@@ -143,6 +145,9 @@ export const addMediaLinks = async (
   try {
     const client = await partyClient()
     for (const batch of batches) {
+      if (signal.aborted) {
+        break
+      }
       sending = batch
       unsent = unsent.slice(batch.length)
       const result = await client['Parties.AddLinks']({ partyId, urls: batch })

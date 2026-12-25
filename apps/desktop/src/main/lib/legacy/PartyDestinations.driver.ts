@@ -31,6 +31,8 @@ export const File = S.Struct({
   sha: S.NullOr(S.String)
 })
 export type File = typeof File.Type
+/** Enough names to find the files that did not move. The count covers the rest. */
+const namedFiles = 5
 const attempt = <A>(run: () => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: (cause) => cause })
 const io = <A>(run: () => Promise<A>) =>
@@ -383,6 +385,60 @@ export function routeTask(saved: Routes, context: Context, host?: RouteHost): Co
 export const routePartyTask = (root: string, context: Context, host?: RouteHost): Context =>
   isRouted(context.input) ? routeTask(routes(root), context, host) : context
 
+/**
+ * Whether a saved folder is gone, as after its drive was unplugged. A missing general folder is
+ * always created again, so a folder above or below it is created with it.
+ */
+const isGone = (folder: string, general: string) =>
+  !(
+    existsSync(folder) ||
+    (isAbsolute(general) && (isInside(folder, general) || isInside(general, folder)))
+  )
+
+/** Whether new downloads of a party have no place, because its folder is gone. */
+export const partyFolderIsGone = (root: string, partyId: string, general: string): boolean => {
+  const folder = routes(root)[partyKey(partyId)]
+  return folder !== undefined && isGone(folder, general)
+}
+
+/** The folder of an account, or else of its party, if it is gone. */
+export const goneAccountFolder = (
+  root: string,
+  url: string,
+  general: string
+): string | undefined => {
+  const folder = profileDestination(root, url) ?? partyDestination(root, url)
+  return folder !== undefined && isGone(folder, general) ? folder : undefined
+}
+
+/**
+ * The folder of a party or an account that a task would be saved in, if it is gone. The download
+ * programs create missing folders, so the files would land unseen on the disk below the drive.
+ */
+export const goneTaskFolder = (
+  root: string,
+  context: Context,
+  host: RouteHost
+): string | undefined => {
+  const { options } = context.input
+  const path = text(options?.customDownloadPath) ?? text(options?.downloadPath)
+  if (path === undefined || !isRouted(context.input)) {
+    return
+  }
+  const saved = routes(root)
+  const accounts = Array.from(taskAccounts(context, host), ({ site, account }) =>
+    accountFolder(saved, site, account)
+  )
+  const parties = Object.entries(saved).flatMap(([key, folder]) =>
+    key.startsWith(partyKey('')) ? [folder] : []
+  )
+  const folder = holding(
+    [...parties, ...accounts].filter((own) => own !== undefined),
+    path
+  )
+  return folder !== undefined && isGone(folder, host.general()) ? folder : undefined
+}
+
 const isErrno = (error: unknown, code: string) =>
   error instanceof Error && 'code' in error && error.code === code
 
@@ -631,7 +687,7 @@ export function makeFileMover(task: Tasks, relocate: (from: string, to: string) 
     }
     return found
   })
-  /** Move each file into its folder. One failed file does not stop the others. */
+  /** Move each file into its folder. One failed file does not stop the others. `left` names the first of those. */
   const moveFiles = Effect.fnUntraced(function* (
     db: Store,
     files: readonly { readonly file: File; readonly directory: string }[]
@@ -640,11 +696,18 @@ export function makeFileMover(task: Tasks, relocate: (from: string, to: string) 
     let incomplete = 0
     let committed = 0
     let refused = 0
+    const left: string[] = []
     const placed: {
       readonly taskId: string
       readonly input: Context['input']
       readonly directory: string
     }[] = []
+    const remain = (file: File) => {
+      incomplete++
+      if (left.length < namedFiles) {
+        left.push(basename(file.path))
+      }
+    }
     for (const { file, directory } of files) {
       const owners = yield* downloads(db, [file])
       const outcome = yield* attempt(() => makeFolder(directory)).pipe(
@@ -659,23 +722,27 @@ export function makeFileMover(task: Tasks, relocate: (from: string, to: string) 
         })
       )
       if (outcome === null) {
-        incomplete++
+        remain(file)
         continue
       }
       committed++
       if (outcome.retained) {
-        incomplete++
+        remain(file)
       }
       if (outcome.moved) {
         moved++
       }
       placed.push(...owners.map((owner) => ({ ...owner, directory })))
     }
-    return { moved, incomplete, committed, refused, placed }
+    return { moved, incomplete, left, committed, refused, placed }
   })
   return { moveOne, moveFiles, downloads }
 }
 export type FileMover = ReturnType<typeof makeFileMover>
+
+/** What a move reports about the files that are still at their old place. The names stay out of the log. */
+export const unmoved = ({ incomplete, left }: { incomplete: number; left: readonly string[] }) =>
+  incomplete > 0 ? { incomplete, left } : {}
 
 /** The files that an account's own downloads saved. */
 export const accountFiles = (db: Store, accountId: string, among = current) =>
@@ -889,7 +956,7 @@ export function makeMediaDestinations(
       const files = 'accountId' in scope ? yield* accountFiles(db, scope.accountId) : selected.files
       yield* prepareFolder(directory)
       const leave = yield* leaveFolder(root, db, mover, partyId, keys, directory)
-      const { moved, incomplete, committed, refused, placed } = yield* moveFiles(
+      const { moved, incomplete, left, committed, refused, placed } = yield* moveFiles(
         db,
         files.map((file) => ({ file, directory }))
       )
@@ -897,7 +964,7 @@ export function makeMediaDestinations(
         return yield* fail(refused ? 'folder' : 'unavailable')
       }
       yield* saveRoutes(root, (saved) => ({ ...leave(saved), ...assetRoutes(placed) }))
-      return { moved, cancelled: false, ...(incomplete ? { incomplete } : {}) }
+      return { moved, cancelled: false, ...unmoved({ incomplete, left }) }
     }),
     nameImages: Effect.fnUntraced(function* (db) {
       // Only images created during this desktop session can be new downloads.

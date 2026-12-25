@@ -537,7 +537,11 @@ div:has(> .party-page) {
 .party-filters {
   gap: 0.5rem 0.75rem;
 }
+/* Account names have any length. The other choices are a few known words, which stay readable. */
 .party-filters select {
+  max-inline-size: 100%;
+}
+select.party-account-filter {
   max-inline-size: min(100%, 13rem);
 }
 .party-filters > label:not(.party-check) {

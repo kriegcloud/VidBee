@@ -1,7 +1,7 @@
 import * as A from 'effect/Array'
 import type { AccountDraft, AccountPreview, Profile } from '../../../../shared/Parties.model'
 
-export const isLiveProfile = (profile: Profile) => profile.standing === 'live'
+export const isLiveProfile = (profile: Pick<Profile, 'standing'>) => profile.standing === 'live'
 
 export const partyAccountBatchLimit = 100
 

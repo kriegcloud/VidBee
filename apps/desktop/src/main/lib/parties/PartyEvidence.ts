@@ -420,10 +420,35 @@ export const makeEvidence = (db: Store) => {
     if ((yield* accounts(profile, "historical")).length > 0) return;
     return yield* createAccount(profile, "live");
   });
+  // The next owner of a reused name gets the same replay. What the former account already has stays there only.
+  const mappedByFormer = (post: SourcePost, accountId: string) =>
+    db.number(
+      `SELECT EXISTS(SELECT 1 FROM account a JOIN mapped_post m ON m.observed_id=a.id
+        WHERE a.site=? AND a.handle=? AND a.standing='historical' AND m.listing=? AND m.post=?)
+        AND NOT EXISTS(SELECT 1 FROM mapped_post WHERE observed_id=? AND listing=? AND post=?) n`,
+      post.profile.site,
+      locator(post.profile.account),
+      post.listing,
+      post.post,
+      accountId,
+      post.listing,
+      post.post
+    );
+  const savedByFormer = (source: SourceFile) =>
+    db.number(
+      `SELECT EXISTS(SELECT 1 FROM occurrence o CROSS JOIN observation s ON s.occurrence_id=o.id
+        CROSS JOIN account a ON a.id=s.observed_id
+        WHERE o.path=? AND s.task_id=? AND a.site=? AND a.handle=? AND a.standing='historical') n`,
+      source.path,
+      source.taskId,
+      source.profile.site,
+      locator(source.profile.account)
+    );
   const remember = Effect.fnUntraced(function* (post: SourcePost) {
     const found = yield* observed(post.profile);
     if (found === undefined) return;
     const { account } = found;
+    if ((yield* mappedByFormer(post, account.id)) === 1) return;
     yield* db.exec(
       `INSERT INTO mapped_post(id,observed_id,listing,post,url,expected,author,published,media)
       VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(observed_id,listing,post) DO UPDATE SET
@@ -501,6 +526,8 @@ export const makeEvidence = (db: Store) => {
         const before = yield* changed;
         const found = yield* observed(profile);
         if (found === undefined || found.ambiguous) return;
+        // A cached picture can be older than the account that has the name now. Only a fresh map shows that one.
+        if (!replace && (yield* accounts(profile, "historical")).length > 0) return;
         const { account } = found;
         yield* db.exec(
           `INSERT INTO account_picture(account_id,picture) VALUES(?,?)
@@ -622,7 +649,7 @@ export const makeEvidence = (db: Store) => {
   });
   const record = Effect.fnUntraced(function* ({ source, stamp, digest, social: supplied }: ObservationInput) {
     const found = yield* observed(source.profile);
-    if (found === undefined) return;
+    if (found === undefined || (yield* savedByFormer(source)) === 1) return;
     const { account, ambiguous } = found;
     // A recycled locator can still be routed to source review after its original
     // account was unlinked. Retain the observed identity and never infer a claim.
@@ -1156,19 +1183,35 @@ export const makeEvidence = (db: Store) => {
     const ignores = yield* db.number("SELECT coalesce(sum(files),0) n FROM forgotten_file WHERE task_id=?", task);
     const removed = Math.max(0, ignores - forgotten);
     if (found + followed + removed >= expected) return true;
-    const members = (where: string, ...args: ReadonlyArray<string>) =>
+    // Walk from the few reports of this download to their files. The unary plus keeps the index on `current` out of
+    // the plan, because it would lead over every file of the library.
+    const members = (reports: string, ...args: ReadonlyArray<string>) =>
       db.number(
-        `SELECT count(DISTINCT CASE WHEN member<>'' THEN 'm'||member ELSE 'f'||id END) n FROM (
-          SELECT o.id,max(s.member) member FROM observation s JOIN occurrence o ON o.id=s.occurrence_id
-          WHERE ${where} AND o.current=1 GROUP BY o.id)`,
+        `WITH RECURSIVE ${reports}
+        SELECT count(DISTINCT CASE WHEN member<>'' THEN 'm'||member ELSE 'f'||id END) n FROM (
+          SELECT o.id,max(s.member) member FROM report s JOIN occurrence o ON o.id=s.occurrence_id
+          WHERE +o.current=1 GROUP BY o.id)`,
         ...args
       );
     if (post !== undefined && account !== undefined) {
       const [observed] = yield* accounts(account);
       if (observed === undefined) return false;
-      return (yield* members("s.observed_id=? AND s.post=?", observed.id, post)) + forgotten + removed >= expected;
+      // The index leads from the account over the listing to the post, so step through the listings of the account.
+      const known = yield* members(
+        `owner(id) AS (VALUES(?)),
+        listed(name) AS (
+          SELECT min(listing) FROM observation WHERE observed_id=(SELECT id FROM owner)
+          UNION ALL SELECT (SELECT min(listing) FROM observation
+            WHERE observed_id=(SELECT id FROM owner) AND listing>name) FROM listed WHERE name IS NOT NULL),
+        report AS (SELECT s.occurrence_id,s.member FROM listed CROSS JOIN observation s
+          ON s.observed_id=(SELECT id FROM owner) AND s.listing=listed.name AND s.post=?)`,
+        observed.id,
+        post
+      );
+      return known + forgotten + removed >= expected;
     }
-    return (yield* members("s.task_id=?", task)) + forgotten + removed >= expected;
+    const known = yield* members("report AS (SELECT occurrence_id,member FROM observation WHERE task_id=?)", task);
+    return known + forgotten + removed >= expected;
   });
   const settleGaps = Effect.fnUntraced(function* ({ gaps, checked }: FoundGaps) {
     const complete = MutableHashSet.empty<string>();

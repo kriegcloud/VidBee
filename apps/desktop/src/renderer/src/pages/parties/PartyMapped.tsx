@@ -120,7 +120,9 @@ export function PartyMapped({
       // The account list can still have pages that are not loaded.
       const account =
         accountId ||
-        profiles.find((profile) => profile.url === post.profileUrl)?.accountId ||
+        // A former account can still have the address that the present one uses.
+        profiles.find((profile) => profile.standing === 'live' && profile.url === post.profileUrl)
+          ?.accountId ||
         (await (await partyClient())['Parties.ResolveAccounts']({ urls: [post.profileUrl] }))[0]
           ?.accountId
       onPlan({ ...(account ? { accountId: account } : {}), policy, trigger })

@@ -18,6 +18,7 @@ import * as MutableHashMap from 'effect/MutableHashMap'
 import * as Option from 'effect/Option'
 import * as S from 'effect/Schema'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
+import { makeEvidence } from '../../src/main/lib/parties/PartyEvidence.js'
 import { physicalStamp } from '../../src/main/lib/parties/PartyFilesNode.js'
 import { scanLibrary } from '../../src/main/lib/parties/PartyScan.js'
 import {
@@ -119,7 +120,7 @@ const fixture = Effect.fnUntraced(function* () {
     rmSync(file.path)
     yield* app.evidence.replace(yield* app.evidence.location(file.path), null)
   })
-  const map = (profile, states, name = profile.account) => {
+  const map = (profile, states, name = profile.account, items = []) => {
     mkdirSync(join(root, 'social-profiles'), { recursive: true })
     writeFileSync(
       join(root, 'social-profiles', `${name}.json`),
@@ -131,7 +132,7 @@ const fixture = Effect.fnUntraced(function* () {
         categories: Object.fromEntries(
           Object.entries(states).map(([category, state]) => [
             category,
-            { state, items: [], posts: 0, images: 0, videos: 0, updatedAt: 1 }
+            { state, items, posts: items.length, images: 0, videos: 0, updatedAt: 1 }
           ])
         )
       })
@@ -391,8 +392,18 @@ it.live('names no gap for a former account and keeps its return possible', () =>
     const { app, db, party, map, media, task, scan } = yield* fixture()
     const one = x('quartz_demo')
     const id = yield* party('Quartz', one)
-    map(one, { posts: 'partial' })
-    yield* task('short', 'https://x.com/quartz_demo/status/1', [media('1.jpg')], {
+    const url = 'https://x.com/quartz_demo/status/1'
+    map(one, { posts: 'partial' }, 'quartz', [
+      { id: '1', url, author: 'quartz_demo', images: 2, videos: 0 }
+    ])
+    const posts = app.library
+      .mapped(1, { partyId: id })
+      .pipe(
+        Effect.map(({ rows }) =>
+          rows.map(({ coverage, repair, standing }) => ({ coverage, repair, standing }))
+        )
+      )
+    yield* task('short', url, [media('1.jpg')], {
       context: captured(one),
       output: { fileCount: 2 }
     })
@@ -407,13 +418,18 @@ it.live('names no gap for a former account and keeps its return possible', () =>
     ]
     yield* scan()
     expect(yield* gapsOf(app, id)).toMatchObject(both)
+    const partial = { coverage: 'partial', repair: 'partial', standing: 'live' }
+    expect(yield* posts).toEqual([partial])
     yield* change('retire')
     expect(yield* gapsOf(app, id)).toEqual([])
+    // No download of a former account can complete its post.
+    expect(yield* posts).toEqual([{ ...partial, repair: undefined, standing: 'historical' }])
     yield* scan()
     expect(yield* gapsOf(app, id)).toEqual([])
     expect(yield* db.number('SELECT count(*) n FROM account')).toBe(1)
     expect((yield* app.db.metadata).partial).toBe(0)
     yield* change('restore')
+    expect(yield* posts).toEqual([partial])
     yield* scan()
     expect(yield* gapsOf(app, id)).toMatchObject(both)
   })
@@ -642,6 +658,82 @@ it.effect('brings a filled version 14 library to the schema of a new one', () =>
     expect(yield* upgraded.number('SELECT unreadable n FROM pending_gap')).toBe(1)
     const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
     expect(yield* app.directory.get('p')).toMatchObject({ items: 1, waiting: 0, gaps: [] })
+  })
+)
+
+it.effect('counts the saved files of a post again when an earlier library is opened', () =>
+  Effect.gen(function* () {
+    const { root, storage } = yield* fixture()
+    // Two files of one member were counted twice, so a post with a missing file looked complete.
+    const upgraded = yield* reopenOlder(
+      { root, storage },
+      [...older, ...fifteenthSchema, ...sixteenthSchema],
+      `INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES('again','i','/m/2.jpg','s',1);
+      INSERT INTO observation VALUES('s2','again','a','a','posts','1','','t2','r','supported',1);
+      INSERT INTO mapped_post(id,observed_id,listing,post,url,expected) VALUES('m','a','posts','1','',2);
+      INSERT INTO mapped_page(party_id,account_id,mapped_id,saved,coverage) VALUES('p','a','m',2,'saved');
+      DELETE FROM dirty_map;`
+    )
+    expect(
+      yield* upgraded.rows(
+        S.Struct({ account_id: S.String, saved: S.Int, coverage: S.String }),
+        'SELECT account_id,saved,coverage FROM mapped_page ORDER BY account_id'
+      )
+    ).toEqual([
+      { account_id: '', saved: 1, coverage: 'partial' },
+      { account_id: 'a', saved: 1, coverage: 'partial' }
+    ])
+    expect(yield* upgraded.number('SELECT count(*) n FROM dirty_map')).toBe(0)
+  })
+)
+
+it.effect('answers for a short download through indexes that lead to its own files', () =>
+  Effect.gen(function* () {
+    const { app, party, save } = yield* fixture()
+    const profile = x('quartz_demo')
+    yield* party('Quartz', profile, x('other_demo'))
+    yield* save('1.jpg', [{ profile, post: 'p' }])
+    yield* save('2.jpg', [{ profile, post: 'p' }])
+    yield* save('3.jpg', [{ profile: x('other_demo'), post: 'p' }])
+    // The account has the same post in a second listing.
+    yield* app.db.exec(
+      `UPDATE observation SET listing='tagged' WHERE occurrence_id IN
+        (SELECT id FROM occurrence WHERE path LIKE '%/2.jpg')`
+    )
+    const issued = []
+    const evidence = makeEvidence({
+      ...app.db,
+      number: (text, ...args) => {
+        issued.push([text, args])
+        return app.db.number(text, ...args)
+      }
+    })
+    const holds = (expected, post, account) =>
+      evidence.accounted(
+        { expected, forgotten: 0, found: 0, lost: [], post },
+        'fixture-task',
+        account
+      )
+    expect(yield* holds(2, 'p', profile)).toBe(true)
+    expect(yield* holds(3, 'p', profile)).toBe(false)
+    yield* holds(9)
+    const counted = issued.filter(([text]) => text.includes('observation'))
+    const plans = []
+    for (const [text, args] of counted) {
+      const steps = yield* app.db.rows(
+        S.Struct({ detail: S.String }),
+        `EXPLAIN QUERY PLAN ${text}`,
+        ...args
+      )
+      plans.push(steps.map(({ detail }) => detail).join('\n'))
+    }
+    expect(plans).toHaveLength(3)
+    for (const plan of plans) {
+      // A scan of a whole table or the index on current files would read the whole library.
+      expect(plan).not.toMatch(/SCAN (observation|occurrence|s|o)\b|occurrence_live/)
+    }
+    expect(plans[0]).toMatch(/observed_locator \(observed_id=\? AND listing=\? AND post=\?/)
+    expect(plans[2]).toContain('observed_task (task_id=?)')
   })
 )
 

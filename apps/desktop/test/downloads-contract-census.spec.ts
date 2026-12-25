@@ -1328,7 +1328,7 @@ const mappingQueueRendererSites = [
   },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
-  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 56, "invoke") },
+  { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 63, "invoke") },
   // 2026-12-25 (fix/parties-quality): a party file that cannot be played offers its folder.
   { procedure: "Files.OpenFileLocation", site: anchor(partyViewerSite, 498, "invoke") },
 ];

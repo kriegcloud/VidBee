@@ -1,6 +1,7 @@
 import { useNavigate } from '@tanstack/react-router'
 import { classifyDataTransfer } from '@vidbee/ui/lib/ingest'
 import { shouldIgnoreAddUrlShortcutTarget } from '@vidbee/ui/lib/use-add-url-shortcut'
+import * as HashSet from 'effect/HashSet'
 import * as MutableHashSet from 'effect/MutableHashSet'
 import { useStore } from 'jotai'
 import { useEffect, useRef } from 'react'
@@ -8,12 +9,13 @@ import { useTranslation } from 'react-i18next'
 import { type ExternalToast, toast } from 'sonner'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
-import { downloadRecordsAtom } from '../../store/downloads'
+import { type DownloadRecord, downloadRecordsAtom } from '../../store/downloads'
 import {
   addMediaLinks,
   countPaste,
   hasNewLinks,
   type LinkOutcome,
+  type PasteOutcome,
   UNDO_DURATION,
   undoLink
 } from './PartyMediaLinks.model'
@@ -45,16 +47,37 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
   const navigate = useNavigate()
   const store = useStore()
 
+  const downloadsWith = (status: DownloadRecord['status']) =>
+    HashSet.fromIterable(
+      [...store.get(downloadRecordsAtom).values()]
+        .filter((record) => record.status === status)
+        .map((record) => record.id)
+    )
+
   const cancelStarted = async (started: readonly string[]) => {
     // Cancelling a finished download has no effect. Its file stays in the history.
-    const finished = [...store.get(downloadRecordsAtom).values()]
-      .filter((record) => record.status === 'completed')
-      .map((record) => record.id)
+    const finished = downloadsWith('completed')
     await Promise.all(
       started
-        .filter((id) => !finished.includes(id))
+        .filter((id) => !HashSet.has(finished, id))
         .map((id) => ipcServices.download.cancelDownload(id))
     )
+  }
+
+  /** Report how many of these downloads have failed, now and whenever another one does. */
+  const followFailures = (started: readonly string[], report: (count: number) => void) => {
+    let reported = 0
+    const check = () => {
+      const failed = downloadsWith('error')
+      const count = started.filter((id) => HashSet.has(failed, id)).length
+      if (count > reported) {
+        reported = count
+        report(count)
+      }
+    }
+    const stop = store.sub(downloadRecordsAtom, check)
+    check()
+    return stop
   }
 
   const cancel = async (started: readonly string[]) => {
@@ -78,16 +101,62 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
     }
   }
 
-  const ingest = async (urls: string[], target: { readonly id: string; readonly name: string }) => {
-    // Reading a link can take several network requests, so show at once that the paste arrived.
-    const progress = toast.loading(t('partyMedia.checking', { name: target.name }))
-    let shown = false
-    /** The last message takes the place of the progress toast. */
-    const finish = (kind: 'success' | 'error', message: string, options?: ExternalToast) => {
-      toast[kind](message, shown ? options : { ...options, id: progress })
-      shown = true
+  const unconfirmedLinks = (urls: readonly string[]): ExternalToast => ({
+    ...linkList,
+    description: `${t('partyMedia.unconfirmed', { count: urls.length })}\n${firstLinks(urls)}`
+  })
+
+  /** Remove everything that a cancelled paste did before it stopped. */
+  const takeBack = async (
+    partyId: string,
+    { started, unlinked, link, unconfirmed }: PasteOutcome,
+    finish: (kind: 'success' | 'error', message: string, options?: ExternalToast) => void
+  ) => {
+    try {
+      if (hasNewLinks([partyId], link)) {
+        await undoLink([partyId], link)
+      }
+      await cancelStarted([...started, ...unlinked])
+    } catch (error) {
+      logger.error('Failed to take back a cancelled paste:', error)
+      finish('error', t(`parties.error_${failureCode(error)}`))
+      return
     }
-    const outcome = await addMediaLinks(target.id, urls)
+    if (link.failure && unconfirmed.length > 0) {
+      // Some of these may still run, so "Cancelled" would be wrong.
+      const code = failureCode(link.failure.reason)
+      finish('error', t(`parties.error_${code}`), unconfirmedLinks(unconfirmed))
+    } else {
+      finish('success', t('download.cancelled'))
+    }
+  }
+
+  const ingest = async (urls: string[], target: { readonly id: string; readonly name: string }) => {
+    const stopper = new AbortController()
+    // Reading a link can take several network requests, so show at once that the paste arrived.
+    const progress = toast.loading(t('partyMedia.checking', { name: target.name }), {
+      action: {
+        label: t('download.cancel'),
+        onClick: (event) => {
+          // The click would close the toast, but the request under way has to answer first.
+          event.preventDefault()
+          stopper.abort()
+          toast.loading(t('partyMedia.cancelling'), { id: progress, action: undefined })
+        }
+      }
+    })
+    let shown = false
+    /** The last message takes the place of the progress toast and of its Cancel button. */
+    const finish = (kind: 'success' | 'error', message: string, options?: ExternalToast) => {
+      const place = shown ? {} : { id: progress, action: undefined }
+      shown = true
+      return toast[kind](message, { ...place, ...options })
+    }
+    const outcome = await addMediaLinks(target.id, urls, stopper.signal)
+    if (stopper.signal.aborted) {
+      await takeBack(target.id, outcome, finish)
+      return
+    }
     const { started, unlinked, link, skipped, unconfirmed } = outcome
     const skippedAs = (reason: (typeof skipped)[number]['reason']) =>
       skipped.filter((row) => row.reason === reason).map(({ url }) => url)
@@ -107,6 +176,16 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
         }
       }
     }
+    const homeless = skippedAs('folder')
+    if (homeless.length > 0) {
+      const message = t('partyMedia.folder', { name: target.name })
+      const options = { ...linkList, description: firstLinks(homeless) }
+      if (homeless.length === urls.length) {
+        finish('error', message, options)
+      } else {
+        toast.error(message, options)
+      }
+    }
     const { total, fresh, queued, finished } = countPaste(outcome)
     if (total > 0) {
       const name = target.name
@@ -122,16 +201,29 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
         message = t(queued > 0 ? 'partyMedia.queued' : 'partyMedia.existing', { name })
         description = ''
       }
-      finish('success', message, {
+      let unfollow: () => void = () => undefined
+      const options: ExternalToast = {
         duration: UNDO_DURATION,
         description: description || undefined,
         action: hasNewLinks([target.id], link)
           ? {
               label: t('partyMedia.undo'),
-              onClick: () => void undo(target.id, started, link)
+              onClick: () => {
+                unfollow()
+                void undo(target.id, started, link)
+              }
             }
-          : undefined
-      })
+          : undefined,
+        onAutoClose: () => unfollow(),
+        onDismiss: () => unfollow()
+      }
+      const id = finish('success', message, options)
+      if (fresh > 0) {
+        // "Downloading" is wrong as soon as one fails, so the failure takes its place.
+        unfollow = followFailures(started, (count) =>
+          toast.error(t('partyMedia.startedFailed', { name, count }), { ...options, id })
+        )
+      }
     } else if (link.taskIds.length > 0) {
       finish('error', t('partyMedia.noFiles'))
     }
@@ -146,11 +238,7 @@ export function usePartyPaste(party: { readonly id: string; readonly name: strin
           action: { label: t('download.cancel'), onClick: () => void cancel(unlinked) }
         })
       } else if (unconfirmed.length > 0) {
-        const hint = t('partyMedia.unconfirmed', { count: unconfirmed.length })
-        finish('error', message, {
-          ...linkList,
-          description: `${hint}\n${firstLinks(unconfirmed)}`
-        })
+        finish('error', message, unconfirmedLinks(unconfirmed))
       } else {
         finish('error', message)
       }

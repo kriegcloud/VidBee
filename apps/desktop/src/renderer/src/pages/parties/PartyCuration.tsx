@@ -19,7 +19,6 @@ import {
   coverageGaps,
   captionProfiles as profiles,
   qualityWarnings,
-  sameLibraryVersion,
   trainingRows
 } from '../../../../shared/PartyCurationRules.model'
 import { Button } from '../../components/ui/button'
@@ -33,7 +32,7 @@ import {
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
 import { PartyQualityPreflight } from './PartyQualityPreflight'
-import { failureCode, fileName, usePartyQuery } from './PartyQueries'
+import { failureCode, fileName, libraryChanged, usePartyQuery } from './PartyQueries'
 import { PartyDialogContent, PartyError, TooLong } from './PartyUI'
 
 type Row = Dashboard['rows'][number]
@@ -89,17 +88,10 @@ const decisionLabel = (decision?: Edit['decision']) =>
 
 const resume = async (partyId: string) =>
   (await partyClient())['Parties.Curate']({ action: 'resume', partyId })
-/**
- * The same code reports a changed file and a changed library. The versions tell them apart, and
- * here `staleCursor` stands for the library.
- */
+/** Here `staleCursor` stands for a changed library, and `changed` for a changed file. */
 const curationFailure = async (reason: unknown, data: Dashboard): Promise<FailureCode> => {
   const code = failureCode(reason)
-  if (code !== 'changed') {
-    return code
-  }
-  const current = await resume(data.partyId).catch(() => undefined)
-  return current && !sameLibraryVersion({ checked: data, current }) ? 'staleCursor' : code
+  return code === 'changed' && (await libraryChanged(data)) ? 'staleCursor' : code
 }
 
 function CurationError({ code, retry }: { code?: FailureCode; retry?: () => void }) {

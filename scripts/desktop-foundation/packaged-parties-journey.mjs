@@ -585,7 +585,7 @@ async function forgetting(u, other, owned, fixture) {
   const fresh = await fs.readFile(snapshot)
   await fs.writeFile(snapshot, older)
   try {
-    await restore(u, p.error_recovery)
+    await restore(u, p.error_backup)
   } finally {
     await fs.writeFile(snapshot, fresh)
   }
@@ -734,7 +734,7 @@ async function indexJourney(u, run, observer, owned, fixture) {
     [posts.stage, p.coverage_saved, saved(2)],
     [posts.video, p.coverage_saved, saved(1)],
     [posts.recap, p.coverage_saved, saved(1)],
-    [posts.missing, p.coverage_missing, saved(0, 1)]
+    [posts.missing, p.coverage_missing, p.planDownload + saved(0, 1)]
   ])
   await u.screenshot('mapped')
   observer.check(await observer.read())

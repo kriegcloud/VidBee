@@ -27,7 +27,13 @@ vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPos
 vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
 
 const scope = { partyId: 'P', accountId: 'A', listing: 'posts' }
-const profile = { ...scope, site: 'instagram', party: 'Taylor', account: 'taylor' }
+const profile = {
+  ...scope,
+  site: 'instagram',
+  party: 'Taylor',
+  account: 'taylor',
+  standing: 'live'
+}
 const counts = {
   present: 20,
   missing: 1,

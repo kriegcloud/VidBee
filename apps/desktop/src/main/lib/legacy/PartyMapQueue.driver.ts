@@ -34,6 +34,7 @@ import { withPartyHost } from '../parties/PartyHost.entry'
 import type { MapQueuePort, MapSource } from '../parties/PartyMapQueue'
 import { CheckpointProblem, type MapAccount, MapProblem } from '../parties/PartyMapQueue.model'
 import type { PartyServices } from '../parties/PartyServices'
+import { failureDetail } from '../parties/PartyStore'
 
 /** The parts of the download engine that map a profile and queue what a map found. */
 export type MapEngine = Pick<
@@ -71,14 +72,6 @@ const toProblem = (error: unknown) =>
   error instanceof MapProblem
     ? error
     : problem('failed', undefined, error instanceof Error ? error.message : undefined)
-
-/** The message of a file error holds the path, so only its code reaches the log. */
-const errorCode = (error: unknown) => {
-  if (!(error instanceof Error)) {
-    return 'unknown'
-  }
-  return 'code' in error && typeof error.code === 'string' ? error.code : error.name
-}
 
 /** Runs one mapper job. An interruption waits until the mapper has let go of the profile. */
 const mapperJob = <A>(run: (signal: AbortSignal) => Promise<A>) =>
@@ -392,7 +385,7 @@ export const makeMapQueuePort = ({
   // Every request reads the file again until that works. The log gets each reason once.
   let unread: string | undefined
   const storage = <A>(action: 'read' | 'write' | 'set aside', run: () => Promise<A>) =>
-    Effect.tryPromise({ try: run, catch: errorCode }).pipe(
+    Effect.tryPromise({ try: run, catch: (error) => failureDetail(error).code }).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
           unread = action === 'read' ? undefined : unread

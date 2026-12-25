@@ -751,7 +751,7 @@ it.live('brings move errors and partial results into view when the action bar is
   workspace('move-result', async ({ client, render }) => {
     client['Parties.MoveMedia']
       .mockRejectedValueOnce({ code: 'missing' })
-      .mockResolvedValueOnce({ cancelled: false, moved: 1, incomplete: 1 })
+      .mockResolvedValueOnce({ cancelled: false, moved: 1, incomplete: 1, left: ['stuck.jpg'] })
       .mockResolvedValueOnce({ cancelled: false, moved: 1 })
     render()
     await wait(() => expect(find('.party-file-select')).toBeTruthy())
@@ -778,8 +778,8 @@ it.live('brings move errors and partial results into view when the action bar is
       expect(find('.party-move-bar')).toBeTruthy()
       expect(document.activeElement.closest('.party-move-bar')).toBe(find('.party-move-bar'))
       expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(2)
-      const success = p.moveDone.replace('{{count}}', '1')
-      await move('alert', `${success} ${p.moveIncomplete.replace('{{count}}', '1')}`)
+      const success = 'Files moved: 1.'
+      await move('alert', `${success} Files that could not be moved completely (1): stuck.jpg`)
       expect(find('.party-move-bar')).toBeNull()
       expect(document.querySelectorAll('.party-file-select:checked')).toHaveLength(0)
       checkboxes[2].click()
@@ -1373,9 +1373,15 @@ it.live('returns to Forget from library after cancelling the dialog', () =>
     forget.click()
     await wait(() => expect(button(p.cancel)?.disabled).toBe(false))
     button(p.cancel).focus()
-    button(p.cancel).click()
-    await wait(() => expect(find('[role="dialog"]')).toBeNull())
-    await wait(() => expect(document.activeElement === button(p.forget)).toBe(true))
+    // The next key can come before the next frame.
+    const frames = vi.spyOn(globalThis, 'requestAnimationFrame').mockReturnValue(0)
+    try {
+      button(p.cancel).click()
+      await wait(() => expect(find('[role="dialog"]')).toBeNull())
+      expect(document.activeElement === button(p.forget)).toBe(true)
+    } finally {
+      frames.mockRestore()
+    }
   })
 )
 
@@ -1584,6 +1590,11 @@ it.live('gives the appearance as the reason only for a file the party does not h
     client['Parties.OpenMedia'] = async ({ itemId }) => rows.find(({ id }) => id === itemId)
     render()
     await wait(() => expect(document.querySelectorAll('.party-tile')).toHaveLength(3))
+    expect(
+      [...document.querySelectorAll('.party-tile-label')].map(({ textContent }) =>
+        textContent.includes(p.appearanceOrigin)
+      )
+    ).toEqual([true, false, true])
     document.querySelector('.party-tile').click()
     await wait(() => expect(find('.party-inspector h2')?.textContent).toBe('lake.jpg'))
     expect(find('.party-inspector').textContent).toContain(p.appearanceOrigin)
@@ -1992,7 +2003,13 @@ it.live('changes nothing after a cancelled folder dialog and explains a folder i
       .fn()
       .mockReturnValueOnce(dialog.promise)
       .mockRejectedValueOnce({ code: 'folder' })
-      .mockResolvedValueOnce({ folders, moved: 1, incomplete: 2, cancelled: false })
+      .mockResolvedValueOnce({
+        folders,
+        moved: 1,
+        incomplete: 7,
+        left: ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg', 'e.jpg'],
+        cancelled: false
+      })
     render()
     await wait(() => expect(folderSummary()).toBeTruthy())
     const control = find('.party-folder')
@@ -2013,7 +2030,7 @@ it.live('changes nothing after a cancelled folder dialog and explains a folder i
     choose.click()
     await wait(() =>
       expect(control.querySelector('[role="alert"]')?.textContent).toContain(
-        p.moveIncomplete.replace('{{count}}', '2')
+        'Files that could not be moved completely (7): a.jpg, b.jpg, c.jpg, d.jpg, e.jpg, …'
       )
     )
     expect(folderSummary().textContent).toContain(copy.general)
@@ -2534,9 +2551,22 @@ it.live('plans the download of a post that was never saved', () =>
         { ...post, id: 'b', post: 'Second', coverage: 'saved' }
       ])
     )
+    // A former account can have the address that the present one uses now.
+    client['Parties.Profiles'] = async () =>
+      page(
+        ['historical', 'live'].map((standing) => ({
+          accountId: standing === 'live' ? 'one' : 'former',
+          owner: { id: 'unsaved', name: 'Northline' },
+          ...source,
+          url,
+          standing
+        }))
+      )
     client['Parties.DownloadBatches'] = async () => []
     client['Parties.Health'] = async () => ({
-      sources: [{ partyId: 'unsaved', accountId: 'one', party: 'Northline', ...source }]
+      sources: [
+        { partyId: 'unsaved', accountId: 'one', party: 'Northline', standing: 'live', ...source }
+      ]
     })
     client['Parties.PreviewDownloads'] = vi.fn(async () => new Promise(() => undefined))
     render()

@@ -35,6 +35,7 @@ import type { DownloadSource } from '../parties/PartyDownloadBatches'
 import type { Candidate, Outcome, Target } from '../parties/PartyDownloadPort'
 import { withLost } from '../parties/PartyEvidence'
 import type { PartyServices } from '../parties/PartyServices'
+import { failureDetail } from '../parties/PartyStore'
 import { peekDesktopTaskQueueRef } from '../queue-ref'
 import { retryOptions } from '../retry-options'
 import { isDesktopTaskQueueReady } from '../task-queue-host'
@@ -461,13 +462,6 @@ const status = (id: string): Outcome => {
 const cause = (id: string) =>
   failureCause(peekDesktopTaskQueueRef()?.get(id)?.lastError?.rawMessage)
 const invalid = () => PartyFailure.make({ code: 'unavailable' })
-/** The message of an error can hold an address or a path, so only its code reaches the log. */
-const errorCode = (error: unknown) => {
-  if (!(error instanceof Error)) {
-    return 'unknown'
-  }
-  return 'code' in error && typeof error.code === 'string' ? error.code : error.name
-}
 const io = <A>(run: (signal: AbortSignal) => Promise<A>) =>
   Effect.tryPromise({ try: run, catch: invalid })
 const unavailable = { state: 'unavailable', target: { path: '', free: null, volume: '' } } as const
@@ -489,7 +483,9 @@ export function makePartyDownloads(root: string): DownloadSource {
   const outdated = H.empty<string>()
   const load = Effect.fnUntraced(function* (family: string, preview: Reading | undefined) {
     if (!preview) {
+      // Drop the old copy first. It must not answer for a read that failed.
       H.remove(outdated, family)
+      M.remove(admitted, family)
     }
     const index = yield* io(() => inventory(root, family))
     M.set(preview?.maps ?? admitted, family, index)
@@ -795,7 +791,7 @@ export function makePartyDownloads(root: string): DownloadSource {
       handOff().catch((error: unknown): Outcome => {
         scopedLoggers.download.warn('The queue refused a task of a party download:', {
           task: id,
-          code: errorCode(error)
+          code: failureDetail(error).code
         })
         return 'failed'
       })

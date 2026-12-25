@@ -1,7 +1,7 @@
 import { EventEmitter } from 'node:events'
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { join, resolve } from 'node:path'
 import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as Fiber from 'effect/Fiber'
@@ -23,7 +23,7 @@ vi.mock('../../src/main/utils/logger', () => ({
 const talk = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 const post = 'https://www.instagram.com/p/StageSet/'
 const settings = {
-  downloadPath: '/fixture/general',
+  downloadPath: join(tmpdir(), 'party-links-general'),
   oneClickDownloadType: 'video',
   oneClickContainer: 'mp4',
   oneClickQuality: 'best'
@@ -37,11 +37,21 @@ const waiting = (count) => ({
   restored: []
 })
 
-const fixture = async (check, saved) => {
+/** `saved` names the folders of the parties. A folder counts as unplugged unless `made` creates it. */
+const fixture = async (check, saved = {}, made = Object.keys(saved)) => {
   const root = mkdtempSync(join(tmpdir(), 'party-links-'))
-  if (saved) {
-    writeFileSync(join(root, 'party-destinations.json'), JSON.stringify(saved))
+  const folders = Object.fromEntries(
+    Object.entries(saved).map(([party, name]) => [party, resolve(root, name)])
+  )
+  for (const party of made) {
+    mkdirSync(folders[party])
   }
+  writeFileSync(
+    join(root, 'party-destinations.json'),
+    JSON.stringify(
+      Object.fromEntries(Object.entries(folders).map(([party, path]) => [`party:${party}`, path]))
+    )
+  )
   const engine = {
     resolveUrl: vi.fn(async (url) => url),
     downloads: vi.fn(() => []),
@@ -56,6 +66,7 @@ const fixture = async (check, saved) => {
   try {
     await check({
       engine,
+      folders,
       link,
       links,
       add: (...urls) => Effect.runPromise(links.add({ partyId: 'band', urls }, link))
@@ -116,7 +127,7 @@ it('separates single media from profiles and collections', () => {
 
 it('starts each link with the one-click settings in the folder of its party', () =>
   fixture(
-    async ({ add, engine }) => {
+    async ({ add, engine, folders }) => {
       const result = await add(` ${talk}&list=RDx `, post)
       const { calls } = engine.startDownload.mock
       expect(result).toEqual({
@@ -129,12 +140,12 @@ it('starts each link with the one-click settings in the folder of its party', ()
       expect(calls.map(([, { url }]) => url)).toEqual([talk, post])
       expect(calls[0][1]).toMatchObject({ type: 'video', containerFormat: 'mp4' })
       expect(calls[0][1].format).toBeTruthy()
-      expect(calls[0][1][mocks.generalFolder]).toBe('/fixture/band')
+      expect(calls[0][1][mocks.generalFolder]).toBe(folders.band)
       expect(calls[0][1][startedFor]).toBe('band')
       // An explicit path would beat the folder of a linked account and drop the site's subfolders.
       expect(calls[0][1]).not.toHaveProperty('customDownloadPath')
     },
-    { 'party:band': '/fixture/band', 'party:other': '/fixture/other' }
+    { band: 'band', other: 'other' }
   ))
 
 it('leaves the general folder in charge of a party without its own, and names the party', () =>
@@ -185,7 +196,7 @@ it('names the unlinked files that the links brought back', () =>
 
 it('separates new files of one post from files that were already under way', () =>
   fixture(
-    async ({ add, engine }) => {
+    async ({ add, engine, folders }) => {
       engine.startPlaylistDownload.mockResolvedValue({
         groupId: 'fresh-group',
         entries: [{ downloadId: 'fresh' }, { downloadId: 'running' }]
@@ -197,11 +208,40 @@ it('separates new files of one post from files that were already under way', () 
         link: waiting(2),
         skipped: []
       })
-      expect(engine.startPlaylistDownload.mock.calls[0][0][mocks.generalFolder]).toBe(
-        '/fixture/band'
-      )
+      expect(engine.startPlaylistDownload.mock.calls[0][0][mocks.generalFolder]).toBe(folders.band)
     },
-    { 'party:band': '/fixture/band' }
+    { band: 'band' }
+  ))
+
+it('starts nothing while the folder of the party is gone, and still links saved copies', () =>
+  fixture(
+    async ({ add, engine, folders }) => {
+      const media = 'https://onlyfans.com/123/northline'
+      engine.downloads.mockReturnValue([
+        { id: 'saved', url: post, type: 'video', taskKind: 'gallery', status: 'running' }
+      ])
+      expect(await add(talk, media, post)).toEqual({
+        started: [],
+        existing: ['saved'],
+        link: waiting(1),
+        skipped: [talk, media].map((url) => ({ url, reason: 'folder', message: null }))
+      })
+      expect(engine.startDownload).not.toHaveBeenCalled()
+      expect(engine.startPlaylistDownload).not.toHaveBeenCalled()
+      expect(existsSync(folders.band)).toBe(false)
+    },
+    { band: 'band', other: 'other' },
+    ['other']
+  ))
+
+it('creates a folder that is missing below the general one', () =>
+  fixture(
+    async ({ add, engine, folders }) => {
+      expect((await add(post)).skipped).toEqual([])
+      expect(engine.startDownload.mock.calls[0][1][mocks.generalFolder]).toBe(folders.band)
+    },
+    { band: join(settings.downloadPath, 'Northline') },
+    []
   ))
 
 it('never starts a profile or a collection, also behind a short link', () =>

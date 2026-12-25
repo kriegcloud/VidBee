@@ -19,9 +19,12 @@ import * as S from 'effect/Schema'
 import { vi } from 'vitest'
 import {
   assetKey,
+  goneAccountFolder,
+  goneTaskFolder,
   makeFileMover,
   makeMediaDestinations,
   partyDestination,
+  partyFolderIsGone,
   profileDestination,
   QueueRollbackFailure,
   routePartyTask,
@@ -239,7 +242,7 @@ it('persists committed moves when another account file disappeared', () =>
       )
     )
     const result = await Effect.runPromise(make(async () => {}).move(db, account, unverified))
-    expect(result).toEqual({ moved: 1, incomplete: 1, cancelled: false })
+    expect(result).toEqual({ moved: 1, incomplete: 1, left: ['gone.jpg'], cancelled: false })
     expect(existsSync(file)).toBe(false)
     expect(readFileSync(target, 'utf8')).toBe('fixture')
     expect(routePartyTask(root, { input }).input.options.customDownloadPath).toBe(directory)
@@ -276,7 +279,7 @@ it('logs each file that could not be moved once, with its id and code', () =>
     const owner = make(async () => {})
     expect(await logged(owner.move(db, account, unverified))).toEqual({
       entries: [stuck('ENOENT', 'lost')],
-      result: { moved: 1, incomplete: 1, cancelled: false }
+      result: { moved: 1, incomplete: 1, left: ['gone.jpg'], cancelled: false }
     })
   }))
 
@@ -756,10 +759,77 @@ describe('party folders', () => {
       expect(await set(folder, { moveExisting: true })).toMatchObject({
         folders: { directory: folder },
         moved: 1,
-        incomplete: 1
+        incomplete: 1,
+        left: ['gone.mp4']
       })
       expect(await where('kept')).toBe(join(folder, 'kept.mp4'))
       expect(await where('gone')).toBe(join(general, 'gone.mp4'))
+    }))
+
+  it('counts every file that cannot be moved and names the first ones', () =>
+    setup(async ({ general, folder, set, save }) => {
+      const names = Array.from({ length: 7 }, (_, index) => `gone-${index}.mp4`)
+      for (const name of names) {
+        await save(name, join(general, name))
+        rmSync(join(general, name))
+      }
+      const { incomplete, left } = await set(folder, { moveExisting: true })
+      expect(incomplete).toBe(7)
+      expect(left).toHaveLength(5)
+      expect(names).toEqual(expect.arrayContaining(left))
+    }))
+
+  it('tells a folder that is gone from one that a download may create', () =>
+    setup(async ({ root, general, folder, set, route }) => {
+      const host = { general: () => general }
+      const page = 'https://www.instagram.com/p/new/'
+      const gone = (options = {}) =>
+        goneTaskFolder(
+          root,
+          { taskId: 'new', input: { url: page, kind: input.kind, options: route(options, page) } },
+          host
+        )
+      const unplug = (directory) => rmSync(directory, { recursive: true })
+      const posts = join('Instagram', 'northline', 'Posts')
+      // The general folder is always created again, and a site folder belongs to its download.
+      expect(existsSync(general)).toBe(false)
+      expect(gone({ customDownloadPath: join(general, posts) })).toBeUndefined()
+      await set(folder)
+      expect(gone({ customDownloadPath: join(general, posts) })).toBeUndefined()
+      expect(goneAccountFolder(root, url, general)).toBeUndefined()
+      expect(partyFolderIsGone(root, 'p', general)).toBe(false)
+      unplug(folder)
+      expect(gone({ customDownloadPath: join(general, posts) })).toBe(folder)
+      expect(gone()).toBe(folder)
+      expect(goneAccountFolder(root, url, general)).toBe(folder)
+      expect(partyFolderIsGone(root, 'p', general)).toBe(true)
+      expect(partyFolderIsGone(root, 'other', general)).toBe(false)
+      expect(goneAccountFolder(root, 'https://www.instagram.com/other/', general)).toBeUndefined()
+      // A folder that someone chose for one download is theirs.
+      expect(gone({ customDownloadPath: join(root, 'chosen') })).toBeUndefined()
+      // The own folder of the account decides, whether it is there or not.
+      const own = join(root, 'own')
+      await set(own, { accountId: 'a' })
+      expect(gone()).toBeUndefined()
+      expect(goneAccountFolder(root, url, general)).toBeUndefined()
+      unplug(own)
+      expect(gone()).toBe(own)
+      expect(goneAccountFolder(root, url, general)).toBe(own)
+      expect(existsSync(own) || existsSync(folder)).toBe(false)
+    }))
+
+  it('lets a download create a party folder above or below the general one', () =>
+    setup(async ({ root, general, set }) => {
+      for (const directory of [join(general, 'Northline'), join(root, 'archive')]) {
+        await set(directory)
+        rmSync(directory, { recursive: true })
+        expect(partyFolderIsGone(root, 'p', join(root, 'archive', 'general'))).toBe(
+          directory === join(general, 'Northline')
+        )
+        expect(partyFolderIsGone(root, 'p', general)).toBe(directory !== join(general, 'Northline'))
+        // Without a general folder nothing is known to be created again.
+        expect(partyFolderIsGone(root, 'p', '')).toBe(true)
+      }
     }))
 
   /** A second party with its own linked account. */
@@ -1667,7 +1737,8 @@ describe('party folders', () => {
       expect(await run(media.move(db, account, unverified))).toEqual({
         moved: 2,
         cancelled: false,
-        incomplete: 1
+        incomplete: 1,
+        left: ['stuck.mp4']
       })
       expect(await where('moved')).toBe(join(next, 'moved.mp4'))
       expect(['moved', 'stuck', 'other'].map(later)).toEqual([next, next, next])

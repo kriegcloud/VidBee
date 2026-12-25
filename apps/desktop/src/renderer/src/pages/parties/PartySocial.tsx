@@ -43,6 +43,7 @@ const collectionReasons: Readonly<Record<string, string>> = {
   rate_limited: 'rate',
   session: 'session',
   session_unavailable: 'session',
+  folder: 'folder',
   missing: 'missing',
   post_unavailable: 'missing',
   connection: 'connection',

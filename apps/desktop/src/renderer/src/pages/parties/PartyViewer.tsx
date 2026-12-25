@@ -511,7 +511,7 @@ export function PartyViewer({
           {t('parties.impact_sources')} · {item.sourceCount}
         </span>
         <span>
-          {t('parties.impact_copies')} · {item.copies}
+          {t('parties.availableCopies')} · {item.copies}
         </span>
       </p>
       {current?.taskId && current.kind !== 'image' && (
