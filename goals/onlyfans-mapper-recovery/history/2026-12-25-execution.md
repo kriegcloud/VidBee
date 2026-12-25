@@ -28,3 +28,7 @@ Use the desktop process for pending selections and their results so closing a di
 ## Integrated dialog
 
 The combined desktop renderer passed typecheck:web and check:i18n for all 14 locales. The eight tests in OnlyFansDialogQueue.spec.mjs and OnlyFansProfileScreen.spec.mjs passed together with Bun-hosted Vitest. A mounted dialog submitted a selection while mapping, unmounted, then reopened after browser release. It reported one queued item, two skipped items (file returned and access changed) and a failed admission, with each reason. The screen fixtures also cover manual refresh, restoring a subset, polling, stale replies, disabled states, cancellation, repeated clicks and the shared Fansly controls. These are synthetic DOM and temporary-file checks. They do not establish a live account diagnosis or a packaged result.
+
+## Browser reacquisition
+
+The integrated ten-file run passed 133 tests, including shared Fansly regressions. A further temporary-file test started a second map inside the final storage lookup. The queue now checks browser ownership immediately before adding or retrying a replacement. The selection remained waiting, then queued exactly once after release. All 20 reconciliation and five recovery queue cases passed together.

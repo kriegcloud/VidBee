@@ -331,7 +331,8 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile, verificati
     id: string,
     home: string,
     indexedPaths: IndexedPaths,
-    directory?: string
+    directory?: string,
+    canAdmit?: () => boolean
   ): Promise<boolean> => {
     const receipts = Option.getOrUndefined(
       MutableHashMap.get(browserReceipts(queue, profileUrl, [id]), id)
@@ -354,7 +355,8 @@ export const makeDownloadReconciliation = (probe = probePhysicalFile, verificati
       queue,
       newest,
       verify,
-      directory ? { customDownloadPath: directory, downloadPath: directory } : undefined
+      directory ? { customDownloadPath: directory, downloadPath: directory } : undefined,
+      canAdmit
     )
     return restored !== undefined
   }
@@ -391,7 +393,8 @@ export const restoreMissingDownload = async (
   queue: Pick<TaskQueueAPI, 'get' | 'add' | 'retryManual'>,
   original: Readonly<Task>,
   inspect: (task: Readonly<Task>) => Promise<State>,
-  options?: Task['input']['options']
+  options?: Task['input']['options'],
+  canAdmit?: () => boolean
 ): Promise<string | undefined> => {
   let task = original
   for (let depth = 0; depth < 128; depth += 1) {
@@ -411,6 +414,10 @@ export const restoreMissingDownload = async (
       return undefined
     }
     if (existing !== undefined && existing.status !== 'failed' && existing.status !== 'cancelled') {
+      return undefined
+    }
+    // A new map can acquire the browser during the final asynchronous disk check.
+    if (canAdmit && !canAdmit()) {
       return undefined
     }
     MutableHashSet.add(pendingRestorations, id)

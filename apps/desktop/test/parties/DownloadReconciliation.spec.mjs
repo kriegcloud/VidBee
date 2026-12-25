@@ -405,8 +405,8 @@ const evidenceFixture = async (probe) => {
   const noPaths = async () => []
   const verify = (items = [{ id: '1', downloaded: true }], paths = noPaths) =>
     worker.verifyOnlyFans(queue, profileUrl, items, root, paths)
-  const restore = (directory, paths = noPaths) =>
-    worker.restoreOnlyFans(queue, profileUrl, '1', root, paths, directory)
+  const restore = (directory, paths = noPaths, canAdmit) =>
+    worker.restoreOnlyFans(queue, profileUrl, '1', root, paths, directory, canAdmit)
   return { root, queue, start, save, verify, restore }
 }
 
@@ -631,6 +631,45 @@ it.each([true, false])(
     expect(queue.get('saved')).toBe(original)
   }
 )
+
+it('defers admission when another map starts during the final disk check', async () => {
+  const { root, save, queue, restore, verify } = await evidenceFixture()
+  const path = join(root, 'file.mp4')
+  await save('saved', path)
+  await rm(path)
+  let mapping = false
+  let first = true
+  const desktop = makeOnlyFansRecovery({
+    closing: () => false,
+    directory: () => root,
+    mapping: () => mapping,
+    items: () => [{ id: '1', state: 'available', downloaded: true }],
+    verify: (_url, items) => verify(items),
+    restore: (_url, _id, directory) =>
+      restore(
+        directory,
+        async () => {
+          mapping = first
+          first = false
+          return []
+        },
+        () => !mapping
+      ),
+    enqueue: vi.fn()
+  })
+  desktop.command({ url: profileUrl, action: 'restore', itemIds: ['1'] })
+  const read = () => desktop.command({ url: profileUrl, action: 'status' }).requests[0]
+  await vi.waitFor(() => {
+    expect(mapping).toBe(true)
+    expect(read().phase).toBe('waiting')
+  })
+  expect(queue.add).toHaveBeenCalledTimes(1)
+  mapping = false
+  await vi.waitFor(() => expect(read()).toMatchObject({ phase: 'done', queued: 1, skipped: [] }), {
+    timeout: 3000
+  })
+  expect(queue.add).toHaveBeenCalledTimes(2)
+})
 
 it('isolates a failed file probe from the rest of the profile', async () => {
   const { root, save, verify } = await evidenceFixture(async (path, device, home) => {

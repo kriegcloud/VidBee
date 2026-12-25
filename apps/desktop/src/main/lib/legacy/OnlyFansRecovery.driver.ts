@@ -125,6 +125,8 @@ export const makeOnlyFansRecovery = (host: Host) => {
                 ).count > 0
           if (queued) {
             selection.queued += 1
+          } else if (host.mapping() || host.closing()) {
+            return
           } else {
             selection.skipped.push({ id, reason: 'changed' })
           }

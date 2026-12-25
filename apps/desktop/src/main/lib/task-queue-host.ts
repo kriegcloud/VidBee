@@ -258,7 +258,13 @@ export const getDesktopOnlyFansRecovery = () => {
     mapping: () => getDesktopOnlyFansProfiles().isMapping(),
     directory: resolveDesktopDownloadDir,
     verify: verifyOnlyFansFiles,
-    restore: restoreOnlyFansFile,
+    restore: (url, id, directory) =>
+      restoreOnlyFansFile(
+        url,
+        id,
+        directory,
+        () => !queueQuitting && !getDesktopOnlyFansProfiles().isMapping()
+      ),
     enqueue: (input) => getDesktopOnlyFansProfiles().enqueueVerified(getDesktopTaskQueue(), input)
   })
   return recovery

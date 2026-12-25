@@ -88,7 +88,8 @@ export const verifyOnlyFansFiles = async (
 export const restoreOnlyFansFile = async (
   profileUrl: string,
   id: string,
-  directory?: string
+  directory?: string,
+  canAdmit?: () => boolean
 ): Promise<boolean> =>
   downloadReconciliation.restoreOnlyFans(
     getDesktopTaskQueueRef(),
@@ -96,5 +97,6 @@ export const restoreOnlyFansFile = async (
     id,
     localDownloads(),
     indexedPaths,
-    directory?.trim() ? path.resolve(directory) : undefined
+    directory?.trim() ? path.resolve(directory) : undefined,
+    canAdmit
   )
