@@ -33,7 +33,7 @@ const openHost = Effect.fnUntraced(function* () {
         })
     },
     mapQueue: {
-      status: Effect.succeed({ autoDownload: true, queue: null }),
+      status: () => Effect.succeed({ autoDownload: true, queue: null }),
       control: () => Effect.die('unexpected control'),
       stop: Effect.sync(() => {
         queueStopped = true

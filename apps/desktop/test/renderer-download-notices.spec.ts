@@ -35,12 +35,18 @@ const settle = (action: () => void) =>
     action();
     await new Promise((resolve) => setTimeout(resolve, 30));
   });
+/** `starts` are the names and owners of parts whose downloads did not start, as the window had stored them. */
 const mountHistory = async (
   records: ReadonlyArray<unknown>,
-  drive: (document: Document, trace: ReadonlyArray<unknown>) => Promise<void>
+  drive: (document: Document, trace: ReadonlyArray<unknown>) => Promise<void>,
+  starts: ReadonlyArray<readonly [name: string, owner: string]> = []
 ) =>
   mountBundledStrict(
-    await bundleDownloadTsx(entry, "port"),
+    await bundleDownloadTsx(entry, "port", (source, file) => {
+      if (!file.endsWith("store/download-notices.ts")) return source;
+      const failures = starts.map(([name, owner]) => ({ at: 1, message: "The folder is gone", name, owner }));
+      return source.replace("atom(readStarts())", `atom(${JSON.stringify({ failures, seen: 0 })})`);
+    }),
     "UnifiedDownloadHistory",
     {},
     createParitySandbox({ records, settings: { browserForCookies: "chrome", cookiesPath: "" } }),
@@ -122,6 +128,56 @@ describe("download notices in the list", () => {
       expect(noticesOf(document)).toEqual([]);
       expect(labels(document)).toContain(retry);
     });
+  }, 180_000);
+
+  it("offers the retry of a post when the notice above joins several reasons", async () => {
+    // Two batches of one creator share a header, so its notice can stand for a reason of each.
+    const page = (post: number) => ({ url: `https://onlyfans.com/${post}/rei` });
+    const records = [
+      failed("e1", "west", "The codec is odd", page(100)),
+      failed("e2", "west", "The codec is odd", page(100)),
+      failed("e3", "east", "The page moved", page(101)),
+      failed("e4", "east", "The page moved", page(102)),
+    ];
+    const group = '[data-download-group-id="creator-profile:onlyfans:rei"]';
+    const retry = (count: number) => `playlist.groupRetryFailed:{"count":${count}}`;
+    const openGroup = async (document: Document) => {
+      const toggle = document.querySelector<HTMLElement>(`${group} [aria-expanded="false"]`);
+      await settle(() => toggle?.click());
+      const header = document.querySelector("[data-post-group]");
+      if (header === null) throw new Error("missing post header");
+      return labels(header);
+    };
+    await mountHistory(records, async (document) => {
+      const [notice, ...others] = noticesOf(document);
+      expect(others).toEqual([]);
+      expect(labels(notice ?? document)).toEqual(["downloadNotice.dismiss"]);
+      expect(labels(document.querySelector(group) ?? document)).toContain(retry(4));
+      expect(await openGroup(document)).toContain(retry(2));
+    });
+    const one = [records[0], records[1], row("e5", "west", page(103))];
+    await mountHistory(one, async (document) => {
+      expect(labels(noticesOf(document)[0] ?? document)).toContain(retry(2));
+      expect(await openGroup(document)).not.toContain(retry(2));
+    });
+  }, 180_000);
+
+  it("names the site of a profile whose downloads did not start", async () => {
+    const chat = "https://onlyfans.com/my/chats/chat/7";
+    const starts = [
+      ["vsco:rei:media", "@rei"],
+      ["instagram:rei:posts", "@rei"],
+      ["onlyfans:chat/7:messages", chat],
+    ] as const;
+    const titled = (document: Document) =>
+      noticesOf(document).map((notice) => /"owner":"([^"]*)"/.exec(notice.textContent ?? "")?.[1]);
+    await mountHistory(
+      [row("n1", undefined)],
+      async (document) => {
+        expect(titled(document)).toEqual(["@rei (VSCO)", "@rei (Instagram)", chat]);
+      },
+      starts
+    );
   }, 180_000);
 
   it("leaves a single failed download to its own row", async () => {

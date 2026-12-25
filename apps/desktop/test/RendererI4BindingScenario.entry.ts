@@ -4017,6 +4017,10 @@ if (
     )
 
     const groupRetry = i18n.t('playlist.groupRetryFailed', { count: 2 })
+    if (selectedApp) {
+      // The base revision had no notices. One that is dismissed leaves the retry to the group header.
+      await clickControl('button', i18n.t('downloadNotice.dismiss'))
+    }
     await clickControl(`button[aria-label="${groupRetry}"]`)
     assert.deepEqual(retryIds(), [firstPicked.id, secondPicked.id, firstGroup.id])
     if (retryStream) {

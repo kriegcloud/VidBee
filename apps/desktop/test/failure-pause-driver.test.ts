@@ -11,7 +11,11 @@ import {
 } from '@vidbee/task-queue-legacy'
 import * as Effect from 'effect/Effect'
 import { fakeTimers, turn } from '../../../packages/task-queue-legacy/test/fixtures'
-import { resumeFailedGroups, startFailurePause } from '../src/main/lib/legacy/FailurePause.driver'
+import {
+  resumeFailedGroups,
+  startFailurePause,
+  startOverFailedGroups
+} from '../src/main/lib/legacy/FailurePause.driver'
 
 const CHALLENGE = '[vsco][error] ChallengeError: Cloudflare challenge (403 Forbidden)'
 
@@ -154,6 +158,27 @@ test('a group that fails again after resume pauses again', async (t) => {
   await settle()
   assertStopped('vsco', 9)
   assert.equal(announced.length, 2)
+})
+
+test('going on with a batch on another page gives its group five new attempts', async (t) => {
+  const { add, announced, queue, statuses } = await setup(t)
+  const post = (id: number) => add(`https://vsco.co/someone/media/${id}`, 'vsco')
+  const count = (status: string) => statuses('vsco').filter((entry) => entry === status).length
+  for (let id = 1; id <= 4; id += 1) {
+    await post(id)
+    await settle()
+  }
+  assert.equal(count('failed'), 4)
+
+  // The batch adds its next posts after that, so the queue only knows the failed ones.
+  const known = queue.list({ limit: 100 }).tasks.map((task) => task.id)
+  await Effect.runPromise(startOverFailedGroups(known))
+  await Promise.all(Array.from({ length: 8 }, (_, index) => post(5 + index)))
+  await settle()
+  assert.ok(count('failed') >= 9, `${count('failed')} posts failed`)
+  assert.equal(count('failed') + count('paused'), 12)
+  assert.ok(count('paused') > 0)
+  assert.equal(announced.length, 1)
 })
 
 test('groups that fail side by side pause without breaking a download that just started', async (t) => {
