@@ -162,6 +162,42 @@ describe("download notices in the list", () => {
     });
   }, 180_000);
 
+  it("hands the focus on when a notice goes away", async () => {
+    const records = [
+      failed("f1", "ally", CHECK),
+      failed("f2", "ally", CHECK),
+      failed("f3", "ally", COOKIES),
+      failed("f4", "ally", COOKIES),
+    ];
+    await mountHistory(
+      records,
+      async (document) => {
+        const press = (notice: HTMLElement | undefined, name: string) =>
+          settle(() => {
+            const button = buttonNamed(notice ?? document, name);
+            button.focus();
+            button.click();
+          });
+        const inGroup = () => noticesOf(document).filter((notice) => !notice.textContent?.includes("@rei"));
+        const [start] = noticesOf(document);
+        const [first, second, ...others] = inGroup();
+        expect(others).toEqual([]);
+        await press(first, "downloadNotice.dismiss");
+        expect(inGroup()).toEqual([second]);
+        expect(document.activeElement).toBe(buttonNamed(second ?? document, "downloadNotice.dismiss"));
+        // The last notice of a group leaves the focus on the header of that group.
+        await press(second, "playlist.groupRetryFailed");
+        const header = document.querySelector('[data-download-group-id="ally"] [aria-expanded]');
+        expect(header).not.toBeNull();
+        expect(document.activeElement).toBe(header);
+        // Above the list there is no header, so the list itself takes it.
+        await press(start, "downloadNotice.dismiss");
+        expect(document.activeElement?.getAttribute("role")).toBe("group");
+      },
+      [["vsco:rei:media", "@rei"]]
+    );
+  }, 180_000);
+
   it("names the site of a profile whose downloads did not start", async () => {
     const chat = "https://onlyfans.com/my/chats/chat/7";
     const starts = [
