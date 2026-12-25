@@ -432,7 +432,11 @@ export function AiProvidersPanel() {
                   </ItemMedia>
                   <ItemContent className="min-w-0">
                     <ItemTitle>{name}</ItemTitle>
-                    {hint ? <ItemDescription className="truncate">{hint}</ItemDescription> : null}
+                    {hint ? (
+                      <ItemDescription className="w-fit max-w-full truncate" dir="auto">
+                        {hint}
+                      </ItemDescription>
+                    ) : null}
                   </ItemContent>
                   <ItemActions>
                     <Plus aria-hidden className="size-4 text-muted-foreground" />
