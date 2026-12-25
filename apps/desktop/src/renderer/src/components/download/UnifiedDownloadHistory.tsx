@@ -277,6 +277,8 @@ export function UnifiedDownloadHistory({
     ]
   )
 
+  const filtersActive = platformFilter !== ALL_DOWNLOAD_PLATFORM_FILTER || originFilter !== 'all'
+
   const restoredFocusRef = useRef(false)
   const hasRows = listModel.rows.length > 0
   // Returning from a detail page: reveal the row it was opened from, once.
@@ -458,7 +460,11 @@ export function UnifiedDownloadHistory({
             status: record.status ?? 'pending'
           } as DownloadRecord),
         t: translate,
-        toast: { info: (key) => toast.info(key), success: (key, opts) => toast.success(key, opts) },
+        toast: {
+          info: (key) => toast.info(key),
+          success: (key, opts) => toast.success(key, opts),
+          error: (key) => toast.error(key)
+        },
         logError: (error) => logger.error('Failed to retry download:', error)
       })
     )
@@ -574,8 +580,7 @@ export function UnifiedDownloadHistory({
           t: translate,
           toast: {
             success: (key, opts) => toast.success(key, opts),
-            error: (key) => toast.error(key),
-            info: (key) => toast.info(key)
+            warning: (key, opts) => toast.warning(key, opts)
           },
           logError: (message, error) => logger.error(message, error)
         })
@@ -772,9 +777,8 @@ export function UnifiedDownloadHistory({
               jobs={mappingJobs}
               onCancel={(job) => {
                 cancelMappingJob(job.id).catch((error: unknown) => {
-                  toast.error(
-                    error instanceof Error ? error.message : t('notifications.downloadFailed')
-                  )
+                  logger.error('Failed to cancel a mapping job:', error)
+                  toast.error(t('notifications.cancelFailed'))
                 })
               }}
               onOpen={(job) => {
@@ -820,7 +824,24 @@ export function UnifiedDownloadHistory({
               </div>
             )}
           </div>
-          {listModel.rows.length === 0 ? (
+          {listModel.rows.length === 0 && filtersActive && allRecords.length > 0 ? (
+            <DownloadEmptyState
+              action={
+                <Button
+                  onClick={() => {
+                    setPlatformFilter(ALL_DOWNLOAD_PLATFORM_FILTER)
+                    setOriginFilter('all')
+                  }}
+                  size="sm"
+                  variant="outline"
+                >
+                  {t('parties.clearFilters')}
+                </Button>
+              }
+              className="mx-6 mb-4"
+              message={t('download.noFilterMatch')}
+            />
+          ) : listModel.rows.length === 0 ? (
             <DownloadEmptyState
               className="mx-6 mb-4"
               hint={t('download.ingestEmptyHint')}

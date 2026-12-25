@@ -50,7 +50,10 @@ import {
   downloadTaskTreeShowsRecord,
 } from "../src/renderer/src/components/download/DownloadTaskTreePresentation.model.js";
 import { aggregatePlaylistGroupPercent } from "../src/renderer/src/components/download/PlaylistDownloadGroupPresentation.model.js";
-import { materializePlaylistSelection } from "../src/renderer/src/components/download/PlaylistDownloadPresentation.model.js";
+import {
+  emptyPlaylistSelection,
+  selectedPlaylistEntries,
+} from "../src/renderer/src/components/download/PlaylistDownloadPresentation.model.js";
 import {
   singleVideoCodecShortName,
   singleVideoFormatDurationLabel,
@@ -436,7 +439,8 @@ it("in-place row presentation matches legacy helpers", () => {
   assert.equal(advancedOptionsWrappedInAccordion(true), true);
   assert.equal(advancedOptionsNextDownloadSubs(false), true);
   assert.equal(downloadTaskTreeShowsRecord(new Set(["a"]), new Set(), "a"), true);
-  assert.deepEqual(materializePlaylistSelection([], [{ id: "e1" }]), ["e1"]);
+  const playlist = { entryCount: 1, entries: [{ id: "e1", index: 1 }] };
+  assert.deepEqual(selectedPlaylistEntries(emptyPlaylistSelection, playlist), [], "nothing checked selects nothing");
   assert.equal(aggregatePlaylistGroupPercent([{ id: "a", status: "completed" }], new Map(), 2), 50);
   assert.equal(singleVideoFormatDurationLabel(125), "2:05");
 });
@@ -514,7 +518,7 @@ it.effect("runDownloadHistoryConfirmAction deletes selected rows", () =>
       deleteHistoryFiles: () => Effect.void,
       onPruneSelected: (ids) => trace.push(["prune", ids]),
       t: (key, opts) => (opts === undefined ? key : `${key}:${JSON.stringify(opts)}`),
-      toast: { success: (key) => trace.push(["toast", key]), error: () => undefined },
+      toast: { success: (key) => trace.push(["toast", key]), warning: () => undefined },
       logError: () => undefined,
     });
     assert.deepEqual(trace, [
@@ -1644,9 +1648,19 @@ it("git bulk and group retry preserve mixed acknowledgments and publication fail
           }
           return trace;
         };
+        const expected = await collect(true);
+        const refused = expected.filter((entry) => Array.isArray(entry) && entry[0] === "log").length;
+        // 2026-12-25 (fix/ui-qa-home): a group retry names the downloads that failed instead of calling them duplicates.
+        const reported =
+          group && refused > 0
+            ? [
+                ...expected.filter((entry) => !(Array.isArray(entry) && entry[0] === "info")),
+                ["error", `playlist.groupRetryRejected:{"count":${refused}}`],
+              ]
+            : expected;
         assert.deepEqual(
           await collect(false),
-          await collect(true),
+          reported,
           `${group ? "group" : "bulk"} ${outcomes} setter=${publicationThrows}`
         );
       }

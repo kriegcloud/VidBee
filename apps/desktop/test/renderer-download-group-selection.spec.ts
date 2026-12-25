@@ -122,7 +122,10 @@ const removal = Effect.fnUntraced(function* (alsoDeleteFiles: boolean) {
       }),
     onPruneSelected: () => undefined,
     t: (key, opts) => `${key}:${JSON.stringify(opts)}`,
-    toast: { success: () => undefined, error: (message) => calls.push(["error", message]) },
+    toast: {
+      success: () => undefined,
+      warning: (message, { description }) => calls.push(["warning", message, description]),
+    },
     logError: () => undefined,
   });
   return calls;
@@ -142,7 +145,7 @@ it.effect("removal reads exact file lists first, then deletes every listed file"
       ["file", "/x/3"],
       ["file", "/y/1"],
       // One refused, three past the recorded list and two with no recorded list.
-      ["error", 'history.filesNotDeleted:{"count":6}'],
+      ["warning", 'notifications.itemsRemoved:{"count":4}', 'history.filesNotDeleted:{"count":6}'],
     ]);
   })
 );
@@ -183,8 +186,7 @@ const removeWithFiles = Effect.fnUntraced(function* (
       t: (key, opts) => `${key}:${opts?.count}`,
       toast: {
         success: () => undefined,
-        error: (message) => messages.push(message),
-        info: (message) => messages.push(message),
+        warning: (_message, { description }) => messages.push(description),
       },
       logError: () => undefined,
     })

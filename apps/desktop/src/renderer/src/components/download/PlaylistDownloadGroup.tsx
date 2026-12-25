@@ -104,7 +104,7 @@ export function PlaylistDownloadGroup({
       <div className="flex items-center justify-between gap-2">
         <button
           aria-expanded={expanded}
-          aria-label={toggleLabel}
+          aria-label={`${toggleLabel}: ${displayTitle}`}
           className="flex min-w-0 flex-1 items-center gap-2 rounded-md p-1.5 px-3 transition-colors hover:bg-muted/40 active:bg-muted/60"
           onClick={onToggle}
           title={toggleLabel}
