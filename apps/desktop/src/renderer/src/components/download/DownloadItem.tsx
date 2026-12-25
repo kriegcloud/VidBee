@@ -90,6 +90,7 @@ import { transcriptMapAtom } from '../../store/transcripts'
 import { useAppInfo } from '../feedback/FeedbackLinks'
 import { TranscriptAudioEqualizer } from '../transcript/TranscriptAudioEqualizer'
 import { AgentTaskIndicator } from './AgentTaskIndicator'
+import { deleteFileRequestAtom } from './DeleteFileDialog'
 import { DownloadRecordContextMenuItems } from './DownloadRecordContextMenuItems'
 import { DownloadTroubleshootButton } from './DownloadTroubleshootButton'
 import { resolveDownloadContents } from './download-contents'
@@ -214,6 +215,7 @@ export function DownloadItem({
   const addDownload = useSetAtom(addDownloadAtom)
   const removeDownload = useSetAtom(removeDownloadAtom)
   const removeHistory = useSetAtom(removeHistoryRecordAtom)
+  const requestDeleteFile = useSetAtom(deleteFileRequestAtom)
   const isHistory = download.entryType === 'history'
   const timestamp = download.completedAt ?? download.downloadedAt ?? download.createdAt
   const resolvedExtension = resolveDownloadExtension(download)
@@ -588,33 +590,11 @@ export function DownloadItem({
   }
 
   /** Remove the resolved file and its record even if another action already deleted the file. */
-  const handleDeleteFile = async () => {
-    try {
-      if (!existingFilePath) {
-        toast.error(t('notifications.removeFailed'))
-        return
-      }
-      const deleted = await ipcServices.fs.deleteFile(existingFilePath, true)
-
-      if (!deleted) {
-        toast.error(t('notifications.removeFailed'))
-        return
-      }
-
-      setFileExists(false)
-      setExistingFilePath(null)
-      if (
-        isHistory ||
-        download.status === 'completed' ||
-        download.status === 'error' ||
-        download.status === 'cancelled'
-      ) {
-        await ipcServices.history.removeHistoryItem(download.id)
-      }
-      removeHistory(download.id)
-      removeDownload(download.id)
-    } catch (error) {
-      logger.error('Failed to delete file:', error)
+  /** Ask first. The dialog of the list deletes the file and removes the row. */
+  const handleDeleteFile = () => {
+    if (existingFilePath) {
+      requestDeleteFile({ download, filePath: existingFilePath })
+    } else {
       toast.error(t('notifications.removeFailed'))
     }
   }
@@ -1444,9 +1424,7 @@ export function DownloadItem({
             onCopyToClipboard={() => {
               void handleCopyToClipboard()
             }}
-            onDeleteFile={() => {
-              void handleDeleteFile()
-            }}
+            onDeleteFile={handleDeleteFile}
             onDeleteRecord={() => {
               void handleDeleteRecord()
             }}

@@ -213,3 +213,99 @@ it("retrying a transcript says when it cannot start", async () => {
   );
   assert.deepEqual(events(trace, "toast-error"), [["transcript.retryFailed"]]);
 }, 180_000);
+
+const fileDialog = (document: Document): HTMLElement =>
+  withText(document, "[data-ui-stub=DialogContent]", "history.confirmDeleteFileTitle");
+const askToDelete = async (document: Document, id: string) => {
+  await settle(() => undefined);
+  const row = document.querySelector(`[data-download-id="${id}"]`)?.closest("[data-ui-stub=ContextMenu]");
+  assert.ok(row, id);
+  await settle(() => menuItem(row, "history.deleteFile").click());
+  return fileDialog(document);
+};
+const noDialog = (document: Document) =>
+  assert.equal(pageText(document).includes("history.confirmDeleteFileTitle"), false);
+
+it("deleting a file asks first and names it, and Cancel changes nothing", async () => {
+  const trace = await mountList([item("clip")], { results: { "fs.fileExists": true } }, async (document) => {
+    const dialog = await askToDelete(document, "clip");
+    assert.match(dialog.textContent ?? "", /clip\.mp4/);
+    assert.doesNotMatch(dialog.textContent ?? "", /history\.deleteFileShared/);
+    assert.equal(dialog.querySelector("button")?.textContent, "download.cancel", "Cancel takes the first focus");
+    await settle(() => withText(dialog, "button", "download.cancel").click());
+    noDialog(document);
+  });
+  assert.deepEqual(calls(trace, "fs.deleteFile"), []);
+  assert.deepEqual(calls(trace, "history.removeHistoryItem"), []);
+}, 180_000);
+
+it("confirming deletes the file and removes the row, with both buttons off meanwhile", async () => {
+  let finish: (deleted: boolean) => void = () => undefined;
+  const trace = await mountList(
+    [item("clip")],
+    {
+      results: {
+        "fs.fileExists": true,
+        "fs.deleteFile": () =>
+          new Promise((resolve) => {
+            finish = resolve;
+          }),
+        "history.removeHistoryItem": true,
+      },
+    },
+    async (document) => {
+      const dialog = await askToDelete(document, "clip");
+      await settle(() => withText(dialog, "button", "history.deleteFile").click());
+      for (const button of dialog.querySelectorAll("button")) assert.equal(button.disabled, true, button.textContent);
+      await settle(() => finish(true));
+      noDialog(document);
+    }
+  );
+  assert.deepEqual(calls(trace, "fs.deleteFile"), [["/saved/clip.mp4", true]]);
+  assert.deepEqual(calls(trace, "history.removeHistoryItem"), [["clip"]]);
+}, 180_000);
+
+it("a refused deletion keeps the row and the question", async () => {
+  const trace = await mountList(
+    [item("clip")],
+    { results: { "fs.fileExists": true, "fs.deleteFile": false } },
+    async (document) => {
+      const dialog = await askToDelete(document, "clip");
+      await settle(() => withText(dialog, "button", "history.deleteFile").click());
+      assert.ok(fileDialog(document));
+    }
+  );
+  assert.deepEqual(events(trace, "toast-error"), [["notifications.removeFailed"]]);
+  assert.deepEqual(calls(trace, "history.removeHistoryItem"), []);
+}, 180_000);
+
+it("the question warns when another download uses the file, but still allows it", async () => {
+  const gallery = item("gallery", { filePath: undefined, fileCount: 2 });
+  await mountList(
+    [item("clip"), gallery],
+    {
+      results: {
+        "fs.fileExists": true,
+        "history.getHistoryById": { id: "gallery", memberPaths: ["/SAVED/clip.mp4", "/saved/other.mp4"] },
+      },
+    },
+    async (document) => {
+      const dialog = await askToDelete(document, "clip");
+      assert.match(dialog.textContent ?? "", /history\.deleteFileShared/);
+      const confirm = withText(dialog, "button", "history.deleteFile");
+      assert.ok(confirm instanceof HTMLButtonElement);
+      assert.equal(confirm.disabled, false);
+    }
+  );
+  const unreadable = () => {
+    throw new Error("busy");
+  };
+  await mountList(
+    [item("clip"), gallery],
+    { results: { "fs.fileExists": true, "history.getHistoryById": unreadable } },
+    async (document) => {
+      const dialog = await askToDelete(document, "clip");
+      assert.match(dialog.textContent ?? "", /history\.deleteFileUsageUnknown/);
+    }
+  );
+}, 180_000);

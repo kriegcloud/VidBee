@@ -344,6 +344,12 @@ const pinnedAdditions: ReadonlyArray<{
   },
   {
     since: "2026-12-25",
+    reason: "the list holds one closed dialog that asks before a file is deleted",
+    apply: (markup) =>
+      markup.replace(/<div data-ui-stub="Dialog"><\/div>(?=(?:<\/div>)+$)/, (dialog) => dialog + dialog),
+  },
+  {
+    since: "2026-12-25",
     reason: "the technical text of a failed fetch is readable",
     apply: (markup) =>
       markup.replace(

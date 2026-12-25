@@ -1222,9 +1222,10 @@ const shiftPartyLinkSite = shiftSite([
 // CENSUS-QA-BEGIN
 // 2026-12-25 (fix/ui-qa-home): the interface fixes on the download screens move the existing calls.
 const shiftUiQaSite = shiftSite([
-  [downloadItemSite, 257, 286, 9],
-  [downloadItemSite, 359, 599, 73],
-  [downloadItemSite, 778, 784, 92],
+  [downloadItemSite, 257, 286, 11],
+  [downloadItemSite, 359, 517, 75],
+  [downloadItemSite, 545, 599, 53],
+  [downloadItemSite, 778, 784, 72],
   [mappingDialogSite, 93, 165, 12],
   [mappingDialogSite, 250, 257, -11],
   [mappingDialogSite, 271, 334, -13],
@@ -1239,27 +1240,33 @@ const shiftUiQaSite = shiftSite([
   [mappingDialogSite, 1182, 1419, -20],
   [mappingDialogSite, 1426, 1489, -8],
   [mappingDialogSite, 1688, 99_999, -16],
-  [mappingHistorySite, 280, 460, 2],
-  [mappingHistorySite, 462, 576, 6],
+  [mappingHistorySite, 83, 279, 1],
+  [mappingHistorySite, 280, 460, 3],
+  [mappingHistorySite, 462, 576, 7],
   [`${rendererRoot}pages/ImageDetail.tsx`, 39, 162, 2],
   [`${rendererRoot}pages/ImageDetail.tsx`, 163, 411, 4],
   [`${rendererRoot}pages/ImageDetail.tsx`, 415, 500, 10],
   [`${rendererRoot}components/media/ImageEditorDialog.tsx`, 173, 227, 77],
   [`${rendererRoot}components/download/DownloadParseErrorBanner.tsx`, 45, 67, 2],
 ]);
-/** The row's cancel, pause and resume calls now run through one helper that reports a failure. */
-const uiQaActionMoves: ReadonlyArray<readonly [from: number, to: number]> = [
-  [317, 328],
-  [334, 362],
-  [348, 373],
+const deleteFileDialogSite = `${rendererRoot}components/download/DeleteFileDialog.tsx`;
+/** The row's cancel, pause and resume calls run through one helper, and one dialog deletes a file. */
+const uiQaActionMoves: ReadonlyArray<readonly [from: number, to: number, path?: string]> = [
+  [317, 330],
+  [334, 364],
+  [348, 375],
+  [524, 85, deleteFileDialogSite],
+  [539, 95, deleteFileDialogSite],
 ];
 const uiQaSite = (site: CensusAnchor): CensusAnchor => {
   const move = A.findFirst(uiQaActionMoves, ([from]) => site.path === downloadItemSite && site.line === from);
-  return Option.isSome(move) ? anchor(site.path, move.value[1], site.kind) : shiftUiQaSite(site);
+  return Option.isSome(move) ? anchor(move.value[2] ?? site.path, move.value[1], site.kind) : shiftUiQaSite(site);
 };
 // A completed row whose file is gone starts a new download through the existing procedure.
 const uiQaAddedSites: ReadonlyArray<{ readonly procedure: string; readonly site: CensusAnchor }> = [
-  { procedure: "Downloads.StartDownload", site: anchor(downloadItemSite, 393, "invoke") },
+  { procedure: "Downloads.StartDownload", site: anchor(downloadItemSite, 395, "invoke") },
+  // The question before a deletion reads the recorded files of the other downloads.
+  { procedure: "History.GetHistoryById", site: anchor(deleteFileDialogSite, 57, "invoke") },
 ];
 // CENSUS-QA-END
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];

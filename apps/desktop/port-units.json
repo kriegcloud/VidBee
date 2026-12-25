@@ -1688,6 +1688,12 @@
       "environments": ["web"]
     },
     {
+      "file": "apps/desktop/src/renderer/src/components/download/DeleteFileDialog.tsx",
+      "partition": "legacy",
+      "capability": "9.1-downloads",
+      "environments": ["web"]
+    },
+    {
       "file": "apps/desktop/src/renderer/src/components/download/DownloadDialog.tsx",
       "partition": "legacy",
       "capability": "9.1-downloads",

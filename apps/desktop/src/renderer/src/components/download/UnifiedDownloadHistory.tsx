@@ -80,6 +80,7 @@ import { takePlaybackSessionAtom } from '../../store/transcript-playback'
 import { addPlaybackPlaylistItemsAtom } from '../../store/transcript-playlist'
 import { transcriptMapAtom } from '../../store/transcripts'
 import { ScrollArea } from '../ui/scroll-area'
+import { DeleteFileDialog } from './DeleteFileDialog'
 import { DownloadDialog } from './DownloadDialog'
 import { isEditableKeyboardTarget } from './DownloadEditableTarget.web.model'
 import { DownloadHistoryVirtualList } from './DownloadHistoryVirtualList'
@@ -953,6 +954,7 @@ export function UnifiedDownloadHistory({
           </DialogContent>
         )}
       </Dialog>
+      <DeleteFileDialog />
       <Dialog
         onOpenChange={(open) => {
           if (!stoppingAll) {

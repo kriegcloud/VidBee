@@ -347,7 +347,7 @@ module.exports={
  recordsRevisionAtom:seeded("recordsRevision",0),
  addDownloadAtom:action("addDownload",value=>globalThis.__downloadParity.onAddDownload?.(value)),removeDownloadAtom:action("removeDownload"),
  replaceHistoryRecordsAtom:action("replaceHistoryRecords"),clearHistoryRecordsAtom:action("clearHistoryRecords"),
- clearHistoryRecordsByStatusAtom:action("clearHistoryRecordsByStatus"),removeHistoryRecordsAtom:action("removeHistoryRecords"),
+ clearHistoryRecordsByStatusAtom:action("clearHistoryRecordsByStatus"),removeHistoryRecordsAtom:action("removeHistoryRecords"),removeHistoryRecordAtom:action("removeHistoryRecord"),removeHistoryRecordsByPlaylistAtom:action("removeHistoryRecordsByPlaylist"),
  downloadLivePatchesAtom:seeded("downloadLivePatches",seed.livePatches),
  ledgerIfBridged:()=>undefined,bindDownloadLedger:()=>undefined,onLedgerBind:()=>undefined,publishLedgerWrite:()=>undefined
 };`,
