@@ -11,8 +11,11 @@ import { scratchIO } from './scratch-io.mjs'
 const boundaryFiles = ['containment.node.ts', 'scratch-io.node.ts', 'teardown.node.ts']
 const files = fs.readdirSync('scripts/desktop-foundation').filter(name => name.endsWith('.node.ts'))
 const nodeTests = names => [process.execPath, '--import', 'tsx', '--test', ...names.map(name => `scripts/desktop-foundation/${name}`)]
+// These cases are synchronous CPU work: each reloads whole source graphs in fresh VM
+// state. Vitest's 5 s default measured the load of the host, not a hang.
+const caseTimeout = '--testTimeout=30000'
 const boundaryCommand = nodeTests(boundaryFiles)
-const commands = [boundaryCommand, nodeTests(files.filter(name => !boundaryFiles.includes(name))), ['bun', 'x', '--bun', 'vitest', 'run', 'scripts/desktop-foundation/foundation.test.mjs']]
+const commands = [boundaryCommand, nodeTests(files.filter(name => !boundaryFiles.includes(name))), ['bun', 'x', '--bun', 'vitest', 'run', caseTimeout, 'scripts/desktop-foundation/foundation.test.mjs']]
 const parent = process.env.TMPDIR ?? '/tmp'
 const work = fs.mkdtempSync(path.join(parent, 'foundation-source-'))
 fs.mkdirSync(path.join(work, 'tmp')); fs.mkdirSync(path.join(work, 'home'))
