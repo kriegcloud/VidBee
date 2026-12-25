@@ -38,7 +38,8 @@ function prepare(bytes,packages){
   for(const [index,path] of paths.entries())writeFileSync(path,packages?.[index]??(index===0?'{"name":"@vidbee/cli","version":"0.1.0"}':'{}'));
   const descriptor=JSON.stringify({version:1,host:'127.0.0.1',port:server.address().port,pid:live.pid,pidStartedAt:1});
   writeFileSync(join(root,'descriptor.json'),descriptor);writeFileSync(join(root,'home/.config/VidBee/automation.json'),descriptor);writeFileSync(join(root,'mcp.json'),'{}');
-  writeFileSync(join(root,'passwd'),`root:x:0:0:Fixture:${join(root,'home')}:/bin/sh\n`);
+  // Keep the inode: the boundary has mounted this file at /etc/passwd.
+  writeFileSync(process.env.CLI_ACCOUNT_FILE,`fixture:x:${process.getuid()}:0:Fixture:${join(root,'home')}:/bin/sh\n`);
   writeFileSync(join(root,'bin/yt-dlp'),`#!${node}\nprocess.stdout.write('fixture');\n`,{mode:0o755});
   requests=[];
   reply=url=>url.endsWith('/handshake')?'{"token":"renewed","expiresAt":8000000000000000}':url.endsWith('/stats')?'{"queued":0}':'{}';
@@ -47,7 +48,7 @@ function env(){return {HOME:join(root,'home'),TMPDIR:join(root,'tmp'),XDG_CONFIG
 function capture(command,args,environment){return new Promise((resolve,reject)=>{const child=spawn(command,args,{cwd:join(root,'cwd'),env:environment});const stdout=[],stderr=[];const timer=setTimeout(()=>{child.kill('SIGKILL');reject(Error('edge fixture deadline'));},30000);child.on('error',reject);child.stdout.on('data',b=>stdout.push(b));child.stderr.on('data',b=>stderr.push(b));child.on('close',(code,signal)=>{clearTimeout(timer);resolve({stdout:Buffer.concat(stdout),stderr:Buffer.concat(stderr),code,signal,requests:[...requests]});});});}
 async function invoke(bytes,args,options={}){
   prepare(bytes,options.packages);const environment={...env(),...options.env};
-  if(options.homeAbsent){for(const key of ['HOME','XDG_CONFIG_HOME','VIDBEE_AUTOMATION_DESCRIPTOR'])delete environment[key];return capture('/usr/bin/unshare',['-Urm','/bin/sh','-c','/usr/bin/mount --bind "$1" /etc/passwd && shift && exec "$@"','cli-account',join(root,'passwd'),node,'--import',join(repo,'scripts/cli/characterization/guard.mjs'),join(root,'bundle/dist/index.mjs'),...args],environment);}
+  if(options.homeAbsent){for(const key of ['HOME','XDG_CONFIG_HOME','VIDBEE_AUTOMATION_DESCRIPTOR'])delete environment[key];}
   return capture(node,['--import',join(repo,'scripts/cli/characterization/guard.mjs'),join(root,options.shim?'bundle/dist/bin/vidbee.mjs':'bundle/dist/index.mjs'),...args.map(v=>v==='@BASE@'?base:v)],environment);
 }
 test('HOME absent uses isolated-account OS fallback and reads only its synthetic descriptor',{timeout:1_800_000},async()=>{
