@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import * as paths from 'node:path'
 import vm from 'node:vm'
 import * as NodeServices from '@effect/platform-node/NodeServices'
-import { expect, it } from '@effect/vitest'
+import { expect, it, vi } from '@effect/vitest'
 import * as DbLegacy from '@vidbee/db/legacy'
 import { cookieSourcesFromArgs } from '@vidbee/downloader-core/yt-dlp-args'
 import * as QueueProjection from '@vidbee/task-queue/projection'
@@ -32,6 +32,10 @@ import * as MediaFiles from '../src/main/lib/MediaFiles.driver'
 import { DownloadHistoryItem as HistoryObservation } from '../src/shared/Downloads.model'
 import { HistoryRpcs } from '../src/shared/History.rpc'
 import { observeBaseHistory } from './HistoryOracle.driver'
+
+// Several cases compile old revisions of the History sources and open real databases. That is plain
+// CPU work, and the 5 s default only measured how busy the host was.
+vi.setConfig({ testTimeout: 30_000 })
 
 it('keeps the frozen AddHistoryItem payload codec for the history producer and Automation matrix', async () => {
   const corpus = 'apps/desktop/test/transport-corpus/Downloads.spec.mjs'

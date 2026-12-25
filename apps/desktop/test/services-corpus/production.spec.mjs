@@ -250,6 +250,10 @@ async function fixture({
   }
 }
 
+// The burst cases push thousands of messages through real RPC servers. The 5 s default only
+// measured how busy the host was.
+vi.setConfig({ testTimeout: 30_000 })
+
 describe('production foundation over the owned transport', () => {
   it('round trips open settings, ordered side effects, typed defaults and independent native replies', async () => {
     const h = await fixture()

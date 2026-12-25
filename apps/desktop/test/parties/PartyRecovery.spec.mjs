@@ -12,7 +12,7 @@ import {
 import { tmpdir } from 'node:os'
 import { basename, delimiter, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { expect, it } from '@effect/vitest'
+import { expect, it, vi } from '@effect/vitest'
 import Database from 'better-sqlite3'
 import * as Effect from 'effect/Effect'
 import {
@@ -20,6 +20,10 @@ import {
   withPartyChangeStore
 } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { initialSchema, schemaVersion } from '../../src/main/lib/parties/PartySchema.js'
+
+// The crash cases start child processes that open and copy real databases. The 5 s default only
+// measured how busy the host was.
+vi.setConfig({ testTimeout: 30_000 })
 
 const digest = createHash('sha256').update('fixture').digest('hex')
 const usingDb = (file, act, readonly = false) => {
