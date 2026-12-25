@@ -1282,6 +1282,7 @@
         "update_settings": "Aggiorna le preferenze dell’app",
         "get_ai_settings": "Leggi fornitori IA e skill",
         "manage_ai_settings": "Gestisci fornitori, modelli e skill salvate",
+        "manage_ai_skills": "Installa e configura le skill",
         "list_tasks": "Esplora attività di download, conversione e trascrizione",
         "get_task": "Leggi avanzamento, errori e registri delle attività",
         "get_desktop_events": "Modifiche dall'ultimo controllo",

@@ -1282,6 +1282,7 @@
         "update_settings": "Perbarui preferensi aplikasi",
         "get_ai_settings": "Baca penyedia AI dan Skill",
         "manage_ai_settings": "Kelola penyedia, model, dan Skill tersimpan",
+        "manage_ai_skills": "Instal dan atur Skill",
         "list_tasks": "Jelajahi tugas unduhan, konversi, dan transkripsi",
         "get_task": "Baca progres, kesalahan, dan log tugas",
         "get_desktop_events": "Perubahan sejak pemeriksaan terakhir",

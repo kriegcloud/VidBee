@@ -1282,6 +1282,7 @@
         "update_settings": "App-Einstellungen aktualisieren",
         "get_ai_settings": "KI-Anbieter und Skills lesen",
         "manage_ai_settings": "Anbieter, Modelle und gespeicherte Skills verwalten",
+        "manage_ai_skills": "Skills installieren und einrichten",
         "list_tasks": "Download-, Konvertierungs- und Transkriptionsaufgaben anzeigen",
         "get_task": "Aufgabenfortschritt, Fehler und Protokolle lesen",
         "get_desktop_events": "Änderungen seit der letzten Abfrage",

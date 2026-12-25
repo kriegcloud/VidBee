@@ -1282,6 +1282,7 @@
         "update_settings": "更新应用偏好设置",
         "get_ai_settings": "读取 AI 服务商与 Skill",
         "manage_ai_settings": "管理服务商、模型和已保存 Skill",
+        "manage_ai_skills": "安装和设置 Skill",
         "list_tasks": "浏览下载、转换与转录任务",
         "get_task": "读取任务进度、错误与日志",
         "get_desktop_events": "自上次查询以来的变更",

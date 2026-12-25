@@ -1282,6 +1282,7 @@
         "update_settings": "تحديث تفضيلات التطبيق",
         "get_ai_settings": "قراءة مزودي الذكاء الاصطناعي وSkills",
         "manage_ai_settings": "إدارة المزودين والنماذج وSkills المحفوظة",
+        "manage_ai_skills": "تثبيت Skills وإعدادها",
         "list_tasks": "استعراض مهام التنزيل والتحويل والتفريغ",
         "get_task": "قراءة تقدم المهام والأخطاء والسجلات",
         "get_desktop_events": "التغييرات منذ آخر تحقق",
