@@ -601,6 +601,8 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
                   .filter((entry) => entry.isDirectory())
                   .map((entry) => `skills/${entry.name}/SKILL.md`)
                   .filter(existsSync)
+                  // Git and Vite list files by name; a disk may not.
+                  .sort()
             const raw = Object.fromEntries(
               paths.map((file) => [
                 `../../../../${file}`,

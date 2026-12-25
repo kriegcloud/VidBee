@@ -353,7 +353,9 @@ describe("pure kernel", () => {
           const begin = performance.now();
           sanitizeOutput(start + long);
           removeSignIns(start + long);
-          expect(performance.now() - begin, `${start}(${part})*`).toBeLessThan(1000);
+          // Linear work takes up to 0.7 s here and 1.1 s on a slow worker. A
+          // pattern that starts over at every address takes more than 3 s.
+          expect(performance.now() - begin, `${start}(${part})*`).toBeLessThan(2500);
         });
       }
     );

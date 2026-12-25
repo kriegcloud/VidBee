@@ -557,7 +557,7 @@ describe('deleting several downloads at once', () => {
       })
     ).toMatchObject({ deletedCount: 1 })
     expect(history.removeHistoryItem.mock.calls).toEqual([['a'], ['b']])
-    expect(await readdir(directory)).toEqual(['b.mp4', 'c.mp4'])
+    expect((await readdir(directory)).sort()).toEqual(['b.mp4', 'c.mp4'])
   })
 
   it('keeps every record that names a shared file which could not be deleted', async () => {
