@@ -35,6 +35,224 @@ function keepDialogFocusVisible(dialog: HTMLDivElement | null) {
   return () => observer.disconnect()
 }
 
+const focusable =
+  'a[href], button, input:not([type="hidden"]), select, textarea, summary, audio[controls], video[controls], [tabindex]:not([tabindex="-1"])'
+const group =
+  'ul, ol, tbody, fieldset, section, nav, details, form, [role="group"], [role="list"], [role="toolbar"], [role="radiogroup"]'
+const overlay = '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]'
+/** How long a disabled control in the same group may take to become usable before the heading gets the focus. */
+const replacementWait = 1000
+
+interface FocusPlace {
+  readonly control: HTMLElement
+  readonly before: readonly HTMLElement[]
+  readonly after: readonly HTMLElement[]
+  readonly group: Element
+}
+
+const isUsable = (node: HTMLElement) =>
+  node.isConnected && !node.matches(':disabled') && !node.closest('[inert]')
+
+/**
+ * Keep the keyboard focus inside a region when the control that has it is disabled or removed.
+ *
+ * A control that is enabled again gets the focus back. A removed control passes it to the one that took its place in
+ * the same group, else to the one before it, else to the nearest heading or the region. The guard waits until the
+ * screen had its turn and acts only when no control has the focus, so a person's own choice always stays.
+ *
+ * Use it as the `ref` of the region. `PartyDialogContent` and the Parties page already do.
+ *
+ * @example
+ * ```tsx
+ * <div ref={guardFocus}>{children}</div>
+ * ```
+ */
+export function guardFocus(region: HTMLElement | null) {
+  if (!region) {
+    return
+  }
+  const page = region.ownerDocument
+  let place: FocusPlace | undefined
+  let frame = 0
+  let missingSince: number | undefined
+  let timer: ReturnType<typeof setTimeout> | undefined
+
+  const controls = () => Array.from(region.querySelectorAll<HTMLElement>(focusable))
+  const forget = () => {
+    place = undefined
+    missingSince = undefined
+    clearTimeout(timer)
+  }
+  const remember = (control: HTMLElement) => {
+    forget()
+    const all = controls()
+    const index = all.indexOf(control)
+    const around = control.closest(group)
+    place = {
+      control,
+      before: all.slice(0, Math.max(index, 0)),
+      after: all.slice(index + 1),
+      group: around && region.contains(around) ? around : region
+    }
+  }
+  // An open dialog or menu has the focus. This region only keeps its place until that closes.
+  const isCovered = () => {
+    const layers = Array.from(page.querySelectorAll(overlay))
+    return layers
+      .slice(layers.indexOf(region) + 1)
+      .some(
+        (layer) =>
+          !(layer.hasAttribute('data-closed') || layer.contains(region) || region.contains(layer))
+      )
+  }
+  const isLost = () => {
+    const active = page.activeElement
+    return (
+      !active ||
+      active === page.body ||
+      active === region ||
+      (active === place?.control && !isUsable(place.control))
+    )
+  }
+  const move = (target: HTMLElement) => {
+    forget()
+    target.focus({ preventScroll: true })
+    // Someone who uses the pointer may have scrolled on.
+    if (target.matches(':focus-visible')) {
+      target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
+    }
+  }
+  const heading = (around: Element) => {
+    let parent: Element | null = around.isConnected ? around : region
+    while (parent && region.contains(parent)) {
+      const found = parent.querySelector<HTMLElement>('h1, h2, h3, h4, h5, h6')
+      if (found) {
+        return found
+      }
+      parent = parent.parentElement
+    }
+    return region
+  }
+  const replace = ({ before, after, group: around }: FocusPlace) => {
+    const all = controls()
+    const previous = before.findLast((node) => region.contains(node))
+    const next = after.find((node) => region.contains(node))
+    if (!(previous || next || (around !== region && around.isConnected))) {
+      // The whole view was replaced. Its own screen decides where to start.
+      forget()
+      return
+    }
+    const start = previous ? all.indexOf(previous) + 1 : 0
+    const end = next ? all.indexOf(next) : all.length
+    const fresh = all.slice(start, end)
+    const neighbors = [...all.slice(end), ...all.slice(0, start).reverse()].filter(
+      (node) => around.isConnected && around.contains(node)
+    )
+    const candidates = [...fresh, ...neighbors].filter((node) => node.checkVisibility())
+    const target = candidates.find(isUsable)
+    if (target) {
+      move(target)
+      return
+    }
+    missingSince ??= performance.now()
+    const left = replacementWait - (performance.now() - missingSince)
+    if (candidates.length > 0 && left > 0) {
+      clearTimeout(timer)
+      timer = setTimeout(schedule, left)
+      return
+    }
+    const fallback = heading(around)
+    if (!fallback.hasAttribute('tabindex')) {
+      fallback.tabIndex = -1
+    }
+    move(fallback)
+  }
+  const check = () => {
+    frame = 0
+    if (!(place && isLost()) || isCovered()) {
+      return
+    }
+    if (!region.contains(place.control)) {
+      replace(place)
+    } else if (isUsable(place.control)) {
+      move(place.control)
+    }
+  }
+  // Dialogs return the focus after a frame. The second frame lets them and the screen go first.
+  function schedule() {
+    frame ||= requestAnimationFrame(() => {
+      frame = requestAnimationFrame(check)
+    })
+  }
+
+  const onFocusIn = ({ target }: FocusEvent) => {
+    if (!(target instanceof HTMLElement) || target === region) {
+      return
+    }
+    if (region.contains(target)) {
+      remember(target)
+    } else if (!isCovered()) {
+      forget()
+    }
+  }
+  const onFocusOut = ({ target, relatedTarget }: FocusEvent) => {
+    if (target !== place?.control || (relatedTarget && relatedTarget !== region)) {
+      return
+    }
+    queueMicrotask(() => {
+      const lost = place?.control
+      // A control that could keep the focus lost it because the person let go of it.
+      if (lost && lost === target && isUsable(lost) && page.hasFocus() && isLost()) {
+        forget()
+      }
+    })
+  }
+  const onPointerDown = () => {
+    if (place && isLost() && !isCovered()) {
+      forget()
+    }
+  }
+  // What stands around the control when it is used decides what takes its place.
+  const onClick = () => {
+    if (place && region.contains(place.control) && page.activeElement === place.control) {
+      remember(place.control)
+    }
+  }
+  const observer = new MutationObserver(() => {
+    if (place && isLost() && !(place.control.isConnected && !isUsable(place.control))) {
+      schedule()
+    }
+  })
+  observer.observe(page.body, {
+    attributeFilter: ['disabled', 'inert'],
+    attributes: true,
+    childList: true,
+    subtree: true
+  })
+  page.addEventListener('focusin', onFocusIn)
+  page.addEventListener('focusout', onFocusOut)
+  page.addEventListener('pointerdown', onPointerDown, true)
+  page.addEventListener('click', onClick, true)
+  return () => {
+    forget()
+    cancelAnimationFrame(frame)
+    observer.disconnect()
+    page.removeEventListener('focusin', onFocusIn)
+    page.removeEventListener('focusout', onFocusOut)
+    page.removeEventListener('pointerdown', onPointerDown, true)
+    page.removeEventListener('click', onClick, true)
+  }
+}
+
+const dialogFocus = (dialog: HTMLDivElement | null) => {
+  const stopReveal = keepDialogFocusVisible(dialog)
+  const stopGuard = guardFocus(dialog)
+  return () => {
+    stopReveal?.()
+    stopGuard?.()
+  }
+}
+
 export function PartyDialogContent({
   children,
   className = '',
@@ -46,7 +264,7 @@ export function PartyDialogContent({
     <DialogContent
       {...props}
       className={`party-dialog shadow-none ${className}`}
-      ref={keepDialogFocusVisible}
+      ref={dialogFocus}
       showCloseButton={false}
     >
       {children}
@@ -125,10 +343,12 @@ export function EmptyPartyView({ children, action }: { children: ReactNode; acti
 
 export { partySite }
 
+const listingCode = /^[a-z][a-z_]*$/
+
 // A saved listing may be a site-specific title. Translate known categories and
 // preserve other titles without treating them as arbitrary translation paths.
 export function partyListing(t: TFunction, listing: string) {
-  if (!/^[a-z][a-z_]*$/.test(listing)) {
+  if (!listingCode.test(listing)) {
     return listing
   }
   return t(
@@ -141,9 +361,18 @@ export function partyListing(t: TFunction, listing: string) {
   )
 }
 
+/** An older record can hold an internal word instead of a list. It says nothing to a person. */
+export function knownListing(t: TFunction, listing: string) {
+  const label = partyListing(t, listing)
+  return label === listing && listingCode.test(listing) ? '' : label
+}
+
+/** The same record names its download where a post belongs. */
+export const knownPost = (post: string) => (post.startsWith('task:') ? '' : post)
+
 export function OriginLabel({ origin, compact = false }: { origin: Origin; compact?: boolean }) {
   const { t } = useTranslation()
-  const text = [partySite(origin.site), origin.account, !compact && partyListing(t, origin.listing)]
+  const text = [partySite(origin.site), origin.account, !compact && knownListing(t, origin.listing)]
     .filter(Boolean)
     .join(' · ')
   return <bdi title={text}>{text}</bdi>

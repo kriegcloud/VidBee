@@ -1,6 +1,6 @@
 import type { TFunction } from 'i18next'
 import { Download } from 'lucide-react'
-import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { type CSSProperties, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type {
   DownloadBatch,
@@ -19,7 +19,7 @@ import {
   DialogTrigger
 } from '../../components/ui/dialog'
 import { partyClient } from '../../runtime/PartyClient.entry'
-import { PartyHealth } from './PartyHealth'
+import { type HealthSelection, PartyHealth } from './PartyHealth'
 import { failureCode, usePartyPoll, usePartyQuery } from './PartyQueries'
 import { PartyDialogContent, PartyError, partyListing, partySite } from './PartyUI'
 
@@ -41,21 +41,21 @@ const policies = ['new', 'missing', 'partial', 'all'] as const
 const media = ['all', 'image', 'video'] as const
 const groups = ['partyIds', 'accountIds', 'listings'] as const
 type Group = (typeof groups)[number]
+type Sources = HealthReport['sources']
 type Control = Request<'ControlDownloads'>
 type Labels = Readonly<Record<Group, Readonly<Record<string, string>>>>
 
-function labelsFor(
-  sources: HealthReport['sources'],
-  t: TFunction,
-  { partyId, name }: Props
-): Labels {
+const accountLabel = (source: Sources[number]) =>
+  [source.party, partySite(source.site), source.account].join(' · ')
+
+function labelsFor(sources: Sources, t: TFunction, { partyId, name }: Props): Labels {
   return {
     partyIds: {
       ...Object.fromEntries(sources.map((s) => [s.partyId, s.party])),
       ...(partyId && name ? { [partyId]: name } : {})
     },
     accountIds: Object.fromEntries(
-      sources.map((s) => [s.accountId, [s.party, partySite(s.site), s.account].join(' · ')])
+      sources.map((source) => [source.accountId, accountLabel(source)])
     ),
     listings: Object.fromEntries(
       sources.filter((s) => s.listing).map((s) => [s.listing, partyListing(t, s.listing)])
@@ -128,6 +128,9 @@ function Planner({ partyId, name, plan }: Props) {
   const [preview, setPreview] = useState<DownloadPreview>()
   const [error, setError] = useState<FailureCode>()
   const [busy, setBusy] = useState(false)
+  // A preview can wait for slow drives. Batches already running stay under control meanwhile.
+  const [controlError, setControlError] = useState<FailureCode>()
+  const [controlling, setControlling] = useState(false)
   const activity = useRef<HTMLHeadingElement>(null)
   const filter = partyId ? { partyId } : {}
   const health = usePartyQuery(partyId ?? '', 0, async () =>
@@ -143,7 +146,7 @@ function Planner({ partyId, name, plan }: Props) {
   const { data, loading, retry } = batches
   // An agent can start or resume a batch while this dialog is open.
   usePartyPoll(
-    { ...batches, loading: loading || busy },
+    { ...batches, loading: loading || controlling },
     data ? true : undefined,
     data?.some((row) => row.phase === 'running' || row.active > 0) ? 1500 : 5000
   )
@@ -154,7 +157,7 @@ function Planner({ partyId, name, plan }: Props) {
     setError(undefined)
   }
 
-  async function run(operation: 'preview' | 'start' | Control) {
+  async function run(operation: 'preview' | 'start') {
     if (busy) {
       return
     }
@@ -167,21 +170,32 @@ function Planner({ partyId, name, plan }: Props) {
       const client = await partyClient()
       if (operation === 'preview') {
         setPreview(await client['Parties.PreviewDownloads'](scope))
-      } else if (operation === 'start') {
-        if (preview && preview.eligible > 0) {
-          await client['Parties.StartDownloads']({ token: preview.token })
-          setPreview(undefined)
-          retry()
-          activity.current?.focus()
-        }
-      } else {
-        await client['Parties.ControlDownloads'](operation)
+      } else if (preview && preview.eligible > 0) {
+        await client['Parties.StartDownloads']({ token: preview.token })
+        setPreview(undefined)
         retry()
+        activity.current?.focus()
       }
     } catch (reason) {
       setError(failureCode(reason))
     } finally {
       setBusy(false)
+    }
+  }
+
+  async function control(request: Control) {
+    if (controlling) {
+      return
+    }
+    setControlling(true)
+    setControlError(undefined)
+    try {
+      await (await partyClient())['Parties.ControlDownloads'](request)
+      retry()
+    } catch (reason) {
+      setControlError(failureCode(reason))
+    } finally {
+      setControlling(false)
     }
   }
 
@@ -192,7 +206,9 @@ function Planner({ partyId, name, plan }: Props) {
       {health.data?.sources.length === 0 && <p>{t('partyDownloads.empty')}</p>}
       {!!health.data?.sources.length && (
         <>
-          <p className="party-muted">{t('partyDownloads.scope')}</p>
+          {groups.some(
+            (group) => !(partyId && group === 'partyIds') && Object.keys(labels[group]).length > 1
+          ) && <p className="party-muted">{t('partyDownloads.scope')}</p>}
           <div className="party-download-options">
             {groups.map((group) => {
               const options = Object.entries(labels[group])
@@ -200,37 +216,53 @@ function Planner({ partyId, name, plan }: Props) {
                 return null
               }
               const selected = scope[group]
+              const only = options.length === 1 ? options[0] : undefined
               return (
                 <fieldset disabled={busy} key={group}>
                   <legend>
                     {t(`partyDownloads.${group}`)}{' '}
-                    <span className="party-muted">
-                      {selected.length
-                        ? `${selected.length}/${options.length}`
-                        : t('partyDownloads.included')}
-                    </span>
+                    {!only && selected.length > 0 && (
+                      <span className="party-muted">
+                        {selected.length}/{options.length}
+                      </span>
+                    )}
                   </legend>
-                  <div>
-                    {options.map(([id, label]) => (
-                      <label key={id}>
+                  {only && selected.every((id) => id === only[0]) ? (
+                    <p data-testid={`downloads-${group}-only`}>
+                      <bdi>{only[1]}</bdi>
+                    </p>
+                  ) : (
+                    <div>
+                      <label>
                         <input
-                          checked={selected.includes(id)}
-                          data-testid={`downloads-${group}`}
-                          onChange={(event) =>
-                            change({
-                              ...scope,
-                              [group]: event.target.checked
-                                ? [...selected, id]
-                                : selected.filter((item) => item !== id)
-                            })
-                          }
+                          checked={selected.length === 0}
+                          data-testid={`downloads-${group}-all`}
+                          onChange={() => selected.length > 0 && change({ ...scope, [group]: [] })}
                           type="checkbox"
-                          value={id}
                         />
-                        <bdi>{label}</bdi>
+                        {t('partyDownloads.included')}
                       </label>
-                    ))}
-                  </div>
+                      {options.map(([id, label]) => (
+                        <label key={id}>
+                          <input
+                            checked={selected.includes(id)}
+                            data-testid={`downloads-${group}`}
+                            onChange={(event) =>
+                              change({
+                                ...scope,
+                                [group]: event.target.checked
+                                  ? [...selected, id]
+                                  : selected.filter((item) => item !== id)
+                              })
+                            }
+                            type="checkbox"
+                            value={id}
+                          />
+                          <bdi>{label}</bdi>
+                        </label>
+                      ))}
+                    </div>
+                  )}
                 </fieldset>
               )
             })}
@@ -293,11 +325,10 @@ function Planner({ partyId, name, plan }: Props) {
             <Review
               busy={busy}
               labels={labels}
-              name={name}
-              partyId={partyId}
               preview={preview}
               renew={() => run('preview')}
               scope={scope}
+              sources={health.data.sources}
               stale={error === 'stalePreview'}
               start={() => run('start')}
             />
@@ -308,13 +339,14 @@ function Planner({ partyId, name, plan }: Props) {
       <h3 ref={activity} tabIndex={-1}>
         {t('partyDownloads.activity')}
       </h3>
+      <PartyError code={controlError} />
       <PartyError code={batches.error} retry={retry} />
       {data?.length === 0 && <p className="party-muted">{t('partyDownloads.idle')}</p>}
       {data?.map((batch) => (
         <Batch
           batch={batch}
-          busy={busy}
-          control={run}
+          busy={controlling}
+          control={control}
           key={batch.id}
           labels={labels}
           partyId={partyId}
@@ -377,24 +409,44 @@ function NothingToDownload({ preview }: { readonly preview: DownloadPreview }) {
   )
 }
 
-/** VidBee cannot tell whether these files are gone. Lead to the check of the chosen party. */
+/** The part of the library that Check files can show for these choices: one account, one party or everything. */
+function checkScope(
+  sources: Sources,
+  scope: DownloadScope
+): { readonly partyId?: string; readonly name?: string; readonly initial?: HealthSelection } {
+  const matches = sources.filter(
+    (source) =>
+      (scope.partyIds.length === 0 || scope.partyIds.includes(source.partyId)) &&
+      (scope.accountIds.length === 0 || scope.accountIds.includes(source.accountId))
+  )
+  const [first] = matches
+  const narrowed = scope.partyIds.length > 0 || scope.accountIds.length > 0
+  if (!first) {
+    return scope.partyIds.length === 1 ? { partyId: scope.partyIds[0] } : {}
+  }
+  if (!(narrowed && matches.every((source) => source.partyId === first.partyId))) {
+    return {}
+  }
+  const { partyId, accountId, party: name } = first
+  return scope.accountIds.length > 0 && matches.every((source) => source.accountId === accountId)
+    ? { partyId, name, initial: { scope: { partyId, accountId }, label: accountLabel(first) } }
+    : { partyId, name }
+}
+
+/** VidBee cannot tell whether these files are gone. Lead to the check of what the person chose. */
 function UnknownFiles({
-  labels,
-  name,
-  partyId,
-  scope
-}: Omit<Props, 'plan'> & { readonly labels: Labels; readonly scope: DownloadScope }) {
+  scope,
+  sources
+}: {
+  readonly scope: DownloadScope
+  readonly sources: Sources
+}) {
   const { t } = useTranslation()
-  const chosen = partyId ?? (scope.partyIds.length === 1 ? scope.partyIds[0] : undefined)
   return (
     <div className="party-notice" data-testid="downloads-unknown">
       <strong>{t('partyDownloads.unknownFiles')}</strong>
       <p>{t('partyDownloads.unknownFilesHelp')}</p>
-      <PartyHealth
-        name={name ?? (chosen ? labels.partyIds[chosen] : undefined)}
-        partyId={chosen}
-        revision={0}
-      />
+      <PartyHealth {...checkScope(sources, scope)} revision={0} />
     </div>
   )
 }
@@ -402,21 +454,19 @@ function UnknownFiles({
 function Review({
   busy,
   labels,
-  name,
-  partyId,
   preview,
   renew,
   scope,
+  sources,
   stale,
   start
 }: {
   readonly busy: boolean
   readonly labels: Labels
-  readonly name?: string
-  readonly partyId?: string
   readonly preview: DownloadPreview
   readonly renew: () => void
   readonly scope: DownloadScope
+  readonly sources: Sources
   /** The server no longer accepts this preview. Keep it readable and offer a new one. */
   readonly stale: boolean
   readonly start: () => void
@@ -454,7 +504,11 @@ function Review({
           )}
           <div>
             <dt>{t('partyDownloads.estimate')}</dt>
-            <dd>{size(preview.knownBytes, i18n.language)}</dd>
+            <dd>
+              {preview.eligible > 0 && preview.unknownSizes >= preview.eligible
+                ? t('partyDownloads.sizeUnknown')
+                : size(preview.knownBytes, i18n.language)}
+            </dd>
           </div>
           <div>
             <dt>{t('partyDownloads.unknown')}</dt>
@@ -463,9 +517,7 @@ function Review({
         </dl>
       </div>
       {preview.eligible === 0 && <NothingToDownload preview={preview} />}
-      {!!preview.unknownFiles && (
-        <UnknownFiles labels={labels} name={name} partyId={partyId} scope={scope} />
-      )}
+      {!!preview.unknownFiles && <UnknownFiles scope={scope} sources={sources} />}
       {preview.destinations.length > 0 && <h4>{t('partyDownloads.destinations')}</h4>}
       <ul>
         {preview.destinations.map(({ path, free }) => (
@@ -524,6 +576,18 @@ function Batch({ batch, labels, busy, control, partyId }: BatchProps) {
   const mayPauseOrResume = phase === 'running' || phase === 'paused'
   const mayRetry = phase !== 'cancelled' && batch.failed > 0
   const done = batch.completed + batch.failed + batch.skipped
+  const result = [
+    `${t('partyDownloads.completed')} ${batch.completed}/${batch.total}`,
+    batch.failed > 0 && `${t('partyDownloads.failed')} ${batch.failed}`
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  // The filled part of the bar shows its saved, failed and skipped downloads one after another.
+  const share = (count: number) => `${(100 * count) / (done || 1)}%`
+  const shares: CSSProperties & Record<'--party-saved' | '--party-failed', string> = {
+    '--party-saved': share(batch.completed),
+    '--party-failed': share(batch.completed + batch.failed)
+  }
   const title = [
     new Date(batch.createdAt).toLocaleString(i18n.language),
     t(`partyDownloads.${scope.policy}`),
@@ -556,11 +620,17 @@ function Batch({ batch, labels, busy, control, partyId }: BatchProps) {
       <div className="party-row party-between">
         <h4>{title}</h4>
         <strong role="status">
-          {t(`partyDownloads.${phase}`)} · {done}/{batch.total}
+          {t(`partyDownloads.${phase}`)} · {result}
         </strong>
       </div>
       <ScopeLabels labels={labels} scope={scope} />
-      <progress aria-label={title} max={batch.total || 1} value={done} />
+      <progress
+        aria-label={title}
+        aria-valuetext={result}
+        max={batch.total || 1}
+        style={shares}
+        value={done}
+      />
       <dl className="party-download-stats">
         {(['completed', 'failed', 'skipped'] as const).map((key) => (
           <div key={key}>

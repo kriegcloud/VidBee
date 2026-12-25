@@ -14,6 +14,7 @@ import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
 import { PartyChosenPath } from "./PartyChosenPath.js";
 import { curate, curationSource, previewCuration } from "./PartyCuration.js";
 import { makeDownloadBatches } from "./PartyDownloadBatches.js";
+import { withLost } from "./PartyEvidence.js";
 import { readHealth } from "./PartyHealth.js";
 import { makeHealthRecovery } from "./PartyHealthRecovery.js";
 import { healthScan } from "./PartyHealthScan.js";
@@ -891,7 +892,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
               task.enteredStatusAt,
               task.output?.filePath
             );
-            if (yield* recover(task, paths)) count++;
+            if (yield* recover(task, withLost({ lost: row.lost, named: paths }))) count++;
           }
           return count;
         })

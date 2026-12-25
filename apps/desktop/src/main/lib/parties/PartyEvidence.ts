@@ -229,6 +229,47 @@ const mediaKind = (path: string) =>
       : "video";
 const Item = S.Struct({ id: S.String, sha: S.NullOr(S.String), version: S.Int });
 const Pending = S.Struct({ path: S.String, stamp: S.NullOr(S.String) });
+/**
+ * Decode the lost files of a download, which a query collects as JSON.
+ *
+ * **Example** (Read a query result)
+ * ```ts
+ * import * as S from "effect/Schema"
+ * import { LostFiles } from "./PartyEvidence.js"
+ * export const lost = S.decodeEffect(LostFiles)('[{"path":"/media/one.jpg","stamp":null}]')
+ * ```
+ * @category schemas
+ * @since 0.0.0
+ */
+export const LostFiles = Pending.pipe(S.Array, S.fromJsonString);
+/**
+ * Join the lost files of a download with the files that its receipt names.
+ * An older gallery download names only its first file. Its lost files prove what is missing.
+ *
+ * **Example** (Check the lost file first)
+ * ```ts
+ * import { withLost } from "./PartyEvidence.js"
+ * export const paths = withLost({
+ *   lost: [{ path: "/media/two.jpg", stamp: null }],
+ *   named: [{ path: "/media/one.jpg", stamp: null }, { path: "/media/two.jpg", stamp: null }]
+ * })
+ * ```
+ * @category queries
+ * @since 0.0.0
+ */
+export const withLost = ({
+  lost,
+  named,
+}: {
+  readonly lost: ReadonlyArray<typeof Pending.Type>;
+  readonly named: ReadonlyArray<typeof Pending.Type>;
+}): ReadonlyArray<typeof Pending.Type> => {
+  const gone = H.fromIterable(A.map(lost, ({ path }) => path));
+  return A.appendAll(
+    lost,
+    A.filter(named, ({ path }) => !H.has(gone, path))
+  );
+};
 const Located = S.Struct({ path: S.String, stamp: S.String, post: S.String, member: S.String });
 const StoredGap = S.Struct({ account: S.String, cause: GapCause, listing: S.String, reference: S.String });
 const MappedMember = S.Struct({ member: S.String, listed: S.Int });
@@ -960,8 +1001,13 @@ export const makeEvidence = (db: Store) => {
     );
   const missingTasks = (input: { readonly partyId: string; readonly mappedId: string; readonly accountId?: string }) =>
     db.rows(
-      S.Struct({ id: S.String, saved: S.Int }),
-      `SELECT DISTINCT b.task_id id,COALESCE(pm.completed,o.saved) saved FROM mapped_post m
+      S.Struct({
+        id: S.String,
+        saved: S.Int,
+        lost: LostFiles,
+      }),
+      `SELECT b.task_id id,COALESCE(pm.completed,o.saved) saved,
+        json_group_array(DISTINCT json_object('path',o.path,'stamp',o.stamp)) lost FROM mapped_post m
       JOIN observation b ON b.observed_id=m.observed_id AND b.listing=m.listing AND b.post=m.post
       JOIN occurrence o ON o.id=b.occurrence_id JOIN claim c ON c.account_id=b.account_id
       LEFT JOIN promoted_member pm ON pm.task_id=b.task_id AND pm.occurrence_id=o.id
@@ -969,7 +1015,8 @@ export const makeEvidence = (db: Store) => {
         AND b.state IN ('supported','attached') AND o.available=0 AND o.current=1 AND b.task_id<>''
         AND NOT EXISTS (SELECT 1 FROM health_probe WHERE occurrence_id=o.id)
         AND NOT EXISTS (SELECT 1 FROM quarantine WHERE item_id=o.item_id)
-        AND NOT EXISTS (SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AND v.available=1)`,
+        AND NOT EXISTS (SELECT 1 FROM occurrence v WHERE v.item_id=o.item_id AND v.available=1)
+      GROUP BY 1,2`,
       input.mappedId,
       input.partyId,
       input.accountId ?? null,

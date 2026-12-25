@@ -33,6 +33,7 @@ import { toSharedSettings } from '../command-utils'
 import { buildDownloadTaskInput } from '../DownloadsControl.driver'
 import type { DownloadSource } from '../parties/PartyDownloadBatches'
 import type { Candidate, Outcome, Target } from '../parties/PartyDownloadPort'
+import { withLost } from '../parties/PartyEvidence'
 import type { PartyServices } from '../parties/PartyServices'
 import { peekDesktopTaskQueueRef } from '../queue-ref'
 import { isDesktopTaskQueueReady } from '../task-queue-host'
@@ -592,7 +593,12 @@ export function makePartyDownloads(root: string): DownloadSource {
         row.saved,
         saved.output?.filePath
       )
-      const check = yield* io((signal) => previewSavedDownload(saved, paths, signal))
+      const lost = (yield* services.evidence.missingTasks(row)).flatMap((task) =>
+        task.id === saved.id && task.saved === row.saved ? task.lost : []
+      )
+      const check = yield* io((signal) =>
+        previewSavedDownload(saved, withLost({ lost, named: paths }), signal)
+      )
       if (check === 'queued' || check === 'replaced') {
         return { duplicate: true } as const
       }

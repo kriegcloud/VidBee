@@ -1,3 +1,4 @@
+import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
 import * as SecureRandom from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
@@ -24,6 +25,7 @@ import {
   schemaVersion,
   secondSchema,
   seventhSchema,
+  sixteenthSchema,
   sixthSchema,
   tenthSchema,
   thirdSchema,
@@ -52,6 +54,8 @@ const logged = new WeakSet<PartyFailure>();
 // Quoted text can be a value, and a slash can belong to a path.
 const quoted = /["'`\u201c\u2018\n]/;
 const slash = /[/\\]/;
+// What the file system and SQLite answer when a drive or the quota on it is full.
+const fullDisk = ["ENOSPC", "EDQUOT", "SQLITE_FULL"];
 
 /**
  * What the log may say about an error: its code and, when it cannot hold a name or a path, its own message.
@@ -112,9 +116,10 @@ export const failUnexpected: {
   (error: unknown, message: string): Effect.Effect<never, PartyFailure> =>
     Effect.suspend(() => {
       if (S.is(PartyFailure)(error)) return Effect.fail(error);
-      const failure = PartyFailure.make({ code: "unavailable" });
+      const detail = failureDetail(error);
+      const failure = PartyFailure.make({ code: A.contains(fullDisk, detail.code) ? "space" : "unavailable" });
       logged.add(failure);
-      return Effect.andThen(Effect.logWarning(message, failureDetail(error)), Effect.fail(failure));
+      return Effect.andThen(Effect.logWarning(message, detail), Effect.fail(failure));
     })
 );
 
@@ -289,7 +294,8 @@ export const makeStore = Effect.fnUntraced(function* () {
         ...(current < 12 ? twelfthSchema : []),
         ...(current < 13 ? thirteenthSchema : []),
         ...(current < 14 ? fourteenthSchema : []),
-        ...fifteenthSchema,
+        ...(current < 15 ? fifteenthSchema : []),
+        ...sixteenthSchema,
       ];
       yield* write(
         Effect.gen(function* () {

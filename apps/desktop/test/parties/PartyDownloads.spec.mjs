@@ -49,7 +49,10 @@ const row = {
 }
 const service = {
   db: { rows: () => Effect.succeed([]) },
-  evidence: { reconciliationPaths: () => Effect.succeed([]) }
+  evidence: {
+    missingTasks: () => Effect.succeed([]),
+    reconciliationPaths: () => Effect.succeed([])
+  }
 }
 const social = {
   platform: 'x',
@@ -550,6 +553,39 @@ it('checks the original completion and missing files again before replaying the 
       groupKey: 'old',
       input: { options: { format: 'original', recoveryOf: 'original' } }
     })
+  }))
+
+it('checks the lost files of an older gallery, not only the first file that its receipt names', () =>
+  fixture(async ({ root, tasks, port }) => {
+    const candidate = { ...row, mappedId: 'm', kind: 'missing', receipt: 'original', saved: 4 }
+    const known = { path: join(root, 'first.jpg'), stamp: null }
+    const lost = { path: join(root, 'second.jpg'), stamp: null }
+    tasks.set('original', {
+      id: 'original',
+      status: 'completed',
+      kind: 'video',
+      enteredStatusAt: 4,
+      createdAt: 1,
+      updatedAt: 4,
+      input: { kind: 'video', url: row.url, options: {} },
+      output: { filePath: known.path, fileCount: 2, size: 2 }
+    })
+    const gallery = {
+      ...service,
+      evidence: {
+        missingTasks: () =>
+          Effect.succeed([
+            { id: 'original', saved: 4, lost: [lost] },
+            { id: 'other', saved: 4, lost: [{ path: join(root, 'other.jpg'), stamp: null }] }
+          ]),
+        reconciliationPaths: () => Effect.succeed([known])
+      }
+    }
+    host.inspect.mockImplementation(async (_task, paths) =>
+      paths.some(({ path }) => path === lost.path) ? 'eligible' : 'unavailable'
+    )
+    expect((await run(port.prepare(gallery, candidate))).state).toBe('eligible')
+    expect(host.inspect.mock.lastCall[1]).toEqual([lost, known])
   }))
 
 it('rejects a changed saved map without admitting new URLs', () =>

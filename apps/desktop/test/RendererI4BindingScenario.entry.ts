@@ -3963,7 +3963,8 @@ if (
     const groupRetries = ['group-failed-first', 'group-failed-second'].map((id, index) => ({
       ...historyRow(id),
       status: 'error',
-      error: 'Fixture failed group item',
+      // A reason of one post has no notice, so the group header keeps its retry button.
+      error: 'ERROR: Video unavailable',
       playlistId: 'retry-playlist',
       playlistTitle: 'Mounted retry playlist',
       playlistIndex: index + 1

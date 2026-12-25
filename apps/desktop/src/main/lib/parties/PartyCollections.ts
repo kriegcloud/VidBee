@@ -113,7 +113,7 @@ export const makeCollections = ({
         }
         const now = yield* Clock.currentTimeMillis;
         if ((yield* db.number(`SELECT count(*) n FROM social_run WHERE ${active}`)) + listings.length > 64)
-          return yield* fail("pending");
+          return yield* fail("queueFull");
         for (const listing of [
           ...A.filter(listings, (s) => s !== "comments"),
           ...A.filter(listings, (s) => s === "comments"),
@@ -125,7 +125,7 @@ export const makeCollections = ({
               listing
             )) === 1
           )
-            return yield* fail("pending");
+            return yield* fail("collecting");
           const reader = listing === "comments" ? "instaloader" : listing === "reels" ? "yt-dlp" : tool;
           yield* db.exec(
             `INSERT INTO social_run(id,request_id,account_id,site,handle,url,listing,tool,version,started,status)

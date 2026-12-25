@@ -1,8 +1,9 @@
 import type { TFunction } from 'i18next'
 import { Scissors, X } from 'lucide-react'
 import { useEffect, useId, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { useTranslation } from 'react-i18next'
-import type { FailureCode } from '../../../../shared/Parties.model'
+import { type FailureCode, PartyFailure } from '../../../../shared/Parties.model'
 import {
   type Crop,
   type CurationRequest,
@@ -18,6 +19,7 @@ import {
   coverageGaps,
   captionProfiles as profiles,
   qualityWarnings,
+  sameLibraryVersion,
   trainingRows
 } from '../../../../shared/PartyCurationRules.model'
 import { Button } from '../../components/ui/button'
@@ -85,6 +87,32 @@ const cropLabel = (t: TFunction, crop: Crop) =>
 const decisionLabel = (decision?: Edit['decision']) =>
   decision ? `curation.decision.${decision}` : 'curation.pending'
 
+const resume = async (partyId: string) =>
+  (await partyClient())['Parties.Curate']({ action: 'resume', partyId })
+/**
+ * The same code reports a changed file and a changed library. The versions tell them apart, and
+ * here `staleCursor` stands for the library.
+ */
+const curationFailure = async (reason: unknown, data: Dashboard): Promise<FailureCode> => {
+  const code = failureCode(reason)
+  if (code !== 'changed') {
+    return code
+  }
+  const current = await resume(data.partyId).catch(() => undefined)
+  return current && !sameLibraryVersion({ checked: data, current }) ? 'staleCursor' : code
+}
+
+function CurationError({ code, retry }: { code?: FailureCode; retry?: () => void }) {
+  const { t } = useTranslation()
+  return (
+    <PartyError
+      code={code}
+      message={code === 'staleCursor' ? t('curation.libraryChanged') : undefined}
+      retry={retry}
+    />
+  )
+}
+
 function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true) {
   const request = {
     partyId: data.partyId,
@@ -96,7 +124,13 @@ function usePreview(data: Dashboard, itemId: string, crop: Crop, enabled = true)
   const preview = usePartyQuery(
     JSON.stringify(request),
     data.revision,
-    async () => (await partyClient())['Parties.PreviewCrop'](request),
+    async () => {
+      try {
+        return await (await partyClient())['Parties.PreviewCrop'](request)
+      } catch (reason) {
+        throw PartyFailure.make({ code: await curationFailure(reason, data) })
+      }
+    },
     enabled
   )
   // A decision stores the digest of this image, so a failed read shows and saves none.
@@ -125,14 +159,18 @@ function Reference({ data, row, remove }: { data: Dashboard; row: Row; remove: (
       {preview.data && (
         <img alt={name(row)} className="party-review-reference" src={preview.data.image} />
       )}
-      <PartyError code={preview.error} retry={preview.retry} />
+      <CurationError
+        code={preview.error}
+        retry={preview.error === 'staleCursor' ? undefined : preview.retry}
+      />
     </figure>
   )
 }
 
 interface SaveFailure {
   code: FailureCode
-  decision: Edit['decision']
+  /** Set when a save failed. Without it, loading the changed library again failed. */
+  decision?: Edit['decision']
   /** The current draft without the edited image. It replaces the old one when the edit is dropped. */
   latest?: Dashboard
 }
@@ -143,6 +181,7 @@ function Editor({
   data,
   row,
   submit,
+  reload,
   dirty,
   onDirty
 }: {
@@ -151,16 +190,14 @@ function Editor({
   data: Dashboard
   row: Row
   submit: (request: CurationRequest) => void
+  reload: () => void
   dirty: boolean
   onDirty: (value: boolean) => void
 }) {
   const { t } = useTranslation()
   const notice = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    if (failure || changed) {
-      notice.current?.scrollIntoView({ block: 'nearest' })
-    }
-  }, [failure, changed])
+  const comparisons = useRef<HTMLDivElement>(null)
+  const referencePicker = useRef<HTMLSelectElement>(null)
   const saved = savedText(data, row)
   const [base, setBase] = useState({ ...saved, conflict: false })
   const [edit, setEdit] = useState<Edit>(saved.edit)
@@ -217,6 +254,19 @@ function Editor({
   const full = comparison.length >= referenceLimit
   const valid = edit.crop.left < edit.crop.right && edit.crop.top < edit.crop.bottom
   const preview = usePreview(data, edit.itemId, edit.crop, valid)
+  // Nothing can be saved over a changed library, and only a reload helps.
+  const reloadFailed = failure !== undefined && failure.decision === undefined
+  const outdated =
+    changed ||
+    reloadFailed ||
+    failure?.code === 'staleCursor' ||
+    (valid && preview.error === 'staleCursor')
+  const libraryNotice = outdated && (!reloadFailed || failure.code === 'staleCursor')
+  useEffect(() => {
+    if (failure || outdated) {
+      notice.current?.scrollIntoView({ block: 'nearest' })
+    }
+  }, [failure, outdated])
   const measures = preview.data?.rendered
   const warnings = measures ? qualityWarnings(measures) : []
   const update = (partial: Partial<Edit>) => {
@@ -235,19 +285,30 @@ function Editor({
   return (
     <div className="party-review-grid">
       <section className="party-social-panel">
-        <div className={comparison.length ? 'party-comparison' : undefined}>
+        <div className={comparison.length ? 'party-comparison' : undefined} ref={comparisons}>
           <div className="party-review-image">
             {comparison.length > 0 && <strong>{t('curation.currentCrop')}</strong>}
             {preview.data && <img alt={name(row)} src={preview.data.image} />}
             {preview.loading && <span role="status">{t('parties.loading')}</span>}
             {!valid && <span role="alert">{t('parties.error_invalid')}</span>}
-            <PartyError code={preview.error} retry={preview.retry} />
+            {preview.error !== 'staleCursor' && (
+              <PartyError code={preview.error} retry={preview.retry} />
+            )}
           </div>
-          {comparison.map((r) => (
+          {comparison.map((r, index) => (
             <Reference
               data={data}
               key={r.source.itemId}
-              remove={() => setReferenceIds((ids) => ids.filter((id) => id !== r.source.itemId))}
+              remove={() => {
+                // The list of references can be disabled until this one has left.
+                flushSync(() =>
+                  setReferenceIds((ids) => ids.filter((id) => id !== r.source.itemId))
+                )
+                const removals =
+                  comparisons.current?.querySelectorAll<HTMLButtonElement>('figcaption button')
+                const next = removals?.[index] ?? referencePicker.current
+                next?.focus()
+              }}
               row={r}
             />
           ))}
@@ -302,6 +363,7 @@ function Editor({
                   setReferenceIds([...comparison.map((r) => r.source.itemId), id])
                 }
               }}
+              ref={referencePicker}
               value=""
             >
               <option value="">
@@ -426,10 +488,16 @@ function Editor({
           {notesLimit.error}
         </label>
         <p className="party-muted">{t('curation.check')}</p>
-        {(failure || changed) && (
+        {(failure || outdated) && (
           <div className="party-notice" ref={notice} role="alert">
-            <span>{t(`parties.error_${changed ? 'changed' : failure?.code}`)}</span>
-            {failure && (
+            <span>
+              {t(
+                libraryNotice
+                  ? `curation.${dirty ? 'libraryChangedEdit' : 'libraryChanged'}`
+                  : `parties.error_${failure?.code}`
+              )}
+            </span>
+            {failure?.decision && (
               <strong>
                 {t('curation.saveFailed', {
                   saved: t(decisionLabel(row.assessment?.edit.decision)),
@@ -437,16 +505,23 @@ function Editor({
                 })}
               </strong>
             )}
-            {failure && !changed && (
-              <Button
-                disabled={tooLong || (failure.decision !== 'skip' && !measures)}
-                onClick={() => approve(failure.decision)}
-                size="sm"
-                variant="outline"
-              >
-                {t('parties.retry')}
-              </Button>
-            )}
+            {outdated
+              ? // A reload cannot bring back an image that left the review.
+                !(reloadFailed && failure.code === 'missing') && (
+                  <Button onClick={reload} size="sm" variant="outline">
+                    {t('parties.retry')}
+                  </Button>
+                )
+              : failure?.decision && (
+                  <Button
+                    disabled={tooLong || (failure.decision !== 'skip' && !measures)}
+                    onClick={() => failure.decision && approve(failure.decision)}
+                    size="sm"
+                    variant="outline"
+                  >
+                    {t('parties.retry')}
+                  </Button>
+                )}
           </div>
         )}
         {tooLong && (
@@ -458,7 +533,7 @@ function Editor({
           {(['review', 'skip', 'evaluate', 'train'] as const).map((key) => (
             <Button
               aria-describedby={tooLong ? `${limits}-save` : undefined}
-              disabled={changed || tooLong || (key !== 'skip' && !measures)}
+              disabled={outdated || tooLong || (key !== 'skip' && !measures)}
               key={key}
               onClick={() => approve(key)}
               size="sm"
@@ -582,6 +657,7 @@ function Workspace({
   setBusy,
   partyId,
   revision,
+  onControl,
   onDirty,
   dirty
 }: {
@@ -590,12 +666,11 @@ function Workspace({
   partyId: string
   revision: number
   dirty: boolean
+  onControl: (control: HTMLElement) => void
   onDirty: (value: boolean) => void
 }) {
   const { t, i18n } = useTranslation()
-  const initial = usePartyQuery(partyId, 0, async () =>
-    (await partyClient())['Parties.Curate']({ partyId, action: 'resume' })
-  )
+  const initial = usePartyQuery(partyId, 0, () => resume(partyId))
   const [saved, setSaved] = useState<Dashboard>()
   const [failure, setFailure] = useState<SaveFailure>()
   const [error, setError] = useState<FailureCode>()
@@ -607,7 +682,11 @@ function Workspace({
   if (!data) {
     return (
       <>
-        <PartyError code={initial.error} retry={initial.retry} />
+        {/* Reading the review compares library versions only, never the bytes of a file. */}
+        <CurationError
+          code={initial.error === 'changed' ? 'staleCursor' : initial.error}
+          retry={initial.retry}
+        />
         {initial.loading && <p>{t('parties.loading')}</p>}
       </>
     )
@@ -629,10 +708,29 @@ function Workspace({
       .join(' · ')
   }
   const changed = revision > data.revision
-  const latest = () =>
-    partyClient()
-      .then((api) => api['Parties.Curate']({ action: 'resume', partyId }))
-      .catch(() => undefined)
+  const latest = () => resume(partyId).catch(() => undefined)
+  /** Load the changed library around the edit in progress. */
+  const reload = async () => {
+    if (busy || !row) {
+      return
+    }
+    setBusy(true)
+    try {
+      const next = await resume(partyId)
+      if (!dirty || next.rows.some((r) => r.source.itemId === row.source.itemId)) {
+        setCurrent(row.source.itemId)
+        setSaved(next)
+        setFailure(undefined)
+      } else {
+        setFailure({ code: 'missing', latest: next })
+      }
+    } catch (reason) {
+      const code = failureCode(reason)
+      setFailure({ code: code === 'changed' ? 'staleCursor' : code })
+    } finally {
+      setBusy(false)
+    }
+  }
   const submit = async (request: CurationRequest) => {
     if (busy || (dirty && request.action !== 'save')) {
       return
@@ -653,7 +751,7 @@ function Workspace({
     } catch (reason) {
       if (request.action === 'save' && request.edit !== null) {
         const { itemId, decision } = request.edit
-        const code = failureCode(reason)
+        const code = await curationFailure(reason, data)
         // Only a new choice saves over the other edit. Load that edit now, so the person can compare.
         const next = code === 'conflict' ? await latest() : undefined
         const present = next?.rows.some((r) => r.source.itemId === itemId)
@@ -664,10 +762,12 @@ function Workspace({
         setFailure({ code, decision, latest: present ? undefined : next })
         return
       }
-      setError(failureCode(reason))
+      const code = await curationFailure(reason, data)
+      setError(code)
       if (request.action === 'publish') {
         setConfirm(false)
-        const next = await latest()
+        // A changed library keeps its message and closes the review until the person reloads it.
+        const next = code === 'staleCursor' ? undefined : await latest()
         if (next) {
           setSaved(next)
         }
@@ -677,9 +777,13 @@ function Workspace({
     }
   }
   return (
-    <fieldset className="party-social-panel" disabled={busy}>
-      <PartyError
-        code={dirty ? undefined : (error ?? (changed ? 'changed' : undefined))}
+    <fieldset
+      className="party-social-panel"
+      disabled={busy}
+      onFocus={(event) => onControl(event.target)}
+    >
+      <CurationError
+        code={dirty ? undefined : (error ?? (changed ? 'staleCursor' : undefined))}
         retry={() => void submit({ action: 'resume', partyId })}
       />
       {busy && <span role="status">{t('parties.loading')}</span>}
@@ -734,6 +838,7 @@ function Workspace({
                 setReset((n) => n + 1)
               }
             }}
+            reload={() => void reload()}
             row={row}
             submit={(request) => void submit(request)}
           />
@@ -834,6 +939,8 @@ export function PartyCuration({
   const [open, setOpen] = useState(false)
   const [discard, setDiscard] = useState(false)
   const [dirty, setDirty] = useState(false)
+  // Text fields keep their caret while another control has the focus.
+  const edited = useRef<HTMLElement | null>(null)
   return (
     <Dialog
       onOpenChange={(value) => {
@@ -876,7 +983,13 @@ export function PartyCuration({
             >
               {t('curation.discard')}
             </Button>
-            <Button onClick={() => setDiscard(false)} variant="outline">
+            <Button
+              onClick={() => {
+                setDiscard(false)
+                edited.current?.focus()
+              }}
+              variant="outline"
+            >
               {t('curation.keepEditing')}
             </Button>
           </div>
@@ -886,6 +999,9 @@ export function PartyCuration({
             busy={busy}
             dirty={dirty}
             key={partyId}
+            onControl={(control) => {
+              edited.current = control
+            }}
             onDirty={(value) => {
               setDiscard(false)
               setDirty(value)

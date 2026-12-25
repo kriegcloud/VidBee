@@ -23,6 +23,12 @@ export const failureCode = (error: unknown): FailureCode => {
     case 'oversize':
     case 'cancelled':
     case 'folder':
+    case 'collecting':
+    case 'queueFull':
+    case 'backup':
+    case 'kept':
+    case 'unsaved':
+    case 'space':
       return error.code
     default:
       return 'unavailable'
@@ -34,10 +40,11 @@ export const failureCode = (error: unknown): FailureCode => {
  * - `unavailable`: the bridge or the database did not answer.
  * - `staleCursor`: background verification raised the revision between two pages.
  * - `cancelled`: maintenance or a newer read stopped this one.
+ * - `space`: the drive of the library is full.
  * Every other code says that the record is gone, was rejected or that the library must not be shown.
  */
 const isTransient = (code: FailureCode) =>
-  code === 'unavailable' || code === 'staleCursor' || code === 'cancelled'
+  code === 'unavailable' || code === 'staleCursor' || code === 'cancelled' || code === 'space'
 
 export const fileName = (path: string): string => path.split(/[/\\]/).pop() || path
 

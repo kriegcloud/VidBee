@@ -166,6 +166,12 @@ export const FailureCode = LiteralKit([
   "oversize",
   "cancelled",
   "folder",
+  "collecting",
+  "queueFull",
+  "backup",
+  "kept",
+  "unsaved",
+  "space",
 ]).pipe(
   $I.annoteSchema("FailureCode", {
     description: "Recoverable conditions that a Parties view can handle without exposing database details.",
@@ -698,6 +704,8 @@ export const Tile = S.Struct({
   reference: S.Boolean,
   cover: S.Boolean,
   linked: S.optionalKey(S.Boolean),
+  // Whether an account of this party or a manual link holds the file. `sources` can name accounts of other parties.
+  direct: S.optionalKey(S.Boolean),
   sources: S.Array(Origin).check(S.isMaxLength(3)),
   sourceCount: Count,
   copies: Count,
@@ -752,6 +760,9 @@ export const Post = S.Struct({
   expected: S.NullOr(Count),
   saved: Count,
   coverage: LiteralKit(["saved", "partial", "missing", "unknown", "unavailable"]),
+  // How the files of a "partial" or "unavailable" post can come back. "repeat" starts their recorded download again;
+  // "new", "missing" and "partial" name the download plan that counts the post; the others say why nothing can.
+  repair: S.optionalKey(LiteralKit(["repeat", "new", "missing", "partial", "copied", "unreadable"])),
 }).pipe(
   $I.annoteSchema("Post", {
     description: "A saved mapping entry with local coverage and the original listing context.",
@@ -801,6 +812,9 @@ export const Association = S.Struct({
   version: Count,
   state: LiteralKit(["supported", "uncertain", "attached", "dismissed"]),
   accountId: Id,
+  // Only the matches of one question name their file, so that a review can group them by file.
+  itemId: S.optionalKey(Id),
+  kind: S.optionalKey(kinds),
 }).pipe(
   $I.annoteSchema("Association", { description: "A source observation with its own decision and concurrency version." })
 );
@@ -811,6 +825,97 @@ export const Association = S.Struct({
  * @since 0.0.0
  */
 export type Association = typeof Association.Type;
+/**
+ * Why a waiting file needs an answer. `account` doubts whether the file belongs to the account, `post` knows several
+ * posts for one file, and `reused-handle` saw a name that more than one account of the library has used.
+ *
+ * **Example** (Allow one answer for all files only where one doubt covers them)
+ *
+ * ```ts
+ * import type { SourceCause } from "./Parties.model.js"
+ *
+ * export const oneAnswer = (cause: SourceCause) => cause === "account"
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const SourceCause = LiteralKit(["account", "post", "reused-handle"]).pipe(
+  $I.annoteSchema("SourceCause", { description: "The doubt that the waiting files of one question share." })
+);
+/**
+ * Decoded doubt of a question. See {@link SourceCause} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SourceCause = typeof SourceCause.Type;
+const QuestionKey = S.NonEmptyString.check(S.isMaxLength(2048)).pipe(
+  $I.annoteSchema("QuestionKey", { description: "Identifies a question of one party. Take it from a question row." })
+);
+const QuestionMatches = S.Array(
+  Id.annotate({ description: "The id of a match from list_party_sources with question." })
+)
+  .check(S.isMaxLength(1000))
+  .pipe($I.annoteSchema("QuestionMatches", { description: "Matches that an answer names, one for each file." }));
+const QuestionVersion = Id.pipe(
+  $I.annoteSchema("QuestionVersion", {
+    description: "Changes whenever a match of the question changes. An answer to an older version applies to nothing.",
+  })
+);
+/**
+ * One question about the waiting files that share an account, a list and a doubt. A file counts in exactly one
+ * question, so the files of all questions add up to the waiting files of the party.
+ *
+ * **Example** (Describe a question about a subscription)
+ *
+ * ```ts
+ * import * as Effect from "effect/Effect"
+ * import * as S from "effect/Schema"
+ * import { SourceQuestion } from "./Parties.model.js"
+ *
+ * export const title = Effect.gen(function* () {
+ *   const question = yield* S.decodeEffect(SourceQuestion)({
+ *     key: "account-x-quartz",
+ *     version: "16-16-7",
+ *     cause: "account",
+ *     site: "x", account: "quartz_demo", listing: "media",
+ *     owner: "quartz_demo",
+ *     evidence: "subscription",
+ *     files: 16,
+ *     matches: 16,
+ *     samples: [{ id: "item-17", kind: "image", path: "/library/demo/quartz-17.jpg" }],
+ *   })
+ *   return `Do these ${question.files} files belong to @${question.account}?`
+ * })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const SourceQuestion = S.Struct({
+  key: QuestionKey,
+  version: QuestionVersion,
+  cause: SourceCause,
+  ...Origin.fields,
+  // The current name of the account that receives the files. A renamed account was observed under another one.
+  owner: S.String,
+  evidence: S.String,
+  files: Count,
+  matches: Count,
+  samples: S.Array(S.Struct({ id: Id, kind: kinds, path: S.String })).check(S.isMaxLength(4)),
+}).pipe(
+  $I.annoteSchema("SourceQuestion", {
+    description: "Waiting files that one answer about their account, post or reused handle can settle.",
+  })
+);
+/**
+ * Decoded question of a source review. See {@link SourceQuestion} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SourceQuestion = typeof SourceQuestion.Type;
 /**
  * A row of an item inspection page. Its section identifies the payload fields for a source, a saved copy or a party relationship.
  *
@@ -993,6 +1098,8 @@ export const CorrectionResult = S.Struct({
   changed: S.Array(Id),
   skipped: S.Array(Id),
   conflicted: S.Array(Id),
+  // The changed matches with their new versions. Reopen them to take the answer of a question back.
+  undo: Correction.pipe(S.Array, S.optionalKey),
 }).pipe(
   $I.annoteSchema("CorrectionResult", {
     description: "The changed, skipped and conflicting observations from a bulk source review.",
@@ -1083,6 +1190,35 @@ export type Page<A> = {
   /** The library changed since the previous page. Only callers that may continue over a change see it. */
   readonly changed?: boolean;
 };
+/**
+ * A page of source matches, or all open questions of a party with an empty page when the request asked for questions.
+ *
+ * **Example** (Count the files that the questions cover)
+ *
+ * ```ts
+ * import * as A from "effect/Array"
+ * import * as N from "effect/Number"
+ * import type { SourcePage } from "./Parties.model.js"
+ *
+ * export const covered = (page: SourcePage) => N.sumAll(A.map(page.questions ?? [], ({ files }) => files))
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const SourcePage = S.Struct({
+  ...page(Association).fields,
+  questions: SourceQuestion.pipe(S.Array, S.optionalKey),
+}).pipe(
+  $I.annoteSchema("SourcePage", { description: "Source matches of a party, or the questions that settle them." })
+);
+/**
+ * Decoded page of source matches or questions. See {@link SourcePage} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type SourcePage = typeof SourcePage.Type;
 /**
  * Affected relationships and library-wide totals before explicit forgetting. The confirmation token belongs to this preview.
  *
@@ -1716,7 +1852,7 @@ export const LinkResult = S.Struct({
 }).pipe(
   $I.annoteSchema("LinkResult", {
     description:
-      "Downloads that have finished, still have to finish or no longer exist, the links each party already had, and the unlinked files that those links bring back.",
+      "Downloads that have finished, still have to finish or have no file to link (removed, failed, cancelled or without a saved file), the links each party already had, and the unlinked files that those links bring back.",
   })
 );
 /**
@@ -1884,14 +2020,57 @@ export const requests = {
         description: "With true, list only the uncertain matches of files counted as waiting, not of library files.",
       })
     ),
+    questions: S.optionalKey(
+      S.Boolean.annotate({
+        description:
+          "With true, return one question per reason in questions instead of rows. Every waiting file is in exactly one. The other filters do not apply.",
+      })
+    ),
+    question: S.optionalKey(
+      QuestionKey.annotate({
+        description: "The key of a question. Lists only its matches, those of one file together, with itemId and kind.",
+      })
+    ),
   }),
   Details: S.Struct({ ...entity, ...paging, section: Detail.fields.section }),
   OpenMedia: S.Struct(version),
   ResolveSources: S.Struct({
     ...party,
-    rows: S.Array(Correction).check(S.isMinLength(1), S.isMaxLength(100)),
-    action: LiteralKit(["attach", "dismiss", "reopen"]),
-  }),
+    rows: S.optionalKey(S.Array(Correction).check(S.isMinLength(1), S.isMaxLength(100))),
+    question: S.optionalKey(
+      S.Struct({
+        key: QuestionKey,
+        version: QuestionVersion,
+        except: S.optionalKey(
+          QuestionMatches.annotate({
+            description: "For attach and dismiss: a match of each file that keeps waiting.",
+          })
+        ),
+        chosen: S.optionalKey(
+          QuestionMatches.annotate({
+            description:
+              "For choose: the right match of a file, at most one each. The other matches of the file are dismissed.",
+          })
+        ),
+        none: S.optionalKey(
+          QuestionMatches.annotate({
+            description: "For choose: a match of each file that fits none of its matches. All of them are dismissed.",
+          })
+        ),
+      }).annotate({ description: "Answer a whole question instead of rows, in one step." })
+    ),
+    action: LiteralKit(["attach", "dismiss", "reopen", "choose"]),
+  }).check(
+    S.makeFilter(({ rows, question, action }) => {
+      if (question === undefined)
+        return rows !== undefined && action !== "choose"
+          ? true
+          : "Give rows with attach, dismiss or reopen, or a question";
+      return rows === undefined && action !== "reopen"
+        ? true
+        : "Answer a question with attach, dismiss or choose, without rows";
+    })
+  ),
   LinkMedia: S.Struct({
     partyIds: S.Array(Id).check(S.isMinLength(1), S.isMaxLength(20)),
     taskIds: S.Array(Id).check(S.isMinLength(1), S.isMaxLength(500)),

@@ -14,7 +14,7 @@ import { graphSchema } from "./PartyGraph.js";
  * @category migrations
  * @since 0.0.0
  */
-export const schemaVersion = 15;
+export const schemaVersion = 16;
 /**
  * Create the original party, claim, observation, review and gallery tables in one transaction.
  *
@@ -833,4 +833,24 @@ export const fifteenthSchema: ReadonlyArray<string> = [
   `DELETE FROM pending_gap WHERE EXISTS(SELECT 1 FROM promoted_member k JOIN social_member m USING(occurrence_id)
     WHERE k.task_id=pending_gap.task_id AND m.embedding='failed')`,
   "PRAGMA user_version=15",
+];
+
+/**
+ * Let an appearance answer be replaced. An upsert overrides `OR IGNORE` inside its triggers, so the second mark for the
+ * same item failed the whole change. The trigger now marks each item once and names the conflict rule itself. No other
+ * trigger that marks items runs from the update of an upsert.
+ *
+ * **Example** (Check the terminal version of migration 16)
+ * ```ts
+ * import { sixteenthSchema } from "./PartySchema.js"
+ * export const advancesVersion = sixteenthSchema.at(-1) === "PRAGMA user_version=16"
+ * ```
+ * @category migrations
+ * @since 0.0.0
+ */
+export const sixteenthSchema: ReadonlyArray<string> = [
+  "DROP TRIGGER dirty_appearance_UPDATE",
+  `CREATE TRIGGER dirty_appearance_UPDATE UPDATE ON appearance BEGIN
+    INSERT INTO dirty SELECT OLD.item_id UNION SELECT NEW.item_id ON CONFLICT DO NOTHING; END`,
+  "PRAGMA user_version=16",
 ];

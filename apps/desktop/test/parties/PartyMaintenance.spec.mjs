@@ -372,11 +372,11 @@ it.live(
   Effect.fnUntraced(function* () {
     const { root, host } = yield* fixture()
     writeFileSync(join(root, 'parties.db'), 'not a database')
-    expect(yield* Effect.flip(host.recovery('restore'))).toMatchObject({ code: 'recovery' })
+    expect(yield* Effect.flip(host.recovery('restore'))).toMatchObject({ code: 'backup' })
     expect(yield* host.currentStatus(agent)).toMatchObject({
       error: 'unavailable',
       partial: true,
-      recentMaintenance: [{ kind: 'restore', result: 'failed', error: 'recovery' }]
+      recentMaintenance: [{ kind: 'restore', result: 'failed', error: 'backup' }]
     })
     expect(yield* Effect.flip(host.currentStatus(window))).toMatchObject({ code: 'unavailable' })
     // No scan can finish here, so an agent that waits for one must not wait for ever.

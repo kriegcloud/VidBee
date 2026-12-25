@@ -26,6 +26,7 @@ import { build } from 'esbuild'
 import { vi } from 'vitest'
 import { downloadGroupHandlers } from '../../src/main/ipc/DownloadGroupsRpc.layer.js'
 import { partyHandlers } from '../../src/main/ipc/PartyRpc.layer.js'
+import { makeDownloadReconciliation } from '../../src/main/lib/legacy/DownloadReconciliation.driver.js'
 import {
   makeFileMover,
   makeMediaDestinations
@@ -2322,6 +2323,119 @@ it.effect('recovers a deleted saved post only for its owning party without mappi
   )
 )
 
+it.effect('says for every incomplete post how its files can come back', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const { inspect } = makeDownloadReconciliation()
+      const recover = vi.fn((task, paths) =>
+        Effect.promise(async () => (await inspect(task, '/', undefined, paths)) === 'missing')
+      )
+      const f = yield* fixture(undefined, undefined, recover)
+      const manifestPath = join(f.root, 'gallery.sqlite')
+      const gallery = (post) => [1, 2].map((n) => f.media(`${post}-${n}.jpg`))
+      const whole = gallery('15')
+      const posts = {
+        lost: gallery('11'),
+        gone: gallery('12'),
+        never: [f.media('13-1.jpg')],
+        copied: [f.media('14-1.jpg'), f.media('14-2.jpg', '15-1.jpg')],
+        whole
+      }
+      const ids = { lost: '11', gone: '12', never: '13', copied: '14', whole: '15' }
+      const db = new Database(manifestPath)
+      try {
+        db.exec('CREATE TABLE assets (id TEXT PRIMARY KEY, path TEXT)')
+        const insert = db.prepare('INSERT INTO assets VALUES (?, ?)')
+        for (const [name, files] of Object.entries(posts)) {
+          for (const [index, path] of files.entries()) {
+            insert.run(`twitter:${ids[name]}:${index + 1}:image`, path)
+          }
+        }
+      } finally {
+        db.close()
+      }
+      const url = (name) => `${x}/status/${ids[name]}`
+      f.json('social-profiles', {
+        platform: 'x',
+        profileUrl: x,
+        owner: 'northline',
+        updatedAt: 1,
+        categories: {
+          media: {
+            state: 'complete',
+            items: Object.keys(posts).map((name) => ({
+              id: ids[name],
+              url: url(name),
+              author: 'northline',
+              images: 2,
+              videos: 0
+            }))
+          }
+        }
+      })
+      // An older download names its first file and a file count, but no list of its files.
+      const tasks = Object.fromEntries(
+        Object.entries(posts).map(([name, [first]]) => [
+          name,
+          completed(name, url(name), first, {
+            output: {
+              fileCount: 2,
+              collectionSummary: {
+                posts: 1,
+                images: 2,
+                videos: 0,
+                downloaded: 2,
+                existing: 0,
+                failed: 0,
+                totalSize: 1,
+                reason: 'exhausted',
+                manifestPath,
+                startedAt: 1
+              }
+            }
+          })
+        ])
+      )
+      f.boot()
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const { id: partyId } = await create(call)
+        for (const task of Object.values(tasks)) {
+          f.complete(task)
+        }
+        await refresh(call)
+        await link(call, partyId, [x])
+        const mapped = async (name) =>
+          (await call('Mapped', { partyId })).rows.find(({ post }) => post === ids[name])
+        for (const name of ['lost', 'gone', 'copied', 'whole']) {
+          expect(await mapped(name), name).toMatchObject({ saved: 2, coverage: 'saved' })
+          expect(await mapped(name), name).not.toHaveProperty('repair')
+        }
+        // The two copies become one item once both are read.
+        await eventually(async () => expect((await call('Status', {})).pending).toBe(0))
+        rmSync(posts.lost[1])
+        rmSync(posts.gone[1])
+        rmSync(posts.copied[1])
+        await refresh(call)
+        const lost = await mapped('lost')
+        const gone = await mapped('gone')
+        const never = await mapped('never')
+        expect(lost).toMatchObject({ saved: 1, coverage: 'partial', repair: 'repeat' })
+        expect(gone).toMatchObject({ saved: 1, coverage: 'partial', repair: 'repeat' })
+        // This member was never saved, so there is no download to repeat.
+        expect(never).toMatchObject({ saved: 1, coverage: 'partial', repair: 'partial' })
+        expect(await mapped('copied')).toMatchObject({ coverage: 'partial', repair: 'copied' })
+        expect(await call('RecoverPost', { partyId, mappedId: lost.id })).toBe(1)
+        expect(recover.mock.lastCall[1].map(({ path }) => path).sort()).toEqual(posts.lost)
+        f.tasks.delete('gone')
+        expect(await call('RecoverPost', { partyId, mappedId: gone.id })).toBe(0)
+        expect(await call('RecoverPost', { partyId, mappedId: never.id })).toBe(0)
+      })
+    })
+  )
+)
+
 it.effect(
   'previews a partial gallery and rechecks the approved receipt on single-use recovery',
   () =>
@@ -2592,6 +2706,55 @@ it.live('links downloads to parties by hand without claiming accounts or appeara
       const media = byPath(await libraryOf(call, label), video)
       expect((await call('OpenMedia', request(label, media))).path).toBe(video)
       f.checkBytes()
+    })
+  })
+)
+
+it.live('links only downloads that have a file or can still get one', () =>
+  Effect.gen(function* () {
+    const f = yield* fixture()
+    const gone = f.media('gone.jpg')
+    const half = [f.media('half-1.jpg'), f.media('half-2.jpg')]
+    const moved = f.media('moved.jpg', 'moved bytes')
+    const copy = f.media('copy.jpg', 'moved bytes')
+    f.tasks.set('gone', completed('gone', stage, gone))
+    f.tasks.set('half', completed('half', recap, half[0], { output: { memberPaths: half } }))
+    f.tasks.set('moved', completed('moved', instagram, moved))
+    f.tasks.set('copy', completed('copy', soundcheck, copy))
+    for (const status of ['failed', 'cancelled', 'running']) {
+      f.tasks.set(status, { ...completed(status, youtube, ''), status, output: null })
+    }
+    f.boot()
+    yield* mount()
+    yield* fromPromise(async () => {
+      const call = await client()
+      const { id: first } = await create(call)
+      const { id: second } = await create(call, 'Southline')
+      await linkMedia(call, [first], ['moved', 'copy'])
+      // Hashing both files tells the library that they hold the same picture.
+      await eventually(async () => {
+        expect((await libraryOf(call, first)).rows).toHaveLength(1)
+      })
+      await settled(call)
+      for (const path of [gone, half[0], moved]) {
+        rmSync(path)
+      }
+      const ids = ['gone', 'half', 'moved', 'failed', 'cancelled', 'running']
+      expect(await linkMedia(call, [second], ids)).toEqual({
+        linked: 2,
+        waiting: 1,
+        missing: 3,
+        already: [],
+        restored: []
+      })
+      const links = f.inspectStore(
+        `SELECT l.task_id task FROM party_link l JOIN party p ON p.id=l.party_id
+        WHERE p.name='Southline' ORDER BY l.task_id`
+      )
+      expect(links.map(({ task }) => task)).toEqual(['half', 'moved', 'running'])
+      await eventually(async () => {
+        expect(paths(await libraryOf(call, second))).toEqual([copy, half[1]].sort())
+      })
     })
   })
 )

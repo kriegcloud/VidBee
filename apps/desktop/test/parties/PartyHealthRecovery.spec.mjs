@@ -10,8 +10,13 @@ const fixture = () => {
   const updated = new Set()
   const returned = new Set()
   const app = {
-    db: { rows: () => Effect.succeed(missing.map((id) => ({ id, saved: 2 }))) },
-    evidence: { reconciliationPaths: () => Effect.succeed([]) }
+    db: {
+      rows: () =>
+        Effect.succeed(
+          missing.map((id) => ({ id, saved: 2, lost: [{ path: `/media/${id}`, stamp: null }] }))
+        )
+    },
+    evidence: { reconciliationPaths: () => Effect.succeed([{ path: '/media/first', stamp: null }]) }
   }
   const bridge = makeHealthRecovery({
     queue: {
@@ -24,8 +29,15 @@ const fixture = () => {
         updatedAt: updated.has(id) ? 3 : 2
       })
     },
-    previewDownload: ({ id }) => Effect.succeed(returned.has(id) ? 'unavailable' : 'eligible'),
-    recoverDownload: ({ id }) => {
+    // Only the first file of the receipt is in place. The check must also see the file that is gone.
+    previewDownload: ({ id }, paths) =>
+      Effect.succeed(
+        returned.has(id) || !paths.some(({ path }) => path === `/media/${id}`)
+          ? 'unavailable'
+          : 'eligible'
+      ),
+    recoverDownload: ({ id }, paths) => {
+      expect(paths.map(({ path }) => path)).toEqual([`/media/${id}`, '/media/first'])
       attempted.push(id)
       return id === 'failed' ? fail('unavailable') : Effect.succeed(true)
     }

@@ -20,7 +20,7 @@ import * as Effect from 'effect/Effect'
 import * as Result from 'effect/Result'
 import * as S from 'effect/Schema'
 import * as Semaphore from 'effect/Semaphore'
-import { PartyFailure } from '../../../shared/Parties.model'
+import { type FailureCode, PartyFailure } from '../../../shared/Parties.model'
 import { makeEvidence } from '../parties/PartyEvidence'
 import { physicalStamp } from '../parties/PartyFilesNode'
 import type { StorageOwner } from '../parties/PartyRecovery'
@@ -58,9 +58,9 @@ const hasSidecars = (path: string) =>
   ['-wal', '-shm', '-journal'].some((suffix) => existsSync(path + suffix))
 
 // Never attach sidecars from a different database to a restored main file.
-function requireClosed(path: string) {
+function requireClosed(path: string, code: FailureCode = 'recovery') {
   if (hasSidecars(path)) {
-    throw PartyFailure.make({ code: 'recovery' })
+    throw PartyFailure.make({ code })
   }
 }
 
@@ -89,11 +89,12 @@ const fileVersion = (path: string) => physicalStamp(lstatSync(path, { bigint: tr
 
 // A general open failure could be a lock, permissions, or an incompatible
 // database. Only a second, read-only SQLite diagnosis can establish damage.
-function damagedVersion(path: string): string | null {
-  requireClosed(path)
+function damagedVersion(path: string, beside: FailureCode): string | null {
+  requireClosed(path, beside)
   const before = fileVersion(path)
-  if (!before) {
-    return null
+  // SQLite reads an empty file as a new database, so only its size tells that the library is gone.
+  if (!before || lstatSync(path).size === 0) {
+    return before
   }
   const probe = new Database(path, { readonly: true, fileMustExist: true, timeout: 75 })
   try {
@@ -101,12 +102,19 @@ function damagedVersion(path: string): string | null {
     if (typeof version !== 'number' || version > schemaVersion) {
       return null
     }
-    probe.pragma('quick_check(1)')
-    return null
+    return probe.pragma('quick_check(1)', { simple: true }) !== 'ok' && before === fileVersion(path)
+      ? before
+      : null
   } catch (cause) {
     return corruption(cause) && before === fileVersion(path) ? before : null
   } finally {
     probe.close()
+    // A read-only reader of a write-ahead log cannot remove the empty log it created on opening.
+    // Nothing was beside the file before, so only a log with content can belong to someone else.
+    if ((lstatSync(`${path}-wal`, { throwIfNoEntry: false })?.size ?? 0) === 0) {
+      rmSync(`${path}-wal`, { force: true })
+      rmSync(`${path}-shm`, { force: true })
+    }
   }
 }
 
@@ -516,6 +524,34 @@ export function makePartyStorage(userData: string): StorageOwner {
     yield* checkProtection(connection)
     yield* snapshotOf(connection)
   })
+  // A backup that cannot be used needs another answer than a library that cannot be opened. A full disk or a
+  // missing permission is neither.
+  const asBackup = Effect.catch((failure: PartyFailure) =>
+    operation(
+      () => failure.code === 'recovery' || damagedVersion(snapshot, 'backup') !== null
+    ).pipe(Effect.flatMap((unusable) => (unusable ? fail('backup') : Effect.fail(failure))))
+  )
+  /** Only a confirmed restore may set a library aside, and only once SQLite itself calls the file damaged. */
+  const proveDamage = Effect.fnUntraced(function* (failure: PartyFailure, damage?: 'preserve') {
+    if (
+      damage !== 'preserve' ||
+      !(failure.code === 'unavailable' || failure.code === 'recovery') ||
+      !existsSync(path)
+    ) {
+      return yield* Effect.fail(failure)
+    }
+    const stamp = yield* operation(() => {
+      release()
+      return damagedVersion(path, 'unsaved')
+    })
+    if (!stamp) {
+      return yield* Effect.fail(failure)
+    }
+    if (existsSync(prior) || existsSync(damaged)) {
+      return yield* fail('kept')
+    }
+    return stamp
+  })
   const restore = Effect.fnUntraced(function* (
     isLive?: (id: string, created: number, completed: number) => boolean,
     damage?: 'preserve'
@@ -523,49 +559,43 @@ export function makePartyStorage(userData: string): StorageOwner {
     if (existsSync(barrier)) {
       return yield* fail('cleanup')
     }
+    // Without its generation a backup could bring back what a later forget removed.
     if (!(backupExists() && existsSync(generation))) {
-      return yield* fail('recovery')
+      return yield* fail('backup')
     }
-    const safeGeneration = yield* operation(() => readGeneration(generation))
+    const safeGeneration = yield* operation(() => readGeneration(generation)).pipe(asBackup)
     let live = active
     let damagedStamp: string | null = null
     if (!live && (existsSync(path) || existsSync(prior))) {
       const opened = yield* Effect.result(acquire)
       if (Result.isFailure(opened)) {
-        if (
-          damage !== 'preserve' ||
-          opened.failure.code !== 'unavailable' ||
-          !existsSync(path) ||
-          existsSync(prior) ||
-          existsSync(damaged)
-        ) {
-          return yield* Effect.fail(opened.failure)
-        }
-        damagedStamp = yield* operation(() => damagedVersion(path))
-        if (!damagedStamp) {
-          return yield* Effect.fail(opened.failure)
-        }
+        damagedStamp = yield* proveDamage(opened.failure, damage)
       } else {
         live = opened.success
       }
     }
     if (live) {
       yield* checkProtection(live)
-      yield* live.store.validate()
+      // A library can open and still have broken pages. It then has to step aside like one that cannot open.
+      const valid = yield* Effect.result(live.store.validate())
+      if (Result.isFailure(valid)) {
+        damagedStamp = yield* proveDamage(valid.failure, damage)
+        live = undefined
+      }
     }
     const previous = live ? yield* live.store.metadata : undefined
     yield* operation(() => {
-      requireClosed(snapshot)
+      requireClosed(snapshot, 'backup')
       unlinkDatabase(incoming)
       copyFileSync(snapshot, incoming)
     })
     yield* Effect.acquireUseRelease(
-      connect(incoming, false),
+      connect(incoming, false).pipe(asBackup),
       (copy) =>
         Effect.gen(function* () {
-          const meta = yield* copy.store.validate()
+          const meta = yield* copy.store.validate().pipe(asBackup)
           if (meta.generation !== safeGeneration || meta.cleanup) {
-            return yield* fail('recovery')
+            return yield* fail('backup')
           }
           const evidence = makeEvidence(copy.store)
           if (live) {
@@ -638,7 +668,7 @@ export function makePartyStorage(userData: string): StorageOwner {
     yield* operation(() => {
       release()
       requireClosed(incoming)
-      requireClosed(path)
+      requireClosed(path, 'unsaved')
       requireClosed(prior)
       syncFile(incoming)
       if (existsSync(barrier) || readGeneration(generation) !== safeGeneration) {

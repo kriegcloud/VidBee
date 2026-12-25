@@ -73,7 +73,7 @@ export const PartyRpcs = RpcGroup.make(
   operation("Library", M.page(M.Tile)),
   operation("Mapped", M.page(M.Post)),
   operation("Appearances", M.page(M.Tile)),
-  operation("Sources", M.page(M.Association)),
+  operation("Sources", M.SourcePage),
   operation("Details", M.page(M.Detail)),
   operation("OpenMedia", M.Media),
   operation("ResolveSources", M.CorrectionResult),

@@ -219,3 +219,62 @@ it.effect('sends no resume when the mount has no commands for groups of download
     })
   )
 )
+
+it.effect('carries the questions of a source review and the rows that take an answer back', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const question = {
+        key: 'question',
+        version: '1-1-1',
+        cause: 'account',
+        site: 'x',
+        account: 'quartz_demo',
+        listing: 'media',
+        owner: 'quartz_demo',
+        evidence: 'subscription',
+        files: 1,
+        matches: 1,
+        samples: [{ id: 'item', kind: 'image', path: '/fixture/a.jpg' }]
+      }
+      const asked = {
+        rows: [],
+        total: 1,
+        next: null,
+        revision: 1,
+        partial: false,
+        questions: [question]
+      }
+      const result = {
+        revision: 2,
+        changed: ['match'],
+        skipped: [],
+        conflicted: [],
+        undo: [{ id: 'match', version: 2 }]
+      }
+      const answer = {
+        partyId: 'p',
+        action: 'attach',
+        question: { key: 'question', version: '1-1-1', except: ['other'] }
+      }
+      const received = []
+      const fixture = yield* makeMergedTransport('visible', undefined, {
+        ...transcriptMounts,
+        parties: handlers(OuterRpcs, {
+          'Parties.Sources': () => Effect.succeed(asked),
+          'Parties.ResolveSources': (input) => {
+            received.push(input)
+            return Effect.succeed(result)
+          }
+        })
+      })
+      const release = bindPartyDocument(fixture.document)
+      yield* Effect.addFinalizer(() => Effect.sync(release))
+      const client = yield* fromPromise(partyClient)
+      expect(
+        yield* fromPromise(() => client['Parties.Sources']({ partyId: 'p', questions: true }))
+      ).toEqual(asked)
+      expect(yield* fromPromise(() => client['Parties.ResolveSources'](answer))).toEqual(result)
+      expect(received).toEqual([answer])
+    })
+  )
+)

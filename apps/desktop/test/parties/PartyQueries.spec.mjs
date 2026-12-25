@@ -3,13 +3,16 @@ import { it } from '@effect/vitest'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
+import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import {
+  failureCode,
   usePartyPages,
   usePartyPoll,
   usePartyQuery,
   usePartyRetained,
   usePartySearchField
 } from '../../src/renderer/src/pages/parties/PartyQueries.js'
+import { FailureCode } from '../../src/shared/Parties.model.js'
 
 vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({ partyClient: vi.fn() }))
 
@@ -46,6 +49,7 @@ for (const [code, kept] of [
   ['unavailable', true],
   ['staleCursor', true],
   ['cancelled', true],
+  ['space', true],
   ['missing', false],
   ['changed', false],
   ['conflict', false],
@@ -193,4 +197,11 @@ it('settles on the last typed text, or at once on Enter', async () => {
   expect(current.search).toBe('abcde')
   await type('', 0)
   expect(current.search).toBe('')
+})
+
+it('shows every failure of the library with a text of its own', () => {
+  for (const code of FailureCode.literals) {
+    expect(failureCode({ code })).toBe(code)
+    expect(en.parties).toHaveProperty(`error_${code}`)
+  }
 })

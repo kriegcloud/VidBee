@@ -32,6 +32,7 @@ import {
   schemaVersion,
   secondSchema,
   seventhSchema,
+  sixteenthSchema,
   sixthSchema,
   tenthSchema,
   thirdSchema,
@@ -563,40 +564,76 @@ const schemaOf = (db) =>
     'SELECT type,name,sql FROM sqlite_schema ORDER BY type,name'
   )
 
+/** Put an earlier library with one linked file and the given rows in place of the open one, then open it again. */
+const reopenOlder = Effect.fnUntraced(function* ({ root, storage }, statements, rows) {
+  const file = join(root, 'parties.db')
+  storage.close()
+  for (const suffix of ['', '-wal', '-shm']) {
+    rmSync(`${file}${suffix}`, { force: true })
+  }
+  const { default: Database } = yield* Effect.promise(() => import('better-sqlite3'))
+  const raw = new Database(file)
+  // One commit for all statements. One for each would wait for the disk every time.
+  raw.exec('BEGIN')
+  for (const statement of statements) {
+    raw.exec(statement)
+  }
+  raw.exec(`INSERT INTO party VALUES('p','Quartz','person','r');
+    INSERT INTO account(id,site,handle,url) VALUES('a','x','quartz_demo','https://x.com/quartz_demo');
+    INSERT INTO claim VALUES('a','p');
+    INSERT INTO content(id,kind) VALUES('i','image');
+    INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES('o','i','/m/1.jpg','s',1);
+    INSERT INTO observation VALUES('s','o','a','a','posts','1','','t','r','supported',1);
+    ${rows}
+    COMMIT`)
+  raw.close()
+  return yield* storage.open
+})
+
 it.effect('brings a filled version 14 library to the schema of a new one', () =>
   Effect.gen(function* () {
     const { root, db, storage } = yield* fixture()
-    expect(schemaVersion).toBe(15)
-    expect(fifteenthSchema.at(-1)).toBe('PRAGMA user_version=15')
+    expect(schemaVersion).toBe(16)
+    expect(sixteenthSchema.at(-1)).toBe('PRAGMA user_version=16')
     const fresh = yield* schemaOf(db)
-    const file = join(root, 'parties.db')
-    storage.close()
-    for (const suffix of ['', '-wal', '-shm']) {
-      rmSync(`${file}${suffix}`, { force: true })
-    }
-    const { default: Database } = yield* Effect.promise(() => import('better-sqlite3'))
-    const raw = new Database(file)
-    // One commit for all statements. One for each would wait for the disk every time.
-    raw.exec('BEGIN')
-    for (const statement of older) {
-      raw.exec(statement)
-    }
-    raw.exec(`INSERT INTO party VALUES('p','Quartz','person','r');
-      INSERT INTO account(id,site,handle,url) VALUES('a','x','quartz_demo','https://x.com/quartz_demo');
-      INSERT INTO claim VALUES('a','p');
-      INSERT INTO content(id,kind) VALUES('i','image');
-      INSERT INTO occurrence(id,item_id,path,stamp,saved) VALUES('o','i','/m/1.jpg','s',1);
-      INSERT INTO observation VALUES('s','o','a','a','posts','1','','t','r','supported',1);
-      INSERT INTO pending_gap VALUES('t',1,2);
-      UPDATE library SET partial=1,last_refresh=5;
-      COMMIT`)
-    raw.close()
-    const upgraded = yield* storage.open
+    const upgraded = yield* reopenOlder(
+      { root, storage },
+      older,
+      `INSERT INTO pending_gap VALUES('t',1,2);
+      UPDATE library SET partial=1,last_refresh=5;`
+    )
     expect(yield* schemaOf(upgraded)).toEqual(fresh)
-    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(15)
+    expect(yield* upgraded.number('SELECT user_version n FROM pragma_user_version')).toBe(16)
     expect(yield* upgraded.number('SELECT unattributed n FROM library')).toBe(0)
     expect(yield* upgraded.number('SELECT unreadable n FROM pending_gap')).toBe(1)
     const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
     expect(yield* app.directory.get('p')).toMatchObject({ items: 1, waiting: 0, gaps: [] })
+  })
+)
+
+it.effect('lets an answer change in a version 15 library that is opened again', () =>
+  Effect.gen(function* () {
+    const { root, db, storage } = yield* fixture()
+    const fresh = yield* schemaOf(db)
+    const upgraded = yield* reopenOlder(
+      { root, storage },
+      [...older, ...fifteenthSchema],
+      "INSERT INTO appearance VALUES('p','i','appears');"
+    )
+    expect(yield* schemaOf(upgraded)).toEqual(fresh)
+    const app = makePartyServices({ db: upgraded, storage, files: {}, liveTask: () => false })
+    for (const verdict of ['absent', 'absent', 'appears']) {
+      yield* upgraded.write(
+        Effect.gen(function* () {
+          yield* upgraded.exec(
+            `INSERT INTO appearance VALUES('p','i',?)
+            ON CONFLICT(party_id,item_id) DO UPDATE SET verdict=excluded.verdict`,
+            verdict
+          )
+          yield* upgraded.advance()
+        })
+      )
+      expect(yield* app.library.tile('p', 'i')).toMatchObject({ verdict })
+    }
   })
 )

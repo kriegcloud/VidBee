@@ -67,6 +67,7 @@ import { partyProfileLinks } from './parties/PartyShortcuts.model'
 import { PartySocial } from './parties/PartySocial'
 import {
   EmptyPartyView,
+  guardFocus,
   PartyCover,
   PartyError,
   PartyGallery,
@@ -397,6 +398,8 @@ interface ViewFilters {
   confirmed: boolean
   hideAbsent: boolean
   references: boolean
+  /** Hide fully saved posts in Posts. */
+  missing: boolean
   verdict?: Verdict
 }
 
@@ -414,7 +417,8 @@ const defaultFilters: ViewFilters = {
   accountId: '',
   confirmed: false,
   hideAbsent: false,
-  references: false
+  references: false,
+  missing: false
 }
 const recentFilters = MutableHashMap.empty<string, ViewFilters>()
 
@@ -653,11 +657,12 @@ function PartyDetail({
     if (!point || media.loading || media.error || !media.data || !galleryTitle.current) {
       return
     }
-    const item = media.data.rows.find((row) => row.id === point.itemId)
-    if (!item && media.data.next && media.data.rows.length < point.rows) {
+    // The scroll position only fits when as many files are on the page as before.
+    if (media.data.next && media.data.rows.length < point.rows) {
       media.more()
       return
     }
+    const item = media.data.rows.find((row) => row.id === point.itemId)
     // The party header, gallery and selected viewer can commit separately.
     // Keep the return point until the target control is actually mounted.
     if (item && shown?.id !== item.id) {
@@ -932,7 +937,7 @@ function PartyDetail({
       setUnavailableOpen(true)
     } else {
       // Only the unfiltered library shows exactly the counted files.
-      changeFilters({ ...defaultFilters, kind: undefined })
+      changeFilters({ ...defaultFilters, missing: filters.missing, kind: undefined })
       tileTrigger.current = null
       selectViewer(undefined, 'gallery')
     }
@@ -1032,7 +1037,7 @@ function PartyDetail({
   const clearFilters = () => {
     changeFilters(
       view === 'library'
-        ? { ...defaultFilters, kind: undefined }
+        ? { ...defaultFilters, missing: filters.missing, kind: undefined }
         : { accountId: '', kind: undefined, verdict: undefined }
     )
     const control = view === 'library' ? librarySearch.current : accountSelect.current
@@ -1044,7 +1049,10 @@ function PartyDetail({
         <span className="sr-only">{t('parties.accountFilter')}</span>
         <select
           onChange={(event) => {
-            changeFilters({ accountId: event.target.value })
+            changeFilters({
+              accountId: event.target.value,
+              ...(view === 'mapped' ? { missing: false } : {})
+            })
             if (view === 'mapped') {
               // The post scope remounts to discard any prior recovery result.
               requestAnimationFrame(() => accountSelect.current?.focus({ preventScroll: true }))
@@ -1296,6 +1304,8 @@ function PartyDetail({
               accountFilter={accountFilter}
               accountId={accountId}
               key={JSON.stringify([partyId, accountId])}
+              missing={filters.missing}
+              onMissing={(missing) => setFilters((previous) => ({ ...previous, missing }))}
               onPlan={setPlan}
               partyId={partyId}
               profiles={
@@ -1588,7 +1598,7 @@ export function Parties() {
   const openMaintenance = () => setMaintenance(true)
   const handleStatus = (status: Status) => index.acceptStatus(status)
   return (
-    <div className="party-page">
+    <div className="party-page" ref={guardFocus}>
       {partyId && <DownloadDialog profilesOnly />}
       {partyId ? (
         <PartyDetail

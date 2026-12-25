@@ -16,6 +16,8 @@ import {
   useProfileMapQueue
 } from '../../lib/map-queue-client'
 import { partySite } from '../../lib/party-site'
+import { usePartyQuery } from '../../pages/parties/PartyQueries'
+import { partyClient } from '../../runtime/PartyClient.entry'
 
 const labelText = (t: TFunction, { account, site, category, labelKey }: MapLabel) =>
   [account, site && partySite(site), labelKey ? t(labelKey) : category].filter(Boolean).join(' · ')
@@ -113,6 +115,17 @@ export function ProfileMapBatchStatus({
   const state = useProfileMapQueue()
   const busy = profileMapBusy(state)
   const owner = state ? profileMapScope(state) : ''
+  // The directory shows every party, so it says which one this check belongs to.
+  const named = scope === 'directory' ? state : null
+  const party = usePartyQuery(
+    named?.partyId ?? '',
+    0,
+    async () => (await partyClient())['Parties.Get']({ partyId: named?.partyId ?? '' }),
+    Boolean(named?.partyId)
+  )
+  const ownerName =
+    party.data?.name ??
+    (named?.url && !named.current ? named.url.replace(/^https?:\/\/|\/$/g, '') : undefined)
   if (!state || (!busy && owner !== scope && !state.errorCount)) {
     return null
   }
@@ -136,6 +149,7 @@ export function ProfileMapBatchStatus({
             total: state.total,
             errors: state.errorCount
           })}
+          {ownerName && <bdi className="block break-words font-medium">{ownerName}</bdi>}
           {state.current && !separateProfile && (
             <span className="block break-all text-muted-foreground">
               {labelText(t, state.current)}

@@ -1282,6 +1282,7 @@ const imageEditorSite = `${rendererRoot}components/media/ImageEditorDialog.tsx`;
 // Mapping one Instagram category now also inspects through the queue callback.
 const mapFollowSite = `${rendererRoot}lib/map-auto-download.ts`;
 const partyPasteSite = `${rendererRoot}pages/parties/usePartyPaste.ts`;
+const partyViewerSite = `${rendererRoot}pages/parties/PartyViewer.tsx`;
 const mappingQueueRendererSites = [
   { procedure: "Downloads.InspectInstagramProfile", site: anchor(mappingDialogSite, 537, "invoke") },
   // 2026-12-06 (feat/map-autodownload): a finished map queues its downloads through existing
@@ -1316,6 +1317,8 @@ const mappingQueueRendererSites = [
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.
   { procedure: "Downloads.CancelDownload", site: anchor(partyPasteSite, 56, "invoke") },
+  // 2026-12-25 (fix/parties-quality): a party file that cannot be played offers its folder.
+  { procedure: "Files.OpenFileLocation", site: anchor(partyViewerSite, 498, "invoke") },
 ];
 const withMappingQueueTags = <Entry>(
   entries: ReadonlyArray<Entry>,

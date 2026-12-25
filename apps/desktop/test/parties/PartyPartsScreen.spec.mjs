@@ -108,6 +108,55 @@ const match = (id) => ({
   listing: 'posts',
   post: id
 })
+const ask = (key, change) => ({
+  key,
+  version: `${key}-v1`,
+  cause: 'account',
+  site: 'instagram',
+  account: 'northline.fixture',
+  owner: 'northline.fixture',
+  listing: 'posts',
+  evidence: 'subscription',
+  files: 1,
+  matches: 1,
+  samples: [],
+  ...change
+})
+// The files of a party with 16 waiting files, as one question, and the rows behind each question.
+const asked = (count) =>
+  count === 0
+    ? []
+    : [
+        ask('subscription', {
+          files: count,
+          matches: count,
+          samples: files(4, 'sample').map(({ id, kind, path }) => ({ id, kind, path }))
+        })
+      ]
+const inFile = (id, itemId, change) => ({ ...match(id), itemId, kind: 'image', ...change })
+const rowsOf = {
+  subscription: () =>
+    Array.from({ length: 16 }, (_, index) => inFile(`match${index}`, `item${index}`)),
+  post: () => [
+    inFile('left', 'double', { path: '/fixture/double.jpg', post: '101' }),
+    inFile('right', 'double', { path: '/fixture/double.jpg', post: '102' })
+  ],
+  handle: () => [inFile('reused', 'renamed', { path: '/fixture/renamed.jpg' })]
+}
+const dialogBox = (label) =>
+  all('[role="dialog"] label').find((node) => node.textContent.trim() === label)?.control
+const showMatches = async (view = 'uncertain') => {
+  await wait(() => expect(find('[role="dialog"] select')).toBeTruthy())
+  const select = find('[role="dialog"] select')
+  select.value = view
+  select.dispatchEvent(new Event('change', { bubbles: true }))
+}
+const openReview = async () => {
+  await wait(() => expect(all('.party-heading .party-parts button').length).toBeGreaterThan(1))
+  all('.party-heading .party-parts button')
+    .find((node) => node.textContent.includes('waiting for you'))
+    .click()
+}
 const mapGap = {
   accountId: 'account-a',
   site: 'instagram',
@@ -188,9 +237,16 @@ const screen = (id, counts, path, check) =>
         'Parties.Appearances': vi.fn(async () => page([])),
         'Parties.Mapped': vi.fn(async () => page([])),
         'Parties.Unavailable': vi.fn(async () => page(files(party.unavailable, 'gone'))),
-        'Parties.Sources': vi.fn(async ({ waiting }) =>
-          waiting ? page([match('one'), match('two')], 19) : page([match('three')], 22)
+        'Parties.Sources': vi.fn(async ({ waiting, questions, question }) =>
+          questions
+            ? { ...page([], party.waiting), questions: asked(party.waiting) }
+            : question
+              ? page(rowsOf[question]?.() ?? [])
+              : waiting
+                ? page([match('one'), match('two')], 19)
+                : page([match('three')], 22)
         ),
+        'Parties.ResolveSources': vi.fn(),
         'Parties.Health': vi.fn(async () => new Promise(() => undefined))
       }
       fixture.client = client
@@ -262,7 +318,7 @@ for (const [files_, label, opened] of [
       if (files_ === 'waiting') {
         await wait(() =>
           expect(client['Parties.Sources']).toHaveBeenCalledWith(
-            expect.objectContaining({ partyId: 'open-waiting', state: 'uncertain', waiting: true })
+            expect.objectContaining({ partyId: 'open-waiting', questions: true })
           )
         )
       } else {
@@ -306,6 +362,8 @@ it.live('opens each group from the header and shows the whole library without ol
       await wait(() => expect(find('[role="dialog"]')).toBeNull())
 
       named('16 files waiting for you, open review').click()
+      await wait(() => expect(text('[role="dialog"]')).toContain('16 files, 1 question'))
+      await showMatches()
       await wait(() => expect(text('[role="dialog"]')).toContain('16 files, 19 possible matches'))
       expect(find('[role="dialog"]').textContent).toContain('one.jpg')
       // The other matches belong to files that are in the library already.
@@ -318,6 +376,245 @@ it.live('opens each group from the header and shows the whole library without ol
       expect(others.isConnected && others.textContent).toContain('Also show 3 matches')
     }
   )
+)
+
+it.live('asks one question for sixteen files, leaves one out and takes the answer back', () =>
+  screen('ask', { items: 2, waiting: 16 }, '/parties/ask', async ({ client, party }) => {
+    client['Parties.ResolveSources'].mockImplementation(async ({ rows }) => {
+      party.waiting = rows ? 16 : 1
+      fixture.revision += 1
+      return {
+        revision: fixture.revision,
+        changed: ['match1'],
+        skipped: [],
+        conflicted: [],
+        ...(rows ? {} : { undo: [{ id: 'match1', version: 2 }] })
+      }
+    })
+    await openReview()
+    await wait(() => expect(all('.party-question')).toHaveLength(1))
+    expect(text('.party-question h4')).toBe(
+      'Do these 16 files belong to northline.fixture on Instagram?'
+    )
+    expect(text('.party-question')).toContain(review.evidence.subscription)
+    expect(all('.party-question-pictures img')).toHaveLength(4)
+    expect(client['Parties.Sources']).not.toHaveBeenCalledWith(
+      expect.objectContaining({ question: 'subscription' })
+    )
+    button(review.showQuestionFiles).click()
+    await wait(() => expect(all('.party-question-file')).toHaveLength(16))
+    all('.party-question-file input')[3].click()
+    await wait(() => expect(button('Yes, add 15 files')).toBeTruthy())
+    expect(text('.party-question')).toContain('1 file left out keeps waiting.')
+    button('Yes, add 15 files').click()
+    await wait(() => expect(text('[role="dialog"]')).toContain('Added 15 files to the library.'))
+    expect(client['Parties.ResolveSources']).toHaveBeenLastCalledWith({
+      partyId: 'ask',
+      action: 'attach',
+      question: { key: 'subscription', version: 'subscription-v1', except: ['match3'] }
+    })
+    await wait(() => expect(document.activeElement.textContent).toContain('Added 15 files'))
+    button(en.partyMedia.undo).click()
+    await wait(() => expect(text('[role="dialog"]')).toContain(review.answerUndone))
+    expect(client['Parties.ResolveSources']).toHaveBeenLastCalledWith({
+      partyId: 'ask',
+      action: 'reopen',
+      rows: [{ id: 'match1', version: 2 }]
+    })
+    await wait(() =>
+      expect(button('Yes, add 15 files') ?? button('Yes, add 16 files')).toBeTruthy()
+    )
+  })
+)
+
+it.live(
+  'asks again about a left out file, also when the new question comes before the answer',
+  () =>
+    screen('again', { waiting: 2 }, '/parties/again', async ({ client }) => {
+      let question = ask('subscription', { files: 2, matches: 2 })
+      client['Parties.Sources'].mockImplementation(async ({ questions, question: key }) =>
+        questions
+          ? { ...page([], question.files), questions: [question] }
+          : page(key ? [inFile('one', 'a'), inFile('two', 'b')].slice(-question.files) : [])
+      )
+      client['Parties.ResolveSources'].mockImplementation(async () => {
+        question = ask('subscription', { version: 'subscription-v2' })
+        fixture.revision += 1
+        await wait(() => expect(all('.party-question-file')).toHaveLength(1))
+        return {
+          revision: fixture.revision,
+          changed: ['one'],
+          skipped: [],
+          conflicted: [],
+          undo: []
+        }
+      })
+      await openReview()
+      await wait(() => expect(button(review.showQuestionFiles)).toBeTruthy())
+      button(review.showQuestionFiles).click()
+      await wait(() => expect(all('.party-question-file')).toHaveLength(2))
+      all('.party-question-file input')[1].click()
+      await wait(() => expect(button('Yes, add 1 file')).toBeTruthy())
+      button('Yes, add 1 file').click()
+      await wait(() => expect(text('[role="dialog"]')).toContain('Added 1 file to the library.'))
+      await wait(() => expect(button('Yes, add 1 file')?.disabled).toBe(false))
+    })
+)
+
+it.live('stays open until an answer is saved, so its Undo is not lost', () =>
+  screen('saving', { waiting: 16 }, '/parties/saving', async ({ client }) => {
+    const saved = Promise.withResolvers()
+    client['Parties.ResolveSources'].mockReturnValueOnce(saved.promise)
+    await openReview()
+    await wait(() => expect(button('Yes, add 16 files')).toBeTruthy())
+    button('Yes, add 16 files').click()
+    await wait(() => expect(client['Parties.ResolveSources']).toHaveBeenCalledOnce())
+    named(p.close).click()
+    find('[role="dialog"]').dispatchEvent(
+      new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+    )
+    saved.resolve({
+      revision: 1,
+      changed: ['match1'],
+      skipped: [],
+      conflicted: [],
+      undo: [{ id: 'match1', version: 2 }]
+    })
+    await wait(() => expect(button(en.partyMedia.undo)?.disabled).toBe(false))
+    named(p.close).click()
+    await wait(() => expect(find('[role="dialog"]')).toBeNull())
+  })
+)
+
+it.live('keeps a file left out when a change moves it behind the loaded files', () =>
+  screen('behind', { waiting: 4 }, '/parties/behind', async ({ client }) => {
+    let rows = ['b', 'c', 'd'].map((id) => inFile(id, id))
+    client['Parties.Sources'].mockImplementation(async ({ questions, question, cursor }) =>
+      questions
+        ? {
+            ...page([], 4),
+            questions: [
+              ask('subscription', { version: `v${fixture.revision}`, files: 4, matches: 4 })
+            ]
+          }
+        : question
+          ? { ...page(cursor ? [inFile('e', 'e')] : rows, 4), next: cursor ? null : 'next' }
+          : page([])
+    )
+    client['Parties.ResolveSources'].mockRejectedValue({ code: 'conflict' })
+    await openReview()
+    await wait(() => expect(button(review.showQuestionFiles)).toBeTruthy())
+    button(review.showQuestionFiles).click()
+    await wait(() => expect(all('.party-question-file')).toHaveLength(2))
+    all('.party-question-file input')[1].click()
+    await wait(() => expect(button('Yes, add 3 files')).toBeTruthy())
+    rows = ['a', 'b', 'c'].map((id) => inFile(id, id))
+    fixture.revision = 2
+    await wait(() => expect(text('.party-question-files')).toContain('a.jpg'))
+    expect(text('.party-question-files')).not.toContain('c.jpg')
+    expect(button('Yes, add 3 files')).toBeTruthy()
+    button('Yes, add 3 files').click()
+    await wait(() =>
+      expect(client['Parties.ResolveSources']).toHaveBeenLastCalledWith({
+        partyId: 'behind',
+        action: 'attach',
+        question: { key: 'subscription', version: 'v2', except: ['c'] }
+      })
+    )
+  })
+)
+
+it.live('lets a person answer each file where one answer cannot fit all', () =>
+  screen('each', { waiting: 2 }, '/parties/each', async ({ client }) => {
+    const read = client['Parties.Sources'].getMockImplementation()
+    client['Parties.Sources'].mockImplementation(async (input) =>
+      input.questions
+        ? {
+            ...page([], 2),
+            questions: [
+              ask('post', { cause: 'post', matches: 2, evidence: 'ambiguous-native-id' }),
+              ask('handle', { cause: 'reused-handle', owner: 'northline_new' })
+            ]
+          }
+        : read(input)
+    )
+    client['Parties.ResolveSources'].mockRejectedValueOnce({ code: 'conflict' })
+    await openReview()
+    await wait(() => expect(all('.party-question fieldset')).toHaveLength(2))
+    expect(all('.party-question h4').map((node) => node.textContent)).toEqual([
+      review.questionPost_one,
+      review.questionHandle_one
+    ])
+    expect(text('[role="dialog"]')).toContain('This account is now called northline_new.')
+    expect(button('Save 0 answers').disabled).toBe(true)
+    dialogBox('Posts · Post 102').click()
+    await wait(() => expect(button('Save 1 answer')).toBeTruthy())
+    button('Save 1 answer').click()
+    await wait(() =>
+      expect(client['Parties.ResolveSources']).toHaveBeenLastCalledWith({
+        partyId: 'each',
+        action: 'choose',
+        question: { key: 'post', version: 'post-v1', chosen: ['right'], none: [] }
+      })
+    )
+    // Nothing was applied, so the choice stays for a second look.
+    await wait(() => expect(text('[role="dialog"]')).toContain(review.questionChanged))
+    expect(dialogBox('Posts · Post 102').checked).toBe(true)
+  })
+)
+
+it.live('keeps the ticks of a review through a background change, except on changed files', () =>
+  screen('ticks', { waiting: 3 }, '/parties/ticks', async ({ client }) => {
+    let rows = [
+      match('one'),
+      match('two'),
+      { ...match('three'), listing: 'unresolved', post: 'task:3f2a' }
+    ]
+    client['Parties.Sources'].mockImplementation(async ({ questions, cursor }) => {
+      if (cursor && cursor !== `next-${fixture.revision}`) {
+        throw Object.assign(new Error('fixture'), { code: 'staleCursor' })
+      }
+      return questions
+        ? { ...page([], 3), questions: asked(3) }
+        : cursor
+          ? page([match('four')], 4)
+          : { ...page(rows, 4), next: `next-${fixture.revision}` }
+    })
+    await openReview()
+    await showMatches()
+    const boxes = () => all('.party-account-choice input')
+    await wait(() => expect(boxes()).toHaveLength(3))
+    // A code word of the library says nothing to a person.
+    expect(text('[role="dialog"]')).not.toMatch(/unresolved|task/)
+    boxes()[0].click()
+    boxes()[1].click()
+    await wait(() => expect(text('[role="dialog"]')).toContain('2 selected'))
+    rows = [match('one'), { ...match('two'), version: 2 }, match('three')]
+    fixture.revision = 2
+    await wait(() => expect(text('[role="dialog"]')).toContain('1 selected'))
+    expect(boxes().map((box) => [box.checked, box.disabled])).toEqual([
+      [true, false],
+      [false, false],
+      [false, false]
+    ])
+    // The cursor of the next page is outdated by now, so the list starts again and keeps the tick.
+    fixture.revision = 3
+    button(p.loadMore).click()
+    await wait(() => expect(boxes()).toHaveLength(4))
+    expect(boxes()[0].checked).toBe(true)
+    expect(find('[role="dialog"] [role="alert"]')).toBeNull()
+  })
+)
+
+it.live('warns once that a review is not complete', () =>
+  screen('warn', { waiting: 16, gaps: [mapGap] }, '/parties/warn', async () => {
+    await openReview()
+    await wait(() => expect(text('[role="dialog"]')).toContain('16 files, 1 question'))
+    expect(text('[role="dialog"]').split(review.gaps)).toHaveLength(2)
+    await showMatches()
+    await wait(() => expect(text('[role="dialog"]')).toContain('one.jpg'))
+    expect(text('[role="dialog"]').split(review.gaps)).toHaveLength(2)
+  })
 )
 
 for (const [name, counts, parts, empty] of [

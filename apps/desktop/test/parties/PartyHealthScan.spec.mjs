@@ -119,7 +119,9 @@ it.live(
       ).toBe(1)
       yield* check({ state: 'missing' })
       expect(yield* count).toBe(0)
-      expect(yield* app.evidence.missingTasks(scope)).toEqual([{ id: 'task', saved: 123 }])
+      expect(yield* app.evidence.missingTasks(scope)).toEqual([
+        { id: 'task', saved: 123, lost: [{ path: expect.any(String), stamp: 'original' }] }
+      ])
       state.result = { state: 'unavailable' }
       yield* Effect.flip(app.media.reconcile(yield* app.evidence.current('10')))
       expect(yield* app.evidence.missingTasks(scope)).toEqual([])
@@ -214,7 +216,7 @@ it.effect(
       yield* app.db.exec('PRAGMA user_version=8')
       storage.close()
       const db = yield* storage.open
-      expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(15)
+      expect(yield* db.number('SELECT user_version n FROM pragma_user_version')).toBe(16)
       expect(yield* db.number('SELECT count(*) n FROM observation')).toBe(19)
       expect(yield* db.number('SELECT count(*) n FROM health_probe')).toBe(0)
       expect(yield* db.number('SELECT count(*) n FROM health_scan')).toBe(0)
@@ -244,6 +246,8 @@ it.live('finds a removed folder while retaining its judgments, owner and one gal
         "SELECT count(*) n FROM appearance WHERE party_id='p' AND item_id='10' AND verdict='appears'"
       )
     ).toBe(1)
-    expect(yield* recoveryCandidates(app, scope)).toEqual([{ id: 'task', saved: 123 }])
+    expect(yield* recoveryCandidates(app, scope)).toEqual([
+      { id: 'task', saved: 123, lost: expect.toSatisfy((files) => files.length === 18) }
+    ])
   })
 )

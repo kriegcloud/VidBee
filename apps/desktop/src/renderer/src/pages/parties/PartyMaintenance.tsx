@@ -417,6 +417,9 @@ export function PartyMaintenance({
       setBusy(false)
     }
   }
+  // One cause can stop both the status and the list. Say it once, at the top.
+  const problem = error ?? statusError
+  const listFailsAlike = problem !== undefined && rows.error === problem
   return (
     <PartyDialog
       close={() => {
@@ -427,7 +430,7 @@ export function PartyMaintenance({
       description={t('parties.maintenanceHelp')}
       title={t('parties.maintenance')}
     >
-      <PartyError code={error ?? statusError} />
+      <PartyError code={problem} retry={listFailsAlike ? rows.retry : undefined} />
       {notice && (
         <p className="party-notice" role="status">
           {notice}
@@ -513,7 +516,7 @@ export function PartyMaintenance({
       <section className="party-section">
         <h3>{t('parties.ignores')}</h3>
         <p className="party-muted">{t('parties.ignoreHelp')}</p>
-        <PartyError code={rows.error} retry={rows.retry} />
+        <PartyError code={listFailsAlike ? undefined : rows.error} retry={rows.retry} />
         {rows.data?.rows.length === 0 && <p className="party-muted">{t('parties.noIgnores')}</p>}
         <ul className="party-settings-list">
           {rows.data?.rows.map((row) => (

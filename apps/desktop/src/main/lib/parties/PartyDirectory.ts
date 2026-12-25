@@ -395,12 +395,14 @@ export const makeDirectory = ({
       changes = 1;
     }
     const affected: string[] = [];
-    let posts = 0;
     for (const row of rows)
-      if (row.state !== "duplicate" && (input.action !== "link" || row.state === "unclaimed")) {
-        if (row.accountId !== null) affected.push(row.accountId);
-        posts += row.posts;
-      }
+      if (row.accountId !== null && row.state !== "duplicate" && (input.action !== "link" || row.state === "unclaimed"))
+        affected.push(row.accountId);
+    // Two profiles can name one merged account, and accounts that were split can share a post.
+    const posts = yield* db.number(
+      `SELECT count(DISTINCT mapped_id) n FROM mapped_account WHERE account_id IN (${placeholders(affected)})`,
+      ...affected
+    );
     const selection = input.observationIds ?? [];
     const size = affected.length === 0 ? 0 : affected.length === 1 ? (rows[0]?.files ?? 0) : undefined;
     const incoming = receiving !== null && affected.length > 0 ? yield* additions(affected, receiving) : undefined;

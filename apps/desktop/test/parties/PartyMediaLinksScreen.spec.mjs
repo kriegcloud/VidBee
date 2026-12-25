@@ -9,8 +9,15 @@ import { createRoot } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
 import { afterEach, expect, vi } from 'vitest'
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger
+} from '../../../../packages/ui/src/components/ui/context-menu.js'
 import { PartyFolder } from '../../src/renderer/src/pages/parties/PartyFolder.js'
 import { PartyLinkDialog } from '../../src/renderer/src/pages/parties/PartyLinkDialog.js'
+import { PartyLinkHost } from '../../src/renderer/src/pages/parties/PartyLinkHost.js'
+import { PartyLinkItem } from '../../src/renderer/src/pages/parties/PartyLinkItem.js'
 import {
   LINK_PARTY_LIMIT,
   linkMedia,
@@ -523,6 +530,48 @@ it.live('links many downloads to several chosen parties and can undo it', () =>
     expect(calls[1]).toEqual([{ ...calls[0][0], linked: false }])
   })
 )
+
+it.live('holds the focus in the link dialog and gives it back to the row of the menu', () => {
+  const menu = createElement(
+    ContextMenu,
+    null,
+    createElement(
+      ContextMenuTrigger,
+      { asChild: true },
+      createElement('div', { id: 'row', tabIndex: 0 })
+    ),
+    createElement(ContextMenuContent, null, createElement(PartyLinkItem, { taskIds: ['a'] }))
+  )
+  // The closing menu stays for its animation, like in the app.
+  const style = createElement(
+    'style',
+    null,
+    '[role="menu"][data-state="closed"] { animation-name: leave }'
+  )
+  return screen(createElement('div', null, style, menu, createElement(PartyLinkHost)), async () => {
+    const row = document.getElementById('row')
+    const dialog = () => document.querySelector('[role="dialog"]')
+    // React shows the lazy dialog after up to 300 ms, which is still inside the animation here.
+    const pause = () => new Promise((resolve) => setTimeout(resolve, 400))
+    row.focus()
+    row.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true }))
+    await wait(() => expect(document.querySelector('[role="menuitem"]')).not.toBeNull())
+    const list = document.querySelector('[role="menu"]')
+    document.querySelector('[role="menuitem"]').click()
+    await pause()
+    expect(list.isConnected).toBe(true)
+    const end = new Event('animationend', { bubbles: true })
+    Object.defineProperty(end, 'animationName', { value: 'leave' })
+    list.dispatchEvent(end)
+    await wait(() => expect(list.isConnected).toBe(false))
+    await wait(() => expect(dialog()).not.toBeNull())
+    await pause()
+    expect(dialog().contains(document.activeElement)).toBe(true)
+    dialog().querySelector('[data-slot="dialog-close"]').click()
+    await wait(() => expect(dialog()).toBeNull())
+    await wait(() => expect(document.activeElement).toBe(row))
+  })
+})
 
 it.live('keeps the choice and explains a failed link', () =>
   screen(createElement(PartyLinkDialog, { close, taskIds: ['a'] }), async () => {

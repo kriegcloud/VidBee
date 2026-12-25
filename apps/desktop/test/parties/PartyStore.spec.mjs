@@ -17,6 +17,7 @@ import * as Logger from 'effect/Logger'
 import * as S from 'effect/Schema'
 import { makePartyStorage } from '../../src/main/lib/legacy/PartyStorage.driver.js'
 import { makePartyServices } from '../../src/main/lib/parties/PartyServices.js'
+import { failUnexpected } from '../../src/main/lib/parties/PartyStore.js'
 import * as M from '../../src/shared/Parties.model.js'
 
 const instagram = {
@@ -728,6 +729,11 @@ it.effect('T9 joining a renamed account retains its original locator and can be 
     ])
     yield* checkAccountItems(app, band, renamedId, [ids.A, ids.B, ids.C, ids.Z])
     expect(yield* originalObservations(app)).toEqual(before)
+    // Both rows name the one account that holds everything now, so its posts count once.
+    const undo = yield* app.directory.preview(1, { partyId: band, action: 'undo', undoId })
+    expect(undo.rows.map(({ accountId }) => accountId)).toEqual([renamedId, renamedId])
+    expect(undo).toMatchObject({ files: 4, posts: undo.rows[0].posts })
+    expect(undo.posts).toBeGreaterThan(0)
     yield* change(app, { partyId: band, action: 'undo', undoId })
     expect((yield* app.directory.get(band)).accounts).toBe(3)
     yield* checkAccountItems(app, band, igId, [ids.A, ids.B, ids.C])
@@ -1171,6 +1177,226 @@ it.effect('separates appearance, ownership, source, reference, exclusion and aud
     expect((yield* app.library.gallery(1, { partyId: band }, 'appearances')).total).toBe(3)
   })
 )
+
+it.effect('replaces an appearance answer in both directions and accepts the same one again', () =>
+  Effect.gen(function* () {
+    const { app, answer, rei, band, ids } = yield* fixture()
+    for (const target of [band, rei]) {
+      let previous = 'unjudged'
+      for (const [version, verdict] of [
+        'appears',
+        'absent',
+        'appears',
+        'appears',
+        'absent'
+      ].entries()) {
+        yield* answer('A', target, verdict, previous, version)
+        const shown = verdict === 'appears' ? 'A' : ''
+        yield* target === band
+          ? verifyGallery(app, band, ids, 'ABC', shown, verdict === 'absent' ? 'BC' : 'ABC')
+          : verifyGallery(app, rei, ids, shown, shown, shown)
+        previous = verdict
+      }
+    }
+  })
+)
+
+it.effect('tells a file of the party apart from one that only an appearance includes', () =>
+  Effect.gen(function* () {
+    const { app, answer, band, rei, igId, xId, ids } = yield* fixture()
+    const direct = Effect.fnUntraced(function* (partyId) {
+      const tile = yield* app.library.tile(partyId, ids.A)
+      const { rows } = yield* app.library.gallery(1, { partyId }, 'library')
+      expect(rows.find(({ id }) => id === ids.A)).toEqual(tile)
+      return tile.direct
+    })
+    yield* answer('A', band)
+    yield* answer('A', rei)
+    expect(yield* direct(band)).toBe(true)
+    expect(yield* direct(rei)).toBe(false)
+    yield* app.db.write(
+      Effect.gen(function* () {
+        yield* app.db.exec("INSERT INTO party_item VALUES(?,?,'by-hand')", rei, ids.A)
+        yield* app.db.advance()
+      })
+    )
+    expect(yield* direct(rei)).toBe(true)
+    // The recap copy keeps the file with the party after Instagram is unlinked.
+    yield* change(app, { partyId: band, action: 'unlink', accountId: igId })
+    expect(yield* direct(band)).toBe(true)
+    yield* change(app, { partyId: band, action: 'unlink', accountId: xId })
+    expect(yield* direct(band)).toBe(false)
+  })
+)
+const waitingFiles = (app, partyId) =>
+  app.directory.get(partyId).pipe(Effect.map(({ waiting }) => waiting))
+const questionsOf = Effect.fnUntraced(function* (app, partyId) {
+  const page = yield* app.library.sources(1, { partyId, questions: true })
+  expect(S.is(M.SourcePage)(page)).toBe(true)
+  // Every waiting file belongs to exactly one question.
+  const waiting = yield* waitingFiles(app, partyId)
+  expect(page.questions.reduce((sum, { files }) => sum + files, 0)).toBe(waiting)
+  expect(page).toMatchObject({ rows: [], total: waiting, next: null })
+  return page.questions
+})
+/** One subscription with 16 files, one file that matches two posts and one file of a reused handle. */
+const doubts = Effect.fnUntraced(function* () {
+  const base = yield* fixture()
+  const { app, band, igId, root, stamp } = base
+  const save = (name, sources) => {
+    const path = join(root, name)
+    writeFileSync(path, name)
+    return app.evidence.ingest(
+      sources.map((source) => ({
+        source: {
+          listing: 'media',
+          post: name,
+          path,
+          taskId: `task-${name}`,
+          uncertain: true,
+          savedAt: 20,
+          ...source
+        },
+        stamp: stamp(path),
+        digest: stamp(path)
+      }))
+    )
+  }
+  for (let index = 10; index < 26; index += 1) {
+    yield* save(`feed-${index}.jpg`, [
+      { profile: x, listing: 'task', post: `task:${index}`, reason: 'subscription:task-output' }
+    ])
+  }
+  yield* save(
+    'two-posts.jpg',
+    ['901', '902'].map((post) => ({ profile: x, post, reason: 'browser-media-id:task-output' }))
+  )
+  const [{ id: selected }] = (yield* app.library.sources(1, {
+    partyId: band,
+    accountId: igId,
+    state: 'supported'
+  })).rows
+  yield* change(app, {
+    partyId: band,
+    action: 'split',
+    accountId: igId,
+    observationIds: [selected]
+  })
+  yield* save('reused.jpg', [
+    { profile: instagram, uncertain: false, reason: 'listing-discovery:task-output' }
+  ])
+  const question = (cause) =>
+    questionsOf(app, band).pipe(Effect.map((rows) => rows.find((row) => row.cause === cause)))
+  const ask = ({ key, version }, answer) =>
+    app.library.resolveSources({
+      partyId: band,
+      ...answer,
+      question: { key, version, ...answer.question }
+    })
+  const rowsOf = ({ key }) =>
+    app.library.sources(1, { partyId: band, question: key }).pipe(Effect.map(({ rows }) => rows))
+  return { ...base, question, ask, rowsOf, save }
+})
+
+it.effect('asks one question for each reason, and their files add up to the waiting files', () =>
+  Effect.gen(function* () {
+    const { app, band, question, rowsOf } = yield* doubts()
+    const questions = yield* questionsOf(app, band)
+    expect(questions).toHaveLength(3)
+    const account = yield* question('account')
+    expect(account).toMatchObject({
+      site: 'x',
+      account: 'northline',
+      owner: 'northline',
+      listing: 'task',
+      evidence: 'subscription',
+      files: 16,
+      matches: 16
+    })
+    expect(account.samples).toHaveLength(4)
+    expect(account.samples[0]).toMatchObject({ kind: 'image' })
+    expect(yield* question('post')).toMatchObject({
+      evidence: 'browser-media-id',
+      files: 1,
+      matches: 2
+    })
+    expect(yield* question('reused-handle')).toMatchObject({
+      site: 'instagram',
+      account: 'northline',
+      files: 1,
+      matches: 1
+    })
+    const rows = yield* rowsOf(yield* question('post'))
+    expect(rows.map(({ post }) => post).sort()).toEqual(['901', '902'])
+    expect(rows[0]).toMatchObject({ kind: 'image', itemId: rows[1].itemId })
+  })
+)
+
+it.effect('answers a whole question except the files left out, and takes it back', () =>
+  Effect.gen(function* () {
+    const { app, band, question, ask, rowsOf } = yield* doubts()
+    const asked = yield* question('account')
+    const [first, second] = yield* rowsOf(asked)
+    const items = (yield* app.directory.get(band)).items
+    const result = yield* ask(asked, {
+      action: 'attach',
+      question: { except: [first.id, second.id] }
+    })
+    expect(S.is(M.CorrectionResult)(result)).toBe(true)
+    expect(result).toMatchObject({ skipped: [], conflicted: [] })
+    expect(result.changed).toHaveLength(14)
+    expect((yield* app.directory.get(band)).items).toBe(items + 14)
+    const rest = yield* question('account')
+    expect(rest).toMatchObject({ key: asked.key, files: 2 })
+
+    // The question changed since it was read, so the old answer applies to nothing.
+    yield* checkFailure(ask(asked, { action: 'dismiss', question: {} }), 'conflict')
+    expect(yield* question('account')).toEqual(rest)
+
+    yield* app.library.resolveSources({ partyId: band, action: 'reopen', rows: result.undo })
+    expect(yield* question('account')).toMatchObject({ files: 16 })
+    expect((yield* app.directory.get(band)).items).toBe(items)
+    const dismissed = yield* ask(yield* question('account'), { action: 'dismiss', question: {} })
+    expect(dismissed.changed).toHaveLength(16)
+    expect(yield* question('account')).toBeUndefined()
+  })
+)
+
+it.effect('takes one post for each file, or none of them', () =>
+  Effect.gen(function* () {
+    const { app, band, question, ask, rowsOf } = yield* doubts()
+    const asked = yield* question('post')
+    const rows = yield* rowsOf(asked)
+    // One answer for all files cannot say which post is right.
+    yield* checkFailure(ask(asked, { action: 'attach', question: {} }), 'invalid')
+    yield* checkFailure(
+      ask(asked, { action: 'choose', question: { chosen: rows.map(({ id }) => id) } }),
+      'invalid'
+    )
+    const chosen = yield* ask(asked, { action: 'choose', question: { chosen: [rows[0].id] } })
+    expect(chosen.changed).toHaveLength(2)
+    const state = (value) =>
+      app.library
+        .sources(1, { partyId: band, state: value })
+        .pipe(Effect.map((page) => page.rows.map(({ id }) => id)))
+    expect(yield* state('attached')).toEqual([rows[0].id])
+    expect(yield* state('dismissed')).toEqual([rows[1].id])
+    yield* app.library.resolveSources({ partyId: band, action: 'reopen', rows: chosen.undo })
+
+    const again = yield* question('post')
+    expect(again).toMatchObject({ files: 1, matches: 2 })
+    yield* ask(again, { action: 'choose', question: { none: [rows[0].id] } })
+    expect((yield* state('dismissed')).sort()).toEqual(rows.map(({ id }) => id).sort())
+
+    const reused = yield* question('reused-handle')
+    yield* checkFailure(ask(reused, { action: 'attach', question: {} }), 'invalid')
+    const [row] = yield* rowsOf(reused)
+    yield* ask(reused, { action: 'choose', question: { chosen: [row.id] } })
+    expect(yield* state('attached')).toEqual([row.id])
+    expect(yield* question('reused-handle')).toBeUndefined()
+  })
+)
+
 it.effect(
   'retires an older backup, protects a global forget on restore, allows rediscovery only after clearing the ignore',
   () =>
@@ -1215,7 +1441,7 @@ it.effect(
       yield* restored.evidence.ingest(replay)
       yield* verifyGallery(restored, band, ids, 'BC', '', 'BC')
       renameSync(obsolete, backup)
-      yield* checkFailure(storage.restore(), 'recovery')
+      yield* checkFailure(storage.restore(), 'backup')
       const ignore = yield* restored.recovery.list(1, {})
       yield* restored.recovery.clear(1, { id: ignore.rows[0].id, revision: ignore.revision })
       yield* restored.evidence.ingest(replay)
@@ -1447,6 +1673,37 @@ it.effect('logs a failed statement once without its arguments', () =>
     ])
     expect(JSON.stringify(entries)).not.toMatch(/private|Secret/)
   })
+)
+
+it.effect(
+  'says that the drive is full when a statement or a file operation runs out of space',
+  () =>
+    Effect.gen(function* () {
+      const { app } = yield* fixture()
+      const { entries, layer } = capture()
+      const { n: pages } = yield* app.db.one(
+        S.Struct({ n: S.Int }),
+        'SELECT page_count n FROM pragma_page_count'
+      )
+      yield* app.db.exec(`PRAGMA max_page_count=${pages}`)
+      const insert = app.db.exec('CREATE TABLE filler AS SELECT zeroblob(4000000) content')
+      yield* checkFailure(app.db.write(insert).pipe(Effect.provide(layer)), 'space')
+      const enospc = Object.assign(new Error("ENOSPC: no space left, write '/private'"), {
+        code: 'ENOSPC'
+      })
+      yield* checkFailure(
+        failUnexpected(enospc, 'A step failed').pipe(Effect.provide(layer)),
+        'space'
+      )
+      expect(entries.map(([level, , detail]) => [level, detail.code])).toEqual([
+        ['Warn', 'SQLITE_FULL'],
+        ['Warn', 'ENOSPC']
+      ])
+      expect(JSON.stringify(entries)).not.toContain('private')
+      // The library works again once there is room.
+      yield* app.db.exec('PRAGMA max_page_count=1073741823')
+      yield* app.db.write(insert)
+    })
 )
 
 it.effect('logs an unreadable row without its values, and no expected answer', () =>

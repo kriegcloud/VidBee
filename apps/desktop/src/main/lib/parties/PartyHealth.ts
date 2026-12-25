@@ -4,6 +4,7 @@ import * as N from "effect/Number";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import * as M from "../../../shared/Parties.model.js";
+import { LostFiles } from "./PartyEvidence.js";
 import type { PartyServices } from "./PartyServices.js";
 
 // Use the resolved owner, but match observations on the immutable locator.
@@ -188,7 +189,7 @@ export const readHealth = Effect.fnUntraced(function* (
 });
 
 /**
- * Return unique task receipts only for confirmed missing members in the selected scope.
+ * Return unique task receipts, with their lost files, only for confirmed missing members in the selected scope.
  *
  * **Example** (Find receipts for one account)
  * ```ts
@@ -204,9 +205,10 @@ export const recoveryCandidates = Effect.fnUntraced(function* (app: PartyService
   // Keep evidence on the outside of the join so SQLite seeks each slot by
   // account, post and member instead of scanning all missing slots per file.
   return yield* app.db.rows(
-    S.Struct({ id: S.String, saved: S.Int }),
+    S.Struct({ id: S.String, saved: S.Int, lost: LostFiles }),
     `${query.sql}
-    SELECT e.task_id id,max(coalesce(pm.completed,o.saved)) saved
+    SELECT e.task_id id,max(coalesce(pm.completed,o.saved)) saved,
+      json_group_array(DISTINCT json_object('path',o.path,'stamp',o.stamp)) lost
     FROM evidence e CROSS JOIN slots s USING(account_id,mapped_id,slot)
     CROSS JOIN occurrence o ON o.id=e.occurrence_id
     LEFT JOIN promoted_member pm ON pm.task_id=e.task_id AND pm.occurrence_id=e.occurrence_id

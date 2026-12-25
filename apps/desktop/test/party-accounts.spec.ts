@@ -1,10 +1,8 @@
 import { describe, expect, it } from '@effect/vitest'
-import * as HashSet from 'effect/HashSet'
 import {
   accountDraftUrls,
   canApplyAccountPreview,
-  canPreviewAccountUrls,
-  selectedSourceVersions
+  canPreviewAccountUrls
 } from '../src/renderer/src/pages/parties/PartyAccounts.model.js'
 import {
   historyPartyProfile,
@@ -12,12 +10,7 @@ import {
   subscriptionPartyProfile,
   validatePartyLinkSearch
 } from '../src/renderer/src/pages/parties/PartyShortcuts.model.js'
-import type {
-  AccountDraft,
-  AccountPreview,
-  Association,
-  Profile
-} from '../src/shared/Parties.model.js'
+import type { AccountDraft, AccountPreview, Profile } from '../src/shared/Parties.model.js'
 
 const instagram = 'https://www.instagram.com/northline/'
 const holder = { id: 'other', name: 'Northline', kind: 'collective' } as const
@@ -85,27 +78,6 @@ describe('Parties account controls', () => {
         3
       )
     ).toBe(true)
-  })
-
-  it('sends only explicitly selected current-page source IDs and versions', () => {
-    const row: Association = {
-      id: 'source-3',
-      accountId: 'instagram:northline',
-      account: 'northline',
-      site: 'instagram',
-      post: 'post-a',
-      path: '/synthetic/file.jpg',
-      listing: 'tagged',
-      reason: 'saved listing',
-      state: 'uncertain',
-      version: 5
-    }
-    expect(
-      selectedSourceVersions(
-        [row, { ...row, id: 'source-4', version: 2 }],
-        HashSet.fromIterable(['source-3', 'removed'])
-      )
-    ).toEqual([{ id: 'source-3', version: 5 }])
   })
 })
 

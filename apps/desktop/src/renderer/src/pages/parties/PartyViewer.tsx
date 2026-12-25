@@ -2,6 +2,7 @@ import { useAtomValue } from 'jotai'
 import { ChevronLeft, ChevronRight, Minus, Plus } from 'lucide-react'
 import { type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
+import { toast } from 'sonner'
 import type {
   Detail,
   FailureCode,
@@ -15,6 +16,7 @@ import { type ZoomPanHandle, ZoomPanImage } from '../../components/media/ZoomPan
 import { TranscriptVideoJsPlayer } from '../../components/transcript/TranscriptVideoJsPlayer'
 import { Button } from '../../components/ui/button'
 import { Input } from '../../components/ui/input'
+import { ipcServices } from '../../lib/ipc'
 import { toLocalFileSrc } from '../../lib/local-file-src'
 import { findDownloadRecord } from '../../lib/transcript-playback-source'
 import { partyClient } from '../../runtime/PartyClient.entry'
@@ -30,6 +32,7 @@ import {
 import { PartyItemSocial } from './PartySocial'
 import {
   EmptyPartyView,
+  knownPost,
   OriginLabel,
   PartyCover,
   PartyError,
@@ -54,7 +57,7 @@ export function DetailRow({ row }: { row: Detail }) {
           <strong>
             <OriginLabel origin={row.source} />
           </strong>
-          <small>{row.source.post}</small>
+          <small>{knownPost(row.source.post)}</small>
           <small>
             <SourceReason reason={row.source.reason} />
           </small>
@@ -491,6 +494,13 @@ export function PartyViewer({
     })
   }
 
+  const openFolder = async (path: string) => {
+    const opened = await ipcServices.fs.openFileLocation(path).catch(() => false)
+    if (!opened) {
+      toast.error(t('notifications.openFolderFailed'))
+    }
+  }
+
   const fileInfo = (
     <>
       <h2 className="party-break">
@@ -507,7 +517,7 @@ export function PartyViewer({
       {current?.taskId && current.kind !== 'image' && (
         <TranscriptLink onOpen={onTranscript} path={current.path} taskId={current.taskId} />
       )}
-      {item.sources.length === 0 && item.verdict === 'appears' && (
+      {(current ?? item).direct === false && item.verdict === 'appears' && (
         <p className="party-muted">{t('parties.appearanceOrigin')}</p>
       )}
       {(current ?? item).linked && (
@@ -555,11 +565,12 @@ export function PartyViewer({
               src={src}
             />
           )}
-          {src && media && media.kind !== 'image' && (
+          {src && decodeFailed !== src && media && media.kind !== 'image' && (
             <TranscriptVideoJsPlayer
               captionsSrc={null}
               isAudio={media.kind === 'audio'}
               key={src}
+              onFailure={() => setDecodeFailed(src)}
               onSeekReady={noop}
               onTime={noop}
               src={src}
@@ -584,19 +595,26 @@ export function PartyViewer({
           {src && decodeFailed === src && (
             <EmptyPartyView
               action={
-                <Button
-                  onClick={() => {
-                    setDecodeFailed(undefined)
-                    checked.retry()
-                  }}
-                  size="sm"
-                  variant="outline"
-                >
-                  {t('parties.retry')}
-                </Button>
+                <div className="party-row">
+                  <Button
+                    onClick={() => {
+                      setDecodeFailed(undefined)
+                      checked.retry()
+                    }}
+                    size="sm"
+                    variant="outline"
+                  >
+                    {t('parties.retry')}
+                  </Button>
+                  {media && media.kind !== 'image' && (
+                    <Button onClick={() => void openFolder(media.path)} size="sm" variant="outline">
+                      {t('history.openFileLocation')}
+                    </Button>
+                  )}
+                </div>
               }
             >
-              {t('parties.mediaUnavailable')}
+              {t(media?.kind === 'image' ? 'parties.mediaUnavailable' : 'parties.mediaDamaged')}
             </EmptyPartyView>
           )}
         </div>
@@ -714,7 +732,11 @@ export function PartyViewer({
                         !!answer.error ||
                         displayVerdict === 'unjudged'
                       }
-                      onClick={() => judge('unjudged')}
+                      onClick={() => {
+                        // A cleared answer leaves this button disabled.
+                        document.getElementById(questionId)?.focus()
+                        judge('unjudged')
+                      }}
                       type="button"
                     >
                       {t('parties.clearAnswer')}

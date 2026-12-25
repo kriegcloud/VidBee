@@ -7,6 +7,7 @@ import {
   realpathSync,
   renameSync,
   rmSync,
+  truncateSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -193,7 +194,8 @@ for (const scenario of [
       const code =
         scenario === 'newer' ? 'newer' : scenario === 'damaged' ? 'unavailable' : 'recovery'
       yield* fails(storage.open, code)
-      yield* fails(storage.restore(), code)
+      const obstacles = { 'unknown generation': 'backup', 'orphan WAL': 'unsaved' }
+      yield* fails(storage.restore(), obstacles[scenario] ?? code)
       expect(readFileSync(protectedFile)).toEqual(primary)
       expect(readFileSync(snapshot)).toEqual(backup)
       if (scenario === 'orphan WAL') {
@@ -230,7 +232,81 @@ it.effect(
     })
 )
 
-for (const scenario of ['stale snapshot', 'barrier', 'WAL', 'preserved copy', 'invalid snapshot']) {
+for (const [bytes, code] of [
+  [9000, 'unavailable'],
+  [0, 'recovery']
+]) {
+  it.effect(`T3 a verified backup replaces a library file that was cut to ${bytes} bytes`, () =>
+    Effect.gen(function* () {
+      const { storage, file, recovery } = yield* fixture()
+      yield* seed(storage)
+      storage.close()
+      // The header still names the write-ahead log, so a read-only look leaves empty sidecars.
+      truncateSync(file, bytes)
+      const original = readFileSync(file)
+      yield* fails(storage.open, code)
+      yield* storage.restore(undefined, 'preserve')
+      yield* checked(yield* storage.open)
+      expect(readFileSync(join(recovery, 'damaged.db'))).toEqual(original)
+    })
+  )
+}
+
+it.effect('T3 a verified backup replaces a library that opens but has a broken table', () =>
+  Effect.gen(function* () {
+    const { storage, file, recovery } = yield* fixture()
+    yield* seed(storage)
+    storage.close()
+    const root = scalar(file, "SELECT rootpage FROM sqlite_schema WHERE name='appearance'")
+    const original = readFileSync(file)
+    const size = original.readUInt16BE(16)
+    original.fill(255, (root - 1) * size, root * size)
+    writeFileSync(file, original)
+    yield* storage.open
+    yield* fails(storage.restore(), 'unavailable')
+    yield* storage.restore(undefined, 'preserve')
+    yield* checked(yield* storage.open)
+    const kept = readFileSync(join(recovery, 'damaged.db'))
+    expect(kept.subarray((root - 1) * size, root * size).every((byte) => byte === 255)).toBe(true)
+  })
+)
+
+it.effect('T3 names a missing backup and leaves the damaged library where it is', () =>
+  Effect.gen(function* () {
+    const { storage, file, snapshot } = yield* fixture()
+    yield* seed(storage)
+    storage.close()
+    truncateSync(file, 9000)
+    rmSync(snapshot)
+    const original = readFileSync(file)
+    yield* fails(storage.restore(undefined, 'preserve'), 'backup')
+    expect(readFileSync(file)).toEqual(original)
+  })
+)
+
+it.effect('T3 restores after the damaged library and its log were moved away', () =>
+  Effect.gen(function* () {
+    const { root, storage, file } = yield* fixture()
+    yield* seed(storage)
+    storage.close()
+    writeFileSync(file, 'damaged fixture')
+    writeFileSync(`${file}-wal`, 'unrecovered WAL')
+    yield* fails(storage.restore(undefined, 'preserve'), 'unsaved')
+    for (const suffix of ['', '-wal']) {
+      renameSync(file + suffix, join(root, `moved.db${suffix}`))
+    }
+    yield* storage.restore(undefined, 'preserve')
+    yield* checked(yield* storage.open)
+  })
+)
+
+for (const [scenario, code] of [
+  ['stale snapshot', 'backup'],
+  ['barrier', 'cleanup'],
+  ['WAL', 'unsaved'],
+  ['preserved copy', 'kept'],
+  ['invalid snapshot', 'backup']
+]) {
   it.effect(`T3 refuses to move a damaged primary with a ${scenario}`, () =>
     Effect.gen(function* () {
       const { storage, file, recovery, snapshot, block, generation } = yield* fixture()
@@ -255,8 +331,7 @@ for (const scenario of ['stale snapshot', 'barrier', 'WAL', 'preserved copy', 'i
         writeFileSync(snapshot, 'damaged snapshot')
       }
       const backup = readFileSync(snapshot)
-      const failure = yield* Effect.flip(storage.restore(undefined, 'preserve'))
-      expect(failure._tag).toBe('PartyFailure')
+      yield* fails(storage.restore(undefined, 'preserve'), code)
       expect(readFileSync(file)).toEqual(original)
       expect(readFileSync(snapshot)).toEqual(backup)
       if (scenario === 'WAL') {

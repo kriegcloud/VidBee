@@ -144,7 +144,7 @@ export function PartyQualityPreflight({
         )}
         <span className="party-muted">{t('curation.preflightHint')}</span>
       </div>
-      {changed && <PartyError code="changed" />}
+      {changed && <PartyError code="changed" message={t('curation.libraryChanged')} />}
       {progress !== undefined && (
         <div role="status">
           {t('curation.preflightProgress', { done: progress, total: data.rows.length })}

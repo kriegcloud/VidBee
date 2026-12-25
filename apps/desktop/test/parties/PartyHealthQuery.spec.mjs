@@ -58,7 +58,12 @@ const fixture = Effect.fnUntraced(function* () {
     post,
     file,
     read: (input = {}) => readHealth(app, input, scan),
-    candidates: (scope = {}) => recoveryCandidates(app, scope)
+    candidates: (scope = {}) =>
+      recoveryCandidates(app, scope).pipe(
+        Effect.map((rows) =>
+          rows.map(({ lost, ...row }) => ({ ...row, lost: lost.map(({ path }) => path).sort() }))
+        )
+      )
   }
 })
 
@@ -117,8 +122,8 @@ it.effect(
     expect((yield* read({ itemId: 'one' })).rows).toEqual(partial.rows)
     expect((yield* read({ state: 'partial', offset: 1 })).rows).toEqual([])
     expect(yield* candidates()).toEqual([
-      { id: 'batch', saved: 12 },
-      { id: 'lost', saved: 10 }
+      { id: 'batch', saved: 12, lost: ['/private/three.jpg', '/private/two.jpg'] },
+      { id: 'lost', saved: 10, lost: ['/private/lost.jpg'] }
     ])
     for (const scope of [
       { partyId: 'p' },
@@ -127,8 +132,10 @@ it.effect(
       { mappedId: 'gallery' },
       { itemId: 'two' }
     ]) {
-      expect(yield* candidates(scope)).toEqual([{ id: 'batch', saved: 12 }])
+      expect(yield* candidates(scope)).toMatchObject([{ id: 'batch', saved: 12 }])
     }
+    // Only the file in question may prove the loss.
+    expect((yield* candidates({ itemId: 'two' }))[0].lost).toEqual(['/private/two.jpg'])
     expect(yield* candidates({ itemId: 'one' })).toEqual([])
     expect(yield* candidates({ partyId: 'p', accountId: 'b' })).toEqual([])
     yield* db.exec('UPDATE library SET partial=1')

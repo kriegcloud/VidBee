@@ -77,7 +77,7 @@ const running = {
   failed: 1,
   skipped: 0
 }
-const scenario = (props, test, initial = []) =>
+const scenario = (props, test, initial = [], known = sources) =>
   Effect.scoped(
     Effect.fnUntraced(function* () {
       const host = document.createElement('div')
@@ -91,7 +91,7 @@ const scenario = (props, test, initial = []) =>
         })
       )
       let rows = initial
-      calls.health.mockResolvedValue({ sources: props.partyId ? sources.slice(0, 1) : sources })
+      calls.health.mockResolvedValue({ sources: props.partyId ? known.slice(0, 1) : known })
       calls.preview.mockResolvedValue(preview)
       calls.list.mockImplementation(async () => rows)
       calls.start.mockImplementation(async () => {
@@ -315,6 +315,87 @@ it.live('keeps the reviewed preview while another batch is paused or retried', (
   }, [running])
 )
 
+it.live('says how many downloads were saved and failed, not that all are done', () =>
+  scenario({}, async () => {
+    await vi.waitFor(() => expect(all('batch')).toHaveLength(2))
+    const [failed, mixed] = [...all('batch')].map((row) => ({
+      line: row.querySelector('[role="status"]').textContent,
+      bar: row.querySelector('progress')
+    }))
+    expect(failed.line).toBe(
+      'partyDownloads.complete · partyDownloads.completed 0/5 · partyDownloads.failed 5'
+    )
+    expect(failed.bar.getAttribute('aria-valuetext')).toBe(
+      'partyDownloads.completed 0/5 · partyDownloads.failed 5'
+    )
+    expect(failed.bar.style.getPropertyValue('--party-saved')).toBe('0%')
+    expect(failed.bar.style.getPropertyValue('--party-failed')).toBe('100%')
+    // The bar is full to 4 of 5. A quarter of that is saved, half of it failed and the rest was skipped.
+    expect(mixed.line).toContain('partyDownloads.completed 1/5 · partyDownloads.failed 2')
+    expect(mixed.bar.style.getPropertyValue('--party-saved')).toBe('25%')
+    expect(mixed.bar.style.getPropertyValue('--party-failed')).toBe('75%')
+  }, [
+    { ...running, phase: 'complete', total: 5, pending: 0, failed: 5 },
+    { ...running, id: 'mixed', total: 5, completed: 1, failed: 2, skipped: 1 }
+  ])
+)
+
+it.live('gives no size when none is known', () =>
+  scenario({}, async () => {
+    calls.preview.mockResolvedValueOnce({ ...preview, knownBytes: 0, unknownSizes: 3 })
+    await click('preview')
+    await vi.waitFor(() =>
+      expect(get('review')?.textContent).toContain('partyDownloads.sizeUnknown')
+    )
+    expect(get('review').textContent).not.toContain('0 byte')
+    calls.preview.mockResolvedValueOnce({ ...preview, eligible: 0, knownBytes: 0, unknownSizes: 0 })
+    await click('preview')
+    await vi.waitFor(() => expect(get('review')?.textContent).toContain('0 byte'))
+  })
+)
+
+it.live('shows a group without a choice as fully included', () =>
+  scenario({}, async () => {
+    await vi.waitFor(() => expect(all('accountIds')).toHaveLength(3))
+    expect(get('accountIds-all').checked).toBe(true)
+    await click('accountIds', 1)
+    await vi.waitFor(() => expect(get('accountIds-all').checked).toBe(false))
+    expect(all('accountIds')[1].checked).toBe(true)
+    await click('accountIds-all')
+    await vi.waitFor(() => expect(get('accountIds-all').checked).toBe(true))
+    expect(all('accountIds')[1].checked).toBe(false)
+    await click('preview')
+    await vi.waitFor(() =>
+      expect(calls.preview).toHaveBeenCalledWith(expect.objectContaining({ accountIds: [] }))
+    )
+  })
+)
+
+it.live('names the only account of a party without a choice', () =>
+  scenario({ partyId: 'A', name: 'Alice' }, async () => {
+    expect(all('accountIds')).toHaveLength(0)
+    expect(get('accountIds-only').textContent).toBe('A · X · A')
+  })
+)
+
+it.live('keeps batch controls and progress working while a preview is read', () =>
+  scenario({}, async () => {
+    await vi.waitFor(() => expect(get('pause')).toBeTruthy())
+    calls.preview.mockReturnValueOnce(new Promise(() => undefined))
+    await click('preview')
+    await vi.waitFor(() => expect(get('preview').disabled).toBe(true))
+    expect(get('pause').disabled).toBe(false)
+    expect(get('cancel').disabled).toBe(false)
+    const reads = calls.list.mock.calls.length
+    await vi.waitFor(() => expect(calls.list.mock.calls.length).toBeGreaterThan(reads), {
+      timeout: 4000
+    })
+    await click('pause')
+    await vi.waitFor(() => expect(get('batch').dataset.phase).toBe('paused'))
+    expect(get('preview').disabled).toBe(true)
+  }, [running])
+)
+
 it.live('says why a preview has nothing to download', () =>
   scenario({}, async () => {
     calls.preview.mockResolvedValueOnce({ ...preview, eligible: 0 })
@@ -365,6 +446,32 @@ it.live('points posts with an unknown file state to Check files for the chosen p
       expect(calls.health).toHaveBeenCalledWith({ partyId: 'B', offset: 0, limit: 25 })
     )
   })
+)
+
+it.live.each([
+  ['the account', [1], { partyId: 'B', accountId: 'B1' }],
+  ['the party of its accounts', [1, 3], { partyId: 'B' }],
+  ['all parties for accounts of several', [0, 1], {}]
+])('opens Check files for %s', ([, picks, scope]) =>
+  scenario(
+    {},
+    async () => {
+      calls.preview.mockResolvedValueOnce({ ...preview, unknownFiles: 9 })
+      await vi.waitFor(() => expect(all('accountIds')).toHaveLength(4))
+      for (const pick of picks) {
+        await click('accountIds', pick)
+      }
+      await click('preview')
+      await vi.waitFor(() => expect(get('unknown')).toBeTruthy())
+      calls.health.mockClear()
+      get('unknown').querySelector('[data-testid="health-open"]').click()
+      await vi.waitFor(() =>
+        expect(calls.health).toHaveBeenCalledWith({ ...scope, offset: 0, limit: 25 })
+      )
+    },
+    [],
+    [...sources, { ...sources[1], accountId: 'B2', account: 'B-two' }]
+  )
 )
 
 it.live('writes dates and sizes in the language of the app', () =>

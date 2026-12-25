@@ -15,6 +15,18 @@ export const usePartyFolders = (partyId: string, revision: number, changes: numb
     return client['Parties.Folders']({ partyId })
   })
 
+interface Outcome {
+  readonly text: string
+  readonly problem: boolean
+  /** The folder that this change left behind. Absent when it failed. */
+  readonly directory?: string | null
+}
+
+const ownFolder = (folders: PartyFolders, accountId?: string) =>
+  (accountId
+    ? folders.accounts.find((row) => row.accountId === accountId)?.directory
+    : folders.directory) ?? null
+
 /** Show and change the download folder of a party, or of one linked account. */
 export function PartyFolder({
   partyId,
@@ -34,7 +46,7 @@ export function PartyFolder({
   const moveNames = useId()
   const [moveExisting, setMoveExisting] = useState(false)
   const [busy, setBusy] = useState<'choose' | 'clear' | false>(false)
-  const [outcome, setOutcome] = useState<{ readonly text: string; readonly problem: boolean }>()
+  const [outcome, setOutcome] = useState<Outcome>()
   const choose = useRef<HTMLButtonElement>(null)
   const restore = useRef(false)
   // The folder dialog and a finished change both leave a button that was disabled or removed.
@@ -50,9 +62,11 @@ export function PartyFolder({
     }
   }, [busy])
 
-  const own = account
-    ? folders.accounts.find(({ accountId }) => accountId === account.id)?.directory
-    : folders.directory
+  const own = ownFolder(folders, account?.id)
+  // Another window or an agent can change the folder too. The notice then describes the past.
+  useLayoutEffect(() => {
+    setOutcome((shown) => (shown && shown.directory !== own ? undefined : shown))
+  }, [own])
   const inherited = folders.directory && account ? 'party' : 'general'
 
   const change = async (action: 'choose' | 'clear') => {
@@ -78,7 +92,11 @@ export function PartyFolder({
           ...(result.kept ? [t('partyFolders.kept', { count: result.kept })] : []),
           ...(result.incomplete ? [t('parties.moveIncomplete', { count: result.incomplete })] : [])
         ].join(' ')
-        setOutcome({ text, problem: Boolean(result.incomplete) })
+        setOutcome({
+          text,
+          problem: Boolean(result.incomplete),
+          directory: ownFolder(result.folders, account?.id)
+        })
         onChanged(result.moved > 0)
       }
     } catch (error) {

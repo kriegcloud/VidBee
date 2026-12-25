@@ -367,7 +367,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'list_party_sources',
       'Sources',
-      `List the sources of a party's files: which account and post each file came from. One call lists one state, and without state only the uncertain sources, so an empty page does not mean that there are none. state=supported lists the sources the app is sure of, usually most of them; uncertain ones wait for an answer with resolve_party_sources; attached and dismissed ones were answered. To split an account with preview_party_accounts, collect its observationIds from here with accountId and each of state=supported, attached and uncertain. waiting=true lists only the uncertain matches of files that are not in the library yet. partial means that this party has gaps or that no scan has finished yet. ${paging}`,
+      `List the sources of a party's files: which account and post each file came from. One call lists one state, and without state only the uncertain sources, so an empty page does not mean that there are none. state=supported lists the sources the app is sure of, usually most of them; uncertain ones wait for an answer with resolve_party_sources; attached and dismissed ones were answered. To split an account with preview_party_accounts, collect its observationIds from here with accountId and each of state=supported, attached and uncertain. waiting=true lists only the uncertain matches of files that are not in the library yet. questions=true returns those files as questions instead, one for each reason: every waiting file is in exactly one, and question=key lists the matches of a question with their itemId. Answer a question with resolve_party_sources. partial means that this party has gaps or that no scan has finished yet. ${paging}`,
       read
     ),
     procedure(
@@ -385,7 +385,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'resolve_party_sources',
       'ResolveSources',
-      'Answer up to 100 sources from list_party_sources by id and version: attach confirms that the file belongs to the account, dismiss rejects it, reopen takes the answer back. Only uncertain sources can be attached or dismissed, and only attached or dismissed ones reopened. changed lists the ids that were changed; ids where the action does not apply come back in skipped, and ids whose version is no longer current in conflicted: read those again. Files whose last source is dismissed leave the party library but stay on disk.'
+      'Answer up to 100 sources from list_party_sources by id and version: attach confirms that the file belongs to the account, dismiss rejects it, reopen takes the answer back. Only uncertain sources can be attached or dismissed, and only attached or dismissed ones reopened. changed lists the ids that were changed; ids where the action does not apply come back in skipped, and ids whose version is no longer current in conflicted: read those again. Files whose last source is dismissed leave the party library but stay on disk. Instead of rows, question answers a whole question of list_party_sources questions=true with its key and version: attach or dismiss when cause=account, for all files except those named in except; choose for the other causes, with the right match of each file in chosen and a match of each file that fits none in none. A question that changed since you read it is a conflict and nothing is applied. undo lists the changed rows: pass them to reopen, up to 100 in one call.'
     ),
     procedure(
       'verify_party_item',
@@ -423,7 +423,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'link_party_media',
       'LinkMedia',
-      'Link up to 500 downloads, also those started by add_party_links, to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts ids that no longer exist. already lists, per party, the downloads that were linked before this call, and restored lists files that were unlinked before and are back. To undo a link, call again with linked=false for each party with only the ids that are not in its already list, then call unlink_party_item for each row of restored.'
+      'Link up to 500 downloads, also those started by add_party_links, to up to 20 parties by hand, or remove those links with linked=false. This acts at once, without a preview. It claims no account and answers no appearance. linked counts finished downloads, waiting counts unfinished ones whose files join after they finish, and missing counts the ids that were left out: downloads that no longer exist, failed or were cancelled, and finished ones whose files are gone. already lists, per party, the downloads that were linked before this call, and restored lists files that were unlinked before and are back. To undo a link, call again with linked=false for each party with only the ids that are not in its already list, then call unlink_party_item for each row of restored.'
     ),
     procedure(
       'unlink_party_item',
@@ -517,7 +517,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     procedure(
       'recover_party_post',
       'RecoverPost',
-      'Download the saved files of one mapped post again when they are missing from disk. This starts the original downloads at once; use preview_party_recovery to see a count first or for several posts. accountId limits it to the files found on that account. Returns how many downloads were started again; follow them with list_tasks.',
+      'Download the saved files of one mapped post again when they are missing from disk. This starts the original downloads at once; use preview_party_recovery to see a count first or for several posts. accountId limits it to the files found on that account. Returns how many downloads were started again; follow them with list_tasks. 0 means that none could start; preview_party_recovery with the mappedId counts why.',
       { openWorldHint: true }
     ),
     defineMcpSchemaTool(
