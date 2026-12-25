@@ -43,3 +43,9 @@ The Linux package built from the source integrated at `ce49145b` passed `--faces
 These timings concern one repeated drawing against black. They establish timestamp handling only. They cannot calibrate identity similarity or predict performance on ordinary high-resolution footage. The cosine cutoffs of 0.45 for references and 0.50 for grouping remain provisional.
 
 Use independent permitted subjects, a lookalike, multiple faces, and fixed-shot entries to measure mistakes and curation effects. Reconcile a larger heterogeneous inventory, measure disk and interaction costs with playback and transcription, and exercise interrupted scans, forget and cleanup. Check the final integrated package again and record full gates and merge evidence before closing.
+
+## Full-suite follow-up
+
+The second worker request for `5090e01b` ended in a provider timeout with no test report. On `1cfb6cee`, two local `bun run test` attempts each passed 703 of 704 Parties tests before the command stopped. The first timed out at the forget snapshot interruption and the second at the staged restore of a version-one database. Each passed in the other run. The unchanged recovery file then passed 26/26 in 22.34 seconds. The separate library reader run discovered 45 tests, with 37 passing and eight skipped. Dependency, port and packet checks passed.
+
+Neither attempt reached the remaining repository stages. These results leave A9 open. No timeout, assertion or diagnostic was relaxed.
