@@ -1612,7 +1612,10 @@ test('activated MCP task and status tools and real agent management read and con
       .get('configure_queue_group')
       .execute({ groupKey: 'fixture', limit: 3 }, signal)
     expect(stats).toEqual(q.stats())
-    expect(await tools.get('get_queue_stats').execute({}, signal)).toEqual(q.stats())
+    expect(await tools.get('get_queue_stats').execute({}, signal)).toEqual({
+      ...q.stats(),
+      progress: null
+    })
     expect(
       await tools.get('manage_task').execute({ id: 'movie', action: 'remove' }, signal)
     ).toEqual({ removed: true, filesDeleted: false })

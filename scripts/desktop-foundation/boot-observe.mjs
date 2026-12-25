@@ -48,7 +48,7 @@ export async function bootObservations(onlyMode) {
       './lib/renderer-console-log':{createRendererConsoleLogGate:()=>({flush:record('console:flush')})},
       './lib/download-facade':{downloadEngine:{restoreActiveDownloads:record('download:restore'),on:record('download:on'),flushDownloadSession:record('download:flush')}},
       './lib/task-queue-migrate':{runDesktopTaskQueueMigration:()=>{trace.push(['migration']);if(mode==='nonfatal')throw Error('migration')}},
-      './lib/task-queue-host':{startDesktopTaskQueue:async()=>{trace.push(['queue:start']);if(mode==='queue-failure')throw Error('queue')}},
+      './lib/task-queue-host':{getDesktopTaskQueue:()=>({}),startDesktopTaskQueue:async()=>{trace.push(['queue:start']);if(mode==='queue-failure')throw Error('queue')}},
       './lib/video-library-host':{startVideoLibraryFiles:async()=>{trace.push(['library:start']);if(mode==='quit-during-library')await library.promise;if(mode==='nonfatal')throw Error('library')}},
       './lib/transcript-host':{startIdleMinimalModelFill:record('idle'),startAutoTranscription:record('transcription'),subscribeTranscriptBroadcasts:record('transcript:broadcast')},
       './local-api':{startExtensionApiServer:async()=>record('api:start')(),stopExtensionApiServer:async()=>record('api:stop')()},
@@ -58,6 +58,7 @@ export async function bootObservations(onlyMode) {
       './lib/quit-confirmation-host':{deferAppQuitIfNeeded:()=>{trace.push(['confirm',confirm]);return confirm}},
       './lib/app-quit':quitHost,
       './lib/player-host':{stopPlayerHost:record('player:stop')},
+      './lib/legacy/FailurePause.driver':{startFailurePause:noop},
       './lib/legacy/DesktopEventLog.entry':{recordDesktopEvent:()=>{},startDesktopEventLog:()=>{}},
       $require:id=>{if(id.startsWith('node:')||id.startsWith('@shared/')||id==='./lib/startup-dependencies')return undefined;return{} }
     }
