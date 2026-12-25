@@ -490,9 +490,9 @@ export function UnifiedDownloadHistory({
     [confirmAction, translate]
   )
 
-  // Removing one group can delete far more files than items, so name the number.
+  // A removal can delete far more files than items, so name the number.
   const multiFileCount = useMemo(() => {
-    if (confirmAction?.type !== 'delete-selected') {
+    if (!confirmAction) {
       return 0
     }
     const ids = new Set(confirmAction.ids)
@@ -908,15 +908,20 @@ export function UnifiedDownloadHistory({
             <DialogHeader>
               <DialogTitle>{confirmContent.title}</DialogTitle>
               <DialogDescription>
-                {alsoDeleteFiles && confirmAction?.type === 'delete-selected'
-                  ? t('history.confirmDeleteSelectedFilesDescription', {
-                      count: confirmAction.ids.length
-                    })
+                {alsoDeleteFiles && confirmAction
+                  ? confirmAction.type === 'delete-playlist'
+                    ? t('history.confirmDeletePlaylistFilesDescription', {
+                        count: confirmAction.ids.length,
+                        title: confirmAction.title
+                      })
+                    : t('history.confirmDeleteSelectedFilesDescription', {
+                        count: confirmAction.ids.length
+                      })
                   : confirmContent.description}
               </DialogDescription>
               {confirmAction && <PartyHistoryNotice />}
             </DialogHeader>
-            {confirmAction?.type === 'delete-selected' && (
+            {confirmAction && (
               <div className="flex items-center space-x-2">
                 <Checkbox
                   checked={alsoDeleteFiles}

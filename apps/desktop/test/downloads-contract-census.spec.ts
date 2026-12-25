@@ -1242,7 +1242,7 @@ const shiftUiQaSite = shiftSite([
   [mappingDialogSite, 1688, 99_999, -16],
   [mappingHistorySite, 83, 279, 1],
   [mappingHistorySite, 280, 460, 3],
-  [mappingHistorySite, 462, 576, 7],
+  [mappingHistorySite, 489, 576, 7],
   [`${rendererRoot}pages/ImageDetail.tsx`, 39, 162, 2],
   [`${rendererRoot}pages/ImageDetail.tsx`, 163, 411, 4],
   [`${rendererRoot}pages/ImageDetail.tsx`, 415, 500, 10],

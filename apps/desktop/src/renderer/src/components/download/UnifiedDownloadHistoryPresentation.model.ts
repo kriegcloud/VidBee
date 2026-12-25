@@ -871,8 +871,8 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
       ),
     });
   };
+  const files = input.alsoDeleteFiles ? yield* plan() : undefined;
   if (confirmAction.type === "delete-selected") {
-    const files = input.alsoDeleteFiles ? yield* plan() : undefined;
     yield* input.removeHistoryItems(confirmAction.ids).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
@@ -886,7 +886,6 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
     return;
   }
   if (confirmAction.type === "delete-playlist") {
-    const files = yield* plan();
     yield* input.removeHistoryByPlaylist(confirmAction.playlistId).pipe(
       Effect.tap(() =>
         Effect.sync(() => {
@@ -894,17 +893,15 @@ export const runDownloadHistoryConfirmAction = Effect.fn("runDownloadHistoryConf
         })
       )
     );
-    const left = yield* deleteFiles(files);
+    const left = files === undefined ? { failed: 0, kept: 0 } : yield* deleteFiles(files);
+    const everyFileDeleted = files !== undefined && left.failed + left.kept === 0;
     yield* Effect.sync(() => input.onPruneSelected(confirmAction.ids));
     yield* Effect.sync(() =>
       report(
         left,
-        input.t(
-          left.failed + left.kept === 0 ? "notifications.playlistHistoryRemoved" : "notifications.playlistRemoved",
-          {
-            count: confirmAction.ids.length,
-          }
-        )
+        input.t(everyFileDeleted ? "notifications.playlistHistoryRemoved" : "notifications.playlistRemoved", {
+          count: confirmAction.ids.length,
+        })
       )
     );
   }
