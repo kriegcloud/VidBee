@@ -39,12 +39,12 @@ function useAttach<T extends HTMLElement>(
 }
 
 /**
- * Leaves the focus in a dialog that a menu item opened.
+ * Leaves the focus in a dialog that a menu item, or a button in a popover, opened.
  *
  * A closing menu gives the focus back to where it was before. A dialog on top of that place needs
  * the focus itself, so it only learns where to give it back to.
  *
- * @param ref The ref the caller wants on the menu element.
+ * @param ref The ref the caller wants on the menu or popover element.
  * @param onCloseAutoFocus The handler the caller wants for the same event.
  */
 export function useMenuFocus<T extends HTMLElement>(
@@ -54,11 +54,13 @@ export function useMenuFocus<T extends HTMLElement>(
   const openedFrom = useRef<HTMLElement | null>(null)
   const dialogBefore = useRef<Element | undefined>(undefined)
   const remember = useCallback((menu: T) => {
-    const focused = menu.ownerDocument.activeElement
-    if (!menu.contains(focused)) {
-      openedFrom.current = focused instanceof HTMLElement ? focused : null
+    const page = menu.ownerDocument
+    // A button does not always get the focus when it opens its menu, but it names the menu.
+    const button = page.querySelector(`[aria-controls="${menu.id}"]`) ?? page.activeElement
+    if (!menu.contains(button)) {
+      openedFrom.current = button instanceof HTMLElement ? button : null
     }
-    dialogBefore.current = topDialog(menu.ownerDocument)
+    dialogBefore.current = topDialog(page)
     return undefined
   }, [])
   const menuRef = useAttach(ref, remember)
@@ -72,19 +74,15 @@ export function useMenuFocus<T extends HTMLElement>(
     if (!dialog || dialog === dialogBefore.current) {
       return
     }
-    // A button does not always get the focus when it opens its menu, but the menu is named after it.
-    const button = menu.ownerDocument.getElementById(menu.getAttribute('aria-labelledby') ?? '')
     event.preventDefault()
-    dialog.dispatchEvent(
-      new CustomEvent(OPENED_FROM_MENU, { detail: button ?? openedFrom.current })
-    )
+    dialog.dispatchEvent(new CustomEvent(OPENED_FROM_MENU, { detail: openedFrom.current }))
   }
   return { menuRef, onCloseAutoFocus: handleClose }
 }
 
 /**
- * Remembers where the focus was before the menu that opened a dialog, for the moment the dialog
- * closes.
+ * Remembers where the focus was before the menu or popover that opened a dialog, for the moment the
+ * dialog closes.
  *
  * @param ref The ref the caller wants on the dialog element.
  */

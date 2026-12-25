@@ -31,6 +31,11 @@ import {
   DropdownMenuTrigger
 } from '../../../../packages/ui/src/components/ui/dropdown-menu.tsx'
 import {
+  Popover,
+  PopoverContent,
+  PopoverTrigger
+} from '../../../../packages/ui/src/components/ui/popover.tsx'
+import {
   Sheet,
   SheetContent,
   SheetTitle
@@ -223,6 +228,47 @@ it.each(['dialog', 'sheet'])('keeps the focus in a %s that a context menu opened
   await click(slot(`${kind}-content`).querySelector('button'))
   expect(slot(`${kind}-content`)).toBe(null)
   expect(document.activeElement).toBe(button('Open'))
+})
+
+const PopoverPage = ({ kind }) => {
+  const [asked, setAsked] = useState(false)
+  const [open, setOpen] = useState(false)
+  const fetch = () => {
+    setAsked(false)
+    setOpen(true)
+  }
+  return h(
+    'div',
+    null,
+    h(
+      Popover,
+      { onOpenChange: setAsked, open: asked },
+      h(PopoverTrigger, null, 'Add'),
+      h(
+        PopoverContent,
+        null,
+        h('button', { onClick: fetch, type: 'button' }, 'Fetch'),
+        h('button', { onClick: () => setAsked(false), type: 'button' }, 'Cancel')
+      )
+    ),
+    h(overlays[kind], { onOpenChange: setOpen, open })
+  )
+}
+it.each(['dialog', 'sheet'])('keeps the focus in a %s that a popover opened', async (kind) => {
+  await render(h(PopoverPage, { kind }))
+  // A click alone does not move the focus to the button.
+  await click(button('Add'))
+  await act(async () => button('Fetch').focus())
+  await click(button('Fetch'))
+  expect(slot('popover-content')).toBe(null)
+  expect(slot(`${kind}-content`).contains(document.activeElement)).toBe(true)
+  await click(slot(`${kind}-content`).querySelector('button'))
+  expect(slot(`${kind}-content`)).toBe(null)
+  expect(document.activeElement).toBe(button('Add'))
+
+  await click(button('Add'))
+  await click(button('Cancel'))
+  expect(document.activeElement).toBe(button('Add'))
 })
 
 it('gives the focus back to the button of a menu that opened nothing', async () => {
