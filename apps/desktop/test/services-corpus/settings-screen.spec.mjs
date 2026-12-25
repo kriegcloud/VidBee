@@ -19,6 +19,7 @@ const main = vi.hoisted(() => ({
   saves: [],
   answer: null,
   tab: 'advanced',
+  navigate: () => undefined,
   ipc: {},
   registry: null,
   atoms: null,
@@ -28,7 +29,7 @@ const main = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: main.toast }))
 vi.mock('@tanstack/react-router', async (original) => ({
   ...(await original()),
-  useNavigate: () => vi.fn(),
+  useNavigate: () => (to) => main.navigate(to),
   useRouteContext: () => ({ platform: 'darwin' }),
   useSearch: () => ({ tab: main.tab })
 }))
@@ -143,6 +144,10 @@ const errorOf = (input) =>
 let screen
 const show = async (tab, settings = {}) => {
   main.tab = tab
+  main.navigate = ({ search }) => {
+    main.tab = search.tab
+    screen.render()
+  }
   main.settings = { ...defaultSettings, language: 'en', ...settings }
   main.registry.set(main.atoms.settings, main.settings)
   const store = createStore()
@@ -277,6 +282,32 @@ describe('proxy field', () => {
     main.answer = null
     press(input, 'Enter')
     await until(() => expect(main.settings.proxy).toBe('http://host:1'))
+  })
+})
+
+describe('open section', () => {
+  const heading = () => document.querySelector('h2').textContent
+  const choose = (name) =>
+    [...document.querySelectorAll('[role="tab"]')].find((tab) => tab.textContent === name).click()
+
+  // The router stores the scroll position when the address changes. A section that changed before
+  // that would lose it, and Back would open the old section at the top.
+  it('changes only with the address', async () => {
+    await show('advanced')
+    const navigate = main.navigate
+    const requests = []
+    main.navigate = (to) => requests.push(to)
+    choose(en.settings.general)
+    await settle()
+    expect(requests).toEqual([{ search: { tab: 'general' }, to: '/settings' }])
+    expect(heading()).toBe(en.settings.advanced)
+    navigate(requests[0])
+    await until(() => expect(heading()).toBe(en.settings.general))
+  })
+
+  it('is General when the address names none', async () => {
+    await show(undefined)
+    expect(heading()).toBe(en.settings.general)
   })
 })
 

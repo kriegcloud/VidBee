@@ -84,13 +84,12 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
   const { theme, setTheme } = useTheme()
   const { platform: chromePlatform } = useRouteContext({ from: '__root__' })
   const navigate = useNavigate({ from: '/settings' })
-  const { tab: tabFromSearch } = useSearch({ from: '/settings' })
+  const { tab: activeTab = 'general' } = useSearch({ from: '/settings' })
   const [settings, _setSettings] = useAtom(settingsAtom)
   const loadSettings = useSetAtom(loadSettingsAtom)
   const saveSetting = useSetAtom(saveSettingAtom)
   const saveTikTokSignIn = useSetAtom(saveTikTokSignInAtom)
   const [platform, setPlatform] = useState<string>('')
-  const [activeTab, setActiveTab] = useState<string>('general')
 
   useEffect(() => {
     try {
@@ -181,20 +180,13 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
     }))
   ]
 
-  useEffect(() => {
-    if (tabFromSearch) {
-      setActiveTab(tabFromSearch)
-    }
-  }, [tabFromSearch])
-
   /**
-   * Switch the visible settings section and keep the URL tab in sync.
+   * Show a settings section. The URL holds the open section.
    *
    * @param tab Target settings section id.
    */
   const handleTabChange = useCallback(
     (tab: string) => {
-      setActiveTab(tab)
       if (SETTINGS_NAV_ITEMS.some((item) => item.value === tab)) {
         void navigate({ search: { tab: tab as SettingsNavTab }, to: '/settings' })
       }
@@ -213,10 +205,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
   }
 
   const activeNavLabelKey =
-    activeTab === 'account'
-      ? 'settings.account.tab'
-      : (SETTINGS_NAV_ITEMS.find((item) => item.value === activeTab)?.labelKey ??
-        'settings.general')
+    SETTINGS_NAV_ITEMS.find((item) => item.value === activeTab)?.labelKey ?? 'settings.general'
 
   return (
     <div className="flex h-full min-h-0 bg-background">

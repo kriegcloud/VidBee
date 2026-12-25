@@ -1234,7 +1234,7 @@ const shiftUiSweepSite = shiftSite([
   [mainSite, 1, 589, 5],
   [mainSite, 590, 99_999, 7],
   [layoutSite, 1, 99_999, 1],
-  [`${rendererRoot}pages/SettingsScreen.tsx`, 129, 141, 6],
+  [`${rendererRoot}pages/SettingsScreen.tsx`, 129, 141, 5],
   [`${rendererRoot}components/settings/AccountPanel.tsx`, 450, 569, 22],
   [`${rendererRoot}components/settings/AccountPanel.tsx`, 642, 642, 24],
   [`${rendererRoot}components/settings/AiPromptsPanel.tsx`, 228, 258, 1],
