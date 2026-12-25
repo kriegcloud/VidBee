@@ -6,6 +6,7 @@ import {
   parseStartNotices,
   printStartNotices,
   startName,
+  startReason,
   withDownloads,
   withoutStartFailures,
   withStartFailure,
@@ -56,6 +57,17 @@ describe("the name of a mapped part", () => {
   });
 });
 
+describe("the reason of a failure by hand", () => {
+  it("reads like the one that the mapping queue tells", () => {
+    const call = "Error invoking remote method 'download.downloadSocialProfileItems': ";
+    for (const text of [GONE, `${call}${GONE}`, `${call}Error: ${GONE}`, `${call}TypeError: ${GONE}`]) {
+      expect(startReason(new Error(text))).toBe(GONE);
+    }
+    expect(startReason(new Error("Error: ENOSPC"))).toBe("Error: ENOSPC");
+    expect(startReason("not an error")).toBe("");
+  });
+});
+
 describe("the list of failures", () => {
   it("keeps one failure of each part", () => {
     const first = failure("vsco:rei:media");
@@ -74,8 +86,22 @@ describe("the list of failures", () => {
         failure("instagram:rei:tagged", { message: "" }),
       ])
     ).toEqual([
-      { message: GONE, names: ["instagram:rei:posts", "instagram:rei:reels"], owner: "@Rei" },
-      { message: "", names: ["instagram:rei:tagged"], owner: "@rei" },
+      { message: GONE, names: ["instagram:rei:posts", "instagram:rei:reels"], owner: "@Rei", site: "instagram" },
+      { message: "", names: ["instagram:rei:tagged"], owner: "@rei", site: "instagram" },
+    ]);
+  });
+
+  it("keeps one name on two sites apart, and a creator together with the chat", () => {
+    const groups = groupStartFailures([
+      failure("instagram:rei:posts"),
+      failure("onlyfans:rei:profile"),
+      failure("onlyfans:chat/7:messages"),
+      failure("https://example.test/rei:posts"),
+    ]);
+    expect(A.map(groups, ({ names, site }) => [site, names.length])).toEqual([
+      ["instagram", 1],
+      ["onlyfans", 2],
+      [null, 1],
     ]);
   });
 
@@ -108,6 +134,15 @@ describe("what the mapping queue tells", () => {
         browserStartName(url),
       ]);
     }
+  });
+
+  it("names a page in the browser by its address, whatever its category was called", () => {
+    const old = [
+      queued(5, "https://fansly.com/rei/posts", "Posts", GONE),
+      queued(6, "https://onlyfans.com/rei", "Rei"),
+    ];
+    const notices = known(failure("onlyfans:rei:profile"));
+    expect(names(withDownloads({ downloads: old, notices }))).toEqual(["fansly:rei:posts"]);
   });
 
   it("names the profile of a run that maps one address, and shows the address of a chat", () => {

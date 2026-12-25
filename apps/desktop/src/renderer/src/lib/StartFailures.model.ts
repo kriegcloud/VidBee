@@ -1,5 +1,6 @@
 import * as A from "effect/Array";
 import * as Option from "effect/Option";
+import * as P from "effect/Predicate";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
 import { browserRoute, parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
@@ -56,13 +57,13 @@ export const StartNotices = S.Struct({
 export type StartNotices = typeof StartNotices.Type;
 
 /**
- * Failures of one profile that read the same and share one notice.
+ * Failures of one profile that read the same and share one notice. `site` is null for a page that no site is known for.
  *
  * **Example** (Name the notice)
  *
  * ```ts
  * import type { StartFailureGroup } from "./StartFailures.model.js"
- * export const title = (group: StartFailureGroup) => group.owner
+ * export const title = (group: StartFailureGroup) => `${group.owner} (${group.site})`
  * ```
  *
  * @category models
@@ -72,6 +73,7 @@ export interface StartFailureGroup {
   readonly message: string;
   readonly names: ReadonlyArray<string>;
   readonly owner: string;
+  readonly site: string | null;
 }
 
 const none: StartNotices = { failures: [], seen: 0 };
@@ -94,6 +96,9 @@ export const startName = (part: {
   readonly category: string;
   readonly site: string;
 }): string => `${part.site}:${Str.toLowerCase(part.account)}:${part.category}`;
+
+/** A name starts with its site, or is the address of a page that no site is known for. */
+const siteOf = (name: string): string | null => (Str.includes("://")(name) ? null : Str.split(":")(name)[0]);
 
 /** A chat or a page of purchases has no account in its address, so its number stands in for one. */
 const nameAt = (url: string, category: string): string => {
@@ -129,6 +134,23 @@ const browserCategory = (url: string): string => {
  * @since 0.0.0
  */
 export const browserStartName = (url: string): string => nameAt(url, browserCategory(url));
+
+const withoutCall = Str.replace(/^Error invoking remote method '[^']*': (?:\w*Error: )?/, "");
+/**
+ * Why a call to the main process failed, in the words of the mapping queue: without the name of the call. Empty when
+ * no reason is known.
+ *
+ * **Example** (Leave out the name of the call)
+ *
+ * ```ts
+ * import { startReason } from "./StartFailures.model.js"
+ * startReason(new Error("Error invoking remote method 'download.start': Error: No space left")) // => "No space left"
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const startReason = (error: unknown): string => (P.isError(error) ? withoutCall(error.message) : "");
 
 /** A run of one address names its account by that address. The profile it leads to may be on the page of this part. */
 const ownerOf = ({ label: { account, site }, url }: MapDownload): string => {
@@ -211,7 +233,8 @@ export const withDownloads = (input: {
     const { at, label, message, url } = download;
     if (at <= notices.seen) return notices;
     const known: StartNotices = { ...notices, seen: at };
-    const name = nameAt(url, label.category ?? "");
+    // A page in the browser is one part, whatever its category is called.
+    const name = browserRoute(url) === null ? nameAt(url, label.category ?? "") : browserStartName(url);
     if (A.some(notices.failures, (failure) => failure.name === name && failure.at > at)) return known;
     return message === null
       ? withoutStartFailures({ names: [name], notices: known })
@@ -219,7 +242,7 @@ export const withDownloads = (input: {
   });
 
 /**
- * One notice for all failures of a profile that would read the same.
+ * One notice for all failures of a profile that would read the same. One name on two sites is two profiles.
  *
  * **Example** (Two categories, one reason)
  *
@@ -237,11 +260,12 @@ export const withDownloads = (input: {
  */
 export const groupStartFailures = (failures: ReadonlyArray<StartFailure>): ReadonlyArray<StartFailureGroup> =>
   A.reduce(failures, A.empty<StartFailureGroup>(), (groups, { message, name, owner }) => {
+    const site = siteOf(name);
     const reads = (group: StartFailureGroup) =>
-      group.message === message && Str.toLowerCase(group.owner) === Str.toLowerCase(owner);
+      group.message === message && group.site === site && Str.toLowerCase(group.owner) === Str.toLowerCase(owner);
     return A.some(groups, reads)
       ? A.map(groups, (group) => (reads(group) ? { ...group, names: [...group.names, name] } : group))
-      : [...groups, { message, names: [name], owner }];
+      : [...groups, { message, names: [name], owner, site }];
   });
 
 const decodeNotices = S.decodeUnknownOption(S.fromJsonString(StartNotices));

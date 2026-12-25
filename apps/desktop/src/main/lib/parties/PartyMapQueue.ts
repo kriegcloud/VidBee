@@ -1,3 +1,9 @@
+import {
+  OnlyFansChatRouteSchema,
+  OnlyFansPurchasedRouteSchema,
+  onlyFansChatUrl,
+  onlyFansPurchasedUrl,
+} from "@vidbee/downloader-core/onlyfans-profile";
 import { sanitizeOutput } from "@vidbee/task-queue/classifier";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
@@ -13,7 +19,7 @@ import * as S from "effect/Schema";
 import * as Semaphore from "effect/Semaphore";
 import * as Stream from "effect/Stream";
 import * as Str from "effect/String";
-import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
+import { browserRoute, parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
 import { CheckpointProblem, MapProblem, SavedMapQueue, WindowBatch } from "./PartyMapQueue.model.js";
 import { fail } from "./PartyStore.js";
 import type { PartyFailure, Request } from "../../../shared/Parties.model.js";
@@ -26,6 +32,7 @@ import type {
   MapQueueState,
   MapQueueStatus,
 } from "../../../shared/PartyMapQueue.model.js";
+import type { DownloadPart } from "./PartyDownloadPort.js";
 import type { MapAccount, MapBatch, MapEntry, MapOutcome } from "./PartyMapQueue.model.js";
 
 /**
@@ -77,6 +84,8 @@ export interface MapQueuePort {
  */
 export interface PartyMapQueue {
   readonly control: (input: MapQueueChange) => Effect.Effect<MapQueueResult, PartyFailure>;
+  /** A party page started a download of this part, so the queue can tell it with the downloads of its own runs. */
+  readonly started: (part: DownloadPart) => Effect.Effect<void>;
   readonly status: (input: Request<"MapQueue">) => Effect.Effect<MapQueueReading, PartyFailure>;
   readonly stop: Effect.Effect<void>;
 }
@@ -101,6 +110,16 @@ const accountLabel = ({ name, site }: MapAccount): MapLabel => ({
   category: null,
   labelKey: null,
 });
+const isChatRoute = S.is(OnlyFansChatRouteSchema);
+const isPurchasedRoute = S.is(OnlyFansPurchasedRouteSchema);
+/** The pages that a map reads to find this part. The listing of a chat or of purchases names a page of its own. */
+const pagesOf = ({ listing, profile }: DownloadPart): ReadonlyArray<string> => {
+  const [kind, id, route] = Str.split(":")(listing);
+  if (kind === "chat" && id !== undefined && isChatRoute(route)) return [onlyFansChatUrl(id, route)];
+  if (kind === "purchased" && id !== undefined && isPurchasedRoute(route)) return [onlyFansPurchasedUrl(id, route)];
+  // A Fansly profile is mapped by its posts or by its media, and the listing is the same for both.
+  return browserRoute(profile)?.site === "fansly" ? [`${profile}/posts`, `${profile}/media`] : [profile];
+};
 // The id lives in memory only: a client that saw a run before a restart has to read the queue again.
 const newOwner = (partyId: string | null, url: string | null): Owner => ({ runId: uuidV4Unsafe(), partyId, url });
 const has = (steps: MapEntry["failed"], key: string) => A.some(steps, (step) => step.key === key);
@@ -186,6 +205,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   let errors: ReadonlyArray<Failure> = [];
   // The latest one of every part, oldest first. A window that was closed or reads another run still finds them here.
   let downloads: ReadonlyArray<MapDownload> = [];
+  const latest = () => O.match(A.last(downloads), { onNone: () => 0, onSome: ({ at }) => at });
   let worker: Fiber.Fiber<void> | undefined;
   let stopping = false;
   let discarding = false;
@@ -273,9 +293,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     const url = Str.includes("://")(key) ? key : account.url;
     // Two within a millisecond, or a clock that was set back, must not hide the later one from a reader.
     const now = yield* Clock.currentTimeMillis;
-    const last = O.match(A.last(downloads), { onNone: () => 0, onSome: ({ at }) => at });
     const others = A.filter(downloads, (known) => known.url !== url || known.label.category !== label.category);
-    downloads = A.append(others, { at: Math.max(now, last + 1), label, message, url });
+    downloads = A.append(others, { at: Math.max(now, latest() + 1), label, message, url });
   });
   const failStep = Effect.fnUntraced(function* (index: number, account: MapAccount, step: Step, problem: MapProblem) {
     change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, step) }));
@@ -530,23 +549,26 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   );
   return {
     status: ({ after }) =>
-      Effect.map(load, () => ({
-        ...report(),
-        ...(after === undefined
-          ? {}
-          : {
-              downloads: A.take(
-                A.filter(downloads, ({ at }) => at > after),
-                shownDownloads
-              ),
-            }),
-      })),
+      Effect.map(load, () => {
+        if (after === undefined) return report();
+        // A window keeps its time when the application restarts. One later than all of these comes from a clock that
+        // was ahead at the time, so everything here is new to that window.
+        if (after > latest()) downloads = A.map(downloads, (known, index) => ({ ...known, at: after + 1 + index }));
+        const news = A.filter(downloads, ({ at }) => at > after);
+        return { ...report(), downloads: A.take(news, shownDownloads) };
+      }),
     control: Effect.fn("PartyMapQueue.control")(function* (input: MapQueueChange) {
       const known = Effect.suspend(() =>
         "runId" in input && input.runId !== owner.runId ? Effect.succeed(false) : apply(input)
       );
       const change = Effect.map(Effect.andThen(load, known), (accepted) => ({ ...report(), accepted }));
       return yield* commands.withPermit(Effect.uninterruptible(change));
+    }),
+    started: Effect.fn("PartyMapQueue.started")(function* (part: DownloadPart) {
+      const { listing, profile: url, site } = part;
+      const account = { url, name: parsePartyProfile(url)?.account ?? url, site };
+      const label = { ...accountLabel(account), category: listing };
+      for (const key of pagesOf(part)) yield* remember(account, { key, label }, null);
     }),
     // A mapper that does not let go in time dies with the application. The last settled source is already on disk.
     stop: Effect.suspend(() => {

@@ -89,7 +89,7 @@ it('names the profile whose downloads did not start, and drops the notice once t
   social('running')
   await settle()
   expect(notices()).toEqual([
-    { names: ['vsco:rei:media'], message: 'The folder is gone', owner: '@Rei' }
+    { names: ['vsco:rei:media'], message: 'The folder is gone', owner: '@Rei', site: 'vsco' }
   ])
   expect(store.get(homeAttentionAtom)).toBe(true)
 
@@ -152,7 +152,8 @@ it('shows one notice for the parts of a profile that fail for the same reason', 
     {
       message: 'The folder is gone',
       names: ['instagram:rei:posts', 'instagram:rei:reels'],
-      owner: '@Rei'
+      owner: '@Rei',
+      site: 'instagram'
     }
   ])
 
@@ -161,6 +162,17 @@ it('shows one notice for the parts of a profile that fail for the same reason', 
   instagram('posts')
   await settle()
   expect(notices().map((notice) => notice.names)).toEqual([['instagram:rei:reels']])
+})
+
+it('shows the reason without the name of the call that failed', async () => {
+  main.startInstagram.mockRejectedValue(
+    new Error(
+      "Error invoking remote method 'download.startInstagramProfileDownload': Error: The folder is gone"
+    )
+  )
+  instagram('posts')
+  await settle()
+  expect(notices()).toMatchObject([{ message: 'The folder is gone' }])
 })
 
 it('names the creator of a browser profile, or shows the link when a chat has no name', async () => {

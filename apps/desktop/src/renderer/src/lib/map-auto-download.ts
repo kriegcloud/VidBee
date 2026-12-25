@@ -10,7 +10,7 @@ import {
 import { clearStartFailures, reportStartFailure } from '../store/download-notices'
 import { ipcServices } from './ipc'
 import { knownMapAutoDownload, readMapAutoDownload } from './map-queue-client'
-import { browserStartName, startName } from './StartFailures.model'
+import { browserStartName, startName, startReason } from './StartFailures.model'
 
 /**
  * Downloads what a map found once the map finishes, so a mapped profile does not
@@ -27,7 +27,7 @@ const following = new Set<string>()
 
 /** The new group in the download list shows a start. Home shows a notice when there is none. */
 const failed = (name: string, owner: string, error: unknown): void => {
-  reportStartFailure({ message: error instanceof Error ? error.message : '', name, owner })
+  reportStartFailure({ message: startReason(error), name, owner })
 }
 
 const wait = (ms: number): Promise<void> =>

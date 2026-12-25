@@ -31,7 +31,7 @@ Benjamin confirmed these with the whole design.
 - Dismiss hides a notice until its reason causes another failure. A paused group stays paused, and its header keeps a Resume button.
 - Each group counts its own five failures, also when two groups use one site.
 - A paused group and its notice survive a restart.
-- An automatic download after mapping shows as its new group. If it cannot start, Home shows a notice, one per profile and reason.
+- An automatic download after mapping shows as its new group. If it cannot start, Home shows a notice, one per profile, site and reason.
 - Downloads recognize the VSCO browser check, as profile mapping already does.
 
 ## Rules that follow
@@ -44,7 +44,8 @@ Benjamin confirmed these with the whole design.
 - New videos of a feed subscription count as single downloads. They do not pause each other and have no notice.
 - Home learns of a mapping run that an agent started once Home or a party page is open.
 - A post header inside a group follows the notices of the group header above it.
-- A download that did not start has one name per profile and category, whichever way the profile was mapped. The next download that starts for it, by hand, after a map or in a mapping run, solves its notice. A run that is cancelled, discarded, retried without success or that only maps leaves the notice.
+- A download that did not start has one name per profile and category, whichever way the profile was mapped. The next download that starts for it, by hand, after a map, in a mapping run or in a batch from a party page, solves its notice. Getting a lost file back does not, because the notice is about posts that were never saved. A post that several of the chosen categories hold is downloaded once and counts for each of them. A run that is cancelled, discarded, retried without success or that only maps leaves the notice. So does a selection that an agent starts with a download tool of its own. The notice can then be dismissed.
+- The notice names the profile with its site, because one name can be in use on several sites.
 - The mapping queue keeps for each part whether its last downloads started. Home asks for what is new since it last asked, so it does not miss a run that ended while no page showed it.
 - Notices about downloads that did not start survive a restart. A dismissed one stays away until the download fails to start again.
 

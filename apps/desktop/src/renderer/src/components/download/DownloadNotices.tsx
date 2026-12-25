@@ -10,6 +10,7 @@ import { useGroupNotices, useResumeNotices } from '../../hooks/use-download-noti
 import type { DownloadNotice } from '../../lib/DownloadNotices.model'
 import { ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
+import { partySite } from '../../lib/party-site'
 import type { StartFailureGroup } from '../../lib/StartFailures.model'
 import { cookieSetupRequestAtom } from '../../store/cookie-setup'
 import {
@@ -162,11 +163,14 @@ export function DownloadNotices({ records }: { records: DownloadRecord[] }) {
 function StartFailureNotice({ failure }: { failure: StartFailureGroup }) {
   const { t } = useTranslation()
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
-  const cookieFailureKind = getCookieSetupFailureKind(failure.message)
+  const { message, owner, site } = failure
+  const cookieFailureKind = getCookieSetupFailureKind(message)
+  // A name can be in use on several sites. An address already shows its own.
+  const profile = site !== null && owner.startsWith('@') ? `${owner} (${partySite(site)})` : owner
   return (
     <NoticeBox
-      detail={failure.message || t('notifications.downloadFailed')}
-      title={t('downloadNotice.startFailed', { owner: failure.owner })}
+      detail={message || t('notifications.downloadFailed')}
+      title={t('downloadNotice.startFailed', { owner: profile })}
     >
       <Button
         className="h-7 px-2.5 text-xs"

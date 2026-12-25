@@ -201,6 +201,52 @@ it.effect(
 )
 
 it.effect(
+  'reports each download that the queue took, and none that did not start',
+  Effect.fnUntraced(function* () {
+    const { app, api, port, statuses, start } = yield* fixture([
+      row('one'),
+      row('late', 'b'),
+      row('gone', 'c'),
+      row('held', 'd')
+    ])
+    const started = []
+    port.started = ({ key }) => Effect.sync(() => started.push(key))
+    app.stale = ['late']
+    statuses.gone = 'failed'
+    statuses.held = 'completed'
+    yield* start()
+    yield* api.step(app)
+    expect(started).toEqual(['one'])
+    yield* api.step(app)
+    expect(started).toEqual(['one'])
+  })
+)
+
+it.effect(
+  'reports every selected category of a post that it downloads once',
+  Effect.fnUntraced(function* () {
+    const { app, api, calls, port, start } = yield* fixture([
+      row('one', 'a', { listing: 'media' }),
+      row('one', 'a', { listing: 'tweets' }),
+      row('one', 'b', { listing: 'tweets', profile: 'other' }),
+      row('two', 'a', { listing: 'media' })
+    ])
+    const started = []
+    port.started = ({ listing, profile, site }) =>
+      Effect.sync(() => started.push([site, profile, listing]))
+    yield* start()
+    yield* api.step(app)
+    expect(calls.map(({ key }) => key).sort()).toEqual(['one', 'two'])
+    expect(started.sort()).toEqual([
+      ['x', 'other', 'tweets'],
+      ['x', 'profile', 'media'],
+      ['x', 'profile', 'media'],
+      ['x', 'profile', 'tweets']
+    ])
+  })
+)
+
+it.effect(
   'reconciles interrupted admissions without automatically replaying unknown tasks',
   Effect.fnUntraced(function* () {
     const { app, api, port, calls, statuses, start } = yield* fixture(group('a', 6))

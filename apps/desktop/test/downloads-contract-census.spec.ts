@@ -1322,7 +1322,7 @@ const mappingQueueRendererSites = [
   // 2026-12-25 (download-failure-notices): the notice opens the site for its browser check.
   {
     procedure: "Files.OpenExternal",
-    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 79, "invoke"),
+    site: anchor(`${rendererRoot}components/download/DownloadNotices.tsx`, 80, "invoke"),
   },
   // 2026-12-24 (feat/party-folders): a link pasted on a party page starts in the main process.
   // The page only cancels what its Undo names.

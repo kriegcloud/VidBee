@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from '@effect/vitest'
 import type { OnlyFansCommand } from '@vidbee/downloader-core/onlyfans-profile'
 import * as Effect from 'effect/Effect'
+import * as HashSet from 'effect/HashSet'
 import * as Stream from 'effect/Stream'
 import { vi } from 'vitest'
 import {
@@ -23,7 +24,11 @@ import {
   type MapOutcome,
   MapProblem
 } from '../../src/main/lib/parties/PartyMapQueue.model'
-import { browserStartName, withDownloads } from '../../src/renderer/src/lib/StartFailures.model'
+import {
+  browserStartName,
+  startName,
+  withDownloads
+} from '../../src/renderer/src/lib/StartFailures.model'
 import type { MapQueueChange } from '../../src/shared/PartyMapQueue.model'
 
 const party = vi.hoisted(() => ({ profiles: vi.fn(), requireParty: vi.fn() }))
@@ -570,6 +575,80 @@ describe('the downloads after a map', () => {
     await reaches(queue, 'finished')
     expect(await downloadsOf(queue)).toEqual([[chat, chat, null]])
     expect(download).toHaveBeenCalledTimes(4)
+  })
+
+  it('tells what a party page started under the names of the maps that failed', async () => {
+    const creator = 'https://onlyfans.com/rei'
+    const chat = 'https://onlyfans.com/my/chats/chat/7'
+    const purchases = 'https://onlyfans.com/my/collections/user-lists/purchased/posts/7'
+    const fansly = 'https://fansly.com/rei'
+    const vsco = { site: 'vsco', profile: 'https://vsco.co/rei/gallery', listing: 'media' }
+    const page = (site: string, profile: string, listing: string, ...names: string[]) => ({
+      part: { site, profile, listing },
+      names
+    })
+    const parts = [
+      {
+        part: vsco,
+        names: [startName({ site: 'vsco', account: 'Rei', category: 'media' })]
+      },
+      page('onlyfans', creator, 'photos', browserStartName(creator)),
+      page('onlyfans', creator, 'chat:7:messages:photos', browserStartName(chat)),
+      page('onlyfans', creator, 'chat:7:gallery:videos', browserStartName(`${chat}/gallery`)),
+      page('onlyfans', creator, 'purchased:7:all:photos', browserStartName(purchases)),
+      page(
+        'onlyfans',
+        creator,
+        'purchased:7:photos:photos',
+        browserStartName(`${purchases}?postType=photos`)
+      ),
+      page(
+        'fansly',
+        fansly,
+        'videos',
+        browserStartName(`${fansly}/posts`),
+        browserStartName(`${fansly}/media`)
+      )
+    ]
+    const all = parts.flatMap(({ names }) => names)
+    expect(HashSet.size(HashSet.fromIterable(all))).toBe(8)
+    const failures = all.map((name) => ({ at: 1, message: 'The folder is gone', name, owner: '' }))
+    for (const { names, part } of parts) {
+      const queue = open([])
+      await Effect.runPromise(queue.started(part))
+      const { downloads = [], queue: run } = await read(queue, 0)
+      expect(run).toBeNull()
+      const left = withDownloads({ downloads, notices: { failures, seen: 0 } }).failures
+      expect(all.filter((name) => !left.some((failure) => failure.name === name))).toEqual(names)
+    }
+    // The same part again is there once, and a reader that knew the first start sees the second.
+    const queue = open([])
+    await Effect.runPromise(queue.started(vsco))
+    const [first] = (await read(queue, 0)).downloads ?? []
+    expect(first.label).toEqual({ account: 'rei', category: 'media', labelKey: null, site: 'vsco' })
+    await Effect.runPromise(queue.started(vsco))
+    expect(await downloadsOf(queue, first.at)).toEqual([[vsco.profile, 'media', null]])
+    expect(await downloadsOf(queue)).toHaveLength(1)
+  })
+
+  it('tells a window what is new when its time comes from a clock that was ahead', async () => {
+    const queue = open([])
+    const part = (listing: string) => ({ site: 'vsco', profile: 'https://vsco.co/rei', listing })
+    const categories = async (after: number) =>
+      ((await read(queue, after)).downloads ?? []).map(({ label }) => label.category)
+    const ahead = Date.now() + 3_600_000
+    // Nothing has started since the application did.
+    expect(await categories(ahead)).toEqual([])
+    await Effect.runPromise(queue.started(part('media')))
+    await Effect.runPromise(queue.started(part('journal')))
+    expect(await categories(ahead)).toEqual(['media', 'journal'])
+    // An answer that was lost is given again.
+    const { downloads = [] } = await read(queue, ahead)
+    expect(downloads.map(({ label }) => label.category)).toEqual(['media', 'journal'])
+    const { seen } = withDownloads({ downloads, notices: { failures: [], seen: ahead } })
+    expect(await categories(seen)).toEqual([])
+    await Effect.runPromise(queue.started(part('media')))
+    expect(await categories(seen)).toEqual(['media'])
   })
 })
 

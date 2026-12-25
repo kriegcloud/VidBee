@@ -293,7 +293,12 @@ it('learns what runs did while no page was open, although they are gone', async 
   const { notices } = await home()
   await vi.waitFor(() =>
     expect(notices()).toEqual([
-      { message: 'The folder is gone', names: ['instagram:fixture:highlights'], owner: '@fixture' }
+      {
+        message: 'The folder is gone',
+        names: ['instagram:fixture:highlights'],
+        owner: '@fixture',
+        site: 'instagram'
+      }
     ])
   )
 })

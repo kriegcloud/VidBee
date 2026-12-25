@@ -73,7 +73,8 @@ export interface PartyDesktop {
     ) => Effect.Effect<{ moved: number; cancelled: boolean; incomplete?: number }, PartyFailure>;
     readonly nameImages: (db: PartyServices["db"]) => Effect.Effect<void, PartyFailure>;
   };
-  readonly downloads?: DownloadPort;
+  /** Home hears from the mapping queue which downloads started, so the desktop has to report these too. */
+  readonly downloads?: DownloadPort & Required<Pick<DownloadPort, "started">>;
   readonly files: PartyFiles & { readonly close: Effect.Effect<void> };
   readonly folders?: FolderPort<Request<"SetFolder">> & {
     readonly read: (db: PartyServices["db"], input: Request<"Folders">) => Effect.Effect<PartyFolders, PartyFailure>;
