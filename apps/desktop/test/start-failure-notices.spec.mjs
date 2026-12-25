@@ -5,6 +5,7 @@ import {
   downloadBrowserProfileWhenMapped,
   downloadInstagramWhenMapped,
   downloadSocialWhenMapped,
+  followAgentDownloads,
   mapIds
 } from '../src/renderer/src/lib/map-auto-download.js'
 import {
@@ -16,6 +17,7 @@ import {
 const main = vi.hoisted(() => ({
   downloadItems: vi.fn(),
   jobs: vi.fn(),
+  listeners: new Map(),
   social: vi.fn(),
   startInstagram: vi.fn()
 }))
@@ -25,6 +27,17 @@ vi.mock('../src/renderer/src/lib/map-queue-client.js', () => ({
   readMapAutoDownload: async () => true
 }))
 vi.mock('../src/renderer/src/lib/ipc.js', () => ({
+  ipcEvents: {
+    on: (channel, listener) => {
+      main.listeners.set(channel, listener)
+      return listener
+    },
+    removeListener: (channel, listener) => {
+      if (main.listeners.get(channel) === listener) {
+        main.listeners.delete(channel)
+      }
+    }
+  },
   ipcServices: {
     download: {
       downloadSocialProfileItems: main.downloadItems,
@@ -162,6 +175,41 @@ it('shows one notice for the parts of a profile that fail for the same reason', 
   instagram('posts')
   await settle()
   expect(notices().map((notice) => notice.ids)).toEqual([['instagram:@rei:reels']])
+})
+
+it('drops the notice when an agent started the downloads', async () => {
+  main.startInstagram.mockRejectedValue(new Error('The folder is gone'))
+  instagram('posts')
+  instagram('reels')
+  await settle()
+  const stop = followAgentDownloads()
+  const started = main.listeners.get('download:profile-started')
+  for (const payload of [undefined, 'instagram:@rei:posts', ['instagram:@rei:posts', 1]]) {
+    started(payload)
+  }
+  expect(notices()[0].ids).toHaveLength(2)
+  started([mapIds.instagram('Rei', 'posts')])
+  expect(notices().map((notice) => notice.ids)).toEqual([['instagram:@rei:reels']])
+  started([mapIds.instagram('Rei', 'reels')])
+  // The window opens a tab of the saved map that an agent names by its profile.
+  downloadBrowserProfileWhenMapped(
+    'https://fansly.com/rei/media',
+    undefined,
+    async () => ({
+      items: [{ id: 'new', state: 'available', downloaded: false }],
+      state: 'complete',
+      username: 'rei'
+    }),
+    async () => {
+      throw new Error('The folder is gone')
+    }
+  )
+  await settle()
+  expect(notices()).toHaveLength(1)
+  started([mapIds.browser('https://fansly.com/rei')])
+  expect(notices()).toEqual([])
+  stop()
+  expect(main.listeners.size).toBe(0)
 })
 
 it('names the creator of a browser profile, or shows the link when a chat has no name', async () => {

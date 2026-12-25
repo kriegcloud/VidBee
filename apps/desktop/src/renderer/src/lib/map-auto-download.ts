@@ -5,11 +5,12 @@ import {
   browserAutoDownloadIds,
   downloadBatches,
   instagramAutoDownload,
+  mapIds,
   socialAutoDownloadIds
 } from '@vidbee/ui/lib/map-auto-download'
 import i18n from '../i18n'
 import { clearStartFailures, reportStartFailure } from '../store/download-notices'
-import { ipcServices } from './ipc'
+import { ipcEvents, ipcServices } from './ipc'
 import { knownMapAutoDownload, readMapAutoDownload } from './map-queue-client'
 
 /**
@@ -25,13 +26,16 @@ const GIVE_UP_MS = 12 * 60 * 60 * 1000
 
 const following = new Set<string>()
 
-/** Each map by the name that a notice about its downloads carries. */
-export const mapIds = {
-  browser: (url: string): string => `browser:${url}`,
-  instagram: (username: string, category: string): string =>
-    `instagram:@${username.toLowerCase()}:${category}`,
-  social: (platform: string, owner: string, category: string): string =>
-    `social:${platform}:${owner.toLowerCase()}:${category}`
+export { mapIds }
+
+/** An agent queued these downloads in the main process, so their notice no longer holds. */
+export const followAgentDownloads = (): (() => void) => {
+  const subscription = ipcEvents.on('download:profile-started', (ids) => {
+    if (Array.isArray(ids) && ids.every((id) => typeof id === 'string')) {
+      clearStartFailures(ids)
+    }
+  })
+  return () => ipcEvents.removeListener('download:profile-started', subscription)
 }
 
 /** The new group in the download list shows a start. Home shows a notice when there is none. */
@@ -49,19 +53,21 @@ const wait = (ms: number): Promise<void> =>
   })
 
 /**
- * Runs `settle` once per key after `pending` reports the map has ended. `settle` returns false
- * when the map did not finish, so an earlier notice about its downloads still holds.
+ * Runs `settle` once per run after `pending` reports the map has ended. `settle` returns false
+ * when the map did not finish, so an earlier notice about its downloads still holds. `key` names
+ * that notice. Several runs can share it, as the tabs of one browser profile do.
  */
 const follow = (
   key: string,
   owner: () => string,
   pending: () => Promise<boolean>,
-  settle: () => Promise<boolean>
+  settle: () => Promise<boolean>,
+  run = key
 ): void => {
-  if (!knownMapAutoDownload() || following.has(key)) {
+  if (!knownMapAutoDownload() || following.has(run)) {
     return
   }
-  following.add(key)
+  following.add(run)
   const deadline = Date.now() + GIVE_UP_MS
   void (async () => {
     try {
@@ -78,7 +84,7 @@ const follow = (
     } catch (error) {
       failed(key, owner(), error)
     } finally {
-      following.delete(key)
+      following.delete(run)
     }
   })()
 }
@@ -238,6 +244,7 @@ export const downloadBrowserProfileWhenMapped = (
         await send(itemIds)
       }
       return latest?.state === 'complete'
-    }
+    },
+    url
   )
 }

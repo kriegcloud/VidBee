@@ -1,9 +1,11 @@
 import { normalizeInstagramProfileUrl } from '@vidbee/downloader-core/instagram-url'
 import { resolveMappedProfileSource } from '@vidbee/downloader-core/mapped-profile-source'
 import { resolveDownloadWorkflow } from '@vidbee/ui/lib/download-workflow'
+import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
 import { MapQueueState } from '../../shared/PartyMapQueue.model'
+import { canMapProfile } from '../lib/legacy/PartyMapQueue.driver'
 import { absolute, call, type FailureHints, read } from './party-tool-runtime'
 import { type DesktopMcpTool, defineMcpSchemaTool } from './tool'
 
@@ -65,6 +67,19 @@ const queueInput = S.Struct({
   })
 )
 
+/**
+ * The queue passes over a former name and still reports a finished run, so say it before the start. An address
+ * that no account has can be mapped. If the library cannot answer, the queue reports that itself.
+ */
+const refuseFormerName = async (url: string, signal: AbortSignal) => {
+  const canMap = canMapProfile(null, url).pipe(Effect.orElseSucceed(() => true))
+  if (!(await Effect.runPromise(canMap, { signal }))) {
+    throw new Error(
+      'Party historical: the account at url is a former name (standing=historical in list_party_profiles), which is never mapped. Nothing was queued. Restore it first with preview_party_accounts action=restore and apply_party_accounts.'
+    )
+  }
+}
+
 /** The mapping queue that the window and every agent share. */
 export function createMcpPartyMappingTools(): DesktopMcpTool[] {
   return [
@@ -77,10 +92,13 @@ export function createMcpPartyMappingTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'control_map_queue',
-      "Control the shared mapping queue. start maps every category of all live accounts linked to partyId (from find_parties), or of the one profile at url (from list_party_profiles, or any supported profile address); with autoDownload on it also downloads what is new. It returns at once: follow the run with get_map_queue, which also reports an unknown party. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed; the answer holds the current queue. Give runId with pause, resume, retry and cancel, because the user or another agent may have started a new run since you read the queue: if runId is not the current run, the action is refused, and without it the action applies to whichever run is current, also one you did not start. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused or finished one. set_auto_download with enabled changes the choice for the window's maps too: turning it off also stops further downloads of the current run, and turning it on again lets a run that was started with it on download again; a run started with it off never downloads. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account. If saving fails with unavailable, a choice set by set_auto_download lasts only until VidBeep closes.",
+      "Control the shared mapping queue. start maps every category of all live accounts linked to partyId (from find_parties), or of the one profile at url (from list_party_profiles, or any supported profile address; refused for a former name with standing=historical until it is restored); with autoDownload on it also downloads what is new. It returns at once: follow the run with get_map_queue, which also reports an unknown party. Only one queue exists: accepted=false means that another run is active or paused, or that the action does not fit the phase, and nothing changed; the answer holds the current queue. Give runId with pause, resume, retry and cancel, because the user or another agent may have started a new run since you read the queue: if runId is not the current run, the action is refused, and without it the action applies to whichever run is current, also one you did not start. pause stops after saving progress, resume continues, retry repeats the failed steps of a finished run, and cancel stops a run or discards a paused or finished one. set_auto_download with enabled changes the choice for the window's maps too: turning it off also stops further downloads of the current run, and turning it on again lets a run that was started with it on download again; a run started with it off never downloads. The queue continues while the window is closed and is restored as paused after a restart. For one category of one account use map_party_account. If saving fails with unavailable, a choice set by set_auto_download lasts only until VidBeep closes.",
       queueInput,
-      (input, signal) => {
+      async (input, signal) => {
         if (input.action === 'start') {
+          if (input.url !== undefined) {
+            await refuseFormerName(input.url, signal)
+          }
           return call(
             'ControlMapQueue',
             input.partyId === undefined

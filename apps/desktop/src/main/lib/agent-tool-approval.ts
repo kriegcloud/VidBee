@@ -184,6 +184,19 @@ function aiApproval(record: Record<string, unknown>): ApprovalRequest | null {
       risk: 'network'
     }
   }
+  // Without confirm the call is refused when a key is at stake, so only this form can delete one.
+  if (
+    (name === 'save_provider' || name === 'update_provider') &&
+    typeof record.id === 'string' &&
+    record.presetId === 'cliproxy' &&
+    record.confirm === true
+  ) {
+    return {
+      action: 'tool.execute',
+      summary: `Delete the saved key of ${record.id} and its entry for good`,
+      risk: 'destructive'
+    }
+  }
   const action = AI_DELETE_ACTIONS[name]
   if (!action) {
     return null

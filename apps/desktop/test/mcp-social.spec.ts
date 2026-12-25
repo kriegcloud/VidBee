@@ -33,6 +33,16 @@ vi.mock('../src/main/lib/history-manager', () => ({
   historyManager: { getHistory: library.history }
 }))
 
+const send = vi.hoisted(() => vi.fn())
+vi.mock('electron', () => ({
+  BrowserWindow: {
+    getAllWindows: () => [
+      { isDestroyed: () => true },
+      { isDestroyed: () => false, webContents: { send } }
+    ]
+  }
+}))
+
 import { createMcpSocialTools } from '../src/main/mcp/social-tools'
 
 const tools = createMcpSocialTools()
@@ -372,6 +382,97 @@ describe('Desktop social MCP boundaries', () => {
     expect(await invoke('list_browser_profiles', { platform: 'onlyfans' })).toMatchObject({
       items: [{ sources }]
     })
+  })
+  it('tells open windows which maps had their downloads started, and only then', async () => {
+    const started = () => send.mock.calls.splice(0)
+    const event = 'download:profile-started'
+    const social = { url: profile.profileUrl, category: 'gallery' }
+    const mapped = (total: number, downloaded = false) =>
+      engine.getSocialProfile.mockReturnValue({
+        ...profile,
+        owner: 'Test',
+        categories: {
+          gallery: {
+            state: 'complete',
+            items: Array.from({ length: total }, (_, id) => ({
+              id: `${id}`,
+              url: `https://vsco.co/test/media/${id}`,
+              downloaded
+            }))
+          }
+        }
+      })
+    library.history.mockReturnValue([])
+    library.active.mockReturnValue([])
+    send.mockReset()
+
+    engine.queueSocialProfileItems.mockReset().mockResolvedValue({ count: 1 })
+    const socialStarted = [[event, ['social:vsco:test:gallery']]]
+    mapped(2)
+    await invoke('download_social_profile_items', { ...social, ids: ['0'] })
+    expect(started()).toEqual(socialStarted)
+    // Nothing is missing either when every post is saved already.
+    mapped(2, true)
+    await invoke('download_social_profile_items', { ...social, newOnly: true })
+    expect(started()).toEqual(socialStarted)
+    // The chosen post is saved, but the others of the category still wait.
+    await invoke('download_social_profile_items', { ...social, ids: ['0'], newOnly: true })
+    mapped(1005)
+    await invoke('download_social_profile_items', { ...social, newOnly: true })
+    engine.queueSocialProfileItems.mockImplementation(async (_url, _key, _ids, _folder, admit) => {
+      admit(['task-1'])
+      throw new Error('The queue is full')
+    })
+    await invoke('download_social_profile_items', { ...social, ids: ['0', '1'] })
+    expect(started()).toEqual([])
+
+    const instagram = { inspectionId: 'scan', categories: ['posts', 'reels'] }
+    engine.listInstagramProfiles.mockReturnValue([
+      { inspectionId: 'other', profile: { username: 'other' } },
+      { inspectionId: 'scan', profile: { username: 'Rei' } }
+    ])
+    engine.startInstagramProfileDownload.mockReset().mockResolvedValue({ tasks: [] })
+    await invoke('download_instagram_profile', instagram)
+    expect(started()).toEqual([[event, ['instagram:@rei:posts', 'instagram:@rei:reels']]])
+    // The downloads run, so an unreadable list of saved maps does not fail the call.
+    engine.listInstagramProfiles.mockImplementationOnce(() => {
+      throw new Error('Unreadable')
+    })
+    expect(await invoke('download_instagram_profile', instagram)).toEqual({ tasks: [] })
+    engine.startInstagramProfileDownload.mockRejectedValueOnce(new Error('expired'))
+    await expect(invoke('download_instagram_profile', instagram)).rejects.toThrow('expired')
+    expect(started()).toEqual([])
+
+    engine.downloadOnlyFansProfile.mockReset().mockResolvedValue({ count: 1 })
+    engine.downloadFanslyProfile.mockReset().mockResolvedValue({ count: 1 })
+    const browser = (platform: string, url: string) =>
+      invoke('download_browser_profile', { platform, url, itemIds: ['1'] })
+    await browser('onlyfans', 'https://www.onlyfans.com/Rei/media')
+    await browser('fansly', 'https://fansly.com/rei/posts')
+    await browser('onlyfans', 'https://onlyfans.com/rei')
+    expect(started()).toEqual([
+      [event, ['browser:https://onlyfans.com/rei']],
+      [event, ['browser:https://fansly.com/rei']],
+      [event, ['browser:https://onlyfans.com/rei']]
+    ])
+    engine.downloadFanslyProfile
+      .mockReset()
+      .mockResolvedValueOnce({ count: 10_000 })
+      .mockRejectedValue(new Error('Finish mapping'))
+    engine.fanslyProfileCommand.mockResolvedValue({
+      state: 'complete',
+      items: Array.from({ length: 12_000 }, (_, id) => ({ id: `${id}`, state: 'available' }))
+    })
+    const rest = { platform: 'fansly', url: 'https://fansly.com/rei', newOnly: true }
+    expect(await invoke('download_browser_profile', rest)).toMatchObject({ remaining: 2000 })
+    await expect(browser('fansly', 'https://fansly.com/rei')).rejects.toThrow('Finish mapping')
+    // Nothing new was found, but only a finished map can say that nothing is missing.
+    engine.fanslyProfileCommand.mockResolvedValue({ state: 'auth-required', items: [] })
+    expect(await invoke('download_browser_profile', rest)).toEqual({ count: 0 })
+    expect(started()).toEqual([])
+    engine.fanslyProfileCommand.mockResolvedValue({ state: 'complete', items: [] })
+    expect(await invoke('download_browser_profile', rest)).toEqual({ count: 0 })
+    expect(started()).toEqual([[event, ['browser:https://fansly.com/rei']]])
   })
   it('selects every new unlocked browser item when no ids are given', async () => {
     const url = 'https://fansly.com/test'

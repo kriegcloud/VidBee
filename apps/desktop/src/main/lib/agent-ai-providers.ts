@@ -115,10 +115,10 @@ function providerDraft(input: AgentAiInput, snapshot: AiSettingsSnapshot) {
   // The saved values describe the saved model. Another model starts with what the catalog knows of it, as in the
   // provider dialog.
   const modelId = input.modelId?.trim()
-  const model: Partial<Pick<AiProviderWriteInput, ClearableField>> | null | undefined =
-    !modelId || modelId === existing?.modelId
-      ? existing
-      : lookupCatalogModelCapabilities({ presetId: preset.id, modelId })
+  const sameModel = !modelId || modelId === existing?.modelId
+  const model: Partial<Pick<AiProviderWriteInput, ClearableField>> | null | undefined = sameModel
+    ? existing
+    : lookupCatalogModelCapabilities({ presetId: preset.id, modelId })
   const values = {
     contextWindow: input.contextWindow ?? model?.contextWindow,
     maxTokens: input.maxTokens ?? model?.maxTokens,
@@ -132,6 +132,16 @@ function providerDraft(input: AgentAiInput, snapshot: AiSettingsSnapshot) {
   }
   for (const field of cleared) {
     values[field] = undefined
+  }
+  // The caller never sent this value, so a smaller window drops it instead of failing. A request then derives one.
+  if (
+    !sameModel &&
+    input.maxTokens === undefined &&
+    values.maxTokens !== undefined &&
+    values.contextWindow !== undefined &&
+    values.maxTokens >= values.contextWindow
+  ) {
+    values.maxTokens = undefined
   }
   return {
     existing,
@@ -201,6 +211,17 @@ export function saveAgentProvider(input: AgentAiInput): string {
         throw new Error('A model of this entry has no saved key, and this preset needs one.')
       }
     }
+  }
+  // The store empties the key of every model it saves with this preset, and only a person can enter it again.
+  const changed = spread ? entry.providers : [existing]
+  if (
+    values.presetId === 'cliproxy' &&
+    !input.confirm &&
+    changed.some((provider) => provider.hasApiKey)
+  ) {
+    throw new Error(
+      'Changing a provider to the preset cliproxy also deletes its saved key for good, on every model of its entry. Nothing was changed. Ask the user, then repeat with confirm=true.'
+    )
   }
   const { id } = aiStore.upsertProvider({
     ...values,

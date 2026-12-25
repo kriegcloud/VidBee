@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { AccountService } from '../src/main/ipc/services/account-service'
 import { createMcpAccountTools } from '../src/main/mcp/account-tools'
 import { mcpToolResult } from '../src/main/mcp/tool'
 
@@ -16,6 +17,10 @@ const send = vi.hoisted(() => vi.fn())
 const recordDesktopEvent = vi.hoisted(() => vi.fn())
 vi.mock('../src/main/lib/auth-client', () => account)
 vi.mock('../src/main/lib/legacy/DesktopEventLog.entry', () => ({ recordDesktopEvent }))
+vi.mock('electron-ipc-decorator', () => ({
+  IpcMethod: () => () => undefined,
+  IpcService: class {}
+}))
 vi.mock('electron', () => ({
   BrowserWindow: {
     getAllWindows: () => [
@@ -166,6 +171,16 @@ describe('MCP account', () => {
     })
     expect(account.cancelDesktopAiReservation).toHaveBeenCalledExactlyOnceWith('running')
     expect(send).toHaveBeenCalledExactlyOnceWith('account:tasks-changed')
+    expect(recordDesktopEvent).toHaveBeenCalledExactlyOnceWith({ kind: 'creditsChanged' })
+  })
+
+  it('tells agents about a cancellation in the window only when it succeeds', async () => {
+    const cancel = () => new AccountService().cancelAiReservation({} as never, 'running')
+    account.cancelDesktopAiReservation.mockRejectedValueOnce(new Error('offline'))
+    await expect(cancel()).rejects.toThrow('offline')
+    expect(recordDesktopEvent).not.toHaveBeenCalled()
+    await cancel()
+    expect(account.cancelDesktopAiReservation).toHaveBeenLastCalledWith('running')
     expect(recordDesktopEvent).toHaveBeenCalledExactlyOnceWith({ kind: 'creditsChanged' })
   })
 

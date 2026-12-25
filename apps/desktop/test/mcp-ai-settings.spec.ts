@@ -443,6 +443,74 @@ describe('update_provider', () => {
     }
   )
 
+  it.each(['add_model', 'update_provider', 'save_provider'])(
+    'leaves out a catalog answer size that does not fit the window of the caller with %s',
+    async (action) => {
+      aiHost.values.set('providers', [custom])
+      const known = lookupCatalogModelCapabilities({ presetId: 'custom', modelId: 'gpt-4o' })
+      const contextWindow = known?.maxTokens ?? 0
+      expect(contextWindow).toBeGreaterThan(4096)
+      const input = {
+        action,
+        ...(action === 'save_provider'
+          ? { presetId: 'custom', baseUrl: custom.baseUrl, copyApiKeyFromId: 'custom' }
+          : { id: 'custom' }),
+        modelId: 'gpt-4o',
+        contextWindow
+      }
+      await expect(call({ ...input, maxTokens: contextWindow })).rejects.toThrow('Output tokens')
+      await call(input)
+      const saved = stored().find(({ modelId }) => modelId === 'gpt-4o')
+      expect(saved).toMatchObject({ contextWindow, vision: true })
+      expect(saved?.maxTokens).toBeUndefined()
+    }
+  )
+
+  it('still checks the saved answer size of the same model', async () => {
+    aiHost.values.set('providers', [{ ...custom, contextWindow: 100_000, maxTokens: 50_000 }])
+    const before = structuredClone(stored())
+    await expect(
+      call({ action: 'update_provider', id: 'custom', contextWindow: 8192 })
+    ).rejects.toThrow('Output tokens')
+    expect(stored()).toEqual(before)
+  })
+
+  it.each(['update_provider', 'save_provider'])(
+    'deletes the keys of an entry for the local proxy only with confirmation with %s',
+    async (action) => {
+      const local = { ...custom, baseUrl: 'http://127.0.0.1:8317/v1', groupId: 'entry' }
+      // Only the model beside the named one has a key.
+      aiHost.values.set('providers', [
+        { ...local, id: 'a', modelId: 'gpt-a', hasApiKey: false, apiKeySealed: '' },
+        { ...local, id: 'b', modelId: 'gpt-b' }
+      ])
+      const before = structuredClone(stored())
+      const input = { action, id: 'a', presetId: 'cliproxy' }
+      await expect(call(input)).rejects.toThrow('confirm=true')
+      expect(stored()).toEqual(before)
+      expect(host.broadcast).not.toHaveBeenCalled()
+      await call({ ...input, confirm: true })
+      expect(stored().map(({ apiKeySealed, presetId }) => [presetId, apiKeySealed])).toEqual([
+        ['cliproxy', ''],
+        ['cliproxy', '']
+      ])
+      // No key is left, so nothing needs to be asked.
+      await call({ ...input, name: 'Proxy' })
+      expect(stored().map(({ name }) => name)).toEqual(['Proxy', 'Proxy'])
+    }
+  )
+
+  it('asks before a single model loses its key, but not without a key', async () => {
+    const local = { ...custom, baseUrl: 'http://127.0.0.1:8317/v1', modelId: 'gpt-a' }
+    const input = { action: 'update_provider', id: 'custom', presetId: 'cliproxy' }
+    aiHost.values.set('providers', [local])
+    await expect(call(input)).rejects.toThrow('saved key for good')
+    expect(stored()).toEqual([local])
+    aiHost.values.set('providers', [{ ...local, hasApiKey: false, apiKeySealed: '' }])
+    await call(input)
+    expect(model('custom')?.presetId).toBe('cliproxy')
+  })
+
   it('changes nothing when one model of the entry refuses the change', async () => {
     const local = { ...custom, baseUrl: 'http://127.0.0.1:8317/v1', groupId: 'entry' }
     aiHost.values.set('providers', [

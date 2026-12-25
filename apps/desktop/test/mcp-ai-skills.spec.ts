@@ -222,6 +222,15 @@ describe('built-in Agent approvals for AI settings', () => {
     expect(approval({ action: 'delete_provider', id: 'one', allModels: true })?.summary).toContain(
       'all models'
     )
+    for (const action of ['save_provider', 'update_provider']) {
+      const change = { action, id: 'one', presetId: 'cliproxy' }
+      expect(approval({ ...change, confirm: true })).toMatchObject({
+        risk: 'destructive',
+        summary: expect.stringContaining('saved key of one')
+      })
+      // Without confirm the call itself refuses to delete a key.
+      expect(approval(change)).toBeNull()
+    }
   })
 
   it('does not ask for reads and ordinary edits', () => {

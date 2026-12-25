@@ -57,7 +57,9 @@ export const agentAiInputSchema = agentAiSettingsSchema.extend({
   confirm: z
     .literal(true)
     .optional()
-    .describe('Required for delete_provider, delete_prompt and remove_tubealfred_key.')
+    .describe(
+      'Required for delete_provider, delete_prompt and remove_tubealfred_key, and for update_provider when presetId cliproxy deletes a saved key.'
+    )
 })
 
 export type AgentAiInput = z.infer<typeof agentAiInputSchema>

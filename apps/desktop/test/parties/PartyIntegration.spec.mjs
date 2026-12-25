@@ -38,6 +38,7 @@ import {
   startPartyHost,
   stopPartyHost
 } from '../../src/main/lib/parties/PartyHost.entry.js'
+import { createMcpPartyTools } from '../../src/main/mcp/party-tools.js'
 import { toLocalFileSrc } from '../../src/renderer/src/lib/local-file-src.js'
 import {
   hasNewLinks,
@@ -61,6 +62,8 @@ import { parsePartyProfile } from '../../src/shared/PartySourceUrls.model.js'
 import { SubscriptionRpcs } from '../../src/shared/subscriptions/Subscription.rpc.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 import { makeMergedTransport } from '../RendererI4MergedTransportTest.entry.js'
+
+vi.mock('../../src/main/lib/download-facade', () => ({ downloadEngine: {} }))
 
 const instagram = 'https://www.instagram.com/northline/'
 const stage = 'https://www.instagram.com/p/StageSet/'
@@ -1005,6 +1008,65 @@ it.effect('keeps new posts available after a party moved its files to its own fo
         // A file that is really gone still leaves the library incomplete.
         rmSync(moved[1])
         expect(await refresh(call)).toMatchObject({ partial: true })
+      })
+    })
+  )
+)
+
+it.effect('tells an agent to restore a retired account and queues nothing for it', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const f = yield* fixture(() => Stream.never)
+      const { directory, ports } = movingPorts(f)
+      const control = vi.fn(() => Effect.succeed({ accepted: true, queue: null }))
+      const mapQueue = { status: Effect.succeed(null), control, stop: Effect.void }
+      f.boot({ ...ports, mapQueue })
+      yield* mount()
+      yield* fromPromise(async () => {
+        const call = await client()
+        const tools = createMcpPartyTools()
+        const invoke = (name, input) =>
+          tools
+            .find(({ definition }) => definition.name === name)
+            .execute(input, new AbortController().signal)
+        const start = (url) => invoke('control_map_queue', { action: 'start', url })
+        const { id: partyId } = await create(call)
+        await link(call, partyId, [x])
+        const [{ accountId }] = (await call('Profiles', { partyId })).rows
+        const change = async (action) => {
+          await settled(call)
+          const draft = { action, partyId, accountId }
+          const { token } = await invoke('preview_party_accounts', draft)
+          await invoke('apply_party_accounts', { token })
+          await settled(call)
+        }
+        await start(x)
+        expect(control).toHaveBeenCalledTimes(1)
+
+        await change('retire')
+        const restore = /standing=historical.*preview_party_accounts action=restore/
+        await expect(start(x)).rejects.toThrow(restore)
+        await expect(start(x)).rejects.toThrow(/^Party historical: .*Nothing was queued/)
+        expect(control).toHaveBeenCalledTimes(1)
+        for (const [name, input] of [
+          ['collect_party_account', { accountId, listings: ['posts'] }],
+          ['set_party_folder', { accountId, action: 'set', directory }],
+          ['move_party_media', { scope: { accountId }, directory }]
+        ]) {
+          await expect(invoke(name, { partyId, ...input }), name).rejects.toThrow(restore)
+        }
+        expect(await call('Collections', { partyId })).toMatchObject({ rows: [] })
+        expect(await call('Folders', { partyId })).toMatchObject({ accounts: [] })
+
+        // An address that no account has still starts, as does the account after its restore.
+        await start('https://x.com/southline')
+        await change('restore')
+        await start(x)
+        expect(control.mock.calls.map(([input]) => input.url)).toEqual([
+          x,
+          'https://x.com/southline',
+          x
+        ])
       })
     })
   )

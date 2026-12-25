@@ -1017,6 +1017,26 @@ describe('Party MCP parity', () => {
     await expect(invoke(...calls.CancelCollection)).rejects.toThrow(/list_party_collections/)
     fails('Find', 'cleanup')
     await expect(invoke('find_parties', {})).rejects.toThrow(/run_party_recovery with action=retry/)
+    // Each of these also answers for an account of the party that was retired.
+    fails('Collect', 'claimed')
+    await expect(invoke(...calls.Collect)).rejects.toThrow(
+      /^Party claimed: .*not a current account.*standing=historical.*action=restore/
+    )
+    fails('SetFolder', 'missing')
+    await expect(
+      invoke('set_party_folder', { partyId: 'p', accountId: 'a', action: 'clear' })
+    ).rejects.toThrow(/^Party missing: .*standing=historical.*action=restore.*Nothing was changed/)
+    fails('MoveMedia', 'missing')
+    await expect(
+      invoke('move_party_media', {
+        partyId: 'p',
+        scope: { accountId: 'a' },
+        directory: '/tmp/northline'
+      })
+    ).rejects.toThrow(/^Party missing: .*standing=historical.*action=restore.*scope\.items/)
+    for (const name of ['collect_party_account', 'set_party_folder', 'move_party_media']) {
+      expect(toolNamed(name).definition.description).toMatch(/live linked account/)
+    }
     fails('ExportGraph', 'folder')
     await expect(invoke(...calls.ExportGraph)).rejects.toThrow(/existing folder/)
   })

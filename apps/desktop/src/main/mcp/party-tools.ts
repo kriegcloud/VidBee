@@ -10,7 +10,7 @@ import { PartyChosenPath } from '../lib/parties/PartyChosenPath'
 import { partyOperations } from '../lib/parties/PartyOperations'
 import { admitInstagramMap, endedInstagramMap } from './instagram-admission'
 import { createMcpPartyCurationTools } from './party-curation-tools'
-import { createMcpPartyFolderTools, sharedName } from './party-folder-tools'
+import { createMcpPartyFolderTools, formerName, sharedName } from './party-folder-tools'
 import { createMcpPartyHealthTools } from './party-health-tools'
 import { withPartyIdRoles } from './party-id-roles'
 import { createMcpPartyMappingTools } from './party-mapping-tools'
@@ -496,10 +496,12 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'collect_party_account',
-      "Queue a collection of the public listings of one linked account: posts, highlights, tagged, comments, followers, following (Instagram); photos, albums, reels (Facebook); gallery (VSCO); posts (TikTok). It stores posts, comments and follows as records, not media files. comments covers only posts whose files are saved in this party's library, and some comments and replies may be missing. It uses the site sign-in saved in the app, so collect only accounts the user may access. Follow it with list_party_collections and read the records with list_party_social_evidence.",
+      "Queue a collection of the public listings of one live linked account (not a former name, which list_party_profiles shows with standing=historical): posts, highlights, tagged, comments, followers, following (Instagram); photos, albums, reels (Facebook); gallery (VSCO); posts (TikTok). It stores posts, comments and follows as records, not media files. comments covers only posts whose files are saved in this party's library, and some comments and replies may be missing. It uses the site sign-in saved in the app, so collect only accounts the user may access. Follow it with list_party_collections and read the records with list_party_social_evidence.",
       S.Struct({ ...requests.Collect.fields, requestId: optionalRequestId }),
       ({ requestId, ...input }, signal) =>
         call('Collect', { ...input, requestId: requestId ?? randomUUID() }, signal, {
+          claimed:
+            'The account is not a current account of this party. If list_party_profiles shows it with standing=historical, restore it with preview_party_accounts action=restore and apply_party_accounts. Otherwise use the party that owns it.',
           invalid:
             'The site of this account does not offer one of the listings. The description names the listings of each site.',
           pending:
@@ -541,7 +543,7 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
     ),
     defineMcpSchemaTool(
       'move_party_media',
-      "Move files of a party (partyId from find_parties) into directory: every file of one linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there; refused while another party has an account with the same name on that site) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
+      "Move files of a party (partyId from find_parties) into directory: every file of one live linked account (scope.accountId from list_party_profiles, which also sends that account's later downloads there; refused for a former name with standing=historical and while another party has an account with the same name on that site) or up to 500 items (scope.items, each id and version, from get_party_media). A missing directory is created. Images get new unique file names, other files keep theirs, and a retry of a moved download saves to directory too. Each copy is verified before the original is removed. Returns moved, cancelled and incomplete counts; incomplete files are still where they were. If the call times out, read recentMaintenance in get_party_status before you repeat it. To give the whole party a folder call set_party_folder. The window asks with a folder dialog; here directory replaces it.",
       S.Struct({ ...requests.MoveMedia.fields, directory: absolute }),
       ({ directory, ...input }, signal) =>
         run(
@@ -550,7 +552,8 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
             .pipe(Effect.provideService(PartyChosenPath, Option.some(directory))),
           signal,
           {
-            claimed: `${sharedName} Nothing was moved. Move files with scope.items instead, or move all saved files of the party with set_party_folder and moveExisting=true.`
+            claimed: `${sharedName} Nothing was moved. Move files with scope.items instead, or move all saved files of the party with set_party_folder and moveExisting=true.`,
+            missing: `${formerName} To move its files without that, use scope.items. Nothing was moved.`
           }
         )
     ),

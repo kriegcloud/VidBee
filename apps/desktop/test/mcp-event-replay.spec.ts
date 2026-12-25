@@ -185,7 +185,7 @@ describe('the event log', () => {
     const page = read({ after: next })
     expect(page.gap).toMatchObject({ reason: 'evicted', kinds: ['taskChanged', 'settingsChanged'] })
     expect(page.gap?.resync.flatMap(({ tools }) => tools)).toEqual(
-      expect.arrayContaining(['get_task', 'get_settings'])
+      expect.arrayContaining(['get_task', 'get_settings', 'get_extension_connection'])
     )
     expect(read({ after: next, kinds: ['taskRemoved'] }).gap).toBeNull()
     expect(read({ after: next, kinds: ['settingsChanged'] }).gap?.kinds).toEqual([

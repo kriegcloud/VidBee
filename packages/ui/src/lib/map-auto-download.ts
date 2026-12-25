@@ -1,5 +1,6 @@
 import type { InstagramProfileCategory, InstagramProfileInspection } from '@vidbee/downloader-core'
-import type { OnlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
+import { fanslyProfile } from '@vidbee/downloader-core/fansly-profile'
+import { type OnlyFansProfile, onlyFansProfile } from '@vidbee/downloader-core/onlyfans-profile'
 import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-service'
 
 /**
@@ -7,6 +8,17 @@ import type { SocialMappedProfile } from '@vidbee/downloader-core/social-media-s
  * counts: a stopped, failed or signed-out map queues nothing, so the person who
  * stopped it is not surprised by downloads.
  */
+
+/** Each map by the name that a notice about its downloads carries. */
+export const mapIds = {
+  /** Every link of one saved map gives one name: Fansly keeps its posts and media tabs in the same map. */
+  browser: (url: string): string =>
+    `browser:${(onlyFansProfile(url) ?? fanslyProfile(url))?.profileUrl ?? url}`,
+  instagram: (username: string, category: string): string =>
+    `instagram:@${username.toLowerCase()}:${category}`,
+  social: (platform: string, owner: string, category: string): string =>
+    `social:${platform}:${owner.toLowerCase()}:${category}`
+}
 
 /**
  * The category to download, or null when the map did not finish or found nothing new.

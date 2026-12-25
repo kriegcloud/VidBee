@@ -7,9 +7,10 @@ import { SocialMediaOptionsSchema } from '@vidbee/downloader-core-legacy/social-
 import type { SocialMappedProfile } from '@vidbee/downloader-core-legacy/social-media-service'
 import { sanitizeOutput } from '@vidbee/task-queue-legacy'
 import { resolveProfileMappingSources } from '@vidbee/ui/lib/download-workflow'
-import { downloadBatches, socialAutoDownloadIds } from '@vidbee/ui/lib/map-auto-download'
+import { downloadBatches, mapIds, socialAutoDownloadIds } from '@vidbee/ui/lib/map-auto-download'
 import * as MutableHashSet from 'effect/MutableHashSet'
 import * as S from 'effect/Schema'
+import { BrowserWindow } from 'electron'
 import { z } from 'zod'
 import { downloadEngine } from '../lib/download-facade'
 import { historyManager } from '../lib/history-manager'
@@ -89,12 +90,15 @@ function browserSources(
     : [{ key: 'profile', url: creator.profileUrl, category: 'media' as const }]
 }
 
-/** Unlocked items of a saved map that are not saved yet. */
+/** Unlocked items of a saved map that are not saved yet, and whether that map has ended. */
 async function newBrowserItems(platform: z.output<typeof browserPlatform>, url: string) {
   const profile = await browserCommand(platform, { url, action: 'get', category: 'media' })
-  return (profile?.items ?? [])
-    .filter((item) => item.state === 'available' && !item.downloaded)
-    .map((item) => item.id)
+  return {
+    ids: (profile?.items ?? [])
+      .filter((item) => item.state === 'available' && !item.downloaded)
+      .map((item) => item.id),
+    complete: profile?.state === 'complete'
+  }
 }
 
 /** Posts of a finished category map that are neither saved nor queued, as the window picks them. */
@@ -125,6 +129,29 @@ function newSocialItems(url: string, category: string, ids?: string[]) {
   })
   return ids ? fresh.filter((id) => ids.includes(id)) : fresh
 }
+
+/** Open windows drop their notice that the downloads of these maps did not start. */
+function announceStarted(startedMaps: () => string[]): void {
+  try {
+    const ids = startedMaps()
+    if (!ids.length) {
+      return
+    }
+    for (const window of BrowserWindow.getAllWindows()) {
+      if (!window.isDestroyed()) {
+        window.webContents.send('download:profile-started', ids)
+      }
+    }
+  } catch {
+    // The downloads are queued. A notice that stays must not report the call as failed.
+  }
+}
+
+const announceSocial = (url: string, category: string) =>
+  announceStarted(() => {
+    const { platform, owner } = downloadEngine.getSocialProfile(url)
+    return [mapIds.social(platform, owner, category)]
+  })
 
 const mapsOnly = (download: string) =>
   `This tool downloads nothing, whatever autoDownload in get_map_queue says: when the map has ended, queue what it found with ${download}. For a map that also downloads what is new while autoDownload is on, call control_map_queue with action start and url; it maps every category of the profile.`
@@ -223,6 +250,10 @@ export function createMcpSocialTools() {
         const remaining = Math.max(0, selected.length - MAX_SELECTED)
         const taskIds: string[] = []
         if (!selected.length) {
+          // Without ids nothing of the category is left. With ids the other posts may still wait.
+          if (!ids) {
+            announceSocial(url, key)
+          }
           return { count: 0, ids: taskIds, remaining }
         }
         try {
@@ -235,6 +266,10 @@ export function createMcpSocialTools() {
               taskIds.push(...admitted)
             }
           )
+          // Posts that are left over still have to be started.
+          if (!(newOnly && remaining)) {
+            announceSocial(url, key)
+          }
           return { count, ids: taskIds, ...(newOnly ? { remaining } : {}) }
         } catch (error) {
           if (!taskIds.length) {
@@ -318,7 +353,18 @@ export function createMcpSocialTools() {
         newOnly: z.boolean().optional(),
         customDownloadPath: destination
       }),
-      (input) => downloadEngine.startInstagramProfileDownload(input),
+      async (input) => {
+        const result = await downloadEngine.startInstagramProfileDownload(input)
+        announceStarted(() =>
+          downloadEngine
+            .listInstagramProfiles()
+            .filter(({ inspectionId }) => inspectionId === input.inspectionId)
+            .flatMap(({ profile }) =>
+              input.categories.map((name) => mapIds.instagram(profile.username, name))
+            )
+        )
+        return result
+      },
       { openWorldHint: true }
     ),
     defineMcpTool(
@@ -380,8 +426,10 @@ export function createMcpSocialTools() {
         if (!(itemIds || input.newOnly)) {
           throw new Error('Pass itemIds, or newOnly=true to queue every available new item')
         }
-        const selected = itemIds ?? (await newBrowserItems(platform, input.url))
-        const batches = downloadBatches(selected)
+        const selected = itemIds
+          ? { ids: itemIds, complete: false }
+          : await newBrowserItems(platform, input.url)
+        const batches = downloadBatches(selected.ids)
         let count = 0
         for (const [index, batch] of batches.entries()) {
           const request = { ...input, itemIds: batch }
@@ -401,6 +449,10 @@ export function createMcpSocialTools() {
             const remaining = batches.slice(index).flat().length
             return { count, remaining, error: sanitizeOutput(reason) }
           }
+        }
+        // An unfinished map without new items started nothing, so its notice still holds.
+        if (batches.length || selected.complete) {
+          announceStarted(() => [mapIds.browser(input.url)])
         }
         return { count }
       },

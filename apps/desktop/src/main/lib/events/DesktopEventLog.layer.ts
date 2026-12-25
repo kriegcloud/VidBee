@@ -84,7 +84,11 @@ const recovery: ReadonlyArray<DesktopEventRecovery> = [
     lost: "Conversations that were deleted.",
   },
   { kinds: ["subscriptionsChanged"], tools: ["list_subscriptions"], lost: null },
-  { kinds: ["settingsChanged", "aiSettingsChanged"], tools: ["get_settings", "get_ai_settings"], lost: null },
+  {
+    kinds: ["settingsChanged", "aiSettingsChanged"],
+    tools: ["get_settings", "get_ai_settings", "get_extension_connection"],
+    lost: null,
+  },
   { kinds: ["creditsChanged"], tools: ["get_ai_credits"], lost: null },
 ];
 
