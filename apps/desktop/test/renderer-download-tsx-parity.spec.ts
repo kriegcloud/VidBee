@@ -325,7 +325,7 @@ const outsideTextTags = [
   '<p class="truncate font-medium text-foreground text-sm"',
   '<h2 class="line-clamp-2 font-medium text-sm leading-snug"',
   '<span class="min-w-0 flex-1 truncate text-xs"',
-  '<div data-ui-stub="SheetTitle" class="line-clamp-2"',
+  '<div data-ui-stub="SheetTitle" class="line-clamp-2 w-fit max-w-full"',
 ];
 
 /**
@@ -368,6 +368,15 @@ const pinnedAdditions: ReadonlyArray<{
       markup.replace(
         '<div data-ui-stub="DialogDescription">history.confirmDeleteSelectedDescription:{"count":2}</div></div>',
         '<div data-ui-stub="DialogDescription">history.confirmDeleteSelectedDescription:{"count":2}</div><p class="text-muted-foreground text-sm">partyAccounts.historyNotice</p></div>'
+      ),
+  },
+  {
+    since: "2026-12-25",
+    reason: "the title of the log sheet stays clear of the close button",
+    apply: (markup) =>
+      markup.replaceAll(
+        /class="shrink-0 border-b px-6 pt-6 pb-4"><div data-ui-stub="SheetTitle" class="line-clamp-2"/g,
+        'class="shrink-0 border-b px-6 pe-12 pt-6 pb-4"><div data-ui-stub="SheetTitle" class="line-clamp-2 w-fit max-w-full"'
       ),
   },
   {
