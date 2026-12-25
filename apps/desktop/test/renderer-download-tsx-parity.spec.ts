@@ -423,6 +423,12 @@ const pinnedAdditions: ReadonlyArray<{
           'data-ui-stub="RadioGroupItem" class="sr-only"'
         ),
   },
+  {
+    since: "2026-12-25",
+    reason: "a finished playlist is summed up like any other group instead of as a running count",
+    apply: (markup) =>
+      markup.replace(/playlist\.collapsedProgress:(\{"completed":(\d+),"total":\2\})/g, "playlist.groupSummary:$1"),
+  },
 ];
 
 /** 2026-12-25: a quality list without a match says so. The base list of a fixture without formats was empty. */

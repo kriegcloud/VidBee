@@ -4634,7 +4634,8 @@ if (
     await click(privacyKey)
     assert.deepEqual(privacyCalls().map(decodePayload), selectedApp ? [undefined] : [])
     assert.deepEqual(legacyPrivacySettingsCalls, selectedApp ? [] : [[]])
-    await click('download.fetch')
+    // Pinned change 2026-12-25: the button that only reads the playlist says so.
+    await click(selectedApp ? 'download.fetch' : 'download.startDownload')
     if (selectedApp) {
       const request = boundPlaylists[1]
       assert(request, 'Playlist owner accepted the retry')
@@ -5804,6 +5805,14 @@ if (
     const profileRequests = (tag: string) =>
       requests.filter(({ message }) => message.tag === tag).map(decodePayload)
     const profileValidationTag = 'BrowserCookies.ValidateBrowserProfilePath'
+    // Pinned change 2026-12-25 (fix/ui-qa-settings): the warning is text below the field instead of
+    // an icon with a tooltip, and only choosing a browser looks up its profile.
+    const profileWarning = () => {
+      const input = selectedProfile()
+      return selectedApp
+        ? document.getElementById(input?.getAttribute('aria-describedby') ?? '')
+        : input?.parentElement?.querySelector('[data-slot="tooltip-trigger"]')
+    }
     assert.equal(selectedProfile(), undefined)
     await setSavedBrowser(unknownBrowser)
     assert.equal(selectedProfile(), undefined)
@@ -5816,19 +5825,15 @@ if (
     await setSavedBrowser(`${unknownBrowser}:${portableProfile}`)
     assert.equal(selectedProfile(), undefined)
     await setSavedBrowser(`chrome:${missingProfile}`)
-    const missingInput = selectedProfile()
-    assert.equal(missingInput?.value, missingProfile)
-    assert(missingInput?.parentElement?.querySelector('[data-slot="tooltip-trigger"]'))
+    assert.equal(selectedProfile()?.value, missingProfile)
+    assert(profileWarning())
     await setSavedBrowser('chrome')
     assert.equal(
       selectedProfile()?.value,
-      chromeProfile,
-      'An existing browser setting auto-detects its missing profile'
+      selectedApp ? '' : chromeProfile,
+      'Only the base looks up the profile of a saved browser'
     )
-    assert.equal(
-      selectedProfile()?.parentElement?.querySelector('[data-slot="tooltip-trigger"]'),
-      null
-    )
+    assert.equal(profileWarning() ?? null, null)
     const chooseBrowser = document.querySelector('button[role="combobox"]')
     assert(chooseBrowser instanceof browser.HTMLButtonElement)
     await flush(() => {
@@ -5849,9 +5854,7 @@ if (
     )
     assert.deepEqual(
       profileRequests('BrowserCookies.GetBrowserProfilePath'),
-      selectedApp
-        ? [{ browser: unknownBrowser }, { browser: 'chrome' }, { browser: 'firefox' }]
-        : []
+      selectedApp ? [{ browser: 'firefox' }] : []
     )
     assert.deepEqual(
       legacyBrowserProfiles,
@@ -5863,7 +5866,6 @@ if (
         ? [
             { browser: unknownBrowser, profilePath: portableProfile },
             { browser: 'chrome', profilePath: missingProfile },
-            { browser: 'chrome', profilePath: chromeProfile },
             { browser: 'firefox', profilePath: firefoxProfile }
           ]
         : []
