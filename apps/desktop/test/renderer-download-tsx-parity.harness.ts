@@ -492,6 +492,7 @@ export const bundleDownloadTsx = async (
     [
       "react",
       "react/jsx-runtime",
+      "react-dom",
       "react-dom/client",
       "jotai",
       "jotai/utils",

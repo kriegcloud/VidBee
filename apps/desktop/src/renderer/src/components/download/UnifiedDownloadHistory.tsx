@@ -52,6 +52,7 @@ import {
   useRef,
   useState
 } from 'react'
+import { flushSync } from 'react-dom'
 import { Trans, useTranslation } from 'react-i18next'
 import { toast } from 'sonner'
 import { buildFilePathCandidates } from '../../../../compatibility/shared/utils/download-file'
@@ -643,6 +644,15 @@ export function UnifiedDownloadHistory({
     }
   }
 
+  /** Show every download again and move focus to the list that replaces the button. */
+  const handleClearFilters = (): void => {
+    flushSync(() => {
+      setPlatformFilter(ALL_DOWNLOAD_PLATFORM_FILTER)
+      setOriginFilter('all')
+    })
+    listRef.current?.focus({ preventScroll: true })
+  }
+
   /** Handle selection shortcuts only while focus belongs to the list or its toolbar. */
   const handleSelectionKeyDown = (event: KeyboardEvent<HTMLDivElement>): void => {
     const target = event.target
@@ -877,14 +887,7 @@ export function UnifiedDownloadHistory({
           {listModel.rows.length === 0 && filtersActive && allRecords.length > 0 ? (
             <DownloadEmptyState
               action={
-                <Button
-                  onClick={() => {
-                    setPlatformFilter(ALL_DOWNLOAD_PLATFORM_FILTER)
-                    setOriginFilter('all')
-                  }}
-                  size="sm"
-                  variant="outline"
-                >
+                <Button onClick={handleClearFilters} size="sm" variant="outline">
                   {t('parties.clearFilters')}
                 </Button>
               }

@@ -148,7 +148,12 @@ it("the log of a failed run is read again after a retry, and a failed read is tr
 
 it("cancel, pause and resume say when they fail or change nothing", async () => {
   const active = (subStatus: string) =>
-    item("busy", { entryType: "active", status: "downloading", subStatus, filePath: undefined });
+    item("busy", {
+      entryType: "active",
+      status: subStatus === "paused" ? "pending" : "downloading",
+      subStatus,
+      filePath: undefined,
+    });
   const cases = [
     ["downloading", "download.cancel", "download.cancelDownload", "notifications.cancelFailed"],
     ["downloading", "download.pause", "download.pauseDownload", "notifications.pauseFailed"],
@@ -192,6 +197,10 @@ it("a filter without matches says so and can be cleared", async () => {
     await settle(() => withText(document, "button", "parties.clearFilters").click());
     assert.doesNotMatch(pageText(document), /download\.noFilterMatch/);
     assert.ok(document.querySelector('[data-download-id="one"]'));
+    assert.ok(
+      document.activeElement?.querySelector('[data-download-id="one"]') && document.activeElement !== document.body,
+      "focus moves to the list that replaces the button"
+    );
   });
 }, 180_000);
 
