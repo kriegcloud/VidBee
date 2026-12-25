@@ -63,6 +63,7 @@ import {
   partySite
 } from './parties/PartyUI'
 import { PartyViewer } from './parties/PartyViewer'
+import { RenameParty } from './parties/RenameParty'
 import { usePartyPaste } from './parties/usePartyPaste'
 import './parties/parties.css'
 
@@ -848,9 +849,12 @@ function PartyDetail({
               revision={index.revision}
             />
             <div className="party-grow">
-              <h1>
-                <bdi>{data.name}</bdi>
-              </h1>
+              <div className="party-row party-title">
+                <h1 className="party-break">
+                  <bdi>{data.name}</bdi>
+                </h1>
+                <RenameParty onRenamed={refreshParty} party={data} />
+              </div>
               <p className="party-muted">
                 {t(`parties.kind_${data.kind}`)} ·{' '}
                 {t('parties.accountCount', { count: data.accounts })} ·{' '}

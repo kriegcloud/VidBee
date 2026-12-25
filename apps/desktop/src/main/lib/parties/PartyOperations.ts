@@ -52,6 +52,7 @@ export const partyOperations = {
   Find: (input: Request<"Find">, client: number) => library((app) => app.directory.find(client, input)),
   Get: (input: Request<"Get">, _client: number) => library((app) => app.directory.get(input.partyId)),
   Create: (input: Request<"Create">, _client: number) => library((app) => app.directory.create(input)),
+  Rename: (input: Request<"Rename">, _client: number) => library((app) => app.directory.rename(input)),
   SetPortrait: (input: Request<"SetPortrait">, _client: number) => withPartyHost((host) => host.setPortrait(input)),
   Profiles: (input: Request<"Profiles">, client: number) => library((app) => app.directory.profiles(client, input)),
   ResolveAccounts: (input: Request<"ResolveAccounts">, _client: number) =>

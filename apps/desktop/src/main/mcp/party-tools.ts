@@ -252,9 +252,23 @@ export function createMcpPartyTools(): DesktopMcpTool[] {
       async ({ requestId, ...input }, signal) =>
         withoutPortrait(
           await call('Create', { ...input, requestId: requestId ?? randomUUID() }, signal, {
-            conflict: 'requestId was already used for another party. Omit it or use a new one.'
+            conflict:
+              'requestId was already used for another party, or that party was renamed since. Look with find_parties before you create one with a new requestId.'
           })
         )
+    ),
+    defineMcpSchemaTool(
+      'rename_party',
+      'Change the name of a party at once. Nothing else changes: its id, kind, accounts, files, links and folders stay. name is the new name, up to 160 characters. expectedName is the present name from get_party or find_parties; the call is refused when the party has another name by then. find_parties no longer finds the former name, so tell the user both names. Another party may have the same name; search find_parties first. To undo, call it again with the two names exchanged. Returns the party.',
+      requests.Rename,
+      async (input, signal) =>
+        withoutPortrait(
+          await call('Rename', input, signal, {
+            conflict:
+              'The party has another name now and was not renamed. If the user still wants the new name, call again with the present name as expectedName.'
+          })
+        ),
+      { idempotentHint: true }
     ),
     defineMcpSchemaTool(
       'set_party_portrait',

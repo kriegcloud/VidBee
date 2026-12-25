@@ -100,7 +100,8 @@ export const makeDirectory = ({
           input.requestId
         );
         if (previous !== undefined) {
-          if (previous.name !== name || previous.kind !== input.kind) return yield* fail("conflict");
+          if (previous.name !== name || previous.kind !== input.kind)
+            return yield* M.PartyFailure.make({ code: "conflict", holder: previous });
           return yield* get(previous.id);
         }
         const id = key();
@@ -113,6 +114,21 @@ export const makeDirectory = ({
         );
         yield* db.advance();
         return yield* get(id);
+      })
+    );
+  const rename = (input: M.Request<"Rename">) =>
+    db.write(
+      Effect.gen(function* () {
+        const name = Str.trim(input.name);
+        if (name.length === 0) return yield* fail("invalid");
+        const current = yield* requireParty(input.partyId);
+        // A repeated call after a lost answer finds its own result.
+        if (current.name === name) return yield* get(current.id);
+        if (current.name !== input.expectedName)
+          return yield* M.PartyFailure.make({ code: "conflict", holder: current });
+        yield* db.exec("UPDATE party SET name=? WHERE id=?", name, current.id);
+        yield* db.advance();
+        return yield* get(current.id);
       })
     );
   const find = (client: number, input: M.Request<"Find">) =>
@@ -565,7 +581,7 @@ export const makeDirectory = ({
     entry.result = result;
     return result;
   });
-  return { get, requireParty, create, find, profiles, resolve, prepare, preview, commit, apply };
+  return { get, requireParty, create, rename, find, profiles, resolve, prepare, preview, commit, apply };
 };
 /**
  * Directory reads, link previews, commits and undo for a single store.
