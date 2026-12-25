@@ -36,6 +36,7 @@ import {
   playbackSlotsAtom,
   playbackVolumeAtom,
   restorePlaybackSessionAtom,
+  restPlaybackSessionAtom,
   shouldPublishPlaybackClock,
   takePlaybackSessionAtom
 } from '@renderer/store/transcript-playback'
@@ -67,6 +68,7 @@ export function TranscriptPlaybackHost(): ReactNode {
   const session = useAtomValue(playbackSessionAtom)
   const presentation = useAtomValue(playbackPresentationAtom)
   const slots = useAtomValue(playbackSlotsAtom)
+  const onOwnPage = slots.page !== null
   const records = useAtomValue(downloadRecordsAtom)
   const playlistIds = useAtomValue(playbackPlaylistAtom)
   const transcriptMap = useAtomValue(transcriptMapAtom)
@@ -79,6 +81,7 @@ export function TranscriptPlaybackHost(): ReactNode {
   const closeSession = useSetAtom(closePlaybackSessionAtom)
   const finishPlaylistItem = useSetAtom(finishPlaybackPlaylistItemAtom)
   const takePlaybackSession = useSetAtom(takePlaybackSessionAtom)
+  const restPlaybackSession = useSetAtom(restPlaybackSessionAtom)
   const restorePlaybackSession = useSetAtom(restorePlaybackSessionAtom)
   const updatePlaylistProgress = useSetAtom(updatePlaylistPlaybackProgressAtom)
   const setControls = useSetAtom(playbackControlsAtom)
@@ -317,6 +320,7 @@ export function TranscriptPlaybackHost(): ReactNode {
       }
       publishClock()
       if (playing) {
+        completedDownloadIdRef.current = null
         markStarted()
         consumePlayWhenReady()
       }
@@ -325,7 +329,8 @@ export function TranscriptPlaybackHost(): ReactNode {
   )
 
   /**
-   * Remove a completed item and immediately start the next queued item.
+   * Remove a completed item and immediately start the next queued item. With nothing
+   * to follow, the player closes, except on the transcript page of the clip itself.
    */
   const handleEnded = useCallback((): void => {
     if (!(downloadId && completedDownloadIdRef.current !== downloadId)) {
@@ -337,8 +342,20 @@ export function TranscriptPlaybackHost(): ReactNode {
       takePlaybackSession(nextPlaybackInput)
       return
     }
+    if (onOwnPage) {
+      restPlaybackSession()
+      return
+    }
     closeSession()
-  }, [closeSession, downloadId, finishPlaylistItem, nextPlaybackInput, takePlaybackSession])
+  }, [
+    closeSession,
+    downloadId,
+    finishPlaylistItem,
+    nextPlaybackInput,
+    onOwnPage,
+    restPlaybackSession,
+    takePlaybackSession
+  ])
 
   useEffect(() => {
     if (session?.started || !restoredPlaybackInput) {

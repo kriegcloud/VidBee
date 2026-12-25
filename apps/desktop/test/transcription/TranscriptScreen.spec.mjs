@@ -351,6 +351,24 @@ it.live(
           )
           yield* until(() => editor()?.disabled === true, 'caption editor saving')
         })
+        // The menu closes after it opened the editor, and the cursor belongs in the editor.
+        yield* until(() => textButton()._tag === 'Some', 'caption with a menu')
+        textButton().value.focus()
+        textButton().value.dispatchEvent(
+          new window.MouseEvent('contextmenu', { bubbles: true, cancelable: true })
+        )
+        const menu = () => document.querySelector('[data-caption-menu]')
+        yield* until(() => menu()?.contains(document.activeElement) === true, 'caption menu open')
+        menu().querySelector('[role="menuitem"]').click()
+        yield* until(() => menu() === null, 'caption menu closed')
+        yield* tick
+        expect(editor()).not.toBeNull()
+        expect(document.activeElement).toBe(editor())
+        editor().dispatchEvent(
+          new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+        )
+        yield* until(() => editor() === null, 'caption editor closed by Escape')
+        expect(count('Transcript.UpdateSegment')).toBe(false)
         yield* openEditor()
         yield* commit('First caption edit')
         yield* until(() => count('Transcript.UpdateSegment'), 'first edit dispatched')
@@ -391,6 +409,14 @@ it.live(
         expect(editor().value).toBe('First caption edit')
         turnSplit()
         yield* until(() => orientation() === before, 'split turned back')
+        // Closing the player in the playback bar gives this page its own clip back.
+        const player = () => store.get(playback.playbackSessionAtom)
+        store.set(playback.takePlaybackSessionAtom, { ...player(), downloadId: 'other' })
+        yield* tick
+        expect(player().downloadId).toBe('other')
+        store.set(playback.closePlaybackSessionAtom)
+        yield* until(() => player()?.downloadId === 'b', 'own clip in the player again')
+        expect(player().started).toBe(false)
         yield* commit('Second caption edit')
         yield* until(() => count('Transcript.UpdateSegment', 2), 'second edit dispatched')
         const secondEdit = world.request('Transcript.UpdateSegment', 1)

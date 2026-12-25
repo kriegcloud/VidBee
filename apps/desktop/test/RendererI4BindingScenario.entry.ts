@@ -5266,6 +5266,11 @@ if (
     assert.equal(native.listenerCount('transcript:export-progress'), 0)
     transcriptTrace.push(['text-saved-and-revealed', options, savedText])
 
+    // The player is closed from the playback bar, so away from its own page. The page keeps its clip.
+    await act(async () => {
+      await desktopRouter.navigate({ to: '/' })
+    })
+    await flush()
     const beforeDetach = count('Player.Detach')
     const beforeLegacyDetach = legacyPlayerCalls.length
     await flush(() => {
@@ -5288,10 +5293,6 @@ if (
     stopTranscriptTrace()
     record('mounted-observation', 'transcript-download-interleave', transcriptTrace)
 
-    await act(async () => {
-      await desktopRouter.navigate({ to: '/' })
-    })
-    await flush()
     const row = { ...activity, id: 'mounted-row-actions', title: 'Mounted row actions' }
     let rowSequence = 11
     const rowEvent = (value: unknown, channel: string, ...args: unknown[]) =>

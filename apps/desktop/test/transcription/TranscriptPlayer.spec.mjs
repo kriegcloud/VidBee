@@ -5,20 +5,29 @@ import { expect, it } from '@effect/vitest'
 import * as Effect from 'effect/Effect'
 import * as HashSet from 'effect/HashSet'
 import { createInstance } from 'i18next'
+import { createStore, Provider } from 'jotai'
 import { act, createElement } from 'react'
 import { createRoot } from 'react-dom/client'
 import { I18nextProvider } from 'react-i18next'
 import { vi } from 'vitest'
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
 import { TranscriptPlaybackBarView } from '../../src/renderer/src/components/transcript/TranscriptPlaybackBarView.js'
+import { TranscriptPlaybackHost } from '../../src/renderer/src/components/transcript/TranscriptPlaybackHost.js'
+import { TranscriptPlaybackSlot } from '../../src/renderer/src/components/transcript/TranscriptPlaybackSlot.js'
 import { TranscriptVideoJsPlayer } from '../../src/renderer/src/components/transcript/TranscriptVideoJsPlayer.js'
+import {
+  playbackSessionAtom,
+  takePlaybackSessionAtom
+} from '../../src/renderer/src/store/transcript-playback.js'
+import { playbackPlaylistAtom } from '../../src/renderer/src/store/transcript-playlist.js'
 import { fromPromise } from '../LegacyRejectionTest.driver.js'
 
 vi.hoisted(() => {
+  // Every file can be played as it is.
+  const invoke = async (channel, input) =>
+    channel === 'player.attach' ? { playablePath: input.filePath } : undefined
   Object.assign(window, {
-    electron: {
-      ipcRenderer: { invoke: async () => undefined, on: () => ({}), removeListener() {} }
-    }
+    electron: { ipcRenderer: { invoke, on: () => ({}), removeListener() {} } }
   })
 })
 globalThis.IS_REACT_ACT_ENVIRONMENT = true
@@ -181,3 +190,56 @@ it.live('seeks five seconds with an arrow key and reads the formatted time', () 
     expect(onSeek.mock.calls).toEqual([[63], [53], [125], [0]])
   })
 )
+
+for (const onPage of [true, false]) {
+  it.live(
+    onPage
+      ? 'keeps a clip that has ended on its own page, ready to play again'
+      : 'closes the player when a clip ends away from its page',
+    () =>
+      mounted(async ({ host, render }) => {
+        localStorage.clear()
+        const store = createStore()
+        store.set(playbackPlaylistAtom, [])
+        store.set(takePlaybackSessionAtom, {
+          downloadId: 'a',
+          filePath: '/saved/a.mp4',
+          isAudio: false,
+          subtitle: null,
+          thumbnail: null,
+          title: 'a'
+        })
+        const Screen = () =>
+          createElement(
+            Provider,
+            { store },
+            createElement(TranscriptPlaybackHost),
+            createElement(TranscriptPlaybackSlot, { slot: onPage ? 'page' : 'bar' })
+          )
+        await render(Screen)
+        const video = () => host.querySelector('video')
+        const element = video()
+        expect(element).not.toBeNull()
+        const send = (type) => act(async () => element.dispatchEvent(new Event(type)))
+        // The second round shows that a repeat also ends well.
+        for (const _round of onPage ? [1, 2] : [1]) {
+          await send('play')
+          expect(store.get(playbackSessionAtom)).toMatchObject({ downloadId: 'a', started: true })
+          expect(store.get(playbackPlaylistAtom)).toEqual(['a'])
+          await send('ended')
+          expect(store.get(playbackPlaylistAtom)).toEqual([])
+          if (onPage) {
+            expect(video()).toBe(element)
+            // Not started: leaving the page drops the session, and no bar follows the user.
+            expect(store.get(playbackSessionAtom)).toMatchObject({
+              downloadId: 'a',
+              started: false
+            })
+          } else {
+            expect(video()).toBeNull()
+            expect(store.get(playbackSessionAtom)).toBeNull()
+          }
+        }
+      })
+  )
+}

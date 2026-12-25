@@ -709,6 +709,32 @@ export const releaseIdlePlaybackAtom = atom(null, (get, set, downloadId: string)
 });
 
 /**
+ * Keep a clip that has ended loaded on its own transcript page, as if it was not started yet.
+ *
+ * **Details**
+ *
+ * The page shows the player for as long as it is open. Playing the clip again starts the session again, and
+ * leaving the page drops it.
+ *
+ * **Example** (Rest session)
+ *
+ * ```ts
+ * import { restPlaybackSessionAtom } from "./transcript-playback.js"
+ * // jotai set(restPlaybackSessionAtom)
+ * ```
+ *
+ * @category state
+ * @since 0.0.0
+ */
+export const restPlaybackSessionAtom = atom(null, (get, set) => {
+  const current = get(playbackSessionAtom);
+  if (current === null) {
+    return;
+  }
+  set(playbackSessionAtom, { ...current, playWhenReady: false, seekTo: null, started: false });
+});
+
+/**
  * Stop playback and dispose the global player.
  *
  * **Example** (Close session)

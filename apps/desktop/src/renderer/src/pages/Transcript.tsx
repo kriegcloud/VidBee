@@ -464,10 +464,12 @@ export function TranscriptPage({
   const isSubtitleOnly = download.isSubtitleOnly;
   const currentTime = session?.downloadId === downloadId ? clock.currentTime : 0;
   const duration = session?.downloadId === downloadId ? clock.duration : 0;
-  const durationMs = useMemo(() => resolveMediaDurationMs(duration * 1000, segments), [duration, segments]);
+  // The length of the file is known before the player has loaded it. The last line may end long before.
+  const knownDuration = duration > 0 ? duration : (download.duration ?? 0);
+  const durationMs = useMemo(() => resolveMediaDurationMs(knownDuration * 1000, segments), [knownDuration, segments]);
   const currentTimeMs = Math.round(currentTime * 1000);
   const currentSegment = useMemo(() => segmentAtTime(segments, currentTimeMs), [currentTimeMs, segments]);
-  useEffect(() => {
+  const ensureOwnSession = useCallback(() => {
     if (isSubtitleOnly) {
       return;
     }
@@ -479,10 +481,23 @@ export function TranscriptPage({
       thumbnail,
       title,
     });
+  }, [downloadId, ensureSession, isAudio, isSubtitleOnly, mediaPath, subtitle, thumbnail, title]);
+  useEffect(ensureOwnSession, [ensureOwnSession]);
+  // Closing the player in the playback bar leaves no session. The page then gets its own clip back.
+  const noSession = session === null;
+  useEffect(() => {
+    if (noSession) {
+      ensureOwnSession();
+    }
+  }, [ensureOwnSession, noSession]);
+  useEffect(() => {
+    if (isSubtitleOnly) {
+      return;
+    }
     return () => {
       releaseIdle(downloadId);
     };
-  }, [downloadId, ensureSession, isAudio, isSubtitleOnly, mediaPath, releaseIdle, subtitle, thumbnail, title]);
+  }, [downloadId, isSubtitleOnly, releaseIdle]);
 
   const sessionInput = playbackInput;
   const ownsPlayer = session?.downloadId === downloadId;
@@ -656,7 +671,7 @@ export function TranscriptPage({
           asrTier: snapshot?.record?.asrTier ?? snapshot?.asrTier,
           channel: download.channel,
           createdAt: snapshot?.record?.createdAt ?? snapshot?.updatedAt ?? null,
-          durationMs: durationMs > 0 ? durationMs : (download.duration ?? 0) * 1000,
+          durationMs,
           fileName: download.savedFileName ?? fileNameFromPath(snapshot?.sourceFilePath),
           fileSize: download.fileSize,
           language: snapshot?.record?.language ?? null,
