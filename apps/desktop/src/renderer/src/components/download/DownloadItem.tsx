@@ -1386,8 +1386,8 @@ export function DownloadItem({
                 side="right"
               >
                 <div className="flex h-full min-h-0 flex-col overflow-hidden">
-                  <SheetHeader className="shrink-0 border-b px-6 pt-6 pb-4">
-                    <SheetTitle className="line-clamp-2" dir="auto">
+                  <SheetHeader className="shrink-0 border-b px-6 pe-12 pt-6 pb-4">
+                    <SheetTitle className="line-clamp-2 w-fit max-w-full" dir="auto">
                       {download.title}
                     </SheetTitle>
                     <SheetDescription>{t('download.logsTab')}</SheetDescription>

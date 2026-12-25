@@ -319,21 +319,24 @@ export function ImageEditorDialog({ filePath, src, title, onClose }: ImageEditor
     return () => window.removeEventListener('keydown', handleKeyDown, true)
   }, [confirmingDiscard, requestClose])
 
-  // The package draws its close button as a bare cross and offers no text for it.
+  // The package draws these buttons as bare icons and offers no text for them.
   const closeLabel = t('transcript.export.close')
+  const menuLabel = t('imageDetail.editor.menu')
   useEffect(() => {
     const dialog = dialogRef.current
     if (!dialog) {
       return
     }
-    const nameCloseButton = () => {
+    const nameButtons = () => {
       dialog.querySelector('.FIE_topbar-close-button')?.setAttribute('aria-label', closeLabel)
+      // Narrow windows only: it opens the drawer that replaces the column of tools.
+      dialog.querySelector('.FIE_tabs_toggle_btn')?.setAttribute('aria-label', menuLabel)
     }
-    nameCloseButton()
-    const observer = new MutationObserver(nameCloseButton)
+    nameButtons()
+    const observer = new MutationObserver(nameButtons)
     observer.observe(dialog, { childList: true, subtree: true })
     return () => observer.disconnect()
-  }, [closeLabel])
+  }, [closeLabel, menuLabel])
 
   const handleEditorSave = useCallback<NonNullable<FilerobotImageEditorConfig['onSave']>>(
     (imageData) => handleSave(imageData.imageBase64),

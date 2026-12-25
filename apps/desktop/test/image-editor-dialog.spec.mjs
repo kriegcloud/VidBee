@@ -13,6 +13,7 @@ vi.mock('react-filerobot-image-editor', () => ({
       'div',
       null,
       createElement('button', { className: 'FIE_topbar-close-button', type: 'button' }, 'close'),
+      createElement('button', { className: 'FIE_tabs_toggle_btn', type: 'button' }),
       createElement('input', { 'data-field': 'width' })
     )
   }
@@ -76,9 +77,12 @@ describe('ImageEditorDialog', () => {
     expect(editor.props.avoidChangesNotSavedAlertOnLeave).toBe(true)
   })
 
-  it('names the close button of the editor', async () => {
-    const close = document.querySelector('.FIE_topbar-close-button')
-    await vi.waitFor(() => expect(close.getAttribute('aria-label')).toBe('transcript.export.close'))
+  it('names the buttons the editor draws without a text', async () => {
+    const name = (selector) => document.querySelector(selector).getAttribute('aria-label')
+    await vi.waitFor(() => {
+      expect(name('.FIE_topbar-close-button')).toBe('transcript.export.close')
+      expect(name('.FIE_tabs_toggle_btn')).toBe('imageDetail.editor.menu')
+    })
   })
 
   it('gives the editor translated text', () => {
