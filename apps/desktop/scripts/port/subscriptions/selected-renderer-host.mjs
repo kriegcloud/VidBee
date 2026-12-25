@@ -225,6 +225,42 @@ function admissionReadsExpectation(name, baseline) {
   return expected
 }
 
+// The badge of a feed card used to say "queued" for every queued item, even when its download had
+// failed. It now names the status that the tooltip already had, and an item whose download record
+// is gone counts as not queued. Everything else on the card keeps its recorded text.
+function feedCardExpectation(baseline) {
+  const items = 'subscriptions.items'
+  const pending = `${items}.status.queued${items}.tooltip.downloadPending`
+  const gone = `${items}.status.notQueued${items}.tooltip.notQueued`
+  const expected = structuredClone(baseline)
+  let changed = 0
+  for (const row of expected[1]) {
+    const fields = Object.fromEntries(row[1])
+    const answeredWithoutRecord = ['null', 'error'].includes(fields.outcome)
+    const texts = row[1].filter(([key]) =>
+      ['afterWindowCleanup', 'afterCleanup', 'live', 'afterRemount'].includes(key)
+    )
+    if (fields.back) {
+      texts.push(fields.back[1].find(([key]) => key === 'text'))
+    }
+    for (const entry of texts) {
+      const before = entry[1]
+      entry[1] = before.replaceAll(
+        /subscriptions\.items\.status\.queued(subscriptions\.items\.tooltip\.downloadStatus:(subscriptions\.items\.status\.(?:completed|downloading)))/g,
+        '$2$1'
+      )
+      if (answeredWithoutRecord) {
+        // The first answers arrive while only the last card is in the window.
+        const from = entry[0] === 'afterWindowCleanup' ? entry[1].lastIndexOf(pending) : 0
+        entry[1] = entry[1].slice(0, from) + entry[1].slice(from).replaceAll(pending, gone)
+      }
+      changed += entry[1] === before ? 0 : 1
+    }
+  }
+  assert.equal(changed, 10)
+  return expected
+}
+
 // Project the digest-checked legacy expectation across the explicit ownership
 // changes. The candidate trace is compared in full, including every new marker.
 export function cutoverExpectation(name, baseline) {
@@ -239,6 +275,9 @@ export function cutoverExpectation(name, baseline) {
   }
   if (name === 'dialog-parents') {
     return dialogExpectation(baseline)
+  }
+  if (name === 'renderer-react-cache') {
+    return feedCardExpectation(baseline)
   }
   if (name === 'renderer-startup') {
     const [layout, _on, page, timer, _event, firstPoll, nextPoll, _off, clear] = baseline[1]

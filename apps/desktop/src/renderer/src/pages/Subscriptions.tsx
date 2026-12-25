@@ -34,6 +34,7 @@ import {
   refreshSubscriptionAtom,
   removeSubscriptionAtom,
   resolveFeedAtom,
+  subscriptionLoadAtom,
   subscriptionsAtom,
   updateSubscriptionAtom
 } from '@renderer/runtime/SubscriptionProjection.atoms'
@@ -55,7 +56,7 @@ import { PROFILE_PLATFORM_LABELS } from '@vidbee/ui/components/subscription/subs
 import { SubscriptionAllTab } from '@vidbee/ui/components/ui/subscription-all-tab'
 import { SubscriptionVirtualGrid } from '@vidbee/ui/components/ui/subscription-virtual-grid'
 import dayjs from 'dayjs'
-import { useAtom, useAtomValue, useSetAtom } from 'jotai'
+import { useAtom, useAtomValue, useSetAtom, useStore } from 'jotai'
 import { Copy, Download, Edit, ExternalLink, Plus, Power, RefreshCw, Trash2 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
@@ -113,6 +114,14 @@ const getErrorMessage = (error: unknown): string | undefined => {
 /** Statuses whose stored error text explains more than the status label. */
 const PROBLEM_STATUSES: ReadonlySet<string> = new Set(['failed', 'rate-limited', 'auth-required'])
 
+/** White text keeps at least 4.5:1 on each of these colors, in both themes. */
+const itemBadgeClass = (status: SubscriptionItemStatus): string => {
+  if (status === 'error') {
+    return 'bg-red-700'
+  }
+  return status === 'notQueued' || status === 'cancelled' ? 'bg-black/70' : 'bg-emerald-700'
+}
+
 const isDuplicateFeedError = (error: unknown) => {
   const message = getErrorMessage(error)
   return Boolean(message?.includes(SUBSCRIPTION_DUPLICATE_FEED_ERROR))
@@ -130,6 +139,8 @@ function SubscriptionTab({
 }: SubscriptionTabProps) {
   const { t } = useTranslation()
   const [editOpen, setEditOpen] = useState(false)
+  const buttonRef = useRef<HTMLButtonElement>(null)
+  const openingDialog = useRef(false)
   const statusMeta = getSubscriptionStatusMeta(subscription.status, subscription.enabled)
   const statusDescription =
     PROBLEM_STATUSES.has(subscription.status) && subscription.lastError
@@ -146,18 +157,24 @@ function SubscriptionTab({
     await onUpdate({ enabled: checked })
   }
 
-  const handleRefresh = async () => {
-    await onRefresh()
-    toast.success(t('subscriptions.notifications.refreshStarted'))
-  }
-
   const handleRemove = async () => {
-    await onRemove()
-    toast.success(t('subscriptions.notifications.removed'))
+    try {
+      await onRemove()
+      toast.success(t('subscriptions.notifications.removed'))
+    } catch (error) {
+      logger.error('Failed to remove subscription:', error)
+      toast.error(t('subscriptions.notifications.removeError'))
+    }
   }
 
   const handleEdit = () => {
+    openingDialog.current = true
     setEditOpen(true)
+  }
+
+  const closeEdit = () => {
+    setEditOpen(false)
+    buttonRef.current?.focus()
   }
 
   return (
@@ -173,11 +190,12 @@ function SubscriptionTab({
                   isActive && 'bg-muted/45'
                 )}
                 onClick={onSelect}
+                ref={buttonRef}
                 type="button"
               >
-                <div className="relative h-12 w-12 shrink-0 overflow-hidden transition-colors">
+                <div className="relative h-12 w-12 shrink-0 transition-colors">
                   <RemoteImage
-                    alt={subscription.title || t('subscriptions.labels.unknown')}
+                    alt=""
                     className="h-full w-full overflow-hidden rounded-full object-cover"
                     src={subscription.coverUrl}
                   />
@@ -192,6 +210,7 @@ function SubscriptionTab({
                   <span className="w-full truncate font-medium text-xs">
                     {subscription.title || t('subscriptions.labels.unknown')}
                   </span>
+                  <span className="sr-only">{t(statusMeta.label)}</span>
                 </div>
               </button>
             </HoverCardTrigger>
@@ -221,9 +240,17 @@ function SubscriptionTab({
             ) : null}
           </HoverCardContent>
         </HoverCard>
-        <ContextMenuContent>
+        <ContextMenuContent
+          onCloseAutoFocus={(event) => {
+            // The menu returns focus to the channel, which would take it from the new dialog.
+            if (openingDialog.current) {
+              event.preventDefault()
+              openingDialog.current = false
+            }
+          }}
+        >
           {partyProfile && <PartyShortcutItem profile={partyProfile} />}
-          <ContextMenuItem onClick={handleRefresh}>
+          <ContextMenuItem onClick={() => void onRefresh()}>
             <RefreshCw className="h-4 w-4" />
             {t('subscriptions.actions.refresh')}
           </ContextMenuItem>
@@ -247,11 +274,11 @@ function SubscriptionTab({
 
       <SubscriptionFormDialog
         mode="edit"
-        onClose={() => setEditOpen(false)}
+        onClose={closeEdit}
         onSave={async (data) => {
           if (await onUpdate(data)) {
             toast.success(t('subscriptions.notifications.updated'))
-            setEditOpen(false)
+            closeEdit()
           }
         }}
         open={editOpen}
@@ -265,6 +292,8 @@ function SubscriptionTab({
 export function Subscriptions() {
   const { t } = useTranslation()
   const [subscriptions] = useAtom(subscriptionsAtom)
+  const loadState = useAtomValue(subscriptionLoadAtom)
+  const store = useStore()
   const loadSubscriptions = useSetAtom(loadSubscriptionsAtom)
   const { openExternal } = useSubscriptionCapabilities()
   const updateSubscription = useSetAtom(updateSubscriptionAtom)
@@ -274,6 +303,17 @@ export function Subscriptions() {
   const [addDialogOpen, setAddDialogOpen] = useState(false)
   const [selectedTab, setSelectedTab] = useState<string | null>(null)
   const [viewport, setViewport] = useState<HTMLDivElement | null>(null)
+  const [retrying, setRetrying] = useState(false)
+
+  const retryLoad = async () => {
+    setRetrying(true)
+    try {
+      await loadSubscriptions()
+    } catch (error) {
+      logger.error('Failed to load subscriptions:', error)
+    }
+    setRetrying(false)
+  }
 
   useEffect(() => {
     // Another host can update the shared database without a local IPC event.
@@ -338,7 +378,7 @@ export function Subscriptions() {
         toast.error(
           isDuplicateFeedError(error)
             ? t('subscriptions.notifications.duplicateUrl')
-            : t('subscriptions.notifications.createError')
+            : t('subscriptions.notifications.updateError')
         )
         return false
       }
@@ -351,6 +391,31 @@ export function Subscriptions() {
     },
     [refreshSubscription, updateSubscription, resolveFeed, t]
   )
+
+  /** Check one feed now, then report the result that the check stored. */
+  const handleRefreshSubscription = async (id: string, title: string) => {
+    const name = title || t('subscriptions.labels.unknown')
+    const toastId = toast.loading(t('subscriptions.notifications.refreshing', { name }))
+    let problem: string | undefined
+    let failed = false
+    try {
+      await refreshSubscription(id)
+      const checked = store.get(subscriptionsAtom).find((subscription) => subscription.id === id)
+      failed = checked !== undefined && PROBLEM_STATUSES.has(checked.status)
+      problem = checked?.lastError
+    } catch (error) {
+      logger.error('Failed to refresh subscription:', error)
+      failed = true
+    }
+    if (failed) {
+      toast.error(t('subscriptions.notifications.refreshFailed', { name }), {
+        description: problem,
+        id: toastId
+      })
+      return
+    }
+    toast.success(t('subscriptions.notifications.refreshed', { name }), { id: toastId })
+  }
 
   const createSubscription = useSetAtom(createSubscriptionAtom)
 
@@ -443,7 +508,7 @@ export function Subscriptions() {
               <SubscriptionTab
                 isActive={subscription.id === selectedTab}
                 key={subscription.id}
-                onRefresh={() => refreshSubscription(subscription.id)}
+                onRefresh={() => handleRefreshSubscription(subscription.id, subscription.title)}
                 onRemove={() => removeSubscription(subscription.id)}
                 onSelect={() => setSelectedTab(subscription.id)}
                 onUpdate={(data) => handleUpdateSubscription(subscription.id, data)}
@@ -461,18 +526,14 @@ export function Subscriptions() {
         )}
         {/* Add subscription button */}
         <Button
-          className="flex h-auto w-20 shrink-0 grow-0 flex-col items-center gap-1 rounded-2xl bg-transparent px-2 py-2 transition-all hover:bg-neutral-100 hover:opacity-80"
+          className="flex h-auto min-w-20 shrink-0 grow-0 flex-col items-center gap-1 rounded-2xl bg-transparent px-2 py-2 transition-all"
           onClick={() => setAddDialogOpen(true)}
           variant="ghost"
         >
           <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full border-2 border-muted-foreground/40 border-dashed transition-colors">
             <Plus className="h-5 w-5 text-muted-foreground" />
           </div>
-          <div className="flex w-full flex-col items-center text-center">
-            <span className="w-full truncate font-medium text-xs">
-              {t('subscriptions.add.title')}
-            </span>
-          </div>
+          <span className="font-medium text-xs">{t('subscriptions.add.title')}</span>
         </Button>
       </div>
 
@@ -481,9 +542,11 @@ export function Subscriptions() {
         <div className="relative space-y-8 p-6 pt-0">
           <section className="space-y-4">
             {sortedSubscriptions.length === 0 ? (
-              <div className="py-12 text-center text-muted-foreground text-sm">
-                {t('subscriptions.empty')}
-              </div>
+              <SubscriptionListNotice
+                loadState={loadState}
+                onRetry={() => void retryLoad()}
+                retrying={retrying}
+              />
             ) : (
               <SubscriptionItems
                 entries={displayedItems}
@@ -521,6 +584,42 @@ export function Subscriptions() {
         onSave={handleCreateSubscription}
         open={addDialogOpen}
       />
+    </div>
+  )
+}
+
+/** Say why no subscription is listed: still loading, failed, or none added yet. */
+function SubscriptionListNotice({
+  loadState,
+  onRetry,
+  retrying
+}: {
+  loadState: 'loading' | 'ready' | 'failed'
+  onRetry: () => void
+  retrying: boolean
+}) {
+  const { t } = useTranslation()
+  const failed = loadState === 'failed'
+  return (
+    <div
+      className="flex flex-col items-center gap-3 py-12 text-center text-muted-foreground text-sm"
+      role={failed ? 'alert' : 'status'}
+    >
+      {failed
+        ? t('subscriptions.loadFailed')
+        : loadState === 'loading'
+          ? t('subscriptions.loading')
+          : t('subscriptions.empty')}
+      {failed && (
+        <Button
+          aria-disabled={retrying}
+          onClick={retrying ? undefined : onRetry}
+          size="sm"
+          variant="outline"
+        >
+          {t('subscriptions.actions.retry')}
+        </Button>
+      )}
     </div>
   )
 }
@@ -711,20 +810,19 @@ function SubscriptionItems({
       entries={entries}
       onVisibleRangeChange={setVisibleRange}
       renderEntry={({ subscription, item }) => {
-        const itemStatus = resolveSubscriptionItemStatus(item, itemStatusLookup)
-        const hasResolvedDownloadStatus =
-          item.addedToQueue && itemStatus !== 'queued' && itemStatus !== 'notQueued'
-        const badgeLabel = item.addedToQueue
-          ? t('subscriptions.items.status.queued')
-          : t('subscriptions.items.status.notQueued')
-        const tooltipLabel = item.addedToQueue
-          ? hasResolvedDownloadStatus
-            ? t('subscriptions.items.tooltip.downloadStatus', {
-                status: t(subscriptionItemStatusLabels[itemStatus])
-              })
-            : t('subscriptions.items.tooltip.downloadPending')
-          : t('subscriptions.items.tooltip.notQueued')
-        const badgeClass = item.addedToQueue ? 'bg-emerald-500' : 'bg-black/70'
+        const resolvedStatus = resolveSubscriptionItemStatus(item, itemStatusLookup)
+        // The download's record may still be on its way, so the stored link counts until it is.
+        const isPending =
+          item.addedToQueue &&
+          resolvedStatus === 'notQueued' &&
+          !(item.downloadId && historyStatusMap[item.downloadId] === null)
+        const itemStatus = isPending ? 'queued' : resolvedStatus
+        const badgeLabel = t(subscriptionItemStatusLabels[itemStatus])
+        const tooltipLabel = isPending
+          ? t('subscriptions.items.tooltip.downloadPending')
+          : itemStatus === 'notQueued'
+            ? t('subscriptions.items.tooltip.notQueued')
+            : t('subscriptions.items.tooltip.downloadStatus', { status: badgeLabel })
         return (
           <ContextMenu key={`${subscription.id}-${item.id}`}>
             <ContextMenuTrigger asChild>
@@ -768,7 +866,7 @@ function SubscriptionItems({
                       <Badge
                         className={cn(
                           'absolute right-3 bottom-3 rounded-full text-white text-xs backdrop-blur',
-                          badgeClass
+                          itemBadgeClass(itemStatus)
                         )}
                         variant="secondary"
                       >
