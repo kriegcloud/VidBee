@@ -3,6 +3,8 @@ import { beforeEach, describe, expect, vi } from 'vitest'
 
 const api = vi.hoisted(() => ({
   get: vi.fn(),
+  list: vi.fn(),
+  itemsList: vi.fn(),
   resolve: vi.fn(),
   add: vi.fn(),
   update: vi.fn()
@@ -162,6 +164,37 @@ describe('Desktop subscription MCP', () => {
     )
     expect(api.add).not.toHaveBeenCalled()
     expect(api.update).not.toHaveBeenCalled()
+  })
+})
+
+describe('Subscription entries', () => {
+  it('merges all subscriptions, newest first, and reads one alone', async () => {
+    const entry = (id: string, publishedAt: number) => ({ id, publishedAt, title: id })
+    api.list.mockResolvedValue({
+      items: [
+        { id: 's', title: 'First', items: [entry('a', 3), entry('b', 1)] },
+        { id: 't', title: 'Second', items: [entry('c', 2)] }
+      ]
+    })
+    expect(await invoke('list_subscription_items', { limit: 2 })).toEqual({
+      items: [
+        { ...entry('a', 3), subscriptionId: 's', subscriptionTitle: 'First' },
+        { ...entry('c', 2), subscriptionId: 't', subscriptionTitle: 'Second' }
+      ],
+      total: 3,
+      nextOffset: 2
+    })
+    expect(await invoke('list_subscription_items', { offset: 2, limit: 2 })).toMatchObject({
+      items: [{ id: 'b', subscriptionId: 's' }],
+      nextOffset: null
+    })
+    expect(api.itemsList).not.toHaveBeenCalled()
+    await invoke('list_subscription_items', { subscriptionId: 's' })
+    expect(api.itemsList).toHaveBeenCalledExactlyOnceWith({
+      subscriptionId: 's',
+      offset: 0,
+      limit: 25
+    })
   })
 })
 

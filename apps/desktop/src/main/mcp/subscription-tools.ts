@@ -1,3 +1,4 @@
+import { getSubscriptionFeedEntries } from '@vidbee/subscriptions-core-legacy/feed-items'
 import { SubscriptionUpdateInputSchema } from '@vidbee/subscriptions-core-legacy/schemas'
 import { z } from 'zod'
 import {
@@ -6,7 +7,7 @@ import {
   testAgentSubscription
 } from '../lib/agent-management-host'
 import { getDesktopSubscriptions } from '../lib/subscriptions-host'
-import { defineMcpTool, mcpId, mcpLimit, mcpOffset, mcpWebUrl } from './tool'
+import { defineMcpTool, mcpId, mcpLimit, mcpOffset, mcpPage, mcpWebUrl } from './tool'
 
 const preferences = SubscriptionUpdateInputSchema.pick({
   downloadType: true,
@@ -44,6 +45,20 @@ async function writeSubscription(
     { ...input, id, action: id ? 'update' : 'add', approvedPath: true },
     signal
   )
+}
+
+/** The entries of every subscription in one list, newest first, as the window merges them. */
+async function allSubscriptionItems(offset: number, limit: number) {
+  const { items } = await getDesktopSubscriptions().list()
+  const page = mcpPage(getSubscriptionFeedEntries(items), offset, limit)
+  return {
+    ...page,
+    items: page.items.map(({ subscription, item }) => ({
+      ...item,
+      subscriptionId: subscription.id,
+      subscriptionTitle: subscription.title
+    }))
+  }
 }
 
 /** Expose subscription discovery, validation, configuration, refresh and item admission. */
@@ -103,9 +118,12 @@ export function createMcpSubscriptionTools() {
     ),
     defineMcpTool(
       'list_subscription_items',
-      'Read paginated feed entries and download status for one subscription.',
-      z.object({ subscriptionId: mcpId, offset: mcpOffset, limit: mcpLimit }),
-      (input) => getDesktopSubscriptions().itemsList(input),
+      'Read paginated feed entries and download status, newest first, for one subscription, or without subscriptionId for all subscriptions together. In that list each entry has subscriptionId and subscriptionTitle; follow nextOffset. Pass subscriptionId and the id of an entry as itemId to queue_subscription_item.',
+      z.object({ subscriptionId: mcpId.optional(), offset: mcpOffset, limit: mcpLimit }),
+      ({ subscriptionId, offset, limit }) =>
+        subscriptionId === undefined
+          ? allSubscriptionItems(offset, limit)
+          : getDesktopSubscriptions().itemsList({ subscriptionId, offset, limit }),
       { readOnlyHint: true, idempotentHint: true }
     ),
     defineMcpTool(
