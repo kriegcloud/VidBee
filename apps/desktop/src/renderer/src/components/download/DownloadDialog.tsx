@@ -1468,7 +1468,7 @@ export function DownloadDialog({
                   >
                     {settings.oneClickDownload
                       ? t('download.oneClickDownloadNow')
-                      : t('download.startDownload')}
+                      : t('download.fetch')}
                   </Button>
                 )
               ) : activeTab === 'profile' ? (
@@ -1505,7 +1505,7 @@ export function DownloadDialog({
                   {playlistPreviewLoading ? (
                     <Loader2 className="mr-2 h-4 w-4 animate-spin" />
                   ) : (
-                    t('download.startDownload')
+                    t('download.fetch')
                   )}
                 </Button>
               )}

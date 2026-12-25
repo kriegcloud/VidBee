@@ -4634,7 +4634,7 @@ if (
     await click(privacyKey)
     assert.deepEqual(privacyCalls().map(decodePayload), selectedApp ? [undefined] : [])
     assert.deepEqual(legacyPrivacySettingsCalls, selectedApp ? [] : [[]])
-    await click('download.startDownload')
+    await click('download.fetch')
     if (selectedApp) {
       const request = boundPlaylists[1]
       assert(request, 'Playlist owner accepted the retry')

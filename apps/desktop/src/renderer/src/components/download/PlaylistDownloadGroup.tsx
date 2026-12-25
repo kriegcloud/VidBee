@@ -125,10 +125,15 @@ export function PlaylistDownloadGroup({
             </div>
             <div className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
               <span>
-                {t(isPlaylist ? 'playlist.collapsedProgress' : 'playlist.groupSummary', {
-                  completed: completedCount,
-                  total: totalCount
-                })}
+                {t(
+                  isPlaylist && activeCount > 0
+                    ? 'playlist.collapsedProgress'
+                    : 'playlist.groupSummary',
+                  {
+                    completed: completedCount,
+                    total: totalCount
+                  }
+                )}
               </span>
               {activeCount > 0 && (
                 <>

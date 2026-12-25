@@ -44,6 +44,7 @@ export function DownloadParseErrorBanner({
   const appInfo = useAppInfo()
   const setCookieSetupRequest = useSetAtom(cookieSetupRequestAtom)
   const cookieFailureKind = getCookieSetupFailureKind(error)
+  const detail = message ? '' : requestErrorText(error)
   const needsFilesPermission = cookieFailureKind === 'macos-files-permission'
 
   /**
@@ -70,11 +71,9 @@ export function DownloadParseErrorBanner({
           <p className="break-words text-muted-foreground text-xs">
             {message ?? t(getDownloadErrorGuidance(error))}
           </p>
-          {message ? null : (
-            <p className="break-words text-[11px] text-muted-foreground">
-              {requestErrorText(error)}
-            </p>
-          )}
+          {detail && detail !== title ? (
+            <p className="break-words text-[11px] text-muted-foreground">{detail}</p>
+          ) : null}
         </div>
       </div>
       {cookieFailureKind || onEditLink ? (
