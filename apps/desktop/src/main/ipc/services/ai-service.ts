@@ -329,16 +329,7 @@ class AiService extends IpcService {
   /** Create a personal copy of an official skill, retaining its complete supporting resources. */
   @IpcMethod()
   customizeSkill(_context: IpcContext, name: string): AiPrompt {
-    const skill = aiStore.getPrompt(name)
-    if (!skill?.isPreset) {
-      throw new Error('Unknown built-in skill')
-    }
-    return aiStore.upsertPrompt({
-      previousName: name,
-      name,
-      description: skill.description,
-      content: skill.content
-    })
+    return aiStore.customizeSkill(name)
   }
 
   /** Import a portable SKILL.md as a new general skill, without overwriting existing names. */

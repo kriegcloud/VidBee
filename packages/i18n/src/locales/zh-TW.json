@@ -1282,6 +1282,7 @@
         "update_settings": "更新應用程式偏好設定",
         "get_ai_settings": "讀取 AI 供應商與 Skill",
         "manage_ai_settings": "管理供應商、模型與已儲存 Skill",
+        "manage_ai_skills": "安裝與設定 Skill",
         "list_tasks": "瀏覽下載、轉換與轉錄工作",
         "get_task": "讀取工作進度、錯誤與記錄",
         "get_queue_stats": "佇列狀態與並行數",

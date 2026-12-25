@@ -9,6 +9,7 @@
   "files": {
     "includes": [
       "apps/desktop/src/main/ipc/PartyRpc.layer.ts",
+      "apps/desktop/src/main/lib/SavedKeyOrigin.model.ts",
       "apps/desktop/src/main/lib/parties/GalleryReports.ts",
       "apps/desktop/src/main/lib/parties/PartyDirectory.ts",
       "apps/desktop/src/main/lib/parties/PartyEvidence.ts",

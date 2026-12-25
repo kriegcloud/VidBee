@@ -1282,6 +1282,7 @@
         "update_settings": "앱 환경설정 업데이트",
         "get_ai_settings": "AI 제공업체 및 Skill 읽기",
         "manage_ai_settings": "제공업체, 모델 및 저장된 Skill 관리",
+        "manage_ai_skills": "Skill 설치 및 설정",
         "list_tasks": "다운로드, 변환 및 전사 작업 탐색",
         "get_task": "작업 진행률, 오류 및 로그 읽기",
         "get_queue_stats": "대기열 상태 및 동시 실행 수",

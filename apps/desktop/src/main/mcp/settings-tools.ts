@@ -2,12 +2,10 @@ import { TikTokSignIn } from '@vidbee/downloader-core/social-media'
 import * as S from 'effect/Schema'
 import { app } from 'electron'
 import { z } from 'zod'
-import {
-  agentAiSettingsSchema,
-  agentSettingsSchema
-} from '../../compatibility/shared/agent-settings'
+import { agentSettingsSchema } from '../../compatibility/shared/agent-settings'
 import { SettingKey } from '../../shared/Settings.model'
 import { WHATS_NEW_ID } from '../../shared/whats-new'
+import { agentAiInputSchema, agentSkillsInputSchema } from '../lib/agent-ai-schema'
 import { getAgentSettings, manageAgentAi, updateAgentSettings } from '../lib/agent-capability-host'
 import { getExtensionCookieConnection } from '../lib/extension-cookies'
 import { resetAgentSettings, updateDesktopSettings } from '../lib/settings-host'
@@ -136,10 +134,18 @@ export function createMcpSettingsTools() {
     ),
     defineMcpTool(
       'manage_ai_settings',
-      'Manage provider models/capabilities, select or test saved providers, inspect/select Cloud models, and save/delete/restore prompts. Reuse saved keys through copyApiKeyFromId; configure new secrets inside Desktop Settings.',
-      agentAiSettingsSchema,
+      'Manage the AI providers, their models, saved prompts and the TubeAlfred key. Read ids and prompt names from get_ai_settings first. One provider entry can hold several models that share address, name and key; providers with the same groupId are one entry. Reading: catalog lists the provider presets and Cloud models; list_catalog_models lists the known models of a presetId; get_model_capabilities returns context size, vision and thinking values of a presetId and modelId, or null when unknown; list_remote_models asks the provider which models the saved key can use and fails with the reason when the list cannot be read; tubealfred_status checks the TubeAlfred key and its credit balance. Providers: save_provider creates an entry from presetId and modelId; add_model adds modelId to the entry of id; update_provider changes id, and name, baseUrl and presetId then apply to its whole entry; clear empties optional values; test_provider sends one short paid request with the saved values of id, with changed values that are not saved, or with a presetId and modelId; select_provider chooses id, or null for Cloud; select_cloud_model chooses a Cloud modelId. delete_provider deletes one model, or the whole entry with allModels=true, and its saved key goes with it. Prompts are skills: save_prompt writes name, description and content, and saving a built-in one makes a personal copy whose name is returned as savedPromptName; delete_prompt deletes a personal skill and its folder; restore_prompts brings back missing built-in ones. To install skills or change where they appear use manage_ai_skills. Both deletions and remove_tubealfred_key cannot be undone and need confirm=true. Keys are never accepted or returned: the user enters them in Desktop Settings. A saved key, also through copyApiKeyFromId, is only used for the server it was saved for. catalog, select_cloud_model, list_remote_models, test_provider and tubealfred_status use the network.',
+      agentAiInputSchema,
       (input) => manageAgentAi(input),
       { destructiveHint: true, openWorldHint: true }
+    ),
+    defineMcpTool(
+      'manage_ai_skills',
+      'List, install and set up skills. A skill is a SKILL.md text, with optional files, that later steers the built-in Agent of the app, so install one only when the user asked for that skill, and show the user the returned name, description and files. Nothing in a skill is run by installing it. install_file installs a .md or .zip file from an absolute path on this computer (at most 10 MB). find_github looks for skills in a public GitHub repository and returns repository, revision and the paths of the SKILL.md files; install_github takes these values with one path and installs that skill. Both use the network. An existing skill is never replaced: a taken name is an error. customize makes a personal copy of a built-in skill, with auto-run off, and returns its new name. set_auto_run decides whether a skill runs by itself when a new transcript is ready, which can use paid AI requests. set_sidebar shows or hides its shortcut beside transcripts. folder returns the folder of a personal skill, or of the whole library without a name; the app notices edits there. Write, delete or restore skills with manage_ai_settings, read their text with get_ai_settings and save one as a file with export_skill_document.',
+      agentSkillsInputSchema,
+      async (input, signal) =>
+        await (await import('../lib/agent-ai-skills')).manageAgentSkills(input, signal),
+      { openWorldHint: true }
     )
   ]
 }

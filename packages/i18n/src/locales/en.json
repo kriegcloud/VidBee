@@ -1282,6 +1282,7 @@
         "update_settings": "Update app preferences",
         "get_ai_settings": "Read AI providers and skills",
         "manage_ai_settings": "Manage providers, models and saved skills",
+        "manage_ai_skills": "Install and set up skills",
         "list_tasks": "Browse downloads, conversions and transcription tasks",
         "get_task": "Read task progress, errors and logs",
         "get_queue_stats": "Queue status and concurrency",

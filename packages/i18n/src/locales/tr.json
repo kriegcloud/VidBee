@@ -1282,6 +1282,7 @@
         "update_settings": "Uygulama tercihlerini güncelle",
         "get_ai_settings": "Yapay zekâ sağlayıcılarını ve Skill’leri oku",
         "manage_ai_settings": "Sağlayıcıları, modelleri ve kayıtlı Skill’leri yönet",
+        "manage_ai_skills": "Skill’leri yükle ve ayarla",
         "list_tasks": "İndirme, dönüştürme ve transkripsiyon görevlerini görüntüle",
         "get_task": "Görev ilerlemesini, hataları ve günlükleri oku",
         "get_queue_stats": "Kuyruk durumu ve eşzamanlılık",

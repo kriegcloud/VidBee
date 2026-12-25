@@ -3322,6 +3322,7 @@
       ],
       "digest": "91d2ee96560ede120c67ebf5c1e8a22e34eb4597eb3095348e9335120e9a303b",
       "consumers": [
+        "apps/desktop/src/main/lib/agent-ai-schema.ts",
         "apps/desktop/src/main/lib/agent-capability-host.ts",
         "apps/desktop/src/main/lib/agent-capability-tools.ts",
         "apps/desktop/src/main/mcp/settings-tools.ts",
@@ -3462,6 +3463,7 @@
       "digest": "8a4e21f85a5018a081c68510d1e3165f55bf52a755020d54c15915d0a9176189",
       "consumers": [
         "apps/desktop/src/main/ipc/services/ai-service.ts",
+        "apps/desktop/src/main/lib/agent-ai-providers.ts",
         "apps/desktop/src/main/lib/agent-capability-host.ts",
         "apps/desktop/src/main/lib/ai-model.ts",
         "apps/desktop/src/main/lib/ai-prompt-runner.ts",
@@ -4316,6 +4318,7 @@
       "executable": true,
       "digest": "91d2ee96560ede120c67ebf5c1e8a22e34eb4597eb3095348e9335120e9a303b",
       "consumers": [
+        "apps/desktop/src/main/lib/agent-ai-schema.ts",
         "apps/desktop/src/main/lib/agent-capability-host.ts",
         "apps/desktop/src/main/lib/agent-capability-tools.ts",
         "apps/desktop/src/main/mcp/settings-tools.ts",
@@ -4394,6 +4397,7 @@
       "digest": "8a4e21f85a5018a081c68510d1e3165f55bf52a755020d54c15915d0a9176189",
       "consumers": [
         "apps/desktop/src/main/ipc/services/ai-service.ts",
+        "apps/desktop/src/main/lib/agent-ai-providers.ts",
         "apps/desktop/src/main/lib/agent-capability-host.ts",
         "apps/desktop/src/main/lib/ai-model.ts",
         "apps/desktop/src/main/lib/ai-prompt-runner.ts",

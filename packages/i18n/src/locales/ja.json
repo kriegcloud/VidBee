@@ -1282,6 +1282,7 @@
         "update_settings": "アプリの環境設定を更新",
         "get_ai_settings": "AI プロバイダーと Skill を取得",
         "manage_ai_settings": "プロバイダー、モデル、保存済み Skill を管理",
+        "manage_ai_skills": "Skill のインストールと設定",
         "list_tasks": "ダウンロード、変換、文字起こしタスクを一覧表示",
         "get_task": "タスクの進捗、エラー、ログを取得",
         "get_queue_stats": "キューの状態と同時実行数",
