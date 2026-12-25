@@ -2020,7 +2020,7 @@ export const makeTranscriptCaptionsPane = ({
         </button>
         <div className="flex h-5 min-w-0 items-center gap-2">
           <button
-            className="cursor-pointer truncate border-0 bg-transparent p-0 font-medium text-foreground text-sm leading-none hover:underline"
+            className="cursor-pointer truncate border-0 bg-transparent p-0 font-medium text-foreground text-sm leading-5 hover:underline"
             onClick={openCaption}
             title={hasQuery ? t("transcript.searchJumpTo") : undefined}
             type="button"
@@ -2036,7 +2036,10 @@ export const makeTranscriptCaptionsPane = ({
             {formatClock(segment.startMs / 1000)}
           </button>
         </div>
-        <p className="col-start-2 text-start text-sm leading-relaxed [overflow-wrap:anywhere]">
+        <p
+          className="col-start-2 text-start text-sm leading-relaxed [overflow-wrap:anywhere]"
+          dir={editing ? undefined : "auto"}
+        >
           {editing ? (
             <CaptionTextEditor
               initialText={segment.text}
@@ -2211,6 +2214,7 @@ export const makeTranscriptCaptionsPane = ({
         className="field-sizing-content w-full resize-none rounded-sm bg-background/80 p-1 text-sm leading-relaxed outline-none ring-1 ring-primary/40"
         data-caption-editor="true"
         data-testid="transcript-caption-editor"
+        dir={value === "" ? undefined : "auto"}
         disabled={saving}
         onBlur={() => finish(value)}
         onChange={(event) => setValue(event.currentTarget.value)}

@@ -281,7 +281,9 @@ export function TranscriptExportDialog({
               </p>
             ) : null}
             <ScrollArea className="mt-4 h-[min(52vh,28rem)] rounded-md border">
-              <pre className="whitespace-pre-wrap p-4 font-sans text-sm leading-relaxed">{previewMessage}</pre>
+              <pre className="whitespace-pre-wrap p-4 font-sans text-sm leading-relaxed [unicode-bidi:plaintext]">
+                {previewMessage}
+              </pre>
             </ScrollArea>
           </div>
 

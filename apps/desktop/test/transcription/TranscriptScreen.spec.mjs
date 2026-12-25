@@ -309,6 +309,9 @@ it.live(
           .reply(completion({ value: loaded(1, 'Stale B body') }))
         yield* tick
         expect(caption()).toBe('Fresh B body')
+        // Each word is a button, so without its own direction a caption reads backwards on a page
+        // that runs the other way.
+        expect(host.querySelector('[data-segment-id="s"] p').dir).toBe('auto')
         const toastError = vi.spyOn(sonner.toast, 'error')
         yield* Effect.addFinalizer(() =>
           Effect.sync(() => {

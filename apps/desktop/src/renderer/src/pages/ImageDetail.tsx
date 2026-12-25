@@ -331,9 +331,11 @@ export function ImageDetail() {
             <ChevronLeft className="block size-4" />
           </Button>
         </NoDrag>
-        <h1 className="min-w-0 flex-1 truncate font-semibold text-sm leading-none" dir="auto">
-          {title}
-        </h1>
+        <div className="flex min-w-0 flex-1">
+          <h1 className="truncate font-semibold text-sm leading-5" dir="auto">
+            {title}
+          </h1>
+        </div>
         {position && position.total > 1 ? (
           <NoDrag className="flex shrink-0 items-center gap-1">
             <Button

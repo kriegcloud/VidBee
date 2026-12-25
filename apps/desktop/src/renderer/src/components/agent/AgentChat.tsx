@@ -183,7 +183,9 @@ function AgentChatNotice({ error, onRetry }: { error: AgentChatError; onRetry?: 
       {error.detail ? (
         <details className="max-w-full text-muted-foreground text-xs">
           <summary className="cursor-pointer">{t('transcript.promptErrorDetails')}</summary>
-          <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{error.detail}</p>
+          <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]" dir="auto">
+            {error.detail}
+          </p>
         </details>
       ) : null}
     </div>

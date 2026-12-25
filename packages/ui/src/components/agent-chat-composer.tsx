@@ -523,6 +523,7 @@ export function AgentChatComposer({
                   contentEditable={!disabled}
                   data-empty={!value}
                   data-placeholder={placeholder}
+                  dir={value ? 'auto' : undefined}
                   onBeforeInput={(event) => {
                     const native = event.nativeEvent as InputEvent
                     if (native.inputType?.startsWith('format')) {

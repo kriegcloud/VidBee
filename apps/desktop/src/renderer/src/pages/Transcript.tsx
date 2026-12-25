@@ -259,7 +259,7 @@ function TranscriptHeader({
             />
           </NoDrag>
         ) : null}
-        <h1 className="truncate font-semibold text-sm leading-none" dir="auto">
+        <h1 className="truncate font-semibold text-sm leading-5" dir="auto">
           {title}
         </h1>
       </div>
