@@ -179,6 +179,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   let owner = newOwner(null, null);
   let view: View | null = null;
   let errors: ReadonlyArray<Failure> = [];
+  // Numbers keep counting within a run, so a reader can tell the failures of a retry from the earlier ones.
+  let nextError = 0;
   let worker: Fiber.Fiber<void> | undefined;
   let stopping = false;
   let discarding = false;
@@ -223,6 +225,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       A.flatMap(saved.entries ?? [], (entry) => entry.failed),
       ({ label }, id): Failure => ({ id, label, code: "previousFailure", state: null, message: null })
     );
+    nextError = errors.length;
     show({ phase: onlyFailures(saved) ? "finished" : "paused" });
   };
   const load = opening.withPermit(
@@ -258,7 +261,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   const entryAt = (index: number) => A.get(batch?.entries ?? [], index);
   const complain = (label: MapLabel | null, { code, state, message }: MapProblem) => {
     const text = message === null || message === "" ? null : Str.slice(0, shownText)(sanitizeOutput(message));
-    errors = A.append(errors, { id: errors.length, label, code, state, message: text });
+    errors = A.append(errors, { id: nextError, label, code, state, message: text });
+    nextError += 1;
   };
   const failStep = (index: number, key: string, label: MapLabel, problem: MapProblem) => {
     change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, { key, label }) }));
@@ -317,8 +321,10 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
         const queued = yield* port.download(account, key, wanted(account)).pipe(guarded, Effect.result);
         yield* unlessEnding;
         if (Result.isFailure(queued)) {
-          const { state, message } = queued.failure;
-          failStep(index, key, label, MapProblem.make({ code: "downloadFailed", state, message }));
+          const { code, state, message } = queued.failure;
+          // The map worked, so an unknown failure is about the download. A map that is not whole keeps its own reason.
+          const reason = code === "failed" ? "downloadFailed" : code;
+          failStep(index, key, label, MapProblem.make({ code: reason, state, message }));
           yield* save;
           continue;
         }
@@ -399,6 +405,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   const start = Effect.fnUntraced(function* (partyId: string | null, account: MapAccount | null) {
     if (worker !== undefined || view?.phase === "paused" || ending()) return false;
     errors = [];
+    nextError = 0;
     view = null;
     const url = account?.url ?? null;
     owner = newOwner(partyId, url);

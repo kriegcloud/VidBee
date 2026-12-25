@@ -9,7 +9,8 @@ import type {
 import i18n from '../i18n'
 import { failureCode } from '../pages/parties/PartyQueries'
 import { partyClient } from '../runtime/PartyClient.entry'
-import { clearStartFailures, reportStartFailure } from '../store/download-notices'
+import { changeStartNotices, knownStartNotices } from '../store/download-notices'
+import { followRun, olderStartUrls, withoutSolved } from './StartFailures.model'
 
 /**
  * The window's view of the mapping queue in the main process. Agents use the same queue, so a run
@@ -39,41 +40,25 @@ export const profileMapBusy = (state: MapQueueState | null | undefined): boolean
 export const profileMapScope = (state: MapQueueState): string =>
   state.partyId === null ? (state.url ?? '') : `party:${state.partyId}`
 
-/** The parts of a run whose downloads did not start, as Home names them. */
-const startFailures = (state: MapQueueState) =>
-  state.errors.flatMap(({ code, id, label, message }) =>
-    code === 'downloadFailed' && label
-      ? [
-          {
-            error: id,
-            id: ['queue', profileMapScope(state), label.site, label.account, label.category].join(),
-            message: message ?? i18n.t('notifications.downloadFailed'),
-            owner: label.account
-          }
-        ]
-      : []
-  )
-
-/** Home shows what a run could not download, until that run is tried again or discarded. */
-const tellHome = (before: MapQueueState | null, now: MapQueueState | null): void => {
-  const same = now !== null && before?.runId === now.runId && before.errorCount <= now.errorCount
-  if (before && !same && (now === null || profileMapScope(before) === profileMapScope(now))) {
-    clearStartFailures(startFailures(before).map(({ id }) => id))
-  }
-  // Errors are only added while a run goes on, so a dismissed notice does not come back.
-  const known = same ? (before?.errors.length ?? 0) : 0
-  for (const { error, ...failure } of now ? startFailures(now) : []) {
-    if (error >= known) {
-      reportStartFailure(failure)
-    }
-  }
+/** A finished run may also have started downloads that failed to start before it, after a map by hand or another run. */
+const dropSolved = async (next: MapQueueStatus): Promise<void> => {
+  const urls = olderStartUrls({ notices: knownStartNotices(), status: next })
+  const found =
+    urls.length > 0 ? await (await partyClient())['Parties.ResolveAccounts']({ urls }) : []
+  const accounts = found.filter(({ owner }) => owner !== null && owner.id === next.queue?.partyId)
+  changeStartNotices((notices) => withoutSolved({ accounts, notices, status: next }))
 }
 
 const publish = (next: MapQueueStatus): void => {
   if (JSON.stringify(next) === JSON.stringify(status)) {
     return
   }
-  tellHome(status?.queue ?? null, next.queue)
+  const scope = next.queue === null ? '' : profileMapScope(next.queue)
+  changeStartNotices((notices) => followRun({ notices, now: Date.now(), scope, status: next }))
+  if (next.queue?.phase === 'finished') {
+    // Without an answer the notice stays until it is dismissed.
+    void dropSolved(next).catch(() => undefined)
+  }
   status = next
   for (const listener of listeners) {
     listener()

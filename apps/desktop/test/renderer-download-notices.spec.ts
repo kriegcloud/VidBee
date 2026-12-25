@@ -124,6 +124,35 @@ describe("download notices in the list", () => {
     });
   }, 180_000);
 
+  it("offers the retry of a post when the notice above joins several reasons", async () => {
+    const post = { url: "https://vsco.co/ally/media/post" };
+    const records = [
+      failed("e1", "west", "The codec is odd", post),
+      failed("e2", "west", "The codec is odd", post),
+      failed("e3", "west", "The page moved"),
+    ];
+    const retry = (count: number) => `playlist.groupRetryFailed:{"count":${count}}`;
+    const openGroup = async (document: Document) => {
+      const toggle = document.querySelector<HTMLElement>('[data-download-group-id="west"] [aria-expanded="false"]');
+      await settle(() => toggle?.click());
+      const header = document.querySelector("[data-post-group]");
+      if (header === null) throw new Error("missing post header");
+      return labels(header);
+    };
+    await mountHistory(records, async (document) => {
+      const [notice, ...others] = noticesOf(document);
+      expect(others).toEqual([]);
+      expect(labels(notice ?? document)).toEqual(["downloadNotice.dismiss"]);
+      expect(labels(document.querySelector('[data-download-group-id="west"]') ?? document)).toContain(retry(3));
+      expect(await openGroup(document)).toContain(retry(2));
+    });
+    const one = [records[0], records[1], row("e4", "west")];
+    await mountHistory(one, async (document) => {
+      expect(labels(noticesOf(document)[0] ?? document)).toContain(retry(2));
+      expect(await openGroup(document)).not.toContain(retry(2));
+    });
+  }, 180_000);
+
   it("leaves a single failed download to its own row", async () => {
     await mountHistory([failed("s1", undefined, CHECK), row("s2", undefined)], async (document, trace) => {
       expect(noticesOf(document)).toEqual([]);

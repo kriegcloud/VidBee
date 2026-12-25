@@ -88,6 +88,16 @@ const open = (scope) => {
   vi.resetModules()
   return show(scope)
 }
+/** What Home knows in the window that was opened last. */
+const home = async () => {
+  const { getDefaultStore } = await import('jotai')
+  const store = await import('../../src/renderer/src/store/download-notices')
+  return {
+    clear: store.clearStartFailures,
+    notices: () => getDefaultStore().get(store.startFailureGroupsAtom),
+    report: store.reportStartFailure
+  }
+}
 const saveInWindow = () => {
   window.localStorage.setItem(choiceKey, 'off')
   window.localStorage.setItem(
@@ -189,35 +199,60 @@ it('tells Home which downloads of a run did not start, also after its page was c
   }
   download.mockImplementation(broken)
   const page = await open('party:fixture')
-  const { getDefaultStore } = await import('jotai')
-  const { clearStartFailures, startFailureGroupsAtom } = await import(
-    '../../src/renderer/src/store/download-notices'
-  )
-  const { mapAllPartyAccounts, profileMapQueue } = await import(
-    '../../src/renderer/src/lib/map-queue-client'
-  )
-  const notices = () => getDefaultStore().get(startFailureGroupsAtom)
+  const { notices } = await home()
+  const { mapAllPartyAccounts } = await import('../../src/renderer/src/lib/map-queue-client')
   await mapAllPartyAccounts('fixture')
   await vi.waitFor(() => expect(page.button('pause')).toBeDefined())
   page.close()
   release.resolve()
   await vi.waitFor(() => expect(notices()).toHaveLength(1), { timeout: 5000 })
-  expect(notices()).toMatchObject([{ message: 'The folder is gone', owner: 'Fixture' }])
-  expect(notices()[0].ids).toHaveLength(2)
+  expect(notices()).toMatchObject([{ message: 'The folder is gone', owner: '@Fixture' }])
+  expect(notices()[0].names).toEqual(['instagram:fixture:posts', 'instagram:fixture:reels'])
 
-  // A dismissed notice stays away until the downloads fail again.
-  clearStartFailures(notices()[0].ids)
-  const again = await show('party:fixture')
+  // The notice outlives the window. A dismissed one stays away until the downloads fail again.
+  await open('party:fixture')
+  const second = await home()
+  expect(second.notices()).toHaveLength(1)
+  second.clear(second.notices()[0].names)
+  const again = await open('party:fixture')
+  const third = await home()
   await vi.waitFor(() => expect(again.button('retry')).toBeDefined())
-  expect(notices()).toEqual([])
+  expect(third.notices()).toEqual([])
   const { runId } = (await Effect.runPromise(queue.status)).queue
+  const { profileMapQueue } = await import('../../src/renderer/src/lib/map-queue-client')
   await profileMapQueue.retry(runId)
-  await vi.waitFor(() => expect(notices()).toHaveLength(1), { timeout: 5000 })
+  await vi.waitFor(() => expect(third.notices()).toHaveLength(1), { timeout: 5000 })
 
   download.mockImplementation(() => undefined)
   await profileMapQueue.retry(runId)
-  await vi.waitFor(() => expect(notices()).toEqual([]), { timeout: 5000 })
+  await vi.waitFor(() => expect(third.notices()).toEqual([]), { timeout: 5000 })
   expect(map).toHaveBeenCalledTimes(categories.length)
+})
+
+it('drops the notice of a map by hand once the profile was mapped with its party', async () => {
+  const { download, queue } = connect(vi.fn(async () => undefined))
+  const owners = [{ id: 'other' }, { id: 'fixture' }]
+  const lookup = vi.fn(async ({ urls: [address] }) => [
+    { account: 'fixture', owner: owners.shift(), site: 'instagram', url: address }
+  ])
+  fixture.client['Parties.ResolveAccounts'] = lookup
+  await open('party:fixture')
+  const { notices, report } = await home()
+  report({ message: 'The folder is gone', names: ['instagram:fixture:posts'], owner: '@fixture' })
+  const { mapAllPartyAccounts } = await import('../../src/renderer/src/lib/map-queue-client')
+  const run = async (times) => {
+    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(reported))
+    await mapAllPartyAccounts('fixture')
+    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(times), { timeout: 5000 })
+  }
+  const reported = Date.now()
+  await run(1)
+  expect(lookup).toHaveBeenCalledWith({ urls: [url] })
+  expect(notices()).toHaveLength(1)
+  await run(2)
+  await vi.waitFor(() => expect(notices()).toEqual([]))
+  expect((await Effect.runPromise(queue.status)).queue).toMatchObject({ errors: [] })
+  expect(download).toHaveBeenCalledTimes(categories.length * 2)
 })
 
 it('downloads nothing after a map while the shared choice cannot be read', async () => {

@@ -631,6 +631,38 @@ describe('the checkpoint of a run', () => {
     expect(saved(file).batch).toBeNull()
   })
 
+  it('keeps the reason of a map that is not whole when its download cannot start', async () => {
+    const problems = [
+      MapProblem.make({ code: 'incomplete', state: 'failed', message: null }),
+      MapProblem.make({ code: 'failed', state: null, message: 'busy' })
+    ]
+    const queue = open([step('posts', async () => true), step('media', async () => true)], {
+      download: () => Effect.suspend(() => Effect.fail(problems.shift() ?? failed('late')))
+    })
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect((await view(queue))?.errors).toMatchObject([
+      { code: 'incomplete', state: 'failed', message: null, label: { category: 'posts' } },
+      { code: 'downloadFailed', state: null, message: 'busy', label: { category: 'media' } }
+    ])
+  })
+
+  it('gives the errors of a retry new numbers and counts from zero in the next run', async () => {
+    const queue = open([step('posts', () => Promise.reject(failed('Login required')))], {
+      linked: accounts.slice(0, 2)
+    })
+    const numbers = async () => (await view(queue))?.errors.map(({ id }) => id)
+    await send(queue, startParty)
+    await reaches(queue, 'finished')
+    expect(await numbers()).toEqual([0, 1])
+    await send(queue, { action: 'retry' })
+    // The same two failures again. Only their numbers tell them from the first ones.
+    await vi.waitFor(async () => expect(await numbers()).toEqual([2, 3]))
+    await reaches(queue, 'finished')
+    await send(queue, startParty)
+    await vi.waitFor(async () => expect(await numbers()).toEqual([0, 1]))
+  })
+
   it('sets a corrupt checkpoint aside and maps nothing until it is discarded', async () => {
     const { file, store } = memory('{broken')
     const map = vi.fn(async () => undefined)
@@ -1088,7 +1120,7 @@ describe('the sites of the queue', () => {
     await reaches(queue, 'finished')
     expect((await view(queue))?.errors).toMatchObject([
       { code: 'incomplete', state: 'failed', message: 'Media unavailable' },
-      { code: 'downloadFailed', state: 'failed', message: 'Media unavailable' }
+      { code: 'incomplete', state: 'failed', message: 'Media unavailable' }
     ])
     expect(engine.downloadFanslyProfile).not.toHaveBeenCalled()
 

@@ -62,10 +62,10 @@ import { resolveDownloadTargetUrl } from '../../lib/download-url'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import {
+  clearBrowserStartFailures,
   downloadBrowserProfileWhenMapped,
   downloadInstagramWhenMapped,
-  downloadSocialWhenMapped,
-  mapIds
+  downloadSocialWhenMapped
 } from '../../lib/map-auto-download'
 import {
   mapAllProfileSources,
@@ -73,6 +73,7 @@ import {
   profileMapScope,
   useProfileMapQueue
 } from '../../lib/map-queue-client'
+import { startName } from '../../lib/StartFailures.model'
 import { clearStartFailures } from '../../store/download-notices'
 import { addDownloadAtom, removeDownloadAtom } from '../../store/downloads'
 import {
@@ -849,7 +850,9 @@ export function DownloadDialog({
       })
       const { username } = profileInspection.profile
       clearStartFailures(
-        [...selectedProfileCategories].map((category) => mapIds.instagram(username, category))
+        [...selectedProfileCategories].map((category) =>
+          startName({ site: 'instagram', account: username, category })
+        )
       )
       if (result.tasks.length === 0) {
         toast.info(t('instagramResume.alreadySaved'))
@@ -1707,7 +1710,7 @@ export function DownloadDialog({
           destination={settings.downloadPath}
           download={async (input) => {
             const result = await browserProfileDownload(input)
-            clearStartFailures([mapIds.browser(input.url)])
+            void clearBrowserStartFailures(input.url, browserProfileCommand)
             return result
           }}
           key={onlyFansUrl}
@@ -1789,7 +1792,7 @@ export function DownloadDialog({
             )
             if (socialProfileSource) {
               const { owner, platform } = socialProfileSource
-              clearStartFailures([mapIds.social(platform, owner, category)])
+              clearStartFailures([startName({ site: platform, account: owner, category })])
             }
             return result
           }}

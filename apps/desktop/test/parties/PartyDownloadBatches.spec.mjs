@@ -479,18 +479,39 @@ it.effect(
     f.port.startOver = (tasks) => Effect.sync(() => counted.push([...tasks]))
     const { id } = yield* f.start()
     yield* f.api.step(f.app)
-    const [failed, ...others] = f.calls.map(({ task }) => task)
-    f.statuses[failed] = 'rate'
+    f.statuses[f.calls[0].task] = 'rate'
     yield* f.api.step(f.app)
     expect(counted).toEqual([])
     yield* f.api.control(f.app, { id, action: 'retry' })
     expect(counted).toHaveLength(1)
-    expect(counted[0]).toHaveLength(3)
-    expect(counted[0]).toContain(failed)
-    expect(others.some((task) => counted[0].includes(task))).toBe(false)
+    expect(counted[0]).toHaveLength(6)
+    expect(counted[0]).toEqual(expect.arrayContaining(f.calls.map(({ task }) => task)))
     // Nothing changes, so nothing starts over.
     yield* f.api.control(f.app, { id, action: 'resume' })
     yield* f.api.control(f.app, { id, action: 'pause' })
     expect(counted).toHaveLength(1)
+  })
+)
+
+it.effect(
+  'names the failed downloads of a stopped batch, as the queue may hold no others of it',
+  Effect.fnUntraced(function* () {
+    const f = yield* fixture(group('a', 12))
+    const counted = []
+    f.port.startOver = (tasks) => Effect.sync(() => counted.push([...tasks]))
+    const { id } = yield* f.start()
+    for (let round = 0; round < 2; round++) {
+      yield* f.api.step(f.app)
+      settleAll(f, () => browserCheck)
+    }
+    yield* f.api.step(f.app)
+    expect(yield* f.api.list(f.app, {})).toMatchObject([
+      { phase: 'paused', reason: 'repeated', failed: 8, active: 0, pending: 4 }
+    ])
+    // The posts that still wait here were never added to the queue.
+    expect(f.calls).toHaveLength(8)
+    yield* f.api.control(f.app, { id, action: 'resume' })
+    expect(counted).toHaveLength(1)
+    expect(counted[0]).toEqual(expect.arrayContaining(f.calls.map(({ task }) => task)))
   })
 )

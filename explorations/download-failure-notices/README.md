@@ -43,6 +43,9 @@ Benjamin confirmed these with the whole design.
 - A group header offers its retry button only for failures that no open notice covers, and counts only those.
 - New videos of a feed subscription count as single downloads. They do not pause each other and have no notice.
 - Home learns of a mapping run that an agent started once Home or a party page is open.
+- A post header inside a group follows the notices of the group header above it.
+- A download that did not start has one name per profile and category, whichever way the profile was mapped. The next download that starts for it, by hand, after a map or in a mapping run, solves its notice.
+- Notices about downloads that did not start survive a restart. A dismissed one stays away until the download fails to start again.
 
 ## Findings
 
@@ -55,4 +58,4 @@ Benjamin confirmed these with the whole design.
 
 - 2026-12-25 — Benjamin settled the notice, the pause rule and the scope of toasts.
 - 2026-12-25 — Benjamin settled the pause causes, Resume, the red dot and the cookie window, then confirmed the whole design.
-- 2026-12-25 — Built. The rules are tested in [failure-pause.test.ts](../../packages/downloader-core/test/failure-pause.test.ts), [failure-pause-driver.test.ts](../../apps/desktop/test/failure-pause-driver.test.ts), [download-notices.spec.ts](../../apps/desktop/test/download-notices.spec.ts), [start-failure-notices.spec.mjs](../../apps/desktop/test/start-failure-notices.spec.mjs) and, with the real list, [renderer-download-notices.spec.ts](../../apps/desktop/test/renderer-download-notices.spec.ts).
+- 2026-12-25 — Built. The rules are tested in [failure-pause.test.ts](../../packages/downloader-core/test/failure-pause.test.ts), [failure-pause-driver.test.ts](../../apps/desktop/test/failure-pause-driver.test.ts), [download-notices.spec.ts](../../apps/desktop/test/download-notices.spec.ts), [start-failures.spec.ts](../../apps/desktop/test/start-failures.spec.ts), [start-failure-notices.spec.mjs](../../apps/desktop/test/start-failure-notices.spec.mjs) and, with the real list, [renderer-download-notices.spec.ts](../../apps/desktop/test/renderer-download-notices.spec.ts).

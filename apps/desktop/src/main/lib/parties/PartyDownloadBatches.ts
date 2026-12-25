@@ -369,12 +369,13 @@ export const makeDownloadBatches = (port: DownloadPort) => {
     // Whoever goes on with a batch gives its sites a new count, here and in the queue.
     MutableHashMap.remove(streaks, input.id);
     if (port.startOver !== undefined && batch.changed === true && batch.phase === "running") {
-      const waiting = yield* app.db.rows(
+      // The queue counts by the posts it holds. After a stop those are often only the failed ones.
+      const open = yield* app.db.rows(
         TextId,
-        "SELECT task id FROM download_item WHERE batch=? AND state='pending'",
+        "SELECT task id FROM download_item WHERE batch=? AND state IN ('pending','active','failed')",
         input.id
       );
-      yield* port.startOver(A.map(waiting, (item) => item.id));
+      yield* port.startOver(A.map(open, (item) => item.id));
     }
     return batch;
   });

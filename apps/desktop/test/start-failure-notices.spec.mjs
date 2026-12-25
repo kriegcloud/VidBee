@@ -2,14 +2,15 @@ import { it } from '@effect/vitest'
 import { getDefaultStore } from 'jotai'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import {
+  clearBrowserStartFailures,
   downloadBrowserProfileWhenMapped,
   downloadInstagramWhenMapped,
-  downloadSocialWhenMapped,
-  mapIds
+  downloadSocialWhenMapped
 } from '../src/renderer/src/lib/map-auto-download.js'
 import {
   clearStartFailures,
   homeAttentionAtom,
+  reportStartFailure,
   startFailureGroupsAtom
 } from '../src/renderer/src/store/download-notices.js'
 
@@ -81,7 +82,7 @@ beforeEach(() => {
   main.startInstagram.mockReset().mockResolvedValue(undefined)
 })
 afterEach(() => {
-  clearStartFailures(notices().flatMap((notice) => notice.ids))
+  clearStartFailures(notices().flatMap((notice) => notice.names))
   vi.useRealTimers()
 })
 
@@ -90,7 +91,7 @@ it('names the profile whose downloads did not start, and drops the notice once t
   social('running')
   await settle()
   expect(notices()).toEqual([
-    { ids: ['social:vsco:rei:media'], message: 'The folder is gone', owner: '@Rei' }
+    { names: ['vsco:rei:media'], message: 'The folder is gone', owner: '@Rei' }
   ])
   expect(store.get(homeAttentionAtom)).toBe(true)
 
@@ -121,8 +122,8 @@ it('keeps the notice when the next map stops before its end', async () => {
   expect(main.downloadItems).toHaveBeenCalledTimes(1)
   expect(notices()).toHaveLength(1)
 
-  // The names of the maps are shared with the dialogs, which clear the notice after a download by hand.
-  clearStartFailures([mapIds.social('vsco', 'Rei', 'media')])
+  // The dialogs clear the notice under the same name after a download by hand.
+  clearStartFailures(['vsco:rei:media'])
   expect(notices()).toEqual([])
 })
 
@@ -151,8 +152,8 @@ it('shows one notice for the parts of a profile that fail for the same reason', 
   await settle()
   expect(notices()).toEqual([
     {
-      ids: ['instagram:@rei:posts', 'instagram:@rei:reels'],
       message: 'The folder is gone',
+      names: ['instagram:rei:posts', 'instagram:rei:reels'],
       owner: '@Rei'
     }
   ])
@@ -161,7 +162,7 @@ it('shows one notice for the parts of a profile that fail for the same reason', 
   main.startInstagram.mockResolvedValue(undefined)
   instagram('posts')
   await settle()
-  expect(notices().map((notice) => notice.ids)).toEqual([['instagram:@rei:reels']])
+  expect(notices().map((notice) => notice.names)).toEqual([['instagram:rei:reels']])
 })
 
 it('names the creator of a browser profile, or shows the link when a chat has no name', async () => {
@@ -191,4 +192,22 @@ it('names the creator of a browser profile, or shows the link when a chat has no
     'https://onlyfans.com/my/chats/chat/7',
     '@north'
   ])
+
+  // The queue maps this chat with its creator, so a download by hand clears that name as well.
+  clearStartFailures(notices().flatMap((notice) => notice.names))
+  const queued = {
+    message: 'The folder is gone',
+    names: ['onlyfans:north:messages'],
+    owner: '@north'
+  }
+  reportStartFailure(queued)
+  await clearBrowserStartFailures('https://onlyfans.com/my/chats/chat/8', async () => {
+    throw new Error('No profile')
+  })
+  expect(notices()).toEqual([queued])
+  await clearBrowserStartFailures('https://onlyfans.com/my/chats/chat/8', async () => ({
+    chatId: '8',
+    creatorUsername: 'north'
+  }))
+  expect(notices()).toEqual([])
 })
