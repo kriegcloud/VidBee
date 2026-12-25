@@ -1152,6 +1152,45 @@ describe('the accounts of a party', () => {
     ])
   })
 
+  it('checks one account of the party, also after a restart', async () => {
+    party.profiles.mockImplementation((_client, { cursor, limit }) => {
+      const { rows, next } = page(cursor, limit)
+      return Effect.succeed({
+        rows: rows.map((row) => ({ ...row, accountId: `id of ${row.account}` })),
+        next
+      })
+    })
+    const wanted = accounts[150]
+    const map = vi.fn(async () => undefined)
+    const steps = [step('posts', map)]
+    const { file, store } = memory()
+    let atStart: string | null = null
+    const first = open(steps, {
+      accounts: (...asked) => {
+        atStart = file.value
+        return linkedMapAccounts(...asked)
+      },
+      store
+    })
+    await send(first, {
+      action: 'start',
+      partyId: 'party-1',
+      accountId: `id of ${wanted.name}`
+    })
+    await reaches(first, 'finished')
+    expect(map).toHaveBeenCalledOnce()
+    expect(map.mock.calls[0]?.[0]).toMatchObject(wanted)
+
+    // The application ended before the account list was read.
+    const restored = open(steps, { accounts: linkedMapAccounts, store: memory(atStart).store })
+    await reaches(restored, 'paused')
+    await send(restored, { action: 'resume' })
+    await reaches(restored, 'finished')
+    expect(await view(restored)).toMatchObject({ partyId: 'party-1', processed: 1, total: 1 })
+    expect(map).toHaveBeenCalledTimes(2)
+    expect(map.mock.calls[1]?.[0]).toMatchObject(wanted)
+  })
+
   it('passes on why the library cannot be read', async () => {
     party.profiles.mockReturnValue(Effect.fail({ _tag: 'PartyFailure', code: 'recovery' }))
     const failure = await Effect.runPromise(Effect.flip(linkedMapAccounts('party-1')))

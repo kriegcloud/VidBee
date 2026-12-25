@@ -45,7 +45,8 @@ export interface MapSource {
  * @since 0.0.0
  */
 export interface MapQueuePort {
-  readonly accounts: (partyId: string) => Effect.Effect<ReadonlyArray<MapAccount>, MapProblem>;
+  /** The linked accounts of a party, or only the one with this id. */
+  readonly accounts: (partyId: string, accountId?: string) => Effect.Effect<ReadonlyArray<MapAccount>, MapProblem>;
   /** True once the application shuts its mappers down. A step that ends after that was cut off, not finished. */
   readonly closing: () => boolean;
   /** Name a category by the key of its source, or null when the address no longer offers it. */
@@ -317,9 +318,9 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   const run = Effect.gen(function* () {
     yield* save;
     if (batch !== null && batch.entries === null) {
-      const { partyId } = batch;
+      const { accountId, partyId } = batch;
       if (partyId === null) return yield* MapProblem.make({ code: "invalid", state: null, message: null });
-      const accounts = yield* guarded(port.accounts(partyId));
+      const accounts = yield* guarded(port.accounts(partyId, accountId));
       yield* unlessEnding;
       batch = { ...batch, entries: A.map(accounts, newEntry) };
       yield* save;
@@ -383,13 +384,19 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     active.interruptUnsafe();
     return true;
   };
-  const start = Effect.fnUntraced(function* (partyId: string | null, account: MapAccount | null) {
+  const start = Effect.fnUntraced(function* (partyId: string | null, account: MapAccount | null, accountId?: string) {
     if (worker !== undefined || view?.phase === "paused" || ending()) return false;
     errors = [];
     view = null;
     const url = account?.url ?? null;
     owner = newOwner(partyId, url);
-    batch = { partyId, url, enabled: choice ?? true, entries: account === null ? null : [newEntry(account)] };
+    batch = {
+      partyId,
+      ...(accountId === undefined ? {} : { accountId }),
+      url,
+      enabled: choice ?? true,
+      entries: account === null ? null : [newEntry(account)],
+    };
     return yield* begin;
   });
   const retry = Effect.gen(function* () {
@@ -475,7 +482,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     Match.discriminatorsExhaustive("action")({
       start: (input) =>
         "partyId" in input
-          ? start(input.partyId, null)
+          ? start(input.partyId, null, input.accountId)
           : start(null, {
               url: input.url,
               name: input.url,

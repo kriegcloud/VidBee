@@ -35,7 +35,7 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
 }))
 vi.mock('@tanstack/react-router', () => ({
   Link: ({ children, className }) => createElement('a', { className, href: '/parties' }, children),
-  useLocation: () => 'entry',
+  useLocation: ({ select }) => select({ state: { key: 'entry' } }),
   useNavigate: () => fixture.navigate,
   useParams: () => ({ partyId: fixture.partyId }),
   useSearch: () => ({ link: fixture.link })
@@ -63,7 +63,16 @@ vi.mock('../../src/renderer/src/store/downloads.js', () => ({ downloadRecordsAto
 vi.mock('../../src/renderer/src/store/transcripts.js', () => ({ transcriptMapAtom: null }))
 
 const p = en.parties
-const guest = { id: 'guest', name: 'Rei', kind: 'person', cover: null }
+const guest = {
+  id: 'guest',
+  name: 'Rei',
+  kind: 'person',
+  accounts: 0,
+  items: 0,
+  waiting: 0,
+  unavailable: 0,
+  cover: null
+}
 const source = { site: 'instagram', account: 'publisher', listing: 'posts' }
 const photos = ['lake', 'trail', 'ridge'].map((id, index) => ({
   id,
@@ -115,10 +124,13 @@ const workspace = (id, check) =>
         kind: 'collective',
         accounts: 1,
         items: 3,
+        waiting: 0,
         cover: null,
         unavailable: 0,
+        withheld: 0,
         excluded: 0,
-        uncertain: 2
+        uncertain: 2,
+        gaps: []
       }
       const url = 'https://www.instagram.com/publisher/'
       const client = {
@@ -381,7 +393,7 @@ it.live(
 )
 
 it.live(
-  'shows one library error with a working retry, then one notice for incomplete results',
+  'shows one library error with a working retry, and nothing in the directory about open checks',
   () =>
     workspace(undefined, async ({ client, render }) => {
       client['Parties.Status'] = vi.fn(async () => {
@@ -405,7 +417,8 @@ it.live(
       await wait(() => expect(find('.party-entry strong')?.textContent).toBe(guest.name))
       button(p.refresh).click()
       await wait(() => expect(find('[role="alert"]')).toBeNull())
-      expect(document.body.textContent.split(p.partial).length - 1).toBe(1)
+      expect(find('.party-page-footer').textContent).toBe('')
+      expect(find('.party-gaps')).toBeNull()
     })
 )
 
@@ -1509,7 +1522,7 @@ it.live(
       show(1)
       await wait(() => expect(button(p.confirmForget)?.disabled).toBe(false))
       expect(find('.party-impact').textContent).toContain(p.forgetStays)
-      expect(document.body.textContent.split(p.partial).length - 1).toBe(1)
+      expect(document.body.textContent.split(p.forgetGaps).length - 1).toBe(1)
       expect(
         [...document.querySelectorAll('.party-metrics dd')].map((node) => node.textContent)
       ).toEqual(['1', '1', '2', '0', '0'])

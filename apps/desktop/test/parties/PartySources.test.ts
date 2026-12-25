@@ -67,6 +67,14 @@ it("validates profile tabs and rejects each family's post route as an account", 
     expect(parsePartyProfile(url)).toBeNull();
 });
 
+// A shortage names the account whose post is missing files.
+const short = (reference: string, facts: Readonly<Record<string, unknown>>) => ({
+  kind: "output",
+  reference,
+  account: { site: "x", account: "atlas", url: "https://x.com/atlas" },
+  shortage: expect.objectContaining({ post: "123", ...facts }),
+});
+
 const task = (id: string, url: string, filePath: string, kind: Task["kind"] = "social-media"): Task => ({
   id,
   kind,
@@ -310,7 +318,13 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       expect(scan.files).toHaveLength(14);
       expect(A.every(scan.files, (file) => !file.uncertain)).toBe(true);
       expect(scan.partial).toBe(true);
-      expect(scan.issues).toContainEqual({ kind: "coverage", reference: "instagram" });
+      expect(scan.issues).toContainEqual(
+        expect.objectContaining({
+          kind: "coverage",
+          reference: "instagram",
+          account: expect.objectContaining({ site: "instagram", account: "atlas" }),
+        })
+      );
       expect(
         O.getOrUndefined(A.findFirst(scan.posts, ({ profile }) => profile.site === "facebook"))?.author
       ).toBeUndefined();
@@ -521,13 +535,18 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       // Another post's file never stands in for a missing one.
       for (const located of [[], [{ path: other, post: "124", member: "twitter:124:1:image" }]]) {
         const missing = yield* scan({ located: () => located });
-        expect(missing.issues).toContainEqual({ kind: "output", reference: "moved" });
+        expect(missing.issues).toContainEqual(short("moved", { expected: 2, found: 1 }));
         expect(A.map(missing.files, ({ path }) => path)).toEqual([first]);
       }
       yield* files.remove(second);
       const deleted = yield* scan({ located: () => saved });
-      expect(deleted.issues).toContainEqual({ kind: "output", reference: "moved" });
+      expect(deleted.issues).toContainEqual(short("moved", { expected: 2, found: 1 }));
       expect(A.map(deleted.files, ({ path }) => path)).toEqual([first]);
+
+      // The list names the first file by its former path. That is still one missing file.
+      yield* files.remove(first);
+      const both = yield* scan({ located: () => saved });
+      expect(both.issues).toEqual([short("moved", { expected: 2, found: 0 })]);
     })
   );
 
@@ -552,7 +571,7 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
         members: () => [kept],
         located: () => [{ path: kept, post: "123", member: "twitter:123:1:image" }],
       });
-      expect(scan.issues).toContainEqual({ kind: "output", reference: "deleted" });
+      expect(scan.issues).toContainEqual(short("deleted", { expected: 2, found: 1 }));
       expect(scan.files).toMatchObject([{ path: kept, member: "twitter:123:1:image" }]);
     })
   );
@@ -599,7 +618,7 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       input.output.collectionSummary = summary(manifest);
       const located = [{ path: kept, post: "123", member: "twitter:123:1:image" }];
       const scan = matchPartySourceTasks(index, { ...callbacks, tasks: [input], located: () => located });
-      const missing = { kind: "output", reference: "forgotten" };
+      const missing = short("forgotten", { expected: 2, found: 1 });
       expect((yield* scan).issues).toContainEqual(missing);
 
       input.output.memberPaths = [kept, forgotten];
@@ -613,7 +632,7 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       // A thread also has files of other posts, and nothing tells which post this one belongs to.
       input.output.collectionSummary = { ...summary(manifest), posts: 2 };
       const thread = yield* scan;
-      expect(thread.issues).toContainEqual(missing);
+      expect(thread.issues).toContainEqual(short("forgotten", { forgotten: 1 }));
       expect(A.map(thread.files, ({ path }) => path)).toEqual([kept]);
 
       input.output.collectionSummary = summary(manifest);
@@ -680,7 +699,8 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
         expect(scan.files).toEqual([]);
         expect(scan.posts).toMatchObject([{ post: "123" }]);
         expect(scan.partial).toBe(true);
-        expect(scan.issues).toContainEqual({ kind: "manifest", reference: "thread" });
+        const manifestIssue = A.findFirst(scan.issues ?? [], ({ kind }) => kind === "manifest");
+        expect(O.getOrUndefined(manifestIssue)).toMatchObject({ reference: "thread" });
       }
     })
   );
@@ -728,7 +748,7 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       expect(scan.issues).toEqual(
         expect.arrayContaining([
           { kind: "inventory", reference: "social-profiles/bad.json" },
-          { kind: "output", reference: "missing" },
+          expect.objectContaining({ kind: "output", reference: "missing" }),
         ])
       );
     })
@@ -892,7 +912,10 @@ layer(Layer.mergeAll(NodeFileSystem.layer, NodePath.layer))((it) => {
       yield* files.remove(old);
       yield* files.remove(moved);
       const deleted = yield* scan();
-      expect(deleted.issues).toContainEqual({ kind: "output", reference: "moved" });
+      expect(deleted.issues).toContainEqual({
+        ...short("moved", { expected: 1, found: 0, lost: [moved] }),
+        account: { site: "fansly", account: "atlas", url: fansly },
+      });
       expect(deleted.files).toEqual([]);
     })
   );

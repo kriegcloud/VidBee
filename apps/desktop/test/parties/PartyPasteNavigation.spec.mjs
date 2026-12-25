@@ -46,13 +46,11 @@ vi.mock('../../src/renderer/src/lib/ipc.js', () => ({
 vi.mock('../../src/renderer/src/components/download/DownloadDialog.js', () => ({
   DownloadDialog: () => null
 }))
-vi.mock('../../src/renderer/src/lib/batch-profile-mapping.js', () => ({
+vi.mock('../../src/renderer/src/lib/map-queue-client.js', () => ({
   profileMapBusy: () => false,
   profileMapQueue: {},
-  useProfileMapQueue: () => undefined
-}))
-vi.mock('../../src/renderer/src/lib/map-auto-download.js', () => ({
-  useMapAutoDownload: () => false
+  useMapAutoDownload: () => false,
+  useProfileMapQueue: () => null
 }))
 vi.mock('../../src/renderer/src/components/media/ZoomPanImage.js', () => ({
   ZoomPanImage: () => null
@@ -93,10 +91,13 @@ const app = (check) =>
           kind: 'person',
           accounts: 0,
           items: 0,
+          waiting: 0,
           cover: null,
           unavailable: 0,
+          withheld: 0,
           excluded: 0,
-          uncertain: 0
+          uncertain: 0,
+          gaps: []
         }),
         'Parties.Find': async () => page([]),
         'Parties.Profiles': async () => page([]),

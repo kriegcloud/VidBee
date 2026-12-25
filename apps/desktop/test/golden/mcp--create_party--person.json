@@ -12,14 +12,17 @@
               "kind": "person",
               "accounts": 0,
               "items": 0,
+              "waiting": 0,
+              "unavailable": 0,
               "cover": null,
               "confirmed": 0,
               "mapped": 0,
               "uncertain": 0,
+              "withheld": 0,
               "excluded": 0,
-              "unavailable": 0,
               "references": 0,
               "undoId": null,
+              "gaps": [],
               "hasPortrait": false
             }
           }
@@ -33,14 +36,17 @@
         "kind": "person",
         "accounts": 0,
         "items": 0,
+        "waiting": 0,
+        "unavailable": 0,
         "cover": null,
         "confirmed": 0,
         "mapped": 0,
         "uncertain": 0,
+        "withheld": 0,
         "excluded": 0,
-        "unavailable": 0,
         "references": 0,
         "undoId": null,
+        "gaps": [],
         "hasPortrait": false
       }
     }

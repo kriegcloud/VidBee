@@ -134,7 +134,7 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
       {preview.data && !stale && (
         <>
           {(preview.data.partial || impact.data?.partial) && (
-            <p role="status">{t('parties.partial')}</p>
+            <p role="status">{t('parties.forgetGaps')}</p>
           )}
           <dl className="party-metrics">
             {(['copies', 'sources', 'parties', 'judgments', 'references'] as const).map((key) => (
@@ -165,12 +165,7 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
               <DetailRow key={row.id} row={row} />
             ))}
           </ul>
-          <PartyPageFooter
-            loading={impact.loading}
-            more={impact.more}
-            page={impact.data}
-            partial={false}
-          />
+          <PartyPageFooter loading={impact.loading} more={impact.more} page={impact.data} />
           {!(preview.loading || preview.error || impact.loading || impact.error || error) && (
             <div className="party-impact">
               <section>
@@ -390,6 +385,18 @@ export function PartyMaintenance({
       setBusy(false)
     }
   }
+  const refresh = async () => {
+    setBusy(true)
+    setError(undefined)
+    setNotice('')
+    try {
+      onStatus(await (await partyClient())['Parties.Refresh']({}))
+    } catch (reason) {
+      setError(failureCode(reason))
+    } finally {
+      setBusy(false)
+    }
+  }
   const clear = async () => {
     if (!ignore) {
       return
@@ -425,6 +432,19 @@ export function PartyMaintenance({
         <p className="party-notice" role="status">
           {notice}
         </p>
+      )}
+      {status !== undefined && status.unattributed > 0 && (
+        <div className="party-notice">
+          <p className="party-grow">{t('parties.unattributed', { count: status.unattributed })}</p>
+          <Button
+            disabled={busy || status.scanning}
+            onClick={() => void refresh()}
+            size="sm"
+            variant="outline"
+          >
+            {t('parties.refresh')}
+          </Button>
+        </div>
       )}
       <section className="party-section">
         <h3>{t('parties.recovery')}</h3>

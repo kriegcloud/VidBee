@@ -45,6 +45,8 @@ interface PartyAccountsProps {
   initialUrl?: string
   onChanged: () => void
   revision: number
+  /** The section shown first. A pasted link always starts at its own section. */
+  initialSection?: Section
 }
 
 type Section = 'linked' | 'link' | 'review'
@@ -89,11 +91,12 @@ function AccountDialog({
   onChanged,
   folders,
   onFolderChanged,
-  revision
+  revision,
+  initialSection = 'linked'
 }: PartyAccountsProps) {
   const { t } = useTranslation()
   const prefill = partyProfileLinks(initialUrl).join('\n')
-  const [section, setSection] = useState<Section>(prefill ? 'link' : 'linked')
+  const [section, setSection] = useState<Section>(prefill ? 'link' : initialSection)
   const [paste, setPaste] = useState(prefill)
   const [search, setSearch] = useState('')
   const deferredSearch = useDeferredValue(search.trim())
@@ -137,11 +140,7 @@ function AccountDialog({
   )
   const membership = usePartyQuery(scope, revision, async () => {
     const client = await partyClient()
-    const [party, status] = await Promise.all([
-      client['Parties.Get']({ partyId }),
-      client['Parties.Status']({ partyId })
-    ])
-    return { party, status }
+    return { party: await client['Parties.Get']({ partyId }) }
   })
   const urls = accountDraftUrls(paste)
   const validUrls = canPreviewAccountUrls(urls)
@@ -416,8 +415,8 @@ function AccountDialog({
             </p>
           )}
           {membership.error && readMessage(membership)}
-          {membership.data?.status.partial && (
-            <p className="text-muted-foreground text-sm">{t('partyAccounts.partial')}</p>
+          {!!membership.data?.party.gaps.length && (
+            <p className="text-muted-foreground text-sm">{t('partyAccounts.gaps')}</p>
           )}
 
           {!draft && section === 'linked' && !correction && (
@@ -664,9 +663,6 @@ function AccountDialog({
                   value={search}
                 />
                 {readMessage(saved)}
-                {saved.data?.partial && !membership.data?.status.partial && (
-                  <p className="text-muted-foreground text-sm">{t('partyAccounts.partial')}</p>
-                )}
                 {saved.data?.rows.length ? (
                   <ul className="party-account-list">
                     {saved.data.rows.map((profile) => (
@@ -742,9 +738,10 @@ function AccountDialog({
             </section>
           )}
 
-          {section === 'review' && (
+          {section === 'review' && (membership.data || membership.error) && (
             <PartyAccountsSources
               busy={busy}
+              counts={membership.data?.party}
               key={generation}
               onResolve={resolve}
               partyId={partyId}

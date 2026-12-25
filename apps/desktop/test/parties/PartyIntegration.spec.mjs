@@ -958,6 +958,14 @@ const complete = async (call, partyId, saved, eligible = 1) => {
   const scope = { partyIds: [partyId], accountIds: [], listings: [], policy: 'new', media: 'all' }
   expect(await call('PreviewDownloads', scope)).toMatchObject({ eligible })
 }
+// The library knows which file is gone, so it counts that file and the download stays complete.
+const gone = async (call, partyId, path) => {
+  expect(await refresh(call)).toMatchObject({ partial: false })
+  const missing = await call('Unavailable', { partyId })
+  expect(paths(missing)).toContain(path)
+  const party = await call('Get', { partyId })
+  expect(party).toMatchObject({ unavailable: missing.total, gaps: [] })
+}
 const forget = async (call, partyId, path) => {
   const page = await call('Library', { partyId })
   const { token } = await call('PreviewForget', request(partyId, byPath(page, path)))
@@ -993,9 +1001,9 @@ it.effect('keeps new posts available after a party moved its files to its own fo
         await stopPartyHost()
         f.boot(ports)
         await complete(call, partyId, moved)
-        // A file that is really gone still leaves the library incomplete.
+        // A file that is really gone is counted as missing, and as nothing else.
         rmSync(moved[1])
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        await gone(call, partyId, moved[1])
       })
     })
   )
@@ -1063,10 +1071,10 @@ it.live(
         await stopPartyHost()
         f.boot(ports)
         await saved()
-        // A file that is really gone still leaves the library incomplete.
+        // A file that is really gone is counted as missing, and as nothing else.
         rmSync(task.output.filePath)
-        expect(await refresh(call)).toMatchObject({ partial: true })
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        await gone(call, partyId, task.output.filePath)
+        await gone(call, partyId, task.output.filePath)
       })
     }),
   60_000
@@ -1096,9 +1104,9 @@ it.live(
         await complete(call, partyId, [kept, other])
         expect(await call('ListIgnores')).toMatchObject({ total: 1 })
         expect(readFileSync(forgotten, 'utf8')).toBe('second.jpg')
-        // A forgotten image that is really gone is a missing file again.
+        // The owner removed this image, so nothing is missing when its file is deleted too.
         rmSync(forgotten)
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        await complete(call, partyId, [kept, other])
       })
     }),
   60_000
@@ -1190,7 +1198,7 @@ it.live(
           for (const path of f.tasks.get('recap').output.memberPaths) {
             for (const bytes of [readFileSync(path, 'utf8'), `edited ${path}`]) {
               rmSync(path)
-              expect(await refresh(call)).toMatchObject({ partial: true })
+              await gone(call, partyId, path)
               writeFileSync(path, bytes)
               await complete(call, partyId, saved)
               expect(paths(await call('Library', { partyId: guest }))).toEqual([...saved].sort())
@@ -1318,7 +1326,7 @@ for (const [name, gallery] of Object.entries({
           for (const path of files) {
             const bytes = readFileSync(path)
             rmSync(path)
-            expect(await refresh(call)).toMatchObject({ partial: true })
+            await gone(call, partyId, path)
             for (const content of [bytes, `edited ${path}`]) {
               writeFileSync(path, content)
               await refresh(call)
@@ -1334,9 +1342,9 @@ for (const [name, gallery] of Object.entries({
           await complete(call, partyId, kept, offered)
           await complete(call, partyId, kept, offered)
           expect(await call('ListIgnores')).toMatchObject({ total: 1 })
-          // A forgotten image that is really gone is a missing file again.
+          // The owner removed this image, so nothing is missing when its file is deleted too.
           rmSync(forgotten)
-          expect(await refresh(call)).toMatchObject({ partial: true })
+          await complete(call, partyId, kept, offered)
         })
       }),
     60_000
@@ -1569,8 +1577,8 @@ it.live(
         }
         // The other file never stands in for an image that is really gone.
         rmSync(moved[1])
-        expect(await refresh(call)).toMatchObject({ partial: true })
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        await gone(call, partyId, moved[1])
+        await gone(call, partyId, moved[1])
       })
     }),
   60_000
@@ -1990,7 +1998,8 @@ it.effect('P1 keeps one observation per member when replaying a promoted gallery
         expect(await sourcePaths()).toEqual([a, b])
         expect(pendingPaths(f)).toEqual([])
         f.complete({ ...task, enteredStatusAt: task.enteredStatusAt + 1 })
-        expect(await refresh(call)).toMatchObject({ partial: true })
+        // The new completion has no report, but the library follows both of its files.
+        expect(await refresh(call)).toMatchObject({ partial: false })
         expect(await sourcePaths()).toEqual([a, b])
         f.checkBytes()
       })

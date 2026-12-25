@@ -212,7 +212,9 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
 ) {}
 
 /**
- * Directory card data with local account and item counts. A null cover calls for the directory placeholder.
+ * Directory card data with local account and file counts. Each saved file of a party is counted once, in the first
+ * that applies: `items` (in the library), `waiting` (the owner has to confirm its source) or `unavailable` (not on
+ * disk). A null cover calls for the directory placeholder.
  *
  * **Example** (Render a directory card without a cover)
  *
@@ -226,6 +228,8 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
  *     id: "party-quartz", name: "Quartz Demo Studio", kind: "organization",
  *     accounts: 1,
  *     items: 3,
+ *     waiting: 2,
+ *     unavailable: 0,
  *     cover: null,
  *     confirmed: 1,
  *   })
@@ -239,12 +243,21 @@ export class PartyFailure extends S.TaggedError<PartyFailure, { readonly brand: 
 export const Summary = S.Struct({
   ...PartyLabel.fields,
   accounts: Count,
-  items: Count,
+  items: Count.annotate({ description: "Files in the party library, without hidden and withheld files." }),
+  waiting: Count.annotate({
+    description:
+      "Files on disk with an uncertain source on a linked account, which are neither in the library nor hidden. They join the library after the owner attaches a source.",
+  }),
+  unavailable: Count.annotate({
+    description: "Known files with no copy on disk, without the files hidden for this party.",
+  }),
   cover: S.NullOr(S.String),
   portrait: Portrait.pipe(S.NullOr, S.optionalKey),
   confirmed: Count,
 }).pipe(
-  $I.annoteSchema("Summary", { description: "A directory entry with library counts and an optional cover path." })
+  $I.annoteSchema("Summary", {
+    description: "A directory entry with separate counts for files in the library, waiting for review and not on disk.",
+  })
 );
 /**
  * Decoded directory row for a card or search result. See {@link Summary} for the codec and example.
@@ -254,7 +267,8 @@ export const Summary = S.Struct({
  */
 export type Summary = typeof Summary.Type;
 /**
- * Scan and recovery state at a committed library revision. A partial scan has incomplete coverage.
+ * Scan and recovery state at a committed library revision. `partial` covers the whole library: an account has a gap,
+ * a saved record could not be matched to an account, or the last scan did not finish.
  *
  * **Example** (Show progress while a local scan runs)
  *
@@ -269,6 +283,7 @@ export type Summary = typeof Summary.Type;
  *     folders: 1,
  *     scanning: true,
  *     partial: true,
+ *     unattributed: 1,
  *     pending: 2,
  *     verified: 6,
  *     withheld: false,
@@ -288,7 +303,13 @@ export const Status = S.Struct({
   /** Rises when a download folder changes while the app runs. The revision does not, because no media changed. */
   folders: Count,
   scanning: S.Boolean,
-  partial: S.Boolean,
+  partial: S.Boolean.annotate({
+    description:
+      "Something in the library is incomplete: an account gap, an unattributed record or an incomplete last scan.",
+  }),
+  unattributed: Count.annotate({
+    description: "Saved records that could not be read or matched to an account.",
+  }),
   pending: Count,
   verified: Count,
   withheld: S.Boolean,
@@ -360,7 +381,84 @@ export const Profile = S.Struct({
  */
 export type Profile = typeof Profile.Type;
 /**
- * Selected directory entry with counts for its library views. The nullable undo ID identifies an available account correction to reverse.
+ * Why the evidence of an account is incomplete: `map` when a check of its posts stopped before the end, `files` when
+ * a download reported more files than were found.
+ *
+ * **Example** (Choose the action that can close a gap)
+ *
+ * ```ts
+ * import { GapCause } from "./Parties.model.js"
+ *
+ * export const action = (cause: GapCause) => GapCause.is.map(cause) ? "check the posts again" : "check the files"
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const GapCause = LiteralKit(["map", "files"]).pipe(
+  $I.annoteSchema("GapCause", { description: "The reason why the evidence of an account is incomplete." })
+);
+/**
+ * Decoded reason for an account gap. See {@link GapCause} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type GapCause = typeof GapCause.Type;
+/**
+ * One cause of incomplete evidence, attributed to the linked account it belongs to.
+ *
+ * **Example** (Name the lists that a check did not finish)
+ *
+ * ```ts
+ * import * as A from "effect/Array"
+ * import * as Effect from "effect/Effect"
+ * import * as S from "effect/Schema"
+ * import { AccountGap } from "./Parties.model.js"
+ *
+ * export const unfinished = Effect.gen(function* () {
+ *   const gap = yield* S.decodeEffect(AccountGap)({
+ *     accountId: "acct-41",
+ *     site: "instagram",
+ *     account: "quartz_demo",
+ *     cause: "map",
+ *     listings: ["posts", "reels"],
+ *     count: 0,
+ *   })
+ *   return `${gap.account}: ${A.join(gap.listings, ", ")}`
+ * })
+ * ```
+ *
+ * @category schemas
+ * @since 0.0.0
+ */
+export const AccountGap = S.Struct({
+  accountId: Id,
+  site: S.String,
+  account: S.String,
+  cause: GapCause,
+  listings: S.Array(S.String).annotate({
+    description: "For cause map: the lists that stopped before their end. Empty when the map does not name them.",
+  }),
+  count: Count.annotate({
+    description: "For cause files: the downloads that reported more files than were found. Zero for cause map.",
+  }),
+}).pipe(
+  $I.annoteSchema("AccountGap", {
+    description: "A cause of incomplete evidence and the linked account whose check can resolve it.",
+  })
+);
+/**
+ * Decoded account gap. See {@link AccountGap} for the codec and example.
+ *
+ * @category models
+ * @since 0.0.0
+ */
+export type AccountGap = typeof AccountGap.Type;
+/**
+ * Selected directory entry with counts for its library views. `uncertain` counts review rows, so one waiting
+ * file can account for several. `gaps` is empty once every linked account is fully checked. The nullable undo ID
+ * identifies an available account correction to reverse.
  *
  * **Example** (Render the selected party's review badges)
  *
@@ -371,13 +469,14 @@ export type Profile = typeof Profile.Type;
  *
  * export const badges = Effect.gen(function* () {
  *   const selected = yield* S.decodeEffect(Party)({
- *     ...{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, cover: null, confirmed: 1 },
+ *     ...{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, waiting: 1, unavailable: 0, cover: null, confirmed: 1 },
  *     mapped: 2,
  *     uncertain: 1,
+ *     withheld: 0,
  *     excluded: 0,
- *     unavailable: 0,
  *     references: 1,
  *     undoId: null,
+ *     gaps: [],
  *   })
  *   return { mappedPosts: selected.mapped, sourcesToReview: selected.uncertain }
  * })
@@ -389,11 +488,16 @@ export type Profile = typeof Profile.Type;
 export const Party = S.Struct({
   ...Summary.fields,
   mapped: Count,
-  uncertain: Count,
+  uncertain: Count.annotate({
+    description: "Source matches to review. One file can have several, and a file in the library can have some too.",
+  }),
+  withheld: Count.annotate({ description: "Library files that stay hidden until their content is verified." }),
   excluded: Count,
-  unavailable: Count,
   references: Count,
   undoId: S.NullOr(Id),
+  gaps: S.Array(AccountGap).annotate({
+    description: "What is still incomplete for the linked accounts of this party.",
+  }),
 }).pipe(
   $I.annoteSchema("Party", {
     description: "The selected party and its view counts, with the latest available account correction.",
@@ -942,7 +1046,7 @@ export type Ignore = typeof Ignore.Type;
  *
  * export const nextPage = Effect.gen(function* () {
  *   const directory: Page<Summary> = yield* S.decodeEffect(page(Summary))({
- *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, cover: null, confirmed: 1 }],
+ *     rows: [{ id: "party-quartz", name: "Quartz Demo Studio", kind: "organization", accounts: 1, items: 3, waiting: 1, unavailable: 0, cover: null, confirmed: 1 }],
  *     total: 2,
  *     next: "directory-page-2",
  *     revision: 8,
@@ -1771,6 +1875,11 @@ export const requests = {
       Association.fields.state.annotate({
         description:
           "supported: the app knows the account from the download. uncertain: it needs an answer. attached and dismissed: a person or agent answered. Default uncertain.",
+      })
+    ),
+    waiting: S.optionalKey(
+      S.Boolean.annotate({
+        description: "With true, list only the uncertain matches of files counted as waiting, not of library files.",
       })
     ),
   }),

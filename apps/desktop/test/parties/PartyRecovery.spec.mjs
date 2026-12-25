@@ -140,6 +140,25 @@ it.effect(
     })
 )
 
+it.effect('T3 a restore keeps how many files of a download were forgotten since the backup', () =>
+  Effect.gen(function* () {
+    const { storage } = yield* fixture()
+    const db = yield* seed(storage)
+    yield* db.write(
+      Effect.gen(function* () {
+        yield* db.exec('INSERT INTO ignored VALUES(?)', digest)
+        yield* db.exec("INSERT INTO forgotten_file(task_id,sha,files) VALUES('saved',?,2)", digest)
+        yield* db.advance()
+      })
+    )
+    yield* storage.restore()
+    const restored = yield* storage.open
+    yield* checked(restored, false)
+    const count = "SELECT files n FROM forgotten_file WHERE task_id='saved' AND sha=?"
+    expect(yield* restored.number(count, digest)).toBe(2)
+  })
+)
+
 for (const scenario of [
   'newer',
   'damaged',
