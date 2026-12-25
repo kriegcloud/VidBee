@@ -4017,7 +4017,7 @@ if (
     const groupRetries = ['group-failed-first', 'group-failed-second'].map((id, index) => ({
       ...historyRow(id),
       status: 'error',
-      error: index === 0 ? 'ERROR: Video unavailable' : 'HTTP Error 410: Gone',
+      error: 'Fixture failed group item',
       playlistId: 'retry-playlist',
       playlistTitle: 'Mounted retry playlist',
       playlistIndex: index + 1
@@ -4071,6 +4071,10 @@ if (
     )
 
     const groupRetry = i18n.t('playlist.groupRetryFailed', { count: 2 })
+    if (selectedApp) {
+      // The base revision had no notices. One that is dismissed leaves the retry to the group header.
+      await clickControl('button', i18n.t('downloadNotice.dismiss'))
+    }
     await clickControl(`button[aria-label="${groupRetry}"]`)
     assert.deepEqual(retryIds(), [firstPicked.id, secondPicked.id, firstGroup.id])
     if (retryStream) {

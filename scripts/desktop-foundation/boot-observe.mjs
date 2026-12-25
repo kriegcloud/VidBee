@@ -48,8 +48,9 @@ export async function bootObservations(onlyMode) {
       './lib/renderer-console-log':{createRendererConsoleLogGate:()=>({flush:record('console:flush')})},
       './lib/download-facade':{downloadEngine:{restoreActiveDownloads:record('download:restore'),on:record('download:on'),flushDownloadSession:record('download:flush')}},
       './lib/task-queue-migrate':{runDesktopTaskQueueMigration:()=>{trace.push(['migration']);if(mode==='nonfatal')throw Error('migration')}},
-      './lib/legacy/FailurePause.driver':{startFailurePause:noop},
       './lib/task-queue-host':{getDesktopTaskQueue:()=>({}),startDesktopTaskQueue:async()=>{trace.push(['queue:start']);if(mode==='queue-failure')throw Error('queue')}},
+      // It only listens to the queue, so the start has nothing to record for it.
+      './lib/legacy/FailurePause.driver':{startFailurePause:noop},
       './lib/video-library-host':{startVideoLibraryFiles:async()=>{trace.push(['library:start']);if(mode==='quit-during-library')await library.promise;if(mode==='nonfatal')throw Error('library')}},
       './lib/transcript-host':{startIdleMinimalModelFill:record('idle'),startAutoTranscription:record('transcription'),subscribeTranscriptBroadcasts:record('transcript:broadcast')},
       './local-api':{startExtensionApiServer:async()=>record('api:start')(),stopExtensionApiServer:async()=>record('api:stop')()},

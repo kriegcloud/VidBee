@@ -64,8 +64,7 @@ import { logger } from '../../lib/logger'
 import {
   downloadBrowserProfileWhenMapped,
   downloadInstagramWhenMapped,
-  downloadSocialWhenMapped,
-  mapIds
+  downloadSocialWhenMapped
 } from '../../lib/map-auto-download'
 import {
   mapAllProfileSources,
@@ -73,6 +72,7 @@ import {
   profileMapScope,
   useProfileMapQueue
 } from '../../lib/map-queue-client'
+import { browserStartName, startName } from '../../lib/StartFailures.model'
 import { onlyFansRecovery } from '../../runtime/DownloadGroupsClient.entry'
 import { clearStartFailures } from '../../store/download-notices'
 import { addDownloadAtom, removeDownloadAtom } from '../../store/downloads'
@@ -850,7 +850,9 @@ export function DownloadDialog({
       })
       const { username } = profileInspection.profile
       clearStartFailures(
-        [...selectedProfileCategories].map((category) => mapIds.instagram(username, category))
+        [...selectedProfileCategories].map((category) =>
+          startName({ site: 'instagram', account: username, category })
+        )
       )
       if (result.tasks.length === 0) {
         toast.info(t('instagramResume.alreadySaved'))
@@ -1708,7 +1710,7 @@ export function DownloadDialog({
           destination={settings.downloadPath}
           download={async (input) => {
             const result = await browserProfileDownload(input)
-            clearStartFailures([mapIds.browser(input.url)])
+            clearStartFailures([browserStartName(input.url)])
             return result
           }}
           key={onlyFansUrl}
@@ -1791,7 +1793,7 @@ export function DownloadDialog({
             )
             if (socialProfileSource) {
               const { owner, platform } = socialProfileSource
-              clearStartFailures([mapIds.social(platform, owner, category)])
+              clearStartFailures([startName({ site: platform, account: owner, category })])
             }
             return result
           }}
