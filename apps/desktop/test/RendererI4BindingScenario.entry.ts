@@ -3561,7 +3561,7 @@ if (
     assert(profileDialog.textContent.includes(i18n.t('onlyFans.partial')))
     const browserButton = await clickSocial(profileDialog, 'onlyFans.openBrowser')
     assertSocial('OpenSocialProfileLogin', [{ url: mappedUrl }], [[mappedUrl]])
-    assert(browserButton.disabled)
+    assert(browserButton.matches(':disabled, [aria-disabled="true"]'))
     await flush(() => openMappedLogin.resolve())
     assert.equal(browserButton.disabled, false)
     await clickSocial(profileDialog, 'instagramResume.map')

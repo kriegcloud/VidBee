@@ -522,7 +522,9 @@ describe('actions that ask first', () => {
         await ask()
         inQuestion(action).click()
         await until(() => expect(inQuestion(action).disabled).toBe(true))
-        expect(inQuestion(en.settings.ai.cancel).disabled).toBe(true)
+        expect(inQuestion(en.settings.ai.cancel).matches(':disabled, [aria-disabled="true"]')).toBe(
+          true
+        )
         inQuestion(action).click()
         pressEscape()
         await settle()

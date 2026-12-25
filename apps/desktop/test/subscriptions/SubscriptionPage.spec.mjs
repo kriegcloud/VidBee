@@ -329,7 +329,7 @@ it.live("asks before it removes a subscription", () => {
     expect(remove).toHaveBeenCalledOnce();
     expect(remove).toHaveBeenCalledWith("a");
     expect(button(text.removeConfirm).disabled).toBe(true);
-    expect(button(en.download.cancel).disabled).toBe(true);
+    expect(button(en.download.cancel).matches(':disabled, [aria-disabled="true"]')).toBe(true);
     await act(async () => state.writeView([rows[1]]));
     answer(true);
     await settle(300);

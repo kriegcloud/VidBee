@@ -8,6 +8,7 @@ import { I18nextProvider, initReactI18next } from 'react-i18next'
 import { vi } from 'vitest'
 import ar from '../../../../packages/i18n/src/locales/ar.json' with { type: 'json' }
 import en from '../../../../packages/i18n/src/locales/en.json' with { type: 'json' }
+import { Button } from '../../../../packages/ui/src/components/ui/button.tsx'
 import {
   ContextMenu,
   ContextMenuContent,
@@ -336,4 +337,71 @@ it('reports copy and retry failures on the preparation screen', async () => {
   await act(async () => button(en.kernelPreparation.copyLog).click())
   expect(alerts(host).at(-1)).toBe(en.error.copyFailed)
   expect(alerts(host)).toHaveLength(2)
+})
+
+it('keeps the focus on a button that its own action switches off', async () => {
+  const calls = []
+  let finish
+  const Save = () => {
+    const [busy, setBusy] = useState(false)
+    return h(
+      'form',
+      {
+        onKeyDown: (event) => calls.push(`key ${event.key}`),
+        onSubmit: (event) => {
+          event.preventDefault()
+          calls.push('submit')
+        }
+      },
+      h(
+        Button,
+        {
+          disabled: busy,
+          id: 'save',
+          onClick: () => {
+            calls.push('save')
+            setBusy(true)
+            finish = () => setBusy(false)
+          }
+        },
+        'Save'
+      ),
+      h(Button, { id: 'next' }, 'Next')
+    )
+  }
+  await render(h(Save))
+  const save = document.querySelector('#save')
+  const press = (key) =>
+    act(async () => {
+      save.dispatchEvent(new KeyboardEvent('keydown', { bubbles: true, cancelable: true, key }))
+    })
+  await act(async () => save.focus())
+  await act(async () => save.click())
+  expect(calls).toEqual(['save', 'submit'])
+  // It looks and acts disabled, but a disabled element would lose the focus in a browser.
+  expect(save.disabled).toBe(false)
+  expect(save.getAttribute('aria-disabled')).toBe('true')
+  expect(document.activeElement).toBe(save)
+  await act(async () => save.click())
+  await press('Enter')
+  await press('Tab')
+  expect(calls).toEqual(['save', 'submit', 'key Tab'])
+
+  await act(async () => finish())
+  expect(save.hasAttribute('aria-disabled')).toBe(false)
+  expect(document.activeElement).toBe(save)
+
+  await act(async () => save.click())
+  await act(async () => document.querySelector('#next').focus())
+  expect(save.disabled).toBe(true)
+  expect(save.hasAttribute('aria-disabled')).toBe(false)
+})
+
+it('switches a button off as usual while the focus is elsewhere', async () => {
+  const view = (disabled) =>
+    h('div', null, h(Button, { disabled, id: 'save' }, 'Save'), h(Button, { id: 'next' }, 'Next'))
+  await render(view(true))
+  const save = document.querySelector('#save')
+  expect(save.disabled).toBe(true)
+  expect(save.hasAttribute('aria-disabled')).toBe(false)
 })
