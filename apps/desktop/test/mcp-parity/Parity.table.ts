@@ -1,5 +1,5 @@
 import type { Route } from './Parity.model'
-import { argument, internal, protocol, todo, tool, twin, windowOnly } from './Parity.model'
+import { argument, internal, protocol, tool, twin, windowOnly } from './Parity.model'
 
 const captureWindow =
   'handshake of the hidden window that draws a card or diagram; the export itself has a tool'
@@ -150,9 +150,9 @@ export const parityTable: Record<string, Route> = {
     'export_caption_share_image imageMode=pages export_skill_result imageMode=pages'
   ),
   'Files.SaveImageCopy': tool('save_edited_image_copy'),
-  'Files.ShareFile': todo(
-    'share sheet of macOS; the owner decides whether it is a reason to stay in the window',
-    'export_skill_result export_caption_share_image'
+  'Files.ShareFile': windowOnly(
+    'system share menu',
+    'a person picks who gets the picture; export_caption_share_image saves the same picture'
   ),
   'Files.ShowDownloadCompletedNotification': internal(
     'the window shows it after a completed download'
@@ -437,10 +437,10 @@ export const parityTable: Record<string, Route> = {
 }
 
 /**
- * The actions that agents cannot do yet. The list only gets shorter: close the row in the table and
- * delete its line here. A new action cannot be added.
+ * The actions that agents cannot do yet. None is left, and none may be added: a new action needs a
+ * tool or a reason in the table.
  */
-export const openActions: string[] = ['Files.ShareFile']
+export const openActions: string[] = []
 
 /** Tools for which the window has no action of its own. */
 export const toolOnly: Record<string, string> = {

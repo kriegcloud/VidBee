@@ -9,6 +9,7 @@ export const WindowReason = LiteralKit([
   'theme preview',
   'drag and drop',
   'clipboard',
+  'system share menu',
   'navigation',
   'playback surface',
   'sign-in or credentials',

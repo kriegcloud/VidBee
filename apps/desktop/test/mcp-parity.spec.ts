@@ -118,7 +118,9 @@ describe('the parity check', () => {
     expect(problems[0]).toMatch(/^Jobs\.Rename .*has no agent tool/)
     expect(problems[0]).toContain("Add a row 'Jobs.Rename'")
     expect(parityHelp).toContain('apps/desktop/test/mcp-parity/Parity.table.ts')
-    expect(parityHelp).toContain('clipboard, navigation, playback surface, sign-in or credentials')
+    expect(parityHelp).toContain(
+      'clipboard, system share menu, navigation, playback surface, sign-in or credentials'
+    )
   })
 
   it.each([
