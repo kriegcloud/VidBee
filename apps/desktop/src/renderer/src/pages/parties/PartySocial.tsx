@@ -1,5 +1,5 @@
 import { Network } from 'lucide-react'
-import { type FormEvent, useRef, useState } from 'react'
+import { type FormEvent, useId, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import {
   type Collection,
@@ -12,7 +12,7 @@ import { Button } from '../../components/ui/button'
 import { Dialog, DialogHeader, DialogTitle, DialogTrigger } from '../../components/ui/dialog'
 import { Input } from '../../components/ui/input'
 import { partyClient } from '../../runtime/PartyClient.entry'
-import { failureCode, usePartyPages } from './PartyQueries'
+import { failureCode, usePartyPages, usePartyRetained, usePartySearch } from './PartyQueries'
 import { OriginLabel, PartyDialogContent, PartyError, PartyPageFooter, partySite } from './PartyUI'
 
 type Listing = Request<'Collect'>['listings'][number]
@@ -87,9 +87,18 @@ function CollectForm({
   const account = supported.find((profile) => profile.accountId === accountId)
   const available = account ? listingsForSite(account.site) : []
 
+  const missing = account ? (selected.length === 0 ? 'listing' : undefined) : 'account'
+  const missingId = useId()
+
   const collect = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
-    if (!account?.accountId || selected.length === 0 || busy) {
+    if (busy) {
+      return
+    }
+    if (!account?.accountId || selected.length === 0) {
+      event.currentTarget
+        .querySelector<HTMLElement>(missing === 'account' ? 'select' : 'input[type="checkbox"]')
+        ?.focus()
       return
     }
     request.current ??= {
@@ -184,7 +193,17 @@ function CollectForm({
       <PartyError code={error} />
       <div className="party-row party-between">
         {queued && <span role="status">{t('partySocial.queued')}</span>}
-        <Button aria-disabled={!account || selected.length === 0 || busy} size="sm" type="submit">
+        {missing && !queued && supported.length > 0 && (
+          <span className="party-muted" id={missingId}>
+            {t(`partySocial.missing_${missing}`)}
+          </span>
+        )}
+        <Button
+          aria-describedby={missing && !queued ? missingId : undefined}
+          aria-disabled={!!missing || busy}
+          size="sm"
+          type="submit"
+        >
           {t(busy ? 'partySocial.starting' : 'partySocial.start')}
         </Button>
       </div>
@@ -307,7 +326,8 @@ function EvidenceBrowser({
 }: PanelProps & { itemId?: string; profiles?: ProfileProps }) {
   const { t, i18n } = useTranslation()
   const [section, setSection] = useState<Section>('posts')
-  const [search, setSearch] = useState('')
+  const [typed, setTyped] = useState('')
+  const search = usePartySearch(typed)
   const [accountId, setAccountId] = useState('')
   const account = profiles?.profiles.find((profile) => profile.accountId === accountId)
   const query: Request<'SocialEvidence'> = {
@@ -317,13 +337,15 @@ function EvidenceBrowser({
     ...(account?.accountId ? { accountId: account.accountId } : {}),
     ...(search.trim() ? { search: search.trim() } : {})
   }
-  const evidence = usePartyPages(JSON.stringify(query), revision, async (cursor) =>
+  const found = usePartyPages(JSON.stringify(query), revision, async (cursor) =>
     (await partyClient())['Parties.SocialEvidence']({
       ...query,
       ...(cursor ? { cursor } : {}),
       limit: 24
     })
   )
+  const evidence = usePartyRetained(found, JSON.stringify([partyId, itemId, section]))
+  const waiting = evidence.held || typed !== search
 
   return (
     <div className="party-social-panel">
@@ -350,9 +372,9 @@ function EvidenceBrowser({
           <span>{t('partySocial.evidenceSearch')}</span>
           <Input
             maxLength={256}
-            onChange={(event) => setSearch(event.target.value)}
+            onChange={(event) => setTyped(event.target.value)}
             type="search"
-            value={search}
+            value={typed}
           />
         </label>
         {profiles && (
@@ -383,7 +405,7 @@ function EvidenceBrowser({
       {evidence.data?.total === 0 && (
         <p className="party-muted">{t('partySocial.emptyEvidence')}</p>
       )}
-      <ul className="party-social-list">
+      <ul aria-busy={waiting && !evidence.error} className="party-social-list" inert={waiting}>
         {evidence.data?.rows.map((row) => (
           <li className="party-social-record" key={row.id}>
             <div className="party-row">
@@ -410,7 +432,11 @@ function EvidenceBrowser({
           </li>
         ))}
       </ul>
-      <PartyPageFooter loading={evidence.loading} more={evidence.more} page={evidence.data} />
+      <PartyPageFooter
+        loading={evidence.loading}
+        more={evidence.more}
+        page={waiting ? undefined : evidence.data}
+      />
     </div>
   )
 }

@@ -22,6 +22,8 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   })
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }))
+// Posters need the desktop bridge, which this screen does not.
+vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPoster: vi.fn() }))
 vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
 
 const scope = { partyId: 'P', accountId: 'A', listing: 'posts' }
@@ -222,5 +224,47 @@ it.live('discards stale approvals and returns from an account to global health',
     await click('reset')
     await vi.waitFor(() => expect(calls.health).toHaveBeenLastCalledWith({ limit: 25, offset: 0 }))
     expect(document.querySelector('[role="alert"]')).toBeNull()
+  })
+)
+
+it.live('keeps the last report, its range and the focus while another page loads', () =>
+  scenario({ partyId: 'P', name: 'Taylor' }, async () => {
+    const pending = Promise.withResolvers()
+    const answer = calls.health.getMockImplementation()
+    const list = () => get('post')?.closest('ul')
+    const next = button('partyHealth.next')
+    calls.health.mockImplementationOnce(async (input) => {
+      await pending.promise
+      return answer(input)
+    })
+    next.focus()
+    next.click()
+    await vi.waitFor(() => expect(list()?.getAttribute('aria-busy')).toBe('true'))
+    expect(list().inert).toBe(true)
+    expect(document.activeElement).toBe(next)
+    // Old rows never take the new offset, and a second click cannot skip a page.
+    expect(next.getAttribute('aria-disabled')).toBe('true')
+    const reads = calls.health.mock.calls.length
+    next.click()
+    pending.resolve()
+    await vi.waitFor(() => expect(list().inert).toBe(false))
+    expect(calls.health.mock.calls.length).toBe(reads)
+    expect(calls.health).toHaveBeenLastCalledWith({ partyId: 'P', offset: 25, limit: 25 })
+    expect(document.activeElement).toBe(next)
+  })
+)
+
+it.live('reads a running scan again after a failed read', () =>
+  scenario({}, async () => {
+    await click('start')
+    await vi.waitFor(() => expect(get('pause')).toBeTruthy())
+    calls.health.mockRejectedValueOnce({ code: 'unavailable' })
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')).toBeTruthy(), {
+      timeout: 4000
+    })
+    expect(get('post')).toBeTruthy()
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')).toBeNull(), {
+      timeout: 6000
+    })
   })
 )

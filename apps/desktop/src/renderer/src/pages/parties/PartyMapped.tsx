@@ -6,6 +6,7 @@ import type { Post, Profile } from '../../../../shared/Parties.model'
 import { Button } from '../../components/ui/button'
 import { useMapAutoDownload } from '../../lib/map-auto-download'
 import { partyClient } from '../../runtime/PartyClient.entry'
+import type { DownloadPlan } from './PartyDownloads'
 import { openPartyProfile } from './PartyLauncher'
 import { failureCode, usePartyPages } from './PartyQueries'
 import { EmptyPartyView, OriginLabel, PartyError, PartyPageFooter } from './PartyUI'
@@ -15,6 +16,7 @@ export function PartyMapped({
   partyId,
   accountId,
   libraryPartial,
+  onPlan,
   revision,
   profiles
 }: {
@@ -22,6 +24,8 @@ export function PartyMapped({
   partyId: string
   accountId: string
   libraryPartial?: boolean
+  /** Open Download posts with choices made for one post. */
+  onPlan: (plan: DownloadPlan) => void
   revision: number
   profiles: readonly Profile[]
 }) {
@@ -45,6 +49,20 @@ export function PartyMapped({
       setError(failureCode(reason))
     } finally {
       setRecovering(undefined)
+    }
+  }
+  const plan = async (post: Post, trigger: HTMLElement) => {
+    setError(undefined)
+    try {
+      // The account list can still have pages that are not loaded.
+      const account =
+        accountId ||
+        profiles.find((profile) => profile.url === post.profileUrl)?.accountId ||
+        (await (await partyClient())['Parties.ResolveAccounts']({ urls: [post.profileUrl] }))[0]
+          ?.accountId
+      onPlan({ ...(account ? { accountId: account } : {}), policy: 'new', trigger })
+    } catch (reason) {
+      setError(failureCode(reason))
     }
   }
   const autoDownload = useMapAutoDownload()
@@ -166,6 +184,17 @@ export function PartyMapped({
                         variant="outline"
                       >
                         {t('download.downloadBtn')}
+                      </Button>
+                    )}
+                    {/* A post marked "Not saved" has no download to repeat. The planner counts
+                        such posts as "Never downloaded". */}
+                    {post.coverage === 'missing' && (
+                      <Button
+                        onClick={(event) => void plan(post, event.currentTarget)}
+                        size="sm"
+                        variant="outline"
+                      >
+                        {t('parties.planDownload')}
                       </Button>
                     )}
                     {post.expected === null

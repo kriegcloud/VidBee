@@ -16,6 +16,8 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
   })
 }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }))
+// Posters need the desktop bridge, which this screen does not.
+vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPoster: vi.fn() }))
 vi.mock('../../src/renderer/src/pages/parties/PartyViewer.js', () => ({ DetailRow: () => null }))
 
 const button = (key) =>

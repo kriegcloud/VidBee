@@ -19,12 +19,21 @@ import {
   DialogTrigger
 } from '../../components/ui/dialog'
 import { partyClient } from '../../runtime/PartyClient.entry'
-import { failureCode, usePartyQuery } from './PartyQueries'
+import { failureCode, usePartyPoll, usePartyQuery } from './PartyQueries'
 import { PartyDialogContent, PartyError, partyListing, partySite } from './PartyUI'
+
+/** Choices that another view makes before it opens this dialog. */
+export interface DownloadPlan {
+  readonly accountId?: string
+  readonly policy: DownloadScope['policy']
+  readonly trigger: HTMLElement
+}
 
 interface Props {
   readonly partyId?: string
   readonly name?: string
+  readonly plan?: DownloadPlan
+  readonly onPlanClose?: () => void
 }
 
 const policies = ['new', 'missing', 'partial', 'all'] as const
@@ -65,15 +74,34 @@ function size(bytes: number) {
 
 export function PartyDownloads(props: Props) {
   const { t } = useTranslation()
+  const { plan, onPlanClose } = props
+  const [open, setOpen] = useState(false)
+  const returnTo = useRef<HTMLElement | undefined>(undefined)
+  if (plan) {
+    returnTo.current = plan.trigger
+  }
   return (
-    <Dialog>
+    <Dialog
+      onOpenChange={(next) => {
+        setOpen(next)
+        if (next) {
+          returnTo.current = undefined
+        } else {
+          onPlanClose?.()
+        }
+      }}
+      open={open || plan !== undefined}
+    >
       <DialogTrigger asChild>
         <Button data-testid="downloads-open" size="sm" variant="outline">
           <Download aria-hidden="true" />
           {t('partyDownloads.title')}
         </Button>
       </DialogTrigger>
-      <PartyDialogContent className="party-health">
+      <PartyDialogContent
+        className="party-health"
+        finalFocus={() => (returnTo.current?.isConnected ? returnTo.current : true)}
+      >
         <DialogHeader>
           <DialogTitle className="party-break">
             {t('partyDownloads.title')}
@@ -87,13 +115,13 @@ export function PartyDownloads(props: Props) {
   )
 }
 
-function Planner({ partyId, name }: Props) {
+function Planner({ partyId, name, plan }: Props) {
   const { t } = useTranslation()
   const [scope, setScope] = useState<DownloadScope>({
     partyIds: partyId ? [partyId] : [],
-    accountIds: [],
+    accountIds: plan?.accountId ? [plan.accountId] : [],
     listings: [],
-    policy: 'new',
+    policy: plan?.policy ?? 'new',
     media: 'all'
   })
   const [preview, setPreview] = useState<DownloadPreview>()
@@ -112,13 +140,11 @@ function Planner({ partyId, name }: Props) {
     (await partyClient())['Parties.DownloadBatches'](filter)
   )
   const { data, loading, retry } = batches
-  useEffect(() => {
-    if (loading || busy || !data?.some((row) => row.phase === 'running' || row.active > 0)) {
-      return
-    }
-    const timer = window.setTimeout(retry, 1500)
-    return () => window.clearTimeout(timer)
-  }, [busy, data, loading, retry])
+  usePartyPoll(
+    { ...batches, loading: loading || busy },
+    data?.some((row) => row.phase === 'running' || row.active > 0),
+    1500
+  )
 
   function change(next: DownloadScope) {
     setScope(next)
@@ -132,7 +158,9 @@ function Planner({ partyId, name }: Props) {
     }
     setBusy(true)
     setError(undefined)
-    setPreview(undefined)
+    if (operation === 'preview') {
+      setPreview(undefined)
+    }
     try {
       const client = await partyClient()
       if (operation === 'preview') {
@@ -140,6 +168,7 @@ function Planner({ partyId, name }: Props) {
       } else if (operation === 'start') {
         if (preview && preview.eligible > 0) {
           await client['Parties.StartDownloads']({ token: preview.token })
+          setPreview(undefined)
           retry()
           activity.current?.focus()
         }
@@ -259,7 +288,15 @@ function Planner({ partyId, name }: Props) {
             {busy && <span role="status">{t('parties.loading')}</span>}
           </div>
           {preview && (
-            <Review labels={labels} preview={preview} scope={scope} start={() => run('start')} />
+            <Review
+              busy={busy}
+              labels={labels}
+              preview={preview}
+              renew={() => run('preview')}
+              scope={scope}
+              stale={error === 'stalePreview'}
+              start={() => run('start')}
+            />
           )}
         </>
       )}
@@ -317,15 +354,39 @@ function ScopeLabels({
   )
 }
 
+/** Say why nothing is left and which choice to change. Each count has its own reason. */
+function NothingToDownload({ preview }: { readonly preview: DownloadPreview }) {
+  const { t } = useTranslation()
+  const reasons = (['excluded', 'duplicates', 'unavailable'] as const).filter(
+    (key) => preview[key] > 0
+  )
+  return (
+    <div className="party-notice" data-testid="downloads-nothing">
+      <strong>{t('partyDownloads.nothing')}</strong>
+      {reasons.length === 0 && <p>{t('partyDownloads.nothing_scope')}</p>}
+      {reasons.map((key) => (
+        <p key={key}>{t(`partyDownloads.nothing_${key}`)}</p>
+      ))}
+    </div>
+  )
+}
+
 function Review({
+  busy,
   labels,
   preview,
+  renew,
   scope,
+  stale,
   start
 }: {
+  readonly busy: boolean
   readonly labels: Labels
   readonly preview: DownloadPreview
+  readonly renew: () => void
   readonly scope: DownloadScope
+  /** The server no longer accepts this preview. Keep it readable and offer a new one. */
+  readonly stale: boolean
   readonly start: () => void
 }) {
   const { t } = useTranslation()
@@ -363,6 +424,7 @@ function Review({
           </div>
         </dl>
       </div>
+      {preview.eligible === 0 && <NothingToDownload preview={preview} />}
       {preview.destinations.length > 0 && <h4>{t('partyDownloads.destinations')}</h4>}
       <ul>
         {preview.destinations.map(({ path, free }) => (
@@ -389,9 +451,15 @@ function Review({
             </section>
           </div>
           <div className="party-actions">
-            <Button data-testid="downloads-start" onClick={start}>
-              {t('partyDownloads.start', { total: preview.eligible })}
-            </Button>
+            {stale ? (
+              <Button data-testid="downloads-renew" disabled={busy} onClick={renew}>
+                {t('partyDownloads.previewAgain')}
+              </Button>
+            ) : (
+              <Button data-testid="downloads-start" disabled={busy} onClick={start}>
+                {t('partyDownloads.start', { total: preview.eligible })}
+              </Button>
+            )}
           </div>
         </>
       )}

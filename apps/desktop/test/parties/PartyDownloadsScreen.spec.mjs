@@ -23,6 +23,8 @@ vi.mock('../../src/renderer/src/runtime/PartyClient.entry.js', () => ({
     'Parties.ControlDownloads': calls.control
   })
 }))
+// Posters need the desktop bridge, which this screen does not.
+vi.mock('../../src/renderer/src/hooks/use-local-poster.js', () => ({ useLocalPoster: vi.fn() }))
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key) => key }) }))
 
 const all = (id) => document.querySelectorAll(`[data-testid="downloads-${id}"]`)
@@ -55,6 +57,18 @@ const preview = {
     { path: '/archive', free: 3_000_000 },
     { path: '/external', free: null }
   ]
+}
+const running = {
+  id: 'batch',
+  createdAt: 1000,
+  phase: 'running',
+  scope: { partyIds: [], accountIds: [], listings: [], policy: 'new', media: 'all' },
+  total: 2,
+  active: 0,
+  pending: 1,
+  completed: 0,
+  failed: 1,
+  skipped: 0
 }
 const scenario = (props, test, initial = []) =>
   Effect.scoped(
@@ -252,5 +266,97 @@ it.live('requires a fresh review after a stale start', () =>
     )
     expect(get('start')).toBeUndefined()
     expect(get('preview').disabled).toBe(false)
+    // The reviewed numbers stay readable next to the offer to check them again.
+    expect(get('review').textContent).toContain('/archive')
+    await click('renew')
+    await vi.waitFor(() => expect(get('start')).toBeTruthy())
+    expect(calls.preview).toHaveBeenCalledTimes(2)
   })
+)
+
+it.live('keeps the reviewed preview while another batch is paused or retried', () =>
+  scenario({}, async () => {
+    await click('preview')
+    await vi.waitFor(() => expect(document.activeElement).toBe(get('review')))
+    const review = get('review')
+    await click('pause')
+    await vi.waitFor(() => expect(get('batch').dataset.phase).toBe('paused'))
+    await click('retry')
+    await vi.waitFor(() => expect(calls.control).toHaveBeenCalledTimes(2))
+    expect(get('review') === review).toBe(true)
+    await click('start')
+    await vi.waitFor(() => expect(get('review')).toBeUndefined())
+    expect(calls.start).toHaveBeenCalledExactlyOnceWith({ token: 'reviewed' })
+  }, [running])
+)
+
+it.live('says why a preview has nothing to download', () =>
+  scenario({}, async () => {
+    calls.preview.mockResolvedValueOnce({ ...preview, eligible: 0 })
+    await click('preview')
+    await vi.waitFor(() => expect(get('nothing')?.textContent).toContain('nothing_excluded'))
+    expect(get('nothing').textContent).toContain('nothing_duplicates')
+    expect(get('nothing').textContent).not.toContain('nothing_unavailable')
+    calls.preview.mockResolvedValueOnce({ ...preview, eligible: 0, excluded: 0, duplicates: 0 })
+    await click('preview')
+    await vi.waitFor(() => expect(get('nothing')?.textContent).toContain('nothing_scope'))
+  })
+)
+
+it.live('reads progress again after a failed read', () =>
+  scenario({}, async () => {
+    await vi.waitFor(() => expect(get('batch')).toBeTruthy())
+    calls.list.mockRejectedValueOnce({ code: 'unavailable' })
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')).toBeTruthy(), {
+      timeout: 4000
+    })
+    expect(get('batch')).toBeTruthy()
+    const reads = calls.list.mock.calls.length
+    await vi.waitFor(() => expect(calls.list.mock.calls.length).toBe(reads + 1), {
+      timeout: 6000
+    })
+    await vi.waitFor(() => expect(document.querySelector('[role="alert"]')).toBeNull())
+  }, [running])
+)
+
+it.live('opens with the choices of a post and returns focus to it', () =>
+  Effect.scoped(
+    Effect.gen(function* () {
+      const host = document.createElement('div')
+      const trigger = document.createElement('button')
+      document.body.append(host, trigger)
+      const root = createRoot(host)
+      yield* Effect.addFinalizer(() =>
+        Effect.sync(() => {
+          root.unmount()
+          host.remove()
+          trigger.remove()
+          vi.resetAllMocks()
+        })
+      )
+      calls.health.mockResolvedValue({ sources: sources.slice(0, 1) })
+      calls.preview.mockResolvedValue(preview)
+      calls.list.mockResolvedValue([])
+      const show = (plan) =>
+        root.render(
+          createElement(PartyDownloads, { partyId: 'A', plan, onPlanClose: () => show(undefined) })
+        )
+      show({ accountId: 'A1', policy: 'new', trigger })
+      yield* fromPromise(async () => {
+        await click('preview')
+        await vi.waitFor(() =>
+          expect(calls.preview).toHaveBeenCalledExactlyOnceWith({
+            partyIds: ['A'],
+            accountIds: ['A1'],
+            listings: [],
+            policy: 'new',
+            media: 'all'
+          })
+        )
+        document.querySelector('[data-slot="dialog-close"]').click()
+        await vi.waitFor(() => expect(document.querySelector('[role="dialog"]')).toBeNull())
+        await vi.waitFor(() => expect(document.activeElement).toBe(trigger))
+      })
+    })
+  )
 )

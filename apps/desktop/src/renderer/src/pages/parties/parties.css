@@ -275,6 +275,9 @@ div:has(> .party-page) {
 .party-directory-toolbar {
   margin-block: 1.25rem 1rem;
 }
+.party-notice:has(+ .party-directory-toolbar) {
+  margin-block: 1.25rem;
+}
 .party-columns,
 .party-entry {
   display: grid;
@@ -545,6 +548,23 @@ div:has(> .party-page) {
   inline-size: 100%;
   block-size: 100%;
   object-fit: cover;
+}
+.party-tile-poster {
+  display: grid;
+  place-items: center;
+  position: absolute;
+  inset: 0;
+}
+.party-tile-play {
+  position: absolute;
+  inset-inline-end: 0.375rem;
+  inset-block-end: 0.375rem;
+  padding: 0.25rem;
+  box-sizing: content-box;
+  border-radius: 50%;
+  color: white;
+  background: rgb(0 0 0 / 65%);
+  fill: currentColor;
 }
 .party-tile:hover .party-tile-media,
 .party-tile[aria-pressed="true"] .party-tile-media,
@@ -855,6 +875,10 @@ div:has(> .party-page) {
 .party-notice[role="alert"] {
   border-inline-start: 3px solid var(--party-dim);
 }
+/* Rows of the previous search, filter or page. They stay readable until the new ones arrive. */
+:is(.party-page, .party-dialog) ul[inert] {
+  opacity: 0.55;
+}
 .party-page-footer {
   display: flex;
   justify-content: flex-end;
@@ -867,6 +891,14 @@ div:has(> .party-page) {
 }
 .party-page-footer:empty {
   display: none;
+}
+.party-page-footer + .party-muted {
+  margin-block-start: 0.75rem;
+}
+.party-field-error {
+  color: var(--party-ink);
+  font-size: 0.8125rem;
+  font-weight: 600;
 }
 .party-index {
   margin-block-start: 1rem;
@@ -1114,6 +1146,8 @@ div:has(> .party-page) {
   block-size: 1.5rem;
 }
 .party-accounts-dialog [role="checkbox"] ~ label {
+  display: flex;
+  align-items: center;
   min-block-size: var(--party-hit);
 }
 .party-accounts-dialog .party-account-list > li {
@@ -1148,7 +1182,7 @@ div:has(> .party-page) {
   inline-size: min(44rem, calc(100% - 1.5rem));
   max-inline-size: none;
 }
-.party-social-dialog button[aria-disabled="true"] {
+.party-dialog button[aria-disabled="true"] {
   opacity: 0.52;
   cursor: default;
 }

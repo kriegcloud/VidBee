@@ -28,6 +28,16 @@ export const failureCode = (error: unknown): FailureCode => {
   }
 }
 
+/**
+ * After these failures the same read can succeed a moment later, so the rows already on screen stay:
+ * - `unavailable`: the bridge or the database did not answer.
+ * - `staleCursor`: background verification raised the revision between two pages.
+ * - `cancelled`: maintenance or a newer read stopped this one.
+ * Every other code says that the record is gone, was rejected or that the library must not be shown.
+ */
+const isTransient = (code: FailureCode) =>
+  code === 'unavailable' || code === 'staleCursor' || code === 'cancelled'
+
 export const fileName = (path: string): string => path.split(/[/\\]/).pop() || path
 
 export const usePartyStatus = () => {
@@ -145,7 +155,14 @@ export function usePartyQuery<A>(
         },
         (reason: unknown) => {
           if (active) {
-            setResult({ requestId, scope, loading: false, error: failureCode(reason) })
+            const error = failureCode(reason)
+            setResult((prior) => ({
+              requestId,
+              scope,
+              data: prior.scope === scope && isTransient(error) ? prior.data : undefined,
+              loading: false,
+              error
+            }))
           }
         }
       )
@@ -156,9 +173,81 @@ export function usePartyQuery<A>(
   return {
     ...(enabled && result.scope === scope
       ? result
-      : { loading: enabled, data: undefined, error: undefined }),
+      : { requestId: undefined, loading: enabled, data: undefined, error: undefined }),
     retry
   }
+}
+
+const pollLimit = 30_000
+
+/**
+ * Read again while work is running. A failed read schedules the next one too, each time after a
+ * longer wait. Leave `running` undefined when a failure left no data that could answer it.
+ */
+export function usePartyPoll(
+  query: { requestId?: string; loading: boolean; error?: FailureCode; retry: () => void },
+  running: boolean | undefined,
+  interval: number
+) {
+  const { requestId, loading, error, retry } = query
+  const counted = useRef<string | undefined>(undefined)
+  const failures = useRef(0)
+  const wasRunning = useRef(false)
+  useEffect(() => {
+    if (loading) {
+      return
+    }
+    // One request ID stands for one read, so two equal failures in a row still count twice.
+    if (counted.current !== requestId) {
+      counted.current = requestId
+      failures.current = error ? failures.current + 1 : 0
+    }
+    wasRunning.current = running ?? wasRunning.current
+    if (!wasRunning.current) {
+      return
+    }
+    const timer = window.setTimeout(retry, Math.min(interval * 2 ** failures.current, pollLimit))
+    return () => window.clearTimeout(timer)
+  }, [loading, requestId, error, running, interval, retry])
+}
+
+/** Wait for a pause in typing. An emptied field applies at once. */
+export function usePartySearch(typed: string, delay = 250) {
+  const [settled, setSettled] = useState(typed)
+  useEffect(() => {
+    if (typed === '') {
+      setSettled('')
+      return
+    }
+    const timer = window.setTimeout(() => setSettled(typed), delay)
+    return () => window.clearTimeout(timer)
+  }, [typed, delay])
+  return typed === '' ? '' : settled
+}
+
+/**
+ * Keep the previous rows of a group on screen while another search, filter or page loads, or when
+ * that read fails for a moment. The rows do not answer the new question, so a caller must not let
+ * the user act on them while `held` is set. An empty list has nothing to keep, and its message
+ * would describe the new search, so only a report with other content asks for `keepEmpty`.
+ */
+export function usePartyRetained<
+  Q extends { data?: { rows: readonly unknown[] }; error?: FailureCode; loading: boolean }
+>(query: Q, group: string, keepEmpty = false) {
+  const last = useRef<{ group: string; data: Q['data'] } | undefined>(undefined)
+  useEffect(() => {
+    if (query.data !== undefined) {
+      last.current = { group, data: query.data }
+    }
+  }, [group, query.data])
+  const waiting = query.loading || (query.error !== undefined && isTransient(query.error))
+  const held =
+    query.data === undefined &&
+    waiting &&
+    last.current?.group === group &&
+    (keepEmpty || !!last.current.data?.rows.length)
+  const data: Q['data'] = held ? last.current?.data : query.data
+  return { ...query, data, held }
 }
 
 /** Reload the loaded depth after a revision. Never stitch together pages from different revisions. */
@@ -168,14 +257,15 @@ export function usePartyPages<A>(
   load: (cursor?: string) => Promise<Page<A>>,
   enabled = true
 ) {
-  const depth = useRef({ scope, pages: 1 })
+  // Only a finished read counts as loaded, so a failed "Load more" asks for the same page again.
+  const depth = useRef({ scope, pages: 1, loaded: 1 })
   const append = useRef<Page<A> | undefined>(undefined)
   const result = usePartyQuery(
     scope,
     revision,
     async (active) => {
       if (depth.current.scope !== scope) {
-        depth.current = { scope, pages: 1 }
+        depth.current = { scope, pages: 1, loaded: 1 }
         append.current = undefined
       }
       const prefix = append.current
@@ -201,12 +291,23 @@ export function usePartyPages<A>(
         return { ...current, rows }
       }
       try {
-        return await read(prefix?.revision === revision ? prefix : undefined)
-      } catch (reason) {
-        if (failureCode(reason) !== 'staleCursor' || !active()) {
-          throw reason
+        const page = await read(prefix?.revision === revision ? prefix : undefined).catch(
+          (reason: unknown) => {
+            if (failureCode(reason) !== 'staleCursor' || !active()) {
+              throw reason
+            }
+            return read()
+          }
+        )
+        if (active()) {
+          depth.current.loaded = count
         }
-        return read()
+        return page
+      } catch (reason) {
+        if (active()) {
+          depth.current.pages = depth.current.loaded
+        }
+        throw reason
       }
     },
     enabled

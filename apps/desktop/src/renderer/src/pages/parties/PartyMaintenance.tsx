@@ -1,4 +1,4 @@
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { Detail, FailureCode, Request, Status, Tile } from '../../../../shared/Parties.model'
 import { PartyFailure } from '../../../../shared/Parties.model'
@@ -66,9 +66,11 @@ export function ForgetPartyItem({ partyId, item, revision, close, onForgot }: Fo
   const [error, setError] = useState<FailureCode>()
   const identity = { partyId, itemId: item.id, version: item.version }
   // The owner validates the impact at commit. Freeze the reviewed token until an explicit re-preview.
-  const preview = usePartyQuery(item.id, 0, async () =>
+  const read = usePartyQuery(item.id, 0, async () =>
     (await partyClient())['Parties.PreviewForget']({ ...identity, section: 'copies', limit: 24 })
   )
+  // An older impact must never support this confirmation, so a failed read keeps nothing.
+  const preview = { ...read, data: read.error ? undefined : read.data }
   const impact = usePartyPages(
     JSON.stringify([section, preview.data?.token]),
     0,
@@ -218,8 +220,14 @@ export function PartyUnavailable({
   partyId,
   revision,
   close,
+  focusItem,
   onForget
-}: Omit<MaintenanceProps, 'onRevision'> & { partyId: string; onForget?: (tile: Tile) => void }) {
+}: Omit<MaintenanceProps, 'onRevision'> & {
+  partyId: string
+  /** The row that a cancelled Forget came from. */
+  focusItem?: string
+  onForget?: (tile: Tile) => void
+}) {
   const { t } = useTranslation()
   const rows = usePartyPages(partyId, revision, async (cursor) =>
     (await partyClient())['Parties.Unavailable']({
@@ -228,6 +236,20 @@ export function PartyUnavailable({
       limit: 24
     })
   )
+  const list = useRef<HTMLUListElement>(null)
+  const pending = useRef(focusItem)
+  useEffect(() => {
+    if (!pending.current || rows.loading || !rows.data) {
+      return
+    }
+    const at = rows.data.rows.findIndex((item) => item.id === pending.current)
+    if (at < 0 && rows.data.next && !rows.error) {
+      rows.more()
+      return
+    }
+    pending.current = undefined
+    list.current?.children[at]?.querySelector('button')?.focus()
+  }, [rows.data, rows.error, rows.loading, rows.more])
   return (
     <PartyDialog
       close={close}
@@ -238,7 +260,7 @@ export function PartyUnavailable({
       {rows.data?.rows.length === 0 && (
         <EmptyPartyView>{t('parties.noUnavailable')}</EmptyPartyView>
       )}
-      <ul className="party-settings-list">
+      <ul className="party-settings-list" ref={list}>
         {rows.data?.rows.map((item) => (
           <li key={item.id}>
             <TileLabel item={item} />
@@ -301,7 +323,8 @@ export function PartyExclusions({
       description={t('parties.exclusionHelp')}
       title={t('parties.exclusions')}
     >
-      <PartyError code={error ?? rows.error} retry={rows.retry} />
+      <PartyError code={error} />
+      <PartyError code={rows.error} retry={rows.retry} />
       {rows.data?.rows.length === 0 && <EmptyPartyView>{t('parties.noExclusions')}</EmptyPartyView>}
       <ul className="party-settings-list">
         {rows.data?.rows.map((item) => (
