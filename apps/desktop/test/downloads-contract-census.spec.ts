@@ -1274,6 +1274,12 @@ const shiftNoticeFollowUpSite = shiftSite([
   [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 1],
 ]);
 const shiftFailureNoticeSite = (site: CensusAnchor) => shiftNoticeFollowUpSite(shiftNoticeSite(site));
+// 2026-12-25 (feat/mcp-app-parity): the layout follows open start notices on every page. The existing
+// calls did not change.
+const shiftNoticeUpdatesSite = shiftSite([
+  [layoutSite, 44, 298, 1],
+  [layoutSite, 299, 99_999, 2],
+]);
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1708,13 +1714,15 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
               ),
               renderer: uniqueSorted(
                 A.map([...A.map(expectedRow.renderer, shiftMappingQueueSite), ...added], (site) =>
-                  shiftAccountToolsSite(
-                    shiftFailureNoticeSite(
-                      shiftSharedQueueSite(
-                        shiftPartyLinkSite(
-                          shiftGroupSelectionSite(
-                            shiftThumbnailSite(
-                              shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                  shiftNoticeUpdatesSite(
+                    shiftAccountToolsSite(
+                      shiftFailureNoticeSite(
+                        shiftSharedQueueSite(
+                          shiftPartyLinkSite(
+                            shiftGroupSelectionSite(
+                              shiftThumbnailSite(
+                                shiftTubeAlfredSite(batchConsumer(shiftTikTokSignInSite(shiftPartySite(site))))
+                              )
                             )
                           )
                         )

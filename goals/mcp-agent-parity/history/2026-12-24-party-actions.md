@@ -80,7 +80,7 @@ One queue in the main process, after the [shared queue decision](../../../explor
 | --- | --- |
 | Gallery thumbnails, zoom, theater, page layout | Presentation only. An agent opens the file. |
 | Open a party page from a shortcut | Navigation. The agent reads the party instead. |
-| Notices and toasts | The tool answer carries the same facts. |
+| Notices and toasts | The tool answer carries the same facts. `get_map_queue` lists downloads that did not start until they do. The window alone knows those of a map that the user started by hand. |
 
 ## Open
 

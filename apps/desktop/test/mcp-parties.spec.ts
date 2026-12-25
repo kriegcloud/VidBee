@@ -641,6 +641,44 @@ describe('Party MCP parity', () => {
     })
   })
 
+  it('shows which mapped downloads did not start, newest first, over every page of the queue', async () => {
+    const part = (at: number, message: string | null, id = at) => ({
+      at,
+      label: { account: `Rei ${id}`, category: 'posts', labelKey: null },
+      message,
+      url: `https://vsco.co/rei${id}`
+    })
+    const status = { autoDownload: true, queue: null }
+    const pages = [
+      Array.from({ length: 500 }, (_, id) => part(id + 1, id < 120 ? 'No space' : null)),
+      // The first part started while the pages were read, and one more failed.
+      [part(501, null, 1), part(502, '')]
+    ]
+    for (const downloads of pages) {
+      mocks.operations.MapQueue.mockReturnValueOnce(Effect.succeed({ ...status, downloads }))
+    }
+    mocks.operations.MapQueue.mockClear()
+    const shown = await answer('get_map_queue', {})
+    expect(mocks.operations.MapQueue.mock.calls.map(([input]) => input)).toEqual([
+      { after: 0 },
+      { after: 500 }
+    ])
+    expect(shown).toMatchObject({ ...status, startFailureCount: 120 })
+    expect(shown).not.toHaveProperty('downloads')
+    const failures = shown.startFailures as { at: number }[]
+    expect(failures).toHaveLength(100)
+    expect(failures[0]).toEqual(part(502, ''))
+    expect(failures.slice(1).map(({ at }) => at)).toEqual(
+      Array.from({ length: 99 }, (_, index) => 120 - index)
+    )
+    mocks.operations.MapQueue.mockReturnValueOnce(Effect.succeed({ ...status, downloads: [] }))
+    expect(await answer('get_map_queue', {})).toEqual({
+      ...status,
+      startFailureCount: 0,
+      startFailures: []
+    })
+  })
+
   it('reports PartyFailure codes with a recovery hint', async () => {
     mocks.operations.Find.mockImplementationOnce(() =>
       Effect.fail(PartyFailure.make({ code: 'staleCursor' }))

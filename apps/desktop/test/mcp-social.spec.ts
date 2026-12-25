@@ -231,6 +231,7 @@ describe('Desktop social MCP boundaries', () => {
       itemIds: Array.from({ length: 1000 }, (_, id) => `${id}`),
       newOnly: true
     }
+    engine.startInstagramProfileDownload.mockResolvedValueOnce({ tasks: [] })
     await invoke('download_instagram_profile', input)
     expect(engine.startInstagramProfileDownload).toHaveBeenLastCalledWith(input)
   })
@@ -442,6 +443,13 @@ describe('Desktop social MCP boundaries', () => {
     expect(started()).toEqual([
       part('instagram', 'https://www.instagram.com/rei/', 'posts', 'reels')
     ])
+    // Only a post was chosen, so the reels still wait. Chosen items that are all saved start nothing.
+    const chosen = { ...instagram, itemIds: ['p'], newOnly: true }
+    engine.startInstagramProfileDownload.mockResolvedValueOnce({ tasks: [{ category: 'posts' }] })
+    await invoke('download_instagram_profile', chosen)
+    expect(started()).toEqual([part('instagram', 'https://www.instagram.com/rei/', 'posts')])
+    await invoke('download_instagram_profile', chosen)
+    expect(started().flat()).toEqual([])
     // The downloads run, so neither an unreadable list of saved maps nor a closed library fails the call.
     engine.listInstagramProfiles.mockImplementationOnce(() => {
       throw new Error('Unreadable')
@@ -470,6 +478,9 @@ describe('Desktop social MCP boundaries', () => {
       part('onlyfans', 'https://onlyfans.com/rei', 'profile'),
       part('onlyfans', `${chat}/gallery`, 'profile')
     ])
+    engine.downloadFanslyProfile.mockResolvedValueOnce({ count: 0 })
+    await browser('fansly', 'https://fansly.com/rei')
+    expect(started()).toEqual([])
     engine.downloadFanslyProfile
       .mockReset()
       .mockResolvedValueOnce({ count: 10_000 })

@@ -283,7 +283,10 @@ export const parityTable: Record<string, Route> = {
   'Parties.Folders': tool('get_party_folders'),
   'Parties.SetFolder': tool('set_party_folder moveExisting'),
   'Parties.AddLinks': tool('add_party_links'),
-  'Parties.MapQueue': tool('get_map_queue'),
+  'Parties.MapQueue': tool(
+    'get_map_queue',
+    'startFailures are the notices on Home about downloads that did not start; hiding one only concerns the window'
+  ),
   'Parties.ControlMapQueue': tool(
     'control_map_queue action=start|pause|resume|retry|cancel|set_auto_download'
   ),

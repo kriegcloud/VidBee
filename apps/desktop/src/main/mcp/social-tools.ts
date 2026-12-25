@@ -351,12 +351,16 @@ export function createMcpSocialTools() {
       }),
       async (input) => {
         const result = await downloadEngine.startInstagramProfileDownload(input)
+        // Chosen items may all belong to one category. The others then still wait.
+        const listings = input.itemIds
+          ? input.categories.filter((key) => result.tasks.some(({ category }) => category === key))
+          : input.categories
         await reportStarted(() =>
           downloadEngine
             .listInstagramProfiles()
             .filter(({ inspectionId }) => inspectionId === input.inspectionId)
             .flatMap(({ profile }) =>
-              input.categories.map((listing) => ({
+              listings.map((listing) => ({
                 site: 'instagram',
                 profile: profile.profileUrl,
                 listing
@@ -450,8 +454,8 @@ export function createMcpSocialTools() {
             return { count, remaining, error: sanitizeOutput(reason) }
           }
         }
-        // An unfinished map without new items started nothing, so its notice still holds.
-        if (batches.length || selected.complete) {
+        // Chosen items that were all saved before, and an unfinished map without new items, started nothing.
+        if (itemIds ? count > 0 : batches.length || selected.complete) {
           await reportStarted(() => [
             {
               site: platform,

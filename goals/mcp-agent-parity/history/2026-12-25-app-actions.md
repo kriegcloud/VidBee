@@ -29,6 +29,7 @@ The older ledgers for [Downloads, History and Files](2026-12-19-downloads.md) an
 | Read profile, playlist, collection and post groups with their counts | `list_download_groups` |
 | Read the notice under a group that stopped after repeated failures, then continue it | `list_download_groups` returns `problems`, `manage_task` resume with `groupId` and an optional `cause` |
 | Try all failed downloads of a selection or a group again | `manage_task` retry with `ids` or `groupId`. It uses the present cookies, proxy and sign-in, as the window does. |
+| Read why the downloads of a map did not start | `get_map_queue` returns `startFailures` |
 | Choose one format, or one video out of a post | `download_media` with `formatId` or `singleVideo` |
 | Download only what is new from a mapped profile | `newOnly` on the profile download tools |
 | See the cover of a download | `get_download_picture` returns an image |
@@ -60,7 +61,7 @@ After a restart, or when events were pushed out, the answer has a `gap`. It name
 - A saved key is reused only for the same server. For another address the person enters it in Settings.
 - `save_prompt` on a built-in skill no longer takes over its automatic start.
 - `control_map_queue` start refuses the address of an account that is no longer linked, and names the account to use. An address that no party knows still starts.
-- A profile download that an agent starts shows the same notice in the window as one started there, with its failures and the retry button. When Home already said that these downloads did not start, that notice goes away, also when the window was closed at the time.
+- A profile download that an agent starts shows the same notice in the window as one started there, with its failures and the retry button. When Home already said that these downloads did not start, that notice goes away, also when the window was closed at the time and opens again before VidBeep quits.
 
 ## Stays with the person
 

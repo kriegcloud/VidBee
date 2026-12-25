@@ -15,13 +15,14 @@ import { makePartyHost } from '../../src/main/lib/parties/PartyHost.entry.js'
 
 const account = 'https://x.com/fixture'
 const post = 'https://x.com/i/web/status/123'
-const openHost = Effect.fnUntraced(function* () {
+const openHost = Effect.fnUntraced(function* (ports = {}) {
   const root = mkdtempSync(join(tmpdir(), 'party-mapping-ends-'))
   const storage = makePartyStorage(root)
   let scans = 0
   let queueStopped = false
   const heard = []
   const host = makePartyHost({
+    ...ports,
     record: (change) => heard.push(change),
     userData: root,
     storage,
@@ -127,6 +128,18 @@ it.live(
       expect(existsSync(join(root, 'parties.db'))).toBe(false)
     }),
   30_000
+)
+
+it.live('passes the downloads that an agent started on to the downloads of the application', () =>
+  Effect.gen(function* () {
+    const heard = []
+    const { host } = yield* openHost({
+      downloads: { started: (part) => Effect.sync(() => heard.push(part)) }
+    })
+    const parts = ['posts', 'reels'].map((listing) => ({ site: 'x', profile: account, listing }))
+    yield* host.downloadsStarted(parts)
+    expect(heard).toEqual(parts)
+  })
 )
 
 it('reports the end of each kind of map, whoever asked for it', async () => {

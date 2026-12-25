@@ -4,7 +4,7 @@ import { resolveDownloadWorkflow } from '@vidbee/ui/lib/download-workflow'
 import * as Effect from 'effect/Effect'
 import * as S from 'effect/Schema'
 import { requests } from '../../shared/Parties.model'
-import { MapQueueState } from '../../shared/PartyMapQueue.model'
+import { type MapDownload, MapQueueState } from '../../shared/PartyMapQueue.model'
 import { canMapProfile } from '../lib/legacy/PartyMapQueue.driver'
 import { absolute, call, type FailureHints, read } from './party-tool-runtime'
 import { type DesktopMcpTool, defineMcpSchemaTool } from './tool'
@@ -80,14 +80,42 @@ const refuseFormerName = async (url: string, signal: AbortSignal) => {
   }
 }
 
+/** The queue answers with at most this many parts at once. */
+const partsPerAnswer = 500
+const shownStartFailures = 100
+const samePart = (a: MapDownload, b: MapDownload) =>
+  a.url === b.url && a.label.category === b.label.category
+
+/** The queue with the parts whose last downloads did not start, which Home shows as notices. */
+const readQueue = async (signal: AbortSignal) => {
+  let failed: MapDownload[] = []
+  for (let after = 0; ; ) {
+    const { downloads = [], ...status } = await call('MapQueue', { after }, signal, queueHints)
+    // A part that was tried again while this read went on is in two answers. The later one counts.
+    failed = [
+      ...failed.filter((known) => !downloads.some((part) => samePart(part, known))),
+      ...downloads.filter(({ message }) => message !== null)
+    ]
+    const last = downloads.at(-1)
+    if (last === undefined || downloads.length < partsPerAnswer) {
+      return {
+        ...status,
+        startFailureCount: failed.length,
+        startFailures: failed.toReversed().slice(0, shownStartFailures)
+      }
+    }
+    after = last.at
+  }
+}
+
 /** The mapping queue that the window and every agent share. */
 export function createMcpPartyMappingTools(): DesktopMcpTool[] {
   return [
     defineMcpSchemaTool(
       'get_map_queue',
-      'Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its runId names the run for control_map_queue; every start and every restart of VidBeep gives a new one. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked live accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.',
+      'Read the mapping queue that the window and agents share, and autoDownload, the choice to download what a map finds. queue is null when nothing is queued. Its runId names the run for control_map_queue; every start and every restart of VidBeep gives a new one. Its phase is loading, mapping, downloading, paused, finished or cancelled; processed and total count accounts, and current is the step under way. Poll it every few seconds until the phase is finished, cancelled or paused. stopping=true means that a pause or cancel waits for the current step to end. errors names the account and category that failed and why, for the first 100 of errorCount failures. An error without a label means that the accounts of the party could not be read: with state missing the party does not exist, so cancel the run; otherwise read get_party_status, then resume. finished with total 0 means that the party has no linked live accounts. problem=invalid means that saved progress could not be read: cancel it, then start again. problem=storageError means that progress could not be saved: resume or cancel once the disk has space and is writable. startFailures lists what was mapped since VidBeep started but could not start its downloads, newest first and at most 100 of startFailureCount: label, url and message with the reason, empty when none is known. It outlives the run, and a part leaves it once its downloads start: solve the problem, then retry the run or download the part. Home shows the same notices, and also those of maps that the user started by hand there, which only the window knows. A finished map appears in list_party_mapped_posts after the library scan that follows it. If this tool fails with unavailable, the saved queue is unchanged.',
       noInput,
-      (_input, signal) => call('MapQueue', {}, signal, queueHints),
+      (_input, signal) => readQueue(signal),
       read
     ),
     defineMcpSchemaTool(
