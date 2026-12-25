@@ -30,7 +30,7 @@ import type {
 } from "../../../shared/Parties.model.js";
 import type { FolderResult, PartyFolders } from "../../../shared/PartyFolders.model.js";
 import type { MaintenanceKind } from "../../../shared/PartyMaintenance.model.js";
-import type { MapQueueResult, MapQueueStatus } from "../../../shared/PartyMapQueue.model.js";
+import type { MapQueueReading, MapQueueResult } from "../../../shared/PartyMapQueue.model.js";
 import type { AccountPicture } from "./AccountPictures.js";
 import type { MemberReport } from "./GalleryReports.js";
 import type { CollectionJob, SocialEvent } from "./PartyCollection.model.js";
@@ -93,7 +93,7 @@ export interface PartyDesktop {
   };
   /** The shared mapping queue works without an open library, except for reading a party's accounts at a start. */
   readonly mapQueue?: {
-    readonly status: Effect.Effect<MapQueueStatus, PartyFailure>;
+    readonly status: (input: Request<"MapQueue">) => Effect.Effect<MapQueueReading, PartyFailure>;
     readonly control: (input: Request<"ControlMapQueue">) => Effect.Effect<MapQueueResult, PartyFailure>;
     /** Leave a paused run behind. Quitting waits for this, so it must end within a short time. */
     readonly stop: Effect.Effect<void>;
@@ -833,7 +833,7 @@ export const makePartyHost = (desktop: PartyDesktop) => {
         linkMedia({ partyIds: [input.partyId], taskIds, linked: true })
       ) ?? fail("unavailable");
     }),
-    mapQueue: Effect.suspend(() => desktop.mapQueue?.status ?? fail("unavailable")),
+    mapQueue: (input: Request<"MapQueue">) => desktop.mapQueue?.status(input) ?? fail("unavailable"),
     controlMapQueue: (input: Request<"ControlMapQueue">) => desktop.mapQueue?.control(input) ?? fail("unavailable"),
     previewAccounts,
     applyAccounts,

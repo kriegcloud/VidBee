@@ -1,6 +1,7 @@
 import { sanitizeOutput } from "@vidbee/task-queue/classifier";
 import * as A from "effect/Array";
 import * as Cause from "effect/Cause";
+import * as Clock from "effect/Clock";
 import { uuidV4Unsafe } from "effect/crypto/SecureRandom";
 import * as Effect from "effect/Effect";
 import * as Exit from "effect/Exit";
@@ -15,19 +16,21 @@ import * as Str from "effect/String";
 import { parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
 import { CheckpointProblem, MapProblem, SavedMapQueue, WindowBatch } from "./PartyMapQueue.model.js";
 import { fail } from "./PartyStore.js";
-import type { PartyFailure } from "../../../shared/Parties.model.js";
+import type { PartyFailure, Request } from "../../../shared/Parties.model.js";
 import type {
+  MapDownload,
   MapLabel,
   MapQueueChange,
+  MapQueueReading,
   MapQueueResult,
   MapQueueState,
   MapQueueStatus,
 } from "../../../shared/PartyMapQueue.model.js";
-import type { MapAccount, MapBatch, MapEntry } from "./PartyMapQueue.model.js";
+import type { MapAccount, MapBatch, MapEntry, MapOutcome } from "./PartyMapQueue.model.js";
 
 /**
- * One category of an account. `map` ends when the site is done with it, also after an interruption. Its result is true
- * when the media of this category must be downloaded later, once no mapper needs the browser session.
+ * One category of an account. `key` is its address when it is mapped on a page of its own. `map` ends when the site is
+ * done with it, also after an interruption.
  *
  * @category models
  * @since 0.0.0
@@ -36,7 +39,7 @@ export interface MapSource {
   readonly category: string;
   readonly key: string;
   readonly labelKey: string | null;
-  readonly map: (wanted: Effect.Effect<boolean>) => Effect.Effect<boolean, MapProblem>;
+  readonly map: (wanted: Effect.Effect<boolean>) => Effect.Effect<MapOutcome, MapProblem>;
 }
 /**
  * Everything the queue borrows from the application: a party's accounts, the mappers and the checkpoint file.
@@ -51,12 +54,12 @@ export interface MapQueuePort {
   readonly closing: () => boolean;
   /** Name a category by the key of its source, or null when the address no longer offers it. */
   readonly describe: (url: string, key: string) => Pick<MapSource, "category" | "labelKey"> | null;
-  /** Queue the media of one source whose map asked for a later download. */
+  /** Queue the media of one source whose map asked for a later download. False when some of it was not wanted. */
   readonly download: (
     account: MapAccount,
     key: string,
     wanted: Effect.Effect<boolean>
-  ) => Effect.Effect<void, MapProblem>;
+  ) => Effect.Effect<boolean, MapProblem>;
   readonly sources: (account: MapAccount) => Stream.Stream<MapSource, MapProblem>;
   readonly store: {
     /** Null when no file exists. A failure means that the file may still be good, so it stays where it is. */
@@ -74,14 +77,16 @@ export interface MapQueuePort {
  */
 export interface PartyMapQueue {
   readonly control: (input: MapQueueChange) => Effect.Effect<MapQueueResult, PartyFailure>;
-  readonly status: Effect.Effect<MapQueueStatus, PartyFailure>;
+  readonly status: (input: Request<"MapQueue">) => Effect.Effect<MapQueueReading, PartyFailure>;
   readonly stop: Effect.Effect<void>;
 }
 
 type Failure = MapQueueState["errors"][number];
+type Step = MapEntry["failed"][number];
 type Owner = Pick<MapQueueState, "runId" | "partyId" | "url">;
 type View = Omit<MapQueueState, keyof Owner | "stopping" | "errorCount" | "errors">;
 const shownErrors = 100;
+const shownDownloads = 500;
 const shownText = 1000;
 const partyScope = "party:";
 const separator = " · ";
@@ -179,8 +184,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   let owner = newOwner(null, null);
   let view: View | null = null;
   let errors: ReadonlyArray<Failure> = [];
-  // Numbers keep counting within a run, so a reader can tell the failures of a retry from the earlier ones.
-  let nextError = 0;
+  // The latest one of every part, oldest first. A window that was closed or reads another run still finds them here.
+  let downloads: ReadonlyArray<MapDownload> = [];
   let worker: Fiber.Fiber<void> | undefined;
   let stopping = false;
   let discarding = false;
@@ -225,7 +230,6 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
       A.flatMap(saved.entries ?? [], (entry) => entry.failed),
       ({ label }, id): Failure => ({ id, label, code: "previousFailure", state: null, message: null })
     );
-    nextError = errors.length;
     show({ phase: onlyFailures(saved) ? "finished" : "paused" });
   };
   const load = opening.withPermit(
@@ -259,15 +263,25 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     };
   };
   const entryAt = (index: number) => A.get(batch?.entries ?? [], index);
-  const complain = (label: MapLabel | null, { code, state, message }: MapProblem) => {
-    const text = message === null || message === "" ? null : Str.slice(0, shownText)(sanitizeOutput(message));
-    errors = A.append(errors, { id: nextError, label, code, state, message: text });
-    nextError += 1;
+  const shown = ({ message }: MapProblem) =>
+    message === null || message === "" ? null : Str.slice(0, shownText)(sanitizeOutput(message));
+  const complain = (label: MapLabel | null, problem: MapProblem) => {
+    const { code, state } = problem;
+    errors = A.append(errors, { id: errors.length, label, code, state, message: shown(problem) });
   };
-  const failStep = (index: number, key: string, label: MapLabel, problem: MapProblem) => {
-    change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, { key, label }) }));
-    complain(label, problem);
-  };
+  const remember = Effect.fnUntraced(function* (account: MapAccount, { key, label }: Step, message: string | null) {
+    const url = Str.includes("://")(key) ? key : account.url;
+    // Two within a millisecond, or a clock that was set back, must not hide the later one from a reader.
+    const now = yield* Clock.currentTimeMillis;
+    const last = O.match(A.last(downloads), { onNone: () => 0, onSome: ({ at }) => at });
+    const others = A.filter(downloads, (known) => known.url !== url || known.label.category !== label.category);
+    downloads = A.append(others, { at: Math.max(now, last + 1), label, message, url });
+  });
+  const failStep = Effect.fnUntraced(function* (index: number, account: MapAccount, step: Step, problem: MapProblem) {
+    change(index, (entry) => ({ ...entry, failed: A.append(entry.failed, step) }));
+    complain(step.label, problem);
+    if (problem.code === "downloadFailed") yield* remember(account, step, shown(problem) ?? "");
+  });
   // Mappers stop before this queue does when the application quits. What they then return is not a result.
   const unlessEnding = Effect.suspend(() => (ending() ? Effect.interrupt : Effect.void));
 
@@ -280,13 +294,14 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     show({ phase: "mapping", current: label });
     const mapped = yield* source.map(wanted(account)).pipe(guarded, Effect.result);
     yield* unlessEnding;
-    if (Result.isFailure(mapped)) failStep(index, key, label, mapped.failure);
+    if (Result.isFailure(mapped)) yield* failStep(index, account, { key, label }, mapped.failure);
     else {
       change(index, (entry) => ({
         ...entry,
         done: A.append(entry.done, key),
-        pending: mapped.success ? A.append(entry.pending, { key, label }) : entry.pending,
+        pending: mapped.success === "later" ? A.append(entry.pending, { key, label }) : entry.pending,
       }));
+      if (mapped.success === "started") yield* remember(account, { key, label }, null);
     }
     yield* save;
   });
@@ -302,10 +317,7 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     yield* Stream.runForEach(port.sources(account), (source) => mapSource(index, account, source)).pipe(
       guarded,
       Effect.catchTag("MapProblem", (problem) =>
-        Effect.andThen(
-          unlessEnding,
-          Effect.sync(() => failStep(index, "", label, problem))
-        )
+        Effect.andThen(unlessEnding, failStep(index, account, { key: "", label }, problem))
       )
     );
     change(index, (entry) => ({ ...entry, complete: true }));
@@ -313,7 +325,8 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   });
   // Browser downloads share the mapper's session, so they wait until every map has ended.
   const downloadPending = Effect.fnUntraced(function* (index: number, { account, failed, pending }: MapEntry) {
-    for (const { key, label } of pending) {
+    for (const step of pending) {
+      const { key, label } = step;
       if (has(failed, key)) continue;
       yield* unlessEnding;
       if (yield* wanted(account)) {
@@ -324,12 +337,13 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
           const { code, state, message } = queued.failure;
           // The map worked, so an unknown failure is about the download. A map that is not whole keeps its own reason.
           const reason = code === "failed" ? "downloadFailed" : code;
-          failStep(index, key, label, MapProblem.make({ code: reason, state, message }));
+          yield* failStep(index, account, step, MapProblem.make({ code: reason, state, message }));
           yield* save;
           continue;
         }
+        if (queued.success) yield* remember(account, step, null);
       }
-      change(index, (entry) => ({ ...entry, pending: A.filter(entry.pending, (step) => step.key !== key) }));
+      change(index, (entry) => ({ ...entry, pending: A.filter(entry.pending, (other) => other.key !== key) }));
       yield* save;
     }
   });
@@ -405,7 +419,6 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
   const start = Effect.fnUntraced(function* (partyId: string | null, account: MapAccount | null) {
     if (worker !== undefined || view?.phase === "paused" || ending()) return false;
     errors = [];
-    nextError = 0;
     view = null;
     const url = account?.url ?? null;
     owner = newOwner(partyId, url);
@@ -516,7 +529,18 @@ export const makePartyMapQueue = (port: MapQueuePort): PartyMapQueue => {
     })
   );
   return {
-    status: Effect.map(load, report),
+    status: ({ after }) =>
+      Effect.map(load, () => ({
+        ...report(),
+        ...(after === undefined
+          ? {}
+          : {
+              downloads: A.take(
+                A.filter(downloads, ({ at }) => at > after),
+                shownDownloads
+              ),
+            }),
+      })),
     control: Effect.fn("PartyMapQueue.control")(function* (input: MapQueueChange) {
       const known = Effect.suspend(() =>
         "runId" in input && input.runId !== owner.runId ? Effect.succeed(false) : apply(input)

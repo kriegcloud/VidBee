@@ -2,31 +2,24 @@ import * as A from "effect/Array";
 import * as Option from "effect/Option";
 import * as S from "effect/Schema";
 import * as Str from "effect/String";
-import { browserRoute, parsePartyProfile, profileForAccount } from "../../../shared/PartySourceUrls.model.js";
-import type { MapLabel, MapQueueState, MapQueueStatus } from "../../../shared/PartyMapQueue.model.js";
+import { browserRoute, parsePartyProfile } from "../../../shared/PartySourceUrls.model.js";
+import type { MapDownload } from "../../../shared/PartyMapQueue.model.js";
 
 /**
- * Downloads that could not start by themselves after a map. `names` holds every name of the mapped part, so a map by
- * hand and the shared mapping queue recognize each other's failures. An empty `message` means that no reason is known.
- * `scope` is the owner of the queue run that failed, or null for a map by hand.
+ * Downloads that could not start by themselves after a map. `name` is the mapped part of the profile, whichever way it
+ * was mapped, so the next downloads of that part solve it. An empty `message` means that no reason is known.
  *
- * **Example** (Recognize a failure of the queue)
+ * **Example** (See whether the reason is known)
  *
  * ```ts
  * import type { StartFailure } from "./StartFailures.model.js"
- * export const fromQueue = (failure: StartFailure) => failure.scope !== null
+ * export const hasReason = (failure: StartFailure) => failure.message !== ""
  * ```
  *
  * @category schemas
  * @since 0.0.0
  */
-export const StartFailure = S.Struct({
-  at: S.Finite,
-  message: S.String,
-  names: S.Array(S.String),
-  owner: S.String,
-  scope: S.NullOr(S.String),
-});
+export const StartFailure = S.Struct({ at: S.Finite, message: S.String, name: S.String, owner: S.String });
 /**
  * Decoded failure. See {@link StartFailure} for the codec.
  *
@@ -36,16 +29,15 @@ export const StartFailure = S.Struct({
 export type StartFailure = typeof StartFailure.Type;
 
 /**
- * What Home knows about downloads that did not start. `run` is the queue run that was read last: `since` is when it was
- * first seen, `seen` the highest number of its failures so far, and `downloads` whether it always downloaded what it
- * found.
+ * What Home knows about downloads that did not start. `seen` is the time of the last download that the mapping queue
+ * told it about, so a notice that was dismissed stays away until the downloads fail to start again.
  *
  * **Example** (Start without failures)
  *
  * ```ts
  * import { StartNotices } from "./StartFailures.model.js"
  * import * as S from "effect/Schema"
- * S.is(StartNotices)({ failures: [], run: null }) // => true
+ * S.is(StartNotices)({ failures: [], seen: 0 }) // => true
  * ```
  *
  * @category schemas
@@ -53,7 +45,7 @@ export type StartFailure = typeof StartFailure.Type;
  */
 export const StartNotices = S.Struct({
   failures: S.Array(StartFailure),
-  run: S.NullOr(S.Struct({ downloads: S.Boolean, id: S.String, scope: S.String, seen: S.Finite, since: S.Finite })),
+  seen: S.Finite.check(S.isGreaterThanOrEqualTo(0)),
 });
 /**
  * Decoded record. See {@link StartNotices} for the codec.
@@ -82,9 +74,7 @@ export interface StartFailureGroup {
   readonly owner: string;
 }
 
-const none: StartNotices = { failures: [], run: null };
-
-const profileName = (site: string, account: string): string => `${site}:${Str.toLowerCase(account)}`;
+const none: StartNotices = { failures: [], seen: 0 };
 
 /**
  * The name of one category of a profile. It does not depend on how the profile was mapped.
@@ -103,19 +93,17 @@ export const startName = (part: {
   readonly account: string;
   readonly category: string;
   readonly site: string;
-}): string => `${profileName(part.site, part.account)}:${part.category}`;
+}): string => `${part.site}:${Str.toLowerCase(part.account)}:${part.category}`;
 
-/** A chat or a page of purchases has no account name in its address, so its number stands in for one. */
-const profileAt = (url: string): { readonly owner: string; readonly profile: string } => {
+/** A chat or a page of purchases has no account in its address, so its number stands in for one. */
+const nameAt = (url: string, category: string): string => {
   const route = browserRoute(url);
-  if (route?.chatId !== undefined) return { owner: url, profile: `onlyfans:chat/${route.chatId}` };
+  if (route?.chatId !== undefined) return startName({ site: "onlyfans", account: `chat/${route.chatId}`, category });
   if (route?.purchasedUserId !== undefined) {
-    return { owner: url, profile: `onlyfans:purchased/${route.purchasedUserId}` };
+    return startName({ site: "onlyfans", account: `purchased/${route.purchasedUserId}`, category });
   }
-  const found = parsePartyProfile(url);
-  return found === null
-    ? { owner: url, profile: url }
-    : { owner: `@${found.account}`, profile: profileName(found.site, found.account) };
+  const profile = parsePartyProfile(url);
+  return profile === null ? `${url}:${category}` : startName({ ...profile, category });
 };
 
 /** The category that a map of this address reads, under the name that the queue gives it. */
@@ -128,35 +116,24 @@ const browserCategory = (url: string): string => {
 };
 
 /**
- * The names of a page that is mapped in the browser. A saved chat also carries the name of its creator, and a creator
- * the number of the saved chat, because the queue lists the chat and the profile together under either address.
+ * The name of a page that is mapped in the browser. The page itself names it: a chat is never known by its creator.
  *
- * **Example** (A chat with a known creator)
+ * **Example** (Name a chat)
  *
  * ```ts
- * import { browserStartNames } from "./StartFailures.model.js"
- * browserStartNames({ url: "https://onlyfans.com/my/chats/chat/7", saved: { creatorUsername: "rei" } })
- * // => ["onlyfans:chat/7:messages", "onlyfans:rei:messages"]
+ * import { browserStartName } from "./StartFailures.model.js"
+ * browserStartName("https://onlyfans.com/my/chats/chat/7") // => "onlyfans:chat/7:messages"
  * ```
  *
  * @category constructors
  * @since 0.0.0
  */
-export const browserStartNames = (input: {
-  readonly saved?:
-    | { readonly creatorUsername?: string | undefined; readonly linkedChatId?: string | undefined }
-    | undefined;
-  readonly url: string;
-}): ReadonlyArray<string> => {
-  const { saved, url } = input;
-  const category = browserCategory(url);
-  const own = `${profileAt(url).profile}:${category}`;
-  if (browserRoute(url)?.chatId !== undefined) {
-    const creator = saved?.creatorUsername;
-    return creator === undefined ? [own] : [own, startName({ site: "onlyfans", account: creator, category })];
-  }
-  const chat = saved?.linkedChatId;
-  return chat === undefined ? [own] : [own, `onlyfans:chat/${chat}:${category}`];
+export const browserStartName = (url: string): string => nameAt(url, browserCategory(url));
+
+/** A run of one address names its account by that address. The profile it leads to may be on the page of this part. */
+const ownerOf = ({ label: { account, site }, url }: MapDownload): string => {
+  const handle = site === null ? (parsePartyProfile(account) ?? parsePartyProfile(url))?.account : account;
+  return handle === undefined ? account : `@${handle}`;
 };
 
 const without = (
@@ -165,11 +142,6 @@ const without = (
 ): ReadonlyArray<StartFailure> =>
   A.some(failures, isGone) ? A.filter(failures, (failure) => !isGone(failure)) : failures;
 
-const sharesName =
-  (names: ReadonlyArray<string>) =>
-  (failure: StartFailure): boolean =>
-    A.some(failure.names, (name) => A.contains(names, name));
-
 /**
  * Add a failure. It replaces what was known about the same part of the profile.
  *
@@ -177,8 +149,8 @@ const sharesName =
  *
  * ```ts
  * import { withStartFailure } from "./StartFailures.model.js"
- * const failure = { at: 1, message: "The folder is gone", names: ["vsco:rei:media"], owner: "@rei", scope: null }
- * withStartFailure({ failure, notices: { failures: [], run: null } }).failures.length // => 1
+ * const failure = { at: 1, message: "The folder is gone", name: "vsco:rei:media", owner: "@rei" }
+ * withStartFailure({ failure, notices: { failures: [], seen: 0 } }).failures.length // => 1
  * ```
  *
  * @category utilities
@@ -189,19 +161,18 @@ export const withStartFailure = (input: {
   readonly notices: StartNotices;
 }): StartNotices => ({
   ...input.notices,
-  failures: [...without(input.notices.failures, sharesName(input.failure.names)), input.failure],
+  failures: [...without(input.notices.failures, ({ name }) => name === input.failure.name), input.failure],
 });
 
 /**
- * Remove the failures with one of these names, because the user dismissed them or their downloads started.
+ * Remove the failures with these names, because the user dismissed them or their downloads started.
  *
  * **Example** (Dismiss the only failure)
  *
  * ```ts
  * import { withoutStartFailures } from "./StartFailures.model.js"
- * const failure = { at: 1, message: "", names: ["vsco:rei:media"], owner: "@rei", scope: null }
- * const notices = { failures: [failure], run: null }
- * withoutStartFailures({ names: failure.names, notices }).failures.length // => 0
+ * const failure = { at: 1, message: "", name: "vsco:rei:media", owner: "@rei" }
+ * withoutStartFailures({ names: [failure.name], notices: { failures: [failure], seen: 0 } }).failures.length // => 0
  * ```
  *
  * @category utilities
@@ -212,8 +183,40 @@ export const withoutStartFailures = (input: {
   readonly notices: StartNotices;
 }): StartNotices => ({
   ...input.notices,
-  failures: without(input.notices.failures, sharesName(input.names)),
+  failures: without(input.notices.failures, ({ name }) => A.contains(input.names, name)),
 });
+
+/**
+ * Learn from the mapping queue which downloads started or failed. A start solves what failed before it in the same
+ * part, whichever way that was mapped. What was learned already, or is older than a map by hand, changes nothing.
+ *
+ * **Example** (The queue starts what failed by hand)
+ *
+ * ```ts
+ * import { withDownloads } from "./StartFailures.model.js"
+ * const failure = { at: 1, message: "", name: "vsco:rei:media", owner: "@rei" }
+ * const label = { account: "rei", category: "media", labelKey: null, site: "vsco" }
+ * const started = { at: 2, label, message: null, url: "https://vsco.co/rei/gallery" }
+ * withDownloads({ downloads: [started], notices: { failures: [failure], seen: 0 } }) // => { failures: [], seen: 2 }
+ * ```
+ *
+ * @category utilities
+ * @since 0.0.0
+ */
+export const withDownloads = (input: {
+  readonly downloads: ReadonlyArray<MapDownload>;
+  readonly notices: StartNotices;
+}): StartNotices =>
+  A.reduce(input.downloads, input.notices, (notices, download) => {
+    const { at, label, message, url } = download;
+    if (at <= notices.seen) return notices;
+    const known: StartNotices = { ...notices, seen: at };
+    const name = nameAt(url, label.category ?? "");
+    if (A.some(notices.failures, (failure) => failure.name === name && failure.at > at)) return known;
+    return message === null
+      ? withoutStartFailures({ names: [name], notices: known })
+      : withStartFailure({ failure: { at, message, name, owner: ownerOf(download) }, notices: known });
+  });
 
 /**
  * One notice for all failures of a profile that would read the same.
@@ -222,10 +225,10 @@ export const withoutStartFailures = (input: {
  *
  * ```ts
  * import { groupStartFailures } from "./StartFailures.model.js"
- * const failure = { at: 1, message: "The folder is gone", owner: "@rei", scope: null }
+ * const failure = { at: 1, message: "The folder is gone", owner: "@rei" }
  * groupStartFailures([
- *   { ...failure, names: ["instagram:rei:posts"] },
- *   { ...failure, names: ["instagram:rei:reels"] },
+ *   { ...failure, name: "instagram:rei:posts" },
+ *   { ...failure, name: "instagram:rei:reels" },
  * ]).length // => 1
  * ```
  *
@@ -233,149 +236,13 @@ export const withoutStartFailures = (input: {
  * @since 0.0.0
  */
 export const groupStartFailures = (failures: ReadonlyArray<StartFailure>): ReadonlyArray<StartFailureGroup> =>
-  A.reduce(failures, A.empty<StartFailureGroup>(), (groups, { message, names, owner }) => {
+  A.reduce(failures, A.empty<StartFailureGroup>(), (groups, { message, name, owner }) => {
     const reads = (group: StartFailureGroup) =>
       group.message === message && Str.toLowerCase(group.owner) === Str.toLowerCase(owner);
     return A.some(groups, reads)
-      ? A.map(groups, (group) => (reads(group) ? { ...group, names: [...group.names, ...names] } : group))
-      : [...groups, { message, names, owner }];
+      ? A.map(groups, (group) => (reads(group) ? { ...group, names: [...group.names, name] } : group))
+      : [...groups, { message, names: [name], owner }];
   });
-
-/** A run of one address names its account by that address and has no site. */
-const profileOf = (queue: MapQueueState, { account, site }: MapLabel) =>
-  site === null ? profileAt(queue.url ?? account) : { owner: `@${account}`, profile: profileName(site, account) };
-
-/**
- * Read a new status of the mapping queue. A run that is retried, started again or discarded takes its earlier failures
- * with it. A failure is reported once, so a dismissed one stays away until it happens again. A run left by a quit does
- * not know its reasons any more, so what was known about it stays. `scope` names the owner of the run in the status.
- *
- * **Example** (Nothing was mapped yet)
- *
- * ```ts
- * import { followRun } from "./StartFailures.model.js"
- * const notices = { failures: [], run: null }
- * followRun({ notices, now: 1, scope: "", status: { autoDownload: true, queue: null } }) === notices // => true
- * ```
- *
- * @category utilities
- * @since 0.0.0
- */
-export const followRun = (input: {
-  readonly notices: StartNotices;
-  readonly now: number;
-  readonly scope: string;
-  readonly status: MapQueueStatus;
-}): StartNotices => {
-  const { notices, now, scope, status } = input;
-  const { queue } = status;
-  const from = (owner: string) => without(notices.failures, (failure) => failure.scope === owner);
-  if (queue === null) return notices.run === null ? notices : { failures: from(notices.run.scope), run: null };
-  const known = notices.run?.id === queue.runId ? notices.run : null;
-  const seen = known?.seen ?? -1;
-  // Numbers grow within a run and a retry starts with none of them, so a list without an earlier one is a new list.
-  const isNew = known === null || (seen >= 0 && A.every(queue.errors, (error) => error.id > seen));
-  const isRestored = A.some(queue.errors, (error) => error.code === "previousFailure");
-  const fresh = A.filter(queue.errors, (error) => isNew || error.id > seen);
-  const failures = A.reduce(fresh, isNew && !isRestored ? from(scope) : notices.failures, (all, error) => {
-    if (error.code !== "downloadFailed" || error.label === null) return all;
-    const { owner, profile } = profileOf(queue, error.label);
-    const names = [`${profile}:${error.label.category ?? ""}`];
-    const failure = { at: now, message: error.message ?? "", names, owner, scope };
-    return withStartFailure({ failure, notices: { ...notices, failures: all } }).failures;
-  });
-  return {
-    failures,
-    run: {
-      downloads: status.autoDownload && (known?.downloads ?? !(isRestored || queue.phase === "paused")),
-      id: queue.runId,
-      scope,
-      seen: A.reduce(fresh, isNew ? -1 : seen, (highest, error) => Math.max(highest, error.id)),
-      since: known?.since ?? now,
-    },
-  };
-};
-
-/** Failures from before this run, once it has ended and downloaded all that it could. */
-const olderThanRun = ({ failures, run }: StartNotices, { queue }: MapQueueStatus): ReadonlyArray<StartFailure> =>
-  queue?.phase === "finished" && queue.errorCount === queue.errors.length && run?.id === queue.runId && run.downloads
-    ? A.filter(failures, (failure) => failure.at < run.since)
-    : [];
-
-/**
- * The profiles of earlier failures that a finished run of a party may have solved. Only the party library can tell
- * which of them belong to the party.
- *
- * **Example** (Nothing to look up)
- *
- * ```ts
- * import { olderStartUrls } from "./StartFailures.model.js"
- * olderStartUrls({ notices: { failures: [], run: null }, status: { autoDownload: true, queue: null } }) // => []
- * ```
- *
- * @category utilities
- * @since 0.0.0
- */
-export const olderStartUrls = (input: {
-  readonly notices: StartNotices;
-  readonly status: MapQueueStatus;
-}): ReadonlyArray<string> =>
-  typeof input.status.queue?.partyId === "string"
-    ? A.dedupe(
-        A.flatMap(olderThanRun(input.notices, input.status), ({ names }) =>
-          A.flatMap(names, (name) => {
-            const [site = "", account = ""] = Str.split(name, ":");
-            const url = profileForAccount({ site, account })?.url;
-            return url === undefined ? [] : [url];
-          })
-        )
-      )
-    : [];
-
-/**
- * Remove the earlier failures whose downloads a finished run has started, whichever way they failed. The run covers
- * its own address, or for a party these `accounts`. A part that failed again in this run is not solved.
- *
- * **Example** (A run that goes on solves nothing yet)
- *
- * ```ts
- * import { withoutSolved } from "./StartFailures.model.js"
- * const failure = { at: 1, message: "", names: ["vsco:rei:media"], owner: "@rei", scope: null }
- * const notices = { failures: [failure], run: null }
- * withoutSolved({ accounts: [], notices, status: { autoDownload: true, queue: null } }).failures.length // => 1
- * ```
- *
- * @category utilities
- * @since 0.0.0
- */
-export const withoutSolved = (input: {
-  readonly accounts: ReadonlyArray<{ readonly account: string; readonly site: string }>;
-  readonly notices: StartNotices;
-  readonly status: MapQueueStatus;
-}): StartNotices => {
-  const { accounts, notices, status } = input;
-  const { queue } = status;
-  const older = olderThanRun(notices, status);
-  if (queue === null || older.length === 0) return notices;
-  const covered = [
-    ...(queue.url === null ? [] : [profileAt(queue.url).profile]),
-    ...A.map(accounts, ({ account, site }) => profileName(site, account)),
-  ];
-  const failedAgain = (name: string) =>
-    A.some(queue.errors, ({ label }) => {
-      if (label === null) return true;
-      const { profile } = profileOf(queue, label);
-      return label.category === null ? Str.startsWith(`${profile}:`)(name) : name === `${profile}:${label.category}`;
-    });
-  const isSolved = (failure: StartFailure) => {
-    const names = A.filter(failure.names, (name) => A.some(covered, (profile) => Str.startsWith(`${profile}:`)(name)));
-    return names.length > 0 && !A.some(names, failedAgain);
-  };
-  return {
-    ...notices,
-    failures: without(notices.failures, (failure) => A.contains(older, failure) && isSolved(failure)),
-  };
-};
 
 const decodeNotices = S.decodeUnknownOption(S.fromJsonString(StartNotices));
 const encodeNotices = S.encodeOption(S.fromJsonString(StartNotices));
@@ -387,7 +254,7 @@ const encodeNotices = S.encodeOption(S.fromJsonString(StartNotices));
  *
  * ```ts
  * import { parseStartNotices } from "./StartFailures.model.js"
- * parseStartNotices(null) // => { failures: [], run: null }
+ * parseStartNotices(null) // => { failures: [], seen: 0 }
  * ```
  *
  * @category codecs
@@ -397,18 +264,17 @@ export const parseStartNotices = (text: string | null): StartNotices =>
   Option.getOrElse(decodeNotices(text), () => none);
 
 /**
- * Write the record as the text that {@link parseStartNotices} reads. There is nothing to store without a failure that
- * is open or was dismissed.
+ * Write the record as the text that {@link parseStartNotices} reads.
  *
- * **Example** (Nothing failed)
+ * **Example** (Store and read again)
  *
  * ```ts
- * import { printStartNotices } from "./StartFailures.model.js"
- * printStartNotices({ failures: [], run: null }) // => null
+ * import { parseStartNotices, printStartNotices } from "./StartFailures.model.js"
+ * parseStartNotices(printStartNotices({ failures: [], seen: 2 })) // => { failures: [], seen: 2 }
  * ```
  *
  * @category codecs
  * @since 0.0.0
  */
-export const printStartNotices = (notices: StartNotices): string | null =>
-  notices.failures.length > 0 || (notices.run?.seen ?? -1) >= 0 ? Option.getOrNull(encodeNotices(notices)) : null;
+export const printStartNotices = (notices: StartNotices): string =>
+  Option.getOrElse(encodeNotices(notices), () => "{}");

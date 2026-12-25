@@ -1247,16 +1247,12 @@ const shiftNoticeSite = shiftSite([
 // 2026-12-25 (download-notices-follow-up): a download by hand clears the notice of the same map, so
 // the dialog and the follow-up of a map share its name. The existing calls did not change.
 const shiftNoticeFollowUpSite = shiftSite([
-  [mappingDialogSite, 75, 847, 3],
-  [mappingDialogSite, 848, 1702, 9],
-  [mappingDialogSite, 1703, 1775, 13],
-  [mappingDialogSite, 1776, 99_999, 23],
+  [mappingDialogSite, 75, 847, 2],
+  [mappingDialogSite, 848, 1702, 8],
+  [mappingDialogSite, 1703, 1775, 12],
+  [mappingDialogSite, 1776, 99_999, 22],
   [`${rendererRoot}components/download/PostDownloadGroup.tsx`, 89, 99_999, 7],
-  [`${rendererRoot}lib/map-auto-download.ts`, 104, 104, 1],
-  [`${rendererRoot}lib/map-auto-download.ts`, 110, 147, 2],
-  [`${rendererRoot}lib/map-auto-download.ts`, 148, 187, 3],
-  [`${rendererRoot}lib/map-auto-download.ts`, 188, 217, 12],
-  [`${rendererRoot}lib/map-auto-download.ts`, 218, 99_999, 15],
+  [`${rendererRoot}lib/map-auto-download.ts`, 109, 99_999, 1],
 ]);
 const shiftFailureNoticeSite = (site: CensusAnchor) => shiftNoticeFollowUpSite(shiftNoticeSite(site));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
@@ -1288,7 +1284,7 @@ const mappingQueueRow = (
 const mappingQueueRows = [
   // 2026-12-06 (feat/map-autodownload): the follow-up reads the job list to see a social map end.
   mappingQueueRow("Downloads.ListMappingJobs", 130, 118, 30, 164, [
-    anchor(`${rendererRoot}lib/map-auto-download.ts`, 156, "invoke"),
+    anchor(`${rendererRoot}lib/map-auto-download.ts`, 154, "invoke"),
   ]),
   mappingQueueRow("Downloads.CancelMappingJob", 134, 122, 71, 165),
 ];

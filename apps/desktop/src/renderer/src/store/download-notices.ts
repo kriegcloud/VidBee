@@ -75,13 +75,8 @@ const readStarts = (): StartNotices => {
 }
 
 const saveStarts = (notices: StartNotices): void => {
-  const text = printStartNotices(notices)
   try {
-    if (text === null) {
-      globalThis.localStorage?.removeItem(STARTS_STORAGE_KEY)
-    } else {
-      globalThis.localStorage?.setItem(STARTS_STORAGE_KEY, text)
-    }
+    globalThis.localStorage?.setItem(STARTS_STORAGE_KEY, printStartNotices(notices))
   } catch {
     // Without storage the notices still hold until VidBeep closes.
   }
@@ -102,12 +97,12 @@ export const changeStartNotices = (change: (notices: StartNotices) => StartNotic
 }
 
 /** Show on Home that the downloads of a map by hand did not start. */
-export const reportStartFailure = (failure: Pick<StartFailure, 'message' | 'names' | 'owner'>) =>
+export const reportStartFailure = (failure: Omit<StartFailure, 'at'>): void =>
   changeStartNotices((notices) =>
-    withStartFailure({ failure: { ...failure, at: Date.now(), scope: null }, notices })
+    withStartFailure({ failure: { ...failure, at: Date.now() }, notices })
   )
 
-/** Remove the notice of these maps, because it was dismissed or their downloads started. */
+/** Remove the notices with these names, because they were dismissed or their downloads started. */
 export const clearStartFailures = (names: readonly string[]): void =>
   changeStartNotices((notices) => withoutStartFailures({ names, notices }))
 

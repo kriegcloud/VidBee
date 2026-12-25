@@ -33,7 +33,10 @@ const connect = (map) => {
     describe: (_url, key) => ({ category: key, labelKey: null }),
     download: (_account, key) =>
       Effect.try({
-        try: () => download(key),
+        try: () => {
+          download(key)
+          return true
+        },
         catch: ({ message }) => MapProblem.make({ code: 'failed', state: null, message })
       }),
     sources: () =>
@@ -51,7 +54,7 @@ const connect = (map) => {
                   catch: () => MapProblem.make({ code: 'authRequired', state: null, message: null })
                 })
               ),
-              wanted
+              Effect.map(wanted, (isWanted) => (isWanted ? 'later' : 'skipped'))
             )
         }))
       ),
@@ -59,10 +62,11 @@ const connect = (map) => {
   })
   const control = vi.fn((input) => Effect.runPromise(queue.control(input)))
   fixture.client = {
-    'Parties.MapQueue': () => Effect.runPromise(queue.status),
+    'Parties.MapQueue': (input) => Effect.runPromise(queue.status(input)),
     'Parties.ControlMapQueue': control
   }
-  return { control, download, queue }
+  const read = () => Effect.runPromise(queue.status({}))
+  return { control, download, queue, read }
 }
 const show = async (scope) => {
   const { ProfileMapBatchStatus } = await import(
@@ -130,7 +134,7 @@ afterEach(() => {
 it('hands work saved by the window over and retries only the remaining source', async () => {
   saveInWindow()
   const map = vi.fn().mockRejectedValueOnce(new Error('Sign in')).mockResolvedValue(undefined)
-  const { control, download, queue } = connect(map)
+  const { control, download, read } = connect(map)
   const { button } = await open('directory')
   await vi.waitFor(() => expect(button('resume')).toBeDefined())
   expect(button('discard')).toBeDefined()
@@ -147,7 +151,7 @@ it('hands work saved by the window over and retries only the remaining source', 
   button('retry').click()
   await vi.waitFor(
     async () =>
-      expect((await Effect.runPromise(queue.status)).queue).toMatchObject({
+      expect((await read()).queue).toMatchObject({
         phase: 'finished',
         processed: 1,
         errors: []
@@ -175,23 +179,21 @@ it('keeps the saved work in the window until the main process has taken it', asy
 it('hands the download choice over although an agent was first with a run', async () => {
   saveInWindow()
   const release = Promise.withResolvers()
-  const { download, queue } = connect(() => release.promise)
+  const { download, queue, read } = connect(() => release.promise)
   await Effect.runPromise(queue.control({ action: 'start', partyId: 'other' }))
   const { button } = await open('directory')
   await vi.waitFor(() => expect(button('pause')).toBeDefined())
-  expect((await Effect.runPromise(queue.status)).autoDownload).toBe(false)
+  expect((await read()).autoDownload).toBe(false)
   expect(window.localStorage.length).toBe(0)
   release.resolve()
-  await vi.waitFor(async () =>
-    expect((await Effect.runPromise(queue.status)).queue?.phase).toBe('finished')
-  )
+  await vi.waitFor(async () => expect((await read()).queue?.phase).toBe('finished'))
   expect(download).not.toHaveBeenCalled()
 })
 
 it('tells Home which downloads of a run did not start, also after its page was closed', async () => {
   const release = Promise.withResolvers()
   const map = vi.fn(() => release.promise)
-  const { download, queue } = connect(map)
+  const { download, read } = connect(map)
   const broken = (key) => {
     if (key === 'posts' || key === 'reels') {
       throw new Error('The folder is gone')
@@ -214,11 +216,12 @@ it('tells Home which downloads of a run did not start, also after its page was c
   const second = await home()
   expect(second.notices()).toHaveLength(1)
   second.clear(second.notices()[0].names)
+  expect(second.notices()).toEqual([])
   const again = await open('party:fixture')
   const third = await home()
   await vi.waitFor(() => expect(again.button('retry')).toBeDefined())
   expect(third.notices()).toEqual([])
-  const { runId } = (await Effect.runPromise(queue.status)).queue
+  const { runId } = (await read()).queue
   const { profileMapQueue } = await import('../../src/renderer/src/lib/map-queue-client')
   await profileMapQueue.retry(runId)
   await vi.waitFor(() => expect(third.notices()).toHaveLength(1), { timeout: 5000 })
@@ -229,30 +232,70 @@ it('tells Home which downloads of a run did not start, also after its page was c
   expect(map).toHaveBeenCalledTimes(categories.length)
 })
 
-it('drops the notice of a map by hand once the profile was mapped with its party', async () => {
-  const { download, queue } = connect(vi.fn(async () => undefined))
-  const owners = [{ id: 'other' }, { id: 'fixture' }]
-  const lookup = vi.fn(async ({ urls: [address] }) => [
-    { account: 'fixture', owner: owners.shift(), site: 'instagram', url: address }
-  ])
-  fixture.client['Parties.ResolveAccounts'] = lookup
+it('keeps the notice of a map by hand until a run downloads the same part', async () => {
+  const map = vi.fn(async (key) => {
+    if (key === 'posts' && map.mock.calls.length <= categories.length) {
+      throw new Error('Sign in')
+    }
+  })
+  const { download, queue, read } = connect(map)
   await open('party:fixture')
   const { notices, report } = await home()
-  report({ message: 'The folder is gone', names: ['instagram:fixture:posts'], owner: '@fixture' })
-  const { mapAllPartyAccounts } = await import('../../src/renderer/src/lib/map-queue-client')
-  const run = async (times) => {
-    await vi.waitFor(() => expect(Date.now()).toBeGreaterThan(reported))
-    await mapAllPartyAccounts('fixture')
-    await vi.waitFor(() => expect(lookup).toHaveBeenCalledTimes(times), { timeout: 5000 })
+  const client = await import('../../src/renderer/src/lib/map-queue-client')
+  const names = () => notices().flatMap((notice) => notice.names)
+  const run = async (count) => {
+    await client.mapAllPartyAccounts('fixture')
+    await vi.waitFor(
+      async () => {
+        expect(map).toHaveBeenCalledTimes(count * categories.length)
+        expect((await read()).queue.phase).toBe('finished')
+      },
+      { timeout: 5000 }
+    )
+    // This reads the end of the run as well.
+    await client.readMapAutoDownload()
   }
-  const reported = Date.now()
+  report({ message: 'The folder is gone', name: 'instagram:fixture:posts', owner: '@fixture' })
+  report({ message: 'The folder is gone', name: 'instagram:other:posts', owner: '@other' })
+  // A first run cannot read the posts, and a second one only maps them.
   await run(1)
-  expect(lookup).toHaveBeenCalledWith({ urls: [url] })
-  expect(notices()).toHaveLength(1)
+  expect(names()).toEqual(['instagram:fixture:posts', 'instagram:other:posts'])
+  await Effect.runPromise(queue.control({ action: 'autoDownload', enabled: false }))
   await run(2)
-  await vi.waitFor(() => expect(notices()).toEqual([]))
-  expect((await Effect.runPromise(queue.status)).queue).toMatchObject({ errors: [] })
-  expect(download).toHaveBeenCalledTimes(categories.length * 2)
+  expect(names()).toEqual(['instagram:fixture:posts', 'instagram:other:posts'])
+  expect(download).toHaveBeenCalledTimes(categories.length - 1)
+
+  await Effect.runPromise(queue.control({ action: 'autoDownload', enabled: true }))
+  await run(3)
+  expect(names()).toEqual(['instagram:other:posts'])
+})
+
+it('learns what runs did while no page was open, although they are gone', async () => {
+  const { download, queue, read } = connect(async () => undefined)
+  await open('party:fixture')
+  const before = await home()
+  before.report({ message: 'No space', name: 'instagram:fixture:posts', owner: '@fixture' })
+  before.report({ message: 'No space', name: 'instagram:fixture:tagged', owner: '@fixture' })
+  for (const close of cleanup.splice(0)) {
+    close()
+  }
+  download.mockImplementation((key) => {
+    if (key === 'highlights') {
+      throw new Error('The folder is gone')
+    }
+  })
+  const control = (input) => Effect.runPromise(queue.control(input))
+  await control({ action: 'start', url })
+  await vi.waitFor(async () => expect((await read()).queue?.phase).toBe('finished'))
+  expect((await control({ action: 'cancel' })).queue).toBeNull()
+
+  await open('directory')
+  const { notices } = await home()
+  await vi.waitFor(() =>
+    expect(notices()).toEqual([
+      { message: 'The folder is gone', names: ['instagram:fixture:highlights'], owner: '@fixture' }
+    ])
+  )
 })
 
 it('downloads nothing after a map while the shared choice cannot be read', async () => {
@@ -291,14 +334,12 @@ it('shows a run an agent started, also after the window was closed in between', 
 it('discards the run on screen, never one that an agent started since the last poll', async () => {
   const release = Promise.withResolvers()
   const map = vi.fn().mockRejectedValue(new Error('Sign in'))
-  const { control, queue } = connect(map)
+  const { control, queue, read } = connect(map)
   await Effect.runPromise(queue.control({ action: 'start', url }))
-  await vi.waitFor(async () =>
-    expect((await Effect.runPromise(queue.status)).queue?.phase).toBe('finished')
-  )
+  await vi.waitFor(async () => expect((await read()).queue?.phase).toBe('finished'))
   const { button, host } = await open(url)
   await vi.waitFor(() => expect(button('discard')).toBeDefined())
-  const shown = (await Effect.runPromise(queue.status)).queue.runId
+  const shown = (await read()).queue.runId
   map.mockReset().mockReturnValue(release.promise)
   const { queue: started } = await Effect.runPromise(
     queue.control({ action: 'start', partyId: 'other' })
@@ -308,7 +349,7 @@ it('discards the run on screen, never one that an agent started since the last p
   await vi.waitFor(() => expect(button('pause')).toBeDefined())
   expect(host.textContent).toContain('profileMapBatch.otherParty')
   expect(control).toHaveBeenCalledExactlyOnceWith({ action: 'cancel', runId: shown })
-  expect((await Effect.runPromise(queue.status)).queue).toMatchObject({
+  expect((await read()).queue).toMatchObject({
     runId: started.runId,
     phase: 'mapping',
     stopping: false
@@ -322,7 +363,7 @@ it('discards the run on screen, never one that an agent started since the last p
 it('removes a run that was cancelled after an account failed, also from the page of another party', async () => {
   const release = Promise.withResolvers()
   const map = vi.fn().mockRejectedValueOnce(new Error('Sign in')).mockReturnValue(release.promise)
-  const { control, queue } = connect(map)
+  const { control, queue, read } = connect(map)
   await Effect.runPromise(queue.control({ action: 'start', partyId: 'other' }))
   await vi.waitFor(() => expect(map).toHaveBeenCalledTimes(2))
   const screens = [
@@ -339,7 +380,7 @@ it('removes a run that was cancelled after an account failed, also from the page
   await vi.waitFor(() => expect(screens[0].button('cancel').disabled).toBe(true))
   expect(screens[0].button('discard')).toBeUndefined()
   release.resolve()
-  const { runId } = (await Effect.runPromise(queue.status)).queue
+  const { runId } = (await read()).queue
   for (const { button, host } of screens) {
     await vi.waitFor(() => expect(button('discard')).toBeDefined(), { timeout: 8000 })
     expect(button('discard').disabled).toBe(false)
@@ -359,7 +400,7 @@ it('removes a run that was cancelled after an account failed, also from the page
   button('discard').click()
   await vi.waitFor(() => expect(host.textContent).toBe(''))
   expect(control).toHaveBeenLastCalledWith({ action: 'cancel', runId })
-  expect((await Effect.runPromise(queue.status)).queue).toBeNull()
+  expect((await read()).queue).toBeNull()
 })
 
 it('says when a command did not reach the queue and keeps the run on screen', async () => {

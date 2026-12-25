@@ -44,7 +44,8 @@ Benjamin confirmed these with the whole design.
 - New videos of a feed subscription count as single downloads. They do not pause each other and have no notice.
 - Home learns of a mapping run that an agent started once Home or a party page is open.
 - A post header inside a group follows the notices of the group header above it.
-- A download that did not start has one name per profile and category, whichever way the profile was mapped. The next download that starts for it, by hand, after a map or in a mapping run, solves its notice.
+- A download that did not start has one name per profile and category, whichever way the profile was mapped. The next download that starts for it, by hand, after a map or in a mapping run, solves its notice. A run that is cancelled, discarded, retried without success or that only maps leaves the notice.
+- The mapping queue keeps for each part whether its last downloads started. Home asks for what is new since it last asked, so it does not miss a run that ended while no page showed it.
 - Notices about downloads that did not start survive a restart. A dismissed one stays away until the download fails to start again.
 
 ## Findings

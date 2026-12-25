@@ -62,7 +62,6 @@ import { resolveDownloadTargetUrl } from '../../lib/download-url'
 import { ipcEvents, ipcServices } from '../../lib/ipc'
 import { logger } from '../../lib/logger'
 import {
-  clearBrowserStartFailures,
   downloadBrowserProfileWhenMapped,
   downloadInstagramWhenMapped,
   downloadSocialWhenMapped
@@ -73,7 +72,7 @@ import {
   profileMapScope,
   useProfileMapQueue
 } from '../../lib/map-queue-client'
-import { startName } from '../../lib/StartFailures.model'
+import { browserStartName, startName } from '../../lib/StartFailures.model'
 import { clearStartFailures } from '../../store/download-notices'
 import { addDownloadAtom, removeDownloadAtom } from '../../store/downloads'
 import {
@@ -1710,7 +1709,7 @@ export function DownloadDialog({
           destination={settings.downloadPath}
           download={async (input) => {
             const result = await browserProfileDownload(input)
-            void clearBrowserStartFailures(input.url, browserProfileCommand)
+            clearStartFailures([browserStartName(input.url)])
             return result
           }}
           key={onlyFansUrl}

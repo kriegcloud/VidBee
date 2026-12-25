@@ -2,7 +2,6 @@ import { it } from '@effect/vitest'
 import { getDefaultStore } from 'jotai'
 import { afterEach, beforeEach, expect, vi } from 'vitest'
 import {
-  clearBrowserStartFailures,
   downloadBrowserProfileWhenMapped,
   downloadInstagramWhenMapped,
   downloadSocialWhenMapped
@@ -10,7 +9,6 @@ import {
 import {
   clearStartFailures,
   homeAttentionAtom,
-  reportStartFailure,
   startFailureGroupsAtom
 } from '../src/renderer/src/store/download-notices.js'
 
@@ -192,22 +190,9 @@ it('names the creator of a browser profile, or shows the link when a chat has no
     'https://onlyfans.com/my/chats/chat/7',
     '@north'
   ])
-
-  // The queue maps this chat with its creator, so a download by hand clears that name as well.
-  clearStartFailures(notices().flatMap((notice) => notice.names))
-  const queued = {
-    message: 'The folder is gone',
-    names: ['onlyfans:north:messages'],
-    owner: '@north'
-  }
-  reportStartFailure(queued)
-  await clearBrowserStartFailures('https://onlyfans.com/my/chats/chat/8', async () => {
-    throw new Error('No profile')
-  })
-  expect(notices()).toEqual([queued])
-  await clearBrowserStartFailures('https://onlyfans.com/my/chats/chat/8', async () => ({
-    chatId: '8',
-    creatorUsername: 'north'
-  }))
-  expect(notices()).toEqual([])
+  expect(notices().flatMap((notice) => notice.names)).toEqual([
+    'onlyfans:rei:profile',
+    'onlyfans:chat/7:messages',
+    'onlyfans:chat/8:messages'
+  ])
 })

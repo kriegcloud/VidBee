@@ -10,7 +10,7 @@ import {
 import { clearStartFailures, reportStartFailure } from '../store/download-notices'
 import { ipcServices } from './ipc'
 import { knownMapAutoDownload, readMapAutoDownload } from './map-queue-client'
-import { browserStartNames, startName } from './StartFailures.model'
+import { browserStartName, startName } from './StartFailures.model'
 
 /**
  * Downloads what a map found once the map finishes, so a mapped profile does not
@@ -26,8 +26,8 @@ const GIVE_UP_MS = 12 * 60 * 60 * 1000
 const following = new Set<string>()
 
 /** The new group in the download list shows a start. Home shows a notice when there is none. */
-const failed = (names: readonly string[], owner: string, error: unknown): void => {
-  reportStartFailure({ message: error instanceof Error ? error.message : '', names, owner })
+const failed = (name: string, owner: string, error: unknown): void => {
+  reportStartFailure({ message: error instanceof Error ? error.message : '', name, owner })
 }
 
 const wait = (ms: number): Promise<void> =>
@@ -36,19 +36,19 @@ const wait = (ms: number): Promise<void> =>
   })
 
 /**
- * Runs `settle` once per key after `pending` reports the map has ended. `settle` returns false
+ * Runs `settle` once per name after `pending` reports the map has ended. `settle` returns false
  * when the map did not finish, so an earlier notice about its downloads still holds.
  */
 const follow = (
-  key: string,
-  part: () => { names: readonly string[]; owner: string },
+  name: string,
+  owner: () => string,
   pending: () => Promise<boolean>,
   settle: () => Promise<boolean>
 ): void => {
-  if (!knownMapAutoDownload() || following.has(key)) {
+  if (!knownMapAutoDownload() || following.has(name)) {
     return
   }
-  following.add(key)
+  following.add(name)
   const deadline = Date.now() + GIVE_UP_MS
   void (async () => {
     try {
@@ -60,13 +60,12 @@ const follow = (
       }
       // The choice is read again here: turning it off mid-map cancels the download.
       if ((await readMapAutoDownload()) && (await settle())) {
-        clearStartFailures(part().names)
+        clearStartFailures([name])
       }
     } catch (error) {
-      const { names, owner } = part()
-      failed(names, owner, error)
+      failed(name, owner(), error)
     } finally {
-      following.delete(key)
+      following.delete(name)
     }
   })()
 }
@@ -98,7 +97,7 @@ export const downloadInstagramWhenMapped = (
       return
     }
     const { username } = inspection.profile
-    const names = [startName({ site: 'instagram', account: username, category })]
+    const name = startName({ site: 'instagram', account: username, category })
     const input = instagramAutoDownload(inspection, category, since)
     try {
       if (input) {
@@ -108,9 +107,9 @@ export const downloadInstagramWhenMapped = (
           customDownloadPath
         })
       }
-      clearStartFailures(names)
+      clearStartFailures([name])
     } catch (error) {
-      failed(names, `@${username}`, error)
+      failed(name, `@${username}`, error)
     }
   })()
 }
@@ -147,11 +146,10 @@ export const downloadSocialWhenMapped = (
   destination?: string
 ): void => {
   const owner = mapped.owner.toLowerCase()
-  const name = startName({ site: mapped.platform, account: owner, category })
   let ran = false
   follow(
-    name,
-    () => ({ names: [name], owner: `@${mapped.owner}` }),
+    startName({ site: mapped.platform, account: owner, category }),
+    () => `@${mapped.owner}`,
     async () => {
       const jobs = await ipcServices.download.listMappingJobs()
       const job = jobs.find(
@@ -188,15 +186,6 @@ const browserProfileOwner = (url: string, profile: OnlyFansProfile | undefined):
   return name ? `@${name}` : url
 }
 
-/** A download by hand started. The saved profile knows under which other name the queue maps the same page. */
-export const clearBrowserStartFailures = async (
-  url: string,
-  command: (input: OnlyFansCommand) => Promise<OnlyFansProfile>
-): Promise<void> => {
-  const saved = await command({ url, action: 'get' }).catch(() => undefined)
-  clearStartFailures(browserStartNames({ saved, url }))
-}
-
 /** Follows a browser-profile (OnlyFans, Fansly) map by its saved state. */
 export const downloadBrowserProfileWhenMapped = (
   url: string,
@@ -225,11 +214,8 @@ export const downloadBrowserProfileWhenMapped = (
     }
   }
   follow(
-    url,
-    () => ({
-      names: browserStartNames({ saved: latest, url }),
-      owner: browserProfileOwner(url, latest)
-    }),
+    browserStartName(url),
+    () => browserProfileOwner(url, latest),
     async () => {
       latest = await command({ url, action: 'get' })
       return latest.state === 'mapping'

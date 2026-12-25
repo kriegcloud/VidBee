@@ -10,7 +10,7 @@ import i18n from '../i18n'
 import { failureCode } from '../pages/parties/PartyQueries'
 import { partyClient } from '../runtime/PartyClient.entry'
 import { changeStartNotices, knownStartNotices } from '../store/download-notices'
-import { followRun, olderStartUrls, withoutSolved } from './StartFailures.model'
+import { withDownloads } from './StartFailures.model'
 
 /**
  * The window's view of the mapping queue in the main process. Agents use the same queue, so a run
@@ -40,24 +40,9 @@ export const profileMapBusy = (state: MapQueueState | null | undefined): boolean
 export const profileMapScope = (state: MapQueueState): string =>
   state.partyId === null ? (state.url ?? '') : `party:${state.partyId}`
 
-/** A finished run may also have started downloads that failed to start before it, after a map by hand or another run. */
-const dropSolved = async (next: MapQueueStatus): Promise<void> => {
-  const urls = olderStartUrls({ notices: knownStartNotices(), status: next })
-  const found =
-    urls.length > 0 ? await (await partyClient())['Parties.ResolveAccounts']({ urls }) : []
-  const accounts = found.filter(({ owner }) => owner !== null && owner.id === next.queue?.partyId)
-  changeStartNotices((notices) => withoutSolved({ accounts, notices, status: next }))
-}
-
 const publish = (next: MapQueueStatus): void => {
   if (JSON.stringify(next) === JSON.stringify(status)) {
     return
-  }
-  const scope = next.queue === null ? '' : profileMapScope(next.queue)
-  changeStartNotices((notices) => followRun({ notices, now: Date.now(), scope, status: next }))
-  if (next.queue?.phase === 'finished') {
-    // Without an answer the notice stays until it is dismissed.
-    void dropSolved(next).catch(() => undefined)
   }
   status = next
   for (const listener of listeners) {
@@ -104,7 +89,13 @@ const ready = (): Promise<void> => {
 const refresh = async (): Promise<void> => {
   await ready()
   const asked = changes
-  const next = await (await partyClient())['Parties.MapQueue']({})
+  const client = await partyClient()
+  const { downloads = [], ...next } = await client['Parties.MapQueue']({
+    after: knownStartNotices().seen
+  })
+  if (downloads.length > 0) {
+    changeStartNotices((notices) => withDownloads({ downloads, notices }))
+  }
   // A change sent in the meantime answers with a newer status.
   if (asked === changes) {
     publish(next)
