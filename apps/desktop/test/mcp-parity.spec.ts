@@ -153,6 +153,9 @@ describe('the parity check', () => {
     ['a name from a list', "for (const name of ['a.b']) { add(name, run) }", 'add(name)'],
     ['a handler that is passed on', "['a.b'].forEach(add)", 'passes add'],
     ['an ipcMain that is passed on', 'install(ipcMain)', 'passes ipcMain'],
+    ['a cast ipcMain that gets another name', 'const bus = ipcMain as Bus', 'passes ipcMain'],
+    ['a cast ipcMain that is passed on', 'install((ipcMain satisfies Bus)!)', 'passes ipcMain'],
+    ['a handler that is passed on with a cast', "['a.b'].forEach(add as Add)", 'passes add'],
     [
       'an Electron that is taken apart',
       "import * as electron from 'electron'\nconst { ipcMain: main } = electron\nmain.handle('x.y', run)",
@@ -234,12 +237,71 @@ describe('the parity check', () => {
         [page, "import tell from './lib/pub'\ntell('x.y')"]
       ],
       'x.y'
+    ],
+    ['a cast ipcMain', [[page, "(ipcMain as any).handle('x.y', run)"]], 'x.y'],
+    ['an older kind of cast', [[page, "(<Bus>ipcMain).handle('x.y', run)"]], 'x.y'],
+    ['an ipcMain with satisfies', [[page, "(ipcMain satisfies Bus).handle('x.y', run)"]], 'x.y'],
+    ['an ipcMain with a non-null mark', [[page, "ipcMain!.handle('x.y', run)"]], 'x.y'],
+    ['an ipcMain in parentheses', [[page, "((ipcMain).handle)('x.y', run)"]], 'x.y'],
+    ['a method in brackets', [[page, "ipcMain['handle']('x.y', run)"]], 'x.y'],
+    [
+      'a wrapper that casts its parameter',
+      [[page, "const tell = (name: Name) => ipcMain.handle(name as string, run)\ntell('x.y')"]],
+      'x.y'
+    ],
+    [
+      'an IpcMethod with another name',
+      [
+        [
+          page,
+          "import { IpcMethod as Handle } from 'electron-ipc-decorator'\nclass More { static groupName = 'x'; @Handle() y() {} }"
+        ]
+      ],
+      'x.y'
+    ],
+    [
+      'an IpcMethod that another file renames',
+      [
+        [
+          'src/main/lib/decorators.ts',
+          "export { IpcMethod as Handle } from 'electron-ipc-decorator'"
+        ],
+        [
+          page,
+          "import * as ipc from './lib/decorators'\nclass More { static groupName = 'x'; @ipc.Handle() y() {} }"
+        ]
+      ],
+      'x.y'
+    ],
+    [
+      'the second channel of a wrapper',
+      [
+        [
+          page,
+          "const both = (first: string, second: string) => { ipcMain.handle(first, run); ipcMain.handle(second, run) }\nboth('jobs.stop', 'x.y')"
+        ]
+      ],
+      'x.y'
     ]
   ])('follows %s', (_name, files, key) => {
     const problems = check({}, [...app, ...files.map(([file = '', text = '']) => ({ file, text }))])
     expect(problems).toHaveLength(1)
     expect(problems[0]).toContain(`${key} (${page}:`)
     expect(problems[0]).toContain('has no agent tool')
+  })
+
+  it('reads a parameter that a wrapper uses for a request and for an event', () => {
+    const text =
+      "const both = (channel: string) => { ipcMain.handle(channel, run); window.webContents.send(channel) }\nboth('x.y')"
+    const found = scanChannels([{ file: page, text }])
+    const finding = { at: `${page}:2`, name: 'x.y' }
+    expect(found).toEqual({ bridge: [finding], computed: [], handled: [finding] })
+  })
+
+  it('does not take another decorator for an IpcMethod', () => {
+    const text =
+      "import { Cached as Handle } from './cache'\nclass More { static groupName = 'x'; @Handle() y() {} }"
+    expect(check({}, [...app, { file: page, text }])).toEqual([])
   })
 
   it.each([

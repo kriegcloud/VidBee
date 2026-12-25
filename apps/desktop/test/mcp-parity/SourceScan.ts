@@ -48,6 +48,8 @@ interface Source extends SourceFile {
   /** Modules that are loaded in a way that does not show which names are used. */
   loaded: { from: string; start: number }[]
   passed: { text: string; start: number }[]
+  /** Methods with decorators. Only the links of all files say which decorator is `IpcMethod`. */
+  methods: { decorators: string[]; finding: Finding; readable: boolean }[]
 }
 interface Wrapper {
   file: string
@@ -101,11 +103,24 @@ const isWhole = ({ from, name }: Link) => name === '*' || (name === 'default' &&
 const isFunction = (node: Node | undefined): node is Node =>
   node !== undefined && /^(?:Arrow)?Function(?:Declaration|Expression)?$/.test(node.type)
 
+const wrappings = [
+  'ChainExpression',
+  'ParenthesizedExpression',
+  'TSAsExpression',
+  'TSNonNullExpression',
+  'TSSatisfiesExpression',
+  'TSTypeAssertion'
+]
+/** The expression inside casts, `satisfies`, `!` and parentheses, which change nothing at run time. */
+const bare = (node: Node): Node =>
+  wrappings.includes(node.type) && isNode(node.expression) ? bare(node.expression) : node
+
 /** Plain strings of an expression, or undefined when one part of it is computed. */
 const readStrings = (
-  node: Node,
+  wrapped: Node,
   find: (path: string) => string[] | undefined
 ): string[] | undefined => {
+  const node = bare(wrapped)
   switch (node.type) {
     case 'Literal':
       return typeof node.value === 'string' ? [node.value] : undefined
@@ -119,9 +134,6 @@ const readStrings = (
         ? [String(cooked.cooked)]
         : undefined
     }
-    case 'TSAsExpression':
-    case 'TSSatisfiesExpression':
-      return isNode(node.expression) ? readStrings(node.expression, find) : undefined
     case 'ConditionalExpression': {
       const parts = nodes([node.consequent, node.alternate]).map((part) => readStrings(part, find))
       return parts.every((part) => part !== undefined) ? parts.flat() : undefined
@@ -138,17 +150,14 @@ const readStrings = (
   }
 }
 
-const readSource = (
-  { file, text }: SourceFile,
-  decorated: Finding[],
-  computed: Finding[]
-): Source => {
+const readSource = ({ file, text }: SourceFile): Source => {
   const source: Source = {
     calls: [],
     exports: [],
     file,
     links: [],
     loaded: [],
+    methods: [],
     passed: [],
     strings: {},
     text
@@ -158,10 +167,25 @@ const readSource = (
     throw new Error(`${file} cannot be parsed: ${parsed.errors[0]?.message}`)
   }
   const textOf = (node: Node) => text.slice(node.start, node.end).replace(/\s+/g, ' ')
+  /** `(ipcMain as Bus)!['handle']` is read as `ipcMain.handle`. */
+  const pathOf = (value: Node): string => {
+    const node = bare(value)
+    if (node.type === 'Identifier') {
+      return String(node.name)
+    }
+    if (node.type === 'MemberExpression' && isNode(node.object) && isNode(node.property)) {
+      const key = node.computed ? readStrings(node.property, () => undefined)?.[0] : undefined
+      const owner = pathOf(node.object)
+      return node.computed && key === undefined
+        ? `${owner}[${textOf(node.property)}]`
+        : `${owner}.${key ?? textOf(node.property)}`
+    }
+    return textOf(value)
+  }
   const pass = (value: unknown) => {
-    for (const node of nodes(value)) {
+    for (const node of nodes(value).map(bare)) {
       if (node.type === 'Identifier' || node.type === 'MemberExpression') {
-        source.passed.push({ start: node.start, text: textOf(node) })
+        source.passed.push({ start: node.start, text: pathOf(node) })
       }
     }
   }
@@ -176,21 +200,21 @@ const readSource = (
     const group = members.find((member) => nameOf(member.key) === 'groupName')?.value
     const groupName = isNode(group) ? readStrings(group, () => undefined)?.[0] : undefined
     for (const member of members) {
-      if (
-        !nodes(member.decorators).some((entry) => /^@(?:\w+\.)?IpcMethod\b/.test(textOf(entry)))
-      ) {
+      const decorators = nodes(member.decorators)
+        .flatMap((entry) => nodes(entry.expression))
+        .map(bare)
+        .flatMap((entry) => (entry.type === 'CallExpression' ? nodes(entry.callee) : [entry]))
+        .map(pathOf)
+      if (decorators.length === 0) {
         continue
       }
       const method = member.computed ? undefined : nameOf(member.key)
+      const readable = Boolean(groupName && method)
+      const name = readable
+        ? `${groupName}.${method}`
+        : `${file} @IpcMethod ${isNode(member.key) ? textOf(member.key) : ''}`
       const at = `${file}:${lineAt(text, member.start)}`
-      if (groupName && method) {
-        decorated.push({ at, name: `${groupName}.${method}` })
-      } else {
-        computed.push({
-          at,
-          name: `${file} @IpcMethod ${isNode(member.key) ? textOf(member.key) : ''}`
-        })
-      }
+      source.methods.push({ decorators, finding: { at, name }, readable })
     }
   }
   const link = (as: string | undefined, name: string | undefined, from?: string) => {
@@ -291,8 +315,8 @@ const readSource = (
         linkLoaded(node.id, init)
         if (local && init) {
           keepString(local, init)
-          const [object] = init.type === 'TSAsExpression' ? nodes(init.expression) : [init]
-          for (const entry of object?.type === 'ObjectExpression' ? nodes(object.properties) : []) {
+          const object = bare(init)
+          for (const entry of object.type === 'ObjectExpression' ? nodes(object.properties) : []) {
             const key = nameOf(entry.key)
             if (key && isNode(entry.value)) {
               keepString(`${local}.${key}`, entry.value)
@@ -314,7 +338,7 @@ const readSource = (
         if (isNode(node.callee)) {
           source.calls.push({
             args,
-            callee: textOf(node.callee).replaceAll('?.', '.'),
+            callee: pathOf(node.callee).replaceAll('?.', '.'),
             scopes,
             source,
             start: node.start
@@ -385,7 +409,7 @@ const sinkOf = ({ callee, source, args }: Call): { kind: Kind; prefix?: string }
  */
 export const scanChannels = (files: SourceFile[]): ScannedChannels => {
   const found: ScannedChannels = { bridge: [], computed: [], handled: [] }
-  const sources = files.map((file) => readSource(file, found.handled, found.computed))
+  const sources = files.map(readSource)
   const calls = sources.flatMap((source) => source.calls)
   const wrappers: Wrapper[] = []
   const modules: Record<string, Source[]> = {}
@@ -417,8 +441,18 @@ export const scanChannels = (files: SourceFile[]): ScannedChannels => {
     cache[key] ??= targetsOf(source, path)
     return cache[key]
   }
-  const wrapperOf = (source: Source, path: string) =>
-    wrappers.find((wrapper) =>
+  // A decorator can have another name here, or in a file between here and its package.
+  for (const source of sources) {
+    for (const { decorators, finding, readable } of source.methods) {
+      const names = decorators.flatMap((path) => targets(source, path)).map(({ name }) => name)
+      if (names.some((name) => /(?:^|\.)IpcMethod$/.test(name))) {
+        found[readable ? 'handled' : 'computed'].push(finding)
+      }
+    }
+  }
+  /** One function has several entries when it hands on several parameters or one in several ways. */
+  const wrappersOf = (source: Source, path: string) =>
+    wrappers.filter((wrapper) =>
       targets(source, path).some(
         (target) => target.name === wrapper.name && target.source?.file === wrapper.file
       )
@@ -446,15 +480,23 @@ export const scanChannels = (files: SourceFile[]): ScannedChannels => {
   const read = (call: Call, arg: Node | undefined, kind: Kind, prefix = '') => {
     const { source } = call
     const at = `${source.file}:${lineAt(source.text, call.start)}`
-    const parameter = nameOf(arg)
-    for (const scope of arg?.type === 'Identifier' ? call.scopes : []) {
+    const plainArg = arg && bare(arg)
+    const parameter = nameOf(plainArg)
+    for (const scope of plainArg?.type === 'Identifier' ? call.scopes : []) {
       const index = scope.params.indexOf(parameter)
       if (index >= 0) {
         if (!scope.name) {
           break
         }
         const { name } = scope
-        if (!wrappers.some((entry) => entry.file === source.file && entry.name === name)) {
+        const known = wrappers.some(
+          (entry) =>
+            entry.file === source.file &&
+            entry.name === name &&
+            entry.index === index &&
+            entry.kind === kind
+        )
+        if (!known) {
           wrappers.push({ file: source.file, index, kind, name })
         }
         return
@@ -477,14 +519,14 @@ export const scanChannels = (files: SourceFile[]): ScannedChannels => {
   // The list grows while it is read: a caller can itself be such a function.
   for (const wrapper of wrappers) {
     for (const call of calls) {
-      if (wrapperOf(call.source, call.callee) === wrapper) {
+      if (wrappersOf(call.source, call.callee).includes(wrapper)) {
         read(call, call.args[wrapper.index], wrapper.kind)
       }
     }
   }
   for (const source of sources) {
     for (const { start, text } of source.passed) {
-      if (/(?:^|\.)ipcMain(?:\.handle)?$/.test(text) || wrapperOf(source, text)) {
+      if (/(?:^|\.)ipcMain(?:\.handle)?$/.test(text) || wrappersOf(source, text).length > 0) {
         addComputed(source, start, `passes ${text}`)
       }
     }
@@ -510,7 +552,9 @@ export const scanChannels = (files: SourceFile[]): ScannedChannels => {
     for (const { from, start } of [...source.loaded, ...whole]) {
       const reached =
         isElectron(from) ||
-        modules[from ?? '']?.some((file) => exportsOf(file).some((name) => wrapperOf(file, name)))
+        modules[from ?? '']?.some((file) =>
+          exportsOf(file).some((name) => wrappersOf(file, name).length > 0)
+        )
       if (reached) {
         addComputed(source, start, `loads ${from}`)
       }
