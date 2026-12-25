@@ -337,9 +337,11 @@ exports.Streamdown=({children,components={},remarkPlugins=[],plugins={}})=>{
   "parity-downloads":
     seededAtoms +
     `
+const records=seeded("downloadsArray",seed.records);
+globalThis.__downloadParity.setRecords=input=>globalThis.__downloadParity.store.set(records,input);
 module.exports={
  downloadRecordsAtom:seeded("downloadRecords",seed.recordMap),
- downloadsArrayAtom:seeded("downloadsArray",seed.records),
+ downloadsArrayAtom:records,
  historyDownloadsArrayAtom:seeded("historyDownloadsArray",seed.historyRecords),
  activeDownloadsArrayAtom:seeded("activeDownloadsArray",seed.activeRecords),
  downloadStatsAtom:seeded("downloadStats",seed.downloadStats),
@@ -387,6 +389,7 @@ export type ParitySandbox = {
   onAddDownload?: (record: unknown) => void;
   store?: ReturnType<typeof createStore>;
   setLivePatches?: (patches: ReadonlyMap<string, unknown>) => void;
+  setRecords?: (records: ReadonlyArray<unknown>) => void;
 };
 
 export const createParitySandbox = (seed?: Record<string, unknown>): ParitySandbox => ({

@@ -13,6 +13,7 @@ import {
   runDownloadHistoryConfirmAction,
 } from "../src/renderer/src/components/download/UnifiedDownloadHistoryPresentation.model.js";
 import { bundleDownloadTsx, createParitySandbox, mountBundledStrict } from "./renderer-download-tsx-parity.harness.js";
+import type { ParitySandbox } from "./renderer-download-tsx-parity.harness.js";
 
 const entry = "apps/desktop/src/renderer/src/components/download/UnifiedDownloadHistory.tsx";
 const item = (id: string, batchId: string | undefined, extra: Record<string, unknown> = {}) => ({
@@ -51,15 +52,20 @@ const settle = (action: () => void) =>
     action();
     await new Promise((resolve) => setTimeout(resolve, 30));
   });
-const mountHistory = async (drive: (document: Document) => Promise<void>) =>
-  mountBundledStrict(
+const mountHistory = async (drive: (document: Document, sandbox: ParitySandbox) => Promise<void>) => {
+  const sandbox = createParitySandbox({
+    records,
+    settings: { browserForCookies: "chromium:Default", cookiesPath: "/tmp/cookies" },
+  });
+  return mountBundledStrict(
     await bundleDownloadTsx(entry, "port"),
     "UnifiedDownloadHistory",
     {},
-    createParitySandbox({ records, settings: { browserForCookies: "chromium:Default", cookiesPath: "/tmp/cookies" } }),
-    drive,
+    sandbox,
+    (document) => drive(document, sandbox),
     entry
   );
+};
 // The component runs in its own VM context, so copy its arrays before comparing.
 const removedIds = (trace: readonly unknown[]): unknown =>
   trace.flatMap((event) => (Array.isArray(event) && event[0] === "ipc-remove" ? [Array.from(event[1])] : []));
@@ -322,6 +328,23 @@ it.effect("removal leaves every file alone unless deletion is ticked", () =>
     assert.equal(downloadHistorySeveralFilesCount([{ fileCount: 500 }]), 256, "an item records at most 256 files");
   })
 );
+
+it("a group keeps its header and the focus on it when its downloads start and finish", async () => {
+  await mountHistory(async (document, sandbox) => {
+    const publish = sandbox.setRecords;
+    assert.ok(publish);
+    const statuses = (extra: Record<string, unknown>) =>
+      settle(() => publish(records.map((row) => (row.batchId === "mida" ? { ...row, ...extra } : row))));
+    const header = pick(group(document, "mida"), "[aria-expanded]");
+    header.focus();
+    await statuses({ entryType: "active", status: "pending" });
+    assert.equal(document.querySelector('[data-download-group-id="mida"]'), null, "an active group has no checkbox");
+    assert.equal(document.activeElement, header);
+    await statuses({ status: "completed" });
+    assert.equal(pick(group(document, "mida"), "[aria-expanded]"), header);
+    assert.equal(document.activeElement, header);
+  });
+}, 180_000);
 
 it("a collapsed group's checkbox selects and removes its finished items", async () => {
   const { trace } = await mountHistory(async (document) => {
