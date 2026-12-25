@@ -126,7 +126,6 @@ const buildEditorTheme = () => {
       'borders-invert',
       'border-hover-bottom',
       'border-primary-stateless',
-      'borders-disabled',
       'borders-button',
       'borders-item',
       'borders-base-light',
@@ -134,6 +133,8 @@ const buildEditorTheme = () => {
     ],
     'var(--border)'
   )
+  // The editor writes the text and icons of its disabled buttons in this one, not a border.
+  assign(['borders-disabled'], mix('--muted-foreground', 60))
   assign(
     [
       'accent-primary',

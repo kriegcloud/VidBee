@@ -141,7 +141,12 @@ const FormatList = ({
   }
 
   return (
-    <RadioGroup className="w-full gap-0.5" onValueChange={onFormatChange} value={selectedFormat}>
+    <RadioGroup
+      aria-label={t('download.selectFormat')}
+      className="w-full gap-0.5"
+      onValueChange={onFormatChange}
+      value={selectedFormat}
+    >
       {list.map((format) => {
         const qualityLabel =
           type === 'video' ? formatVideoQuality(format) : formatAudioQuality(format)

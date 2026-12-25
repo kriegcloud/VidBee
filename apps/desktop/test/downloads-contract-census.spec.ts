@@ -1366,8 +1366,10 @@ const shiftDirectLinkSite = shiftSite([
   [`${rendererRoot}components/download/DownloadDialog.tsx`, 1025, 99_999, 2],
   [`${rendererRoot}components/download/DownloadParseErrorBanner.tsx`, 48, 99_999, 4],
 ]);
+// 2026-12-25: the picture editor gives disabled buttons a readable color. No call changed.
+const shiftEditorPaletteSite = shiftSite([[`${rendererRoot}components/media/ImageEditorDialog.tsx`, 278, 99_999, 1]]);
 const shiftFailureNoticeSite = (site: CensusAnchor) =>
-  shiftDirectLinkSite(shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site))));
+  shiftEditorPaletteSite(shiftDirectLinkSite(shiftDirectionSite(shiftNoticeFollowUpSite(shiftNoticeSite(site)))));
 const mappingQueueTags = ["Downloads.ListMappingJobs", "Downloads.CancelMappingJob"];
 const mappingQueueRow = (
   procedure: string,
@@ -1710,7 +1712,9 @@ if (globalThis.VIDBEE_CENSUS_DERIVE_ONLY !== true) {
             (candidate) => candidate.procedure === row.procedure
           );
           if (Option.isSome(pinned)) {
-            const renderer = uniqueSorted(A.map(pinned.value.renderer, uiQaSite));
+            const renderer = uniqueSorted(
+              A.map(pinned.value.renderer, (site) => shiftEditorPaletteSite(uiQaSite(site)))
+            );
             assert.deepEqual(row, { ...pinned.value, renderer }, row.procedure);
             continue;
           }
