@@ -1002,6 +1002,7 @@
       "modelId": "モデル ID",
       "modelIdPlaceholder": "model-id",
       "editedModel": "設定するモデル",
+      "required": "必須",
       "rules": {
         "models": "モデルを1つ以上追加してください。",
         "baseUrl": "Base URLを入力してください。",

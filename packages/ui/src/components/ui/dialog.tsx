@@ -126,6 +126,8 @@ function DialogOverlay({ className, ...props }: ComponentProps<typeof DialogPrim
         className
       )}
       data-slot="dialog-overlay"
+      // A question on top of another dialog must dim that dialog too.
+      forceRender
       {...props}
     />
   )

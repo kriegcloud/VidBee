@@ -95,7 +95,7 @@ export function CloudTranscriptionSettings({
             onValueChange={(value) => void onChange("transcriptionProvider", value === "cloud" ? "cloud" : "local")}
             value={settings.transcriptionProvider}
           >
-            <SelectTrigger aria-label={t("settings.cloudTranscription.provider")} className="w-48">
+            <SelectTrigger aria-label={t("settings.cloudTranscription.provider")} className="w-fit min-w-48">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -159,7 +159,7 @@ export function CloudTranscriptionSettings({
                 onValueChange={(value) => void onChange("cloudTranscriptionModelId", value)}
                 value={settings.cloudTranscriptionModelId}
               >
-                <SelectTrigger aria-label={t("settings.cloudTranscription.model")} className="w-48">
+                <SelectTrigger aria-label={t("settings.cloudTranscription.model")} className="w-fit min-w-48 max-w-72">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

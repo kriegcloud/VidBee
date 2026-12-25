@@ -671,7 +671,7 @@
     "browserForCookiesProfileInvalidProfile": "لم يتم العثور على اسم الملف الشخصي في موقع المتصفح الافتراضي.",
     "browserForCookiesProfileInvalidUnsupported": "لا يوجد موقع ملف شخصي افتراضي معروف لهذا المتصفح على هذه المنصة.",
     "browserForCookiesProfileInvalidEmpty": "أدخل مسار ملف شخصي للمتصفح المحدد.",
-    "cookiesFile": "Cookies 文件",
+    "cookiesFile": "ملف Cookies",
     "cookiesFileDescription": "ملف ملفات تعريف الارتباط بتنسيق Netscape للتحميل للمصادقة",
     "cookiesFileInvalidSqlite": "This is a browser cookies database (SQLite), not an exported Netscape cookies.txt. Export cookies as a text file and try again.",
     "cookiesFileInvalidFormat": "The selected file is not a Netscape-format cookies.txt. Export cookies as a text file (e.g. with the \"Get cookies.txt\" extension) and try again.",
@@ -1002,6 +1002,7 @@
       "modelId": "معرّف النموذج",
       "modelIdPlaceholder": "model-id",
       "editedModel": "إعدادات النموذج",
+      "required": "مطلوب",
       "rules": {
         "models": "أضف نموذجًا واحدًا على الأقل.",
         "baseUrl": "أدخل Base URL.",

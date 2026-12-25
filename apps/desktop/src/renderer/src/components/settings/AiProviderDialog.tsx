@@ -738,7 +738,7 @@ export function AiProviderDialog({
                     min={CONTEXT_WINDOW_MIN}
                     onBlur={() => touch('contextWindow')}
                     onChange={(event) => change({ contextWindow: event.target.value })}
-                    placeholder={t('agentChat.providerDefault')}
+                    placeholder={t('settings.ai.required')}
                     type="number"
                     value={draft.fields.contextWindow}
                   />

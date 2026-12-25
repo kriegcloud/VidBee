@@ -1002,6 +1002,7 @@
       "modelId": "Model kimliği",
       "modelIdPlaceholder": "model-id",
       "editedModel": "Ayarları gösterilen model",
+      "required": "Zorunlu",
       "rules": {
         "models": "En az bir model ekleyin.",
         "baseUrl": "Base URL girin.",

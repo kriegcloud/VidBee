@@ -161,6 +161,8 @@ it('looks up every model, and a late answer keeps what the user typed', async ()
 it('explains each broken rule at its field once the field was left', async () => {
   await open({ providers: pair })
   const context = byTestId('ai-provider-context-window')
+  // An empty context window blocks saving, so the field must not promise a default.
+  expect(context.placeholder).toBe(en.settings.ai.required)
   const tokens = byTestId('ai-provider-max-tokens')
   type(context, '100')
   await settle()

@@ -1002,6 +1002,7 @@
       "modelId": "ID model",
       "modelIdPlaceholder": "model-id",
       "editedModel": "Pengaturan untuk model",
+      "required": "Wajib diisi",
       "rules": {
         "models": "Tambahkan setidaknya satu model.",
         "baseUrl": "Masukkan Base URL.",

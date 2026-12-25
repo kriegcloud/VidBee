@@ -981,6 +981,7 @@
       "modelId": "Models",
       "modelIdPlaceholder": "Type a model id",
       "editedModel": "Settings for model",
+      "required": "Required",
       "rules": {
         "models": "Add at least one model.",
         "baseUrl": "Enter the base URL.",

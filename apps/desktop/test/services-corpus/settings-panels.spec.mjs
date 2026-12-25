@@ -482,6 +482,8 @@ describe('actions that ask first', () => {
         await open()
         await until(() => expect(question()?.textContent).toContain(lost))
         await until(() => expect(document.activeElement).toBe(inQuestion(en.settings.ai.cancel)))
+        // The dialog under the question is dimmed too.
+        expect(document.querySelectorAll('[data-slot="dialog-overlay"]')).toHaveLength(below + 1)
       }
       beforeEach(() => {
         Object.assign(main.ipc.ai, {

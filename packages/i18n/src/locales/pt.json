@@ -1002,6 +1002,7 @@
       "modelId": "ID do modelo",
       "modelIdPlaceholder": "model-id",
       "editedModel": "Configurações do modelo",
+      "required": "Obrigatório",
       "rules": {
         "models": "Adicione pelo menos um modelo.",
         "baseUrl": "Digite a Base URL.",

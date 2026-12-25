@@ -1002,6 +1002,7 @@
       "modelId": "ID модели",
       "modelIdPlaceholder": "model-id",
       "editedModel": "Настройки модели",
+      "required": "Обязательно",
       "rules": {
         "models": "Добавьте хотя бы одну модель.",
         "baseUrl": "Введите Base URL.",

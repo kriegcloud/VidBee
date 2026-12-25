@@ -274,7 +274,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                         }
                         value={theme ?? settings.theme ?? 'system'}
                       >
-                        <SelectTrigger {...label} className="w-32">
+                        <SelectTrigger {...label} className="w-fit min-w-32">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -345,7 +345,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                             }
                             value={settings.oneClickDownloadType}
                           >
-                            <SelectTrigger {...label} className="w-32">
+                            <SelectTrigger {...label} className="w-fit min-w-32">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -367,7 +367,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                             }
                             value={settings.oneClickQuality}
                           >
-                            <SelectTrigger {...label} className="w-40">
+                            <SelectTrigger {...label} className="w-fit min-w-40">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -406,7 +406,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                             }
                             value={settings.oneClickContainer ?? 'auto'}
                           >
-                            <SelectTrigger {...label} className="w-40">
+                            <SelectTrigger {...label} className="w-fit min-w-40">
                               <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
@@ -744,7 +744,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
                         }}
                         value={settings.downloadMirror ?? defaultSettings.downloadMirror}
                       >
-                        <SelectTrigger {...label} className="w-52">
+                        <SelectTrigger {...label} className="w-fit min-w-52">
                           <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
@@ -823,7 +823,7 @@ export function SettingsScreen({ panels }: { panels: SettingsPanels }) {
 
               <TabPanel className="mt-2 space-y-4" value="cookies">
                 <CookiesSetupPanel platform={platform} />
-                <div className="rounded-lg border p-3">
+                <div className="rounded-md bg-muted/40 p-4">
                   <TikTokSignInSelect
                     preference={{
                       value: settings.tiktokSignIn,

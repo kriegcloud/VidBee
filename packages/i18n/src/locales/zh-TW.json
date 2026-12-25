@@ -1002,6 +1002,7 @@
       "modelId": "模型 ID",
       "modelIdPlaceholder": "model-id",
       "editedModel": "正在設定的模型",
+      "required": "必填",
       "rules": {
         "models": "請至少新增一個模型。",
         "baseUrl": "請輸入 Base URL。",
