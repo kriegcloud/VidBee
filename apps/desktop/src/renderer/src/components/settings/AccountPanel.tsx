@@ -526,12 +526,14 @@ export function AccountPanel() {
     window.addEventListener('focus', refreshVisible)
     document.addEventListener('visibilitychange', refreshVisible)
     const subscription = ipcEvents.on('account:credits-updated', refreshVisible)
+    const taskSubscription = ipcEvents.on('account:tasks-changed', refreshVisible)
     schedule()
     return () => {
       stopped = true
       window.removeEventListener('focus', refreshVisible)
       document.removeEventListener('visibilitychange', refreshVisible)
       ipcEvents.removeListener('account:credits-updated', subscription)
+      ipcEvents.removeListener('account:tasks-changed', taskSubscription)
       if (timer) {
         clearTimeout(timer)
       }

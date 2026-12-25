@@ -300,7 +300,9 @@ const graph = async (revision, bootstrap = true, configure = () => {}) => {
     settingsEffects: {
       installSettingsEffects: (factory) => {
         settingsEffects = factory
-      }
+      },
+      foundationRuntime: { runSync: () => ({ forCall: () => ({ getOsVersion: 'fixture' }) }) },
+      runFoundation: (operation) => operation({})
     },
     foundationEvents: {
       publishFoundationSettings: () => {},
